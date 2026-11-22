@@ -186,7 +186,7 @@ export const NOTE_LABEL = 'ノート'
 export const NOTE_RATIO = 0.8
 /** サムネイルの代わりにアイコンを出すカードの縦横比。 */
 export const ICON_RATIO = 1
-/** インターネットショートカット。src-tauri/src/library/shortcut.rs と合わせる。 */
+/** インターネットショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
 export const SHORTCUT_EXT = 'url'
 
 export const toggled = <T>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])

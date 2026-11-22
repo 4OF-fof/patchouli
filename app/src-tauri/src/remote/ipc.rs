@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::remote::clients::{self, Ask};
 use crate::remote::proto::HOST;
 use crate::remote::{ops, setup};
-use crate::shell::settings::{self, RemoteClient};
+use patchouli_core::Core;
+use patchouli_core::settings::{self, RemoteClient};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +35,7 @@ pub(crate) struct RemoteStatus {
 
 #[tauri::command]
 pub(crate) async fn remote_status(app: AppHandle) -> Result<RemoteStatus, String> {
-    let r = settings::remote(&app)?;
+    let r = settings::remote(&app.state::<Core>())?;
     let suggested = setup::skill_candidates(&app)?;
     let mut skills: Vec<SkillPlace> = suggested
         .iter()
@@ -99,7 +100,7 @@ pub(crate) async fn add_extension(app: AppHandle, id: String) -> Result<(), Stri
     if !setup::valid_extension(&id) {
         return Err(format!("「{id}」は拡張機能の ID として使用できません"));
     }
-    settings::update_remote(&app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         if !r.extensions.contains(&id) {
             r.extensions.push(id.clone());
         }
@@ -110,7 +111,7 @@ pub(crate) async fn add_extension(app: AppHandle, id: String) -> Result<(), Stri
 
 #[tauri::command]
 pub(crate) async fn remove_extension(app: AppHandle, id: String) -> Result<(), String> {
-    settings::update_remote(&app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         r.extensions.retain(|x| x != &id);
         r.clients.retain(|c| c.key != format!("extension:{id}"));
         Ok(())
@@ -125,7 +126,7 @@ pub(crate) async fn set_remote_client(
     allowed: bool,
     permissions: Vec<String>,
 ) -> Result<(), String> {
-    settings::update_remote(&app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         let c = r
             .clients
             .iter_mut()
@@ -139,7 +140,7 @@ pub(crate) async fn set_remote_client(
 
 #[tauri::command]
 pub(crate) async fn forget_remote_client(app: AppHandle, key: String) -> Result<(), String> {
-    settings::update_remote(&app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         r.clients.retain(|c| c.key != key);
         Ok(())
     })

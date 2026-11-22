@@ -1,4 +1,4 @@
-# 組み込みのプラグインの処理部分。wasm32-wasip2 で WASM のコンポーネントにし、アプリ（src-tauri/build.rs）が組み込む
+# 組み込みのプラグインの処理部分。wasm32-wasip2 で WASM のコンポーネントにし、アプリ（src-tauri/core/build.rs）が組み込む
 [workspace]
 members = ["image", "video", "audio", "archive"]
 resolver = "3"

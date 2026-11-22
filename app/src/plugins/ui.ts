@@ -38,7 +38,7 @@ const limitOf = (mod: UiModule) => {
   return typeof t === 'number' && t > 0 ? Math.min(t, THUMB_LIMIT_MAX) : THUMB_LIMIT
 }
 
-/** サムネイルの長いほうの辺の長さ（px）。src-tauri/src/thumb.rs と合わせる。 */
+/** サムネイルの長いほうの辺の長さ（px）。src-tauri/core/src/thumb/mod.rs と合わせる。 */
 export const EDGE = 512
 
 const loaded = new Map<string, Promise<UiModule>>()

@@ -62,7 +62,7 @@ export const BUILTIN_MANIFESTS = [image, video, audio, archive, youtube, mermaid
 
 const DEFAULT_RATIO = 1.6
 
-/** 本体が読むショートカット。src-tauri/src/library/shortcut.rs と合わせる。 */
+/** 本体が読むショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
 const SHORTCUT: FormatInfo = {
   ext: 'url',
   label: 'ショートカット',
@@ -79,7 +79,7 @@ export interface Resolved {
 }
 
 /**
- * 形式ごとに受け持つプラグインを決める。src-tauri/src/plugin/mod.rs と同じ決まり。
+ * 形式ごとに受け持つプラグインを決める。src-tauri/core/src/plugin/mod.rs と同じ決まり。
  * WASM の export や、スクリプトが本当にあるかは確かめない。
  */
 export function resolveFormats(
@@ -208,7 +208,7 @@ const one = (side: Manifest[]) => (side.length === 1 ? side[0] : undefined)
 
 /**
  * ノートに足すもの。コードブロックは形式と同じく、外部のプラグインをコア機能より先に使い、同じ側に複数あるものはどれも使わない。
- * src-tauri/src/plugin/mod.rs と同じ決まりで、WASM の export や、スクリプトが本当にあるかは確かめない。
+ * src-tauri/core/src/plugin/mod.rs と同じ決まりで、WASM の export や、スクリプトが本当にあるかは確かめない。
  */
 export function resolveNotes(
   manifests: Manifest[],

@@ -1,140 +1,132 @@
-mod ai;
-mod archive;
-mod background;
-mod framed;
-pub mod library;
-pub mod plugin;
+mod commands;
+mod host;
 mod remote;
-mod session;
 mod shell;
-pub mod thumb;
 
+use patchouli_core::{Core, Paths};
 use tauri::Manager;
 
-use ai::embed;
-use plugin::ipc::manage::Staging;
-use session::Current;
-use shell::{ghost, settings, tray, web};
+use shell::{ghost, tray, web};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let commands: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
+    let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
-            library::ipc::open_library,
-            library::ipc::choose_library,
-            library::ipc::inspect_drop,
-            library::ipc::import_files,
-            library::ipc::save_item,
-            library::ipc::move_item,
-            library::ipc::save_state,
-            library::ipc::tag_history,
-            library::ipc::save_tag_history,
-            library::ipc::open_history,
-            library::ipc::save_open_history,
-            library::ipc::tabs,
-            library::ipc::save_tabs,
-            library::ipc::create_note,
-            library::ipc::create_project,
-            library::ipc::save_project,
-            library::ipc::save_tag_cover,
-            library::ipc::rename_tag,
-            library::ipc::delete_tag_cover,
-            library::ipc::rename_project,
-            library::ipc::delete_project,
-            library::ipc::relink_meta,
-            library::ipc::discard_meta,
-            plugin::ipc::manage::plugins,
-            plugin::ipc::manage::prepare_plugin,
-            plugin::ipc::manage::prepare_update,
-            plugin::ipc::manage::commit_plugin,
-            plugin::ipc::manage::cancel_plugin,
-            plugin::ipc::manage::plugin_latest,
-            plugin::ipc::manage::set_plugin_prerelease,
-            plugin::ipc::manage::remove_plugin,
-            plugin::ipc::manage::pick_plugin,
-            plugin::ipc::manage::set_plugin_enabled,
-            shell::ipc::developer,
-            shell::ipc::set_developer,
-            shell::ipc::app_settings,
-            shell::ipc::set_app_settings,
-            shell::ipc::set_window_background,
-            shell::ipc::pick_command,
-            shell::ipc::pick_dev_path,
-            plugin::ipc::manage::reload_plugins,
-            plugin::ipc::manage::plugin_work,
-            plugin::ipc::manage::stop_plugin_work,
-            thumb::ipc::seen_thumbs,
-            plugin::ipc::manage::hook_work,
-            plugin::ipc::manage::stop_hooks,
-            plugin::ipc::menu::export_data,
-            library::ipc::checking,
-            plugin::ipc::manage::set_plugin_setting,
-            plugin::ipc::call::item_view,
-            plugin::ipc::call::item_details,
-            library::ipc::rename_item,
-            library::ipc::note_left,
-            plugin::ipc::call::item_decoded,
-            archive::ipc::archive_entries,
-            archive::ipc::archive_extract,
-            archive::ipc::archive_text,
-            archive::ipc::archive_waveform,
-            archive::ipc::archive_thumbs,
-            archive::ipc::archive_put_thumb,
-            archive::ipc::archive_put_wave,
-            archive::ipc::archive_source_done,
-            archive::ipc::archive_stop,
-            shell::ipc::reveal_item,
-            shell::ipc::open_item_default,
-            shell::ipc::item_path,
-            plugin::ipc::menu::item_menu,
-            plugin::ipc::menu::run_item_menu,
-            thumb::ipc::wasm_thumbnail,
-            plugin::ipc::call::wasm_details,
-            ai::ipc::content_wasm,
-            ai::ipc::put_content,
-            library::ipc::delete_item,
-            plugin::ipc::call::plugin_read,
-            plugin::ipc::call::plugin_call,
-            plugin::ipc::call::render_code,
-            plugin::ipc::call::plugin_settings,
-            plugin::ipc::call::plugin_data,
-            plugin::ipc::call::set_plugin_data,
-            thumb::ipc::put_thumbnail,
-            thumb::ipc::pick_custom_thumb,
-            thumb::ipc::paste_custom_thumb,
-            thumb::ipc::clear_custom_thumb,
-            library::ipc::import_data,
-            thumb::ipc::missing_waveforms,
-            thumb::ipc::put_waveform,
-            thumb::ipc::waveform,
-            library::ipc::libraries,
-            library::ipc::switch_library,
-            library::ipc::forget_library,
-            ai::ipc::auto_tag,
-            ai::ipc::set_auto_tag,
-            ai::ipc::cancel_auto_tag_download,
-            ai::ipc::set_tag_suggest,
-            ai::ipc::set_content_search,
-            ai::ipc::prepare_content_search,
-            ai::ipc::search_content,
-            ai::ipc::record_tags,
-            ai::ipc::undo_tags,
-            ai::ipc::suggest_tags,
-            shell::ipc::cache_usage,
-            shell::ipc::clear_cache,
-            shell::ipc::unused_plugins,
-            shell::ipc::remove_unused_plugins,
-            shell::ipc::open_url,
-            plugin::ipc::call::plugin_fetch,
-            shell::ipc::browser_show,
-            shell::ipc::browser_go,
-            shell::ipc::browser_layer,
-            shell::ipc::browser_hide,
-            shell::ipc::browser_close,
-            shell::ipc::browser_close_all,
-            shell::ipc::ghost_show,
-            shell::ipc::ghost_move,
-            shell::ipc::ghost_hide,
+            commands::library::open_library,
+            commands::library::choose_library,
+            commands::library::checking,
+            commands::library::inspect_drop,
+            commands::library::import_files,
+            commands::library::import_data,
+            commands::library::libraries,
+            commands::library::switch_library,
+            commands::library::forget_library,
+            commands::library::save_item,
+            commands::library::move_item,
+            commands::library::rename_item,
+            commands::library::note_left,
+            commands::library::delete_item,
+            commands::library::save_state,
+            commands::library::tag_history,
+            commands::library::save_tag_history,
+            commands::library::open_history,
+            commands::library::save_open_history,
+            commands::library::tabs,
+            commands::library::save_tabs,
+            commands::library::create_note,
+            commands::library::create_project,
+            commands::library::save_project,
+            commands::library::save_tag_cover,
+            commands::library::rename_tag,
+            commands::library::delete_tag_cover,
+            commands::library::rename_project,
+            commands::library::delete_project,
+            commands::library::relink_meta,
+            commands::library::discard_meta,
+            commands::plugin::pick_plugin,
+            commands::plugin::item_view,
+            commands::plugin::item_details,
+            commands::plugin::item_decoded,
+            commands::plugin::plugin_fetch,
+            commands::plugin::wasm_details,
+            commands::plugin::plugin_read,
+            commands::plugin::plugin_call,
+            commands::plugin::render_code,
+            commands::plugin::plugin_data,
+            commands::plugin::set_plugin_data,
+            commands::plugin::plugin_settings,
+            commands::plugin::reload_plugins,
+            commands::plugin::plugin_work,
+            commands::plugin::stop_plugin_work,
+            commands::plugin::hook_work,
+            commands::plugin::stop_hooks,
+            commands::plugin::plugins,
+            commands::plugin::prepare_plugin,
+            commands::plugin::prepare_update,
+            commands::plugin::commit_plugin,
+            commands::plugin::cancel_plugin,
+            commands::plugin::plugin_latest,
+            commands::plugin::set_plugin_prerelease,
+            commands::plugin::set_plugin_enabled,
+            commands::plugin::remove_plugin,
+            commands::plugin::set_plugin_setting,
+            commands::plugin::export_data,
+            commands::plugin::item_menu,
+            commands::plugin::run_item_menu,
+            commands::thumb::pick_custom_thumb,
+            commands::thumb::seen_thumbs,
+            commands::thumb::paste_custom_thumb,
+            commands::thumb::clear_custom_thumb,
+            commands::thumb::wasm_thumbnail,
+            commands::thumb::put_thumbnail,
+            commands::thumb::missing_waveforms,
+            commands::thumb::waveform,
+            commands::thumb::put_waveform,
+            commands::archive::archive_entries,
+            commands::archive::archive_extract,
+            commands::archive::archive_text,
+            commands::archive::archive_waveform,
+            commands::archive::archive_thumbs,
+            commands::archive::archive_put_thumb,
+            commands::archive::archive_put_wave,
+            commands::archive::archive_source_done,
+            commands::archive::archive_stop,
+            commands::ai::content_wasm,
+            commands::ai::put_content,
+            commands::ai::auto_tag,
+            commands::ai::set_auto_tag,
+            commands::ai::cancel_auto_tag_download,
+            commands::ai::set_tag_suggest,
+            commands::ai::set_content_search,
+            commands::ai::prepare_content_search,
+            commands::ai::search_content,
+            commands::ai::record_tags,
+            commands::ai::undo_tags,
+            commands::ai::suggest_tags,
+            commands::shell::developer,
+            commands::shell::set_developer,
+            commands::shell::app_settings,
+            commands::shell::set_app_settings,
+            commands::shell::set_window_background,
+            commands::shell::pick_command,
+            commands::shell::pick_dev_path,
+            commands::shell::reveal_item,
+            commands::shell::open_item_default,
+            commands::shell::item_path,
+            commands::shell::cache_usage,
+            commands::shell::clear_cache,
+            commands::shell::unused_plugins,
+            commands::shell::remove_unused_plugins,
+            commands::shell::open_url,
+            commands::shell::browser_show,
+            commands::shell::browser_go,
+            commands::shell::browser_layer,
+            commands::shell::browser_hide,
+            commands::shell::browser_close,
+            commands::shell::browser_close_all,
+            commands::shell::ghost_show,
+            commands::shell::ghost_move,
+            commands::shell::ghost_hide,
             tray::quit_app,
             shell::startup::startup_enabled,
             shell::startup::set_startup,
@@ -157,21 +149,19 @@ pub fn run() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(Current::default())
-        .manage(Staging::default())
         .manage(web::Pages::default())
         .register_uri_scheme_protocol("plugin", |ctx, req| {
             if !web::ours(ctx.webview_label()) {
-                return plugin::files::serve("", None);
+                return commands::plugin::not_found();
             }
-            plugin::ipc::call::plugin_file(ctx.app_handle(), &req)
+            commands::plugin::plugin_file(ctx.app_handle(), &req)
         })
         .invoke_handler(move |invoke| {
             if invoke.message.webview_ref().label() != web::MAIN {
                 invoke.resolver.reject("外のページからは使えません");
                 return true;
             }
-            commands(invoke)
+            handler(invoke)
         })
         .on_window_event(|w, e| {
             // タブのウィンドウは本体の窓の JS が描くので、本体の窓と一緒に閉じる
@@ -181,11 +171,18 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            let path = app.path();
+            let paths = Paths {
+                data: path.app_data_dir()?,
+                cache: path.app_cache_dir()?,
+                config: path.app_config_dir()?,
+            };
+            let core = Core::new(paths, host::TauriHost(app.handle().clone()));
+            app.manage(core.clone());
             // CLI から起動したときは窓を作らず、ライブラリだけを開いて頼まれた操作を待つ
             if tray::background() {
-                let app = app.handle().clone();
                 std::thread::spawn(move || {
-                    if let Err(e) = library::ipc::open(&app) {
+                    if let Err(e) = patchouli_core::library::api::open(&core) {
                         log::warn!("ライブラリを開けない: {e}");
                     }
                 });
@@ -197,19 +194,6 @@ pub fn run() {
             {
                 let app = app.handle().clone();
                 std::thread::spawn(move || remote::setup::refresh(&app));
-            }
-            // 前に起動したときに広げた開発版は、もう使っていない
-            if let Some(d) = plugin::ipc::dev_unpack_dir(app.handle()) {
-                let _ = std::fs::remove_dir_all(d);
-            }
-            if let Ok(d) = session::cache_dir(app.handle()) {
-                plugin::set_compiled_dir(d.join("wasm"));
-            }
-            if let Ok(d) = app.path().app_data_dir() {
-                embed::init(&d);
-            }
-            if let Ok(s) = settings::app_settings(app.handle()) {
-                shell::ipc::apply_app_settings(&s);
             }
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -226,7 +210,7 @@ pub fn run() {
             tauri::RunEvent::ExitRequested {
                 code: None, api, ..
             } if tray::keep_running(app) => api.prevent_exit(),
-            tauri::RunEvent::Exit => embed::shutdown(),
+            tauri::RunEvent::Exit => patchouli_core::ai::embed::shutdown(),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => tray::show_main(app),
             _ => {}

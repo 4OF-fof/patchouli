@@ -2946,6 +2946,26 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 name = "patchouli"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
+ "interprocess",
+ "log",
+ "patchouli-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-log",
+ "webview2-com",
+ "windows-core",
+ "windows-sys 0.61.2",
+ "winreg",
+]
+
+[[package]]
+name = "patchouli-core"
+version = "0.1.0"
+dependencies = [
  "arboard",
  "base64 0.23.1",
  "encoding_rs",
@@ -2953,7 +2973,6 @@ dependencies = [
  "fs4",
  "image",
  "imagesize",
- "interprocess",
  "jpeg-decoder",
  "kamadak-exif",
  "lofty",
@@ -2965,19 +2984,13 @@ dependencies = [
  "serde_yaml_ng",
  "sha2 0.11.1",
  "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-log",
  "trash",
  "ureq",
+ "url",
  "uuid",
  "wasmtime",
  "wasmtime-wasi",
- "webview2-com",
- "windows-core",
  "windows-sys 0.61.2",
- "winreg",
  "zip",
 ]
 

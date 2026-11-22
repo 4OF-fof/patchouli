@@ -8,8 +8,8 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::shell::settings;
 use crate::shell::web::{self, MAIN};
+use patchouli_core::{Core, settings};
 
 /// 画面が書きかけのものを保存し終えるのを待つ長さ。過ぎたら、待たずに終える。
 const QUIT_WAIT: Duration = Duration::from_secs(5);
@@ -72,7 +72,9 @@ pub fn create_main(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .visible(true)
         .on_new_window(move |url, features| web::popout(&handle, url, features));
-    if let Some(color) = settings::window_background(app) {
+    if let Some(color) =
+        settings::window_background(&app.state::<Core>()).and_then(|c| c.parse().ok())
+    {
         window = window.background_color(color);
     }
     let w = window.build().map_err(|e| e.to_string())?;
@@ -104,7 +106,7 @@ pub fn show_main(app: &AppHandle) {
 
 /// ウィンドウをすべて閉じたとき。トレイに残すなら、アプリを終えずに動き続ける。
 pub fn keep_running(app: &AppHandle) -> bool {
-    settings::app_settings(app).is_ok_and(|s| s.close_to_tray)
+    settings::app_settings(&app.state::<Core>()).is_ok_and(|s| s.close_to_tray)
 }
 
 /// 画面に保存を済ませてもらってから終える。画面がないか応えなければ、待たずに終える。

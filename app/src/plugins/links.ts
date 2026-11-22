@@ -1,6 +1,6 @@
 /*
  * URL ごとに受け持つもの。plugin.json の links で受け持つプラグインを探し、なければ本体がページの OGP から作る。
- * ホスト名の決まりは src-tauri/src/plugin/mod.rs の host_matches と合わせる。
+ * ホスト名の決まりは src-tauri/core/src/plugin/mod.rs の host_matches と合わせる。
  */
 import type { Detail, Fetched, Thumbnail } from '../../plugins/sdk'
 import type { LinkInfo } from './types'

@@ -1,0 +1,248 @@
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use serde::Serialize;
+
+use crate::Core;
+use crate::ai::{content, decisions, embed, search, suggest};
+use crate::framed::Raw;
+use crate::session::{root_of, with_session};
+use crate::settings;
+
+pub fn content_wasm(job: u64) -> Result<Vec<content::WasmPart>, String> {
+    content::wasm(job)
+}
+
+/// 画面が作った区間を受け取る。本文が空でもよい。
+pub fn put_content(raw: Raw) -> Result<(), String> {
+    let head = raw.head;
+    let job = head("job")
+        .and_then(|v| v.parse().ok())
+        .ok_or("job が指定されていません")?;
+    let error: Option<String> = head("error").and_then(|v| serde_json::from_str(v).ok());
+    let ms = head("ms").and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    content::put(job, raw.body, error.as_deref(), ms)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutoTag {
+    enabled: bool,
+    installed: bool,
+    downloading: bool,
+    /// これからダウンロードする大きさ
+    need: u64,
+    /// llama-server が使える GPU。空なら CPU で動かす。入れる前は None
+    gpus: Option<Vec<String>>,
+    suggest: settings::TagSuggest,
+    search: bool,
+}
+
+pub fn auto_tag(core: &Core) -> Result<AutoTag, String> {
+    {
+        let installed = embed::installed();
+        let gpus = installed
+            .then(embed::gpus)
+            .transpose()
+            .inspect_err(|e| log::warn!("GPU を調べられない: {e}"))
+            .ok()
+            .flatten();
+        Ok(AutoTag {
+            enabled: settings::auto_tag(core)?,
+            installed,
+            downloading: embed::install::downloading(),
+            need: embed::install::need(),
+            gpus,
+            suggest: settings::tag_suggest(core)?,
+            search: settings::content_search(core)?,
+        })
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct DownloadProgress<'a> {
+    file: &'a str,
+    done: u64,
+    total: u64,
+}
+
+/// 有効にするときは、なければ llama.cpp とモデルをダウンロードし終えてから、いまのライブラリのベクトルを作り始める。
+pub fn set_auto_tag(core: &Core, on: bool) -> Result<(), String> {
+    {
+        if !on {
+            settings::set_auto_tag(core, false)?;
+            content::stop(core);
+            embed::shutdown();
+            return Ok(());
+        }
+        if !embed::installed() {
+            embed::install::install(&mut |p| {
+                core.emit(
+                    "auto-tag-progress",
+                    DownloadProgress {
+                        file: p.file,
+                        done: p.done,
+                        total: p.total,
+                    },
+                );
+            })?;
+        }
+        settings::set_auto_tag(core, true)?;
+        let cur = core.current();
+        let open = with_session(cur, |s| {
+            Ok((
+                Arc::clone(&s.plugins),
+                s.lib.snapshot()?.items,
+                s.thumbs.clone(),
+            ))
+        });
+        if let Ok((plugins, items, thumbs)) = open {
+            content::collect(core, &plugins, &items, &thumbs);
+        }
+        Ok(())
+    }
+}
+
+pub fn cancel_auto_tag_download() {
+    embed::install::cancel();
+}
+
+pub fn set_tag_suggest(core: &Core, mode: settings::TagSuggest) -> Result<(), String> {
+    {
+        settings::set_tag_suggest(core, mode)?;
+        refresh_suggestions(core, false);
+        Ok(())
+    }
+}
+
+pub fn set_content_search(core: &Core, on: bool) -> Result<(), String> {
+    settings::set_content_search(core, on)
+}
+
+/// 内容での検索に入ったときに呼ぶ。llama-server が起動し終えるまで待つ。
+pub fn prepare_content_search(core: &Core) -> Result<(), String> {
+    {
+        if !settings::auto_tag(core)? {
+            return Err("AI 機能が無効になっています".into());
+        }
+        if !settings::content_search(core)? {
+            return Err("AI 検索が無効になっています".into());
+        }
+        embed::warm()
+    }
+}
+
+pub fn search_content(core: &Core, query: String) -> Result<Vec<search::Hit>, String> {
+    let cur = core.current();
+    let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
+    search::search(&thumbs, &query)
+}
+
+#[derive(Clone, Serialize)]
+struct Suggestions {
+    /// 画面で、選択済みの候補をそのまま付ける
+    apply: bool,
+    items: HashMap<String, suggest::Suggestion>,
+}
+
+/// いまのライブラリのタグ候補を作り直し、できたら画面に渡す。
+/// all でなければ、前に作ったときから変わった項目だけを読み直す。
+pub fn refresh_suggestions(core: &Core, all: bool) {
+    if !settings::auto_tag(core).unwrap_or(false) || !embed::installed() {
+        return;
+    }
+    let off = |core: &Core| {
+        core.emit(
+            "suggestions-changed",
+            Suggestions {
+                apply: false,
+                items: HashMap::new(),
+            },
+        );
+    };
+    if settings::tag_suggest(core).unwrap_or_default() == settings::TagSuggest::Off {
+        off(core);
+        return;
+    }
+    let cur = core.current();
+    let Ok((root, thumbs, generation, source)) = with_session(cur, |s| {
+        let cache = s.lib.cache();
+        let generation = cache.generation();
+        let changed = suggest::built(s.lib.root())
+            .filter(|_| !all)
+            .and_then(|g| cache.changed_since(g));
+        let source = match changed {
+            Some(ids) => {
+                let (mut items, mut removed) = (Vec::new(), Vec::new());
+                for id in ids {
+                    match s.lib.stored(&id)? {
+                        Some(it) => items.push(it),
+                        None => removed.push(id),
+                    }
+                }
+                suggest::Source::Changed { items, removed }
+            }
+            None => suggest::Source::All(s.lib.snapshot()?.items),
+        };
+        Ok((
+            s.lib.root().to_owned(),
+            s.thumbs.clone(),
+            generation,
+            source,
+        ))
+    }) else {
+        return;
+    };
+    let core = core.clone();
+    // 作っている間に設定が変わることがあるので、渡すときに読み直す
+    suggest::refresh(
+        &root,
+        &thumbs,
+        source,
+        generation,
+        move |s| match settings::tag_suggest(&core).unwrap_or_default() {
+            settings::TagSuggest::Off => off(&core),
+            mode => {
+                core.emit(
+                    "suggestions-changed",
+                    Suggestions {
+                        apply: mode == settings::TagSuggest::Auto,
+                        items: s,
+                    },
+                );
+            }
+        },
+    );
+}
+
+/// 分類の確認で承認した item の判断を残す。chosen は付けたタグ、rejected は外した候補。
+pub fn record_tags(
+    core: &Core,
+    item: String,
+    chosen: Vec<String>,
+    rejected: Vec<String>,
+) -> Result<(), String> {
+    {
+        decisions::record(
+            &root_of(core.current())?,
+            &settings::device(core)?,
+            &item,
+            &chosen,
+            &rejected,
+        )?;
+        refresh_suggestions(core, false);
+        Ok(())
+    }
+}
+
+pub fn undo_tags(core: &Core, item: String) -> Result<(), String> {
+    {
+        decisions::undo(&root_of(core.current())?, &settings::device(core)?, &item)?;
+        refresh_suggestions(core, false);
+        Ok(())
+    }
+}
+
+pub fn suggest_tags(id: String) -> Vec<String> {
+    suggest::suggest_tags(&id)
+}

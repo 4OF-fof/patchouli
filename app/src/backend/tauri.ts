@@ -147,7 +147,7 @@ const bytesOf = async (b: Blob | ArrayBuffer | Uint8Array) =>
 
 /**
  * Rust に渡す区間。頭の 4 バイトが区間の形の JSON の長さで、JSON、中身と続く。
- * 形は src-tauri/src/content.rs の SentPart と合わせる。
+ * 形は src-tauri/core/src/ai/content.rs の SentPart と合わせる。
  */
 async function packParts(parts: ExcerptPart[]) {
   const chunks: Uint8Array[] = []
@@ -170,7 +170,7 @@ async function packParts(parts: ExcerptPart[]) {
   return out
 }
 
-/** 頭の 8 バイトは素材の幅と高さ（わからなければ 0）。src-tauri/src/lib.rs の wasm_thumbnail と合わせる。 */
+/** 頭の 8 バイトは素材の幅と高さ（わからなければ 0）。src-tauri/core/src/thumb/api.rs の wasm_thumbnail と合わせる。 */
 const wasmThumbnail = async (id: string) => {
   const b = new Uint8Array(await invoke<ArrayBuffer>('wasm_thumbnail', { id, edge: EDGE }))
   if (!b.length) return null
@@ -185,7 +185,7 @@ const putContent = async (job: number, body: Uint8Array, headers: Record<string,
   )
 }
 
-/** 頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く。src-tauri/src/web.rs の fetch と合わせる。 */
+/** 頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く。src-tauri/core/src/plugin/api/call.rs の plugin_fetch と合わせる。 */
 const fetchVia = async (plugin: string | undefined, url: string): Promise<Fetched> => {
   const b = new Uint8Array(await invoke<ArrayBuffer>('plugin_fetch', { plugin: plugin ?? null, url }))
   const n = new DataView(b.buffer, b.byteOffset, 4).getUint32(0, true)

@@ -5,11 +5,12 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::remote::proto::PERMISSIONS;
-use crate::shell::settings::{self, RemoteClient};
 use crate::shell::{tray, web};
+use patchouli_core::Core;
+use patchouli_core::settings::{self, RemoteClient};
 
 const ASK_WAIT: Duration = Duration::from_secs(300);
 
@@ -49,7 +50,7 @@ pub fn grant(
     name: &str,
     wanted: Vec<String>,
 ) -> Result<Vec<String>, String> {
-    let known = settings::update_remote(app, |r| {
+    let known = settings::update_remote(&app.state::<Core>(), |r| {
         let c = r.clients.iter_mut().find(|c| c.key == key);
         Ok(c.map(|c| {
             c.last = now();
@@ -83,7 +84,7 @@ pub fn grant(
     };
     let allowed = answer.is_some();
     let permissions = answer.map(known_permissions).unwrap_or_default();
-    settings::update_remote(app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         r.clients.retain(|c| c.key != key);
         r.clients.push(RemoteClient {
             key: key.to_owned(),
@@ -117,7 +118,7 @@ pub fn answer(id: u64, permissions: Answer) {
 
 /// 許した権限を、いまつないでいる口にも効かせるため、要求ごとに読み直す。
 pub fn current(app: &AppHandle, key: &str) -> Result<Vec<String>, String> {
-    let r = settings::remote(app)?;
+    let r = settings::remote(&app.state::<Core>())?;
     match r.clients.into_iter().find(|c| c.key == key) {
         Some(c) if c.allowed => Ok(c.permissions),
         Some(c) => Err(format!("「{}」からの接続は拒否されています", c.name)),

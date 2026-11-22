@@ -7,7 +7,7 @@ use serde_json::json;
 use tauri::{AppHandle, Manager};
 
 use crate::remote::proto::{self, HOST};
-use crate::shell::settings;
+use patchouli_core::{Core, settings};
 
 const CLI: &str = if cfg!(windows) {
     "patchouli-cli.exe"
@@ -36,7 +36,7 @@ fn err(p: &Path) -> impl Fn(std::io::Error) -> String + '_ {
 pub fn cli() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let p = exe.parent()?.join(CLI);
-    p.is_file().then(|| crate::library::dunce(p))
+    p.is_file().then(|| patchouli_core::library::dunce(p))
 }
 
 fn need_cli() -> Result<PathBuf, String> {
@@ -75,7 +75,7 @@ pub fn set_path(app: &AppHandle, on: bool) -> Result<(), String> {
         windows::remove_path(&dir)?;
         remove_command(app)?;
     }
-    settings::update_remote(app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         r.path = on;
         Ok(())
     })?;
@@ -271,7 +271,7 @@ pub fn allowed_extensions(app: &AppHandle) -> Result<Vec<String>, String> {
         .iter()
         .map(|id| (*id).to_owned())
         .collect();
-    for id in settings::remote(app)?.extensions {
+    for id in settings::remote(&app.state::<Core>())?.extensions {
         if !ids.contains(&id) {
             ids.push(id);
         }
@@ -421,7 +421,7 @@ pub fn skill_installed(dir: &Path) -> bool {
 }
 
 fn skill_text(app: &AppHandle) -> Result<String, String> {
-    let r = settings::remote(app)?;
+    let r = settings::remote(&app.state::<Core>())?;
     let command = if r.path {
         "patchouli".to_owned()
     } else {
@@ -446,7 +446,7 @@ fn write_skill(app: &AppHandle, dir: &Path) -> Result<(), String> {
 
 pub fn install_skill(app: &AppHandle, dir: &Path) -> Result<(), String> {
     write_skill(app, dir)?;
-    settings::update_remote(app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         if !r.skills.iter().any(|d| d == dir) {
             r.skills.push(dir.to_owned());
         }
@@ -461,14 +461,14 @@ pub fn remove_skill(app: &AppHandle, dir: &Path) -> Result<(), String> {
         fs::remove_file(&f).map_err(err(&f))?;
     }
     let _ = fs::remove_dir(&d);
-    settings::update_remote(app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         r.skills.retain(|x| x != dir);
         Ok(())
     })
 }
 
 fn refresh_skills(app: &AppHandle) -> Result<(), String> {
-    for d in settings::remote(app)?.skills {
+    for d in settings::remote(&app.state::<Core>())?.skills {
         if skill_installed(&d) {
             write_skill(app, &d)?;
         }
@@ -478,7 +478,7 @@ fn refresh_skills(app: &AppHandle) -> Result<(), String> {
 
 /// 起動したとき。アプリを更新したあとも、写した CLI・ホストの記述・skill が新しいものになるよう書き直す。
 pub fn refresh(app: &AppHandle) {
-    let Ok(r) = settings::remote(app) else {
+    let Ok(r) = settings::remote(&app.state::<Core>()) else {
         return;
     };
     if r.path

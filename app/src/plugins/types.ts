@@ -1,4 +1,4 @@
-/* プラグインの形。plugin.json と、Rust 側（src-tauri/src/plugin/）から届くもの。Rust 側と合わせる。 */
+/* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
 import type { CoverOn, Deps, Detail, Fit, Media, Part, Permission, SettingValue } from '../../plugins/sdk'
 import type { ToastLevel } from '../components/overlay/Toast/Toast'
