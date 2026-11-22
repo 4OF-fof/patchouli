@@ -3,7 +3,7 @@
  * （scripts/dev-library.ts）の両方がここから作る。負荷を調べるための大きなライブラリ（example/stress-library/）の
  * 中身も、ここで決める。スクリプトは Node が TS をそのまま読むので、ここでは型のほかは何も import しない。
  */
-import type { CoverPart, Group, Item, Project, Suggestion, TagCoverPart } from '../model/library'
+import type { CoverPart, Group, Item, Project, Suggestion, TagCoverPart } from '../../model/library'
 
 export const TODAY = new Date(2026, 9, 22, 12)
 
@@ -12,8 +12,10 @@ export const PINNED_TAGS = ['写真', 'UI', '参考']
 
 export type Media = 'image' | 'video' | 'audio' | 'note' | 'link' | 'archive' | 'other'
 
-export type SpecItem = Omit<Item, 'media'> & {
+export type SpecItem = Omit<Item, 'media' | 'excerpt' | 'links'> & {
   media: Media
+  /** ノートの本文 */
+  body?: string
   /** 見本の画像や動画を作るときの彩度 */
   sat: number
   size?: [number, number]

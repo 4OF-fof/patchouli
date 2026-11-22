@@ -3,7 +3,8 @@ import type { JSX } from 'solid-js'
 import { ThumbMakingProvider } from '../components/media/Thumb/Thumb'
 import type { Activity } from '../components/nav/ActivityButton/ActivityButton'
 import { WindowProvider } from '../components/nav/TitleBar/TitleBar'
-import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from '../samples/library'
+import { sampleBackend } from '../dev/backend'
+import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from '../dev/samples/library'
 import { AppBar, type AppBarProps, type Place } from './AppBar'
 import { PlaceBar, placeEntries } from './PlaceBar'
 import { EditionScreen } from './Edition/EditionScreen'
@@ -22,7 +23,7 @@ const bar = (o: Partial<AppBarProps> = {}, place: { here?: Place; crumbs?: strin
     <ScreenFrame
       bar={
         <>
-          <AppBar lib={lib} {...o} />
+          <AppBar lib={lib} search={sampleBackend().search} {...o} />
           <PlaceBar crumbs={place.crumbs ?? ['ホーム']} places={() => placeEntries(lib, place.here ?? 'home')} />
         </>
       }

@@ -46,11 +46,12 @@ import {
   type Chip,
   candidates,
   chipOf,
+  type SearchFn,
   commandScore,
-  findItems,
   fold,
   markTerms,
   parseQuery,
+  rankHits,
   recentItems,
 } from '../model/search'
 import type { Hint } from '../components/nav/SearchPalette/SearchPalette'
@@ -84,6 +85,8 @@ export interface BarRequest {
 
 export interface AppBarProps {
   lib: Library
+  /** なければ、検索で項目を出さない */
+  search?: SearchFn
   initial?: BarState
   query?: string
   activities?: Activity[]
@@ -208,10 +211,21 @@ export function AppBar(props: AppBarProps) {
     void [state(), query(), chips()]
     setShown(PAGE)
   })
+  const asking = () => state() === 'search' && !!(query().trim() || chips().length)
+  const [itemHits] = createResource(
+    () => asking() && { q: query(), chips: filters() },
+    async (k) => (await props.search?.(k.q, k.chips)) ?? [],
+  )
   const found = createMemo(() =>
-    state() === 'search' && (query().trim() || chips().length)
-      ? findItems(lib(), parsed(), filters(), props.recent)
-      : [],
+    asking() ? rankHits(lib(), itemHits.error ? [] : (itemHits.latest ?? []), props.recent) : [],
+  )
+  // 「-」の語の候補に出す、その語を含む項目の数
+  const [containing] = createResource(
+    () => {
+      const t = parsed().typing
+      return state() === 'search' && t?.kind === 'not' && t.text ? `"${t.raw}"` : undefined
+    },
+    async (q) => (await props.search?.(q, []))?.length ?? 0,
   )
   const more = () => {
     if (shown() < found().length) setShown(shown() + PAGE)
@@ -231,7 +245,13 @@ export function AppBar(props: AppBarProps) {
         .slice(0, RECENT)
         .map((it) => ({ type: 'recent', it }))
     const out: Row[] = []
-    if (q.typing) out.push(...candidates(lib(), q.typing, fs).map((c): Row => ({ type: 'filter', c })))
+    if (q.typing)
+      out.push(
+        ...candidates(lib(), q.typing, fs, containing.error ? 0 : (containing.latest ?? 0)).map((c): Row => ({
+          type: 'filter',
+          c,
+        })),
+      )
     else if (!fs.length && !q.loose.length && q.terms.length) {
       const has = (s: string) => q.terms.every((t) => fold(s).includes(t))
       out.push(

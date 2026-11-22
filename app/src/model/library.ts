@@ -31,7 +31,10 @@ export interface Item {
   memo: string
   /** 取得元のページなど。ショートカット（.url）はリンク先 */
   url?: string
-  body?: string
+  /** ノートの本文を平文にした先頭。本文は開いたときに読む */
+  excerpt?: string
+  /** ノートの本文にあるリンク先の ID */
+  links?: string[]
   aliases?: string[]
   suggestion?: Suggestion
   src?: string
@@ -140,31 +143,14 @@ export function refsOf(body: string): string[] {
   return [...out]
 }
 
-const inlineText = (s: string) =>
+export const inlineText = (s: string) =>
   s
     .replace(/!\[(?:\\.|[^\]\\])*\]\([^)]*\)/g, '')
     .replace(/\[((?:\\.|[^\]\\])*)\]\([^)]*\)/g, '$1')
     .replace(/[*`~]+/g, '')
     .replace(/\\([!-/:-@[-`{-~])/g, '$1')
 
-const FENCE_RE = /^ {0,3}(```|~~~)/
-
-export function plainText(body: string): string {
-  return body
-    .split('\n')
-    .filter((l) => !FENCE_RE.test(l) && !/^\s*\|?\s*:?-{3,}/.test(l))
-    .map((l) =>
-      inlineText(
-        l
-          .replace(/^ {0,3}#{1,6}\s+/, '')
-          .replace(/^\s*(?:>\s?)+/, '')
-          .replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, ''),
-      ).replace(/\|/g, ' '),
-    )
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
+export const FENCE_RE = /^ {0,3}(```|~~~)/
 
 export interface Heading {
   level: number
@@ -240,20 +226,6 @@ export interface Library {
   formatLabel: (it: Item) => string
 }
 
-// サムネイルが届くたびにライブラリを作り直すので、変わっていないノートの本文は読み直さない。
-// 項目は届き直すと別のものになるので、ID で覚える
-const refsCache = new Map<string, { body: string; refs: string[] }>()
-
-/** ノートの本文にあるリンク先の ID。refsOf と同じものを、本文が変わったときだけ数え直す */
-export function noteRefs(n: Item) {
-  const body = n.body ?? ''
-  const c = refsCache.get(n.id)
-  if (c?.body === body) return c.refs
-  const refs = refsOf(body)
-  refsCache.set(n.id, { body, refs })
-  return refs
-}
-
 const once = <T>(make: () => T) => {
   let made: { v: T } | undefined
   return () => (made ??= { v: make() }).v
@@ -301,8 +273,8 @@ export function buildLibrary(
   const linked = once(() => {
     const back = new Map<string, Item[]>()
     for (const n of items) {
-      if (!n.note || !n.body) continue
-      for (const r of noteRefs(n)) {
+      if (!n.note) continue
+      for (const r of n.links ?? []) {
         const t = byId.get(r)
         if (!t || t === n) continue
         const b = back.get(t.id)
@@ -539,7 +511,6 @@ export const emptyNote = (id: string, name: string, place: Place = ROOT): Item =
   hue: 210,
   ratio: NOTE_RATIO,
   memo: '',
-  body: '',
   aliases: [],
 })
 
@@ -671,7 +642,7 @@ export function thumbOf(it: Item, size: CardSize = 'M') {
       label: it.url ? hostOf(it.url) : undefined,
     }
   if (size === 'X') return { note: true, id: it.id, excerpt: it.name }
-  const ex = plainText(it.body ?? '')
+  const ex = it.excerpt ?? ''
   const lim = size === 'L' ? 140 : size === 'S' ? 0 : 46
   return {
     note: true,
@@ -699,7 +670,7 @@ export function coverOf(lib: Library, p: Project, n: number) {
 }
 
 export const coverTile = (it: Item) =>
-  it.note ? { note: true, title: it.name, excerpt: plainText(it.body ?? '').slice(0, 400) } : thumbOf(it)
+  it.note ? { note: true, title: it.name, excerpt: it.excerpt ?? '' } : thumbOf(it)
 
 export function nextDue(p: Project): string | undefined {
   return p.cover

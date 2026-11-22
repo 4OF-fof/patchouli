@@ -1,5 +1,4 @@
 import { isTauri } from '@tauri-apps/api/core'
-import { sampleBackend } from './sample'
 import { tauriBackend } from './tauri'
 import type { Backend } from './types'
 
@@ -15,10 +14,13 @@ export type {
   Opened,
   Orphan,
   PluginWork,
+  Saved,
   SavedTabs,
   ThumbApplied,
 } from './types'
-export { sampleBackend } from './sample'
 
-/** 動いている場所に合った窓口。web の同期サーバーはまだないので、Tauri の外では見本を開く。 */
-export const pickBackend = (): Backend => (isTauri() ? tauriBackend() : sampleBackend())
+/** 動いている場所に合った窓口。開発中は、Tauri の外では見本を開く。見本はリリースビルドに含めない。 */
+export async function pickBackend(): Promise<Backend> {
+  if (import.meta.env.DEV && !isTauri()) return (await import('../dev/backend')).sampleBackend()
+  return tauriBackend()
+}

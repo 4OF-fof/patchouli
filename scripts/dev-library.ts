@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { zipDir as zipFiles } from '../app/plugins/sdk/cli.ts'
-import { type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/samples/spec.ts'
+import { type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/samples/spec.ts'
 
 const ID_KEY = 'patchouli-id'
 const TYPE_KEY = 'patchouli-type'

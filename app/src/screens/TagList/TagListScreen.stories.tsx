@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
-import { sampleLibrary } from '../../samples/library'
+import { sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
 import { ScreenFrame } from '../ScreenFrame'
 import { TagListScreen, type TagListScreenProps } from './TagListScreen'

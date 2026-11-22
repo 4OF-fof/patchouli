@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { type Item, withChanged } from '../../model/library'
 import type { ItemView } from '../../plugins/types'
-import { sampleLibrary } from '../../samples/library'
+import { sampleLibrary } from '../../dev/samples/library'
 import { ScreenFrame } from '../ScreenFrame'
 import { AssetScreen, type AssetScreenProps, type AssetViewHost } from './AssetScreen'
 

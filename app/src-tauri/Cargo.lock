@@ -3518,6 +3518,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "fs4",
+ "icu_normalizer",
  "image",
  "imagesize",
  "jpeg-decoder",

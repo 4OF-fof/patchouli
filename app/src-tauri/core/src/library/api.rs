@@ -17,6 +17,7 @@ use crate::library::{
 };
 use crate::plugin::api::{dev_places, plugin_dir, plugin_ids};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
+use crate::search;
 use crate::session::{
     Current, Session, cache_dir, library_root, next_session, root_of, with, with_session,
 };
@@ -119,6 +120,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         runner,
         latest: HashMap::new(),
         problems: opened.problems.clone(),
+        search: search::Shared::default(),
     });
     // キャッシュから開いたときは、確かめ終えてから作る
     if !checking && settings::auto_tag(core).unwrap_or(false) {
@@ -342,9 +344,27 @@ pub fn forget_library(core: &Core, path: PathBuf) -> Result<(), String> {
     settings::forget(core, &path)
 }
 
-pub fn save_item(core: &Core, id: String, patch: ItemPatch) -> Result<Option<StoredItem>, String> {
+/// 書き終えた項目。external は、アプリの外で変わっていたため本文などを書かずに読み直したとき。
+#[derive(Serialize)]
+pub struct Saved {
+    item: Option<StoredItem>,
+    external: bool,
+}
+
+pub fn save_item(core: &Core, id: String, patch: ItemPatch) -> Result<Saved, String> {
     let cur = core.current();
-    let read = with(cur, |l| l.save_item(&id, &patch))?;
+    let read = with(cur, |l| {
+        Ok(match l.save_item(&id, &patch)? {
+            Some(item) => Saved {
+                item: Some(item),
+                external: true,
+            },
+            None => Saved {
+                item: l.stored(&id)?,
+                external: false,
+            },
+        })
+    })?;
     if patch
         .tags
         .as_ref()
@@ -422,6 +442,25 @@ pub fn rename_item(core: &Core, id: String, name: String) -> Result<StoredItem, 
 }
 
 /// ノートを書き換えて離れたとき。中身が変わったときのフックを呼ぶ。
+/// ノートの本文をファイルから読む。
+pub fn note_body(core: &Core, id: String) -> Result<String, String> {
+    let cur = core.current();
+    with(cur, |l| l.note_body(&id))
+}
+
+/// 検索バーに書いた言葉と絞り込みで探す。
+pub fn search_items(
+    core: &Core,
+    query: String,
+    chips: Vec<search::Chip>,
+) -> Result<Vec<search::Hit>, String> {
+    let cur = core.current();
+    let (index, cache, plugins) = with_session(cur, |s| {
+        Ok((Arc::clone(&s.search), s.lib.cache(), Arc::clone(&s.plugins)))
+    })?;
+    search::search(&index, &cache, &plugins, &query, &chips)
+}
+
 pub fn note_left(core: &Core, id: String) {
     hooks::queue(core, HookEvent::Changed, &[id]);
 }

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { withSuggestions } from '../../model/library'
-import { sampleLibrary } from '../../samples/library'
+import { sampleLibrary } from '../../dev/samples/library'
 import { ScreenFrame } from '../ScreenFrame'
 import { TidyScreen } from './TidyScreen'
 

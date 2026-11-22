@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { buildLibrary } from '../../model/library'
-import { PINNED_PROJECTS, TODAY, sampleLibrary } from '../../samples/library'
+import { PINNED_PROJECTS, TODAY, sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
 import { ScreenFrame } from '../ScreenFrame'
 import { ProjectListScreen } from './ProjectListScreen'

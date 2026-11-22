@@ -16,6 +16,7 @@ import {
   toProject,
 } from './stored'
 import type { Thumbnail } from '../model/library'
+import type { Hit } from '../model/search'
 import type {
   CapPart,
   CodeInfo,
@@ -432,9 +433,12 @@ export function tauriBackend(): Backend {
       return openedOf(s)
     },
     async saveItem(id, patch) {
-      const it = await invoke<TauriItem | null>('save_item', { id, patch })
-      return it ? toItem(it, new Date(), formats, urlsOf(it)) : undefined
+      const r = await invoke<{ item: TauriItem | null; external: boolean }>('save_item', { id, patch })
+      if (r.external && r.item) return { external: true, item: toItem(r.item, new Date(), formats, urlsOf(r.item)) }
+      return { external: false, excerpt: r.item?.excerpt, links: r.item?.links }
     },
+    noteBody: (id) => invoke<string>('note_body', { id }),
+    search: (query, chips) => invoke<Hit[]>('search_items', { query, chips }),
     async moveItem(id, place) {
       const it = await invoke<TauriItem>('move_item', { id, place })
       return toItem(it, new Date(), formats, urlsOf(it))

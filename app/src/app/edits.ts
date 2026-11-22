@@ -55,15 +55,20 @@ export interface EditsDeps {
 export function createEdits(d: EditsDeps) {
   const { backend, lib, setLib, pinnedProjects, setPinnedProjects, pinnedTags, setPinnedTags, saveState } = d
   const { selection, eachStack, go, forget, persist, notify, fail, failLoad } = d
-  // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
+  // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す。
+  // 本文を書いたときは、本文から作り直した抜粋とリンク先を入れる
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
     const it = lib().byId.get(id)
     if (!it) return
     const undo: Partial<Item> = Object.fromEntries(Object.entries(it).filter(([k]) => k in change))
     changeFile(id, change, undo, async () => {
-      const read = await backend.saveItem(id, patch)
-      if (read) notify('外部で変更されたため再読み込みしました', 'info')
-      return read
+      const r = await backend.saveItem(id, patch)
+      if (r.external) {
+        notify('外部で変更されたため再読み込みしました', 'info')
+        return r.item
+      }
+      const now = lib().byId.get(id)
+      return patch.body === undefined || !now ? undefined : { ...now, excerpt: r.excerpt, links: r.links }
     })
   }
   const [recentTags, setRecentTags] = createSignal<string[]>([])

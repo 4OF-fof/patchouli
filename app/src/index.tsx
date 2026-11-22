@@ -12,7 +12,7 @@ import './index.css'
 
 const root = document.getElementById('root')!
 
-openMain()
+void openMain()
 
 function show(main: () => JSX.Element) {
   render(
@@ -26,10 +26,10 @@ function show(main: () => JSX.Element) {
   )
 }
 
-function openMain() {
+async function openMain() {
   // CSS の既定はダークなので、最初の描画より前にテーマを当てる
   applyPrefs(prefs())
-  const backend = pickBackend()
+  const backend = await pickBackend()
   void backend.open().then(
     (o: Opened) => {
       if (o.problems.length) console.warn('読めなかったもの', o.problems)

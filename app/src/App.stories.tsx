@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { App } from './App'
-import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from './samples/library'
+import { sampleBackend } from './dev/backend'
+import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from './dev/samples/library'
 
 const meta = {
   title: '画面/通し',
@@ -11,5 +12,7 @@ type Story = StoryObj
 
 export const WalkThrough: Story = {
   name: '画面をつないだもの',
-  render: () => <App lib={sampleLibrary()} pinnedProjects={PINNED_PROJECTS} pinnedTags={PINNED_TAGS} />,
+  render: () => (
+    <App lib={sampleLibrary()} backend={sampleBackend()} pinnedProjects={PINNED_PROJECTS} pinnedTags={PINNED_TAGS} />
+  ),
 }

@@ -22,6 +22,8 @@ pub fn run() {
             commands::library::switch_library,
             commands::library::forget_library,
             commands::library::save_item,
+            commands::library::note_body,
+            commands::library::search_items,
             commands::library::move_item,
             commands::library::rename_item,
             commands::library::note_left,

@@ -5,6 +5,7 @@ pub mod import;
 pub mod note;
 pub mod orphan;
 pub mod shortcut;
+pub mod text;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -71,8 +72,15 @@ pub struct StoredItem {
     pub url: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aliases: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// ノートの本文。画面には送らず、写しには別の列で入れる。書き換えるときは set_body を使う。
+    #[serde(skip)]
     pub body: Option<String>,
+    /// ノートの本文を平文にした先頭。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excerpt: Option<String>,
+    /// ノートの本文にあるリンク先の ID。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<String>,
     pub mtime: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
@@ -101,6 +109,13 @@ pub struct StoredItem {
 }
 
 impl StoredItem {
+    /// 本文と、本文から作る抜粋とリンク先を入れる。
+    pub fn set_body(&mut self, body: Option<String>) {
+        self.excerpt = body.as_deref().and_then(text::excerpt_of);
+        self.links = body.as_deref().map(text::links_of).unwrap_or_default();
+        self.body = body;
+    }
+
     /// AI の解析には素材の内容が要るので、利用者の設定した画像は使わない
     pub fn source_thumb(&self) -> Option<&PathBuf> {
         if self.custom_thumb.is_some() {
@@ -915,34 +930,34 @@ impl Library {
                 saved,
             },
         );
-        Some(Row {
-            item: StoredItem {
-                id,
-                note,
-                name,
-                ext,
-                project: project.map(str::to_owned),
-                group: group.map(str::to_owned),
-                tags: r.tags,
-                memo: r.memo,
-                url: r.url,
-                aliases: r.aliases,
-                body: r.body,
-                mtime: mtime_of(path),
-                width: None,
-                height: None,
-                file: path.to_owned(),
-                thumb: None,
-                wave_thumb: false,
-                custom_thumb: None,
-                standard_thumb: None,
-                fit: None,
-                media: None,
-                print: if note { None } else { orphan::print(path) },
-            },
-            saved,
-            sig,
-        })
+        let mut item = StoredItem {
+            id,
+            note,
+            name,
+            ext,
+            project: project.map(str::to_owned),
+            group: group.map(str::to_owned),
+            tags: r.tags,
+            memo: r.memo,
+            url: r.url,
+            aliases: r.aliases,
+            body: None,
+            excerpt: None,
+            links: Vec::new(),
+            mtime: mtime_of(path),
+            width: None,
+            height: None,
+            file: path.to_owned(),
+            thumb: None,
+            wave_thumb: false,
+            custom_thumb: None,
+            standard_thumb: None,
+            fit: None,
+            media: None,
+            print: if note { None } else { orphan::print(path) },
+        };
+        item.set_body(r.body);
+        Some(Row { item, saved, sig })
     }
 
     /// 書き終えた項目を読み直して写しに入れる。ファイルは書けているので、写しを読めなくても失敗にはしない。
@@ -962,8 +977,8 @@ impl Library {
         };
         let r = read.ok()?;
         let it = &mut row.item;
-        (it.tags, it.memo, it.url, it.aliases, it.body) =
-            (r.tags, r.memo, r.url, r.aliases, r.body);
+        (it.tags, it.memo, it.url, it.aliases) = (r.tags, r.memo, r.url, r.aliases);
+        it.set_body(r.body);
         it.mtime = mtime_of(&path);
         row.saved = true;
         row.sig = Sig::of(&path, note);
@@ -1024,6 +1039,14 @@ impl Library {
             return Ok(None);
         };
         Ok(self.cache.row(&e.path)?.map(|r| r.item))
+    }
+
+    pub fn note_body(&self, id: &str) -> Result<String, String> {
+        let e = self.entry(id)?;
+        if !e.note {
+            return Err("ノートではありません".into());
+        }
+        Ok(read_note(&e.path)?.body.unwrap_or_default())
     }
 
     /// 素材とノートのパス・拡張子（小文字）・ノートか。
@@ -1456,6 +1479,8 @@ impl Library {
             url: None,
             aliases: Some(vec![]),
             body: Some(String::new()),
+            excerpt: None,
+            links: Vec::new(),
             mtime: mtime_of(&path),
             width: None,
             height: None,

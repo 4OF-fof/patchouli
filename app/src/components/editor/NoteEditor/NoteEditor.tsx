@@ -8,8 +8,9 @@ import { For, Show, createEffect, createMemo, createResource, createSignal, on, 
 import { BUILTIN_NOTES } from '../../../plugins/builtin'
 import { hostOf } from '../../../plugins/links'
 import type { CodeInfo, NotesInfo } from '../../../plugins/types'
-import { EMBED_SCALES, type Item, type Library, type Place, hrefOf, plainText, thumbOf } from '../../../model/library'
+import { EMBED_SCALES, type Item, type Library, type Place, hrefOf, thumbOf } from '../../../model/library'
 import { onFlush } from '../../../model/persist'
+import type { SearchFn } from '../../../model/search'
 import { ICON_NAMES, Icon, type IconName } from '../../base/Icon/Icon'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { LinkPicker } from '../../nav/LinkPicker/LinkPicker'
@@ -104,6 +105,8 @@ export interface NoteEditorApi {
 
 export interface NoteEditorProps {
   lib: Library
+  /** リンクの挿入で項目を探す。なければ新しい順に並べるだけにする。 */
+  search?: SearchFn
   noteId: string
   place: Place
   value: string
@@ -837,7 +840,7 @@ export function NoteEditor(props: NoteEditorProps) {
               id={s().id ?? ''}
               name={it()?.name}
               kind={it()?.note ? 'ノート' : it()?.ext.toUpperCase()}
-              text={it()?.note ? plainText(it()?.body ?? '').slice(0, 240) : undefined}
+              text={it()?.note ? (it()?.excerpt ?? '').slice(0, 240) : undefined}
               thumb={(() => {
                 const x = it()
                 return x && !x.note ? thumbOf(x, 'L') : undefined
@@ -897,6 +900,7 @@ export function NoteEditor(props: NoteEditorProps) {
         {(p) => (
           <LinkPicker
             lib={props.lib}
+            search={props.search ?? (async () => [])}
             embed={p().embed}
             place={props.place}
             exclude={props.noteId}

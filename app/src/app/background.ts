@@ -114,7 +114,7 @@ export function createBackground(d: BackgroundDeps) {
           return v?.s === 'note' ? [v.id] : []
         }),
       )
-      const rewritten = c.items.filter((it) => open.has(it.id) && it.body !== lib().byId.get(it.id)?.body)
+      const rewritten = c.items.filter((it) => open.has(it.id) && it.mtime !== lib().byId.get(it.id)?.mtime)
       setLib(withChanged(lib(), c.items, c.removed, c.projects, c.tagCovers, s?.pins, c.groups))
       for (const it of rewritten) notify(`「${it.name}」が外部で変更されたため再読み込みしました`, 'info')
       if (c.removed.length) forget(c.removed)

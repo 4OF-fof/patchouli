@@ -35,6 +35,7 @@ arboard = "3.7.0"
 url = "2.5.8"
 patchouli-media = { version = "0.1.0", path = "media" }
 keyring = "4.2.0"
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_Security"] }

@@ -1,18 +1,48 @@
 import { entryId } from '../model/archive'
-import { emptyNote, emptyProject } from '../model/library'
-import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from '../samples/library'
+import { type Item, type Library, buildLibrary, emptyNote, emptyProject } from '../model/library'
+import { searchSample, withBody } from './notes'
+import { PINNED_PROJECTS, PINNED_TAGS, sampleBodies, sampleLibrary } from './samples/library'
 import { BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
 import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
-import { sampleSpec } from '../samples/spec'
+import { sampleSpec } from './samples/spec'
 import type { SettingValue } from '../../plugins/sdk'
-import type { Backend } from './types'
+import type { Backend, ListDiff } from '../backend/types'
 
 const MEDIA: readonly Media[] = ['image', 'video', 'audio']
 
+const applied = (list: string[], d: ListDiff) => [
+  ...list.filter((x) => !d.remove?.includes(x)),
+  ...(d.add ?? []).filter((x) => !list.includes(x)),
+]
+
+/** 開発時に Tauri の外で開く見本。書き換えは覚えておくだけで、ファイルには書かない。 */
 export function sampleBackend(): Backend {
   let n = 0
   const lib = sampleLibrary()
+  const bodies = sampleBodies()
+  // 検索は画面の書き換えを反映したもので行う
+  const items = new Map(lib.items.map((i) => [i.id, i]))
+  let now: Library | undefined = lib
+  const current = () =>
+    (now ??= buildLibrary(
+      [...items.values()],
+      lib.projects,
+      lib.today,
+      lib.tagCovers,
+      lib.pins,
+      lib.formats,
+      lib.groups,
+    ))
+  const put = (it: Item) => {
+    items.set(it.id, it)
+    now = undefined
+    return it
+  }
+  const change = (id: string, f: (it: Item) => Item) => {
+    const it = items.get(id)
+    return it && put(f(it))
+  }
   const imported = new Map<string, Media | undefined>()
   const data = new Map<string, string>()
   const settings = new Map<string, Record<string, SettingValue>>()
@@ -60,19 +90,38 @@ export function sampleBackend(): Backend {
     async open() {
       return { lib, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS, problems: [] }
     },
-    async saveItem() {
+    async saveItem(id, patch) {
+      if (patch.body !== undefined) bodies.set(id, patch.body)
+      const it = change(id, (old) => {
+        const next = {
+          ...old,
+          ...(patch.tags && { tags: applied(old.tags, patch.tags) }),
+          ...(patch.aliases && { aliases: applied(old.aliases ?? [], patch.aliases) }),
+          ...(patch.memo !== undefined && { memo: patch.memo }),
+          ...(patch.url !== undefined && { url: patch.url || undefined }),
+        }
+        return patch.body === undefined ? next : withBody(next, patch.body)
+      })
+      return { external: false, excerpt: it?.excerpt, links: it?.links }
+    },
+    noteBody: async (id) => bodies.get(id) ?? '',
+    search: async (query, chips) => searchSample(current(), (id) => bodies.get(id) ?? '', query, chips),
+    async moveItem(id, place) {
+      change(id, (it) => ({ ...it, ...place }))
       return undefined
     },
-    async moveItem() {
+    async renameItem(id, name) {
+      change(id, (it) => ({ ...it, name }))
       return undefined
     },
-    async renameItem() {
-      return undefined
+    async deleteItem(id) {
+      items.delete(id)
+      now = undefined
     },
-    async deleteItem() {},
     async saveState() {},
     async createNote(name, place) {
-      return emptyNote(`new-${++n}`, name, place)
+      bodies.set(`new-${++n}`, '')
+      return put(emptyNote(`new-${n}`, name, place))
     },
     async importData(file, place) {
       const dot = file.name.lastIndexOf('.')
@@ -81,16 +130,15 @@ export function sampleBackend(): Backend {
       const id = `import-${++n}`
       const media = MEDIA.find((m) => file.type.startsWith(`${m}/`))
       imported.set(id, media)
-      return {
+      return put({
         ...emptyNote(id, dot > 0 ? file.name.slice(0, dot) : file.name, place),
         note: false,
         ext,
-        body: undefined,
         aliases: undefined,
         src,
         thumb: media === 'image' ? src : undefined,
         media,
-      }
+      })
     },
     async createProject(name) {
       return emptyProject(name)

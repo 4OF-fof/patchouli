@@ -33,6 +33,7 @@ pub struct Session {
     pub latest: HashMap<String, String>,
     /// 開いたときに見つけた問題。画面を作り直したときにも出す。
     pub problems: Vec<String>,
+    pub search: crate::search::Shared,
 }
 
 #[cfg(debug_assertions)]

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { DropZone } from '../../components/overlay/DropZone/DropZone'
 import { withEmptyProject } from '../../model/library'
-import { sampleLibrary } from '../../samples/library'
+import { sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
 import { PlaceBar, placeEntries } from '../PlaceBar'
 import { ScreenFrame } from '../ScreenFrame'

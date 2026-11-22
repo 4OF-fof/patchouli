@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
-import { sampleLibrary } from '../../samples/library'
+import { sampleBackend } from '../../dev/backend'
+import { sampleLibrary } from '../../dev/samples/library'
 import { ScreenFrame } from '../ScreenFrame'
 import { NoteScreen, type NoteScreenProps } from './NoteScreen'
 
@@ -12,9 +13,16 @@ type Story = StoryObj
 
 const note = (o: Partial<NoteScreenProps> = {}, name = '配色メモ：秋の企画') => {
   const lib = sampleLibrary()
+  const backend = sampleBackend()
   return (
     <ScreenFrame>
-      <NoteScreen lib={lib} noteId={lib.byName.get(name)?.id ?? ''} {...o} />
+      <NoteScreen
+        lib={lib}
+        noteId={lib.byName.get(name)?.id ?? ''}
+        readBody={backend.noteBody}
+        search={backend.search}
+        {...o}
+      />
     </ScreenFrame>
   )
 }

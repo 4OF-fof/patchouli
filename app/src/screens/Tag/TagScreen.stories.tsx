@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
-import { PINNED_TAGS, sampleLibrary } from '../../samples/library'
+import { PINNED_TAGS, sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
 import { ScreenFrame } from '../ScreenFrame'
 import { TagScreen, type TagScreenProps } from './TagScreen'

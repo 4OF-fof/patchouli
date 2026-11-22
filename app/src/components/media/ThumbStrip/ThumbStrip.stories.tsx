@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
-import { sampleLibrary } from '../../../samples/library'
+import { sampleLibrary } from '../../../dev/samples/library'
 import { ThumbStrip } from './ThumbStrip'
 
 const items = sampleLibrary().items.slice(0, 14)

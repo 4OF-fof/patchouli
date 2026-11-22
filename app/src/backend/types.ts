@@ -27,6 +27,7 @@ import type {
 } from '../plugins/types'
 import type { CodeImage, FetchInit, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
 import type { OpCall } from '../plugins/ops'
+import type { SearchFn } from '../model/search'
 import type { Page } from '../plugins/links'
 import type { UiApi, UiItem } from '../plugins/ui'
 
@@ -388,9 +389,18 @@ export interface ArchiveActions {
   text(id: string, path: string): Promise<string>
 }
 
+/**
+ * 書き終えた結果。external は、アプリの外で変わっていたため本文などを書かずに読み直したときで、item は読み直したもの。
+ * そうでなければ、本文から作り直した抜粋とリンク先。
+ */
+export type Saved = { external: true; item: Item } | { external: false; excerpt?: string; links?: string[] }
+
 export interface Backend {
   open(): Promise<Opened>
-  saveItem(id: string, patch: ItemPatch): Promise<Item | undefined>
+  saveItem(id: string, patch: ItemPatch): Promise<Saved>
+  /** ノートの本文。 */
+  noteBody: (id: string) => Promise<string>
+  search: SearchFn
   moveItem(id: string, place: Place): Promise<Item | undefined>
   renameItem(id: string, name: string): Promise<Item | undefined>
   /** 本文を書き換えたノートから離れた。中身が変わったときのフックを呼ぶ。 */

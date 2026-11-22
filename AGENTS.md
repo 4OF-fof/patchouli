@@ -5,11 +5,11 @@
 - 仕様や設計は勝手に決めない。選択肢を示して決めてもらう。
 - テストは依頼されたときだけ書く。
 - Storybook がすでに起動していたら別のポートで立ち上げずに使い回す。別のセッションが起動したもの（`preview_start` が「Port 6006 is in use」で失敗したとき）は、`preview_start` に `url: "http://localhost:6006"` を渡して開く。
-- 実際の素材ライブラリには手を出さない。画面はサンプルデータ（`app/src/samples/`）で、ファイルを扱う動作は動作確認用ライブラリ（`example/dev-library/`）で確認する。
+- 実際の素材ライブラリには手を出さない。画面はサンプルデータ（`app/src/dev/samples/`）で、ファイルを扱う動作は動作確認用ライブラリ（`example/dev-library/`）で確認する。
 
 ## サンプルと動作確認用ライブラリ
 
-- 内容は `app/src/samples/spec.ts` の 1 か所で定義する。画面のサンプル（`library.ts`）と `example/dev-library/` はどちらもここから生成するため、内容を変えるときは `spec.ts` を編集する。
+- 内容は `app/src/dev/samples/spec.ts` の 1 か所で定義する。画面のサンプル（`library.ts`）と `example/dev-library/` はどちらもここから生成するため、内容を変えるときは `spec.ts` を編集する。
 - `example/dev-library/` は `node scripts/dev-library.ts` で生成する（`ffmpeg` と `app` の `pnpm install` が必要）。再生成するたびに上書きされるため、直接編集しない。
 - 負荷検証時は `node scripts/dev-library.ts --stress` で `example/stress-library/` に大規模ライブラリを生成し、`PATCHOULI_LIBRARY` で開く。内容は `spec.ts` の `stressSpec` で定義する。
 - 開発中のアプリは既定でこのライブラリと `example/dev-plugins/` のプラグイン保存先を使用する。プラグイン保存先はライブラリを再生成するたびに空にする。設定は `example/dev-settings.json` に保存する。

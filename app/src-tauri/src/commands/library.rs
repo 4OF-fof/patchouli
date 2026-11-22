@@ -89,9 +89,25 @@ pub async fn save_item(
     core: State<'_, Core>,
     id: String,
     patch: patchouli_core::library::ItemPatch,
-) -> Result<Option<patchouli_core::library::StoredItem>, String> {
+) -> Result<patchouli_core::library::api::Saved, String> {
     let core = core.inner().clone();
     run(move || patchouli_core::library::api::save_item(&core, id, patch)).await
+}
+
+#[tauri::command]
+pub async fn note_body(core: State<'_, Core>, id: String) -> Result<String, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::note_body(&core, id)).await
+}
+
+#[tauri::command]
+pub async fn search_items(
+    core: State<'_, Core>,
+    query: String,
+    chips: Vec<patchouli_core::search::Chip>,
+) -> Result<Vec<patchouli_core::search::Hit>, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::search_items(&core, query, chips)).await
 }
 
 #[tauri::command]

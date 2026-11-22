@@ -27,7 +27,8 @@ export interface StoredItem {
   memo: string
   url?: string
   aliases?: string[]
-  body?: string
+  excerpt?: string
+  links?: string[]
   mtime: number
   width?: number
   height?: number
@@ -129,7 +130,8 @@ export function toItem(
     ext: s.ext,
     memo: s.memo,
     ...(s.url && { url: s.url }),
-    ...(s.body !== undefined && { body: s.body }),
+    ...(s.excerpt && { excerpt: s.excerpt }),
+    ...(s.links?.length && { links: s.links }),
     ...(s.aliases && { aliases: s.aliases }),
     ...(urls.src && { src: urls.src }),
     ...(urls.thumb && { thumb: urls.thumb }),

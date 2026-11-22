@@ -25,6 +25,7 @@ import {
 } from '../../components/editor/NoteEditor/NoteEditor'
 import { type Item, type Library, type Place, headingsOf, placeOf, refsOf, relDay } from '../../model/library'
 import { prefs } from '../../model/prefs'
+import type { SearchFn } from '../../model/search'
 import { useTagPicker } from '../useTagPicker'
 import shared from '../screen.module.css'
 import styles from './NoteScreen.module.css'
@@ -40,7 +41,13 @@ export interface NoteScreenProps {
   onOpenRef?: (id: string) => void
   onOpenTag?: (tag: string) => void
   onTogglePin?: (id: string) => void
+  /** リンクの挿入で項目を探す。 */
+  search?: SearchFn
+  /** ノートの本文を読む。 */
+  readBody: (id: string) => Promise<string>
   onBody?: (id: string, body: string) => void
+  /** 本文を読めなかったとき。 */
+  onError?: (e: unknown) => void
   /** 本文を書き換えたノートから離れたとき。ほかのノートに移ったときや、タブが見えなくなったとき。 */
   onLeave?: (id: string) => void
   onRename?: (id: string, name: string) => void
@@ -89,8 +96,27 @@ export function NoteScreen(props: NoteScreenProps) {
   const more = (e: MouseEvent & { currentTarget: HTMLElement }) => itemMenu?.open(props.noteId, menuBelow(e))
   let moreBtn: HTMLButtonElement | undefined
   let editor: NoteEditorApi | undefined
-  // ライブラリはサムネイルが届くたびに作り直すので、本文が変わったときだけ数え直す
-  const body = createMemo(() => note()?.body ?? '')
+  // 本文は開いたときと、アプリの外での変更を読み直して更新日時が変わったときに読む。
+  // 読み終えるまでは、前のノートの本文を書き込まないよう編集欄を出さない
+  const [loaded, setLoaded] = createSignal<{ id: string; text: string }>()
+  createEffect(
+    on(
+      () => [props.noteId, note()?.mtime] as const,
+      ([id]) => {
+        let live = true
+        onCleanup(() => (live = false))
+        void props.readBody(id).then(
+          (text) => live && setLoaded({ id, text }),
+          (e: unknown) => props.onError?.(e),
+        )
+      },
+    ),
+  )
+  const read = () => {
+    const l = loaded()
+    return l?.id === props.noteId ? l.text : undefined
+  }
+  const body = createMemo(() => read() ?? '')
   const headings = createMemo(() => headingsOf(body()))
   const into = () => {
     const n = note()
@@ -259,28 +285,33 @@ export function NoteScreen(props: NoteScreenProps) {
                   <dd>{relDay(lib(), n().moved)}</dd>
                 </dl>
               </Show>
-              <NoteEditor
-                lib={lib()}
-                noteId={n().id}
-                place={placeOf(n())}
-                value={body()}
-                onChange={(md) => {
-                  edited = n().id
-                  props.onBody?.(n().id, md)
-                }}
-                onOpenRef={props.onOpenRef}
-                onCreateNote={async (name) => props.onCreateNote?.(name, placeOf(n()))}
-                embedOf={props.embedOf}
-                urlEmbedOf={props.urlEmbedOf}
-                urlPreviewOf={props.urlPreviewOf}
-                syntax={props.syntax}
-                onOpenPage={props.onOpenPage}
-                onImport={props.onImport && ((files) => props.onImport?.(files, placeOf(n())) ?? Promise.resolve([]))}
-                ref={(api) => {
-                  editor = api
-                  props.editorRef?.(api)
-                }}
-              />
+              <Show when={read() !== undefined}>
+                <NoteEditor
+                  lib={lib()}
+                  noteId={n().id}
+                  place={placeOf(n())}
+                  value={body()}
+                  search={props.search}
+                  onChange={(md) => {
+                    const id = n().id
+                    edited = id
+                    setLoaded({ id, text: md })
+                    props.onBody?.(id, md)
+                  }}
+                  onOpenRef={props.onOpenRef}
+                  onCreateNote={async (name) => props.onCreateNote?.(name, placeOf(n()))}
+                  embedOf={props.embedOf}
+                  urlEmbedOf={props.urlEmbedOf}
+                  urlPreviewOf={props.urlPreviewOf}
+                  syntax={props.syntax}
+                  onOpenPage={props.onOpenPage}
+                  onImport={props.onImport && ((files) => props.onImport?.(files, placeOf(n())) ?? Promise.resolve([]))}
+                  ref={(api) => {
+                    editor = api
+                    props.editorRef?.(api)
+                  }}
+                />
+              </Show>
             </article>
           </ScrollArea>
 

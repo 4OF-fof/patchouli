@@ -171,8 +171,10 @@ export interface LibraryItem {
   /** 所属するプロジェクト名。 */
   project: string | null
   tags: string[]
-  /** ノートの本文（Markdown）。他項目へのリンクは [名前](patchouli:<id>)、埋め込みは ![名前](patchouli:<id>)。 */
-  body?: string
+  /** ノートの本文を平文にした先頭（400 文字まで）。本文は api.notes.read で読む。 */
+  excerpt?: string
+  /** ノートの本文にあるリンクと埋め込みのリンク先の ID。本文では、リンクは [名前](patchouli:<id>)、埋め込みは ![名前](patchouli:<id>) と書く。 */
+  links?: string[]
   /** 項目のメタデータ。 */
   meta: ItemMeta
   /** 更新日時（ミリ秒）。 */

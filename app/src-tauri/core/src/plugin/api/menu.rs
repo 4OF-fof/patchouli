@@ -317,7 +317,7 @@ fn note_with(
         ..ItemPatch::default()
     };
     lib.save_item(&it.id, &patch)?;
-    it.body = Some(body);
+    it.set_body(Some(body));
     Ok(it)
 }
 

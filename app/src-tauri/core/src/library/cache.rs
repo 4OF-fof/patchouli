@@ -12,7 +12,7 @@ use crate::plugin::Reads;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 7;
+const VERSION: i32 = 8;
 
 /// この版から、波形から描いたサムネイルをジャケットと別の場所に置く。
 const WAVE_THUMBS_APART: i32 = 5;
@@ -186,7 +186,8 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
             file_mtime REAL NOT NULL,
             meta_mtime REAL NOT NULL,
             saved INTEGER NOT NULL,
-            item TEXT NOT NULL
+            item TEXT NOT NULL,
+            body TEXT
         );
         CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, project TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, dir TEXT NOT NULL, grp TEXT NOT NULL);
@@ -201,7 +202,7 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
 fn put_rows(c: &Connection, rows: &[Row]) -> Result<(), String> {
     let mut st = c
         .prepare_cached(
-            "INSERT OR REPLACE INTO items (path, file_mtime, meta_mtime, saved, item) VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT OR REPLACE INTO items (path, file_mtime, meta_mtime, saved, item, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
         )
         .map_err(|e| e.to_string())?;
     for r in rows {
@@ -211,7 +212,8 @@ fn put_rows(c: &Connection, rows: &[Row]) -> Result<(), String> {
             r.sig.file,
             r.sig.meta,
             r.saved,
-            item
+            item,
+            r.item.body
         ])
         .map_err(|e| e.to_string())?;
     }
@@ -339,6 +341,18 @@ impl Cache {
         self.query_rows("WHERE json_extract(item, '$.note') = 1", [])
     }
 
+    /// ids の行。ないものは含まない。
+    pub fn rows_by_id(&self, ids: &[String]) -> Result<Vec<Row>, String> {
+        let marks = vec!["?"; ids.len()].join(", ");
+        Ok(self
+            .query_rows(
+                &format!("WHERE json_extract(item, '$.id') IN ({marks})"),
+                rusqlite::params_from_iter(ids),
+            )?
+            .into_values()
+            .collect())
+    }
+
     pub fn row(&self, path: &Path) -> Result<Option<Row>, String> {
         Ok(self
             .query_rows("WHERE path = ?1", [path.to_string_lossy()])?
@@ -354,7 +368,7 @@ impl Cache {
         self.with("読めない", |c| {
             let mut st = c
                 .prepare(&format!(
-                    "SELECT file_mtime, meta_mtime, saved, item FROM items {filter}"
+                    "SELECT file_mtime, meta_mtime, saved, item, body FROM items {filter}"
                 ))
                 .map_err(|e| e.to_string())?;
             let it = st
@@ -366,14 +380,16 @@ impl Cache {
                         },
                         r.get::<_, bool>(2)?,
                         r.get::<_, String>(3)?,
+                        r.get::<_, Option<String>>(4)?,
                     ))
                 })
                 .map_err(|e| e.to_string())?;
             let mut out = HashMap::new();
             for r in it {
-                let (sig, saved, item) = r.map_err(|e| e.to_string())?;
+                let (sig, saved, item, body) = r.map_err(|e| e.to_string())?;
                 match serde_json::from_str::<StoredItem>(&item) {
-                    Ok(item) => {
+                    Ok(mut item) => {
+                        item.body = body;
                         out.insert(item.file.clone(), Row { item, saved, sig });
                     }
                     Err(e) => warn("一部読めない", e),

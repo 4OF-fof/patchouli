@@ -11,7 +11,7 @@ import {
   onMount,
   untrack,
 } from 'solid-js'
-import { type Backend, type Orphan, type ThumbApplied, sampleBackend } from './backend'
+import type { Backend, Orphan, ThumbApplied } from './backend'
 import type { RemoteAsk, RemotePermission } from './backend/types'
 import { RemoteAskDialog } from './components/dialog/RemoteAskDialog/RemoteAskDialog'
 import { DropZone } from './components/overlay/DropZone/DropZone'
@@ -24,7 +24,7 @@ import { TagMergeDialog } from './components/dialog/TagMergeDialog/TagMergeDialo
 import { Toast } from './components/overlay/Toast/Toast'
 import { Peek } from './components/overlay/Peek/Peek'
 import { ItemMenu } from './components/overlay/ItemMenu/ItemMenu'
-import { type Library, hasTag, noteRefs, tagClash } from './model/library'
+import { type Library, hasTag, tagClash } from './model/library'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './components/media/HoverPreview/HoverPreview'
@@ -77,7 +77,7 @@ const tabsAt = () => prefs().tabsAt
 
 export interface AppProps {
   lib: Library
-  backend?: Backend
+  backend: Backend
   pinnedProjects?: string[]
   pinnedTags?: string[]
   orphans?: Orphan[]
@@ -98,7 +98,7 @@ const showPrefs = () => {
 }
 
 export function App(props: AppProps) {
-  const backend = props.backend ?? sampleBackend()
+  const backend = props.backend
   const { notice, setNotice, notify, fail, failLoad, failOpen, persist } = createNotice()
   const changeThumb = (done: Promise<ThumbApplied | null>) =>
     void done.then(
@@ -407,7 +407,10 @@ export function App(props: AppProps) {
       onOpenRef={openRef}
       onOpenTag={(tag) => go({ s: 'tag', tag })}
       onTogglePin={togglePin}
-      onBody={(id, body) => editItem(id, { body }, { body })}
+      readBody={backend.noteBody}
+      search={backend.search}
+      onBody={(id, body) => editItem(id, {}, { body })}
+      onError={fail}
       onLeave={(id) => void flushWrites().then(() => backend.noteLeft?.(id))}
       onRename={renameItem}
       onMove={moveItem}
@@ -496,7 +499,7 @@ export function App(props: AppProps) {
     const skip = ignored()
     return l.items.flatMap((it) => {
       if (!it.note || open.has(it.id) || skip.has(it.id)) return []
-      const lost = new Set(noteRefs(it).filter((id) => !l.byId.has(id)))
+      const lost = new Set((it.links ?? []).filter((id) => !l.byId.has(id)))
       return lost.size ? [{ note: it, lost: lost.size }] : []
     })
   })
@@ -750,6 +753,7 @@ export function App(props: AppProps) {
                   bar={
                     <AppBar
                       lib={lib()}
+                      search={backend.search}
                       onGo={onGo}
                       onOpenProject={(name) => go({ s: 'project', name })}
                       onOpenGroup={openGroup}
