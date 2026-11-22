@@ -50,9 +50,8 @@ const MEDIA_OF: Record<string, Media> = {
   flac: 'audio',
   url: 'link',
   zip: 'archive',
-  // 例のプラグイン（example_psd）が読む
-  psd: 'image',
   // アプリもプラグインも読めない（開くと、対応するプラグインがないことを出す）
+  psd: 'other',
   ai: 'other',
 }
 

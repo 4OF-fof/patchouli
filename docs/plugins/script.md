@@ -1,19 +1,19 @@
 # スクリプト（TypeScript）
 
-スクリプトはアプリ本体と同じ WebView 上で動作する ES モジュールであり、`@patchouli/plugin` から型とヘルパーを import する。型定義の詳細は SDK の `index.ts` に記載されている。
+スクリプトは `script.ts` に書く ES モジュールであり、アプリ本体と同じ WebView 上で画面への描画を受け持つ。`@patchouli/plugin` から型とヘルパーを import する。型定義の詳細は SDK の `index.ts` と `ops.ts` に記載されている。
 
 ```ts
 import { definePlugin } from '@patchouli/plugin'
 
-interface Zip {
-  methods: { entries(): { entries: { path: string; size: number }[]; packed: number } }
-  settings: { sort: string }
+interface Csv {
+  methods: { rows(args: { limit: number }): string[][] }
+  settings: { header: boolean }
 }
 
-export default definePlugin<Zip>({
+export default definePlugin<Csv>({
   mount(el, api) {
-    void api.call('entries').then(({ entries }) => {
-      el.textContent = `${entries.length} 件`
+    void api.call('rows', { limit: 100 }).then((rows) => {
+      el.textContent = `${rows.length} 行`
     })
     return () => el.replaceChildren()
   },
@@ -23,106 +23,146 @@ export default definePlugin<Zip>({
 - 型引数の `methods` に WASM の `call` で呼び出せる関数、`settings` に設定のキーと値の型を指定すると `api.call` と `api.settings()` に型が付く
 - `api.call(method, args?)` は `args` を JSON 文字列に変換して WASM の `call` に渡し、戻り値の文字列を JSON としてパースする（空文字列なら `undefined`）
 
-## エクスポートする関数
+## エクスポートするもの
 
-`default` エクスポートに対象機能（`plugin.json` の `formats` の `script`・`links`・`screens`・`notes` の `script`・`covers`）に対応する関数を定義する。
+`default` エクスポートに、`plugin.json` の `types` に書いた種類のプロパティを定義する。
 
-| プロパティ         | 対応する機能 | 戻り値・内容                                                                             |
-| ------------------ | ------------ | ---------------------------------------------------------------------------------------- |
-| `mount(el, api)`   | `view`       | 画面を閉じるときに呼ばれるクリーンアップ関数（任意）                                     |
-| `thumbnail(api)`   | `thumbnail`  | `{ png, width?, height? }` または `null`。`width`・`height` は元素材のピクセルサイズ     |
-| `thumbnailTimeout` | `thumbnail`  | タイムアウト時間（ms）。既定は 10 秒、最大 30 秒                                         |
-| `hover(el, api)`   | `hover`      | カーソルが離れたときに呼ばれるクリーンアップ関数（任意）                                 |
-| `embed(el, api)`   | `embed`      | 埋め込み要素が破棄されるときに呼ばれるクリーンアップ関数（任意）                         |
-| `details(api)`     | `details`    | `{ label, value }` の配列                                                                |
-| `excerpt(api)`     | `excerpt`    | `{ start?, end?, images? / audio? / text? }` の配列。`api.budget` の上限内で返す         |
-| `links`            | `links`      | `thumbnail`・`mount`・`details`・`excerpt`・`hover`・`embed` を持つオブジェクト          |
-| `screens`          | `screens`    | 画面 ID → `{ mount(el, api) }`                                                           |
-| `code`             | `notes`      | 言語名 → `{ render(el, api), update?(el, api) }`。`render` は破棄時のクリーンアップ関数を返す |
-| `covers`           | `covers`     | カード ID → `{ mount(el, api) }`                                                         |
+| プロパティ       | `types`  | 内容                                                                                                   |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------ |
+| `mount(el, api)` | `format` | 詳細表示を描画する。`false` を返すと WASM の `view` の画像か、アプリ本体が読める形式ならその表示に切り替わる |
+| `hover(el, api)` | `format` | サムネイルにカーソルを合わせたときのホバー表示を描画する                                               |
+| `embed(el, api)` | `format` | ノートへの埋め込み表示を描画する                                                                       |
+| `links`          | `link`   | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                 |
+| `code`           | `note`   | 言語名 → `{ render(el, api), update?(el, api) }`                                                       |
+| `slash`          | `note`   | ノートの `/` メニューに追加する項目の配列                                                              |
+| `screens`        | `page`   | 画面 ID → `{ label, icon?, place?, mount(el, api) }`                                                   |
+| `covers`         | `page`   | カード ID → `{ label, note?, on?, multiple?, mount(el, api) }`                                         |
 
-- `hover` はカーソルを合わせているカード 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能
+- 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
+- `hover` はカーソルを合わせているサムネイル 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能
 - `embed` の `el` はノート本文の幅になり、高さは描画内容に合わせて決まる
-- `excerpt` の `api.signal` はタイムアウト時や中断時に abort される
+- 画面 ID とカード ID には英数字・ハイフン・アンダースコアのみ使用できる
 
-## API
+## 共通の API
 
-素材 1 件に対する `Api` オブジェクトは `mount`・`thumbnail`・`hover`・`embed`・`details`・`excerpt` に渡される。
+どの API にもライブラリの操作（[ライブラリの操作](#ライブラリの操作)）と次のメソッドがある。
 
-| プロパティ・メソッド         | 内容                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| `item`                       | `{ id, name, ext, url? }`。`url` は実ファイルの URL で、`fetch` や `img`・`video` の `src` に使用可能 |
-| `read(offset, length)`       | ファイル内容を `Uint8Array` で読み取る。1 回につき最大 16 MB                                     |
-| `call(method, args?)`        | 同一プラグインの WASM の `call` を呼び出す                                                       |
-| `plugin(id).call(...)`       | `required`・`optional` の `plugins` に指定した依存プラグインの WASM の `call` を呼び出す         |
-| `settings()`・`setSetting()` | プラグイン設定の取得・更新                                                                       |
-| `getData()`・`setData()`     | ライブラリごとに保存されるプラグイン固有データの取得・更新（WASM の `get-data`・`set-data` と共通） |
-| `wasm()`                     | 同一プラグインの WASM の同名機能（`thumbnail`・`details`・`excerpt`）を呼び出す                  |
+| メソッド                     | 内容                                                                                                 |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `settings()`・`setSetting()` | プラグイン設定の取得・更新。`secret` の値も含む                                                      |
+| `getData()`・`setData()`     | ライブラリごとに保存されるプラグイン固有データの取得・更新（WASM の `get-data`・`set-data` と共通）。`setData` の値を省略すると削除される |
 
-`excerpt` 内で `api.wasm()` を呼ぶと、WASM が生成した区間の位置と種別のみが返り、実データはアプリ本体側で保持・結合される（スクリプト側で再度返す必要はない）。
+## format
 
-### links
+`mount`・`hover`・`embed` には素材 1 件に対する `Api` が渡される。
 
-`links` の各関数には URL 用の `LinkApi` が渡される。
+| プロパティ・メソッド   | 内容                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `item`                 | `{ id, name, ext, url? }`。`url` は実ファイルの URL で、`fetch` や `img`・`video` の `src` に使用可能   |
+| `read(offset, length)` | ファイル内容を `Uint8Array` で読み取る。1 回につき最大 16 MB                                            |
+| `call(method, args?)`  | 同じプラグインの WASM の `call` を呼び出す                                                              |
+| `plugin(id).call(...)` | `dependencies` の `plugins` に指定した依存プラグインの WASM の `call` を呼び出す。対象が有効かつ最小バージョンを満たす場合のみ |
 
-| プロパティ・メソッド | 内容                                                                                                                               |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `url`                | 対象の URL                                                                                                                         |
-| `fetch(url)`         | アプリ本体経由で HTTP GET を行い、`{ status, url, type?, body }` を返す。CORS の制限を受けない。`plugin.json` の `fetch` に指定したホストのみ、最大 16 MB |
-| `edge`               | `thumbnail` で渡される長辺の最大サイズ（px）                                                                                       |
-| `budget`・`signal`   | `excerpt` で渡される上限設定と `AbortSignal`（`Api` と同じ）                                                                       |
-| `settings()` など    | プラグイン設定と保存データ（`Api` と同じ）                                                                                         |
+## links
+
+`links` の各関数には URL 用の `LinkApi` が渡される。サムネイル・詳細欄・AI 解析の区間は WASM の `link-thumbnail`・`link-details`・`link-excerpt` が作る。
+
+| プロパティ・メソッド | 内容                                                                                                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `url`                | 対象の URL                                                                                                                                 |
+| `fetch(url, init?)`  | アプリ本体経由で HTTP リクエストを送り、`{ status, url, type?, headers, body }` を返す。CORS の制限を受けない。`plugin.json` の `fetch` に指定したホストのみ、最大 16 MB |
+
+`fetch` の `init` は `{ method?, headers?, body? }`。`method` は `GET`（既定）・`POST`・`PUT`・`PATCH`・`DELETE` のいずれかで、`GET` では `body` を送れない。
 
 `embed` はショートカットファイル（`.url`）をノートに埋め込んだ場合と、URL を直接ノートに埋め込んだ場合の両方で使われる。
 
-### screens
-
-画面の `mount(el, api)` に渡される `el` は画面全体の領域を持ち、溢れた内容はスクロール可能になる。
-
-| プロパティ・メソッド                                         | 内容                                                                           |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `targets()`                                                  | 右クリックメニューから開いた際に選択されていた項目の配列。それ以外の経路では空 |
-| `items()`・`item(id)`                                        | ライブラリ内の全項目・指定 ID の項目を取得                                     |
-| `onChange(fn)`                                               | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
-| `open(id)`・`openTag(tag)`・`openProject(name)`              | 項目・タグ・プロジェクトを開く。`{ newTab: true }` で新しいタブで開く          |
-| `createNote({ name?, body?, project? })`                     | ノートを作成する。同名のノートがある場合は末尾に連番が付く                     |
-| `setBody(id, body)`・`setTags(id, tags)`・`rename(id, name)` | 項目を更新する。保存に失敗した場合はアプリ本体がエラー通知を出して再読み込みする |
-| `settings()` など                                            | プラグイン設定と保存データ（`Api` と同じ）                                     |
-
-ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
-
-### code
+## code
 
 コードブロックの `render(el, api)` と `update(el, api)` には `CodeApi` が渡される。`el` の幅は本文の幅になり、高さは描画内容に合わせて決まる。`el` 内のクリックやキー入力はノートエディタ側には伝播しない。
 
-| プロパティ・メソッド | 内容                                                                      |
-| -------------------- | ------------------------------------------------------------------------- |
-| `lang`               | ```` ``` ```` の直後に指定された言語名（小文字）                          |
-| `source`             | コードブロックの中身（囲みの ```` ``` ```` の行を除く）                   |
-| `setSource(source)`  | コードブロックの中身を書き換える                                          |
-| `wasm()`             | 同一プラグインの WASM の `render` を現在の `source` で呼び出し、`{ svg }` または `{ png }` を返す |
-| `fetch(url)`         | `LinkApi` と同じ                                                          |
-| `settings()` など    | プラグイン設定と保存データ（`Api` と同じ）                                |
+| プロパティ・メソッド | 内容                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| `lang`               | ```` ``` ```` の直後に指定された言語名（小文字）                                                 |
+| `source`             | コードブロックの中身（囲みの ```` ``` ```` の行を除く）                                          |
+| `setSource(source)`  | コードブロックの中身を書き換える                                                                 |
+| `wasm()`             | 同じプラグインの WASM の `render` を現在の `source` で呼び出し、`{ svg }` または `{ png }` を返す |
+| `fetch(url, init?)`  | `LinkApi` と同じ                                                                                 |
 
 `update` はコードブロックの内容が変わるたび（エディタでの編集時および `setSource` 呼び出し後）に呼ばれる。`update` を省略した場合は、`render` が返したクリーンアップ関数を実行してから再度 `render` が呼ばれる。
 
-### covers
+### slash
+
+| キー     | 内容                                                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------- |
+| `label`  | メニューに表示する名前                                                                                      |
+| `icon`   | アプリ本体のアイコン名（`codeBlock`・`diagram`・`math` など）。省略時や未定義の名前はプラグインのアイコン   |
+| `keys`   | `/` メニューの絞り込みで名前のほかに一致させる検索語。空白区切りで指定する                                  |
+| `insert` | 挿入するテキスト。カーソル行が空ならその行に、文字があれば次の段落として挿入し、`$0` の位置にカーソルを置く |
+
+## screens
+
+| キー    | 内容                                                                                |
+| ------- | ----------------------------------------------------------------------------------- |
+| `label` | ナビゲーションメニューやタブに表示する名前                                          |
+| `icon`  | アプリ本体のアイコン名（`home`・`grid`・`note` など）。省略時はプラグインのアイコン |
+| `place` | ナビゲーションメニュー・コマンド・起動時の画面の選択肢に表示するか。既定は `true`   |
+
+画面はタブとして開く。`place` が `false` の画面は WASM の `run-menu` の結果（`screen`）から開く。
+
+画面の `mount(el, api)` に渡される `el` は画面全体の領域を持ち、溢れた内容はスクロール可能になる。`api` は `ScreenApi`。
+
+| プロパティ・メソッド                            | 内容                                                                           |
+| ----------------------------------------------- | ------------------------------------------------------------------------------ |
+| `targets()`                                     | 右クリックメニューから開いた際に選択されていた項目の配列。それ以外の経路では空 |
+| `items()`・`item(id)`                           | ライブラリ内の全項目・指定 ID の項目を取得                                     |
+| `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
+| `open(id)`・`openTag(tag)`・`openProject(name)` | 項目・タグ・プロジェクトを開く。`{ newTab: true }` で新しいタブで開く          |
+
+`items()` が返す項目には、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
+
+## covers
+
+| キー       | 内容                                                                             |
+| ---------- | -------------------------------------------------------------------------------- |
+| `label`    | カードの見出しと「セクションを追加」メニューに表示する名前                       |
+| `note`     | 「セクションを追加」メニューで名前の下に表示する補足説明                         |
+| `on`       | 配置できる画面。`tag`（タグの概要）・`project`（プロジェクトの概要）。既定は両方 |
+| `multiple` | 1 つの概要欄に複数配置できるか。既定は `false`                                   |
 
 概要カードの `mount(el, api)` にはカード 1 枚ごとの `CoverApi` が渡される。`el` の幅は概要欄の幅になり、高さは描画内容に合わせて決まる。
 
-| プロパティ・メソッド        | 内容                                                                                             |
-| --------------------------- | ------------------------------------------------------------------------------------------------ |
-| `on`                        | 配置先の画面種別（`tag` または `project`）                                                       |
-| `name`                      | タグ名またはプロジェクト名                                                                       |
-| `id`                        | カードの ID。同じ種類のカードを複数配置した際の識別に使える                                      |
-| `value`・`setValue(value?)` | カードに保存された JSON 値の取得・更新。引数なしで呼ぶと削除される。カード削除時にも消去される   |
-| `editing`・`onEditing(fn)`  | 「概要を編集」モード中かどうか。`onEditing` は編集モードの開始・終了時に呼ばれる                 |
+| プロパティ・メソッド        | 内容                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `on`                        | 配置先の画面種別（`tag` または `project`）                                                                                     |
+| `name`                      | タグ名またはプロジェクト名                                                                                                     |
+| `id`                        | カードの ID。同じ種類のカードを複数配置した際の識別に使える                                                                    |
+| `value`・`setValue(value?)` | カードに保存された JSON 値の取得・更新。引数なしで呼ぶと削除される。カード削除時にも消去される                                 |
+| `editing`・`onEditing(fn)`  | 「概要を編集」モード中かどうか。`onEditing` は編集モードの開始・終了時に呼ばれる                                               |
 | `items()`                   | 画面に表示されている対象項目の一覧。タグ画面でサブタグ絞り込み中は絞り込み後の項目、プロジェクト画面ではサブフォルダ内を含む全項目 |
-| `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                           |
-| `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                          |
-| `settings()` など           | プラグイン設定と保存データ（`Api` と同じ）                                                       |
+| `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                                                         |
+| `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                                                        |
 
 `onEditing`・`onChange` は戻り値の関数でリスナーを解除する。
+
+## ライブラリの操作
+
+名前と引数は CLI の JSON-RPC と同じで、`api.items.list({ tags: ['資料'] })` のように呼ぶ。書き換えた結果は、操作が終わったあとに画面の API の `items()` と `onChange` に反映される。
+
+| 操作                                                                  | 内容                                                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `library.info()`                                                      | 開いているライブラリの場所と件数                                                     |
+| `items.list(p?)`・`items.get({ id })`                                 | 項目の一覧（更新順。`query`・`tags`・`project`・`group`・`type`・`exts` で絞り込む）と取得 |
+| `items.import`・`items.importUrl`・`items.addLink`・`items.importData` | ファイル・URL のファイル・ショートカット・Base64 のデータの取り込み                  |
+| `items.replace({ id, data })`                                         | 素材のファイル内容の置き換え                                                         |
+| `items.update`・`items.setTags`・`items.rename`・`items.move`          | タグ・別名・メモ・URL・名前・所属の変更                                              |
+| `items.delete({ id })`                                                | ごみ箱に移動                                                                         |
+| `notes.read`・`notes.create`・`notes.write`・`notes.append`           | ノートの本文の読み取り・作成・書き換え・追記                                         |
+| `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
+| `projects.list`・`projects.create`・`projects.rename`・`projects.delete` | プロジェクトの一覧・作成・名前の変更・削除                                         |
+| `groups.create(p)`                                                    | グループの作成                                                                       |
+| `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |
+| `export.clipboard({ text })`・`export.file({ name, data })`           | クリップボードへのコピーと、保存先をユーザーに選ばせるファイルの書き出し             |
+| `app.show(p?)`・`app.quit()`                                          | ウィンドウの表示（`id` を指定するとその項目を開く）とアプリの終了                    |
 
 ## スタイルと UI 要素
 

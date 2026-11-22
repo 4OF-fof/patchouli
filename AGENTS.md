@@ -21,9 +21,9 @@
 
 - SDK（型定義・`definePlugin`・build / zip の CLI・WIT）の元ファイルは `app/plugins/sdk/` にある。編集したら `node scripts/plugin-template.ts` で別リポジトリのテンプレート（`../patchouli-plugin/patchouli-plugin-template/patchouli/`）にコピーする。このときテンプレートの `plugin.json` の `version` も本体の版に書き換わり、push するとその版でテンプレートがリリースされる。コピー先は直接編集しない。
 - npm には公開しない。外部のプラグイン作成者は SDK を同梱した [patchouli-plugin-template](https://github.com/4OF-fof/patchouli-plugin-template) をコピーして使用する。
-- `plugin.json` の形式ごとの `parts` のうち、`script` に指定したものはアプリと同じ WebView で動作する TypeScript（スクリプト）、それ以外は権限を制限した WASM が処理する。スクリプト内から `api.wasm()` で WASM の同名機能を呼び出せる。`links`・`screens`・`covers` はスクリプト、`menu`・`hooks` は WASM が処理する。
-- スクリプトはコア機能も外部プラグインも TypeScript で実装し、`@patchouli/plugin` から import する。`plugin.json` のトップレベルの `script` にはビルド後の `.js` のパスを指定する（ソースファイルは拡張子を `.ts` にしたもの）。
-- コア機能のスクリプトは `build.rs` が CLI でビルドしてバイナリに埋め込む。スクリプトを持つコア機能は `build.rs` の `UI_PLUGINS` に記載する。
+- `plugin.json` の `types`（`format`・`link`・`note`・`page`・`action`）に書いた機能のうち、サムネイルなどの生成とライブラリの操作は権限を制限した WASM（`plugin.wasm`）、画面への描画はアプリと同じ WebView で動作する TypeScript（スクリプト、`script.js`）が処理する。スクリプトから `api.call` で WASM の `call` を呼び出せる。
+- スクリプトはコア機能も外部プラグインも `script.ts` に TypeScript で実装し、`@patchouli/plugin` から import する。
+- コア機能のスクリプトは `core/build.rs` が CLI でビルドしてバイナリに埋め込む。スクリプトを持つコア機能は `core/build.rs` の `UI_PLUGINS` に記載する。
 
 ## ブランチとバージョン
 
