@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -23,15 +23,13 @@ const OPEN_WAIT: Duration = Duration::from_secs(60);
 const DOWNLOAD_LIMIT: u64 = 2 << 30;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
-/// peer は頼んできた口。トーストの再試行を、その口に知らせる。
-pub fn call(app: &AppHandle, peer: u64, method: &str, p: &Value) -> Result<Value, String> {
+pub fn call(app: &AppHandle, method: &str, p: &Value) -> Result<Value, String> {
     match method {
         "app.show" => return show(app, p),
         "app.quit" => {
             tray::quit(app);
             return Ok(Value::Null);
         }
-        "toast.show" => return toast(app, peer, p),
         _ => {}
     }
     wait_open(app)?;
@@ -147,29 +145,21 @@ fn wait_open(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// 開くよう頼まれた素材かノート。窓をこれから作るときは、画面ができてから受け取る。
+static OPEN: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn take_open() -> Option<String> {
+    OPEN.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
 fn show(app: &AppHandle, p: &Value) -> Result<Value, String> {
-    tray::show_main(app);
     if let Some(id) = opt_text(p, "id") {
         wait_open(app)?;
         stored(&app.state::<Current>(), &id)?;
-        app.emit_to(web::MAIN, "remote-open", &id)
-            .map_err(|e| e.to_string())?;
+        *OPEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(id);
+        let _ = app.emit_to(web::MAIN, "remote-open", ());
     }
-    Ok(Value::Null)
-}
-
-fn toast(app: &AppHandle, peer: u64, p: &Value) -> Result<Value, String> {
-    text(p, "key")?;
-    let state = text(p, "state")?;
-    if !["saving", "saved", "failed"].contains(&state.as_str()) {
-        return Err("state には saving・saved・failed のいずれかを指定してください".into());
-    }
-    let Value::Object(mut v) = p.clone() else {
-        return Err("params を指定してください".into());
-    };
-    v.insert("peer".into(), json!(peer));
-    app.emit_to(web::MAIN, "remote-toast", &v)
-        .map_err(|e| e.to_string())?;
+    tray::show_main(app);
     Ok(Value::Null)
 }
 

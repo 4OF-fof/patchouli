@@ -1,13 +1,15 @@
 //! タスクトレイのアイコン。ウィンドウを閉じても、裏で動き続けられるようにする。
+//! トレイに残っているあいだは WebView を持たず、ウィンドウを出すときに作る。
 
+use std::sync::Mutex;
 use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::shell::web::{MAIN, POPOUT};
-use crate::shell::{settings, toast};
+use crate::shell::settings;
+use crate::shell::web::{self, MAIN};
 
 /// 画面が書きかけのものを保存し終えるのを待つ長さ。過ぎたら、待たずに終える。
 const QUIT_WAIT: Duration = Duration::from_secs(5);
@@ -49,36 +51,65 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn windows(app: &AppHandle) -> impl Iterator<Item = tauri::WebviewWindow> {
-    app.webview_windows()
-        .into_iter()
-        .filter(|(label, _)| label == MAIN || label.starts_with(POPOUT) && !toast::is_toast(label))
-        .map(|(_, w)| w)
+/// 本体のウィンドウを作る。タブを別のウィンドウに出すときの window.open を受けるため、設定から自分で作る。
+pub fn create_main(app: &AppHandle) -> Result<(), String> {
+    static CREATING: Mutex<()> = Mutex::new(());
+    let _held = CREATING.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(w) = app.get_webview_window(MAIN) {
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let conf = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == MAIN)
+        .ok_or("本体のウィンドウの設定がありません")?
+        .clone();
+    let handle = app.clone();
+    let mut window = tauri::WebviewWindowBuilder::from_config(app, &conf)
+        .map_err(|e| e.to_string())?
+        .visible(true)
+        .on_new_window(move |url, features| web::popout(&handle, url, features));
+    if let Some(color) = settings::window_background(app) {
+        window = window.background_color(color);
+    }
+    let w = window.build().map_err(|e| e.to_string())?;
+    let _ = w.set_focus();
+    Ok(())
 }
 
 pub fn show_main(app: &AppHandle) {
-    for w in windows(app) {
-        if let Err(e) = w.show() {
-            log::warn!("ウィンドウを出せない: {}: {e}", w.label());
+    let Some(main) = app.get_webview_window(MAIN) else {
+        // Windows では、イベントを処理しているスレッドで窓を作ると止まってしまう
+        let app = app.clone();
+        std::thread::spawn(move || {
+            if let Err(e) = create_main(&app) {
+                log::warn!("ウィンドウを作れない: {e}");
+            }
+        });
+        return;
+    };
+    for (label, w) in app.webview_windows() {
+        if web::ours(&label)
+            && let Err(e) = w.show()
+        {
+            log::warn!("ウィンドウを出せない: {label}: {e}");
         }
     }
-    if let Some(w) = app.get_webview_window(MAIN) {
-        let _ = w.unminimize();
-        let _ = w.set_focus();
-    }
+    let _ = main.unminimize();
+    let _ = main.set_focus();
 }
 
-fn hide_main(app: &AppHandle) {
-    for w in windows(app) {
-        if let Err(e) = w.hide() {
-            log::warn!("ウィンドウを隠せない: {}: {e}", w.label());
-        }
-    }
+/// ウィンドウをすべて閉じたとき。トレイに残すなら、アプリを終えずに動き続ける。
+pub fn keep_running(app: &AppHandle) -> bool {
+    settings::app_settings(app).is_ok_and(|s| s.close_to_tray)
 }
 
-/// 画面に保存を済ませてもらってから終える。画面が応えなければ、待たずに終える。
+/// 画面に保存を済ませてもらってから終える。画面がないか応えなければ、待たずに終える。
 pub fn quit(app: &AppHandle) {
-    if app.emit_to(MAIN, "app-quit", ()).is_err() {
+    if app.get_webview_window(MAIN).is_none() || app.emit_to(MAIN, "app-quit", ()).is_err() {
         app.exit(0);
         return;
     }
@@ -89,23 +120,7 @@ pub fn quit(app: &AppHandle) {
     });
 }
 
-/// 本体のウィンドウを閉じようとしたとき。トレイに残すなら隠して true を返す。
-#[tauri::command]
-pub(crate) async fn close_to_tray(app: AppHandle) -> bool {
-    let keep = settings::app_settings(&app).is_ok_and(|s| s.close_to_tray);
-    if keep {
-        hide_main(&app);
-    }
-    keep
-}
-
 #[tauri::command]
 pub(crate) async fn quit_app(app: AppHandle) {
     app.exit(0);
-}
-
-/// トレイに隠した本体のウィンドウを出す。トーストから項目を開くときに使う。
-#[tauri::command]
-pub(crate) async fn show_app(app: AppHandle) {
-    show_main(&app);
 }

@@ -16,12 +16,8 @@ export function DesktopFrame(props: { children: JSX.Element }) {
   onMount(() => {
     check()
     const stop = win.onResized(check)
-    // 待っている書き込みを終えてから閉じる。ハンドラが終わると、窓が閉じる。
-    // タスクトレイに残すときは、窓を閉じずに隠す（サムネイルなどを作るのは、この画面なので）
-    const closing = win.onCloseRequested(async (e) => {
-      await flush()
-      if (await invoke<boolean>('close_to_tray')) e.preventDefault()
-    })
+    // 待っている書き込みを終えてから閉じる。ハンドラが終わると、窓が閉じる
+    const closing = win.onCloseRequested(() => flush())
     const quitting = listen('app-quit', async () => {
       await flush()
       await invoke('quit_app')

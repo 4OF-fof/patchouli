@@ -32,6 +32,8 @@ pub(crate) struct Session {
     pub(crate) ui_reads: HashMap<String, Reads>,
     /// GitHub から入れたプラグインの、調べて分かった最新のリリースのタグ。
     pub(crate) latest: HashMap<String, String>,
+    /// 開いたときに見つけた問題。画面を作り直したときにも出す。
+    pub(crate) problems: Vec<String>,
 }
 
 #[cfg(debug_assertions)]

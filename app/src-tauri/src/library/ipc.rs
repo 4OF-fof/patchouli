@@ -55,19 +55,28 @@ fn lock_library(root: &Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub(crate) async fn open_library(
-    app: tauri::AppHandle,
-    cur: State<'_, Current>,
-) -> Result<Opened, String> {
-    let root = library::canonical(&library_root(&app)?)?;
+pub(crate) async fn open_library(app: tauri::AppHandle) -> Result<Opened, String> {
+    open(&app)
+}
+
+/// 起動時に裏で開くのと、画面が開くのが重なっても、1 つずつ開く。
+static OPENING: Mutex<()> = Mutex::new(());
+
+/// 設定のライブラリを開く。同じライブラリをもう開いていれば、開き直さずにいまの中身を返す。
+pub(crate) fn open(app: &tauri::AppHandle) -> Result<Opened, String> {
+    let _held = OPENING.lock().unwrap_or_else(|e| e.into_inner());
+    let root = library::canonical(&library_root(app)?)?;
+    if let Some(opened) = reopen(app, &root) {
+        return opened;
+    }
     lock_library(&root)?;
     let (plugins, plugin_problems) =
-        Registry::open(&root, &plugin_dir(&app, &root)?, dev_places(&app).as_ref());
+        Registry::open(&root, &plugin_dir(app, &root)?, dev_places(app).as_ref());
     let plugins = Arc::new(plugins);
-    if let Err(e) = settings::remember(&app, &root, plugin_ids(&root).unwrap_or_default()) {
+    if let Err(e) = settings::remember(app, &root, plugin_ids(&root).unwrap_or_default()) {
         log::warn!("開いたライブラリを覚えられない: {e}");
     }
-    let cache_dir = cache_dir(&app)?;
+    let cache_dir = cache_dir(app)?;
     let cache_path = cache::path_for(&cache_dir, &root);
     cache::touch(&cache_path);
     let cache = Arc::new(Cache::open(&cache_path, &root));
@@ -100,16 +109,14 @@ pub(crate) async fn open_library(
                 );
                 let all_found = thumbs_job.2 && scan.problems.is_empty();
                 let opened = lib.opened(scan);
-                spawn_thumbs(
-                    &app, &plugins, &cache, &thumbs, thumbs_job, all_found, since,
-                );
+                spawn_thumbs(app, &plugins, &cache, &thumbs, thumbs_job, all_found, since);
                 (lib, opened, false)
             }
         };
     opened.problems.extend(plugin_problems);
     let runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
     let id = next_session();
-    *cur.lock() = Some(Session {
+    *app.state::<Current>().lock() = Some(Session {
         id,
         lib,
         thumbs: thumbs.clone(),
@@ -118,19 +125,41 @@ pub(crate) async fn open_library(
         runner,
         ui_reads: HashMap::new(),
         latest: HashMap::new(),
+        problems: opened.problems.clone(),
     });
     // キャッシュから開いたときは、確かめ終えてから作る
-    if !checking && settings::auto_tag(&app).unwrap_or(false) {
-        content::collect(&app, &plugins, &opened.items, &thumbs);
+    if !checking && settings::auto_tag(app).unwrap_or(false) {
+        content::collect(app, &plugins, &opened.items, &thumbs);
     }
     if checking {
         CHECKING.fetch_add(1, Ordering::Relaxed);
+        let app = app.clone();
         background::spawn(move || {
             check(&app, id, &root, &plugins, &cache, &thumbs);
             CHECKING.fetch_sub(1, Ordering::Relaxed);
         });
     }
     Ok(opened)
+}
+
+/// 画面を作り直したとき。画面に頼む区間集めは、前の画面に頼んだまま終わっていないことがあるので、頼み直す。
+fn reopen(app: &tauri::AppHandle, root: &Path) -> Option<Result<Opened, String>> {
+    let cur = app.state::<Current>();
+    let (opened, plugins, thumbs) = {
+        let g = cur.lock();
+        let s = g.as_ref().filter(|s| s.lib.root() == root)?;
+        let opened = s.lib.snapshot().map(|mut o| {
+            o.problems = s.problems.clone();
+            o
+        });
+        (opened, Arc::clone(&s.plugins), s.thumbs.clone())
+    };
+    if let Ok(o) = &opened
+        && settings::auto_tag(app).unwrap_or(false)
+    {
+        content::collect(app, &plugins, &o.items, &thumbs);
+    }
+    Some(opened)
 }
 
 static CHECKING: AtomicUsize = AtomicUsize::new(0);

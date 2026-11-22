@@ -135,9 +135,7 @@ pub fn run() {
             shell::ipc::ghost_show,
             shell::ipc::ghost_move,
             shell::ipc::ghost_hide,
-            tray::close_to_tray,
             tray::quit_app,
-            tray::show_app,
             shell::startup::startup_enabled,
             shell::startup::set_startup,
             remote::ipc::remote_status,
@@ -151,9 +149,7 @@ pub fn run() {
             remote::ipc::forget_remote_client,
             remote::ipc::remote_asks,
             remote::ipc::answer_remote,
-            remote::ipc::retry_toast,
-            shell::toast::expect_toast,
-            shell::toast::place_toast
+            remote::ipc::take_remote_open
         ]);
     // 二重に起動したときは、動いているほうのウィンドウを出して終える
     if remote::server::running(!tray::background()) {
@@ -185,23 +181,17 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            // タブを別のウィンドウに出すときの window.open を受けるため、本体の窓は設定から自分で作る
-            let conf = app
-                .config()
-                .app
-                .windows
-                .iter()
-                .find(|w| w.label == web::MAIN)
-                .ok_or("本体のウィンドウの設定がありません")?
-                .clone();
-            let handle = app.handle().clone();
-            let mut window = tauri::WebviewWindowBuilder::from_config(app.handle(), &conf)?
-                .visible(!tray::background())
-                .on_new_window(move |url, features| web::popout(&handle, url, features));
-            if let Some(color) = settings::window_background(app.handle()) {
-                window = window.background_color(color);
+            // CLI から起動したときは窓を作らず、ライブラリだけを開いて頼まれた操作を待つ
+            if tray::background() {
+                let app = app.handle().clone();
+                std::thread::spawn(move || {
+                    if let Err(e) = library::ipc::open(&app) {
+                        log::warn!("ライブラリを開けない: {e}");
+                    }
+                });
+            } else {
+                tray::create_main(app.handle())?;
             }
-            window.build()?;
             tray::init(app.handle())?;
             remote::server::start(app.handle());
             {
@@ -232,10 +222,13 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|_app, e| match e {
+        .run(|app, e| match e {
+            tauri::RunEvent::ExitRequested {
+                code: None, api, ..
+            } if tray::keep_running(app) => api.prevent_exit(),
             tauri::RunEvent::Exit => embed::shutdown(),
             #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { .. } => tray::show_main(_app),
+            tauri::RunEvent::Reopen { .. } => tray::show_main(app),
             _ => {}
         });
 }

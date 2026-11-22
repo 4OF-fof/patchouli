@@ -65,7 +65,6 @@ import type {
   ThumbApplied,
   PageAt,
   RemoteAsk,
-  RemoteToast,
   RemoteStatus,
   SavedTabs,
   Suggestions,
@@ -733,14 +732,11 @@ export function tauriBackend(): Backend {
         return () => void off.then((f) => f())
       },
       onOpen(cb) {
-        const off = listen<string>('remote-open', (e) => cb(e.payload))
+        const take = () => void invoke<string | null>('take_remote_open').then((id) => id && cb(id))
+        const off = listen('remote-open', take)
+        void off.then(take)
         return () => void off.then((f) => f())
       },
-      onToast(cb) {
-        const off = listen<RemoteToast>('remote-toast', (e) => cb(e.payload))
-        return () => void off.then((f) => f())
-      },
-      retryToast: (peer, key) => invoke('retry_toast', { peer, key }),
     },
     contentSearch: {
       prepare: () => invoke('prepare_content_search'),

@@ -14,7 +14,6 @@ import {
 import { type Backend, type Orphan, type ThumbApplied, sampleBackend } from './backend'
 import type { RemoteAsk, RemotePermission } from './backend/types'
 import { RemoteAskDialog } from './components/dialog/RemoteAskDialog/RemoteAskDialog'
-import { RemoteToasts } from './app/RemoteToasts'
 import { DropZone } from './components/overlay/DropZone/DropZone'
 import { ReloadOverlay } from './components/overlay/ReloadOverlay/ReloadOverlay'
 import { DeleteDialog } from './components/dialog/DeleteDialog/DeleteDialog'
@@ -391,8 +390,12 @@ export function App(props: AppProps) {
     if (!r) return
     onCleanup(r.onAsk((a) => addAsks([a])))
     onCleanup(r.onAskClosed((id) => setAsks((now) => now.filter((a) => a.id !== id))))
-    onCleanup(r.onOpen((id) => asNewTab(() => openItem(id))))
     void r.asks().then(addAsks, failLoad)
+  })
+  // 前のタブを戻したあとで開く。先に開くと、戻したタブで消えてしまう
+  createEffect(() => {
+    const r = backend.remote
+    if (r && tabsRead()) onCleanup(r.onOpen((id) => asNewTab(() => openItem(id))))
   })
   const answerAsk = (a: RemoteAsk, permissions: RemotePermission[] | undefined) => {
     setAsks((now) => now.filter((b) => b.id !== a.id))
@@ -936,19 +939,6 @@ export function App(props: AppProps) {
                   </Show>
                   <Show when={asks()[0]} keyed>
                     {(a) => <RemoteAskDialog ask={a} onAnswer={(p) => answerAsk(a, p)} />}
-                  </Show>
-                  <Show when={backend.remote}>
-                    {(r) => (
-                      <RemoteToasts
-                        lib={lib()}
-                        remote={r()}
-                        recentTags={recentTags()}
-                        onMove={moveItem}
-                        onTag={tagItem}
-                        onOpen={(id) => asNewTab(() => openItem(id))}
-                        fail={fail}
-                      />
-                    )}
                   </Show>
                   <Show when={deleting()} keyed>
                     {(ids) => {

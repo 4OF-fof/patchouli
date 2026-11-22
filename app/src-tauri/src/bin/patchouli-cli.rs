@@ -612,12 +612,12 @@ fn rpc_error(id: Value, message: String) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": proto::FAILED, "message": message } })
 }
 
-/// ブラウザへ 1 件送る。応答と知らせを別のスレッドから送るので、1 件ずつまとめて書く。
+/// ブラウザへ 1 件送る。応答とエラーを別のスレッドから送るので、1 件ずつまとめて書く。
 fn to_browser(v: &Value) -> io::Result<()> {
     write_frame(&mut io::stdout().lock(), v)
 }
 
-/// 名乗り終えたパイプ。届いた応答と知らせは、裏のスレッドが届いた順にブラウザへ渡す。
+/// 名乗り終えたパイプ。届いた応答は、裏のスレッドが届いた順にブラウザへ渡す。
 struct Bridge {
     stream: Arc<Stream>,
     /// 応答を待っている要求の id。切れたら None にして、待っていたものにエラーを返す
@@ -692,7 +692,6 @@ fn relay(stream: &Stream, left: Vec<u8>, pending: &Mutex<Option<Vec<Value>>>) {
 }
 
 /// ブラウザの拡張機能と、パイプのあいだを取り持つ。拡張機能は最初に hello で名前と権限を名乗れる。
-/// アプリからの知らせ（トーストの再試行など）も、そのままブラウザへ渡す。
 fn native(extension: &str) -> ExitCode {
     let mut input = io::stdin().lock();
     let mut bridge: Option<Bridge> = None;

@@ -44,6 +44,7 @@ pub(crate) async fn reload_plugins(
         s.plugins = Arc::clone(&plugins);
         s.runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
         s.ui_reads.clear();
+        s.problems.clone_from(&problems);
         Ok((opened, s.thumbs.clone(), s.lib.cache()))
     })?;
     let job = plan_thumbs(&plugins, &thumbs, &cache, &mut opened.items);
