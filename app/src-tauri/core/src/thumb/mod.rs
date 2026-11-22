@@ -10,8 +10,17 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use serde::{Deserialize, Serialize};
 
-use crate::plugin::{Reads, Registry, Runner};
+use crate::plugin::{Fit, Media, Reads, Registry, Runner};
+
+/// WASM の thumbnail が返した、項目の出し方。画像を返さなくても残す。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Info {
+    pub fit: Fit,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<Media>,
+}
 
 /// サムネイルの長いほうの辺。設定で変える。
 static EDGE: AtomicU32 = AtomicU32::new(512);
@@ -347,36 +356,59 @@ fn bar_levels(wave: &[u8], n: usize) -> Vec<f32> {
 }
 
 pub struct Placed {
-    pub out: PathBuf,
-    pub size: (u32, u32),
+    /// 置いた画像。プラグインが画像を返さなかったときは None。
+    pub out: Option<PathBuf>,
+    /// 元の大きさ。分からなければ画像の大きさ。
+    pub size: Option<(u32, u32)>,
+    pub info: Info,
     pub reads: Reads,
 }
 
 fn make(runner: &mut Runner, job: &Job) -> Result<Option<Placed>, String> {
     let err = |e: &dyn std::fmt::Display| format!("{}: {e}", job.src.display());
-    let Some((png, original, reads)) = runner.thumbnail(&job.ext, &job.src, edge())? else {
+    let Some(made) = runner.thumbnail(&job.ext, &job.src, edge())? else {
         return Ok(None);
     };
-    let out = path_for(&job.dir, &job.id, &job.src, &reads)
-        .ok_or_else(|| err(&"読み込みに失敗しました"))?;
-    let size = place(&png, original, &out).map_err(|e| err(&e))?;
-    Ok(Some(Placed { out, size, reads }))
+    let info = Info {
+        fit: made.fit,
+        media: made.media,
+    };
+    let original = made.size.filter(|(w, h)| *w > 0 && *h > 0);
+    let (out, size) = match &made.image {
+        Some(image) => {
+            let out = path_for(&job.dir, &job.id, &job.src, &made.reads)
+                .ok_or_else(|| err(&"読み込みに失敗しました"))?;
+            let size = place(image, original, &out).map_err(|e| err(&e))?;
+            (Some(out), Some(size))
+        }
+        None => (None, original),
+    };
+    Ok(Some(Placed {
+        out,
+        size,
+        info,
+        reads: made.reads,
+    }))
 }
 
-pub fn place(png: &[u8], original: Option<(u32, u32)>, out: &Path) -> Result<(u32, u32), String> {
-    let size = imagesize::blob_size(png).map_err(|e| e.to_string())?;
+/// プラグインが返した画像を置く。edge に収まる PNG はそのまま、ほかはアプリが縮めて PNG にする。
+pub fn place(image: &[u8], original: Option<(u32, u32)>, out: &Path) -> Result<(u32, u32), String> {
+    let fits = imagesize::image_type(image).ok() == Some(imagesize::ImageType::Png)
+        && imagesize::blob_size(image)
+            .is_ok_and(|s| s.width as u32 <= edge() && s.height as u32 <= edge());
+    let png = if fits {
+        image.to_vec()
+    } else {
+        shrink_bytes(image, edge())
+            .map_err(|e| format!("プラグインが返したサムネイルを読み込めません：{e}"))?
+    };
+    let size = imagesize::blob_size(&png).map_err(|e| e.to_string())?;
     let (w, h) = (size.width as u32, size.height as u32);
-    if imagesize::image_type(png).ok() != Some(imagesize::ImageType::Png)
-        || w > edge() * 2
-        || h > edge() * 2
-    {
-        return Err("プラグインが返したサムネイルが PNG ではないか、サイズが大きすぎます".into());
-    }
     if let Some(dir) = out.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let tmp = out.with_extension("tmp");
-    fs::write(&tmp, png).map_err(|e| e.to_string())?;
+    fs::write(&tmp, &png).map_err(|e| e.to_string())?;
     fs::rename(&tmp, out).map_err(|e| e.to_string())?;
     Ok(original.filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((w, h)))
 }

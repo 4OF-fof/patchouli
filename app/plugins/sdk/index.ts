@@ -10,8 +10,6 @@
  * - data-tip 属性を付けた要素にはアプリ本体のツールチップが表示される
  */
 
-import type { CoverOn } from './manifest.ts'
-
 export type SettingValue = boolean | number | string
 
 /** JSON として扱える値。 */
@@ -32,7 +30,7 @@ export interface Item {
 /**
  * プラグインごとの型定義。definePlugin に型引数として渡すと call と settings に型が付く。
  * - methods: WASM の call で呼び出せる関数（名前 → 関数型、引数は 0 個または 1 個）。引数と戻り値は JSON として受け渡される
- * - settings: 設定のキー → 値の型。WASM の settings で返す項目と合わせる
+ * - settings: 設定のキー → 値の型。plugin.json の settings の key と合わせる
  */
 export interface PluginTypes {
   methods?: object
@@ -70,29 +68,16 @@ export interface Api<T extends PluginTypes = PluginTypes> extends Caller<Methods
   /** ファイル内容を offset から最大 length バイト読み取る（1 回につき最大 16 MB）。末尾付近では短くなる。 */
   read(offset: number, length: number): Promise<Uint8Array<ArrayBuffer>>
   /**
-   * 依存プラグイン（plugin.json の required / optional の plugins）の WASM を呼び出す。M は対象プラグインの methods。
+   * 依存プラグイン（plugin.json の dependencies の plugins）の WASM を呼び出す。M は対象プラグインの methods。
    * 対象プラグインが有効かつ最小バージョンを満たしている場合のみ呼び出し可能。
    */
   plugin<M extends object = AnyMethods>(id: string): Caller<M>
-}
-
-/** サムネイル生成時の API。edge は長辺の最大サイズ（px）。 */
-export interface ThumbnailApi<T extends PluginTypes = PluginTypes> extends Api<T> {
-  edge: number
-  /** WASM の thumbnail を呼び出す。plugin.wasm が thumbnail を export していない場合は失敗する。 */
-  wasm(): Promise<Thumbnail | null>
 }
 
 /** ファイルの詳細欄に追加する 1 行。 */
 export interface Detail {
   label: string
   value: string
-}
-
-/** ファイル詳細の取得時の API。 */
-export interface DetailsApi<T extends PluginTypes = PluginTypes> extends Api<T> {
-  /** WASM の details を呼び出す。plugin.wasm が details を export していない場合は失敗する。 */
-  wasm(): Promise<Detail[]>
 }
 
 /** AI 検索・自動分類で抽出する区間データの上限。WIT の excerpt-budget と同じ。 */
@@ -122,24 +107,6 @@ export interface ExcerptPart {
   text?: string
 }
 
-/** WASM が生成した区間のメタ情報。実データはアプリ本体側で保持され、位置と種別のみが返る。 */
-export interface WasmPart {
-  start?: number
-  end?: number
-  kind: 'images' | 'audio' | 'text'
-}
-
-/** 区間抽出時の API。signal はタイムアウト時や中断時に abort される。 */
-export interface ExcerptApi<T extends PluginTypes = PluginTypes> extends Api<T> {
-  budget: ExcerptBudget
-  signal: AbortSignal
-  /**
-   * WASM の excerpt を呼び出す。生成された区間データはアプリ本体側で結合されるため、スクリプトの戻り値に含める必要はない。
-   * plugin.wasm が excerpt を export していない場合は失敗する。
-   */
-  wasm(): Promise<WasmPart[]>
-}
-
 /** 生成されたサムネイル。png は長辺が edge 以下の PNG。width と height は元素材のピクセルサイズ。 */
 export interface Thumbnail {
   png: Blob | ArrayBuffer | Uint8Array
@@ -158,7 +125,7 @@ export interface Fetched {
 
 /**
  * URL 用の API。fetch はアプリ本体経由で HTTP GET を行うため CORS の制限を受けない。
- * 通信先は plugin.json の fetch に指定したホスト名に制限される（最大 16 MB）。
+ * 通信先は plugin.json の types の fetch に指定したホスト名に制限される（最大 16 MB）。
  */
 export interface LinkApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
   url: string
@@ -176,7 +143,7 @@ export interface LinkExcerptApi<T extends PluginTypes = PluginTypes> extends Lin
   signal: AbortSignal
 }
 
-/** plugin.json の links に対応する実装。 */
+/** plugin.json の link の handles に書いたホスト名の URL に対応する実装。 */
 export interface LinkModule<T extends PluginTypes = PluginTypes> {
   /** サムネイルを生成する。生成しない場合は null を返す。 */
   thumbnail?(api: LinkThumbnailApi<T>): Promise<Thumbnail | null>
@@ -196,7 +163,7 @@ export interface LinkModule<T extends PluginTypes = PluginTypes> {
 export type CodeImage = { svg: string } | { png: Uint8Array<ArrayBuffer> }
 
 /**
- * ノートのコードブロック 1 件に対する API。fetch は LinkApi と同様に plugin.json の fetch に指定したホストへのみ通信可能。
+ * ノートのコードブロック 1 件に対する API。fetch は LinkApi と同様に plugin.json の types の fetch に指定したホストへのみ通信可能。
  */
 export interface CodeApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
   /** ``` の直後に指定された言語名（小文字）。 */
@@ -210,7 +177,7 @@ export interface CodeApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> 
   fetch(url: string): Promise<Fetched>
 }
 
-/** plugin.json の notes の script に指定した言語のコードブロック描画モジュール。 */
+/** plugin.json の note の handles に書いた言語のコードブロック描画モジュール。 */
 export interface CodeModule<T extends PluginTypes = PluginTypes> {
   /**
    * el 内に描画する。el の幅は本文の幅になり、高さは描画内容に合わせて決まる。戻り値の関数は破棄時に呼ばれる。
@@ -292,11 +259,20 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   rename(id: string, name: string): void
 }
 
-/** plugin.json の screens の 1 画面分の実装。 */
+/** アプリに追加するカスタム画面 1 つ。ホームや「すべて」と並べてナビゲーションメニューやコマンドから開ける。plugin.json の page の type が必要。 */
 export interface ScreenModule<T extends PluginTypes = PluginTypes> {
+  /** ナビゲーションメニューやタブに表示する名前。 */
+  label: string
+  /** アプリ本体のアイコン名（home・grid・note など）。省略時や未定義の名前はプラグインのアイコンになる。 */
+  icon?: string
+  /** ナビゲーションメニュー・コマンド・起動時の画面の選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
+  place?: boolean
   /** el 内に画面を描画する。el は画面全体の領域を持ち、溢れた内容はスクロール可能になる。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount(el: HTMLElement, api: ScreenApi<T>): void | (() => void)
 }
+
+/** 概要カードを配置できる画面。tag はタグの概要、project はプロジェクトの概要。 */
+export type CoverOn = 'tag' | 'project'
 
 /** タグやプロジェクトの概要欄に配置されたカード 1 枚に対する API。 */
 export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
@@ -322,20 +298,36 @@ export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>
   openTag(tag: string, opts?: OpenOptions): void
 }
 
-/** plugin.json の covers の 1 カード分の実装。 */
+/** タグやプロジェクトの概要欄に追加するカード 1 種類。plugin.json の page の type が必要。 */
 export interface CoverModule<T extends PluginTypes = PluginTypes> {
+  /** カードの見出しと「セクションを追加」メニューに表示する名前。 */
+  label: string
+  /** 「セクションを追加」メニューで名前の下に表示する補足説明。 */
+  note?: string
+  /** 配置できる画面（省略時は両方）。 */
+  on?: CoverOn[]
+  /** 1 つの概要欄に複数配置できるか（省略時は false）。 */
+  multiple?: boolean
   /** el 内にカードを描画する。el の幅は概要欄の幅になり、高さは描画内容に合わせて決まる。戻り値の関数は破棄時に呼ばれる。 */
   mount(el: HTMLElement, api: CoverApi<T>): void | (() => void)
 }
 
-/** スクリプトの ES モジュールが default エクスポートするオブジェクト。対応する機能（plugin.json の formats の script など）のみ実装すればよい。 */
+/** ノートの / メニューに追加する項目。plugin.json の note の type が必要。 */
+export interface SlashItem {
+  /** メニューに表示する名前。 */
+  label: string
+  /** アプリ本体のアイコン名（codeBlock・diagram・math など）。省略時や未定義の名前はプラグインのアイコンになる。 */
+  icon?: string
+  /** / メニューの絞り込みで名前のほかに一致させる検索語（空白区切り）。 */
+  keys?: string
+  /** 挿入するテキスト。カーソル行が空ならその行に、文字があれば次の段落として挿入し、$0 の位置にカーソルを置く。 */
+  insert: string
+}
+
+/** スクリプト（script.ts）の ES モジュールが default エクスポートするオブジェクト。plugin.json の types に書いた機能のものだけを実装すればよい。 */
 export interface PluginModule<T extends PluginTypes = PluginTypes> {
-  /** 詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。 */
+  /** format の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount?(el: HTMLElement, api: Api<T>): void | (() => void)
-  /** サムネイルを生成する。生成しない場合は null を返す。 */
-  thumbnail?(api: ThumbnailApi<T>): Promise<Thumbnail | null>
-  /** サムネイル生成のタイムアウト時間（ms）。省略時は 10 秒、最大 30 秒。 */
-  thumbnailTimeout?: number
   /**
    * サムネイルにカーソルを合わせたときのホバー表示を el 内に描画する。戻り値の関数はカーソルが離れたときに呼ばれる。
    * カーソルが乗っている 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能。
@@ -346,22 +338,20 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
    * 戻り値の関数は埋め込み要素が破棄されるときに呼ばれる。
    */
   embed?(el: HTMLElement, api: Api<T>): void | (() => void)
-  /** ファイルの詳細欄に追加する行を返す。 */
-  details?(api: DetailsApi<T>): Promise<Detail[]>
-  /** AI 検索・自動分類用の区間データを返す。区間の分割方法はプラグインが決定し、budget の上限内で返す。 */
-  excerpt?(api: ExcerptApi<T>): Promise<ExcerptPart[]>
-  /** plugin.json の links に対応する実装。 */
+  /** link の実装。 */
   links?: LinkModule<T>
-  /** plugin.json の screens の ID → 画面の実装。 */
+  /** 画面 ID → 画面の実装。ID には英数字・ハイフン・アンダースコアのみ使用可能。 */
   screens?: Record<string, ScreenModule<T>>
-  /** plugin.json の notes の script に指定した言語名（小文字） → コードブロックの実装。 */
+  /** note の handles に書いた言語名（小文字） → コードブロックの実装。書いていない言語は WASM の code の render が描画する。 */
   code?: Record<string, CodeModule<T>>
-  /** plugin.json の covers の ID → 概要カードの実装。 */
+  /** カード ID → 概要カードの実装。ID には英数字・ハイフン・アンダースコアのみ使用可能。 */
   covers?: Record<string, CoverModule<T>>
+  /** ノートの / メニューに追加する項目。 */
+  slash?: SlashItem[]
 }
 
 /**
- * スクリプトモジュールを定義するヘルパー。`export default definePlugin<{ methods: …; settings: … }>({ mount, thumbnail })` のように記述する。
+ * スクリプトモジュールを定義するヘルパー。`export default definePlugin<{ methods: …; settings: … }>({ mount, screens })` のように記述する。
  * 渡されたオブジェクトをそのまま返し、型推論を補助する。
  */
 export const definePlugin = <T extends PluginTypes = PluginTypes>(mod: PluginModule<T>): PluginModule<T> => mod

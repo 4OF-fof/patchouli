@@ -30,20 +30,38 @@ pub struct Entry {
     pub disabled: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub prerelease: bool,
+    /// 初めて入れた時刻（ミリ秒）。更新しても変えない。
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub installed: u64,
 }
 
 fn is_false(b: &bool) -> bool {
     !*b
 }
 
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+pub fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// type の名前 → handles の値 → 利用者が選んだプラグインの ID。
+pub type Choices = BTreeMap<String, BTreeMap<String, String>>;
+
 #[derive(Debug, Clone, Default)]
 pub struct Record {
     pub plugins: BTreeMap<String, Entry>,
     pub dev: BTreeSet<String>,
+    pub choices: Choices,
 }
 
 const KEY: &str = "plugins";
 const DEV_KEY: &str = "devPlugins";
+const CHOICES_KEY: &str = "pluginChoices";
 
 pub fn path(root: &Path) -> PathBuf {
     root.join(".patchouli").join("library.json")
@@ -60,10 +78,18 @@ impl Record {
             Some(v) => serde_json::from_value(v).map_err(|e| format!("{}: {e}", path.display()))?,
             None => BTreeSet::new(),
         };
-        Ok(Record { plugins, dev })
+        let choices = match m.remove(CHOICES_KEY) {
+            Some(v) => serde_json::from_value(v).map_err(|e| format!("{}: {e}", path.display()))?,
+            None => Choices::new(),
+        };
+        Ok(Record {
+            plugins,
+            dev,
+            choices,
+        })
     }
 
-    /// library.json の plugins と devPlugins だけを書き換える。ほかのもの（ピン留めなど）は残す。
+    /// library.json の plugins・devPlugins・pluginChoices だけを書き換える。ほかのもの（ピン留めなど）は残す。
     pub fn write(&self, path: &Path) -> Result<(), String> {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
@@ -79,6 +105,14 @@ impl Record {
             m.insert(
                 DEV_KEY.into(),
                 serde_json::to_value(&self.dev).map_err(|e| e.to_string())?,
+            );
+        }
+        if self.choices.is_empty() {
+            m.remove(CHOICES_KEY);
+        } else {
+            m.insert(
+                CHOICES_KEY.into(),
+                serde_json::to_value(&self.choices).map_err(|e| e.to_string())?,
             );
         }
         write_json(path, &m)

@@ -10,8 +10,10 @@ import type {
   Thumbnail,
 } from '../model/library'
 import type {
+  Fit,
   ItemDetails,
   ItemView,
+  Media,
   MenuGroup,
   MenuOutput,
   CapPart,
@@ -368,6 +370,8 @@ export type ArchiveThumb =
       height: number
       /** 波形から描いたもの */
       wave?: boolean
+      fit?: Fit
+      media?: Media
     }
   | { path: string; failed: true }
 

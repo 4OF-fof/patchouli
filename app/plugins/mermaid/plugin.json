@@ -1,14 +1,11 @@
 {
   "id": "patchouli.mermaid",
   "name": "Mermaid",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "ノートの mermaid コードブロックの図表表示",
-  "script": "ui/mermaid.js",
-  "notes": {
-    "code": ["mermaid"],
-    "script": ["mermaid"],
-    "slash": [
-      { "label": "図（Mermaid）", "icon": "diagram", "keys": "mermaid diagram zu", "insert": "```mermaid\n$0\n```" }
-    ]
+  "types": {
+    "note": {
+      "handles": ["mermaid"]
+    }
   }
 }

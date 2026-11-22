@@ -1,6 +1,6 @@
 use std::sync::{Arc, OnceLock};
 
-use super::{Loaded, Manifest, error, files, runtime::Prepared, settings_of};
+use super::{Loaded, Manifest, SCRIPT, error, files, runtime::Prepared, settings_of};
 
 const ALL: [(&str, &str, Option<&[u8]>); 7] = [
     (
@@ -54,9 +54,7 @@ pub(super) fn file(id: &str, rel: &str) -> Option<&'static [u8]> {
     static DIRS: OnceLock<Vec<(String, &str)>> = OnceLock::new();
     let dirs = DIRS.get_or_init(|| {
         ALL.iter()
-            .filter_map(|(dir, json, _)| {
-                Some((serde_json::from_str::<Manifest>(json).ok()?.id, *dir))
-            })
+            .filter_map(|(dir, json, _)| Some((Manifest::parse(json).ok()?.id, *dir)))
             .collect()
     });
     let (_, dir) = dirs.iter().find(|(i, _)| i == id)?;
@@ -71,7 +69,7 @@ fn prepared() -> &'static [Slot] {
     P.get_or_init(|| {
         ALL.iter()
             .map(|(_, json, wasm)| {
-                let manifest = serde_json::from_str::<Manifest>(json).map_err(|e| e.to_string());
+                let manifest = Manifest::parse(json).map_err(|e| e.to_string());
                 wasm.map(|b| manifest.and_then(|m| Prepared::new(b, &m).map(Arc::new)))
             })
             .collect()
@@ -82,8 +80,7 @@ pub(super) fn load() -> Vec<Loaded> {
     ALL.iter()
         .zip(prepared())
         .map(|((dir, json, _), pre)| {
-            let manifest: Manifest =
-                serde_json::from_str(json).expect("コア機能の plugin.json が読めない");
+            let manifest = Manifest::parse(json).expect("コア機能の plugin.json が読めない");
             let mut problems = Vec::new();
             let wasm = match pre {
                 Some(Ok(p)) => Some(Arc::clone(p)),
@@ -93,16 +90,9 @@ pub(super) fn load() -> Vec<Loaded> {
                 }
                 None => None,
             };
-            let script = manifest.script.clone().filter(|m| {
-                let ok = embedded(dir, m).is_some();
-                if !ok {
-                    problems.push(error(format!(
-                        "script のファイル（{m}）が見つかりません（コア機能は build.rs の UI_PLUGINS に書いたものだけビルドします）"
-                    )));
-                }
-                ok
-            });
-            let settings = settings_of(wasm.as_deref(), &manifest, &mut problems);
+            // コア機能のスクリプトは build.rs の UI_PLUGINS に書いたものだけビルドする
+            let script = embedded(dir, SCRIPT).map(|_| SCRIPT.to_owned());
+            let settings = settings_of(&manifest, &mut problems);
             Loaded {
                 manifest,
                 builtin: true,
@@ -114,7 +104,9 @@ pub(super) fn load() -> Vec<Loaded> {
                 source: None,
                 recorded: None,
                 blocked: false,
+                off: Default::default(),
                 dev: false,
+                installed: 0,
             }
         })
         .collect()
@@ -122,7 +114,7 @@ pub(super) fn load() -> Vec<Loaded> {
 
 pub(super) fn ids() -> Vec<String> {
     ALL.iter()
-        .filter_map(|(_, json, _)| serde_json::from_str::<Manifest>(json).ok())
+        .filter_map(|(_, json, _)| Manifest::parse(json).ok())
         .map(|m| m.id)
         .collect()
 }

@@ -1,5 +1,6 @@
 /*
- * プラグインをビルドし、アプリに入れられる形（plugin.json・plugin.wasm・script の .js）を out に並べる。zip はそれを固める。
+ * プラグインをビルドし、アプリに入れられる形（plugin.json・plugin.wasm・script.js）を out に並べる。zip はそれを固める。
+ * plugin.wasm は Cargo.toml から、script.js は script.ts から作る。
  * 使い方: node cli.ts build [フォルダ] [--out <dir>] [--no-wasm]
  *         node cli.ts zip [フォルダ] [--out <file>]
  * フォルダの既定はいまの場所、out の既定は <フォルダ>/dist と <フォルダ>/<id>-<版>.zip。
@@ -17,23 +18,18 @@ type Esbuild = typeof import('esbuild')
 
 const SDK = path.join(import.meta.dirname, 'index.ts')
 
-const isMap = (v: unknown) => !!v && typeof v === 'object'
+const SCRIPT = 'script.js'
 
 /** plugin.json を読み、入れるときに確かめられることを先に確かめる。 */
 function readManifest(dir: string): Manifest {
   const file = path.join(dir, 'plugin.json')
   const m: Partial<Manifest> = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const { id, name, version, formats, links, screens, menu, hooks, notes, covers, script } = m
+  const { id, name, version } = m
   const missing = (k: string) => new Error(`${file}: 「${k}」が指定されていません`)
   if (!id) throw missing('id')
   if (!name) throw missing('name')
   if (!version) throw missing('version')
-  const any = [screens, menu, hooks, notes, covers].some(isMap)
-  if (!formats?.length && !links?.length && !any)
-    throw missing('formats・links・screens・menu・hooks・notes・covers のいずれか')
-  if (script !== undefined && !script.endsWith('.js'))
-    throw new Error(`${file}: 「script」には .js のパスを指定してください（${script}）`)
-  const manifest = { ...m, id, name, version }
+  const manifest = { ...m, types: m.types ?? {}, id, name, version }
   const { errors, warnings } = checkManifest(manifest)
   for (const w of warnings) console.warn(`${file}: ${w}`)
   if (errors.length) throw new Error(errors.map((e) => `${file}: ${e}`).join('\n'))
@@ -95,14 +91,12 @@ function cargo(dir: string): Promise<string> {
   })
 }
 
-/** script（拡張子を .ts にしたもの）を、1 つの ES モジュールにまとめる。 */
-async function bundle(dir: string, ui: string, out: string) {
-  const entry = path.join(dir, ui.replace(/\.js$/, '.ts'))
-  if (!fs.existsSync(entry)) throw new Error(`script の元（${path.relative(dir, entry)}）が見つかりません`)
+/** script.ts を、1 つの ES モジュールにまとめる。 */
+async function bundle(dir: string, entry: string, out: string) {
   const esbuild = await loadEsbuild(dir)
   await esbuild.build({
     entryPoints: [entry],
-    outfile: path.join(out, ui),
+    outfile: path.join(out, SCRIPT),
     absWorkingDir: dir,
     bundle: true,
     format: 'esm',
@@ -137,7 +131,8 @@ export async function build(dir: string, opts: BuildOptions = {}) {
   fs.mkdirSync(out, { recursive: true })
   if (opts.wasm !== false && fs.existsSync(path.join(dir, 'Cargo.toml')))
     fs.copyFileSync(await cargo(dir), path.join(out, 'plugin.wasm'))
-  if (m.script) await bundle(dir, m.script, out)
+  const entry = path.join(dir, SCRIPT.replace(/\.js$/, '.ts'))
+  if (fs.existsSync(entry)) await bundle(dir, entry, out)
   fs.copyFileSync(path.join(dir, 'plugin.json'), path.join(out, 'plugin.json'))
   return { manifest: m, out }
 }

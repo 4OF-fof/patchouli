@@ -1,5 +1,5 @@
 /*
- * コア機能の plugin.json と、そこから決めた形式。デスクトップでは Rust 側が同じ決まりで決めて渡すので、
+ * コア機能の plugin.json と、そこから決めた形式・ノートに足すもの・一覧。デスクトップでは Rust 側が同じ決まりで決めて渡すので、
  * ここで決めたものは見本と Storybook で使う。
  */
 import archive from '../../plugins/archive/plugin.json'
@@ -10,171 +10,107 @@ import mermaid from '../../plugins/mermaid/plugin.json'
 import video from '../../plugins/video/plugin.json'
 import youtube from '../../plugins/youtube/plugin.json'
 import type {
-  Cap,
   CodeInfo,
   Conflict,
+  ConflictType,
   Deps,
-  Fit,
-  FormatDecl,
   FormatInfo,
   Manifest,
-  Media,
   NotesInfo,
   Part,
+  Permission,
   PluginReport,
   PluginStatus,
-  Problem,
-  UiRef,
+  Type,
 } from './types'
 
-type RawFormat = Omit<FormatDecl, 'fit' | 'media' | 'parts' | 'script'> & {
-  fit?: string
-  media?: string
-  parts?: string[]
-  script?: string[]
+export const BUILTIN_MANIFESTS: Manifest[] = [image, video, audio, archive, youtube, mermaid, math]
+
+/** コア機能の WASM が受け持つもの。デスクトップでは Rust 側が WASM の書き出しから決める。 */
+const WASM_PARTS: Record<string, Part[]> = {
+  'patchouli.image': ['thumbnail', 'details', 'excerpt'],
+  'patchouli.video': ['thumbnail', 'details', 'excerpt'],
+  'patchouli.audio': ['thumbnail', 'details', 'excerpt'],
+  'patchouli.archive': ['archive'],
 }
 
-export interface RawManifest extends Omit<Manifest, 'formats' | 'links'> {
-  links?: { host: string[]; parts?: string[] }[]
-  formats?: RawFormat[]
-}
+/** コア機能のスクリプト。src-tauri/core/build.rs の UI_PLUGINS と合わせる。 */
+const SCRIPTS = new Set(['patchouli.youtube', 'patchouli.mermaid'])
 
-const PARTS: readonly Part[] = ['thumbnail', 'view', 'details', 'excerpt', 'hover', 'embed', 'archive']
-const FITS: readonly Fit[] = ['center', 'top', 'contain']
-const MEDIA: readonly Media[] = ['image', 'video', 'audio']
+const SCRIPT = 'script.js'
 
-const partsOf = (raw?: string[]) => (raw ?? []).flatMap((p) => PARTS.find((x) => x === p) ?? [])
-
-export const readManifest = (raw: RawManifest): Manifest => ({
-  ...raw,
-  links: (raw.links ?? []).map((d) => ({ host: d.host.map((h) => h.toLowerCase()), parts: partsOf(d.parts) })),
-  formats: (raw.formats ?? []).map((d) => ({
-    ...d,
-    ext: d.ext.map((e) => e.toLowerCase()),
-    fit: FITS.find((f) => f === d.fit),
-    media: MEDIA.find((m) => m === d.media),
-    parts: partsOf(d.parts),
-    script: partsOf(d.script),
-  })),
-})
-
-export const BUILTIN_MANIFESTS = [image, video, audio, archive, youtube, mermaid, math].map(readManifest)
-
-const DEFAULT_RATIO = 1.6
+const TYPES: readonly Type[] = ['format', 'link', 'note', 'page', 'action']
+const EXCLUSIVE: readonly ConflictType[] = ['format', 'link', 'note']
 
 /** 本体が読むショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
-const SHORTCUT: FormatInfo = {
-  ext: 'url',
-  label: 'ショートカット',
-  ratio: 1,
-  fit: 'center',
-  thumbnail: true,
-  link: true,
+const SHORTCUT: FormatInfo = { ext: 'url', name: 'ショートカット', thumbnail: true, link: true }
+
+const handlesOf = (m: Manifest, t: Type) => {
+  const h = m.types[t]?.handles
+  return Array.isArray(h) ? [...new Set(h.map((v) => v.toLowerCase()))] : []
 }
 
-export interface Resolved {
-  formats: Map<string, FormatInfo>
-  problems: Map<string, Problem[]>
-  conflicts: Conflict[]
-}
-
-/**
- * 形式ごとに受け持つプラグインを決める。src-tauri/core/src/plugin/mod.rs と同じ決まり。
- * WASM の export や、スクリプトが本当にあるかは確かめない。
- */
-export function resolveFormats(
-  manifests: Manifest[],
-  builtin: (m: Manifest) => boolean = (m) => BUILTIN_MANIFESTS.includes(m),
-): Resolved {
-  const problems = new Map<string, Problem[]>(manifests.map((m) => [m.id, []]))
-  const add = (id: string, text: string, level: Problem['level'] = 'error') => problems.get(id)?.push({ level, text })
-  const claims = new Map<string, Manifest[]>()
-  const declOf = new Map<Manifest, Map<string, FormatDecl>>()
-  for (const m of manifests) {
-    const own = new Map<string, FormatDecl>()
-    for (const d of m.formats ?? [])
-      for (const ext of d.ext) {
-        if (ext === SHORTCUT.ext) {
-          add(m.id, `「.${ext}」はアプリ本体が対応しているため、使用していません`, 'warning')
-          continue
-        }
-        if (own.has(ext)) {
-          add(m.id, `「.${ext}」が formats に重複して指定されています`)
-          continue
-        }
-        own.set(ext, d)
-        claims.set(ext, [...(claims.get(ext) ?? []), m])
-      }
-    declOf.set(m, own)
-  }
-  const claim = new Map<string, Manifest>()
+/** handles の値ごとに使うプラグイン。src-tauri/core/src/plugin/mod.rs と同じく、競合したら後のものを使う。 */
+function resolve(manifests: Manifest[]) {
+  const owners = new Map<ConflictType, Map<string, Manifest>>()
   const conflicts: Conflict[] = []
-  for (const [ext, by] of [...claims].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
-    let owner: Manifest | undefined
-    for (const side of [by.filter((m) => !builtin(m)), by.filter(builtin)]) {
-      if (!side.length) continue
-      if (owner) {
-        for (const m of side) add(m.id, `「.${ext}」は「${owner.name}」が対応しているため、使用していません`, 'warning')
-        continue
-      }
-      const [only, ...more] = side
-      if (only && !more.length) {
-        owner = only
-        continue
-      }
-      for (const m of side) {
-        const others = side.filter((o) => o !== m).map((o) => `「${o.name}」`)
-        add(m.id, `「.${ext}」は${others.join('')}も対応しているため、使用していません`)
-      }
-      conflicts.push({ ext, plugins: side.map((m) => m.id) })
+  for (const t of EXCLUSIVE) {
+    const by = new Map<string, Manifest[]>()
+    for (const m of manifests.toReversed())
+      for (const v of handlesOf(m, t)) if (t !== 'format' || v !== SHORTCUT.ext) by.set(v, [...(by.get(v) ?? []), m])
+    const own = new Map<string, Manifest>()
+    for (const [value, [first, ...rest]] of [...by].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
+      if (!first) continue
+      own.set(value, first)
+      if (rest.length)
+        conflicts.push({ type: t, value, plugins: [first, ...rest].map((m) => m.id), chosen: first.id, picked: false })
     }
-    if (owner) claim.set(ext, owner)
+    owners.set(t, own)
   }
+  return { owners, conflicts }
+}
+
+const resolved = resolve(BUILTIN_MANIFESTS)
+
+const owned = (t: ConflictType, m: Manifest) =>
+  [...(resolved.owners.get(t) ?? [])].flatMap(([v, o]) => (o === m ? [v] : [])).toSorted()
+
+function formatsOf(): Map<string, FormatInfo> {
   const formats = new Map<string, FormatInfo>([[SHORTCUT.ext, SHORTCUT]])
-  for (const [ext, owner] of claim) {
-    const d = declOf.get(owner)?.get(ext)
-    if (!d) continue
-    const parts = d.parts ?? []
-    const ui = (p: Part): UiRef | undefined =>
-      owner.script && parts.includes(p) && d.script?.includes(p)
-        ? { plugin: owner.id, module: owner.script }
-        : undefined
-    const uiThumbnail = ui('thumbnail')
-    const uiHover = ui('hover')
-    const uiEmbed = ui('embed')
+  for (const [ext, m] of resolved.owners.get('format') ?? []) {
+    const parts = WASM_PARTS[m.id] ?? []
     formats.set(ext, {
       ext,
-      label: d.label ?? ext.toUpperCase(),
-      ratio: d.ratio ?? DEFAULT_RATIO,
-      fit: d.fit ?? 'center',
-      plugin: owner.id,
+      plugin: m.id,
+      name: m.name,
       thumbnail: parts.includes('thumbnail'),
-      ...(uiThumbnail && { uiThumbnail }),
-      ...(d.media && { media: d.media }),
-      ...(uiHover && { uiHover }),
-      ...(uiEmbed && { uiEmbed }),
+      ...(SCRIPTS.has(m.id) && { module: SCRIPT }),
       ...(parts.includes('archive') && { archive: true }),
     })
   }
-  return { formats, problems, conflicts }
+  return formats
 }
 
-const resolvedBuiltin = resolveFormats(BUILTIN_MANIFESTS)
-
-const capsOf = (m: Manifest): Cap[] => {
-  const caps: Cap[] = [
-    ...(m.formats ?? []).flatMap((d) =>
-      (d.parts ?? []).map((part): Cap => ({ part, by: d.script?.includes(part) ? 'script' : 'wasm' })),
-    ),
-    ...(m.links ?? []).flatMap((d) => (d.parts ?? []).map((part): Cap => ({ part, by: 'script' }))),
-    ...(m.menu ? [{ part: 'menu', by: 'wasm' } as const] : []),
-  ]
-  return caps.filter((c, i) => caps.findIndex((x) => x.part === c.part && x.by === c.by) === i)
+const depsOf = (m: Manifest): Deps => {
+  const commands: NonNullable<Deps['commands']> = {}
+  const plugins: NonNullable<Deps['plugins']> = {}
+  for (const c of Object.values(m.types)) {
+    for (const [name, d] of Object.entries(c?.dependencies?.commands ?? {}))
+      commands[name] = { ...(commands[name] ?? d), optional: (commands[name]?.optional ?? true) && !!d.optional }
+    for (const [id, d] of Object.entries(c?.dependencies?.plugins ?? {}))
+      plugins[id] = { ...(plugins[id] ?? d), optional: (plugins[id]?.optional ?? true) && !!d.optional }
+  }
+  return { commands, plugins }
 }
 
-const depsOf = (d?: Deps): Deps => ({ commands: d?.commands ?? {}, plugins: d?.plugins ?? {} })
+const permissionsOf = (m: Manifest): Permission[] => [
+  ...new Set([
+    ...(m.types.format ? (['read.asset'] as const) : []),
+    ...Object.values(m.types).flatMap((c) => c?.permissions ?? []),
+  ]),
+]
 
-export const statusOf = (m: Manifest, r: Resolved, builtin: boolean): PluginStatus => ({
+export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
   id: m.id,
   name: m.name,
   version: m.version,
@@ -183,66 +119,36 @@ export const statusOf = (m: Manifest, r: Resolved, builtin: boolean): PluginStat
   dev: false,
   enabled: true,
   state: 'active',
-  required: depsOf(m.required),
-  optional: depsOf(m.optional),
+  types: TYPES.filter((t) => m.types[t]),
+  dependencies: depsOf(m),
   via: [],
-  caps: capsOf(m),
-  formats: [...r.formats.values()]
-    .filter((f) => f.plugin === m.id)
-    .map((f) => f.ext)
-    .toSorted(),
-  links: (m.links ?? []).flatMap((d) => d.host).toSorted(),
-  screens: Object.values(m.screens ?? {}).map((d) => d.label),
-  covers: Object.values(m.covers ?? {}).map((d) => d.label),
-  code: (m.notes?.code ?? []).map((l) => l.toLowerCase()).toSorted(),
-  permissions: m.permissions ?? [],
-  script: !!m.script,
-  fetch: m.fetch ?? [],
+  caps: (WASM_PARTS[m.id] ?? []).map((part) => ({ part, by: 'wasm' })),
+  formats: owned('format', m),
+  links: owned('link', m),
+  code: owned('note', m),
+  ...(m.types.action && { actions: m.types.action.handles ?? [] }),
+  on: m.types.action?.on ?? [],
+  permissions: permissionsOf(m),
+  script: SCRIPTS.has(m.id),
+  fetch: [...new Set(Object.values(m.types).flatMap((c) => c?.fetch ?? []))],
   settings: [],
-  problems: r.problems.get(m.id) ?? [],
+  problems: [],
 })
 
-export const BUILTIN_FORMATS: ReadonlyMap<string, FormatInfo> = resolvedBuiltin.formats
+export const BUILTIN_FORMATS: ReadonlyMap<string, FormatInfo> = formatsOf()
 
-const one = (side: Manifest[]) => (side.length === 1 ? side[0] : undefined)
-
-/**
- * ノートに足すもの。コードブロックは形式と同じく、外部のプラグインをコア機能より先に使い、同じ側に複数あるものはどれも使わない。
- * src-tauri/core/src/plugin/mod.rs と同じ決まりで、WASM の export や、スクリプトが本当にあるかは確かめない。
- */
-export function resolveNotes(
-  manifests: Manifest[],
-  builtin: (m: Manifest) => boolean = (m) => BUILTIN_MANIFESTS.includes(m),
-): NotesInfo {
-  const claims = new Map<string, Manifest[]>()
-  for (const m of manifests)
-    for (const lang of new Set((m.notes?.code ?? []).map((l) => l.toLowerCase())))
-      claims.set(lang, [...(claims.get(lang) ?? []), m])
-  const code = [...claims].flatMap(([lang, by]): CodeInfo[] => {
-    const owner = one(by.filter((m) => !builtin(m))) ?? one(by.filter(builtin))
-    if (!owner) return []
-    const script = owner.notes?.script?.some((l) => l.toLowerCase() === lang)
-    if (script) return owner.script ? [{ lang, plugin: owner.id, by: 'script', module: owner.script }] : []
-    return [{ lang, plugin: owner.id, by: builtin(owner) ? 'app' : 'wasm' }]
-  })
-  return {
-    code: code.toSorted((a, b) => (a.lang < b.lang ? -1 : 1)),
-    slash: manifests.flatMap((m) =>
-      (m.notes?.slash ?? []).map((s) => ({
-        plugin: m.id,
-        label: s.label,
-        icon: s.icon,
-        keys: s.keys ?? '',
-        insert: s.insert,
-      })),
-    ),
-    core: manifests.filter(builtin).map((m) => m.id),
-  }
+/** ノートに足すもの。コア機能のうち、スクリプトもないものは本体が描く。 */
+export const BUILTIN_NOTES: NotesInfo = {
+  code: [...(resolved.owners.get('note') ?? [])]
+    .map(([lang, m]): CodeInfo =>
+      SCRIPTS.has(m.id) ? { lang, plugin: m.id, by: 'script', module: SCRIPT } : { lang, plugin: m.id, by: 'app' },
+    )
+    .toSorted((a, b) => (a.lang < b.lang ? -1 : 1)),
+  slash: [],
+  core: BUILTIN_MANIFESTS.map((m) => m.id),
 }
 
-export const BUILTIN_NOTES: NotesInfo = resolveNotes(BUILTIN_MANIFESTS)
-
 export const builtinReport = (): PluginReport => ({
-  plugins: BUILTIN_MANIFESTS.map((m) => statusOf(m, resolvedBuiltin, true)),
-  conflicts: resolvedBuiltin.conflicts,
+  plugins: BUILTIN_MANIFESTS.map((m) => statusOf(m, true)),
+  conflicts: resolved.conflicts,
 })

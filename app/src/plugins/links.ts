@@ -16,7 +16,7 @@ export const hostOf = (url: string) => {
 }
 
 /** url に当てはまる links。いちばん長いホスト名のものを使う。 */
-export function handlerOf(links: ReadonlyMap<string, LinkInfo>, url: string): LinkInfo | undefined {
+export function handlerOf<L extends LinkInfo>(links: ReadonlyMap<string, L>, url: string): L | undefined {
   let h = hostOf(url)
   while (h) {
     const l = links.get(h)

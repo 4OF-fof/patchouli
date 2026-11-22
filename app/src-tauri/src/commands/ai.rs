@@ -6,11 +6,6 @@ use tauri::State;
 use super::{Owned, run};
 
 #[tauri::command]
-pub async fn content_wasm(job: u64) -> Result<Vec<patchouli_core::ai::content::WasmPart>, String> {
-    run(move || patchouli_core::ai::api::content_wasm(job)).await
-}
-
-#[tauri::command]
 pub async fn put_content(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let raw = Owned::any(&request);
     run(move || raw.with(patchouli_core::ai::api::put_content)).await

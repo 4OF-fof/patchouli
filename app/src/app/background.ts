@@ -10,6 +10,7 @@ import {
   type Place as ItemPlace,
   ROOT,
   type Suggestion,
+  type ThumbInfo,
   type Thumbnail,
   placeOf,
   withAdded,
@@ -68,12 +69,15 @@ export function createBackground(d: BackgroundDeps) {
   const { tabs, currentTab, view, peek, editors, approveTags, forget, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
+  let infos = new Map<string, ThumbInfo>()
   let flush = 0
   const stopThumbs = backend.onThumbnail((id, t) => {
-    thumbs.set(id, t)
+    if ('info' in t) infos.set(id, t.info)
+    else thumbs.set(id, t)
     flush ||= window.setTimeout(() => {
-      setLib(withThumbs(lib(), thumbs))
+      setLib(withThumbs(lib(), thumbs, infos))
       thumbs = new Map()
+      infos = new Map()
       flush = 0
     }, 150)
   })

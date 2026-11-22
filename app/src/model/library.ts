@@ -1,7 +1,7 @@
 import type { Json } from '../../plugins/sdk'
 import { BUILTIN_FORMATS } from '../plugins/builtin'
 import { hostOf } from '../plugins/links'
-import type { Fit, FormatInfo } from '../plugins/types'
+import type { Fit, FormatInfo, Media } from '../plugins/types'
 
 export interface TagCandidate {
   tag: string
@@ -49,6 +49,8 @@ export interface Item {
   /** thumb がサイトアイコン */
   thumbIcon?: boolean
   fit?: Fit
+  /** 本体がそのまま出す種類。WASM の thumbnail が返す */
+  media?: Media
 }
 
 /** プラグインが足したカード。card は plugin.json の covers の id、value はプラグインが残した値。 */
@@ -186,6 +188,11 @@ export const NOTE_LABEL = 'ノート'
 export const NOTE_RATIO = 0.8
 /** サムネイルの代わりにアイコンを出すカードの縦横比。 */
 export const ICON_RATIO = 1
+/** サムネイルができるまでのカードの縦横比。src-tauri/core/src/plugin/mod.rs の DEFAULT_RATIO と合わせる。 */
+export const FRAME_RATIO = 1.6
+
+/** サムネイルの大きさが分からないときのカードの縦横比。 */
+export const frameRatio = (f?: FormatInfo) => (f?.thumbnail && !f.link ? FRAME_RATIO : ICON_RATIO)
 /** インターネットショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
 export const SHORTCUT_EXT = 'url'
 
@@ -358,7 +365,7 @@ export function buildLibrary(
         .filter((i) => i.suggestion && !i.tags.length)
         .toSorted((a, b) => (a.suggestion?.order ?? 0) - (b.suggestion?.order ?? 0)),
     formats,
-    formatLabel: (it) => (it.note ? NOTE_LABEL : (formats.get(it.ext)?.label ?? it.ext.toUpperCase())),
+    formatLabel: (it) => (it.note ? NOTE_LABEL : (formats.get(it.ext)?.name ?? it.ext.toUpperCase())),
   }
 }
 
@@ -387,15 +394,26 @@ export function withEmptyProject(lib: Library, now = new Date()): { lib: Library
 export const withToggledPin = (lib: Library, id: string) =>
   buildLibrary(lib.items, lib.projects, lib.today, lib.tagCovers, toggled(lib.pins, id), lib.formats, lib.groups)
 
+/** WASM の thumbnail が返した出し方。 */
+export interface ThumbInfo {
+  fit: Fit
+  media?: Media
+}
+
 export type Thumbnail =
   | { url: string; ratio: number; wave?: boolean; icon?: boolean; custom?: boolean; jacket?: string | undefined }
   | { failed: true }
+  | { info: ThumbInfo }
 
-export const withThumbs = (lib: Library, thumbs: Map<string, Thumbnail>) =>
+/** infos は、thumbs と同じときに届いた出し方。 */
+export const withThumbs = (lib: Library, thumbs: Map<string, Thumbnail>, infos = new Map<string, ThumbInfo>()) =>
   buildLibrary(
-    lib.items.map((i) => {
+    lib.items.map((item) => {
+      const info = infos.get(item.id)
+      const i = info ? { ...item, fit: info.fit, media: info.media } : item
       const t = thumbs.get(i.id)
       if (!t) return i
+      if ('info' in t) return { ...i, fit: t.info.fit, media: t.info.media }
       if ('failed' in t) return { ...i, thumbFailed: true }
       return {
         ...i,

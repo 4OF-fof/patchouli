@@ -117,7 +117,6 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         archives,
         plugins: Arc::clone(&plugins),
         runner,
-        ui_reads: HashMap::new(),
         latest: HashMap::new(),
         problems: opened.problems.clone(),
     });

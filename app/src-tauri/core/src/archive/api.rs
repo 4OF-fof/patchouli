@@ -12,7 +12,7 @@ use super::{Entry, Place, Shown, ThumbFiles, is_executable};
 use crate::Core;
 use crate::framed::Raw;
 use crate::library::shortcut;
-use crate::plugin::{By, Part, Registry, Runner};
+use crate::plugin::{By, Fit, Media, Part, Registry, Runner};
 use crate::session::{Current, with, with_session};
 use crate::thumb;
 
@@ -129,18 +129,20 @@ pub fn archive_extract(
     let cur = core.current();
     let o = open(cur, &id)?;
     let inner = format!("{id}!{path}");
-    let file = working(job, |stop| {
+    let (file, info) = working(job, |stop| {
         let mut runner = runner_of(&o.plugins, stop);
         let entries = o.place.entries(&mut runner)?;
         let entry = entries
             .iter()
             .find(|e| e.path == path)
             .ok_or_else(|| format!("「{path}」がアーカイブの中に見つかりません"))?;
-        o.place.extract(&mut runner, entry, job)
+        let owner = o.plugins.thumb_version(&entry.ext()).unwrap_or_default();
+        let info = o.place.thumb_files(entry, thumb::edge(), &owner).info();
+        Ok((o.place.extract(&mut runner, entry, job)?, info))
     })?;
     let cur = core.current();
     with_session(cur, |s| {
-        s.lib.set_extracted(inner.clone(), file.clone());
+        s.lib.set_extracted(inner.clone(), file.clone(), info);
         Ok(())
     })?;
     Ok(Extracted { id: inner, file })
@@ -169,10 +171,15 @@ struct ThumbNews<'a> {
     width: u32,
     height: u32,
     wave: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fit: Option<Fit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    media: Option<Media>,
 }
 
 fn tell(core: &Core, job: u32, path: &str, shown: Option<&Shown>) {
     let (width, height) = shown.map_or((0, 0), |s| s.size);
+    let info = shown.and_then(|s| s.info);
     core.emit(
         "archive-thumbnail",
         ThumbNews {
@@ -182,16 +189,29 @@ fn tell(core: &Core, job: u32, path: &str, shown: Option<&Shown>) {
             width,
             height,
             wave: shown.is_some_and(|s| s.wave),
+            fit: info.map(|i| i.fit),
+            media: info.and_then(|i| i.media),
         },
     );
 }
 
-/// 一時的な失敗は記録せず、次に表示したときにやり直す。
+/// 一時的な失敗は記録せず、次に表示したときにやり直す。画像を置けたかを返す。
 fn make_thumb(runner: &mut Runner, e: &Entry, src: &Path, at: &ThumbFiles) -> bool {
     match runner.thumbnail(&e.ext(), src, thumb::edge()) {
-        Ok(Some((png, original, _))) => thumb::place(&png, original, &at.png)
-            .inspect_err(|err| log::warn!("{}: {err}", e.path))
-            .is_ok(),
+        Ok(Some(made)) => {
+            let info = thumb::Info {
+                fit: made.fit,
+                media: made.media,
+            };
+            if let Ok(json) = serde_json::to_vec(&info) {
+                thumb::keep(&at.info, &json);
+            }
+            made.image.is_some_and(|image| {
+                thumb::place(&image, made.size, &at.png)
+                    .inspect_err(|err| log::warn!("{}: {err}", e.path))
+                    .is_ok()
+            })
+        }
         Ok(None) => {
             let _ = fs::write(&at.none, []);
             false
@@ -215,14 +235,7 @@ fn draw_wave_thumb(at: &ThumbFiles, wave: &[u8], ratio: f64) -> Result<(), Strin
 #[derive(Clone, Copy)]
 struct Needs {
     wasm: bool,
-    script: bool,
     wave: bool,
-}
-
-impl Needs {
-    fn by_screen(self) -> bool {
-        self.script || self.wave
-    }
 }
 
 struct Target {
@@ -239,16 +252,14 @@ struct SourceReady<'a> {
     name: &'a str,
     ext: &'a str,
     file: &'a Path,
-    wave: bool,
-    script: bool,
 }
 
-/// 波形やスクリプトのサムネイルを画面に作らせ、終わるまで待つ。待っている間は次のファイルの取り出しも止まる。
+/// 波形を画面に作らせ、終わるまで待つ。待っている間は次のファイルの取り出しも止まる。
 fn hand_over(core: &Core, job: u32, archive: &str, t: &Target, stop: &AtomicBool) {
     let id = format!("{archive}!{}!{job}", t.entry.path);
     let cur = core.current();
     let Ok(ratio) = with_session(cur, |s| {
-        s.lib.set_extracted(id.clone(), t.file.clone());
+        s.lib.set_extracted(id.clone(), t.file.clone(), t.at.info());
         Ok(s.plugins.ratio_of(&t.entry.ext()))
     }) else {
         return;
@@ -271,8 +282,6 @@ fn hand_over(core: &Core, job: u32, archive: &str, t: &Target, stop: &AtomicBool
             name: name.rsplit_once('.').map_or(name, |(stem, _)| stem),
             ext: &t.entry.ext(),
             file: &t.file,
-            wave: t.needs.wave,
-            script: t.needs.script,
         },
     );
     let until = Instant::now() + SOURCE_WAIT;
@@ -285,7 +294,6 @@ fn hand_over(core: &Core, job: u32, archive: &str, t: &Target, stop: &AtomicBool
     handing().remove(&job);
     let _ = with_session(cur, |s| {
         s.lib.forget_extracted(&id);
-        s.ui_reads.remove(&id);
         Ok(())
     });
 }
@@ -305,12 +313,9 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                 continue;
             };
             let ext = e.ext();
-            let by = o
-                .plugins
-                .handles(&ext, Part::Thumbnail)
-                .filter(|_| ext != shortcut::EXT);
-            let waves = o.plugins.waves(&ext);
-            if e.encrypted || (by.is_none() && !waves) {
+            let wasm =
+                ext != shortcut::EXT && o.plugins.handles(&ext, Part::Thumbnail) == Some(By::Wasm);
+            if e.encrypted || !wasm {
                 continue;
             }
             if e.size == 0 || e.size > THUMB_SOURCE_MAX {
@@ -319,13 +324,14 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
             }
             let owner = o.plugins.thumb_version(&ext).unwrap_or_default();
             let at = o.place.thumb_files(e, edge, &owner);
-            let tried = at.png.exists() || at.none.exists();
+            let info = at.info();
+            let waves = info.is_some_and(|i| i.media == Some(Media::Audio));
+            let tried = at.png.exists() || at.none.exists() || info.is_some();
             let needs = Needs {
-                wasm: by == Some(By::Wasm) && !tried,
-                script: by == Some(By::Script) && !tried,
+                wasm: !tried,
                 wave: waves && !at.wave.exists(),
             };
-            if !needs.wasm && !needs.by_screen() {
+            if !needs.wasm && !needs.wave {
                 if waves
                     && at.shown().is_none()
                     && let Ok(wave) = fs::read(&at.wave)
@@ -375,7 +381,12 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                         if t.needs.wasm && make_thumb(&mut runner, &t.entry, &t.file, &t.at) {
                             tell(&core, job, &t.entry.path, t.at.shown().as_ref());
                         }
-                        if t.needs.by_screen() {
+                        // 作ってみて音声と分かったものも、波形を作る
+                        let wave = t.needs.wave
+                            || (t.needs.wasm
+                                && t.at.info().is_some_and(|i| i.media == Some(Media::Audio))
+                                && !t.at.wave.exists());
+                        if wave {
                             hand_over(&core, job, &id, t, &stop);
                         }
                         if !stop.load(Ordering::Relaxed) {
@@ -403,15 +414,6 @@ fn handed_files(job: u32) -> Result<(ThumbFiles, f64), String> {
         .ok_or_else(|| format!("ジョブ {job} のファイルはすでに処理が終わっています"))
 }
 
-/// 画面が作ったサムネイルを置く。本文は PNG、ヘッダーに job と元の大きさ。
-pub fn archive_put_thumb(raw: Raw) -> Result<(), String> {
-    let num = |k: &str| (raw.head)(k).and_then(|v| v.parse::<u32>().ok());
-    let job = num("job").ok_or("ジョブが指定されていません")?;
-    let (at, _) = handed_files(job)?;
-    thumb::place(raw.body, num("width").zip(num("height")), &at.png)?;
-    Ok(())
-}
-
 /// 画面が作った波形を置き、ジャケットがなければサムネイルにする。
 pub fn archive_put_wave(raw: Raw) -> Result<(), String> {
     let wave = raw.body;
@@ -426,12 +428,8 @@ pub fn archive_put_wave(raw: Raw) -> Result<(), String> {
     draw_wave_thumb(&at, wave, ratio)
 }
 
-/// none は、スクリプトが「このファイルのサムネイルはない」と答えたこと。
-pub fn archive_source_done(job: u32, none: bool) {
+pub fn archive_source_done(job: u32) {
     if let Some(h) = handing().get(&job) {
-        if none {
-            let _ = fs::write(&h.at.none, []);
-        }
         let _ = h.done.send(());
     }
 }

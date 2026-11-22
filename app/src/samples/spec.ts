@@ -12,17 +12,7 @@ export const PINNED_TAGS = ['写真', 'UI', '参考']
 
 export type Media = 'image' | 'video' | 'audio' | 'note' | 'link' | 'archive' | 'other'
 
-export const EXAMPLE_PLUGINS: string[] = [
-  'example_page-plugin',
-  'example_collect-plugin',
-  'example_graph-plugin',
-  'example_autolink-plugin',
-  'example_psd-plugin',
-  'example_chart-plugin',
-  'example_cover-plugin',
-]
-
-export type SpecItem = Item & {
+export type SpecItem = Omit<Item, 'media'> & {
   media: Media
   /** 見本の画像や動画を作るときの彩度 */
   sat: number
@@ -73,8 +63,6 @@ const TAG_COVERS: Record<string, RawCard<TagCoverPart>[]> = {
     { type: 'kids' },
     { type: 'exts' },
     { type: 'together' },
-    // 例のプラグイン（example_cover）が描く
-    { type: 'plugin', plugin: 'example_cover', card: 'months' },
   ],
   UI: [{ type: 'kids' }, { type: 'exts' }],
 }
@@ -99,8 +87,6 @@ const PROJECTS: (Omit<Project, 'cover'> & { cover: RawCard<CoverPart>[]; pinName
         ],
       },
       { type: 'links', items: [{ t: '印刷所の入稿ルール', u: 'https://example.com/' }] },
-      // 例のプラグイン（example_cover）が描く
-      { type: 'plugin', plugin: 'example_cover', card: 'goal', value: { target: 20 } },
     ],
     pinNames: ['配色メモ：秋の企画', '秋の企画：進め方', 'moodboard-01', 'poster-draft'],
   },

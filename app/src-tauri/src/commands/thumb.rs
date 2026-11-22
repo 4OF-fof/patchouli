@@ -47,18 +47,6 @@ pub async fn clear_custom_thumb(core: State<'_, Core>, id: String) -> Result<(),
 }
 
 #[tauri::command]
-pub async fn wasm_thumbnail(
-    core: State<'_, Core>,
-    id: String,
-    edge: u32,
-) -> Result<tauri::ipc::Response, String> {
-    let core = core.inner().clone();
-    run(move || patchouli_core::thumb::api::wasm_thumbnail(&core, id, edge))
-        .await
-        .map(tauri::ipc::Response::new)
-}
-
-#[tauri::command]
 pub async fn put_thumbnail(
     core: State<'_, Core>,
     request: tauri::ipc::Request<'_>,

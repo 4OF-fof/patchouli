@@ -2,7 +2,6 @@ import {
   COVER_TYPES,
   type CoverPart,
   type Group,
-  ICON_RATIO,
   type Item,
   NOTE_RATIO,
   type Project,
@@ -10,10 +9,11 @@ import {
   type TagCoverPart,
   buildLibrary,
   daysBefore,
+  frameRatio,
   touchedLabel,
 } from '../model/library'
 import { isSiteIcon } from '../plugins/links'
-import type { CoverInfo, FormatInfo, LinkInfo, NotesInfo, ScreenInfo } from '../plugins/types'
+import type { Fit, FormatInfo, Media } from '../plugins/types'
 import type { Changed, LibraryState, Opened, Orphan } from './types'
 
 export interface StoredItem {
@@ -31,6 +31,9 @@ export interface StoredItem {
   mtime: number
   width?: number
   height?: number
+  /** WASM の thumbnail が返した出し方。 */
+  fit?: Fit
+  media?: Media
   waveThumb?: boolean
   customThumb?: CustomThumb
 }
@@ -65,10 +68,6 @@ export interface StoredLibrary<I extends StoredItem = StoredItem> {
   tagCovers: Record<string, TagCoverPart[]>
   orphans: Orphan[]
   formats: FormatInfo[]
-  links?: LinkInfo[]
-  screens?: ScreenInfo[]
-  covers?: CoverInfo[]
-  notes?: NotesInfo
   problems: string[]
 }
 
@@ -97,7 +96,7 @@ function ratioOf(s: StoredItem, formats: ReadonlyMap<string, FormatInfo>) {
   const f = formats.get(s.ext)
   // サムネイルを作らない形式に残っている幅と高さは、以前のサムネイルのもの
   if (f?.thumbnail && s.width && s.height) return s.width / s.height
-  return f?.ratio ?? ICON_RATIO
+  return frameRatio(f)
 }
 
 export interface ItemUrls {
@@ -125,7 +124,8 @@ export function toItem(
     mtime: s.mtime,
     hue: s.note ? base : (base + (h % 41) - 20 + 360) % 360,
     ratio: ratioOf(s, formats),
-    fit: formats.get(s.ext)?.fit,
+    ...(s.fit && { fit: s.fit }),
+    ...(s.media && { media: s.media }),
     ext: s.ext,
     memo: s.memo,
     ...(s.url && { url: s.url }),
@@ -187,7 +187,6 @@ export function toOpened<I extends StoredItem>(s: StoredLibrary<I>, today: Date,
     pinnedTags: s.state.pinnedTags ?? [],
     orphans: s.orphans,
     location: s.root,
-    screens: s.screens ?? [],
     problems: s.problems,
   }
 }

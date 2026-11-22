@@ -1,6 +1,5 @@
 //! 自動分類で読む区間を、プラグインに作らせてベクトルにする。
-//! WASM が受け持つ形式は裏で呼び、スクリプトが受け持つ形式は画面に頼む（content-wanted）。
-//! スクリプトが api.wasm() で呼んだ WASM の区間は、画面に渡さずにここで持ち、画面が返した区間と合わせる。
+//! WASM が受け持つ形式は裏で呼び、ショートカットの URL を受け持つ links のスクリプトには画面で作ってもらう（content-wanted）。
 //! ベクトルにするのは 1 つのスレッドで、区間を作る側はそこへ 1 件ずつ渡す。
 
 use serde::{Deserialize, Serialize};
@@ -55,25 +54,18 @@ struct Work {
 /// 画面に頼んだ 1 件。
 struct Job {
     work: Work,
-    ext: String,
-    file: PathBuf,
-    plugins: Arc<Registry>,
     stop: Arc<AtomicBool>,
     tx: SyncSender<Work>,
 }
 
+/// ショートカットが指す URL の区間を、links のスクリプトに作ってもらう 1 件。
 #[derive(Serialize)]
 struct Wanted {
     job: u64,
     #[serde(flatten)]
     ui: UiRef,
-    id: String,
     name: String,
-    ext: String,
-    file: PathBuf,
-    /// ショートカットが指す URL。links のスクリプトが区間を作る。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    url: Option<String>,
+    url: String,
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -209,21 +201,14 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
         match by {
             Some(By::Wasm) => wasm.push((ext, it.file.clone(), work)),
             Some(By::Script) => {
-                let (url, ui) = match link {
-                    Some((url, ui, _)) => (Some(url), ui),
-                    None => match plugins.ui_of(&ext, Part::Excerpt) {
-                        Some(ui) => (None, ui),
-                        None => continue,
-                    },
+                let Some((url, ui, _)) = link else {
+                    continue;
                 };
                 let job = NEXT.fetch_add(1, Ordering::Relaxed);
                 wanted.push(Wanted {
                     job,
                     ui,
-                    id: it.id.clone(),
                     name: it.name.clone(),
-                    ext: ext.clone(),
-                    file: it.file.clone(),
                     url,
                 });
                 if let Ok(mut j) = jobs().lock() {
@@ -231,9 +216,6 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
                         job,
                         Job {
                             work,
-                            ext,
-                            file: it.file.clone(),
-                            plugins: Arc::clone(plugins),
                             stop: Arc::clone(&stop),
                             tx: tx.clone(),
                         },
@@ -439,50 +421,12 @@ fn embed_work(w: &Work, stop: &AtomicBool) -> Result<Option<Embedded>, String> {
     Ok(Some((whole, parts)))
 }
 
-/// スクリプトの中から呼ぶ WASM の excerpt。区間はここで持ち、位置と種類だけを返す。
-#[derive(Serialize)]
-pub struct WasmPart {
-    start: Option<f64>,
-    end: Option<f64>,
-    kind: &'static str,
-}
-
 fn kind_of(m: &ExcerptMedia) -> &'static str {
     match m {
         ExcerptMedia::Images(_) => "images",
         ExcerptMedia::Audio(_) => "audio",
         ExcerptMedia::Text(_) => "text",
     }
-}
-
-pub fn wasm(job: u64) -> Result<Vec<WasmPart>, String> {
-    let (ext, file, plugins, stop) = {
-        let j = jobs().lock().map_err(|e| e.to_string())?;
-        let j = j.get(&job).ok_or("区間を待っていない項目です")?;
-        (
-            j.ext.clone(),
-            j.file.clone(),
-            Arc::clone(&j.plugins),
-            Arc::clone(&j.stop),
-        )
-    };
-    let mut runner = Runner::new(plugins);
-    runner.set_stop(stop);
-    let parts = runner
-        .excerpt(&ext, &file, budget())
-        .ok_or("この形式の WASM は excerpt を受け持っていません")??;
-    let out = parts
-        .iter()
-        .map(|p| WasmPart {
-            start: p.start,
-            end: p.end,
-            kind: kind_of(&p.media),
-        })
-        .collect();
-    if let Some(j) = jobs().lock().map_err(|e| e.to_string())?.get_mut(&job) {
-        j.work.parts = parts;
-    }
-    Ok(out)
 }
 
 /// 画面から届く区間の形。中身は images・audio の大きさの順に、形のあとに並ぶ。

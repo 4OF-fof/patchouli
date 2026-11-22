@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::Core;
 
 use crate::library::Library;
-use crate::plugin::{Reads, Registry, Runner};
+use crate::plugin::{Registry, Runner};
 use crate::settings;
 
 #[derive(Default)]
@@ -29,7 +29,6 @@ pub struct Session {
     pub plugins: Arc<Registry>,
     /// 詳細の表示に使う。プラグインが長く動いてもほかの操作を止めないよう、Session のロックを放してから使う。
     pub runner: Arc<Mutex<Runner>>,
-    pub ui_reads: HashMap<String, Reads>,
     /// GitHub から入れたプラグインの、調べて分かった最新のリリースのタグ。
     pub latest: HashMap<String, String>,
     /// 開いたときに見つけた問題。画面を作り直したときにも出す。

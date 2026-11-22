@@ -6,7 +6,7 @@ use serde_json::Value;
 use crate::Core;
 use crate::library::shortcut;
 use crate::net;
-use crate::plugin::api::{ScriptCall, Target};
+use crate::plugin::api::Target;
 use crate::plugin::{self, CodeOut, Part, Reads, Runner, UiOwner, ViewOut};
 use crate::session::{with, with_session};
 use crate::thumb;
@@ -17,7 +17,8 @@ pub fn item_view(core: &Core, id: String) -> Result<Option<ViewOut>, String> {
     if t.plugins.by_link(&t.ext, Part::View) {
         return Ok(shortcut::url_of(&t.path).map(|url| ViewOut::Link { url }));
     }
-    Ok(t.plugins.view(&t.ext))
+    let media = with_session(cur, |s| s.lib.thumb_info(&id))?.and_then(|i| i.media);
+    Ok(t.plugins.view(&t.ext, media))
 }
 
 #[derive(Serialize)]
@@ -30,8 +31,6 @@ pub struct Detail {
 pub struct Details {
     size: u64,
     rows: Vec<Detail>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    script: Option<ScriptCall>,
     /// ショートカットが指す URL。URL ごとに受け持つものが行を作る。
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
@@ -43,7 +42,7 @@ pub fn rows_of(rows: Vec<(String, String)>) -> Vec<Detail> {
         .collect()
 }
 
-/// スクリプトが受け持つときは、行を作らずに script を返す（画面が作る）。
+/// ショートカットは、行を作らずに url を返す（画面が URL ごとに受け持つもので作る）。
 pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
@@ -54,19 +53,7 @@ pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
         return Ok(Details {
             size,
             rows: Vec::new(),
-            script: None,
             url: shortcut::url_of(&t.path),
-        });
-    }
-    if let Some(ui) = t.plugins.ui_of(&t.ext, Part::Details) {
-        return Ok(Details {
-            size,
-            rows: Vec::new(),
-            script: Some(ScriptCall {
-                ui,
-                items: vec![t.item()],
-            }),
-            url: None,
         });
     }
     let rows = t
@@ -78,7 +65,6 @@ pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     Ok(Details {
         size,
         rows: rows_of(rows),
-        script: None,
         url: None,
     })
 }
@@ -114,12 +100,6 @@ pub fn plugin_fetch(core: &Core, plugin: Option<String>, url: String) -> Result<
     net::fetch(&url, allow)
 }
 
-pub fn wasm_details(core: &Core, id: String) -> Result<Vec<Detail>, String> {
-    let cur = core.current();
-    let t = Target::of(cur, &id)?;
-    Ok(rows_of(t.run(|r, ext, path| r.details(ext, path))?))
-}
-
 pub fn plugin_read(core: &Core, id: String, offset: u64, length: u32) -> Result<Vec<u8>, String> {
     let cur = core.current();
     let path = with(cur, |l| Ok(l.file(&id)?.0.to_owned()))?;
@@ -146,23 +126,13 @@ pub fn plugin_call(
         Target::of(cur, &id)?
     };
     let note = t.note;
-    let (r, reads) = t.run(|r, ext, path| {
-        r.reading(|r| {
-            let owner = match menu.as_deref() {
-                Some(plugin) => UiOwner::Menu { plugin, note },
-                None => UiOwner::Format(part),
-            };
-            r.call_ui(ext, owner, path, plugin.as_deref(), &method, &args)
-        })
-    });
-    // 呼んでいるあいだにライブラリを開き直していたら、読んだ設定は残さない
-    if part == Part::Thumbnail
-        && let Some(s) = cur.lock().as_mut()
-        && Arc::ptr_eq(&s.plugins, &t.plugins)
-    {
-        s.ui_reads.entry(id).or_default().extend(reads);
-    }
-    r
+    t.run(|r, ext, path| {
+        let owner = match menu.as_deref() {
+            Some(plugin) => UiOwner::Menu { plugin, note },
+            None => UiOwner::Format,
+        };
+        r.call_ui(ext, owner, path, plugin.as_deref(), &method, &args)
+    })
 }
 
 /// ノートのコードブロックを WASM で描く。SVG は UTF-8 の文字、PNG はそのままで返し、画面は先頭のバイトで見分ける

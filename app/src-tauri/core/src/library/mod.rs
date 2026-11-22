@@ -20,7 +20,7 @@ use serde_json::{Map, Value, json};
 use cache::{Cache, Row, Sig};
 use orphan::Orphan;
 
-use crate::plugin::{CoverInfo, FormatInfo, LinkInfo, NotesInfo, Registry, ScreenInfo};
+use crate::plugin::{Fit, FormatInfo, LinkInfo, Media, NotesInfo, Registry, ScriptInfo};
 
 pub const ID_KEY: &str = "patchouli-id";
 pub const TYPE_KEY: &str = "patchouli-type";
@@ -90,6 +90,12 @@ pub struct StoredItem {
     /// custom_thumb があるときの、素材から作ったサムネイル
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standard_thumb: Option<PathBuf>,
+    /// サムネイルを作ったプラグインが返した、サムネイルの出し方。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<Fit>,
+    /// サムネイルを作ったプラグインが返した、本体がそのまま出す種類。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub media: Option<Media>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub print: Option<String>,
 }
@@ -162,8 +168,7 @@ pub struct Opened {
     pub orphans: Vec<Orphan>,
     pub formats: Vec<FormatInfo>,
     pub links: Vec<LinkInfo>,
-    pub screens: Vec<ScreenInfo>,
-    pub covers: Vec<CoverInfo>,
+    pub scripts: Vec<ScriptInfo>,
     pub notes: NotesInfo,
     pub problems: Vec<String>,
 }
@@ -268,7 +273,7 @@ pub struct Library {
     owners: HashMap<String, PathBuf>,
     orphans: Vec<Orphan>,
     /// アーカイブから取り出したファイル。中のファイルの ID で読むだけで、書き換えの対象にはしない。
-    extracted: HashMap<String, PathBuf>,
+    extracted: HashMap<String, (PathBuf, Option<crate::thumb::Info>)>,
 }
 
 fn new_id() -> String {
@@ -382,8 +387,7 @@ impl Library {
             orphans: self.orphans.clone(),
             formats: self.plugins.formats(),
             links: self.plugins.links(),
-            screens: self.plugins.screens(),
-            covers: self.plugins.covers(),
+            scripts: self.plugins.scripts(),
             notes: self.plugins.notes(),
             problems: vec![],
         })
@@ -470,8 +474,7 @@ impl Library {
         lib.touched = Some(HashSet::new());
         let formats = lib.plugins.formats();
         let links = lib.plugins.links();
-        let screens = lib.plugins.screens();
-        let covers = lib.plugins.covers();
+        let scripts = lib.plugins.scripts();
         let notes = lib.plugins.notes();
         Some((
             lib,
@@ -485,8 +488,7 @@ impl Library {
                 orphans: vec![],
                 formats,
                 links,
-                screens,
-                covers,
+                scripts,
                 notes,
                 problems: vec![],
             },
@@ -620,8 +622,7 @@ impl Library {
             orphans: scan.orphans,
             formats: self.plugins.formats(),
             links: self.plugins.links(),
-            screens: self.plugins.screens(),
-            covers: self.plugins.covers(),
+            scripts: self.plugins.scripts(),
             notes: self.plugins.notes(),
             problems: scan.problems,
         }
@@ -935,6 +936,8 @@ impl Library {
                 wave_thumb: false,
                 custom_thumb: None,
                 standard_thumb: None,
+                fit: None,
+                media: None,
                 print: if note { None } else { orphan::print(path) },
             },
             saved,
@@ -980,14 +983,15 @@ impl Library {
     }
 
     pub fn path(&self, id: &str) -> Result<&Path, String> {
-        if let Some(p) = self.extracted.get(id) {
+        if let Some((p, _)) = self.extracted.get(id) {
             return Ok(p);
         }
         Ok(&self.entry(id)?.path)
     }
 
-    pub fn set_extracted(&mut self, id: String, path: PathBuf) {
-        self.extracted.insert(id, path);
+    /// info は、アーカイブの中でサムネイルを作ったときに WASM が返した出し方。
+    pub fn set_extracted(&mut self, id: String, path: PathBuf, info: Option<crate::thumb::Info>) {
+        self.extracted.insert(id, (path, info));
     }
 
     pub fn forget_extracted(&mut self, id: &str) {
@@ -996,6 +1000,14 @@ impl Library {
 
     pub fn is_extracted(&self, id: &str) -> bool {
         self.extracted.contains_key(id)
+    }
+
+    /// WASM の thumbnail が返した出し方。
+    pub fn thumb_info(&self, id: &str) -> Result<Option<crate::thumb::Info>, String> {
+        if let Some((_, info)) = self.extracted.get(id) {
+            return Ok(*info);
+        }
+        self.cache.thumb_info(&self.entry(id)?.path)
     }
 
     pub fn asset(&self, id: &str) -> Result<(&Path, String), String> {
@@ -1022,7 +1034,7 @@ impl Library {
                 .unwrap_or_default()
                 .to_lowercase()
         };
-        if let Some(p) = self.extracted.get(id) {
+        if let Some((p, _)) = self.extracted.get(id) {
             return Ok((p, ext_of(p), false));
         }
         let e = self.entry(id)?;
@@ -1452,6 +1464,8 @@ impl Library {
             wave_thumb: false,
             custom_thumb: None,
             standard_thumb: None,
+            fit: None,
+            media: None,
             print: None,
         };
         self.remember(&Row {

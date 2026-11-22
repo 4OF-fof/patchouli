@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import { FULL_ACCESS, PERMISSION, sourceLabel } from '../../../plugins/labels'
+import { FULL_ACCESS, PERMISSION, clashTarget, sourceLabel } from '../../../plugins/labels'
 import type { Prepared } from '../../../plugins/types'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { Button } from '../../controls/Button/Button'
@@ -81,6 +81,22 @@ export function PluginInstallDialog(props: PluginInstallDialogProps) {
             )}
           </For>
         </ul>
+      </Show>
+      <Show when={props.prepared.clashes.length}>
+        <h3>ほかのプラグインと競合するもの</h3>
+        <ul class={styles.risks}>
+          <For each={props.prepared.clashes}>
+            {(c) => (
+              <li>
+                <span>{clashTarget(c.type, c.value)}</span>
+                <small>いまは「{c.with}」を使用中</small>
+              </li>
+            )}
+          </For>
+        </ul>
+        <p class={styles.hint}>
+          {verb()}後はこのプラグインを使用します。どれを使用するかは、プラグインの一覧の「競合」で変更できます。
+        </p>
       </Show>
     </ConfirmDialog>
   )

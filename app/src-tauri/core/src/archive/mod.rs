@@ -217,6 +217,8 @@ pub struct ThumbFiles {
     pub png: PathBuf,
     /// プラグインが作らないと答えた印
     pub none: PathBuf,
+    /// プラグインが返した出し方
+    pub info: PathBuf,
     pub wave: PathBuf,
     /// 波形から描いたもの
     pub drawn: PathBuf,
@@ -226,9 +228,15 @@ pub struct Shown {
     pub file: PathBuf,
     pub size: (u32, u32),
     pub wave: bool,
+    pub info: Option<thumb::Info>,
 }
 
 impl ThumbFiles {
+    /// プラグインが返した出し方。まだ作っていなければ None。
+    pub fn info(&self) -> Option<thumb::Info> {
+        serde_json::from_slice(&fs::read(&self.info).ok()?).ok()
+    }
+
     pub fn shown(&self) -> Option<Shown> {
         [(&self.png, false), (&self.drawn, true)]
             .into_iter()
@@ -238,6 +246,7 @@ impl ThumbFiles {
                     file: file.clone(),
                     size: (s.width as u32, s.height as u32),
                     wave,
+                    info: self.info(),
                 })
             })
     }
@@ -402,6 +411,7 @@ impl Place {
         ThumbFiles {
             png: dir.join(format!("{made}.png")),
             none: dir.join(format!("{made}.none")),
+            info: dir.join(format!("{made}.json")),
             wave: self.wave_path(&e.path),
             drawn: dir.join(format!("{}-{edge}.wave.png", hex(&[e.path.as_bytes()]))),
         }

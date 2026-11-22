@@ -17,17 +17,25 @@ import {
 } from './stored'
 import type { Thumbnail } from '../model/library'
 import type {
+  CapPart,
+  CodeInfo,
+  CoverInfo,
+  Fit,
   FormatInfo,
   ItemDetails,
+  ItemView,
   LinkInfo,
+  Media,
   MenuGroup,
   MenuOutput,
   NotesInfo,
-  CapPart,
-  CoverInfo,
+  Part,
   PluginReport,
   PluginSource,
+  ScreenInfo,
+  ScriptInfo,
   SettingValue,
+  SlashInfo,
   UiRef,
 } from '../plugins/types'
 import type { Caller, ExcerptBudget, ExcerptPart, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
@@ -37,12 +45,11 @@ import {
   ThumbnailTimeout,
   type UiApi,
   type UiItem,
-  uiExcerpt,
-  uiDetails,
+  type UiModule,
+  loadUi,
   uiLinkDetails,
   uiLinkExcerpt,
   uiLinkThumbnail,
-  uiThumbnail,
 } from '../plugins/ui'
 import { waveform } from '../media/waveform'
 import type {
@@ -84,10 +91,26 @@ const urlsOf = (it: TauriItem): ItemUrls => {
   }
 }
 
+/** then は、スクリプトが mount を書き出していないときに出すもの。 */
 type TauriView =
   | { kind: 'image' | 'video' | 'audio' | 'decoded' }
-  | { kind: 'ui'; plugin: string; module: string }
+  | { kind: 'ui'; plugin: string; module: string; then?: TauriView }
   | { kind: 'link'; url: string }
+
+/** コードブロックの言語ごとに描くもの。src-tauri/core/src/plugin/mod.rs の CodeInfo と合わせる。 */
+interface TauriCode {
+  lang: string
+  plugin: string
+  wasm: boolean
+  app?: boolean
+  module?: string
+}
+
+type TauriLibrary = StoredLibrary<TauriItem> & {
+  links: LinkInfo[]
+  scripts: ScriptInfo[]
+  notes: { code: TauriCode[]; core: string[] }
+}
 
 /** プラグインを読み直した回数。組み込み UI の ES モジュールは URL ごとに使い回すので、URL に付けて読み直させる。 */
 let uiVersion = 0
@@ -95,35 +118,81 @@ let uiVersion = 0
 const pluginUrl = (plugin: string, path: string) =>
   `${convertFileSrc('', 'plugin') + [plugin, ...path.split('/')].map(encodeURIComponent).join('/')}?v=${uiVersion}`
 
-const watched = (s: Record<string, SettingValue>, read: Set<string>) =>
-  new Proxy(s, {
-    get(t, k) {
-      if (typeof k === 'string' && Object.hasOwn(t, k)) read.add(k)
-      return Reflect.get(t, k)
-    },
-    ownKeys(t) {
-      for (const k of Object.keys(t)) read.add(k)
-      return Reflect.ownKeys(t)
-    },
-  })
-
 /** 見出しに載せられるよう、ASCII でない文字を \uXXXX にした JSON。 */
 const asciiJson = (v: unknown) =>
   JSON.stringify(v).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
-/** Rust がスクリプトに回してきた素材。 */
-interface ScriptItem {
-  id: string
-  name: string
-  ext: string
-  file: string
+/** スクリプトの書き出しから読む、画面・カード・/ メニューの項目。読めないスクリプトは飛ばす。 */
+async function fromScripts(scripts: ScriptInfo[]) {
+  const mods = new Map<string, UiModule>()
+  await Promise.all(
+    scripts.map(async (s) => {
+      try {
+        mods.set(s.plugin, await loadUi(pluginUrl(s.plugin, s.module)))
+      } catch (e) {
+        console.warn(`スクリプトを読めない: ${s.name}`, e)
+      }
+    }),
+  )
+  const modOf = (s: ScriptInfo, t: ScriptInfo['types'][number]) =>
+    s.types.includes(t) ? mods.get(s.plugin) : undefined
+  const screens = scripts.flatMap((s): ScreenInfo[] =>
+    Object.entries(modOf(s, 'page')?.screens ?? {}).map(([id, d]) => ({
+      id,
+      label: d.label,
+      icon: d.icon,
+      place: d.place ?? true,
+      plugin: s.plugin,
+      module: s.module,
+    })),
+  )
+  const covers = scripts.flatMap((s): CoverInfo[] =>
+    Object.entries(modOf(s, 'page')?.covers ?? {}).map(([card, d]) => ({
+      card,
+      label: d.label,
+      note: d.note ?? '',
+      on: d.on ?? ['tag', 'project'],
+      multiple: d.multiple ?? false,
+      plugin: s.plugin,
+      module: s.module,
+    })),
+  )
+  const slash = scripts.flatMap((s): SlashInfo[] =>
+    (modOf(s, 'note')?.slash ?? []).map((i) => ({
+      plugin: s.plugin,
+      label: i.label,
+      icon: i.icon,
+      keys: i.keys ?? '',
+      insert: i.insert,
+    })),
+  )
+  /** スクリプトがその言語の code を書き出していればスクリプトが、なければ WASM が描く。 */
+  const codeOf = (c: TauriCode): CodeInfo[] => {
+    if (c.module && mods.get(c.plugin)?.code?.[c.lang])
+      return [{ lang: c.lang, plugin: c.plugin, by: 'script', module: c.module }]
+    if (c.wasm) return [{ lang: c.lang, plugin: c.plugin, by: 'wasm' }]
+    return c.app ? [{ lang: c.lang, plugin: c.plugin, by: 'app' }] : []
+  }
+  /** links のスクリプトが書き出しているもの。 */
+  const linkOf = (l: LinkInfo): ShownLink => {
+    const fns = mods.get(l.plugin)?.links ?? {}
+    return { ...l, parts: LINK_PARTS.flatMap(([p, fn]) => (typeof Reflect.get(fns, fn) === 'function' ? [p] : [])) }
+  }
+  return { screens, covers, slash, codeOf, linkOf }
 }
 
-interface ScriptCall extends UiRef {
-  items: ScriptItem[]
-}
+/** 受け持つものと、links の書き出しの名前。 */
+const LINK_PARTS: readonly [Part, string][] = [
+  ['thumbnail', 'thumbnail'],
+  ['view', 'mount'],
+  ['details', 'details'],
+  ['excerpt', 'excerpt'],
+  ['hover', 'hover'],
+  ['embed', 'embed'],
+]
 
-const uiItemOf = (it: ScriptItem): UiItem => ({ id: it.id, name: it.name, ext: it.ext, url: convertFileSrc(it.file) })
+/** URL のホスト名ごとに受け持つプラグインと、そのスクリプトが書き出しているもの。 */
+type ShownLink = LinkInfo & { parts: Part[] }
 
 const at = (p: { x: number; y: number }) => ({ x: p.x / devicePixelRatio, y: p.y / devicePixelRatio })
 
@@ -170,15 +239,6 @@ async function packParts(parts: ExcerptPart[]) {
   return out
 }
 
-/** 頭の 8 バイトは素材の幅と高さ（わからなければ 0）。src-tauri/core/src/thumb/api.rs の wasm_thumbnail と合わせる。 */
-const wasmThumbnail = async (id: string) => {
-  const b = new Uint8Array(await invoke<ArrayBuffer>('wasm_thumbnail', { id, edge: EDGE }))
-  if (!b.length) return null
-  const v = new DataView(b.buffer, b.byteOffset, 8)
-  const [width, height] = [v.getUint32(0, true), v.getUint32(4, true)]
-  return { png: b.subarray(8), ...(width && height && { width, height }) }
-}
-
 const putContent = async (job: number, body: Uint8Array, headers: Record<string, string>) => {
   await invoke('put_content', body, { headers: { job: `${job}`, ...headers } }).catch((e: unknown) =>
     console.warn('区間を渡せない', e),
@@ -198,7 +258,10 @@ const fetchVia = async (plugin: string | undefined, url: string): Promise<Fetche
 /** 本体が取りに行く（どの links にも当てはまらない URL の OGP など）。 */
 const hostFetch = (u: string) => fetchVia(undefined, u)
 
-const idsOf = (xs: (TauriItem | undefined)[]) => xs.flatMap((it) => (it ? [it.id] : []))
+const idsOf = (xs: ({ id: string } | undefined)[]) => xs.flatMap((it) => (it ? [it.id] : []))
+
+const setSetting = (plugin: string, key: string, value: SettingValue) =>
+  invoke<void>('set_plugin_setting', { id: plugin, key, value })
 
 export function tauriBackend(): Backend {
   // 開いた直後からサムネイルが届くので、画面が受け取れるようになるまで溜めておく
@@ -206,34 +269,41 @@ export function tauriBackend(): Backend {
   const subs = new Set<(id: string, thumb: Thumbnail) => void>()
   const thumbed = new Set<string>()
   const sendThumb = (id: string, t: Thumbnail) => {
-    thumbed.add(id)
+    if (!('info' in t)) thumbed.add(id)
     if (subs.size) for (const cb of subs) cb(id, t)
     else ready.push([id, t])
   }
   let listening: Promise<unknown> | undefined
   const listenThumbs = () =>
-    (listening ??= listen<{
-      id: string
-      file: string
-      width: number
-      height: number
-      wave: boolean
-      custom?: CustomThumb
-      standard?: string
-    }>('thumbnail', (e) => {
-      const p = e.payload
-      const url = p.custom ? customUrl(p.file, p.custom) : convertFileSrc(p.file)
-      sendThumb(p.id, {
-        url,
-        ratio: p.width / p.height,
-        wave: p.wave,
-        icon: !p.custom && isSiteIcon(p.width, p.height),
-        ...(p.custom && {
-          custom: true,
-          jacket: p.custom.jacket ? url : p.standard && convertFileSrc(p.standard),
-        }),
-      })
-    }))
+    (listening ??= Promise.all([
+      listen<{
+        id: string
+        file: string
+        width: number
+        height: number
+        wave: boolean
+        custom?: CustomThumb
+        standard?: string
+      }>('thumbnail', (e) => {
+        const p = e.payload
+        const url = p.custom ? customUrl(p.file, p.custom) : convertFileSrc(p.file)
+        sendThumb(p.id, {
+          url,
+          ratio: p.width / p.height,
+          wave: p.wave,
+          icon: !p.custom && isSiteIcon(p.width, p.height),
+          ...(p.custom && {
+            custom: true,
+            jacket: p.custom.jacket ? url : p.standard && convertFileSrc(p.standard),
+          }),
+        })
+      }),
+      // 出し方が変わった。音声と分かったら波形を作る
+      listen<{ id: string; name: string; ext: string; fit: Fit; media?: Media }>('thumbnail-info', ({ payload: p }) => {
+        sendThumb(p.id, { info: { fit: p.fit, ...(p.media && { media: p.media }) } })
+        void makeWaves([{ id: p.id, name: p.name, ext: p.ext, note: false, media: p.media }])
+      }),
+    ]))
   // 写しから開いたあとの突き合わせの結果も、画面が受け取れるようになるまで溜めておく
   const changes: Changed[] = []
   const changeSubs = new Set<(c: Changed) => void>()
@@ -242,13 +312,13 @@ export function tauriBackend(): Backend {
     (listeningChanges ??= listen<StoredChanged<TauriItem>>('library-changed', (e) => {
       const c = toChanged(e.payload, new Date(), formats, urlsOf)
       const items = e.payload.items.toSorted((a, b) => b.mtime - a.mtime)
-      void makeUiThumbs(items)
+      void makeLinkThumbs(items)
       void makeWaves(items)
       if (changeSubs.size) for (const cb of changeSubs) cb(c)
       else changes.push(c)
     }))
   let formats = new Map<string, FormatInfo>()
-  let links = new Map<string, LinkInfo>()
+  let links = new Map<string, ShownLink>()
   let notes: NotesInfo = { code: [], slash: [], core: [] }
   let covers: CoverInfo[] = []
   // 前に開いていた画面が出した外のページは、読み直すと持ち主がいなくなる
@@ -256,10 +326,6 @@ export function tauriBackend(): Backend {
 
   // 落としたもののパスは画面に渡さず、取り込むときまでここで持つ
   let dropped: string[] = []
-
-  const setSetting = async (plugin: string, key: string, value: SettingValue) => {
-    void makeUiThumbs(await invoke<TauriItem[]>('set_plugin_setting', { id: plugin, key, value }))
-  }
 
   const ownApi = (plugin: string): OwnApi => ({
     settings: () => invoke('plugin_settings', { plugin }),
@@ -314,7 +380,7 @@ export function tauriBackend(): Backend {
   }
 
   const menuResultOf = (d: MenuDone): MenuResult => {
-    void makeUiThumbs(d.items)
+    void makeLinkThumbs(d.items)
     void makeWaves(d.items)
     const now = new Date()
     return {
@@ -324,19 +390,6 @@ export function tauriBackend(): Backend {
       saved: d.saved,
       failed: d.failed,
     }
-  }
-
-  const scriptDetails = async (d: ItemDetails, e: ScriptCall): Promise<ItemDetails> => {
-    const [it] = e.items
-    if (!it) return d
-    const rows = await uiDetails(pluginUrl(e.plugin, e.module), {
-      ...uiApi(uiItemOf(it), 'details', e.plugin),
-      wasm: () => invoke('wasm_details', { id: it.id }),
-    }).catch((err: unknown) => {
-      console.warn(`ファイルの詳細を足せない: ${it.name}.${it.ext}`, err)
-      return []
-    })
-    return { size: d.size, rows }
   }
 
   const lateThumb = (it: TauriItem) => (e: unknown) => {
@@ -356,21 +409,7 @@ export function tauriBackend(): Backend {
     await invoke('put_thumbnail', png, { headers })
   }
 
-  const makeUiThumb = async (it: TauriItem, ui: UiRef) => {
-    const read = new Set<string>()
-    const api = uiApi(uiItemOf(it), 'thumbnail', ui.plugin)
-    const t = await uiThumbnail(pluginUrl(ui.plugin, ui.module), {
-      ...api,
-      settings: async () => watched(await api.settings(), read),
-      wasm: () => wasmThumbnail(it.id),
-    }).catch(lateThumb(it))
-    if (!t) return
-    const headers: Record<string, string> = { id: it.id, settings: asciiJson([...read]) }
-    if (t.width && t.height) Object.assign(headers, { width: `${t.width}`, height: `${t.height}` })
-    await invoke('put_thumbnail', t.png, { headers })
-  }
-
-  // 組み込み UI が作るサムネイルは、画面で 1 つずつ作って Rust に置かせる（できたら thumbnail が届く）
+  // ショートカットのサムネイルは、画面で 1 つずつ作って Rust に置かせる（できたら thumbnail が届く）
   const uiQueue: TauriItem[] = []
   let making: TauriItem | undefined
   let seen = new Set<string>()
@@ -378,20 +417,14 @@ export function tauriBackend(): Backend {
     const i = uiQueue.findIndex((it) => seen.has(it.id))
     return uiQueue.splice(Math.max(i, 0), 1)[0]
   }
-  const makeUiThumbs = async (items: TauriItem[]) => {
-    const byUi = (it: TauriItem) => {
-      const f = formats.get(it.ext)
-      return f?.uiThumbnail || f?.link
-    }
-    uiQueue.push(...items.filter((it) => !it.note && !it.thumb && byUi(it)))
+  const makeLinkThumbs = async (items: TauriItem[]) => {
+    uiQueue.push(...items.filter((it) => !it.note && !it.thumb && formats.get(it.ext)?.link))
     if (making) return
     try {
       for (let it = nextUi(); it; it = nextUi()) {
         making = it
-        const f = formats.get(it.ext)
         try {
-          if (f?.uiThumbnail) await makeUiThumb(it, f.uiThumbnail)
-          else if (f?.link) await makeLinkThumb(it)
+          await makeLinkThumb(it)
         } catch (e) {
           console.warn(`サムネイルを作れない: ${it.name}.${it.ext}`, e)
         }
@@ -402,18 +435,19 @@ export function tauriBackend(): Backend {
   }
 
   // 波形は、画面で 1 つずつ作って Rust に置かせる。サムネイルがまだなければ、Rust が波形を描いてサムネイルにする
-  const waveQueue: TauriItem[] = []
+  type WaveItem = Pick<TauriItem, 'id' | 'name' | 'ext' | 'note' | 'media' | 'thumb'>
+  const waveQueue: WaveItem[] = []
   const waveIds = new Set<string>()
-  let waving: TauriItem | undefined
-  const makeWave = async (it: TauriItem) => {
+  let waving: WaveItem | undefined
+  const makeWave = async (it: WaveItem) => {
     const { waveLimit } = await invoke<AppSettings>('app_settings')
     const read = async (offset: number, length: number) =>
       new Uint8Array(await invoke<ArrayBuffer>('plugin_read', { id: it.id, offset, length }))
     const wave = await waveform(it.ext, read, waveLimit * 1000)
     await invoke('put_waveform', wave, { headers: { id: it.id } })
   }
-  const makeWaves = async (items: TauriItem[]) => {
-    const want = items.filter((it) => !it.note && !waveIds.has(it.id) && formats.get(it.ext)?.media === 'audio')
+  const makeWaves = async (items: WaveItem[]) => {
+    const want = items.filter((it) => !it.note && !waveIds.has(it.id) && it.media === 'audio')
     if (!want.length) return
     const missing = new Set(await invoke<string[]>('missing_waveforms', { ids: want.map((it) => it.id) }))
     for (const it of want)
@@ -439,11 +473,11 @@ export function tauriBackend(): Backend {
     }
   }
 
-  // 自動分類で読む区間のうち、スクリプトが受け持つもの。Rust が頼んできたものを 1 つずつ作って返す
-  interface ContentWanted extends ScriptItem, UiRef {
+  // 自動分類で読む区間のうち、ショートカットの URL を受け持つ links のスクリプトが作るもの。Rust が頼んできたものを 1 つずつ作って返す
+  interface ContentWanted extends UiRef {
     job: number
-    /** ショートカットが指す URL。links のスクリプトが区間を作る。 */
-    url?: string
+    name: string
+    url: string
   }
   let contentQueue: ContentWanted[] = []
   let contentStop = new AbortController()
@@ -460,17 +494,7 @@ export function tauriBackend(): Backend {
         const ms = () => `${performance.now() - started}`
         try {
           const module = pluginUrl(w.plugin, w.module)
-          const parts = w.url
-            ? await uiLinkExcerpt(module, linkApi(w.url, w.plugin), budget, contentStop.signal)
-            : await uiExcerpt(
-                module,
-                {
-                  ...uiApi(uiItemOf(w), 'excerpt', w.plugin),
-                  wasm: () => invoke('content_wasm', { job: w.job }),
-                },
-                budget,
-                contentStop.signal,
-              )
+          const parts = await uiLinkExcerpt(module, linkApi(w.url, w.plugin), budget, contentStop.signal)
           await putContent(w.job, await packParts(parts), { ms: ms() })
         } catch (e) {
           await putContent(w.job, new Uint8Array(), {
@@ -502,15 +526,16 @@ export function tauriBackend(): Backend {
       void makeContents()
     }))
 
-  const openedOf = (s: StoredLibrary<TauriItem>) => {
+  const openedOf = async (s: TauriLibrary) => {
     formats = new Map(s.formats.map((f) => [f.ext, f]))
-    links = new Map((s.links ?? []).map((l) => [l.host, l]))
-    notes = s.notes ?? notes
-    covers = s.covers ?? []
+    const from = await fromScripts(s.scripts)
+    links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
+    notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash, core: s.notes.core }
+    covers = from.covers
     const items = s.items.toSorted((a, b) => b.mtime - a.mtime)
-    void makeUiThumbs(items)
+    void makeLinkThumbs(items)
     void makeWaves(items)
-    return toOpened(s, new Date(), urlsOf)
+    return { ...toOpened(s, new Date(), urlsOf), screens: from.screens }
   }
   const stopFront = () => {
     uiQueue.length = 0
@@ -519,58 +544,53 @@ export function tauriBackend(): Backend {
   let archiveJob = 0
   const archiveThumbs = new Map<number, (t: ArchiveThumb) => void>()
   let listeningArchive: Promise<unknown> | undefined
-  interface ArchiveSource extends ScriptItem {
+  /** 音声と分かった中のファイル。波形を作って返す。 */
+  interface ArchiveSource {
     job: number
-    wave: boolean
-    script: boolean
+    id: string
+    name: string
+    ext: string
   }
-  const archiveWave = async (s: ArchiveSource) => {
-    const { waveLimit } = await invoke<AppSettings>('app_settings')
-    const read = async (offset: number, length: number) =>
-      new Uint8Array(await invoke<ArrayBuffer>('plugin_read', { id: s.id, offset, length }))
-    const wave = await waveform(s.ext, read, waveLimit * 1000)
-    await invoke('archive_put_wave', wave, { headers: { job: `${s.job}` } })
-  }
-  const archiveThumb = async (s: ArchiveSource) => {
-    const ui = formats.get(s.ext)?.uiThumbnail
-    const t =
-      ui &&
-      (await uiThumbnail(pluginUrl(ui.plugin, ui.module), {
-        ...uiApi(uiItemOf(s), 'thumbnail', ui.plugin),
-        wasm: () => wasmThumbnail(s.id),
-      }))
-    if (!t) return false
-    const headers: Record<string, string> = { job: `${s.job}` }
-    if (t.width && t.height) Object.assign(headers, { width: `${t.width}`, height: `${t.height}` })
-    await invoke('archive_put_thumb', t.png, { headers })
-    return true
-  }
-  const makeArchiveSource = async (s: ArchiveSource) => {
-    let none = false
+  const makeArchiveWave = async (s: ArchiveSource) => {
     try {
-      if (s.wave) await archiveWave(s)
+      const { waveLimit } = await invoke<AppSettings>('app_settings')
+      const read = async (offset: number, length: number) =>
+        new Uint8Array(await invoke<ArrayBuffer>('plugin_read', { id: s.id, offset, length }))
+      const wave = await waveform(s.ext, read, waveLimit * 1000)
+      await invoke('archive_put_wave', wave, { headers: { job: `${s.job}` } })
     } catch (e) {
       console.warn(`波形を作れない: ${s.name}.${s.ext}`, e)
     }
-    try {
-      if (s.script) none = !(await archiveThumb(s))
-    } catch (e) {
-      console.warn(`サムネイルを作れない: ${s.name}.${s.ext}`, e)
-    }
-    await invoke('archive_source_done', { job: s.job, none })
+    await invoke('archive_source_done', { job: s.job })
+  }
+  interface ArchiveNews {
+    job: number
+    path: string
+    file: string | null
+    width: number
+    height: number
+    wave: boolean
+    fit?: Fit
+    media?: Media
   }
   const listenArchive = () =>
     (listeningArchive ??= Promise.all([
-      listen<{ job: number; path: string; file: string | null; width: number; height: number; wave: boolean }>(
-        'archive-thumbnail',
-        ({ payload: p }) =>
-          archiveThumbs.get(p.job)?.(
-            p.file
-              ? { path: p.path, url: convertFileSrc(p.file), width: p.width, height: p.height, wave: p.wave }
-              : { path: p.path, failed: true },
-          ),
+      listen<ArchiveNews>('archive-thumbnail', ({ payload: p }) =>
+        archiveThumbs.get(p.job)?.(
+          p.file
+            ? {
+                path: p.path,
+                url: convertFileSrc(p.file),
+                width: p.width,
+                height: p.height,
+                wave: p.wave,
+                ...(p.fit && { fit: p.fit }),
+                ...(p.media && { media: p.media }),
+              }
+            : { path: p.path, failed: true },
+        ),
       ),
-      listen<ArchiveSource>('archive-source', ({ payload }) => void makeArchiveSource(payload)),
+      listen<ArchiveSource>('archive-source', ({ payload }) => void makeArchiveWave(payload)),
     ]))
   const archiveWork = async <T>(signal: AbortSignal, run: (job: number) => Promise<T>) => {
     signal.throwIfAborted()
@@ -617,7 +637,7 @@ export function tauriBackend(): Backend {
       suggestions = undefined
       await Promise.all([listenThumbs(), listenChanges(), listenContent(), listenSuggestions()])
       for (const it of waveQueue.splice(0)) waveIds.delete(it.id)
-      return openedOf(await invoke<StoredLibrary<TauriItem>>('open_library'))
+      return openedOf(await invoke<TauriLibrary>('open_library'))
     },
     async pluginWork() {
       const thumbnails = [...new Set([...idsOf([...uiQueue, making]), ...(await invoke<string[]>('plugin_work'))])]
@@ -642,7 +662,7 @@ export function tauriBackend(): Backend {
     async reloadPlugins(wait) {
       if (!wait) stopFront()
       await frontIdle()
-      const s = await invoke<StoredLibrary<TauriItem>>('reload_plugins', { wait })
+      const s = await invoke<TauriLibrary>('reload_plugins', { wait })
       uiVersion++
       return openedOf(s)
     },
@@ -796,7 +816,7 @@ export function tauriBackend(): Backend {
         { paths: dropped, place },
       )
       const now = new Date()
-      void makeUiThumbs(r.items)
+      void makeLinkThumbs(r.items)
       void makeWaves(r.items)
       return {
         items: r.items.map((it) => toItem(it, now, formats, urlsOf(it))),
@@ -809,7 +829,7 @@ export function tauriBackend(): Backend {
       const it = await invoke<TauriItem>('import_data', await file.arrayBuffer(), {
         headers: { meta: asciiJson([file.name, place]) },
       })
-      void makeUiThumbs([it])
+      void makeLinkThumbs([it])
       void makeWaves([it])
       return toItem(it, new Date(), formats, urlsOf(it))
     },
@@ -835,20 +855,26 @@ export function tauriBackend(): Backend {
       remove: (id) => invoke('remove_plugin', { id }),
       setEnabled: (id, dev, enabled) => invoke('set_plugin_enabled', { id, dev, enabled }),
       setSetting,
+      setChoice: (kind, value, plugin) => invoke('set_plugin_choice', { kind, value, plugin: plugin ?? null }),
     },
     async itemView(id) {
-      const v = await invoke<TauriView | null>('item_view', { id })
-      if (!v) return null
-      if (v.kind === 'ui') return { kind: 'ui', plugin: v.plugin, url: pluginUrl(v.plugin, v.module) }
-      if (v.kind === 'link') return { kind: 'link', url: v.url }
-      if (v.kind !== 'decoded') return { kind: v.kind }
-      const png = await invoke<ArrayBuffer>('item_decoded', { id })
-      return { kind: 'image', url: URL.createObjectURL(new Blob([png], { type: 'image/png' })) }
+      const viewOf = async (v: TauriView | null): Promise<ItemView | null> => {
+        if (!v) return null
+        if (v.kind === 'ui') {
+          const url = pluginUrl(v.plugin, v.module)
+          const mod = await loadUi(url).catch((e: unknown) => console.warn('スクリプトを読めない', e))
+          return mod && !mod.mount && v.then ? viewOf(v.then) : { kind: 'ui', plugin: v.plugin, url }
+        }
+        if (v.kind === 'link') return { kind: 'link', url: v.url }
+        if (v.kind !== 'decoded') return { kind: v.kind }
+        const png = await invoke<ArrayBuffer>('item_decoded', { id })
+        return { kind: 'image', url: URL.createObjectURL(new Blob([png], { type: 'image/png' })) }
+      }
+      return viewOf(await invoke<TauriView | null>('item_view', { id }))
     },
     async itemDetails(id) {
-      const d = await invoke<ItemDetails & { script?: ScriptCall }>('item_details', { id })
-      if (d.url) return linkDetails(d, d.url)
-      return d.script ? scriptDetails(d, d.script) : d
+      const d = await invoke<ItemDetails>('item_details', { id })
+      return d.url ? linkDetails(d, d.url) : d
     },
     revealItem: (id) => invoke('reveal_item', { id }),
     openItemDefault: (id) => invoke('open_item_default', { id }),

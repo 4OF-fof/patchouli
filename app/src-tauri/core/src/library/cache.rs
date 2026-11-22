@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::library::{LibraryState, StoredGroup, StoredItem, StoredProject, meta_path, mtime_of};
 use crate::plugin::Reads;
+use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
 const VERSION: i32 = 7;
@@ -175,7 +176,7 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
     if v != VERSION {
         c.execute_batch(
             "DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS projects; DROP TABLE IF EXISTS groups; DROP TABLE IF EXISTS state;
-            DROP TABLE IF EXISTS tag_covers; DROP TABLE IF EXISTS thumb_reads;",
+            DROP TABLE IF EXISTS tag_covers; DROP TABLE IF EXISTS thumb_reads; DROP TABLE IF EXISTS thumb_info;",
         )?;
         c.pragma_update(None, "user_version", VERSION)?;
     }
@@ -191,7 +192,8 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
         CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, dir TEXT NOT NULL, grp TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 0), state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS tag_covers (id INTEGER PRIMARY KEY CHECK (id = 0), covers TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS thumb_reads (path TEXT PRIMARY KEY, reads TEXT NOT NULL);",
+        CREATE TABLE IF NOT EXISTS thumb_reads (path TEXT PRIMARY KEY, reads TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS thumb_info (path TEXT PRIMARY KEY, info TEXT NOT NULL);",
     )?;
     Ok((c, mixed))
 }
@@ -494,6 +496,7 @@ impl Cache {
                 for sql in [
                     "DELETE FROM items WHERE path = ?1",
                     "DELETE FROM thumb_reads WHERE path = ?1",
+                    "DELETE FROM thumb_info WHERE path = ?1",
                 ] {
                     tx.execute(sql, [p.to_string_lossy()])
                         .map_err(|e| e.to_string())?;
@@ -605,6 +608,74 @@ impl Cache {
         Ok(Some(row.item))
     }
 
+    /// WASM の thumbnail が返した出し方を残す。size は元の大きさで、まだ分かっていなければ使う。
+    /// 項目と、出し方が変わったかを返す。
+    pub fn set_thumb_info(
+        &self,
+        src: &Path,
+        info: Info,
+        size: Option<(u32, u32)>,
+    ) -> Result<Option<(StoredItem, bool)>, String> {
+        let Some(mut row) = self.row(src)? else {
+            return Ok(None);
+        };
+        let changed = row.item.fit != Some(info.fit) || row.item.media != info.media;
+        row.item.fit = Some(info.fit);
+        row.item.media = info.media;
+        if row.item.width.is_none()
+            && let Some((w, h)) = size
+        {
+            (row.item.width, row.item.height) = (Some(w), Some(h));
+        }
+        self.update(std::slice::from_ref(&row), &[])?;
+        let json = serde_json::to_string(&info).map_err(|e| e.to_string())?;
+        self.with("書けない", |c| {
+            c.execute(
+                "INSERT OR REPLACE INTO thumb_info (path, info) VALUES (?1, ?2)",
+                params![src.to_string_lossy(), json],
+            )
+            .map(drop)
+            .map_err(|e| e.to_string())
+        })?;
+        Ok(Some((row.item, changed)))
+    }
+
+    pub fn thumb_infos(&self) -> Result<HashMap<PathBuf, Info>, String> {
+        self.with("読めない", |c| {
+            let mut st = c
+                .prepare("SELECT path, info FROM thumb_info")
+                .map_err(|e| e.to_string())?;
+            let it = st
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                .map_err(|e| e.to_string())?;
+            let mut out = HashMap::new();
+            for r in it {
+                let (path, info) = r.map_err(|e| e.to_string())?;
+                match serde_json::from_str(&info) {
+                    Ok(info) => {
+                        out.insert(PathBuf::from(path), info);
+                    }
+                    Err(e) => warn("一部読めない", e),
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    pub fn thumb_info(&self, path: &Path) -> Result<Option<Info>, String> {
+        self.with("読めない", |c| {
+            c.query_row(
+                "SELECT info FROM thumb_info WHERE path = ?1",
+                [path.to_string_lossy()],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())?
+            .map(|info| serde_json::from_str(&info).map_err(|e| e.to_string()))
+            .transpose()
+        })
+    }
+
     pub fn set_shown_thumb(&self, it: &StoredItem) -> Result<(), String> {
         let Some(mut row) = self.row(&it.file)? else {
             return Ok(());
@@ -613,6 +684,8 @@ impl Cache {
         row.item.standard_thumb.clone_from(&it.standard_thumb);
         row.item.wave_thumb = it.wave_thumb;
         row.item.custom_thumb = it.custom_thumb;
+        row.item.fit = it.fit;
+        row.item.media = it.media;
         self.update(&[row], &[])
     }
 

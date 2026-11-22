@@ -106,15 +106,6 @@ pub async fn plugin_fetch(
 }
 
 #[tauri::command]
-pub async fn wasm_details(
-    core: State<'_, Core>,
-    id: String,
-) -> Result<Vec<patchouli_core::plugin::api::call::Detail>, String> {
-    let core = core.inner().clone();
-    run(move || patchouli_core::plugin::api::call::wasm_details(&core, id)).await
-}
-
-#[tauri::command]
 pub async fn plugin_read(
     core: State<'_, Core>,
     id: String,
@@ -295,9 +286,21 @@ pub async fn set_plugin_setting(
     id: String,
     key: String,
     value: serde_json::Value,
-) -> Result<Vec<patchouli_core::library::StoredItem>, String> {
+) -> Result<(), String> {
     let core = core.inner().clone();
     run(move || patchouli_core::plugin::api::manage::set_plugin_setting(&core, id, key, value))
+        .await
+}
+
+#[tauri::command]
+pub async fn set_plugin_choice(
+    core: State<'_, Core>,
+    kind: patchouli_core::plugin::Type,
+    value: String,
+    plugin: Option<String>,
+) -> Result<(), String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::plugin::api::manage::set_plugin_choice(&core, kind, value, plugin))
         .await
 }
 

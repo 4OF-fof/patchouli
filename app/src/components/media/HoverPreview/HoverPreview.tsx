@@ -31,8 +31,15 @@ export function useHoverPreview() {
   return (it: Item, opts?: HoverOptions): (() => JSX.Element) | undefined => {
     if (!prefs().hoverPreview) return undefined
     const f = it.note ? undefined : formats().get(it.ext)
+    const src = it.src
+    const media =
+      it.media === 'video' && src
+        ? () => <VideoHover src={src} fit={it.fit} clock={opts?.clock} />
+        : it.media === 'audio' && src
+          ? () => <AudioHover src={src} wave={it.waveThumb ? it.thumb : undefined} fit={it.fit} clock={opts?.clock} />
+          : undefined
     const make = host.ui
-    const ui = f?.uiHover
+    const ui = f?.module && f.plugin ? { plugin: f.plugin, module: f.module } : undefined
     if (ui && make)
       return () => {
         const p = make(it, ui)
@@ -42,6 +49,7 @@ export function useHoverPreview() {
               const mod = await loadUi(p.url)
               return mod.hover && ((el) => mod.hover?.(el, p.api))
             }}
+            fallback={media}
           />
         )
       }
@@ -57,11 +65,7 @@ export function useHoverPreview() {
           }}
         />
       )
-    const src = it.src
-    if (f?.media === 'video' && src) return () => <VideoHover src={src} fit={it.fit} clock={opts?.clock} />
-    if (f?.media === 'audio' && src)
-      return () => <AudioHover src={src} wave={it.waveThumb ? it.thumb : undefined} fit={it.fit} clock={opts?.clock} />
-    return undefined
+    return media
   }
 }
 
@@ -148,16 +152,19 @@ export function VideoHover(props: { src: string; fit?: Fit; clock?: boolean }) {
   )
 }
 
-function PluginHover(props: { draw: () => Promise<Draw | undefined> }) {
+/** スクリプトが hover を書き出していなければ fallback を出す。 */
+function PluginHover(props: { draw: () => Promise<Draw | undefined>; fallback?: () => JSX.Element }) {
   let el!: HTMLSpanElement
   let off: (() => void) | undefined
   let closed = false
+  const [fallen, setFallen] = createSignal(false)
   onMount(() => {
     props
       .draw()
       .then((draw) => {
-        if (closed || !draw) return
-        off = draw(el) ?? undefined
+        if (closed) return
+        if (draw) off = draw(el) ?? undefined
+        else setFallen(true)
       })
       .catch((e: unknown) => console.warn('ホバー表示を描けない', e))
   })
@@ -169,5 +176,9 @@ function PluginHover(props: { draw: () => Promise<Draw | undefined> }) {
       console.warn('ホバー表示を閉じられない', e)
     }
   })
-  return <span ref={el} class={styles.root} data-ready="true" />
+  return (
+    <Show when={!fallen()} fallback={props.fallback?.()}>
+      <span ref={el} class={styles.root} data-ready="true" />
+    </Show>
+  )
 }

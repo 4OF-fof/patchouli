@@ -1,15 +1,18 @@
 import { entryId } from '../model/archive'
 import { emptyNote, emptyProject } from '../model/library'
 import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from '../samples/library'
-import { SAMPLE_COVERS, SAMPLE_NOTES, SAMPLE_SCREENS, sampleReport, sampleUiUrl } from '../samples/plugins'
+import { BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
+import type { Media } from '../plugins/types'
 import { sampleSpec } from '../samples/spec'
 import type { SettingValue } from '../../plugins/sdk'
 import type { Backend } from './types'
 
+const MEDIA: readonly Media[] = ['image', 'video', 'audio']
+
 export function sampleBackend(): Backend {
   let n = 0
   const lib = sampleLibrary()
-  const imported = new Map<string, string>()
+  const imported = new Map<string, Media | undefined>()
   const data = new Map<string, string>()
   const settings = new Map<string, Record<string, SettingValue>>()
   const specs = new Map(sampleSpec().items.map((i) => [i.id, i]))
@@ -30,13 +33,21 @@ export function sampleBackend(): Backend {
       extract: async (id, path) => {
         const entry = entryId(id, path)
         const it = inner(id, path)
-        if (it) imported.set(entry, it.ext)
+        if (it) imported.set(entry, it.media)
         return { id: entry, url: it?.src ?? '' }
       },
       thumbs: async (id, paths, onThumb) => {
         for (const path of paths) {
           const it = inner(id, path)
-          if (it?.thumb) onThumb({ path, url: it.thumb, width: Math.round(it.ratio * 1000), height: 1000 })
+          if (it?.thumb)
+            onThumb({
+              path,
+              url: it.thumb,
+              width: Math.round(it.ratio * 1000),
+              height: 1000,
+              fit: it.fit,
+              media: it.media,
+            })
         }
       },
       waveform: async () => null,
@@ -46,7 +57,7 @@ export function sampleBackend(): Backend {
       },
     },
     async open() {
-      return { lib, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS, screens: SAMPLE_SCREENS, problems: [] }
+      return { lib, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS, problems: [] }
     },
     async saveItem() {
       return undefined
@@ -67,7 +78,8 @@ export function sampleBackend(): Backend {
       const ext = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : ''
       const src = URL.createObjectURL(file)
       const id = `import-${++n}`
-      imported.set(id, ext)
+      const media = MEDIA.find((m) => file.type.startsWith(`${m}/`))
+      imported.set(id, media)
       return {
         ...emptyNote(id, dot > 0 ? file.name.slice(0, dot) : file.name, place),
         note: false,
@@ -75,7 +87,8 @@ export function sampleBackend(): Backend {
         body: undefined,
         aliases: undefined,
         src,
-        thumb: file.type.startsWith('image/') ? src : undefined,
+        thumb: media === 'image' ? src : undefined,
+        media,
       }
     },
     async createProject(name) {
@@ -88,10 +101,8 @@ export function sampleBackend(): Backend {
     async renameTag() {},
     async deleteTagCover() {},
     onThumbnail: () => () => {},
-    plugins: async () => sampleReport(),
-    uiUrl: sampleUiUrl,
-    notes: () => SAMPLE_NOTES,
-    covers: () => SAMPLE_COVERS,
+    plugins: async () => builtinReport(),
+    notes: () => BUILTIN_NOTES,
     ownApi: (plugin) => ({
       settings: async () => ({ ...settings.get(plugin) }),
       setSetting: async (key, value) => void settings.set(plugin, { ...settings.get(plugin), [key]: value }),
@@ -111,8 +122,7 @@ ${key}`,
       },
     }),
     async itemView(id) {
-      const ext = lib.byId.get(id)?.ext ?? imported.get(id)
-      const media = ext && lib.formats.get(ext)?.media
+      const media = lib.byId.get(id)?.media ?? imported.get(id)
       return media ? { kind: media } : null
     },
   }

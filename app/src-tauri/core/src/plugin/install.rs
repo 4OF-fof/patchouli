@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -7,7 +6,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::record::Source;
-use super::{MANIFEST, Manifest, PluginStatus, commands, github};
+use super::{MANIFEST, Manifest, PluginStatus, SCRIPT, commands, github};
 
 /// id に使えるのは、英小文字・数字と「. _ -」だけ。
 pub fn check_id(id: &str) -> Result<(), String> {
@@ -36,19 +35,12 @@ pub struct Risk {
 }
 
 impl Risk {
-    fn of(m: &Manifest) -> Risk {
-        let commands: BTreeSet<String> = m
-            .required
-            .commands
-            .keys()
-            .chain(m.optional.commands.keys())
-            .cloned()
-            .collect();
+    fn of(m: &Manifest, dir: &Path) -> Risk {
         Risk {
-            full: m.script.is_some() || m.wants_script(),
-            permissions: super::permissions_of(m),
-            commands: commands.into_iter().collect(),
-            fetch: super::fetch_of(m),
+            full: dir.join(SCRIPT).is_file(),
+            permissions: m.permissions(),
+            commands: m.dependencies().commands.into_keys().collect(),
+            fetch: m.fetch(),
         }
     }
 
@@ -142,8 +134,8 @@ pub fn stage(
         }
     }
     let added = match &old {
-        Some(old) => Risk::of(&m).added(&Risk::of(old)),
-        None => Risk::of(&m),
+        Some(old) => Risk::of(&m, &root).added(&Risk::of(old, &dir.join(&m.id))),
+        None => Risk::of(&m, &root),
     };
     Ok(Staged {
         manifest: m,

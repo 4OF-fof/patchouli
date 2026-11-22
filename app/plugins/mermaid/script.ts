@@ -80,4 +80,5 @@ export default definePlugin({
       },
     },
   },
+  slash: [{ label: '図（Mermaid）', icon: 'diagram', keys: 'mermaid diagram zu', insert: '```mermaid\n$0\n```' }],
 })

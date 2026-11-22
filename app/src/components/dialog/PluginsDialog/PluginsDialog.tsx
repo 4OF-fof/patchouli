@@ -9,7 +9,7 @@ import type {
   Prepared,
   SettingValue,
 } from '../../../plugins/types'
-import { FULL_ACCESS, PERMISSION, sourceLabel } from '../../../plugins/labels'
+import { CONFLICT_TYPE, FULL_ACCESS, ON, PERMISSION, handleLabel, sourceLabel } from '../../../plugins/labels'
 import { Icon } from '../../base/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
@@ -52,6 +52,9 @@ const PART: Record<CapPart, string> = {
 
 const added = (p: PluginStatus) => !p.dev && !p.builtin
 
+const targets = (t: NonNullable<PluginStatus['actions']>) =>
+  t === 'all' ? ['すべての項目'] : t === 'files' ? ['ノート以外のファイル'] : t.map((x) => `.${x}`)
+
 const GROUPS: { label: string; has: (p: PluginStatus) => boolean }[] = [
   { label: 'コア機能', has: (p) => p.builtin },
   { label: 'ファイル形式', has: (p) => added(p) && p.formats.length > 0 },
@@ -91,15 +94,9 @@ const describe = (d: object) => ('description' in d && typeof d.description === 
 type Need = { name: string; need: string; min?: string; from?: string; description?: string }
 
 const needs = (p: PluginStatus, k: keyof Deps): Need[] => [
-  ...Object.entries(p.required[k] ?? {}).map(([name, d]) => ({
+  ...Object.entries(p.dependencies[k] ?? {}).map(([name, d]) => ({
     name,
-    need: '必須',
-    min: d.min,
-    description: describe(d),
-  })),
-  ...Object.entries(p.optional[k] ?? {}).map(([name, d]) => ({
-    name,
-    need: '任意',
+    need: d.optional ? '任意' : '必須',
     min: d.min,
     description: describe(d),
   })),
@@ -152,6 +149,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
   const byId = (id: string) =>
     plugins().find((p) => p.id === id && p.state === 'active') ?? plugins().find((p) => p.id === id)
   const byName = (name: string) => commands().find((c) => c.name === name)
+  const conflictsOf = (p: PluginStatus) => (props.report?.conflicts ?? []).filter((c) => c.plugins.includes(p.id))
   const current = createMemo(() => {
     const k = picked()
     if (k?.startsWith(CMD)) return byName(k.slice(CMD.length)) ?? plugins()[0]
@@ -377,21 +375,24 @@ export function PluginsDialog(props: PluginsDialogProps) {
               </span>
             </section>
           </Show>
-          <Show when={p().screens?.length}>
+          <Show when={p().links.length}>
             <section>
-              <h4>画面</h4>
+              <h4>対応 URL</h4>
               <span class={styles.chips}>
-                <For each={p().screens}>{(s) => <span class={styles.cap}>{s}</span>}</For>
+                <For each={p().links}>{(h) => <span class={styles.ext}>{h}</span>}</For>
               </span>
             </section>
           </Show>
-          <Show when={p().covers?.length}>
-            <section>
-              <h4>概要のカード</h4>
-              <span class={styles.chips}>
-                <For each={p().covers}>{(s) => <span class={styles.cap}>{s}</span>}</For>
-              </span>
-            </section>
+          <Show when={p().actions}>
+            {(t) => (
+              <section>
+                <h4>右クリックメニューとフック</h4>
+                <span class={styles.chips}>
+                  <For each={targets(t())}>{(x) => <span class={styles.ext}>{x}</span>}</For>
+                  <For each={p().on}>{(o) => <span class={styles.cap}>{ON[o]}</span>}</For>
+                </span>
+              </section>
+            )}
           </Show>
           <Show when={p().code?.length}>
             <section>
@@ -529,6 +530,35 @@ export function PluginsDialog(props: PluginsDialogProps) {
                 onChange={(v) => keep(() => a().setPrerelease!(p().id, v === true))}
               />
             </div>
+          </section>
+        </Show>
+        <Show when={conflictsOf(p()).length}>
+          <section>
+            <h4>競合</h4>
+            <Index each={conflictsOf(p())}>
+              {(c) => (
+                <div class={styles.field}>
+                  <SettingField
+                    setting={{
+                      key: `${c().type}:${c().value}`,
+                      label: handleLabel(c().type, c().value),
+                      help: CONFLICT_TYPE[c().type],
+                      kind: 'choice',
+                      default: '',
+                      value: c().picked ? c().chosen : '',
+                      choices: [
+                        { value: '', label: `自動（${byId(c().plugins[0] ?? '')?.name ?? c().plugins[0]}）` },
+                        ...c().plugins.map((id) => ({ value: id, label: byId(id)?.name ?? id })),
+                      ],
+                    }}
+                    disabled={!a().setChoice}
+                    onChange={(v) =>
+                      void run('', () => a().setChoice!(c().type, c().value, v === '' ? undefined : String(v)), 'quiet')
+                    }
+                  />
+                </div>
+              )}
+            </Index>
           </section>
         </Show>
         <Show when={p().state === 'active' && p().settings.length}>

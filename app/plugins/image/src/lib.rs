@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:image;
 
         world image {
-            include patchouli:plugin/thumbnail-role@0.13.1;
-            include patchouli:plugin/details-role@0.13.1;
-            include patchouli:plugin/excerpt-role@0.13.1;
+            include patchouli:plugin/thumbnail-role@0.14.0;
+            include patchouli:plugin/details-role@0.14.0;
+            include patchouli:plugin/excerpt-role@0.14.0;
         }
     ",
     path: "../sdk/wit",
@@ -15,7 +15,7 @@ wit_bindgen::generate!({
 
 use exports::patchouli::plugin as role;
 use patchouli::plugin::types::{
-    Detail, ExcerptBudget, ExcerptMedia, ExcerptPart, File, ThumbnailImage,
+    Detail, ExcerptBudget, ExcerptMedia, ExcerptPart, File, Fit, Media, ThumbnailResult,
 };
 use patchouli::plugin::{commands, host};
 
@@ -36,11 +36,13 @@ fn shrink(f: &File, edge: u32) -> Result<Vec<u8>, String> {
 }
 
 impl role::thumbnail::Guest for Image {
-    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailImage>, String> {
+    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailResult>, String> {
         let png = shrink(&f, edge)?;
-        Ok(Some(ThumbnailImage {
-            png,
+        Ok(Some(ThumbnailResult {
+            image: Some(png),
             size: host::image_size(&f),
+            fit: Fit::Center,
+            media: Some(Media::Image),
         }))
     }
 }

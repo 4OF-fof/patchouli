@@ -5,13 +5,11 @@ pub mod menu;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use serde::Serialize;
-
 use crate::Core;
 use crate::ai::embed;
 use crate::library::StoredItem;
 use crate::plugin::record::{self};
-use crate::plugin::{self, Env, ItemInfo, Registry, Runner, UiRef};
+use crate::plugin::{self, Env, ItemInfo, Registry, Runner};
 use crate::session::{Current, with_session};
 use crate::{settings, tidy};
 
@@ -125,36 +123,6 @@ impl Target {
             Err(_) => f(&mut Runner::new(Arc::clone(&self.plugins))),
         }
     }
-
-    pub fn item(&self) -> ScriptItem {
-        ScriptItem {
-            id: self.id.clone(),
-            name: self
-                .path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            ext: self.ext.clone(),
-            file: self.path.clone(),
-        }
-    }
-}
-
-/// スクリプトに渡す素材。
-#[derive(Serialize)]
-pub struct ScriptItem {
-    id: String,
-    name: String,
-    ext: String,
-    file: PathBuf,
-}
-
-/// スクリプトが受け持つときに、画面に呼んでもらう先。
-#[derive(Serialize)]
-pub struct ScriptCall {
-    #[serde(flatten)]
-    ui: UiRef,
-    items: Vec<ScriptItem>,
 }
 
 pub fn targets(cur: &Current, ids: &[String]) -> Result<Vec<Target>, String> {

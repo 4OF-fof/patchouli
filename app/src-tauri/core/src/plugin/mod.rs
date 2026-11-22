@@ -8,7 +8,7 @@ pub mod install;
 pub mod record;
 mod runtime;
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,10 +33,26 @@ pub struct Deps {
     pub plugins: BTreeMap<String, PluginDep>,
 }
 
+impl Deps {
+    fn merge(&mut self, other: &Deps) {
+        for (c, d) in &other.commands {
+            let e = self.commands.entry(c.clone()).or_insert_with(|| d.clone());
+            e.optional &= d.optional;
+        }
+        for (id, d) in &other.plugins {
+            let e = self.plugins.entry(id.clone()).or_insert_with(|| d.clone());
+            e.optional &= d.optional;
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PluginDep {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min: Option<String>,
+    /// なくても動くもの。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
 }
 
 pub type Reads = BTreeMap<String, Value>;
@@ -67,10 +83,6 @@ impl Part {
             Part::Archive => Some(runtime::Role::Archive),
             _ => None,
         }
-    }
-
-    fn name(self) -> String {
-        format!("{self:?}").to_lowercase()
     }
 }
 
@@ -105,65 +117,71 @@ pub enum By {
     Script,
 }
 
-/// コードブロックを描くもの。App は本体で、WASM のないコア機能だけが使う。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+/// プラグインが持つ機能の種類。plugin.json の types のキー。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum CodeBy {
-    Wasm,
-    Script,
-    App,
+pub enum Type {
+    /// ファイルの形式（拡張子）。
+    Format,
+    /// URL のホスト。
+    Link,
+    /// ノートのエディタ（コードブロックなど）。
+    Note,
+    /// 画面と概要のカード。
+    Page,
+    /// 右クリックメニューとフック。
+    Action,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct FormatDecl {
-    /// 拡張子は小文字で探すので、読むときに小文字にそろえる。
-    #[serde(deserialize_with = "lowercase")]
-    pub ext: Vec<String>,
-    pub label: Option<String>,
-    pub ratio: Option<f64>,
-    pub fit: Option<Fit>,
-    pub media: Option<Media>,
-    #[serde(default)]
-    pub parts: Vec<Part>,
-    /// parts のうちスクリプトが受け持つもの。ほかは WASM が受け持つ。
-    #[serde(default)]
-    pub script: Vec<Part>,
-}
+pub const TYPES: [Type; 5] = [
+    Type::Format,
+    Type::Link,
+    Type::Note,
+    Type::Page,
+    Type::Action,
+];
 
-impl FormatDecl {
-    fn by(&self, part: Part) -> By {
-        if self.script.contains(&part) {
-            By::Script
-        } else {
-            By::Wasm
+impl Type {
+    pub fn name(self) -> &'static str {
+        match self {
+            Type::Format => "format",
+            Type::Link => "link",
+            Type::Note => "note",
+            Type::Page => "page",
+            Type::Action => "action",
+        }
+    }
+
+    pub fn of(name: &str) -> Option<Type> {
+        TYPES.into_iter().find(|t| t.name() == name)
+    }
+
+    /// 機能が前提とする権限。plugin.json に書かなくても足す。
+    fn implied(self) -> &'static [&'static str] {
+        match self {
+            Type::Format => &["read.asset"],
+            _ => &[],
+        }
+    }
+
+    /// handles の値を競合したときに選ぶもの。action の handles は競合しない。
+    fn exclusive(self) -> bool {
+        matches!(self, Type::Format | Type::Link | Type::Note)
+    }
+
+    /// 問題の文に出す、handles の値。
+    fn subject(self, v: &str) -> String {
+        match self {
+            Type::Format => format!("「.{v}」"),
+            Type::Note => format!("コードブロックの「{v}」"),
+            _ => format!("「{v}」"),
         }
     }
 }
 
-fn lowercase<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
-    Ok(Vec::<String>::deserialize(d)?
-        .into_iter()
-        .map(|e| e.to_ascii_lowercase())
-        .collect())
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct LinkDecl {
-    #[serde(deserialize_with = "lowercase")]
-    pub host: Vec<String>,
-    #[serde(default)]
-    pub parts: Vec<Part>,
-}
-
-impl LinkDecl {
-    fn hosts(&self) -> String {
-        self.host.join("・")
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum MenuEvery {
+pub enum Every {
     /// ノートも含めたすべて。
     All,
     /// ノートを除いたすべてのファイル。
@@ -172,123 +190,75 @@ pub enum MenuEvery {
     Unknown,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+/// 扱う対象。format は拡張子、link はホスト、note はコードブロックの言語名、action は拡張子か all・files。
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
-pub enum MenuFormats {
+pub enum Handles {
     List(Vec<String>),
-    Every(MenuEvery),
+    Every(Every),
 }
 
-#[derive(Debug, Clone, Deserialize)]
-pub struct MenuDecl {
-    pub formats: MenuFormats,
+impl Default for Handles {
+    fn default() -> Handles {
+        Handles::List(Vec::new())
+    }
 }
 
-impl MenuDecl {
+impl Handles {
+    pub fn list(&self) -> &[String] {
+        match self {
+            Handles::List(l) => l,
+            Handles::Every(_) => &[],
+        }
+    }
+
     fn covers(&self, ext: &str, note: bool) -> bool {
-        match &self.formats {
-            MenuFormats::List(l) => l.iter().any(|f| f.eq_ignore_ascii_case(ext)),
-            MenuFormats::Every(MenuEvery::All) => true,
-            MenuFormats::Every(MenuEvery::Files) => !note,
-            MenuFormats::Every(MenuEvery::Unknown) => false,
+        match self {
+            Handles::List(l) => l.iter().any(|f| f.eq_ignore_ascii_case(ext)),
+            Handles::Every(Every::All) => true,
+            Handles::Every(Every::Files) => !note,
+            Handles::Every(Every::Unknown) => false,
         }
     }
 }
 
-/// フックを呼ぶときごとの対象。対象の書き方は menu と同じ。
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct HooksDecl {
-    pub added: Option<MenuDecl>,
-    pub changed: Option<MenuDecl>,
-    pub edited: Option<MenuDecl>,
-}
-
-impl HooksDecl {
-    fn of(&self, event: HookEvent) -> Option<&MenuDecl> {
-        match event {
-            HookEvent::Added => self.added.as_ref(),
-            HookEvent::Changed => self.changed.as_ref(),
-            HookEvent::Edited => self.edited.as_ref(),
-        }
-    }
-
-    fn all(&self) -> impl Iterator<Item = (&'static str, &MenuDecl)> {
-        [
-            ("added", &self.added),
-            ("changed", &self.changed),
-            ("edited", &self.edited),
-        ]
-        .into_iter()
-        .filter_map(|(k, d)| Some((k, d.as_ref()?)))
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct ScreenDecl {
-    pub label: String,
-    pub icon: Option<String>,
-    /// 場所のメニューに並べるか。並べないものは、右クリックメニューなどから開く。
-    #[serde(default = "yes")]
-    pub place: bool,
-}
-
-fn yes() -> bool {
-    true
-}
-
-/// 概要のカードを置ける画面。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// action が動くとき。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum CoverOn {
-    Tag,
-    Project,
+pub enum On {
+    /// 右クリックメニューから選んだとき。
+    Menu,
+    Added,
+    Changed,
+    Edited,
     #[serde(other)]
     Unknown,
 }
 
-fn every_cover() -> Vec<CoverOn> {
-    vec![CoverOn::Tag, CoverOn::Project]
-}
-
-/// タグやプロジェクトの概要に足すカード。描くのはスクリプトの covers。
-#[derive(Debug, Clone, Deserialize)]
-pub struct CoverDecl {
-    pub label: String,
-    #[serde(default)]
-    pub note: String,
-    #[serde(default = "every_cover")]
-    pub on: Vec<CoverOn>,
-    /// 1 つの概要に、いくつも置けるか。
-    #[serde(default)]
-    pub multiple: bool,
-}
-
-/// ノートに足すもの。code は ``` の後ろに書く言語の名前で、小文字で探すので読むときにそろえる。
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct NotesDecl {
-    #[serde(default, deserialize_with = "lowercase")]
-    pub code: Vec<String>,
-    /// code のうちスクリプトが描くもの。ほかは WASM が描く。
-    #[serde(default, deserialize_with = "lowercase")]
-    pub script: Vec<String>,
-    #[serde(default)]
-    pub slash: Vec<SlashDecl>,
-}
-
-impl NotesDecl {
-    fn by_wasm(&self) -> impl Iterator<Item = &String> {
-        self.code.iter().filter(|l| !self.script.contains(l))
+impl On {
+    fn of(event: HookEvent) -> On {
+        match event {
+            HookEvent::Added => On::Added,
+            HookEvent::Changed => On::Changed,
+            HookEvent::Edited => On::Edited,
+        }
     }
 }
 
-/// ノートの / のメニューに足す項目。
-#[derive(Debug, Clone, Deserialize)]
-pub struct SlashDecl {
-    pub label: String,
-    pub icon: Option<String>,
+/// type ごとの、扱う対象と権限・接続先・依存。
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Capability {
     #[serde(default)]
-    pub keys: String,
-    pub insert: String,
+    pub handles: Handles,
+    /// action が動くとき。
+    #[serde(default)]
+    pub on: Vec<On>,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    #[serde(default)]
+    pub fetch: Vec<String>,
+    #[serde(default)]
+    pub dependencies: Deps,
 }
 
 /// ホスト名をそろえる。大文字と末尾の点は区別しない。
@@ -299,10 +269,9 @@ pub fn host_key(h: &str) -> String {
 /// plugin.json の決まり。SDK の CLI も同じファイルを読んで確かめる。
 pub struct Rules {
     id: regex::Regex,
-    screen_id: regex::Regex,
     fetch_host: regex::Regex,
     code_lang: regex::Regex,
-    /// permissions に書けるもの。WIT の interface の名前と同じ。
+    /// permissions に書けるもの。コアの操作の一覧の権限の名前。
     pub permissions: Vec<String>,
 }
 
@@ -310,7 +279,6 @@ pub struct Rules {
 #[serde(rename_all = "camelCase")]
 struct RulesJson {
     id: String,
-    screen_id: String,
     fetch_host: String,
     code_lang: String,
     permissions: Vec<String>,
@@ -324,7 +292,6 @@ pub fn rules() -> &'static Rules {
         let re = |s: &str| regex::Regex::new(s).expect("SDK の rules.json の正規表現が正しくない");
         Rules {
             id: re(&j.id),
-            screen_id: re(&j.screen_id),
             fetch_host: re(&j.fetch_host),
             code_lang: re(&j.code_lang),
             permissions: j.permissions,
@@ -357,107 +324,123 @@ pub fn host_matches(pattern: &str, host: &str) -> bool {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Manifest {
     pub id: String,
     pub name: String,
     pub version: String,
     #[serde(default)]
     pub description: String,
+    /// type の名前 → その type の capability。
     #[serde(default)]
-    pub required: Deps,
+    pub types: BTreeMap<String, Capability>,
     #[serde(default)]
-    pub optional: Deps,
-    /// 本体の画面と同じ WebView で動くスクリプト（ビルドしたあとの .js）。
-    pub script: Option<String>,
-    #[serde(default)]
-    pub formats: Vec<FormatDecl>,
-    #[serde(default)]
-    pub links: Vec<LinkDecl>,
-    #[serde(default)]
-    pub screens: BTreeMap<String, ScreenDecl>,
-    pub menu: Option<MenuDecl>,
-    #[serde(default)]
-    pub hooks: HooksDecl,
-    #[serde(default)]
-    pub notes: NotesDecl,
-    /// 概要のカードの id → カード。id は画面の id と同じ決まりで書く。
-    #[serde(default)]
-    pub covers: BTreeMap<String, CoverDecl>,
-    /// WASM に渡すホストの interface。書いていないものを使う WASM は読み込まない。
-    #[serde(default)]
-    pub permissions: Vec<String>,
-    #[serde(default)]
-    pub fetch: Vec<String>,
+    pub settings: Vec<SettingDecl>,
 }
 
 pub const MANIFEST: &str = "plugin.json";
 pub const WASM: &str = "plugin.wasm";
+/// 本体の画面と同じ WebView で動くスクリプト。
+pub const SCRIPT: &str = "script.js";
 
 impl Manifest {
     pub fn read(dir: &Path) -> Result<Manifest, String> {
         let p = dir.join(MANIFEST);
         let text = fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", p.display()))
+        Manifest::parse(&text).map_err(|e| format!("{}: {e}", p.display()))
+    }
+
+    /// 拡張子・言語名は小文字で、ホスト名は host_key で探すので、読むときにそろえる。
+    pub fn parse(text: &str) -> Result<Manifest, String> {
+        let mut m: Manifest = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        for (name, cap) in &mut m.types {
+            if let Handles::List(l) = &mut cap.handles {
+                for v in l.iter_mut() {
+                    *v = if name == "link" {
+                        host_key(v)
+                    } else {
+                        v.to_ascii_lowercase()
+                    };
+                }
+            }
+        }
+        Ok(m)
+    }
+
+    pub fn cap(&self, t: Type) -> Option<&Capability> {
+        self.types.get(t.name())
+    }
+
+    /// 書いた type のうち、知っているもの。
+    pub fn kinds(&self) -> impl Iterator<Item = (Type, &Capability)> {
+        TYPES.into_iter().filter_map(|t| Some((t, self.cap(t)?)))
+    }
+
+    pub fn handles(&self, t: Type) -> &[String] {
+        self.cap(t).map_or(&[], |c| c.handles.list())
+    }
+
+    /// すべての type の依存をまとめたもの。どれかの type が必須にしていれば必須。
+    pub fn dependencies(&self) -> Deps {
+        let mut out = Deps::default();
+        for (_, c) in self.kinds() {
+            out.merge(&c.dependencies);
+        }
+        out
     }
 
     pub fn declares(&self, command: &str) -> Option<&commands::CommandDep> {
-        self.required
-            .commands
-            .get(command)
-            .or_else(|| self.optional.commands.get(command))
+        self.kinds()
+            .find_map(|(_, c)| c.dependencies.commands.get(command))
     }
 
-    fn wants_wasm(&self) -> bool {
-        self.formats
-            .iter()
-            .any(|d| d.parts.iter().any(|&p| d.by(p) == By::Wasm))
-            || self.menu.is_some()
-            || self.hooks.all().next().is_some()
-            || self.notes.by_wasm().next().is_some()
-    }
-
-    fn wants_script(&self) -> bool {
-        self.formats.iter().any(|d| !d.script.is_empty())
-            || self.links.iter().any(|d| !d.parts.is_empty())
-            || !self.screens.is_empty()
-            || !self.notes.script.is_empty()
-            || !self.covers.is_empty()
-    }
-
-    fn caps(&self) -> Vec<Cap> {
-        let mut out: Vec<Cap> = self
-            .formats
-            .iter()
-            .flat_map(|d| {
-                d.parts.iter().map(|&part| Cap {
-                    part,
-                    by: d.by(part),
-                })
-            })
-            .chain(self.links.iter().flat_map(|d| {
-                d.parts.iter().map(|&part| Cap {
-                    part,
-                    by: By::Script,
-                })
-            }))
-            .chain(self.menu.as_ref().map(|_| Cap {
-                part: Part::Menu,
-                by: By::Wasm,
-            }))
-            .filter(|c| c.part != Part::Unknown)
+    /// t の機能で使える権限。前提とする権限を足し、書けないものは外す。
+    pub fn permissions_of(&self, t: Type) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .cap(t)
+            .into_iter()
+            .flat_map(|c| c.permissions.iter().map(String::as_str))
+            .filter(|x| rules().permitted(x))
+            .chain(t.implied().iter().copied())
+            .map(str::to_owned)
             .collect();
         out.sort();
         out.dedup();
         out
     }
-}
 
-fn inside(rel: &str) -> bool {
-    !rel.is_empty()
-        && Path::new(rel)
-            .components()
-            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    /// すべての type の権限をまとめたもの。導入時の表示と、WASM に渡す interface を決めるときに使う。
+    pub fn permissions(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .kinds()
+            .flat_map(|(t, _)| self.permissions_of(t))
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// すべての type の接続先をまとめたもの。
+    pub fn fetch(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .kinds()
+            .flat_map(|(_, c)| c.fetch.iter())
+            .filter(|h| fetch_host_ok(h))
+            .map(|h| host_key(h))
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    fn on(&self, on: On) -> bool {
+        self.cap(Type::Action).is_some_and(|c| c.on.contains(&on))
+    }
+
+    /// action で、ext のものを扱うか。
+    fn acts_on(&self, ext: &str, note: bool) -> bool {
+        self.cap(Type::Action)
+            .is_some_and(|c| c.handles.covers(ext, note))
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -480,7 +463,14 @@ fn error(text: String) -> Problem {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+fn warning(text: String) -> Problem {
+    Problem {
+        level: Level::Warning,
+        text,
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SettingKind {
     Toggle,
@@ -495,13 +485,13 @@ pub enum SettingKind {
     },
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Choice {
     pub value: String,
     pub label: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SettingDecl {
     pub key: String,
     pub label: String,
@@ -553,13 +543,36 @@ struct Loaded {
     source: Option<Source>,
     recorded: Option<String>,
     blocked: bool,
+    /// 必須の依存を満たさないため、使わない type。
+    off: BTreeSet<Type>,
     dev: bool,
+    /// 入れた時刻（ミリ秒）。競合したときに選んでいなければ、後から入れたものを使う。
+    installed: u64,
+}
+
+impl Loaded {
+    fn uses(&self, t: Type) -> bool {
+        !self.blocked && !self.off.contains(&t) && self.manifest.cap(t).is_some()
+    }
+
+    /// 競合したときの順。大きいほうを使う。開発版・外部のプラグイン・コア機能の順で、同じ側は後から入れたもの。
+    fn rank(&self) -> (u8, u64) {
+        let side = if self.dev {
+            2
+        } else if self.builtin {
+            0
+        } else {
+            1
+        };
+        (side, self.installed)
+    }
 }
 
 fn plugin_met(version: Option<&str>, dep: &PluginDep) -> bool {
     version.is_some_and(|v| !dep.min.as_deref().is_some_and(|m| commands::older(v, m)))
 }
 
+/// 必須の依存を満たさない type を止める。書いたすべての type が止まったものは、プラグインごと止める。
 fn block_unmet(plugins: &mut [Loaded]) {
     loop {
         let active: HashMap<String, String> = plugins
@@ -569,16 +582,27 @@ fn block_unmet(plugins: &mut [Loaded]) {
             .collect();
         let mut changed = false;
         for p in plugins.iter_mut().filter(|p| !p.blocked) {
-            let r = &p.manifest.required;
-            if r.commands
-                .iter()
-                .any(|(c, d)| !commands::valid(c) || commands::check(c, d).is_err())
-                || r.plugins
-                    .iter()
-                    .any(|(id, d)| !plugin_met(active.get(id).map(String::as_str), d))
-            {
+            let unmet: Vec<Type> = p
+                .manifest
+                .kinds()
+                .filter(|(t, c)| {
+                    !p.off.contains(t)
+                        && (c.dependencies.commands.iter().any(|(name, d)| {
+                            !d.optional
+                                && (!commands::valid(name) || commands::check(name, d).is_err())
+                        }) || c.dependencies.plugins.iter().any(|(id, d)| {
+                            !d.optional && !plugin_met(active.get(id).map(String::as_str), d)
+                        }))
+                })
+                .map(|(t, _)| t)
+                .collect();
+            if unmet.is_empty() {
+                continue;
+            }
+            p.off.extend(unmet);
+            changed = true;
+            if p.manifest.kinds().all(|(t, _)| p.off.contains(&t)) {
                 p.blocked = true;
-                changed = true;
             }
         }
         if !changed {
@@ -587,51 +611,10 @@ fn block_unmet(plugins: &mut [Loaded]) {
     }
 }
 
-#[derive(Debug, Clone)]
-struct Resolved {
-    owner: usize,
-    label: String,
-    ratio: f64,
-    fit: Fit,
-    media: Option<Media>,
-    parts: HashMap<Part, By>,
-}
-
-#[derive(Debug, Clone)]
-struct LinkResolved {
-    plugin: usize,
-    parts: Vec<Part>,
-}
-
 /// URL のホスト名ごとに受け持つプラグイン。画面に渡す。
 #[derive(Debug, Clone, Serialize)]
 pub struct LinkInfo {
     pub host: String,
-    #[serde(flatten)]
-    pub ui: UiRef,
-    pub parts: Vec<Part>,
-}
-
-/// プラグインが足す画面。画面に渡す。
-#[derive(Debug, Clone, Serialize)]
-pub struct ScreenInfo {
-    pub id: String,
-    pub label: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
-    pub place: bool,
-    #[serde(flatten)]
-    pub ui: UiRef,
-}
-
-/// プラグインが概要に足すカード。画面に渡す。
-#[derive(Debug, Clone, Serialize)]
-pub struct CoverInfo {
-    pub card: String,
-    pub label: String,
-    pub note: String,
-    pub on: Vec<CoverOn>,
-    pub multiple: bool,
     #[serde(flatten)]
     pub ui: UiRef,
 }
@@ -642,37 +625,32 @@ pub struct UiRef {
     pub module: String,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct CodeResolved {
-    plugin: usize,
-    by: CodeBy,
+/// スクリプトを持つプラグイン。画面はスクリプトを読み、画面・カード・/ メニューの項目を書き出しから取る。types は使っている type。
+#[derive(Debug, Clone, Serialize)]
+pub struct ScriptInfo {
+    #[serde(flatten)]
+    pub ui: UiRef,
+    pub name: String,
+    pub types: Vec<Type>,
 }
 
-/// コードブロックの言語ごとに描くもの。画面に渡す。module は、スクリプトが描くときの ES モジュール。
+/// コードブロックの言語ごとに描くもの。画面に渡す。
+/// スクリプトがその言語の code を書き出していればスクリプトが、なければ WASM が描く。どちらもないコア機能は本体が描く。
 #[derive(Debug, Clone, Serialize)]
 pub struct CodeInfo {
     pub lang: String,
     pub plugin: String,
-    pub by: CodeBy,
+    pub wasm: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub app: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct SlashInfo {
-    pub plugin: String,
-    pub label: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub icon: Option<String>,
-    pub keys: String,
-    pub insert: String,
 }
 
 /// ノートに足すもの。画面に渡す。core は、有効なコア機能の ID。
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct NotesInfo {
     pub code: Vec<CodeInfo>,
-    pub slash: Vec<SlashInfo>,
     pub core: Vec<String>,
 }
 
@@ -686,20 +664,18 @@ pub struct Cap {
 #[serde(rename_all = "camelCase")]
 pub struct FormatInfo {
     pub ext: String,
-    pub label: String,
-    pub ratio: f64,
-    pub fit: Fit,
+    /// 受け持つプラグイン。本体が読む形式にはない。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
+    /// 受け持つプラグインの名前。一覧で形式の名前として出す。
+    pub name: String,
     pub thumbnail: bool,
+    /// WASM の view が、詳細に出す画像を作る。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub decoded: bool,
+    /// 受け持つプラグインのスクリプト。view・hover・embed を書き出していれば使う。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub ui_thumbnail: Option<UiRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub media: Option<Media>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ui_hover: Option<UiRef>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ui_embed: Option<UiRef>,
+    pub module: Option<String>,
     /// 本体が読むショートカット。URL ごとに受け持つものが描く。
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub link: bool,
@@ -735,17 +711,23 @@ pub struct PluginStatus {
     pub dev: bool,
     pub enabled: bool,
     pub state: State,
-    pub required: Deps,
-    pub optional: Deps,
+    /// plugin.json に書いた type。
+    pub types: Vec<Type>,
+    /// すべての type の依存をまとめたもの。
+    pub dependencies: Deps,
     pub via: Vec<Via>,
+    /// WASM が受け持つもの。
     pub caps: Vec<Cap>,
     pub formats: Vec<String>,
     pub links: Vec<String>,
-    pub screens: Vec<String>,
-    /// 概要に足すカードの名前。
-    pub covers: Vec<String>,
     /// 描くコードブロックの言語。
     pub code: Vec<String>,
+    /// 右クリックメニューとフックの対象。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Handles>,
+    /// action が動くとき。
+    pub on: Vec<On>,
+    /// すべての type の権限をまとめたもの。type が前提とする権限も含む。
     pub permissions: Vec<String>,
     /// スクリプトを持つか。持つものは本体と同じ権限で動く。
     pub script: bool,
@@ -784,34 +766,40 @@ pub struct Via {
     pub required: bool,
 }
 
+/// 複数のプラグインが扱う handles の値。plugins はプラグインの ID で、選んでいなければ先頭のもの（後から入れたもの）を使う。
 #[derive(Debug, Clone, Serialize)]
 pub struct Conflict {
-    pub ext: String,
+    #[serde(rename = "type")]
+    pub kind: Type,
+    pub value: String,
     pub plugins: Vec<String>,
+    /// 使っているもの。
+    pub chosen: String,
+    /// 利用者が選んだもの。
+    pub picked: bool,
+}
+
+/// 入れようとしているものが、いま使っているもの（with）と競合する値。導入時の画面に出す。
+#[derive(Debug, Clone, Serialize)]
+pub struct Clash {
+    #[serde(rename = "type")]
+    pub kind: Type,
+    pub value: String,
+    pub with: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
-pub struct LinkConflict {
-    pub host: String,
-    pub plugins: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct PluginReport {
     pub plugins: Vec<PluginStatus>,
     pub commands: Vec<CommandStatus>,
     pub conflicts: Vec<Conflict>,
-    pub link_conflicts: Vec<LinkConflict>,
 }
 
 pub struct Registry {
     plugins: Vec<Loaded>,
-    formats: HashMap<String, Resolved>,
+    /// handles の値ごとに使うプラグイン。format・link・note のもの。
+    owners: HashMap<Type, HashMap<String, usize>>,
     conflicts: Vec<Conflict>,
-    links: HashMap<String, LinkResolved>,
-    link_conflicts: Vec<LinkConflict>,
-    code: HashMap<String, CodeResolved>,
     others: Vec<PluginStatus>,
     record: Record,
     stored: RwLock<HashMap<String, Stored>>,
@@ -819,7 +807,8 @@ pub struct Registry {
     stopped: AtomicBool,
 }
 
-const DEFAULT_RATIO: f64 = 1.6;
+/// サムネイルができるまでの枠の縦横比。
+pub const DEFAULT_RATIO: f64 = 1.6;
 
 pub fn builtin_ids() -> Vec<String> {
     builtin::ids()
@@ -829,11 +818,8 @@ impl Registry {
     pub fn builtin() -> Registry {
         let mut r = Registry {
             plugins: builtin::load(),
-            formats: HashMap::new(),
+            owners: HashMap::new(),
             conflicts: Vec::new(),
-            links: HashMap::new(),
-            link_conflicts: Vec::new(),
-            code: HashMap::new(),
             others: Vec::new(),
             record: Record::default(),
             stored: RwLock::new(HashMap::new()),
@@ -936,15 +922,15 @@ impl Registry {
                     } else {
                         State::Missing
                     },
-                    required: Deps::default(),
-                    optional: Deps::default(),
+                    types: Vec::new(),
+                    dependencies: Deps::default(),
                     via: Vec::new(),
                     caps: Vec::new(),
                     formats: Vec::new(),
                     links: Vec::new(),
-                    screens: Vec::new(),
-                    covers: Vec::new(),
                     code: Vec::new(),
+                    actions: None,
+                    on: Vec::new(),
                     permissions: Vec::new(),
                     script: false,
                     fetch: Vec::new(),
@@ -974,11 +960,8 @@ impl Registry {
             .collect();
         let mut r = Registry {
             plugins,
-            formats: HashMap::new(),
+            owners: HashMap::new(),
             conflicts: Vec::new(),
-            links: HashMap::new(),
-            link_conflicts: Vec::new(),
-            code: HashMap::new(),
             others,
             record,
             stored: RwLock::new(stored),
@@ -998,367 +981,118 @@ impl Registry {
     }
 
     fn resolve(&mut self) {
-        let mut problems: Vec<(usize, Problem)> = Vec::new();
-        let mut claims: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        // プラグインごとの、拡張子 → formats の何番目か
-        let mut own: Vec<HashMap<String, usize>> = vec![HashMap::new(); self.plugins.len()];
-        let mut parts_of: Vec<Vec<HashMap<Part, By>>> = Vec::new();
-        for (i, p) in self.plugins.iter().enumerate() {
-            let mut out = Vec::new();
-            for d in &p.manifest.formats {
-                let mut bad = Vec::new();
-                out.push(format_parts(p, d, &mut bad));
-                problems.extend(bad.into_iter().map(|x| (i, x)));
-            }
-            parts_of.push(out);
-            if p.blocked {
-                continue;
-            }
-            for (k, d) in p.manifest.formats.iter().enumerate() {
-                for ext in &d.ext {
-                    if ext == shortcut::EXT {
-                        problems.push((
-                            i,
-                            Problem {
-                                level: Level::Warning,
-                                text: format!(
-                                    "「.{ext}」はアプリ本体が対応しているため、使用していません"
-                                ),
-                            },
-                        ));
-                        continue;
-                    }
-                    if own[i].contains_key(ext) {
-                        problems.push((
-                            i,
-                            error(format!("「.{ext}」が formats に重複して指定されています")),
-                        ));
-                        continue;
-                    }
-                    own[i].insert(ext.clone(), k);
-                    claims.entry(ext.clone()).or_default().push(i);
-                }
-            }
-        }
-        let mut claim: HashMap<String, usize> = HashMap::new();
-        let mut conflicts = Vec::new();
-        for (ext, by) in claims {
-            let (owner, clashes) = self.pick(&format!("「.{ext}」"), &by);
-            for side in clashes {
-                conflicts.push(Conflict {
-                    ext: ext.clone(),
-                    plugins: side
-                        .iter()
-                        .map(|&i| self.plugins[i].manifest.id.clone())
-                        .collect(),
-                });
-            }
-            if let Some(o) = owner {
-                claim.insert(ext, o);
-            }
-        }
-        self.conflicts = conflicts;
-        self.resolve_links();
-        self.resolve_code();
-
-        let mut formats = HashMap::new();
-        for (ext, &owner) in &claim {
-            let k = own[owner][ext];
-            let d = &self.plugins[owner].manifest.formats[k];
-            formats.insert(
-                ext.clone(),
-                Resolved {
-                    owner,
-                    label: d.label.clone().unwrap_or_else(|| ext.to_uppercase()),
-                    ratio: d.ratio.unwrap_or(DEFAULT_RATIO),
-                    fit: d.fit.filter(|&f| f != Fit::Unknown).unwrap_or(Fit::Center),
-                    media: d.media.filter(|&m| m != Media::Unknown),
-                    parts: parts_of[owner][k].clone(),
-                },
-            );
-        }
-        for (i, p) in self.plugins.iter_mut().enumerate() {
-            // WASM のないコア機能のコードブロックは本体が描く
-            if p.manifest.wants_wasm() && p.wasm.is_none() && p.problems.is_empty() && !p.builtin {
-                p.problems.push(error(
-                    "plugin.wasm が見つからないため、WASM の機能を利用できません".into(),
-                ));
-            }
-            if let Some(w) = &p.wasm
-                && p.manifest.menu.is_some()
-                && !w.has(runtime::Role::Menu)
+        let mut claims: BTreeMap<(Type, String), Vec<usize>> = BTreeMap::new();
+        for i in 0..self.plugins.len() {
+            let mut found = check(&self.plugins[i]);
+            let p = &self.plugins[i];
+            for t in TYPES
+                .into_iter()
+                .filter(|&t| t.exclusive() && p.uses(t) && serves(p, t))
             {
-                p.problems.push(error(
-                    "menu が指定されていますが、plugin.wasm が menu と run-menu を export していません"
-                        .into(),
-                ));
-            }
-            if let Some(w) = &p.wasm
-                && p.manifest.notes.by_wasm().next().is_some()
-                && !w.has(runtime::Role::Code)
-            {
-                p.problems.push(error(
-                    "notes の code が指定されていますが、plugin.wasm が code の render を export していません"
-                        .into(),
-                ));
-            }
-            p.problems.extend(misspelled(&p.manifest));
-            if let Some(MenuDecl {
-                formats: MenuFormats::Every(MenuEvery::Unknown),
-            }) = &p.manifest.menu
-            {
-                p.problems.push(error(
-                    "menu の formats には、拡張子の配列または all・files を指定してください".into(),
-                ));
-            }
-            for (k, h) in p.manifest.hooks.all() {
-                if matches!(h.formats, MenuFormats::Every(MenuEvery::Unknown)) {
-                    p.problems.push(error(format!(
-                        "hooks の {k} の formats には、拡張子の配列または all・files を指定してください"
-                    )));
-                }
-            }
-            if p.manifest.hooks.all().next().is_some()
-                && p.wasm.as_ref().is_some_and(|w| !w.has(runtime::Role::Hook))
-            {
-                p.problems.push(error(
-                    "hooks が指定されていますが、plugin.wasm が hook を export していません".into(),
-                ));
-            }
-            for x in p
-                .manifest
-                .permissions
-                .iter()
-                .filter(|x| !rules().permitted(x))
-            {
-                p.problems.push(error(format!(
-                    "permissions の「{x}」は無効です（{} のいずれかを指定してください）",
-                    rules().permissions.join("・")
-                )));
-            }
-            for id in p.manifest.screens.keys().filter(|id| !screen_id_ok(id)) {
-                p.problems.push(error(format!(
-                    "画面の ID「{id}」には、英数字・ハイフン・アンダースコアのみ使用できます"
-                )));
-            }
-            for (id, d) in &p.manifest.covers {
-                if !screen_id_ok(id) {
-                    p.problems.push(error(format!(
-                        "カードの ID「{id}」には、英数字・ハイフン・アンダースコアのみ使用できます"
-                    )));
-                }
-                if d.label.trim().is_empty() {
-                    p.problems
-                        .push(error(format!("カード「{id}」の label が空です")));
-                }
-                if d.on.is_empty() {
-                    p.problems.push(error(format!(
-                        "カード「{id}」の on が空です（tag・project のいずれかを指定してください）"
-                    )));
-                }
-            }
-            for h in p.manifest.fetch.iter().filter(|h| !fetch_host_ok(h)) {
-                p.problems.push(error(format!(
-                    "fetch の「{h}」は無効です（「example.com」のようにドメイン名を指定してください）"
-                )));
-            }
-            if p.manifest.wants_script() && p.script.is_none() && p.problems.is_empty() {
-                p.problems.push(error(
-                    "plugin.json の script のファイルが見つからないため、スクリプトの機能を利用できません"
-                        .into(),
-                ));
-            }
-            p.problems.extend(
-                problems
-                    .iter()
-                    .filter(|(at, _)| *at == i)
-                    .map(|(_, x)| x.clone()),
-            );
-        }
-        self.formats = formats;
-    }
-
-    /// 同じものを書いたプラグインから、使うものを決める。外部のプラグインをコア機能より先に使い、同じ側に複数あるものはどれも使わない。
-    /// 使わないものには、subject（「.png」など）を添えて問題を足す。どれも使わなかった側も返す。
-    fn pick(&mut self, subject: &str, by: &[usize]) -> (Option<usize>, Vec<Vec<usize>>) {
-        let (outside, inside): (Vec<usize>, Vec<usize>) =
-            by.iter().partition(|&&i| !self.plugins[i].builtin);
-        let mut owner = None;
-        let mut clashes = Vec::new();
-        for side in [outside, inside] {
-            if side.is_empty() {
-                continue;
-            }
-            if let Some(o) = owner {
-                let text = format!(
-                    "{subject}は「{}」が対応しているため、使用していません",
-                    self.name(o)
-                );
-                for &i in &side {
-                    self.plugins[i].problems.push(Problem {
-                        level: Level::Warning,
-                        text: text.clone(),
-                    });
-                }
-                continue;
-            }
-            if let [only] = side[..] {
-                owner = Some(only);
-                continue;
-            }
-            for &i in &side {
-                let others: Vec<String> = side
-                    .iter()
-                    .filter(|&&j| j != i)
-                    .map(|&j| format!("「{}」", self.name(j)))
-                    .collect();
-                self.plugins[i].problems.push(error(format!(
-                    "{subject}は{}も対応しているため、使用していません",
-                    others.join("")
-                )));
-            }
-            clashes.push(side);
-        }
-        (owner, clashes)
-    }
-
-    fn resolve_code(&mut self) {
-        let mut claims: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for (i, p) in self
-            .plugins
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, p)| !p.blocked)
-        {
-            let n = &p.manifest.notes;
-            let mut bad = Vec::new();
-            let mut seen = HashSet::new();
-            for lang in &n.code {
-                if !rules().code_lang.is_match(lang) {
-                    bad.push(error(format!(
-                        "notes の code の「{lang}」に空白や ` は使用できません"
-                    )));
-                } else if !seen.insert(lang) {
-                    bad.push(error(format!(
-                        "「{lang}」が notes の code に重複して指定されています"
-                    )));
-                } else {
-                    claims.entry(lang.clone()).or_default().push(i);
-                }
-            }
-            for lang in n.script.iter().filter(|l| !n.code.contains(l)) {
-                bad.push(error(format!(
-                    "notes の script の「{lang}」は code にも指定してください"
-                )));
-            }
-            for s in &n.slash {
-                if s.label.trim().is_empty() {
-                    bad.push(error("notes の slash の label が空です".into()));
-                }
-            }
-            p.problems.extend(bad);
-        }
-        let mut code = HashMap::new();
-        for (lang, by) in claims {
-            let (owner, _) = self.pick(&format!("コードブロックの「{lang}」"), &by);
-            let Some(o) = owner else { continue };
-            let p = &self.plugins[o];
-            let by = if p.manifest.notes.script.contains(&lang) {
-                p.script.is_some().then_some(CodeBy::Script)
-            } else {
-                match &p.wasm {
-                    Some(w) => w.has(runtime::Role::Code).then_some(CodeBy::Wasm),
-                    None => p.builtin.then_some(CodeBy::App),
-                }
-            };
-            if let Some(by) = by {
-                code.insert(lang, CodeResolved { plugin: o, by });
-            }
-        }
-        self.code = code;
-    }
-
-    fn resolve_links(&mut self) {
-        // ホスト名 → (プラグイン, links の何番目か)
-        let mut claims: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
-        for (i, p) in self
-            .plugins
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, p)| !p.blocked)
-        {
-            let mut seen = HashSet::new();
-            for (k, d) in p.manifest.links.iter().enumerate() {
-                for host in d.host.iter().map(|h| host_key(h)) {
-                    if !seen.insert(host.clone()) {
-                        p.problems.push(error(format!(
-                            "「{host}」が links に重複して指定されています"
+                let mut seen = HashSet::new();
+                for v in p.manifest.handles(t) {
+                    if t == Type::Format && v == shortcut::EXT {
+                        found.push(warning(format!(
+                            "「.{v}」はアプリ本体が対応しているため、使用していません"
                         )));
-                        continue;
+                    } else if t == Type::Note && !rules().code_lang.is_match(v) {
+                        found.push(error(format!(
+                            "note の handles の「{v}」に空白や ` は使用できません"
+                        )));
+                    } else if !seen.insert(v) {
+                        found.push(error(format!(
+                            "{}が {} の handles に重複して指定されています",
+                            t.subject(v),
+                            t.name()
+                        )));
+                    } else {
+                        claims.entry((t, v.clone())).or_default().push(i);
                     }
-                    claims.entry(host).or_default().push((i, k));
                 }
             }
+            self.plugins[i].problems.extend(found);
         }
-        let mut links = HashMap::new();
+        let mut owners: HashMap<Type, HashMap<String, usize>> = HashMap::new();
         let mut conflicts = Vec::new();
-        for (host, claimed) in claims {
-            if let [(only, k)] = claimed[..] {
-                let p = &self.plugins[only];
-                let parts = p.manifest.links[k]
-                    .parts
+        for ((t, v), by) in claims {
+            let owner = self.pick(t, &v, &by, &mut conflicts);
+            owners.entry(t).or_default().insert(v, owner);
+        }
+        self.owners = owners;
+        self.conflicts = conflicts;
+    }
+
+    /// 同じ値を扱うプラグインから、使うものを決める。利用者が選んだものがあればそれを、なければ後から入れたものを使う。
+    fn pick(&mut self, t: Type, v: &str, by: &[usize], conflicts: &mut Vec<Conflict>) -> usize {
+        let mut order = by.to_vec();
+        order.sort_by(|&a, &b| {
+            let (pa, pb) = (&self.plugins[a], &self.plugins[b]);
+            pb.rank()
+                .cmp(&pa.rank())
+                .then_with(|| pa.manifest.id.cmp(&pb.manifest.id))
+        });
+        let chosen = self
+            .record
+            .choices
+            .get(t.name())
+            .and_then(|m| m.get(v))
+            .and_then(|id| {
+                order
                     .iter()
                     .copied()
-                    .filter(|&x| !matches!(x, Part::Unknown | Part::Menu | Part::Archive))
-                    .collect();
-                if p.script.is_some() {
-                    links.insert(
-                        host,
-                        LinkResolved {
-                            plugin: only,
-                            parts,
-                        },
-                    );
-                }
-                continue;
+                    .find(|&i| self.plugins[i].manifest.id == *id)
+            });
+        let owner = chosen.unwrap_or(order[0]);
+        if order.len() > 1 {
+            let text = format!(
+                "{}は「{}」を使用しているため、使用していません（設定で変更できます）",
+                t.subject(v),
+                self.name(owner)
+            );
+            for &i in order.iter().filter(|&&i| i != owner) {
+                self.plugins[i].problems.push(warning(text.clone()));
             }
-            let by: Vec<usize> = claimed.iter().map(|&(i, _)| i).collect();
-            for &i in &by {
-                let others: Vec<String> = by
-                    .iter()
-                    .filter(|&&j| j != i)
-                    .map(|&j| format!("「{}」", self.name(j)))
-                    .collect();
-                self.plugins[i].problems.push(error(format!(
-                    "「{host}」は{}も対応しているため、使用していません",
-                    others.join("")
-                )));
-            }
-            conflicts.push(LinkConflict {
-                host,
-                plugins: by
+            conflicts.push(Conflict {
+                kind: t,
+                value: v.to_owned(),
+                plugins: order
                     .iter()
                     .map(|&i| self.plugins[i].manifest.id.clone())
                     .collect(),
+                chosen: self.plugins[owner].manifest.id.clone(),
+                picked: chosen.is_some(),
             });
         }
-        self.links = links;
-        self.link_conflicts = conflicts;
+        owner
+    }
+
+    fn owner(&self, t: Type, v: &str) -> Option<usize> {
+        self.owners.get(&t)?.get(v).copied()
+    }
+
+    fn owned(&self, t: Type) -> impl Iterator<Item = (&String, usize)> {
+        self.owners
+            .get(&t)
+            .into_iter()
+            .flatten()
+            .map(|(v, &i)| (v, i))
+    }
+
+    fn ui(&self, i: usize) -> Option<UiRef> {
+        let p = &self.plugins[i];
+        Some(UiRef {
+            plugin: p.manifest.id.clone(),
+            module: p.script.clone()?,
+        })
     }
 
     pub fn links(&self) -> Vec<LinkInfo> {
         let mut out: Vec<LinkInfo> = self
-            .links
-            .iter()
-            .filter_map(|(host, l)| {
-                let p = &self.plugins[l.plugin];
+            .owned(Type::Link)
+            .filter_map(|(host, i)| {
                 Some(LinkInfo {
                     host: host.clone(),
-                    ui: UiRef {
-                        plugin: p.manifest.id.clone(),
-                        module: p.script.clone()?,
-                    },
-                    parts: l.parts.clone(),
+                    ui: self.ui(i)?,
                 })
             })
             .collect();
@@ -1366,13 +1100,13 @@ impl Registry {
         out
     }
 
-    /// url に当てはまる links。いちばん長いホスト名のものを使う。
-    fn link_for(&self, url: &str) -> Option<&LinkResolved> {
+    /// url に当てはまる link のプラグイン。いちばん長いホスト名のものを使う。
+    fn link_for(&self, url: &str) -> Option<usize> {
         let u = url::Url::parse(url).ok()?;
         let mut h = host_key(u.host_str()?);
         loop {
-            if let Some(l) = self.links.get(&h) {
-                return Some(l);
+            if let Some(i) = self.owner(Type::Link, &h) {
+                return Some(i);
             }
             h = h.split_once('.')?.1.to_owned();
         }
@@ -1380,102 +1114,51 @@ impl Registry {
 
     /// url の excerpt を受け持つスクリプトと、そのプラグインの ID と版。版が変われば区間を作り直す。
     pub fn link_excerpt(&self, url: &str) -> Option<(UiRef, String)> {
-        let l = self
-            .link_for(url)
-            .filter(|l| l.parts.contains(&Part::Excerpt))?;
-        let p = &self.plugins[l.plugin];
-        let ui = UiRef {
-            plugin: p.manifest.id.clone(),
-            module: p.script.clone()?,
-        };
-        Some((ui, format!("{}@{}", p.manifest.id, p.manifest.version)))
+        let i = self.link_for(url)?;
+        let m = &self.plugins[i].manifest;
+        Some((self.ui(i)?, format!("{}@{}", m.id, m.version)))
     }
 
-    pub fn screens(&self) -> Vec<ScreenInfo> {
-        self.plugins
-            .iter()
-            .filter(|p| !p.blocked)
-            .filter_map(|p| Some((p, p.script.clone()?)))
-            .flat_map(|(p, module)| {
-                p.manifest
-                    .screens
-                    .iter()
-                    .filter(|(id, _)| screen_id_ok(id))
-                    .map(move |(id, d)| ScreenInfo {
-                        id: id.clone(),
-                        label: d.label.clone(),
-                        icon: d.icon.clone(),
-                        place: d.place,
-                        ui: UiRef {
-                            plugin: p.manifest.id.clone(),
-                            module: module.clone(),
-                        },
-                    })
-            })
-            .collect()
-    }
-
-    pub fn covers(&self) -> Vec<CoverInfo> {
-        self.plugins
-            .iter()
-            .filter(|p| !p.blocked)
-            .filter_map(|p| Some((p, p.script.clone()?)))
-            .flat_map(|(p, module)| {
-                p.manifest
-                    .covers
-                    .iter()
-                    .filter(|(id, _)| screen_id_ok(id))
-                    .map(move |(id, d)| CoverInfo {
-                        card: id.clone(),
-                        label: d.label.clone(),
-                        note: d.note.clone(),
-                        on: d
-                            .on
-                            .iter()
-                            .copied()
-                            .filter(|&o| o != CoverOn::Unknown)
-                            .collect(),
-                        multiple: d.multiple,
-                        ui: UiRef {
-                            plugin: p.manifest.id.clone(),
-                            module: module.clone(),
-                        },
-                    })
+    /// スクリプトを持つプラグイン。画面は書き出しから画面・カード・/ メニューの項目を取る。
+    pub fn scripts(&self) -> Vec<ScriptInfo> {
+        (0..self.plugins.len())
+            .filter_map(|i| {
+                let p = &self.plugins[i];
+                let types: Vec<Type> = TYPES.into_iter().filter(|&t| p.uses(t)).collect();
+                if types.is_empty() {
+                    return None;
+                }
+                Some(ScriptInfo {
+                    ui: self.ui(i)?,
+                    name: p.manifest.name.clone(),
+                    types,
+                })
             })
             .collect()
     }
 
     pub fn notes(&self) -> NotesInfo {
         let mut code: Vec<CodeInfo> = self
-            .code
-            .iter()
-            .map(|(lang, c)| {
-                let p = &self.plugins[c.plugin];
+            .owned(Type::Note)
+            .map(|(lang, i)| {
+                let p = &self.plugins[i];
+                let wasm = p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Code));
                 CodeInfo {
                     lang: lang.clone(),
                     plugin: p.manifest.id.clone(),
-                    by: c.by,
-                    module: p.script.clone().filter(|_| c.by == CodeBy::Script),
+                    wasm,
+                    app: p.builtin && !wasm && p.script.is_none(),
+                    module: p.script.clone(),
                 }
             })
             .collect();
         code.sort_by(|a, b| a.lang.cmp(&b.lang));
-        let active = || self.plugins.iter().filter(|p| !p.blocked);
         NotesInfo {
             code,
-            slash: active()
-                .flat_map(|p| {
-                    p.manifest.notes.slash.iter().map(|s| SlashInfo {
-                        plugin: p.manifest.id.clone(),
-                        label: s.label.clone(),
-                        icon: s.icon.clone(),
-                        keys: s.keys.clone(),
-                        insert: s.insert.clone(),
-                    })
-                })
-                .collect(),
-            core: active()
-                .filter(|p| p.builtin)
+            core: self
+                .plugins
+                .iter()
+                .filter(|p| p.builtin && !p.blocked)
                 .map(|p| p.manifest.id.clone())
                 .collect(),
         }
@@ -1488,22 +1171,22 @@ impl Registry {
         }
         (0..self.plugins.len())
             .filter(|&i| {
-                targets
-                    .iter()
-                    .all(|&(ext, note)| self.menu_covers(i, ext, note))
+                self.plugins[i]
+                    .wasm
+                    .as_ref()
+                    .is_some_and(|w| w.has(runtime::Role::Menu))
+                    && targets
+                        .iter()
+                        .all(|&(ext, note)| self.menu_covers(i, ext, note))
             })
-            .map(|i| &self.plugins[i])
-            .filter(|p| p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Menu)))
-            .map(|p| p.manifest.id.clone())
+            .map(|i| self.plugins[i].manifest.id.clone())
             .collect()
     }
 
-    /// プラグインが permissions に permission を書いたか。
-    pub fn permits(&self, plugin: &str, permission: &str) -> bool {
-        self.plugins
-            .iter()
-            .find(|p| p.manifest.id == plugin)
-            .is_some_and(|p| p.manifest.permissions.iter().any(|x| x == permission))
+    /// i 番目のプラグインの右クリックメニューが、ext のものを対象にするか。
+    fn menu_covers(&self, i: usize, ext: &str, note: bool) -> bool {
+        let p = &self.plugins[i];
+        p.uses(Type::Action) && p.manifest.on(On::Menu) && p.manifest.acts_on(ext, note)
     }
 
     /// ext のものに event のときに呼ぶフック。プラグインの一覧の順。
@@ -1512,34 +1195,31 @@ impl Registry {
             .iter()
             .enumerate()
             .filter(|(_, p)| {
-                !p.blocked
+                p.uses(Type::Action)
+                    && p.manifest.on(On::of(event))
                     && p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Hook))
-                    && p.manifest
-                        .hooks
-                        .of(event)
-                        .is_some_and(|h| h.covers(ext, note))
+                    && p.manifest.acts_on(ext, note)
             })
             .map(|(i, _)| i)
             .collect()
     }
 
     pub fn has_hooks(&self) -> bool {
-        self.plugins
-            .iter()
-            .any(|p| !p.blocked && p.manifest.hooks.all().next().is_some())
+        self.plugins.iter().any(|p| {
+            p.uses(Type::Action)
+                && [On::Added, On::Changed, On::Edited]
+                    .into_iter()
+                    .any(|on| p.manifest.on(on))
+        })
     }
 
     pub fn plugin_name(&self, i: usize) -> &str {
         self.name(i)
     }
 
-    fn menu_covers(&self, i: usize, ext: &str, note: bool) -> bool {
-        let p = &self.plugins[i];
-        !p.blocked
-            && p.manifest
-                .menu
-                .as_ref()
-                .is_some_and(|m| m.covers(ext, note))
+    /// i 番目のプラグインが t の機能で使える権限。
+    pub fn permissions_at(&self, i: usize, t: Type) -> Vec<String> {
+        self.plugins[i].manifest.permissions_of(t)
     }
 
     /// plugin が host へ取りに行けるか。plugin が None のときは本体（どのホストにも行ける）。
@@ -1552,11 +1232,7 @@ impl Registry {
     pub fn may_fetch_at(&self, i: usize, host: &str) -> Result<(), String> {
         let p = &self.plugins[i];
         let host = host_key(host);
-        if p.manifest
-            .fetch
-            .iter()
-            .any(|h| host_matches(&host_key(h), &host))
-        {
+        if p.manifest.fetch().iter().any(|h| host_matches(h, &host)) {
             Ok(())
         } else {
             Err(format!(
@@ -1570,55 +1246,44 @@ impl Registry {
         &self.plugins[i].manifest.name
     }
 
-    /// ショートカットは、URL ごとに受け持つものを画面が呼ぶので Script にする。
+    /// ext の part を WASM が受け持つか。ショートカットは、URL ごとに受け持つものを画面が呼ぶので Script にする。
     pub fn handles(&self, ext: &str, part: Part) -> Option<By> {
         if ext == shortcut::EXT {
             return SHORTCUT_PARTS.contains(&part).then_some(By::Script);
         }
-        self.formats.get(ext)?.parts.get(&part).copied()
+        self.slot(ext, part).map(|_| By::Wasm)
     }
 
-    /// URL ごとに受け持つもの（links のプラグインか本体）に回すか。
+    /// URL ごとに受け持つもの（link のプラグインか本体）に回すか。
     pub fn by_link(&self, ext: &str, part: Part) -> bool {
         ext == shortcut::EXT && SHORTCUT_PARTS.contains(&part)
     }
 
-    /// by が実際に使う担当のときだけ返す。
-    fn part(&self, ext: &str, part: Part, by: By) -> Option<(usize, &str)> {
-        (self.handles(ext, part)? == by).then_some(())?;
-        self.slot(ext, part, by)
+    /// ext を受け持つプラグインの番号と、受け持つ拡張子。
+    fn format_owner(&self, ext: &str) -> Option<(usize, &str)> {
+        let (key, &i) = self.owners.get(&Type::Format)?.get_key_value(ext)?;
+        Some((i, key.as_str()))
     }
 
-    /// スクリプトが受け持つものでも、WASM が export していれば WASM の担当を返す。スクリプトの中から WASM を呼ぶときに使う。
-    fn slot(&self, ext: &str, part: Part, by: By) -> Option<(usize, &str)> {
-        let (key, f) = self.formats.get_key_value(ext)?;
-        let ok = match by {
-            By::Script => f.parts.get(&part) == Some(&By::Script),
-            By::Wasm => part
-                .wasm_role()
-                .zip(self.plugins[f.owner].wasm.as_ref())
-                .is_some_and(|(r, w)| w.has(r)),
-        };
-        ok.then_some((f.owner, key.as_str()))
+    /// ext を受け持つプラグインの WASM が、part の関数を export していれば、その番号と受け持つ拡張子。
+    fn slot(&self, ext: &str, part: Part) -> Option<(usize, &str)> {
+        let (i, key) = self.format_owner(ext)?;
+        part.wasm_role()
+            .zip(self.plugins[i].wasm.as_ref())
+            .is_some_and(|(r, w)| w.has(r))
+            .then_some((i, key))
     }
 
     pub fn ratio_of(&self, ext: &str) -> f64 {
         if ext == shortcut::EXT {
-            return shortcut::RATIO;
+            shortcut::RATIO
+        } else {
+            DEFAULT_RATIO
         }
-        self.formats.get(ext).map_or(DEFAULT_RATIO, |f| f.ratio)
-    }
-
-    /// 本体が波形を作るか。
-    pub fn waves(&self, ext: &str) -> bool {
-        self.formats
-            .get(ext)
-            .is_some_and(|f| f.media == Some(Media::Audio))
     }
 
     fn thumb_plugin(&self, ext: &str) -> Option<usize> {
-        let by = self.handles(ext, Part::Thumbnail)?;
-        Some(self.part(ext, Part::Thumbnail, by)?.0)
+        Some(self.slot(ext, Part::Thumbnail)?.0)
     }
 
     pub fn thumb_owner(&self, ext: &str) -> Option<&str> {
@@ -1638,38 +1303,34 @@ impl Registry {
 
     /// WASM が詳細用に PNG にしたものを取っておくときの、プラグインの ID と形式。
     pub fn keeps_decoded(&self, ext: &str) -> Option<(&str, &str)> {
-        let (i, format) = self.part(ext, Part::View, By::Wasm)?;
+        let (i, format) = self.slot(ext, Part::View)?;
         Some((self.plugins[i].manifest.id.as_str(), format))
     }
 
-    pub fn ui_of(&self, ext: &str, part: Part) -> Option<UiRef> {
-        let (i, _) = self.part(ext, part, By::Script)?;
-        let p = &self.plugins[i];
-        Some(UiRef {
-            plugin: p.manifest.id.clone(),
-            module: p.script.clone()?,
-        })
-    }
-
-    /// 詳細に出すもの。parts の view があれば、media より先に使う。
-    pub fn view(&self, ext: &str) -> Option<ViewOut> {
-        match self.handles(ext, Part::View) {
-            Some(By::Script) => return self.ui_of(ext, Part::View).map(ViewOut::Ui),
-            Some(By::Wasm) => return Some(ViewOut::Decoded),
-            _ => {}
+    /// 詳細に出すもの。スクリプトの view を先に使い、書き出していなければ WASM の view、なければ media の標準のプレーヤー。
+    pub fn view(&self, ext: &str, media: Option<Media>) -> Option<ViewOut> {
+        let then = if self.slot(ext, Part::View).is_some() {
+            Some(ViewOut::Decoded)
+        } else {
+            match media? {
+                Media::Image => Some(ViewOut::Image),
+                Media::Video => Some(ViewOut::Video),
+                Media::Audio => Some(ViewOut::Audio),
+                Media::Unknown => None,
+            }
+        };
+        match self.format_owner(ext).and_then(|(i, _)| self.ui(i)) {
+            Some(ui) => Some(ViewOut::Ui {
+                ui,
+                then: then.map(Box::new),
+            }),
+            None => then,
         }
-        Some(match self.formats.get(ext)?.media? {
-            Media::Image => ViewOut::Image,
-            Media::Video => ViewOut::Video,
-            Media::Audio => ViewOut::Audio,
-            Media::Unknown => return None,
-        })
     }
 
     /// excerpt を作るプラグインの ID と版。版が変われば区間を作り直す。
     pub fn excerpt_owner(&self, ext: &str) -> Option<String> {
-        self.handles(ext, Part::Excerpt)?;
-        let m = &self.plugins[self.formats.get(ext)?.owner].manifest;
+        let m = &self.plugins[self.slot(ext, Part::Excerpt)?.0].manifest;
         Some(format!("{}@{}", m.id, m.version))
     }
 
@@ -1763,36 +1424,29 @@ impl Registry {
     }
 
     pub fn formats(&self) -> Vec<FormatInfo> {
-        let id = |i: usize| self.plugins[i].manifest.id.clone();
         let mut out: Vec<FormatInfo> = self
-            .formats
-            .iter()
-            .map(|(ext, f)| FormatInfo {
-                ext: ext.clone(),
-                label: f.label.clone(),
-                ratio: f.ratio,
-                fit: f.fit,
-                plugin: Some(id(f.owner)),
-                thumbnail: self.handles(ext, Part::Thumbnail).is_some(),
-                ui_thumbnail: self.ui_of(ext, Part::Thumbnail),
-                media: f.media,
-                ui_hover: self.ui_of(ext, Part::Hover),
-                ui_embed: self.ui_of(ext, Part::Embed),
-                link: false,
-                archive: self.handles(ext, Part::Archive).is_some(),
+            .owned(Type::Format)
+            .map(|(ext, i)| {
+                let p = &self.plugins[i];
+                FormatInfo {
+                    ext: ext.clone(),
+                    plugin: Some(p.manifest.id.clone()),
+                    name: p.manifest.name.clone(),
+                    thumbnail: self.slot(ext, Part::Thumbnail).is_some(),
+                    decoded: self.slot(ext, Part::View).is_some(),
+                    module: p.script.clone(),
+                    link: false,
+                    archive: self.slot(ext, Part::Archive).is_some(),
+                }
             })
             .collect();
         out.push(FormatInfo {
             ext: shortcut::EXT.into(),
-            label: shortcut::LABEL.into(),
-            ratio: shortcut::RATIO,
-            fit: Fit::Center,
             plugin: None,
+            name: shortcut::LABEL.into(),
             thumbnail: true,
-            ui_thumbnail: None,
-            media: None,
-            ui_hover: None,
-            ui_embed: None,
+            decoded: false,
+            module: None,
             link: true,
             archive: false,
         });
@@ -1801,218 +1455,79 @@ impl Registry {
     }
 
     fn reachable(&self, i: usize) -> Vec<(usize, bool)> {
-        let m = &self.plugins[i].manifest;
-        [(&m.required, true), (&m.optional, false)]
+        self.plugins[i]
+            .manifest
+            .dependencies()
+            .plugins
             .into_iter()
-            .flat_map(|(deps, required)| deps.plugins.iter().map(move |d| (d, required)))
-            .filter_map(|((id, d), required)| {
+            .filter_map(|(id, d)| {
                 let q = self
                     .plugins
                     .iter()
-                    .position(|q| q.manifest.id == *id && !q.blocked)?;
-                plugin_met(Some(&self.plugins[q].manifest.version), d).then_some((q, required))
+                    .position(|q| q.manifest.id == id && !q.blocked)?;
+                plugin_met(Some(&self.plugins[q].manifest.version), &d).then_some((q, !d.optional))
             })
             .collect()
     }
 
+    /// 利用者が選んだ、t の v を扱うプラグイン。
+    pub fn choice(&self, t: Type, v: &str) -> Option<&str> {
+        self.record
+            .choices
+            .get(t.name())?
+            .get(v)
+            .map(String::as_str)
+    }
+
+    /// m を入れたときに競合する値と、いま使っているプラグインの名前。導入時の画面に出す。
+    pub fn clashes(&self, m: &Manifest) -> Vec<Clash> {
+        let mut out = Vec::new();
+        for t in TYPES.into_iter().filter(|t| t.exclusive()) {
+            for v in m.handles(t) {
+                if let Some(i) = self.owner(t, v)
+                    && self.plugins[i].manifest.id != m.id
+                {
+                    out.push(Clash {
+                        kind: t,
+                        value: v.clone(),
+                        with: self.name(i).to_owned(),
+                    });
+                }
+            }
+        }
+        out
+    }
+
     pub fn report(&self) -> PluginReport {
         // コマンドごとに、どれかのプラグインが書いた版の取り方で版も調べる
-        let mut probes: BTreeMap<&String, Option<&commands::Probe>> = BTreeMap::new();
+        let mut probes: BTreeMap<String, Option<commands::Probe>> = BTreeMap::new();
         for p in &self.plugins {
-            let m = &p.manifest;
-            for (c, d) in m.required.commands.iter().chain(&m.optional.commands) {
-                if commands::valid(c) {
+            for (c, d) in p.manifest.dependencies().commands {
+                if commands::valid(&c) {
                     let e = probes.entry(c).or_default();
-                    *e = e.or(d.version.as_ref());
+                    if e.is_none() {
+                        *e = d.version;
+                    }
                 }
             }
         }
         let commands: Vec<CommandStatus> = probes
             .into_iter()
             .map(|(name, probe)| {
-                let path = commands::find(name);
+                let path = commands::find(&name);
                 let version = path
                     .as_deref()
-                    .zip(probe)
+                    .zip(probe.as_ref())
                     .and_then(|(p, probe)| commands::version_of(p, probe).ok());
                 CommandStatus {
-                    name: name.clone(),
+                    name,
                     path,
                     version,
                 }
             })
             .collect();
-        let active = |id: &str| {
-            self.plugins
-                .iter()
-                .find(|p| p.manifest.id == id && !p.blocked)
-        };
-        let mut plugins: Vec<PluginStatus> = self
-            .plugins
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                let m = &p.manifest;
-                let mut problems = p.problems.clone();
-                for (deps, required) in [(&m.required, true), (&m.optional, false)] {
-                    let level = if required { Level::Error } else { Level::Warning };
-                    let limits = if required {
-                        "利用できません"
-                    } else {
-                        "一部の機能を利用できません"
-                    };
-                    for (c, d) in &deps.commands {
-                        let min = d.min.as_deref().unwrap_or_default();
-                        let text = if !commands::valid(c) {
-                            format!("外部ツール名「{c}」の形式が正しくありません")
-                        } else {
-                            match commands::check(c, d) {
-                                Ok(_) => continue,
-                                Err(commands::Unmet::Missing) if required => {
-                                    format!("必須の外部ツール「{c}」が見つかりません")
-                                }
-                                Err(commands::Unmet::Missing) => format!(
-                                    "外部ツール「{c}」が見つからないため、一部の機能を利用できません"
-                                ),
-                                Err(commands::Unmet::Old(v)) => format!(
-                                    "外部ツール「{c}」のバージョン（{v}）が古いため、{limits}（{min} 以上が必要です）"
-                                ),
-                                Err(commands::Unmet::Unknown(e)) => {
-                                    format!("外部ツール「{c}」のバージョンを確認できません：{e}")
-                                }
-                            }
-                        };
-                        problems.push(Problem {
-                            level: level.clone(),
-                            text,
-                        });
-                    }
-                    for (id, d) in &deps.plugins {
-                        let now = active(id).map(|q| q.manifest.version.as_str());
-                        if plugin_met(now, d) {
-                            continue;
-                        }
-                        let min = d.min.as_deref().unwrap_or_default();
-                        let text = match now {
-                            Some(v) => format!(
-                                "プラグイン「{id}」のバージョン（{v}）が古いため、{limits}（{min} 以上が必要です）"
-                            ),
-                            None if required => format!("必須プラグイン「{id}」が有効ではありません"),
-                            None => format!(
-                                "プラグイン「{id}」が有効でないため、一部の機能を利用できません"
-                            ),
-                        };
-                        problems.push(Problem {
-                            level: level.clone(),
-                            text,
-                        });
-                    }
-                }
-                // スクリプトは依存先の関数を呼べるので、依存先が動かせるコマンドも見せる
-                let via = if m.wants_script() {
-                    self.reachable(i)
-                        .into_iter()
-                        .flat_map(|(q, required)| {
-                            let qm = &self.plugins[q].manifest;
-                            qm.required
-                                .commands
-                                .keys()
-                                .chain(qm.optional.commands.keys())
-                                .map(move |c| Via {
-                                    name: c.clone(),
-                                    plugin: qm.name.clone(),
-                                    required,
-                                })
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                if let Some(r) = p.recorded.as_ref().filter(|r| **r != m.version) {
-                    problems.push(Problem {
-                        level: Level::Warning,
-                        text: format!(
-                            "インストール済みのバージョン（{}）がライブラリの記録（{r}）と異なります",
-                            m.version
-                        ),
-                    });
-                }
-                let mut formats: Vec<String> = if p.blocked {
-                    m.formats.iter().flat_map(|d| d.ext.iter().cloned()).collect()
-                } else {
-                    self.formats
-                        .iter()
-                        .filter(|(_, f)| f.owner == i)
-                        .map(|(e, _)| e.clone())
-                        .collect()
-                };
-                formats.sort();
-                let mut links: Vec<String> = if p.blocked {
-                    m.links
-                        .iter()
-                        .flat_map(|d| d.host.iter().map(|h| host_key(h)))
-                        .collect()
-                } else {
-                    self.links
-                        .iter()
-                        .filter(|(_, l)| l.plugin == i)
-                        .map(|(h, _)| h.clone())
-                        .collect()
-                };
-                links.sort();
-                let mut code: Vec<String> = if p.blocked {
-                    m.notes.code.clone()
-                } else {
-                    self.code
-                        .iter()
-                        .filter(|(_, c)| c.plugin == i)
-                        .map(|(l, _)| l.clone())
-                        .collect()
-                };
-                code.sort();
-                let screens = screen_labels(m);
-                let covers = cover_labels(m);
-                let settings = p
-                    .settings
-                    .iter()
-                    .map(|d| SettingStatus {
-                        decl: d.clone(),
-                        value: self.setting(i, &d.key).unwrap_or(Value::Null),
-                    })
-                    .collect();
-                PluginStatus {
-                    id: m.id.clone(),
-                    name: m.name.clone(),
-                    version: Some(m.version.clone()),
-                    recorded: p.recorded.clone(),
-                    source: p.source.clone(),
-                    description: m.description.clone(),
-                    builtin: p.builtin,
-                    dev: p.dev,
-                    enabled: true,
-                    state: if p.blocked {
-                        State::Blocked
-                    } else {
-                        State::Active
-                    },
-                    required: m.required.clone(),
-                    optional: m.optional.clone(),
-                    via,
-                    caps: m.caps(),
-                    formats,
-                    links,
-                    screens,
-                    covers,
-                    code,
-                    permissions: permissions_of(m),
-                    script: m.wants_script(),
-                    fetch: fetch_of(m),
-                    settings,
-                    problems,
-                    follow: Follow::default(),
-                }
-            })
-            .collect();
+        let mut plugins: Vec<PluginStatus> =
+            (0..self.plugins.len()).map(|i| self.status(i)).collect();
         plugins.extend(self.others.iter().cloned());
         for p in plugins.iter_mut().filter(|p| !p.builtin && !p.dev) {
             if let Some(e) = self.record.plugins.get(&p.id) {
@@ -2024,8 +1539,141 @@ impl Registry {
             plugins,
             commands,
             conflicts: self.conflicts.clone(),
-            link_conflicts: self.link_conflicts.clone(),
         }
+    }
+
+    fn status(&self, i: usize) -> PluginStatus {
+        let p = &self.plugins[i];
+        let m = &p.manifest;
+        let mut problems = p.problems.clone();
+        let deps = m.dependencies();
+        for (t, c) in m.kinds() {
+            problems.extend(self.unmet(t, &c.dependencies));
+        }
+        // スクリプトは依存先の関数を呼べるので、依存先が動かせるコマンドも見せる
+        let via = if p.script.is_some() {
+            self.reachable(i)
+                .into_iter()
+                .flat_map(|(q, required)| {
+                    let qm = &self.plugins[q].manifest;
+                    qm.dependencies().commands.into_keys().map(move |c| Via {
+                        name: c,
+                        plugin: qm.name.clone(),
+                        required,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if let Some(r) = p.recorded.as_ref().filter(|r| **r != m.version) {
+            problems.push(warning(format!(
+                "インストール済みのバージョン（{}）がライブラリの記録（{r}）と異なります",
+                m.version
+            )));
+        }
+        let used = |t: Type| -> Vec<String> {
+            let mut out: Vec<String> = if p.uses(t) {
+                self.owned(t)
+                    .filter(|&(_, o)| o == i)
+                    .map(|(v, _)| v.clone())
+                    .collect()
+            } else {
+                m.handles(t).to_vec()
+            };
+            out.sort();
+            out
+        };
+        let settings = p
+            .settings
+            .iter()
+            .map(|d| SettingStatus {
+                decl: d.clone(),
+                value: self.setting(i, &d.key).unwrap_or(Value::Null),
+            })
+            .collect();
+        let mut s = summary(m, p.script.is_some(), p.wasm.as_deref());
+        s.recorded.clone_from(&p.recorded);
+        s.source.clone_from(&p.source);
+        s.builtin = p.builtin;
+        s.dev = p.dev;
+        s.enabled = true;
+        s.state = if p.blocked {
+            State::Blocked
+        } else {
+            State::Active
+        };
+        s.dependencies = deps;
+        s.via = via;
+        s.formats = used(Type::Format);
+        s.links = used(Type::Link);
+        s.code = used(Type::Note);
+        s.settings = settings;
+        s.problems = problems;
+        s
+    }
+
+    /// deps のうち、満たさないもの。t は依存を書いた type。
+    fn unmet(&self, t: Type, deps: &Deps) -> Vec<Problem> {
+        let active = |id: &str| {
+            self.plugins
+                .iter()
+                .find(|p| p.manifest.id == id && !p.blocked)
+        };
+        let mut out = Vec::new();
+        for (c, d) in &deps.commands {
+            let required = !d.optional;
+            let limits = if required {
+                format!("{} の機能を利用できません", t.name())
+            } else {
+                "一部の機能を利用できません".into()
+            };
+            let min = d.min.as_deref().unwrap_or_default();
+            let text = if !commands::valid(c) {
+                format!("外部ツール名「{c}」の形式が正しくありません")
+            } else {
+                match commands::check(c, d) {
+                    Ok(_) => continue,
+                    Err(commands::Unmet::Missing) if required => {
+                        format!("必須の外部ツール「{c}」が見つからないため、{limits}")
+                    }
+                    Err(commands::Unmet::Missing) => {
+                        format!("外部ツール「{c}」が見つからないため、{limits}")
+                    }
+                    Err(commands::Unmet::Old(v)) => format!(
+                        "外部ツール「{c}」のバージョン（{v}）が古いため、{limits}（{min} 以上が必要です）"
+                    ),
+                    Err(commands::Unmet::Unknown(e)) => {
+                        format!("外部ツール「{c}」のバージョンを確認できません：{e}")
+                    }
+                }
+            };
+            out.push(if required { error(text) } else { warning(text) });
+        }
+        for (id, d) in &deps.plugins {
+            let required = !d.optional;
+            let limits = if required {
+                format!("{} の機能を利用できません", t.name())
+            } else {
+                "一部の機能を利用できません".into()
+            };
+            let now = active(id).map(|q| q.manifest.version.as_str());
+            if plugin_met(now, d) {
+                continue;
+            }
+            let min = d.min.as_deref().unwrap_or_default();
+            let text = match now {
+                Some(v) => format!(
+                    "プラグイン「{id}」のバージョン（{v}）が古いため、{limits}（{min} 以上が必要です）"
+                ),
+                None if required => {
+                    format!("必須プラグイン「{id}」が有効でないため、{limits}")
+                }
+                None => format!("プラグイン「{id}」が有効でないため、{limits}"),
+            };
+            out.push(if required { error(text) } else { warning(text) });
+        }
+        out
     }
 }
 
@@ -2046,14 +1694,8 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
     } else {
         None
     };
-    let script = manifest.script.clone().filter(|m| {
-        let ok = inside(m) && dir.join(m).is_file();
-        if !ok {
-            problems.push(error(format!("script のファイル（{m}）が見つかりません")));
-        }
-        ok
-    });
-    let settings = settings_of(wasm.as_deref(), &manifest, &mut problems);
+    let script = dir.join(SCRIPT).is_file().then(|| SCRIPT.to_owned());
+    let settings = settings_of(&manifest, &mut problems);
     Loaded {
         manifest,
         builtin: false,
@@ -2065,7 +1707,9 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
         source: entry.source.clone(),
         recorded: entry.version.clone(),
         blocked: false,
+        off: BTreeSet::new(),
         dev: false,
+        installed: entry.installed,
     }
 }
 
@@ -2129,6 +1773,57 @@ impl Dev {
     }
 }
 
+/// plugin.json から分かること。読み込みや依存の状態は呼ぶ側で入れる。
+fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> PluginStatus {
+    let mut caps: Vec<Cap> = wasm
+        .map(|w| {
+            [
+                Part::Thumbnail,
+                Part::View,
+                Part::Details,
+                Part::Excerpt,
+                Part::Archive,
+            ]
+            .into_iter()
+            .filter(|p| p.wasm_role().is_some_and(|r| w.has(r)))
+            .chain(w.has(runtime::Role::Menu).then_some(Part::Menu))
+            .map(|part| Cap { part, by: By::Wasm })
+            .collect()
+        })
+        .unwrap_or_default();
+    caps.sort();
+    let action = m.cap(Type::Action);
+    PluginStatus {
+        id: m.id.clone(),
+        name: m.name.clone(),
+        version: Some(m.version.clone()),
+        recorded: None,
+        source: None,
+        description: m.description.clone(),
+        builtin: false,
+        dev: false,
+        enabled: false,
+        state: State::Disabled,
+        types: m.kinds().map(|(t, _)| t).collect(),
+        dependencies: m.dependencies(),
+        via: Vec::new(),
+        caps,
+        formats: m.handles(Type::Format).to_vec(),
+        links: m.handles(Type::Link).to_vec(),
+        code: m.handles(Type::Note).to_vec(),
+        actions: action.map(|c| c.handles.clone()),
+        on: action
+            .map(|c| c.on.iter().copied().filter(|&o| o != On::Unknown).collect())
+            .unwrap_or_default(),
+        permissions: m.permissions(),
+        script,
+        fetch: m.fetch(),
+        settings: Vec::new(),
+        problems: Vec::new(),
+        follow: Follow::default(),
+    }
+}
+
 fn idle(
     m: &Manifest,
     dev: bool,
@@ -2136,192 +1831,139 @@ fn idle(
     entry: Option<&record::Entry>,
     problems: Vec<Problem>,
 ) -> PluginStatus {
-    PluginStatus {
-        id: m.id.clone(),
-        name: m.name.clone(),
-        version: Some(m.version.clone()),
-        recorded: entry.and_then(|e| e.version.clone()),
-        source: entry.and_then(|e| e.source.clone()),
-        description: m.description.clone(),
-        builtin: false,
-        dev,
-        enabled,
-        state: State::Disabled,
-        required: m.required.clone(),
-        optional: m.optional.clone(),
-        via: Vec::new(),
-        caps: m.caps(),
-        formats: m
-            .formats
-            .iter()
-            .flat_map(|d| d.ext.iter().cloned())
-            .collect(),
-        links: m
-            .links
-            .iter()
-            .flat_map(|d| d.host.iter().map(|h| host_key(h)))
-            .collect(),
-        screens: screen_labels(m),
-        covers: cover_labels(m),
-        code: m.notes.code.clone(),
-        permissions: permissions_of(m),
-        script: m.wants_script(),
-        fetch: fetch_of(m),
-        settings: Vec::new(),
-        problems,
-        follow: Follow::default(),
+    let mut s = summary(m, false, None);
+    s.recorded = entry.and_then(|e| e.version.clone());
+    s.source = entry.and_then(|e| e.source.clone());
+    s.dev = dev;
+    s.enabled = enabled;
+    s.problems = problems;
+    s
+}
+
+/// p が t の機能を受け持てるか。link はいまはスクリプトだけが受け持つ。
+fn serves(p: &Loaded, t: Type) -> bool {
+    let wasm = |r| p.wasm.as_ref().is_some_and(|w| w.has(r));
+    let script = p.script.is_some();
+    match t {
+        Type::Format => p.wasm.is_some() || script,
+        Type::Link | Type::Page => script,
+        Type::Note => wasm(runtime::Role::Code) || script || p.builtin,
+        Type::Action => wasm(runtime::Role::Menu) || wasm(runtime::Role::Hook),
     }
 }
 
-/// 書けない値を書いたところ。読み込みでは捨てて続けるので、ここで知らせる。
-fn misspelled(m: &Manifest) -> Vec<Problem> {
+/// plugin.json の書き方と、書いた type を受け持てるかを確かめる。
+fn check(p: &Loaded) -> Vec<Problem> {
+    let m = &p.manifest;
     let mut out = Vec::new();
-    for d in &m.formats {
-        let ext = d.ext.join("・.");
-        if d.fit == Some(Fit::Unknown) {
-            out.push(error(format!(
-                "「.{ext}」の fit には center・top・contain のいずれかを指定してください"
-            )));
-        }
-        if d.media == Some(Media::Unknown) {
-            out.push(error(format!(
-                "「.{ext}」の media には image・video・audio のいずれかを指定してください"
-            )));
-        }
-        if d.parts.contains(&Part::Unknown) || d.script.contains(&Part::Unknown) {
-            out.push(error(format!(
-                "「.{ext}」の parts または script に無効な値が指定されています"
-            )));
-        }
-    }
-    for d in &m.links {
-        let host = d.hosts();
-        if d.parts.contains(&Part::Unknown) {
-            out.push(error(format!(
-                "「{host}」の links の parts に無効な値が指定されています"
-            )));
-        }
-        if d.parts.contains(&Part::Menu) {
-            out.push(error(format!(
-                "「{host}」の links の parts に menu は指定できません（右クリックメニューは plugin.json の menu に指定してください）"
-            )));
-        }
-        if d.parts.contains(&Part::Archive) {
-            out.push(error(format!(
-                "「{host}」の links の parts に archive は指定できません"
-            )));
-        }
-    }
-    for (id, d) in &m.covers {
-        if d.on.contains(&CoverOn::Unknown) {
-            out.push(error(format!(
-                "カード「{id}」の on には tag・project のいずれかを指定してください"
-            )));
-        }
-    }
-    out
-}
-
-fn screen_id_ok(id: &str) -> bool {
-    rules().screen_id.is_match(id)
-}
-
-fn permissions_of(m: &Manifest) -> Vec<String> {
-    let mut out: Vec<String> = m
-        .permissions
-        .iter()
-        .filter(|x| rules().permitted(x))
-        .cloned()
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn fetch_of(m: &Manifest) -> Vec<String> {
-    let mut out: Vec<String> = m
-        .fetch
-        .iter()
-        .filter(|h| fetch_host_ok(h))
-        .map(|h| host_key(h))
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
-
-fn screen_labels(m: &Manifest) -> Vec<String> {
-    m.screens.values().map(|d| d.label.clone()).collect()
-}
-
-fn cover_labels(m: &Manifest) -> Vec<String> {
-    m.covers.values().map(|d| d.label.clone()).collect()
-}
-
-fn settings_of(
-    wasm: Option<&runtime::Prepared>,
-    m: &Manifest,
-    problems: &mut Vec<Problem>,
-) -> Vec<SettingDecl> {
-    match wasm.map(|w| w.settings(&m.id)) {
-        None => Vec::new(),
-        Some(Ok(s)) => s,
-        Some(Err(e)) => {
-            problems.push(error(format!("設定項目の読み込みに失敗しました：{e}")));
-            Vec::new()
-        }
-    }
-}
-
-/// 形式 d の parts ごとの担当。受け持てないものは、問題に足して外す。
-fn format_parts(p: &Loaded, d: &FormatDecl, problems: &mut Vec<Problem>) -> HashMap<Part, By> {
-    let ext = d.ext.join("・.");
-    for &part in d.script.iter().filter(|&x| !d.parts.contains(x)) {
-        problems.push(error(format!(
-            "「.{ext}」の script の {} は parts にも指定してください",
-            part.name()
+    for name in m.types.keys().filter(|k| Type::of(k).is_none()) {
+        out.push(error(format!(
+            "types の「{name}」は無効です（{} のいずれかを指定してください）",
+            TYPES.map(Type::name).join("・")
         )));
     }
-    let mut out = HashMap::new();
-    for &part in &d.parts {
-        if part == Part::Unknown {
-            continue;
+    for (t, c) in m.kinds() {
+        let n = t.name();
+        match (&c.handles, t) {
+            (Handles::Every(Every::Unknown), Type::Action) => out.push(error(
+                "action の handles には、拡張子の配列または all・files を指定してください".into(),
+            )),
+            (Handles::Every(_), Type::Format | Type::Link | Type::Note) => {
+                out.push(error(format!("{n} の handles には配列を指定してください")));
+            }
+            (Handles::List(l), Type::Format | Type::Link | Type::Note) if l.is_empty() => {
+                out.push(error(format!("{n} の handles が空です")));
+            }
+            _ => {}
         }
-        if part == Part::Menu {
-            problems.push(error(format!(
-                "「.{ext}」の parts に menu は指定できません（右クリックメニューは plugin.json の menu に指定してください）"
+        if t == Type::Action {
+            if c.on.is_empty() {
+                out.push(error(
+                    "action の on に menu・added・changed・edited のいずれかを指定してください"
+                        .into(),
+                ));
+            }
+            if c.on.contains(&On::Unknown) {
+                out.push(error(
+                    "action の on には menu・added・changed・edited のいずれかを指定してください"
+                        .into(),
+                ));
+            }
+        } else if !c.on.is_empty() {
+            out.push(error(format!(
+                "{n} に on は指定できません（action にだけ指定できます）"
             )));
-            continue;
         }
-        let by = d.by(part);
-        if part == Part::Archive && by == By::Script {
-            problems.push(error(format!(
-                "「.{ext}」の archive は WASM のみ対応しているため、script からは外してください"
+        for x in c.permissions.iter().filter(|x| !rules().permitted(x)) {
+            out.push(error(format!(
+                "{n} の permissions の「{x}」は無効です（{} のいずれかを指定してください）",
+                rules().permissions.join("・")
             )));
+        }
+        for h in c.fetch.iter().filter(|h| !fetch_host_ok(h)) {
+            out.push(error(format!(
+                "{n} の fetch の「{h}」は無効です（「example.com」のようにドメイン名を指定してください）"
+            )));
+        }
+        if !p.uses(t) || serves(p, t) {
             continue;
         }
-        let ok = match by {
-            By::Script => p.script.is_some(),
-            By::Wasm => match (part.wasm_role(), &p.wasm) {
-                (None, _) => {
-                    problems.push(error(format!(
-                        "「.{ext}」の {} はスクリプトのみ対応しているため、script にも指定してください",
-                        part.name()
-                    )));
-                    false
-                }
-                (Some(r), Some(w)) if !w.has(r) => {
-                    problems.push(error(format!(
-                        "「.{ext}」の {} に対応する関数を plugin.wasm が export していません",
-                        part.name()
-                    )));
-                    false
-                }
-                (Some(_), w) => w.is_some(),
-            },
+        out.push(error(match t {
+            Type::Format => "format を使うには plugin.wasm か script.js が必要です".into(),
+            Type::Link => "link を使うには script.js が必要です".into(),
+            Type::Page => "page を使うには script.js が必要です".into(),
+            Type::Note => {
+                "note を使うには、code の render を export した plugin.wasm か script.js が必要です"
+                    .into()
+            }
+            Type::Action => {
+                "action を使うには、menu か hook を export した plugin.wasm が必要です".into()
+            }
+        }));
+    }
+    if let (Some(c), Some(w)) = (m.cap(Type::Action), &p.wasm) {
+        if c.on.contains(&On::Menu) && !w.has(runtime::Role::Menu) {
+            out.push(error(
+                "action の on に menu が指定されていますが、plugin.wasm が menu と run-menu を export していません"
+                    .into(),
+            ));
+        }
+        if c.on
+            .iter()
+            .any(|o| matches!(o, On::Added | On::Changed | On::Edited))
+            && !w.has(runtime::Role::Hook)
+        {
+            out.push(error(
+                "action の on にフックが指定されていますが、plugin.wasm が hook を export していません"
+                    .into(),
+            ));
+        }
+    }
+    out
+}
+
+/// plugin.json の settings。書き方の誤りは問題に足し、その項目は使わない。
+fn settings_of(m: &Manifest, problems: &mut Vec<Problem>) -> Vec<SettingDecl> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for s in &m.settings {
+        let bad = if s.key.trim().is_empty() {
+            Some("settings の key が空です".to_owned())
+        } else if !seen.insert(s.key.as_str()) {
+            Some(format!("settings の「{}」が重複しています", s.key))
+        } else if matches!(&s.kind, SettingKind::Choice { choices } if choices.is_empty()) {
+            Some(format!("settings の「{}」の choices が空です", s.key))
+        } else if s.accept(&s.default).is_none() {
+            Some(format!(
+                "settings の「{}」の default が kind に合っていません",
+                s.key
+            ))
+        } else {
+            None
         };
-        if ok {
-            out.insert(part, by);
+        match bad {
+            Some(text) => problems.push(error(text)),
+            None => out.push(s.clone()),
         }
     }
     out

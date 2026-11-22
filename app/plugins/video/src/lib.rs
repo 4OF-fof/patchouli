@@ -3,10 +3,10 @@ wit_bindgen::generate!({
         package local:video;
 
         world video {
-            include patchouli:plugin/thumbnail-role@0.13.1;
-            include patchouli:plugin/details-role@0.13.1;
-            include patchouli:plugin/excerpt-role@0.13.1;
-            include patchouli:plugin/call-role@0.13.1;
+            include patchouli:plugin/thumbnail-role@0.14.0;
+            include patchouli:plugin/details-role@0.14.0;
+            include patchouli:plugin/excerpt-role@0.14.0;
+            include patchouli:plugin/call-role@0.14.0;
         }
     ",
     path: "../sdk/wit",
@@ -19,7 +19,7 @@ use base64::engine::general_purpose::STANDARD;
 use exports::patchouli::plugin as role;
 use patchouli::plugin::commands;
 use patchouli::plugin::types::{
-    Detail, Dimensions, ExcerptBudget, ExcerptPart, File, ThumbnailImage,
+    Detail, Dimensions, ExcerptBudget, ExcerptPart, File, Fit, Media, ThumbnailResult,
 };
 
 #[path = "../../shared/clock.rs"]
@@ -38,15 +38,22 @@ mod probe;
 struct Video;
 
 impl role::thumbnail::Guest for Video {
-    /// スクリプトが WebView で読めなかったときに呼ぶ。FFmpeg でコマを取り出す。
-    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailImage>, String> {
+    /// FFmpeg でコマを取り出す。取り出せなくても、大きさと種類は返す。
+    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailResult>, String> {
         // 最初のコマは黒いことが多いので 1 秒目から取る。それより短ければ最初のコマ
-        let png = frame::frame(&f, 1.0, edge).or_else(|_| frame::frame(&f, 0.0, edge))?;
+        let png = frame::frame(&f, 1.0, edge)
+            .or_else(|_| frame::frame(&f, 0.0, edge))
+            .ok();
         let size = meta::meta(&f)
             .or_else(|| probe::probe(&f))
             .and_then(|p| p.size)
             .map(|(width, height)| Dimensions { width, height });
-        Ok(Some(ThumbnailImage { png, size }))
+        Ok(Some(ThumbnailResult {
+            image: png,
+            size,
+            fit: Fit::Center,
+            media: Some(Media::Video),
+        }))
     }
 }
 

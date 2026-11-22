@@ -52,28 +52,6 @@ impl From<Refused> for String {
     }
 }
 
-/// plugin.json の permissions を、いまの権限の名前に読み替える。ノートの本文と素材のファイルは、権限を書かなくても読める。
-pub fn plugin_permissions(declared: &[String]) -> Vec<String> {
-    let mut out: Vec<&str> = vec!["read.note", "read.asset"];
-    for p in declared {
-        match p.as_str() {
-            "library" => out.push("read.metadata"),
-            "clipboard" => out.push("export.clipboard"),
-            "notes" => out.extend(["create.note", "write.note"]),
-            "edit" => out.push("write.metadata"),
-            "assets" => out.extend(["create.asset", "write.asset"]),
-            "export" => out.push("export.file"),
-            "embed" => out.push("search.similar"),
-            _ => {}
-        }
-    }
-    list::PLUGIN_PERMISSIONS
-        .iter()
-        .filter(|p| out.contains(p))
-        .map(|p| (*p).to_owned())
-        .collect()
-}
-
 /// caller が method を p で呼べるか確かめる。
 pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Refused> {
     let op = list::op(method)

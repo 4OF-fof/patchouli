@@ -2,8 +2,6 @@ import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import type { PluginStatus } from '../../../plugins/types'
 import { PluginInstallDialog } from './PluginInstallDialog'
 
-const none = { commands: {}, plugins: {} }
-
 const plugin: PluginStatus = {
   id: 'example.web',
   name: 'Web ページ',
@@ -15,11 +13,17 @@ const plugin: PluginStatus = {
   dev: false,
   enabled: true,
   state: 'disabled',
-  required: none,
-  optional: none,
+  types: ['link'],
+  dependencies: {},
   via: [],
   caps: [],
   formats: [],
+  links: ['example.com'],
+  code: [],
+  on: [],
+  permissions: [],
+  script: true,
+  fetch: ['www.example.com'],
   settings: [],
   problems: [],
 }
@@ -33,7 +37,13 @@ const meta = {
       token: 'token',
       plugin,
       first: true,
-      added: { full: true, permissions: ['library', 'notes'], commands: ['ffmpeg'], fetch: ['www.example.com'] },
+      added: {
+        full: true,
+        permissions: ['read.metadata', 'create.note'],
+        commands: ['ffmpeg'],
+        fetch: ['www.example.com'],
+      },
+      clashes: [{ type: 'link', value: 'example.com', with: 'Web サイト' }],
     },
     onInstall: () => {},
     onClose: () => {},
@@ -58,6 +68,7 @@ export const Update: Story = {
       plugin,
       first: false,
       added: { full: false, permissions: [], commands: [], fetch: ['api.example.com'] },
+      clashes: [],
     },
   },
 }
@@ -69,6 +80,7 @@ export const Plain: Story = {
       plugin: { ...plugin, source: { local: 'D:\\plugins\\web-0.4.0.zip' }, tag: undefined },
       first: true,
       added: { full: false, permissions: [], commands: [], fetch: [] },
+      clashes: [],
     },
   },
 }

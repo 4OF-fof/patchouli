@@ -9,7 +9,7 @@ import { type Item, jacketOf } from '../../model/library'
 import type { LinkShown } from '../../backend/types'
 import { hostOf } from '../../plugins/links'
 import type { FormatInfo, ItemView, Part, UiRef } from '../../plugins/types'
-import type { UiApi, UiItem } from '../../plugins/ui'
+import { type UiApi, type UiItem, loadUi } from '../../plugins/ui'
 
 export interface EmbedHost {
   format: (ext: string) => FormatInfo | undefined
@@ -77,18 +77,20 @@ const captionOf = (icon: IconName, name: string, label: string) => (el: HTMLElem
  */
 export async function embedOf(it: Item, host: EmbedHost): Promise<Embed> {
   const f = host.format(it.ext)
-  const label = f?.label ?? it.ext.toUpperCase()
+  const label = f?.name ?? it.ext.toUpperCase()
   const card: Embed = { kind: 'card', thumb: it.thumb, label }
-  const ui = f?.uiEmbed
   const make = host.ui
-  if (ui && make && host.uiUrl) {
-    const url = host.uiUrl(ui)
+  const plugin = f?.plugin
+  if (f?.module && plugin && make && host.uiUrl) {
+    const url = host.uiUrl({ plugin, module: f.module })
+    const mod = await loadUi(url).catch(() => undefined)
     const item = { id: it.id, name: it.name, ext: it.ext, url: it.src }
-    return {
-      kind: 'mount',
-      key: `ui:${url}:${it.id}:${it.name}:${it.src}`,
-      mount: (el) => render(() => <PluginView url={url} api={make(item, 'embed', ui.plugin)} draw="embed" />, el),
-    }
+    if (mod?.embed)
+      return {
+        kind: 'mount',
+        key: `ui:${url}:${it.id}:${it.name}:${it.src}`,
+        mount: (el) => render(() => <PluginView url={url} api={make(item, 'embed', plugin)} draw="embed" />, el),
+      }
   }
   const v = await host.view?.(it.id).catch(() => null)
   if (v?.kind === 'image' && v.url?.startsWith('blob:')) URL.revokeObjectURL(v.url)

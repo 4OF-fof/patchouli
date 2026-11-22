@@ -3,5 +3,18 @@
   "screenId": "^[A-Za-z0-9_-]+$",
   "fetchHost": "^[^.]+(\\.[^.]+)+$",
   "codeLang": "^[^\\s`]+$",
-  "permissions": ["library", "clipboard", "notes", "edit", "assets", "export", "embed"]
+  "types": ["format", "link", "note", "page", "action"],
+  "permissions": [
+    "read.metadata",
+    "read.note",
+    "read.asset",
+    "search.similar",
+    "create.note",
+    "write.note",
+    "write.metadata",
+    "create.asset",
+    "write.asset",
+    "export.clipboard",
+    "export.file"
+  ]
 }

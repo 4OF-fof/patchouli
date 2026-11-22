@@ -10,31 +10,44 @@ import type {
   Prepared,
   SettingValue,
 } from '../../../plugins/types'
-import { sampleReport } from '../../../samples/plugins'
 import { PluginsDialog } from './PluginsDialog'
 
 const ffmpeg: CommandStatus = { name: 'ffmpeg', path: 'C:\\Users\\me\\scoop\\shims\\ffmpeg.exe' }
-const none = { commands: {}, plugins: {} }
+
+const bare = {
+  description: '',
+  builtin: false,
+  dev: false,
+  enabled: true,
+  types: [],
+  dependencies: {},
+  via: [],
+  caps: [],
+  formats: [],
+  links: [],
+  code: [],
+  on: [],
+  permissions: [],
+  script: false,
+  fetch: [],
+  settings: [],
+} satisfies Partial<PluginStatus>
 
 const text: PluginStatus = {
+  ...bare,
   id: 'example.text',
   name: 'テキスト',
   version: '0.1.0',
   recorded: '0.1.0',
   source: { local: 'D:\\plugins\\patchouli-text' },
   description: 'テキストファイルの表示とサムネイル生成',
-  builtin: false,
-  dev: false,
-  enabled: true,
   state: 'active',
-  required: none,
-  optional: { commands: { pandoc: {} }, plugins: {} },
-  via: [],
-  caps: [
-    { part: 'thumbnail', by: 'script' },
-    { part: 'view', by: 'script' },
-  ],
+  types: ['format'],
+  dependencies: { commands: { pandoc: { optional: true } } },
+  caps: [{ part: 'thumbnail', by: 'wasm' }],
   formats: ['log', 'txt'],
+  permissions: ['read.asset'],
+  script: true,
   settings: [
     { key: 'wrap', label: '行を折り返す', kind: 'toggle', default: true, value: true },
     { key: 'size', label: '文字サイズ', kind: 'number', min: 10, max: 32, step: 1, default: 14, value: 14 },
@@ -65,7 +78,7 @@ const external: PluginReport = {
     ...builtinReport().plugins,
     {
       ...text,
-      optional: none,
+      dependencies: {},
       version: '0.1.0',
       recorded: '0.2.0',
       problems: [
@@ -73,21 +86,12 @@ const external: PluginReport = {
       ],
     },
     {
+      ...bare,
       id: 'example.psd',
       name: 'example.psd',
       recorded: '1.2.0',
       source: { local: 'D:\\plugins\\psd.zip' },
-      description: '',
-      builtin: false,
-      dev: false,
-      enabled: true,
       state: 'missing',
-      required: none,
-      optional: none,
-      via: [],
-      caps: [],
-      formats: [],
-      settings: [],
       problems: [{ level: 'error', text: 'この端末にインストールされていません' }],
     },
     {
@@ -99,26 +103,24 @@ const external: PluginReport = {
       source: { github: 'owner/patchouli-web' },
       tag: 'v0.3.0',
       prerelease: false,
-      optional: none,
+      types: ['link'],
+      dependencies: {},
+      caps: [],
+      formats: [],
+      links: ['example.com'],
+      permissions: [],
+      fetch: ['example.com'],
       settings: [],
+      problems: [],
     },
     {
+      ...bare,
       id: 'example.feed',
       name: 'example.feed',
       recorded: '0.2.0',
       source: { github: 'owner/patchouli-feed' },
       tag: 'v0.2.0',
-      description: '',
-      builtin: false,
-      dev: false,
-      enabled: true,
       state: 'missing',
-      required: none,
-      optional: none,
-      via: [],
-      caps: [],
-      formats: [],
-      settings: [],
       problems: [{ level: 'error', text: 'この端末にインストールされていません' }],
     },
   ],
@@ -129,7 +131,7 @@ const troubled: PluginReport = {
   plugins: [
     ...builtinReport().plugins.map((p) => ({
       ...p,
-      problems: p.optional.commands?.ffmpeg
+      problems: p.dependencies.commands?.ffmpeg
         ? [
             {
               level: 'warning' as const,
@@ -139,25 +141,22 @@ const troubled: PluginReport = {
         : [],
     })),
     {
+      ...bare,
       id: 'example.photoshop',
       name: 'Photoshop',
       version: '1.2.0',
       recorded: '1.2.0',
       source: { local: 'D:\\plugins\\psd' },
       description: 'PSD ファイルのサムネイル生成',
-      builtin: false,
-      dev: false,
-      enabled: true,
       state: 'blocked',
-      required: {
+      types: ['format'],
+      dependencies: {
         commands: { magick: { min: '7.0' } },
         plugins: { 'patchouli.image': {}, 'example.layers': { min: '0.2.0' } },
       },
-      optional: none,
       via: [{ name: 'ffmpeg', plugin: '画像', required: true }],
       caps: [{ part: 'thumbnail', by: 'wasm' }],
-      formats: [],
-      settings: [],
+      permissions: ['read.asset'],
       problems: [
         { level: 'error', text: '必須の外部ツール「magick」が見つかりません' },
         {
@@ -169,14 +168,58 @@ const troubled: PluginReport = {
   ],
 }
 
+const photo: PluginStatus = {
+  ...bare,
+  id: 'example.photo',
+  name: '写真',
+  version: '0.2.0',
+  recorded: '0.2.0',
+  source: { github: 'owner/patchouli-photo' },
+  tag: 'v0.2.0',
+  description: '写真の撮影情報を詳細に表示',
+  state: 'active',
+  types: ['format', 'action'],
+  caps: [
+    { part: 'thumbnail', by: 'wasm' },
+    { part: 'details', by: 'wasm' },
+  ],
+  formats: ['jpg', 'png'],
+  actions: ['jpg', 'png'],
+  on: ['menu', 'added'],
+  permissions: ['read.asset', 'read.metadata', 'write.metadata'],
+  problems: [],
+}
+
+const clashing: PluginReport = {
+  commands: [ffmpeg],
+  plugins: [...builtinReport().plugins, photo],
+  conflicts: [
+    {
+      type: 'format',
+      value: 'jpg',
+      plugins: ['example.photo', 'patchouli.image'],
+      chosen: 'example.photo',
+      picked: false,
+    },
+    {
+      type: 'format',
+      value: 'png',
+      plugins: ['example.photo', 'patchouli.image'],
+      chosen: 'patchouli.image',
+      picked: true,
+    },
+  ],
+}
+
 const wait = () => new Promise<void>((r) => setTimeout(r, 600))
 const prepared = (first: boolean): Prepared => ({
   token: 'token',
   plugin: { ...text, source: { github: 'owner/patchouli-text' }, tag: 'v0.2.0', version: '0.2.0' },
   first,
   added: first
-    ? { full: true, permissions: ['library'], commands: ['pandoc'], fetch: [] }
+    ? { full: true, permissions: ['read.metadata'], commands: ['pandoc'], fetch: [] }
     : { full: false, permissions: [], commands: [], fetch: ['example.com'] },
+  clashes: [],
 })
 const actions: PluginActions = {
   pickZip: async () => 'D:\\plugins\\text.zip',
@@ -195,6 +238,7 @@ const actions: PluginActions = {
   remove: wait,
   setSetting: wait,
   setEnabled: wait,
+  setChoice: wait,
 }
 
 const developing: PluginReport = {
@@ -203,7 +247,7 @@ const developing: PluginReport = {
     ...builtinReport().plugins,
     {
       ...text,
-      optional: none,
+      dependencies: {},
       version: '0.3.0-dev',
       recorded: undefined,
       source: undefined,
@@ -212,29 +256,25 @@ const developing: PluginReport = {
     },
     {
       ...text,
-      optional: none,
+      dependencies: {},
       state: 'disabled',
       settings: [],
       problems: [{ level: 'warning', text: '同じ ID の開発版を使用しているため、使用していません' }],
     },
     {
+      ...bare,
       id: 'example.csv',
       name: 'CSV',
       version: '0.1.0',
       description: 'CSV の表の表示とサムネイル生成',
-      builtin: false,
       dev: true,
       enabled: false,
       state: 'disabled',
-      required: none,
-      optional: none,
-      via: [],
-      caps: [
-        { part: 'thumbnail', by: 'script' },
-        { part: 'view', by: 'script' },
-      ],
+      types: ['format'],
+      caps: [{ part: 'thumbnail', by: 'wasm' }],
       formats: ['csv'],
-      settings: [],
+      permissions: ['read.asset'],
+      script: true,
       problems: [],
     },
   ],
@@ -266,6 +306,10 @@ type Story = StoryObj<typeof meta>
 export const Default: Story = {}
 export const External: Story = { name: '更新・未導入', args: { report: external } }
 export const Problems: Story = { name: 'エラーと警告', args: { report: troubled } }
+export const Conflicts: Story = {
+  name: '競合',
+  args: { report: clashing, pick: { id: 'example.photo', dev: false } },
+}
 export const Failed: Story = {
   name: 'インストールに失敗',
   args: {
@@ -319,5 +363,4 @@ export const Disabled: Story = {
   name: '無効化したプラグイン',
   args: { report: { ...found, plugins: [...builtinReport().plugins, { ...text, state: 'disabled', enabled: false }] } },
 }
-export const Sample: Story = { name: '見本（例のプラグインも）', args: { report: sampleReport(), actions: {} } }
 export const Loading: Story = { name: '読み込み中', args: { report: undefined } }

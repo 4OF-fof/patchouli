@@ -1,10 +1,9 @@
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { zipDir as zipFiles, zip as zipPlugin } from '../app/plugins/sdk/cli.ts'
-import { EXAMPLE_PLUGINS, type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/samples/spec.ts'
+import { zipDir as zipFiles } from '../app/plugins/sdk/cli.ts'
+import { type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/samples/spec.ts'
 
 const ID_KEY = 'patchouli-id'
 const TYPE_KEY = 'patchouli-type'
@@ -243,23 +242,6 @@ function run(args: string[], cmd = 'ffmpeg', cwd = tmp) {
   })
 }
 
-async function installExamples() {
-  for (const d of [pluginDir, zipDir]) {
-    fs.rmSync(d, { recursive: true, force: true })
-    fs.mkdirSync(d)
-  }
-  const record: Record<string, unknown> = {}
-  for (const dir of EXAMPLE_PLUGINS) {
-    const src = path.join(example, dir)
-    const local = path.join(zipDir, `${dir}.zip`)
-    const { manifest: m } = await zipPlugin(src, { out: local })
-    fs.cpSync(path.join(src, 'dist'), path.join(pluginDir, m.id), { recursive: true })
-    const hash = `sha256:${createHash('sha256').update(fs.readFileSync(local)).digest('hex')}`
-    record[m.id] = { version: m.version, source: { local }, hash }
-  }
-  return record
-}
-
 function markdown(it: SpecItem) {
   const front = [
     '---',
@@ -318,9 +300,9 @@ fs.writeFileSync(
     pins: spec.pins,
     pinnedProjects: spec.pinnedProjects,
     pinnedTags: spec.pinnedTags,
-    plugins: await installExamples(),
   }),
 )
+for (const d of [pluginDir, zipDir]) fs.rmSync(d, { recursive: true, force: true })
 
 const jobs: (() => Promise<void>)[] = []
 const touched: { file: string; moved: number }[] = []
@@ -415,5 +397,5 @@ const count = (k: string) => spec.items.filter((i) => i.media === k).length
 console.log(
   `${path.relative(process.cwd(), root) || root} を作った（見本の今日 ${TODAY.toLocaleDateString('ja-JP')}）: ` +
     `プロジェクト ${spec.projects.length}、グループ ${spec.groups.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
-    `未対応 ${count('other')}、例のプラグイン ${EXAMPLE_PLUGINS.length}（${path.relative(process.cwd(), pluginDir)}）`,
+    `未対応 ${count('other')}`,
 )

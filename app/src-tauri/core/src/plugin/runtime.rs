@@ -17,9 +17,7 @@ use wasmtime::component::{
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use super::{
-    By, Choice, Manifest, Part, Reads, Registry, SettingDecl, SettingKind, UiRef, commands,
-};
+use super::{Fit, Manifest, Media, Part, Reads, Registry, Type, UiRef, commands};
 use crate::ai::{embed, search};
 use crate::net;
 use crate::ops::{self, Caller};
@@ -34,7 +32,7 @@ use patchouli::plugin::types::{self, File, MenuOutput, Read as ReadProof, Run as
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 13, 1);
+const WIT_VERSION: (u64, u64, u64) = (0, 14, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -46,10 +44,6 @@ struct Budget {
     memory: usize,
 }
 
-const SETTINGS_LIMIT: Budget = Budget {
-    time: Duration::from_secs(2),
-    memory: 64 << 20,
-};
 const THUMBNAIL_LIMIT: Budget = Budget {
     time: Duration::from_secs(10),
     memory: 1 << 30,
@@ -297,6 +291,8 @@ pub struct HostState {
     /// files の頭からこの数だけが targets。
     targets: usize,
     context: Context,
+    /// 動かしている機能の type。使える権限が決まる。
+    kind: Type,
     env: Option<Arc<Env>>,
     created: Vec<u32>,
     added: Vec<u32>,
@@ -328,6 +324,7 @@ impl HostState {
             items: Vec::new(),
             targets: 0,
             context: Context::Other,
+            kind: Type::Format,
             env: None,
             created: Vec::new(),
             added: Vec::new(),
@@ -340,7 +337,7 @@ impl HostState {
             reads: None,
             started: Instant::now(),
             limit: Duration::ZERO,
-            limits: limits(SETTINGS_LIMIT.memory),
+            limits: limits(THUMBNAIL_LIMIT.memory),
             outside: Duration::ZERO,
             stop: None,
             outputs: HashMap::new(),
@@ -366,7 +363,7 @@ impl HostState {
             .declares(name)
             .ok_or_else(|| {
                 format!(
-                    "外部ツール「{name}」が plugin.json の required / optional に記載されていません"
+                    "外部ツール「{name}」が plugin.json の dependencies の commands に記載されていません"
                 )
             })?;
         commands::check(name, dep).map_err(|u| match u {
@@ -430,7 +427,7 @@ impl HostState {
             .reg
             .as_ref()
             .ok_or("現在はライブラリを操作できません")?;
-        let permissions = ops::plugin_permissions(&reg.plugins[self.index].manifest.permissions);
+        let permissions = reg.permissions_at(self.index, self.kind);
         let scope: Vec<String> = self.items[..self.targets.min(self.items.len())]
             .iter()
             .flatten()
@@ -837,44 +834,6 @@ fn to_wit(v: &Value) -> Option<types::SettingValue> {
     })
 }
 
-fn from_wit(v: types::SettingValue) -> Value {
-    match v {
-        types::SettingValue::Toggle(b) => Value::Bool(b),
-        types::SettingValue::Number(n) => {
-            serde_json::Number::from_f64(n).map_or(Value::Null, Value::Number)
-        }
-        types::SettingValue::Text(s) => Value::String(s),
-    }
-}
-
-fn decl(s: types::Setting) -> SettingDecl {
-    let kind = match s.kind {
-        types::SettingKind::Toggle => SettingKind::Toggle,
-        types::SettingKind::Number(r) => SettingKind::Number {
-            min: r.min,
-            max: r.max,
-            step: r.step,
-        },
-        types::SettingKind::Text => SettingKind::Text,
-        types::SettingKind::Choice(cs) => SettingKind::Choice {
-            choices: cs
-                .into_iter()
-                .map(|c| Choice {
-                    value: c.value,
-                    label: c.label,
-                })
-                .collect(),
-        },
-    };
-    SettingDecl {
-        key: s.key,
-        label: s.label,
-        help: s.help,
-        kind,
-        default: from_wit(s.default),
-    }
-}
-
 static COMPILED: OnceLock<PathBuf> = OnceLock::new();
 
 /// コンパイルしたものを残す場所。決めなければ、毎回コンパイルする。
@@ -930,21 +889,19 @@ pub enum Role {
     Excerpt,
     Menu,
     Hook,
-    Settings,
     Call,
     Code,
     Archive,
 }
 
 /// 役割ごとに export する interface と、その中の関数。
-const ROLES: [(Role, &str, &[&str]); 10] = [
+const ROLES: [(Role, &str, &[&str]); 9] = [
     (Role::Thumbnail, "thumbnail", &["thumbnail"]),
     (Role::View, "view", &["decode"]),
     (Role::Details, "details", &["details"]),
     (Role::Excerpt, "excerpt", &["excerpt"]),
     (Role::Menu, "menu", &["menu", "run-menu"]),
     (Role::Hook, "hook", &["hook"]),
-    (Role::Settings, "settings", &["settings"]),
     (Role::Call, "call", &["call"]),
     (Role::Code, "code", &["render"]),
     (Role::Archive, "archive", &["entries", "extract"]),
@@ -1016,8 +973,22 @@ pub struct Prepared {
     funcs: Arc<Funcs>,
 }
 
+/// interface を渡す権限。どれかを書いていれば渡す。
+fn granting(iface: &str) -> Option<&'static [&'static str]> {
+    Some(match iface {
+        "library" => &["read.metadata"],
+        "clipboard" => &["export.clipboard"],
+        "notes" => &["create.note", "write.note"],
+        "edit" => &["write.metadata"],
+        "assets" => &["create.asset", "write.asset"],
+        "export" => &["export.file"],
+        "embed" => &["search.similar"],
+        _ => return None,
+    })
+}
+
 impl Prepared {
-    /// commands は required / optional にコマンドを書いたときだけ、ほかは permissions に書いたものだけを渡す。
+    /// commands はどれかの type の dependencies にコマンドを書いたときだけ、ほかは permissions に書いた権限で使えるものだけを渡す。
     /// 渡さないものを使う WASM は読み込まない。
     pub fn new(wasm: &[u8], m: &Manifest) -> Result<Prepared, String> {
         use patchouli::plugin::{
@@ -1026,8 +997,11 @@ impl Prepared {
         use wasmtime::component::HasSelf;
         let engine = engine();
         let component = component(engine, wasm)?;
-        let commands_ok = !m.required.commands.is_empty() || !m.optional.commands.is_empty();
-        let has = |p: &str| m.permissions.iter().any(|x| x == p);
+        let commands_ok = !m.dependencies().commands.is_empty();
+        let permissions = m.permissions();
+        let has = |iface: &str| {
+            granting(iface).is_some_and(|ps| ps.iter().any(|p| permissions.iter().any(|x| x == p)))
+        };
         let mut missing = Vec::new();
         for (name, _) in component.component_type().imports(engine) {
             let Some(rest) = name.strip_prefix("patchouli:plugin/") else {
@@ -1037,18 +1011,20 @@ impl Prepared {
             let iface = rest.split('@').next().unwrap_or(rest);
             if iface == "commands" && !commands_ok {
                 return Err(
-                    "plugin.json の required / optional に commands が記載されていないため、外部ツールを実行できません"
+                    "plugin.json の dependencies に commands が記載されていないため、外部ツールを実行できません"
                         .into(),
                 );
             }
-            if super::rules().permitted(iface) && !has(iface) {
-                missing.push(iface.to_owned());
+            if let Some(ps) = granting(iface)
+                && !has(iface)
+            {
+                missing.push(format!("{iface}（{}）", ps.join("・")));
             }
         }
         if !missing.is_empty() {
             return Err(format!(
-                "plugin.json の permissions に「{}」が記載されていないため、利用できません",
-                missing.join("」「")
+                "plugin.json の permissions に必要な権限が記載されていないため、{} を利用できません",
+                missing.join("、")
             ));
         }
         let (roles, funcs) = roles_of(engine, &component)?;
@@ -1102,18 +1078,6 @@ impl Prepared {
             funcs: Arc::clone(&self.funcs),
         })
     }
-
-    pub fn settings(&self, id: &str) -> Result<Vec<SettingDecl>, String> {
-        if !self.has(Role::Settings) {
-            return Ok(Vec::new());
-        }
-        let mut store = store(HostState::new(None));
-        store.data_mut().current = id.to_owned();
-        start(&mut store, SETTINGS_LIMIT);
-        let p = self.instantiate(&mut store).map_err(|e| failed(id, &e))?;
-        let list = p.call_settings(&mut store).map_err(|e| failed(id, &e))?;
-        Ok(list.into_iter().map(decl).collect())
-    }
 }
 
 /// 動かしている WASM。役割ごとの export を名前で呼ぶ。
@@ -1141,12 +1105,16 @@ impl Plugin {
         fmt: &str,
         f: &File,
         edge: u32,
-    ) -> wasmtime::Result<Result<Option<types::ThumbnailImage>, String>> {
-        let (r,): (Result<Option<types::ThumbnailImage>, String>,) = self
+    ) -> wasmtime::Result<Result<Option<types::ThumbnailResult>, String>> {
+        let (r,): (Result<Option<types::ThumbnailResult>, String>,) = self
             .func::<(&str, &File, u32), _>(s, "thumbnail")?
             .call(&mut *s, (fmt, f, edge))?;
         Ok(r.and_then(|t| {
-            within(t.as_ref().map_or(0, |t| t.png.len()))?;
+            within(
+                t.as_ref()
+                    .and_then(|t| t.image.as_ref())
+                    .map_or(0, Vec::len),
+            )?;
             Ok(t)
         }))
     }
@@ -1256,11 +1224,6 @@ impl Plugin {
         }))
     }
 
-    fn call_settings(&self, s: &mut Store<HostState>) -> wasmtime::Result<Vec<types::Setting>> {
-        let (r,) = self.func::<(), _>(s, "settings")?.call(&mut *s, ())?;
-        Ok(r)
-    }
-
     fn call_call(
         &self,
         s: &mut Store<HostState>,
@@ -1320,7 +1283,14 @@ fn excerpt_size(p: &ExcerptPart) -> usize {
     }
 }
 
-pub type Made = (Vec<u8>, Option<(u32, u32)>, Reads);
+/// WASM の thumbnail の結果。image はアプリが読める形式の画像で、縮めるのはアプリ。
+pub struct Made {
+    pub image: Option<Vec<u8>>,
+    pub size: Option<(u32, u32)>,
+    pub fit: Fit,
+    pub media: Option<Media>,
+    pub reads: Reads,
+}
 
 /// アーカイブから取り出すファイル 1 つ。file は空のファイルを用意して渡す。
 pub struct ArchiveOut {
@@ -1336,7 +1306,13 @@ pub enum ViewOut {
     Video,
     Audio,
     Decoded,
-    Ui(UiRef),
+    /// スクリプトの view を先に使う。書き出していなければ then を出す。
+    Ui {
+        #[serde(flatten)]
+        ui: UiRef,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        then: Option<Box<ViewOut>>,
+    },
     /// ショートカットが指す URL。URL ごとに受け持つものが描く。
     Link {
         url: String,
@@ -1351,8 +1327,8 @@ pub enum CodeOut {
 
 /// スクリプトから WASM を呼ぶときに、どのプラグインのものかを決める元。
 pub enum UiOwner<'a> {
-    /// 拡張子の part を受け持つもの。
-    Format(Part),
+    /// 拡張子を受け持つもの。
+    Format,
     /// 右クリックメニューのプラグイン。
     Menu { plugin: &'a str, note: bool },
 }
@@ -1382,34 +1358,36 @@ impl Runner {
         &mut self,
         ext: &str,
         part: Part,
-        by: By,
         path: &Path,
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, &str, File) -> wasmtime::Result<R>,
     ) -> Option<Result<R, String>> {
-        let (i, format) = self.reg.slot(ext, part, by)?;
+        let (i, format) = self.reg.slot(ext, part)?;
         let format = format.to_owned();
-        Some(self.run(i, &format, ext, path, limit, f))
+        Some(self.run(i, Type::Format, &format, ext, path, limit, f))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn run<R>(
         &mut self,
         i: usize,
+        kind: Type,
         format: &str,
         ext: &str,
         path: &Path,
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, &str, File) -> wasmtime::Result<R>,
     ) -> Result<R, String> {
-        self.run_files(i, &[(ext, path)], limit, |p, s, mut files| {
+        self.run_files(i, kind, &[(ext, path)], limit, |p, s, mut files| {
             f(p, s, format, files.remove(0))
         })
     }
 
-    /// files の順に handle を 0 から振って渡す。
+    /// files の順に handle を 0 から振って渡す。kind は動かす機能の type で、使える権限が決まる。
     fn run_files<R>(
         &mut self,
         i: usize,
+        kind: Type,
         files: &[(&str, &Path)],
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<R>,
@@ -1421,6 +1399,7 @@ impl Runner {
         st.files = files.iter().map(|(_, p)| p.to_path_buf()).collect();
         st.current = id.clone();
         st.index = i;
+        st.kind = kind;
         if !self.instances.contains_key(&i) {
             let Some(pre) = self.reg.plugins[i].wasm.as_ref() else {
                 self.store.data_mut().files.clear();
@@ -1484,21 +1463,33 @@ impl Runner {
             r.call(
                 ext,
                 Part::Thumbnail,
-                By::Wasm,
                 path,
                 THUMBNAIL_LIMIT,
                 |p, s, fmt, file| p.call_thumbnail(s, fmt, &file, edge),
             )
         });
         let t = t.unwrap_or(Ok(Ok(None)))??;
-        Ok(t.map(|t| (t.png, t.size.map(|d| (d.width, d.height)), reads)))
+        Ok(t.map(|t| Made {
+            image: t.image,
+            size: t.size.map(|d| (d.width, d.height)),
+            fit: match t.fit {
+                types::Fit::Center => Fit::Center,
+                types::Fit::Top => Fit::Top,
+                types::Fit::Contain => Fit::Contain,
+            },
+            media: t.media.map(|m| match m {
+                types::Media::Image => Media::Image,
+                types::Media::Video => Media::Video,
+                types::Media::Audio => Media::Audio,
+            }),
+            reads,
+        }))
     }
 
     pub fn details(&mut self, ext: &str, path: &Path) -> Result<Vec<(String, String)>, String> {
         let r = self.call(
             ext,
             Part::Details,
-            By::Wasm,
             path,
             DETAILS_LIMIT,
             |p, s, fmt, file| p.call_details(s, fmt, &file),
@@ -1516,7 +1507,6 @@ impl Runner {
         let r = self.call(
             ext,
             Part::Archive,
-            By::Wasm,
             path,
             ARCHIVE_LIMIT,
             |p, s, fmt, file| p.call_entries(s, fmt, &file),
@@ -1534,12 +1524,12 @@ impl Runner {
     ) -> Result<(), String> {
         let (i, format) = self
             .reg
-            .slot(ext, Part::Archive, By::Wasm)
+            .slot(ext, Part::Archive)
             .ok_or_else(|| format!("「.{ext}」の内容を読み取れるプラグインがありません"))?;
         let format = format.to_owned();
         let mut files: Vec<(&str, &Path)> = vec![(ext, path)];
         files.extend(outputs.iter().map(|o| ("", o.file.as_path())));
-        let r = self.run_files(i, &files, ARCHIVE_LIMIT, |p, s, files| {
+        let r = self.run_files(i, Type::Format, &files, ARCHIVE_LIMIT, |p, s, files| {
             let st = s.data_mut();
             st.outputs = (1u32..).zip(outputs).map(|(h, o)| (h, o.size)).collect();
             st.finished = finished;
@@ -1578,7 +1568,6 @@ impl Runner {
         let r = self.call(
             ext,
             Part::Excerpt,
-            By::Wasm,
             path,
             CONTENT_LIMIT,
             |p, s, fmt, file| p.call_excerpt(s, fmt, &file, budget),
@@ -1601,7 +1590,7 @@ impl Runner {
         st.targets = files.len();
         st.context = context;
         st.env.clone_from(&self.env);
-        let r = self.run_files(i, &paths, limit, |p, s, handles| {
+        let r = self.run_files(i, Type::Action, &paths, limit, |p, s, handles| {
             let targets = files
                 .iter()
                 .zip(handles)
@@ -1707,14 +1696,9 @@ impl Runner {
     }
 
     pub fn decode(&mut self, ext: &str, path: &Path) -> Result<Vec<u8>, String> {
-        self.call(
-            ext,
-            Part::View,
-            By::Wasm,
-            path,
-            VIEW_LIMIT,
-            |p, s, fmt, file| p.call_decode(s, fmt, &file),
-        )
+        self.call(ext, Part::View, path, VIEW_LIMIT, |p, s, fmt, file| {
+            p.call_decode(s, fmt, &file)
+        })
         .ok_or("詳細表示に対応するプラグインがありません")??
     }
 
@@ -1726,18 +1710,21 @@ impl Runner {
         source: &str,
     ) -> Result<CodeOut, String> {
         let i = self.reg.index_of(plugin)?;
-        let p = &self.reg.plugins[i];
-        if p.blocked || !p.manifest.notes.code.iter().any(|l| l == lang) {
+        if self.reg.owner(Type::Note, &lang.to_ascii_lowercase()) != Some(i) {
             return Err(format!(
                 "プラグイン「{plugin}」はコードブロック「{lang}」に対応していません"
             ));
         }
-        if !p.wasm.as_ref().is_some_and(|w| w.has(Role::Code)) {
+        if !self.reg.plugins[i]
+            .wasm
+            .as_ref()
+            .is_some_and(|w| w.has(Role::Code))
+        {
             return Err(format!(
                 "プラグイン「{plugin}」の WASM は code の render を export していません"
             ));
         }
-        let out = self.run_files(i, &[], RENDER_LIMIT, |p, s, _| {
+        let out = self.run_files(i, Type::Note, &[], RENDER_LIMIT, |p, s, _| {
             p.call_render(s, lang, source)
         })??;
         Ok(match out {
@@ -1755,7 +1742,7 @@ impl Runner {
         method: &str,
         args: &str,
     ) -> Result<String, String> {
-        let (i, format) = match owner {
+        let (i, format, kind) = match owner {
             UiOwner::Menu { plugin, note } => {
                 let i = self.reg.index_of(plugin)?;
                 if !self.reg.menu_covers(i, ext, note) {
@@ -1763,14 +1750,15 @@ impl Runner {
                         "プラグイン「{plugin}」の右クリックメニューは、この素材に対応していません"
                     ));
                 }
-                (i, ext.to_owned())
+                (i, ext.to_owned(), Type::Action)
             }
-            UiOwner::Format(part) => {
+            UiOwner::Format => {
                 let (i, format) = self
                     .reg
-                    .part(ext, part, By::Script)
+                    .format_owner(ext)
+                    .filter(|&(i, _)| self.reg.plugins[i].script.is_some())
                     .ok_or("スクリプトで対応するプラグインがありません")?;
-                (i, format.to_owned())
+                (i, format.to_owned(), Type::Format)
             }
         };
         let i = match target {
@@ -1797,9 +1785,15 @@ impl Runner {
         }
         // 読んだ設定はサムネイルを受け持つプラグインのものとして残すので、依存先が読んだものは残さない
         let reads = target.and_then(|_| self.store.data_mut().reads.take());
-        let r = self.run(i, &format, ext, path, CALL_LIMIT, |p, s, fmt, file| {
-            p.call_call(s, fmt, &file, method, args)
-        });
+        let r = self.run(
+            i,
+            kind,
+            &format,
+            ext,
+            path,
+            CALL_LIMIT,
+            |p, s, fmt, file| p.call_call(s, fmt, &file, method, args),
+        );
         if reads.is_some() {
             self.store.data_mut().reads = reads;
         }

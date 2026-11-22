@@ -14,21 +14,6 @@ pub const REMOTE_PERMISSIONS: [&str; 9] = [
     "app.window",
 ];
 
-/// プラグインに許せる権限。
-pub const PLUGIN_PERMISSIONS: [&str; 11] = [
-    "read.metadata",
-    "read.note",
-    "read.asset",
-    "search.similar",
-    "create.note",
-    "write.note",
-    "write.metadata",
-    "create.asset",
-    "write.asset",
-    "export.clipboard",
-    "export.file",
-];
-
 pub fn permission_label(p: &str) -> &str {
     match p {
         "read.metadata" => "名前・タグなどの情報を読み取り",

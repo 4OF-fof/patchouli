@@ -24,6 +24,9 @@ pub struct CommandDep {
     pub version: Option<Probe>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// なくても動くもの。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
 }
 
 pub enum Unmet {

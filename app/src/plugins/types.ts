@@ -1,28 +1,30 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { CoverOn, Deps, Detail, Fit, Media, Part, Permission, SettingValue } from '../../plugins/sdk'
+import type { CoverOn, Deps, Detail, On, Permission, SettingValue, Type } from '../../plugins/sdk'
 import type { ToastLevel } from '../components/overlay/Toast/Toast'
 
 export type {
+  Capability,
   CommandDep,
-  CoverDecl,
   CoverOn,
   Deps,
-  Fit,
-  FormatDecl,
-  LinkDecl,
   Manifest,
-  Media,
-  MenuDecl,
-  NotesDecl,
-  Part,
+  On,
   Permission,
   PluginDep,
   Probe,
-  ScreenDecl,
   SettingValue,
-  SlashDecl,
+  Type,
 } from '../../plugins/sdk'
+
+/** サムネイルの表示方法。WASM の thumbnail が返す。 */
+export type Fit = 'center' | 'top' | 'contain'
+
+/** 本体がそのまま出す種類。WASM の thumbnail が返す。 */
+export type Media = 'image' | 'video' | 'audio'
+
+/** 受け持つ機能。 */
+export type Part = 'thumbnail' | 'view' | 'hover' | 'details' | 'embed' | 'excerpt' | 'archive'
 
 export type By = 'wasm' | 'script'
 
@@ -50,16 +52,15 @@ export interface UiRef {
 
 export interface FormatInfo {
   ext: string
-  label: string
-  ratio: number
-  fit: Fit
   /** 受け持つプラグイン。本体が読む形式にはない。 */
   plugin?: string
+  /** 受け持つプラグインの名前。形式の名前として出す。 */
+  name: string
   thumbnail: boolean
-  uiThumbnail?: UiRef
-  media?: Media
-  uiHover?: UiRef
-  uiEmbed?: UiRef
+  /** WASM の view が、詳細に出す画像を作る。 */
+  decoded?: boolean
+  /** 受け持つプラグインのスクリプト。mount・hover・embed を書き出していれば使う。 */
+  module?: string
   /** アーカイブとして中のファイルを一覧できる。 */
   archive?: boolean
   /** 本体が読むショートカット。URL ごとに受け持つものが描く。 */
@@ -69,10 +70,15 @@ export interface FormatInfo {
 /** URL のホスト名ごとに受け持つプラグイン。 */
 export interface LinkInfo extends UiRef {
   host: string
-  parts: Part[]
 }
 
-/** コードブロックを描くもの。app は本体で、WASM のないコア機能だけが使う。 */
+/** スクリプトを持つプラグイン。画面・カード・/ メニューの項目は、スクリプトの書き出しから読む。 */
+export interface ScriptInfo extends UiRef {
+  name: string
+  types: Type[]
+}
+
+/** コードブロックを描くもの。app は本体で、WASM もスクリプトもないコア機能だけが使う。 */
 export type CodeBy = 'wasm' | 'script' | 'app'
 
 /** コードブロックの言語ごとに描くもの。module は、スクリプトが描くときの ES モジュール。 */
@@ -99,7 +105,7 @@ export interface NotesInfo {
   core: string[]
 }
 
-/** プラグインが概要に足すカード。card は plugin.json の covers の id。 */
+/** プラグインが概要に足すカード。card はスクリプトの covers のキー。 */
 export interface CoverInfo extends UiRef {
   card: string
   label: string
@@ -150,24 +156,28 @@ export interface PluginStatus {
   dev: boolean
   enabled: boolean
   state: PluginState
-  required: Deps
-  optional: Deps
+  /** plugin.json に書いた type。 */
+  types: Type[]
+  /** すべての type の依存をまとめたもの。 */
+  dependencies: Deps
   via: Via[]
+  /** WASM が受け持つもの。 */
   caps: Cap[]
   formats: string[]
   /** 受け持つ URL のホスト名。 */
-  links?: string[]
-  /** 足す画面の名前。 */
-  screens?: string[]
-  /** 概要に足すカードの名前。 */
-  covers?: string[]
+  links: string[]
   /** 描くコードブロックの言語。 */
-  code?: string[]
-  permissions?: Permission[]
+  code: string[]
+  /** 右クリックメニューとフックの対象。 */
+  actions?: string[] | 'all' | 'files'
+  /** action が動くとき。 */
+  on: On[]
+  /** すべての type の権限をまとめたもの。type が前提とする権限も含む。 */
+  permissions: Permission[]
   /** スクリプトを持つか。持つものは本体と同じ権限で動く。 */
-  script?: boolean
+  script: boolean
   /** plugin.json の fetch に書いたホスト名。 */
-  fetch?: string[]
+  fetch: string[]
   settings: Setting[]
   problems: Problem[]
   /** GitHub から入れたときの、リリースのタグ。 */
@@ -193,25 +203,35 @@ export interface Prepared {
   /** 入っているものより増えたもの。初めて入れるときは全部。 */
   added: Risk
   first: boolean
+  /** いま使っているものと競合する値。 */
+  clashes: Clash[]
 }
 
 export interface PluginReport {
   plugins: PluginStatus[]
   commands?: CommandStatus[]
-  /** 複数のプラグインが受け持っているため、どれも使っていない形式。plugins はプラグインの id。 */
   conflicts?: Conflict[]
-  /** 複数のプラグインが受け持っているため、どれも使っていないホスト名。 */
-  linkConflicts?: LinkConflict[]
 }
 
+/** 競合を選べる type。 */
+export type ConflictType = Extract<Type, 'format' | 'link' | 'note'>
+
+/** 複数のプラグインが扱う handles の値。plugins はプラグインの id で、選んでいなければ先頭のもの（後から入れたもの）を使う。 */
 export interface Conflict {
-  ext: string
+  type: ConflictType
+  value: string
   plugins: string[]
+  /** 使っているもの。 */
+  chosen: string
+  /** 利用者が選んだもの。 */
+  picked: boolean
 }
 
-export interface LinkConflict {
-  host: string
-  plugins: string[]
+/** 入れようとしているものが、いま使っているもの（with）と競合する値。 */
+export interface Clash {
+  type: ConflictType
+  value: string
+  with: string
 }
 
 export interface CommandStatus {
@@ -271,4 +291,6 @@ export interface PluginActions {
   remove?: (id: string) => Promise<void>
   setSetting?: (id: string, key: string, value: SettingValue) => Promise<void>
   setEnabled?: (id: string, dev: boolean, enabled: boolean) => Promise<void>
+  /** 競合した値に使うものを選ぶ。plugin がなければ選んだものを外す。 */
+  setChoice?: (type: ConflictType, value: string, plugin?: string) => Promise<void>
 }

@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::background;
 use crate::library::{self, StoredItem};
 use crate::plugin::record::{self, Source};
-use crate::plugin::{self, By, Part, Registry, Runner, hooks, install};
+use crate::plugin::{self, Registry, Runner, hooks, install};
 use crate::thumb;
 
 use crate::Core;
@@ -38,7 +38,6 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
         let opened = s.lib.snapshot()?;
         s.plugins = Arc::clone(&plugins);
         s.runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
-        s.ui_reads.clear();
         s.problems.clone_from(&problems);
         Ok((opened, s.thumbs.clone(), s.lib.cache()))
     })?;
@@ -96,10 +95,18 @@ pub struct Prepared {
     /// 入っているものより増えたもの。初めて入れるときは全部。
     added: install::Risk,
     first: bool,
+    /// いま使っているものと競合する値。
+    clashes: Vec<plugin::Clash>,
 }
 
 impl Staging {
-    fn keep(&self, root: &Path, staged: install::Staged, enable: bool) -> Prepared {
+    fn keep(
+        &self,
+        root: &Path,
+        staged: install::Staged,
+        enable: bool,
+        clashes: Vec<plugin::Clash>,
+    ) -> Prepared {
         let mut plugin = staged.preview();
         plugin.source = Some(staged.source.clone());
         plugin.follow.tag = staged.tag.clone();
@@ -108,6 +115,7 @@ impl Staging {
             plugin,
             added: staged.added.clone(),
             first: staged.first,
+            clashes,
         };
         self.0
             .lock()
@@ -189,6 +197,9 @@ fn place_staged(core: &Core, cur: &Current, p: &Pending) -> Result<(), String> {
         e.source = Some(s.source.clone());
         e.tag = s.tag.clone();
         e.hash = Some(s.hash.clone());
+        if e.installed == 0 {
+            e.installed = record::now_ms();
+        }
         if p.enable {
             e.disabled = false;
         }
@@ -219,7 +230,8 @@ pub fn prepare_plugin(core: &Core, source: Source) -> Result<Prepared, String> {
         None,
         None,
     )?;
-    Ok(staging.keep(&root, staged, true))
+    let clashes = clashes_of(cur, &staged)?;
+    Ok(staging.keep(&root, staged, true, clashes))
 }
 
 /// 記録したプラグインを、入れ直すか更新するために取ってくる。
@@ -228,7 +240,12 @@ pub fn prepare_update(core: &Core, id: String, tag: Option<String>) -> Result<Pr
     let staging = core.staging();
     let root = root_of(cur)?;
     let staged = stage_recorded(core, &root, &id, tag)?;
-    Ok(staging.keep(&root, staged, false))
+    let clashes = clashes_of(cur, &staged)?;
+    Ok(staging.keep(&root, staged, false, clashes))
+}
+
+fn clashes_of(cur: &Current, staged: &install::Staged) -> Result<Vec<plugin::Clash>, String> {
+    with_session(cur, |s| Ok(s.plugins.clashes(&staged.manifest)))
 }
 
 pub fn commit_plugin(core: &Core, token: String) -> Result<(), String> {
@@ -341,14 +358,13 @@ pub fn remove_plugin(core: &Core, id: String) -> Result<(), String> {
     remove_plugins(unused.into_iter().filter(|(u, _)| u.id == id).collect())
 }
 
-/// 設定を変え、その設定を読んで作ったサムネイルを作り直す。
-/// WASM が作るものは裏で作り、組み込み UI が作るものは返す（画面が作る）。
+/// 設定を変え、その設定を読んで作ったサムネイルを裏で作り直す。
 pub fn set_plugin_setting(
     core: &Core,
     id: String,
     key: String,
     value: Value,
-) -> Result<Vec<StoredItem>, String> {
+) -> Result<(), String> {
     let cur = core.current();
     let (plugins, thumbs, cache) = with_session(cur, |s| {
         s.plugins.set_setting(&id, &key, &value)?;
@@ -356,7 +372,7 @@ pub fn set_plugin_setting(
     })?;
     let reads = cache.thumb_reads()?;
     if !reads.values().any(|r| r.contains_key(&key)) {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let mut items: Vec<StoredItem> = cache
         .rows()?
@@ -375,12 +391,37 @@ pub fn set_plugin_setting(
             tell_thumb(core, &cache, &it.id, &it.file, file, size, &now);
         }
     }
-    items.retain(|it| {
-        it.thumb.is_none() && plugins.handles(&it.ext, Part::Thumbnail) == Some(By::Script)
-    });
     if !jobs.is_empty() {
         let core = core.clone();
         background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
     }
-    Ok(items)
+    Ok(())
+}
+
+/// t の value を扱うプラグインのうち、使うものを選ぶ。plugin が None のときは選んだものを消し、既定の順に戻す。
+pub fn set_plugin_choice(
+    core: &Core,
+    kind: plugin::Type,
+    value: String,
+    plugin: Option<String>,
+) -> Result<(), String> {
+    let cur = core.current();
+    let root = root_of(cur)?;
+    if let Some(id) = &plugin {
+        install::check_id(id)?;
+    }
+    record::update(&root, |r| {
+        let m = r.choices.entry(kind.name().to_owned()).or_default();
+        match plugin {
+            Some(id) => {
+                m.insert(value, id);
+            }
+            None => {
+                m.remove(&value);
+            }
+        }
+        if m.is_empty() {
+            r.choices.remove(kind.name());
+        }
+    })
 }

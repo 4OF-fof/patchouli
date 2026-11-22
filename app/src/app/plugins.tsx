@@ -11,6 +11,7 @@ import { Toast, type ToastLevel } from '../components/overlay/Toast/Toast'
 import { type Item, type Library, type Suggestion, newNoteName, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
+import { clashTarget } from '../plugins/labels'
 import type { MenuGroup, ScreenInfo } from '../plugins/types'
 import type { BarRequest } from '../screens/AppBar'
 import type { CardHost } from '../screens/Detail/pluginCards'
@@ -261,10 +262,6 @@ export function createPlugins(d: PluginsDeps) {
 
   const blockerOf = async (ext: string): Promise<Blocker | undefined> => {
     const report = await backend.plugins()
-    const clash = report.conflicts?.find((c) => c.ext === ext)
-    const clashing = clash && report.plugins.filter((p) => clash.plugins.includes(p.id))
-    const [first] = clashing ?? []
-    if (clashing && first) return { ...first, conflict: clashing.map((p) => p.name) }
     const of = report.plugins.filter((p) => p.formats.includes(ext))
     return (
       of.find((p) => p.state === 'disabled' && !p.dev) ??
@@ -312,26 +309,27 @@ export function createPlugins(d: PluginsDeps) {
   const clashes = createMemo(() => {
     const r = report()
     return (r?.conflicts ?? []).flatMap((c) => {
-      if (ignoredClash().has(c.ext)) return []
+      const key = `${c.type}:${c.value}`
+      if (c.picked || ignoredClash().has(key)) return []
       const by = r?.plugins.filter((p) => c.plugins.includes(p.id)) ?? []
-      return by.length ? [{ ext: c.ext, by }] : []
+      const chosen = by.find((p) => p.id === c.chosen)
+      return chosen ? [{ ...c, key, by, chosen }] : []
     })
   })
   const clashNotice = () => {
     const [c, ...rest] = clashes()
     if (!c) return undefined
-    const skip = () => setIgnoredClash(new Set([...ignoredClash(), c.ext]))
+    const skip = () => setIgnoredClash(new Set([...ignoredClash(), c.key]))
     const names = c.by.map((p) => `「${p.name}」`).join('')
-    const more = rest.length ? `（ほか ${rest.length} 件の形式にもあります）` : ''
-    const [first] = c.by
+    const more = rest.length ? `（ほか ${rest.length} 件）` : ''
     return (
       <Toast
         level="warning"
-        message={`「.${c.ext}」に複数のプラグイン（${names}）が対応しているため、使用していません${more}`}
+        message={`${clashTarget(c.type, c.value)}に複数のプラグイン（${names}）が対応しているため、「${c.chosen.name}」を使用しています${more}`}
         actionLabel="修正"
         onAction={() => {
           skip()
-          setBarRequest({ state: 'plugins', plugin: first && { id: first.id, dev: first.dev } })
+          setBarRequest({ state: 'plugins', plugin: { id: c.chosen.id, dev: c.chosen.dev } })
         }}
         onClose={skip}
         closeLabel="無視"

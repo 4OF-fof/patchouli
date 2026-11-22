@@ -47,3 +47,8 @@
 .none {
   margin-top: var(--space-12) !important;
 }
+.hint {
+  margin: var(--space-8) 0 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}

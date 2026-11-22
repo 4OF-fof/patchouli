@@ -16,7 +16,7 @@ import styles from './ListTools.module.css'
 
 export const useKindOf = () => {
   const formats = useFormats()
-  return (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.label ?? it.ext))
+  return (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? it.ext))
 }
 
 const SORTS: { key: Sort; label: string }[] = [

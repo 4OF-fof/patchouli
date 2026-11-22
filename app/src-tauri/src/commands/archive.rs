@@ -60,20 +60,14 @@ pub async fn archive_thumbs(
 }
 
 #[tauri::command]
-pub async fn archive_put_thumb(request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let raw = Owned::of(&request)?;
-    run(move || raw.with(patchouli_core::archive::api::archive_put_thumb)).await
-}
-
-#[tauri::command]
 pub async fn archive_put_wave(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     let raw = Owned::of(&request)?;
     run(move || raw.with(patchouli_core::archive::api::archive_put_wave)).await
 }
 
 #[tauri::command]
-pub fn archive_source_done(job: u32, none: bool) {
-    patchouli_core::archive::api::archive_source_done(job, none)
+pub fn archive_source_done(job: u32) {
+    patchouli_core::archive::api::archive_source_done(job)
 }
 
 #[tauri::command]

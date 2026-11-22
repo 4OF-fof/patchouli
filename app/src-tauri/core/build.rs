@@ -4,7 +4,7 @@ use std::{env, fs};
 
 const WASM_PLUGINS: [&str; 4] = ["image", "video", "audio", "archive"];
 
-const UI_PLUGINS: [&str; 3] = ["video", "youtube", "mermaid"];
+const UI_PLUGINS: [&str; 2] = ["youtube", "mermaid"];
 
 fn build_ui() {
     let here = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
@@ -15,7 +15,7 @@ fn build_ui() {
     let mut items = String::new();
     for p in UI_PLUGINS {
         let dir = plugins.join(p);
-        println!("cargo:rerun-if-changed={}", dir.join("ui").display());
+        println!("cargo:rerun-if-changed={}", dir.join("script.ts").display());
         println!(
             "cargo:rerun-if-changed={}",
             dir.join("plugin.json").display()

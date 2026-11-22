@@ -9,8 +9,7 @@ use crate::background;
 use crate::framed::Raw;
 use crate::library::cache::Cache;
 use crate::library::{Changes, CustomThumb, StoredItem, shortcut};
-use crate::plugin::api::Target;
-use crate::plugin::{By, Part, Reads, Registry};
+use crate::plugin::{By, Fit, Media, Part, Reads, Registry};
 use crate::session::{Current, with_session};
 use crate::settings;
 use crate::thumb;
@@ -91,6 +90,10 @@ pub fn plan_thumbs<'a>(
             return (Vec::new(), Vec::new(), false);
         }
     };
+    let infos = cache.thumb_infos().unwrap_or_else(|e| {
+        log::warn!("{e}");
+        HashMap::new()
+    });
     let mixed = cache.take_mixed_thumbs();
     let customs = custom::Names::read(cache.library_root());
     let mut made = Present::default();
@@ -104,10 +107,13 @@ pub fn plan_thumbs<'a>(
         it.wave_thumb = false;
         it.custom_thumb = None;
         it.standard_thumb = None;
-        let chosen = customs.find(&it.id);
-        // 波形を作るものは、波形をサムネイルにすることがある
         let by = plugins.handles(&it.ext, Part::Thumbnail);
-        let waves = plugins.waves(&it.ext);
+        let info = infos.get(&it.file).filter(|_| by == Some(By::Wasm));
+        it.fit = info.map(|i| i.fit);
+        it.media = info.and_then(|i| i.media);
+        let chosen = customs.find(&it.id);
+        // 音声は、波形をサムネイルにすることがある
+        let waves = it.media == Some(Media::Audio);
         if by.is_none() && !waves {
             if let Some(c) = chosen {
                 show_custom(it, c);
@@ -143,6 +149,8 @@ pub fn plan_thumbs<'a>(
         } else {
             drawn.filter(|p| made.has(p))
         };
+        // 出し方が分からないものは、サムネイルがあっても作り直して聞く
+        let ask = by == Some(By::Wasm) && info.is_none();
         if let Some(found) = found {
             if it.width.is_none()
                 && let Ok(s) = imagesize::size(&found)
@@ -151,7 +159,8 @@ pub fn plan_thumbs<'a>(
             }
             it.wave_thumb = thumb::is_wave_thumb(&found);
             it.thumb = Some(found);
-        } else if by == Some(By::Wasm) {
+        }
+        if (it.thumb.is_none() || ask) && by == Some(By::Wasm) {
             thumb::start_making(&it.file);
             jobs.push(thumb::Job {
                 id: it.id.clone(),
@@ -176,13 +185,17 @@ fn show_custom(it: &mut StoredItem, (path, custom): (PathBuf, CustomThumb)) {
 }
 
 /// 裏でサムネイルを作り、できたものから画面へ知らせる。
-/// プラグインが作らなかったもので、波形がもうあれば、波形をサムネイルにする。
+/// プラグインが画像を作らなかったもので、波形がもうあれば、波形をサムネイルにする。
 pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Vec<thumb::Job>) {
     thumb::make_all(plugins, jobs, |j, p| {
         thumb::end_making(&j.src);
-        let made = match p {
-            Some(p) => {
-                tell_thumb(core, cache, &j.id, &j.src, &p.out, p.size, &p.reads);
+        let out = p.and_then(|p| {
+            tell_info(core, cache, &j.id, &j.src, p.info, p.size);
+            Some((p.out?, p.size?, p.reads))
+        });
+        let made = match out {
+            Some((out, size, reads)) => {
+                tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
                 Ok(())
             }
             None => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
@@ -191,6 +204,39 @@ pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Ve
             log::warn!("波形をサムネイルにできない: {e}");
         }
     })
+}
+
+/// プラグインが返した出し方を残し、変わっていれば画面へ知らせる。
+fn tell_info(
+    core: &Core,
+    cache: &Cache,
+    id: &str,
+    src: &Path,
+    info: thumb::Info,
+    size: Option<(u32, u32)>,
+) {
+    let Some((it, changed)) = cache
+        .set_thumb_info(src, info, size)
+        .inspect_err(|e| log::warn!("{e}"))
+        .ok()
+        .flatten()
+    else {
+        return;
+    };
+    if changed {
+        core.emit(
+            "thumbnail-info",
+            InfoReady {
+                id,
+                name: &it.name,
+                ext: &it.ext,
+                fit: info.fit,
+                media: info.media,
+                width: it.width,
+                height: it.height,
+            },
+        );
+    }
 }
 
 pub fn wave_thumb(
@@ -307,6 +353,21 @@ pub fn spawn_thumbs(
     });
 }
 
+/// プラグインが返した出し方。音声なら、画面は波形を作る。
+#[derive(Clone, Serialize)]
+struct InfoReady<'a> {
+    id: &'a str,
+    name: &'a str,
+    ext: &'a str,
+    fit: Fit,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    media: Option<Media>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    width: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    height: Option<u32>,
+}
+
 #[derive(Clone, Serialize)]
 struct ThumbReady<'a> {
     id: &'a str,
@@ -330,8 +391,8 @@ pub enum Applied {
 fn apply_custom(core: &Core, cur: &Current, id: &str, png: &[u8]) -> Result<Applied, String> {
     let as_jacket = settings::app_settings(core)?.thumb_as_jacket;
     let (item, applied) = with_session(cur, |s| {
-        let (_, ext) = s.lib.asset(id)?;
-        let audio = s.plugins.waves(&ext);
+        let (path, ext) = s.lib.asset(id)?;
+        let audio = is_audio(&s.lib.cache(), path);
         if as_jacket && audio && custom::can_embed(&ext) {
             let it = s.lib.rewrite_asset(id, |f| custom::embed(f, &ext, png))?;
             custom::remove(s.lib.root(), id)?;
@@ -396,74 +457,51 @@ pub fn clear_custom_thumb(core: &Core, id: String) -> Result<(), String> {
     show_changed(core, cur, item)
 }
 
-/// スクリプトの中から呼ぶ WASM の thumbnail。頭の 8 バイトに素材の幅と高さ（わからなければ 0）、続けて PNG。
-/// 作らなければ空。
-pub fn wasm_thumbnail(core: &Core, id: String, edge: u32) -> Result<Vec<u8>, String> {
-    let cur = core.current();
-    let t = Target::of(cur, &id)?;
-    let Some((png, size, reads)) = t.run(|r, ext, path| r.thumbnail(ext, path, edge))? else {
-        return Ok(Vec::new());
-    };
-    if let Some(s) = cur.lock().as_mut()
-        && Arc::ptr_eq(&s.plugins, &t.plugins)
-    {
-        s.ui_reads.entry(id).or_default().extend(reads);
-    }
-    let (w, h) = size.unwrap_or_default();
-    let mut out = Vec::with_capacity(8 + png.len());
-    out.extend_from_slice(&w.to_le_bytes());
-    out.extend_from_slice(&h.to_le_bytes());
-    out.extend_from_slice(&png);
-    Ok(out)
-}
-
+/// 画面が作ったショートカットのサムネイルを置く。URL ごとに受け持つもの（link のスクリプトか本体）が作る。
 pub fn put_thumbnail(core: &Core, raw: Raw) -> Result<(), String> {
     let cur = core.current();
-    let png = raw.body;
+    let image = raw.body;
     let head = raw.head;
     let id = head("id").ok_or("ID が指定されていません")?.to_owned();
     let num = |k: &str| head(k).and_then(|v| v.parse::<u32>().ok());
     let original = num("width").zip(num("height"));
-    let keys: Vec<String> = head("settings")
-        .map(serde_json::from_str)
-        .transpose()
-        .map_err(|e| format!("settings の読み込みに失敗しました：{e}"))?
-        .unwrap_or_default();
-    let (src, out, cache, reads) = with_session(cur, |s| {
-        let mut reads = s.ui_reads.remove(&id).unwrap_or_default();
+    let reads = Reads::new();
+    let (src, out, cache) = with_session(cur, |s| {
         let (path, ext) = s.lib.asset(&id)?;
-        if s.plugins.handles(&ext, Part::Thumbnail) != Some(By::Script) {
+        if !s.plugins.by_link(&ext, Part::Thumbnail) {
             return Err(format!(
-                "「.{ext}」のサムネイルはスクリプトで生成する設定になっていません"
+                "「.{ext}」のサムネイルは画面で作成するものではありません"
             ));
-        }
-        // 値は、WASM が読んだものと同じ形にそろえるため、こちらで引く
-        for k in keys {
-            let v = s.plugins.thumb_setting(&ext, &k);
-            reads.insert(k, v);
         }
         let out = thumb::path_for(&s.thumbs, &id, path, &reads)
             .ok_or_else(|| format!("{} の読み込みに失敗しました", path.display()))?;
-        Ok((path.to_owned(), out, s.lib.cache(), reads))
+        Ok((path.to_owned(), out, s.lib.cache()))
     })?;
-    let size = thumb::place(png, original, &out).map_err(|e| format!("{}: {e}", src.display()))?;
+    let size =
+        thumb::place(image, original, &out).map_err(|e| format!("{}: {e}", src.display()))?;
     tell_thumb(core, &cache, &id, &src, &out, size, &reads);
     Ok(())
 }
 
+/// 音声の項目のうち、波形がまだないもの。
 pub fn missing_waveforms(core: &Core, ids: Vec<String>) -> Result<Vec<String>, String> {
     let cur = core.current();
     with_session(cur, |s| {
+        let cache = s.lib.cache();
         Ok(ids
             .into_iter()
             .filter(|id| {
-                s.lib.asset(id).is_ok_and(|(path, ext)| {
-                    s.plugins.waves(&ext)
+                s.lib.asset(id).is_ok_and(|(path, _)| {
+                    is_audio(&cache, path)
                         && thumb::wave_path(&s.thumbs, id, path).is_some_and(|p| !p.exists())
                 })
             })
             .collect())
     })
+}
+
+fn is_audio(cache: &Cache, path: &Path) -> bool {
+    cache.thumb_info(path).ok().flatten().and_then(|i| i.media) == Some(Media::Audio)
 }
 
 pub fn waveform(core: &Core, id: String) -> Result<Vec<u8>, String> {
@@ -487,8 +525,11 @@ pub fn put_waveform(core: &Core, raw: Raw) -> Result<(), String> {
         .to_owned();
     let (src, ext, thumbs, plugins, cache) = with_session(cur, |s| {
         let (path, ext) = s.lib.asset(&id)?;
-        if !s.plugins.waves(&ext) {
-            return Err(format!("「.{ext}」は波形の作成に対応していません"));
+        if !is_audio(&s.lib.cache(), path) {
+            return Err(format!(
+                "{} は音声として読み込まれていません",
+                path.display()
+            ));
         }
         Ok((
             path.to_owned(),

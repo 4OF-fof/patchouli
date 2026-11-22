@@ -9,10 +9,6 @@ use crate::framed::Raw;
 use crate::session::{root_of, with_session};
 use crate::settings;
 
-pub fn content_wasm(job: u64) -> Result<Vec<content::WasmPart>, String> {
-    content::wasm(job)
-}
-
 /// 画面が作った区間を受け取る。本文が空でもよい。
 pub fn put_content(raw: Raw) -> Result<(), String> {
     let head = raw.head;

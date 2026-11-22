@@ -51,6 +51,13 @@ export interface NoteSyntax {
 
 const MATH_PLUGIN = 'patchouli.math'
 
+const MATH_SLASH: SlashItem = {
+  label: '数式',
+  icon: 'math',
+  keys: 'math tex katex suushiki',
+  action: { type: 'insert', text: '$$\n$0\n$$' },
+}
+
 /** コア機能が本体で描くコードブロック。キーは、プラグインの ID と言語。 */
 const CORE_CODE: Record<string, CodeView> = {
   'patchouli.math:math': mathView({
@@ -67,15 +74,19 @@ export function syntaxOf(info: NotesInfo, codeOf?: (c: CodeInfo) => CodeView | u
     const v = c.by === 'app' ? CORE_CODE[`${c.plugin}:${c.lang}`] : codeOf?.(c)
     if (v) views.set(c.lang, v)
   }
+  const math = info.core.includes(MATH_PLUGIN)
   return {
     codeOf: (lang) => views.get(lang),
-    math: info.core.includes(MATH_PLUGIN),
-    slash: info.slash.map((s) => ({
-      label: s.label,
-      icon: ICON_NAMES.find((n) => n === s.icon) ?? 'plugin',
-      keys: s.keys.toLowerCase(),
-      action: { type: 'insert', text: s.insert },
-    })),
+    math,
+    slash: [
+      ...(math ? [MATH_SLASH] : []),
+      ...info.slash.map((s): SlashItem => ({
+        label: s.label,
+        icon: ICON_NAMES.find((n) => n === s.icon) ?? 'plugin',
+        keys: s.keys.toLowerCase(),
+        action: { type: 'insert', text: s.insert },
+      })),
+    ],
   }
 }
 

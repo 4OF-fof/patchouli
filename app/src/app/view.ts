@@ -85,7 +85,7 @@ function assetList(lib: Library, from: View | undefined, it: Item) {
             : lib.items.filter((x) => samePlace(x, it))
   const ids = items
     .filter((x) => !x.note)
-    .toSorted(sorter(prefs().sort, (x) => lib.formats.get(x.ext)?.label ?? x.ext))
+    .toSorted(sorter(prefs().sort, (x) => lib.formats.get(x.ext)?.name ?? x.ext))
     .map((x) => x.id)
   return ids.includes(it.id) ? ids : [it.id]
 }

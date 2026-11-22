@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:audio;
 
         world audio {
-            include patchouli:plugin/thumbnail-role@0.13.1;
-            include patchouli:plugin/details-role@0.13.1;
-            include patchouli:plugin/excerpt-role@0.13.1;
+            include patchouli:plugin/thumbnail-role@0.14.0;
+            include patchouli:plugin/details-role@0.14.0;
+            include patchouli:plugin/excerpt-role@0.14.0;
         }
     ",
     path: "../sdk/wit",
@@ -15,7 +15,9 @@ wit_bindgen::generate!({
 
 use exports::patchouli::plugin as role;
 use patchouli::plugin::commands;
-use patchouli::plugin::types::{Detail, ExcerptBudget, ExcerptPart, File, ThumbnailImage};
+use patchouli::plugin::types::{
+    Detail, ExcerptBudget, ExcerptPart, File, Fit, Media, ThumbnailResult,
+};
 
 #[path = "../../shared/frame.rs"]
 mod frame;
@@ -34,12 +36,17 @@ mod cover;
 struct Audio;
 
 impl role::thumbnail::Guest for Audio {
-    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailImage>, String> {
+    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailResult>, String> {
         let png = match cover::cover(&f, edge) {
             Ok(Some(png)) => Some(png),
             _ => frame::frame(&f, 0.0, edge).ok(),
         };
-        Ok(png.map(|png| ThumbnailImage { png, size: None }))
+        Ok(Some(ThumbnailResult {
+            image: png,
+            size: None,
+            fit: Fit::Center,
+            media: Some(Media::Audio),
+        }))
     }
 }
 

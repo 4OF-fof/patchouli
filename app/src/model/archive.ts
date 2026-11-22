@@ -1,6 +1,6 @@
 import type { ArchiveEntry, ArchiveThumb } from '../backend/types'
 import type { FormatInfo } from '../plugins/types'
-import { type Group, ICON_RATIO, type Item, NOTE_EXT } from './library'
+import { type Group, ICON_RATIO, type Item, NOTE_EXT, frameRatio } from './library'
 
 /** アーカイブの中のファイル。ライブラリの項目ではないので、編集はできない。 */
 export interface EntryItem extends Item {
@@ -54,10 +54,9 @@ const entryItem = (archive: string, e: ArchiveEntry, formats: ReadonlyMap<string
     tags: [],
     moved: 0,
     hue: 40,
-    ratio: e.encrypted ? ICON_RATIO : (f?.ratio ?? ICON_RATIO),
+    ratio: e.encrypted ? ICON_RATIO : frameRatio(f),
     ext,
     memo: '',
-    fit: f?.fit,
     archive,
     path: e.path,
     size: e.size,
@@ -135,4 +134,6 @@ export const withThumb = (it: EntryItem, t: ArchiveThumb): EntryItem =>
         thumbFailed: false,
         waveThumb: t.wave,
         ratio: t.width && t.height ? t.width / t.height : it.ratio,
+        fit: t.fit,
+        media: t.media,
       }
