@@ -33,14 +33,15 @@
 1. [patchouli-plugin-template](https://github.com/4OF-fof/patchouli-plugin-template) をコピーする。テンプレート内の `patchouli/` は SDK（型定義・CLI・WIT）のため編集しない。
 2. 必要なツールをインストールする。
    - Node 22.18 以上（TypeScript 製の CLI を直接実行するために使用）
+   - pnpm
    - Rust と `rustup target add wasm32-wasip2`（WASM をビルドする場合）
 3. `plugin.json` に ID・名前・バージョンと対象機能を設定する（[manifest.md](manifest.md)）。
 4. スクリプトは `ui.ts`（[script.md](script.md)）に実装し、使用しない場合は `ui.ts` と `plugin.json` の `script` を削除する。WASM を使用する場合は `Cargo.toml` と `src/lib.rs`（[wasm.md](wasm.md)）を追加する。
 5. ビルドする。
 
    ```bash
-   npm install
-   npm run build
+   pnpm install
+   pnpm run build
    ```
 
    - `dist/` に配布・読み込み用のファイル（`plugin.json`・`plugin.wasm`・`ui.js`）が出力される
@@ -49,11 +50,11 @@
 
 6. アプリで動作確認する。設定の「開発者モード」を有効にし、次のいずれかを登録して「再読み込み」を押す。
    - 開発用プラグインのフォルダ：プラグインの親フォルダを登録する。直下のサブフォルダのうち `plugin.json` があるもの（`dist/` など）が読み込まれる
-   - プラグインのリポジトリ：プラグインのフォルダを登録する。`npm run zip` で作成した `<id>-<version>.zip` が読み込まれる
+   - プラグインのリポジトリ：プラグインのフォルダを登録する。`pnpm run zip` で作成した `<id>-<version>.zip` が読み込まれる
 7. パッケージを作成する。
 
    ```bash
-   npm run zip
+   pnpm run zip
    ```
 
    - `<id>-<version>.zip` が出力される。アプリの「プラグイン」画面の「プラグインを追加」から選択してインストールできる
@@ -66,7 +67,7 @@
 - GitHub からインストールしたプラグインは一覧の「更新を確認」で最新リリースを確認できる。記録されたタグより新しいリリースがあれば「`<タグ>` に更新」ボタンが表示される。プレリリースを含めるかはプラグインごとに切り替えられる（既定はオフ）
 - ライブラリに記録があるものの端末にインストールされていない場合は、記録されたバージョンと最新リリースのどちらをインストールするか選択できる。記録されたバージョンをインストールする際はハッシュも検証される
 
-ビルド用 CLI の実体は SDK の `cli.ts` であり、`npm run build` / `npm run zip` から呼び出される。
+ビルド用 CLI の実体は SDK の `cli.ts` であり、`pnpm run build` / `pnpm run zip` から呼び出される。
 
 ```bash
 node patchouli/cli.ts build [フォルダ] [--out <dir>] [--no-wasm]

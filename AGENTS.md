@@ -19,7 +19,7 @@
 
 ## プラグインの SDK とテンプレート
 
-- SDK（型定義・`definePlugin`・build / zip の CLI・WIT）の元ファイルは `app/plugins/sdk/` にある。編集したら `node scripts/plugin-template.ts` で別リポジトリのテンプレート（`../patchouli-plugin/patchouli-plugin-template/patchouli/`）にコピーする。コピー先は直接編集しない。
+- SDK（型定義・`definePlugin`・build / zip の CLI・WIT）の元ファイルは `app/plugins/sdk/` にある。編集したら `node scripts/plugin-template.ts` で別リポジトリのテンプレート（`../patchouli-plugin/patchouli-plugin-template/patchouli/`）にコピーする。このときテンプレートの `plugin.json` の `version` も本体の版に書き換わり、push するとその版でテンプレートがリリースされる。コピー先は直接編集しない。
 - npm には公開しない。外部のプラグイン作成者は SDK を同梱した [patchouli-plugin-template](https://github.com/4OF-fof/patchouli-plugin-template) をコピーして使用する。
 - `plugin.json` の形式ごとの `parts` のうち、`script` に指定したものはアプリと同じ WebView で動作する TypeScript（スクリプト）、それ以外は権限を制限した WASM が処理する。スクリプト内から `api.wasm()` で WASM の同名機能を呼び出せる。`links`・`screens`・`covers` はスクリプト、`menu`・`hooks` は WASM が処理する。
 - スクリプトはコア機能も外部プラグインも TypeScript で実装し、`@patchouli/plugin` から import する。`plugin.json` のトップレベルの `script` にはビルド後の `.js` のパスを指定する（ソースファイルは拡張子を `.ts` にしたもの）。
