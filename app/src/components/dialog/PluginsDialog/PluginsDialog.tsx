@@ -47,7 +47,11 @@ const PART: Record<CapPart, string> = {
   embed: '埋め込み表示',
   menu: '右クリックメニュー',
   excerpt: '内容の読み取り',
+  waveform: '音声の波形',
   archive: 'アーカイブの内容表示',
+  'link-thumbnail': 'URL のサムネイル',
+  'link-details': 'URL の詳細',
+  'link-excerpt': 'URL の内容の読み取り',
 }
 
 const added = (p: PluginStatus) => !p.dev && !p.builtin

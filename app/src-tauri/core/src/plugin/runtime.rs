@@ -12,7 +12,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use wasmtime::component::{
     Component, ComponentExportIndex, ComponentNamedList, Instance, InstancePre, Lift, Linker,
-    Lower, Resource, ResourceTable, TypedFunc,
+    Lower, ResourceTable, TypedFunc,
 };
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
@@ -28,13 +28,20 @@ wasmtime::component::bindgen!({ world: "full", path: "../../plugins/sdk/wit" });
 
 pub use exports::patchouli::plugin::hook::HookEvent;
 use patchouli::plugin::commands::{CommandArg, CommandOutput};
-use patchouli::plugin::types::{self, File, MenuOutput, Read as ReadProof, Run as RunProof};
+use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
 const WIT_VERSION: (u64, u64, u64) = (0, 14, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
+
+/// 渡したファイルの中身を読むのに要る権限。
+const READ_ASSET: Option<&str> = Some("read.asset");
+const READ_NOTE: Option<&str> = Some("read.note");
+
+/// 渡すファイル。拡張子と場所と、中身を読むのに要る権限。
+type Input<'a> = (&'a str, &'a Path, Option<&'static str>);
 
 /// 役割ごとの上限。time は WASM が続けて動いてよい長さで、外部ツールを動かしている時間は数えない。
 /// memory は線形メモリ 1 つの大きさ（バイト）で、超えて増やそうとすると止める。
@@ -79,6 +86,10 @@ const RENDER_LIMIT: Budget = Budget {
 const ARCHIVE_LIMIT: Budget = Budget {
     time: Duration::from_secs(600),
     memory: 2 << 30,
+};
+const WAVEFORM_LIMIT: Budget = Budget {
+    time: Duration::from_secs(60),
+    memory: 1 << 30,
 };
 
 /// 1 つの Store に入れてよいインスタンス・テーブル・メモリの数。Store にはプラグインをいくつも入れる。
@@ -221,7 +232,7 @@ pub struct Env {
     pub info: Lookup,
 }
 
-/// 証明を渡す呼び出しの種類。使える関数が変わる。
+/// 呼び出しの種類。使える関数が変わる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Context {
     Menu,
@@ -264,11 +275,11 @@ pub struct MenuRun {
 /// 頼まれたこと。
 pub struct Ran {
     pub actions: Vec<Action>,
-    /// assets・export で用意したファイルの置き場。起こし終えるまで持っておく。
+    /// files の create で用意したファイルの置き場。起こし終えるまで持っておく。
     pub scratch: Option<Scratch>,
 }
 
-/// assets の create で用意したファイルの置き場。手放すと消す。
+/// files の create で用意したファイルの置き場。手放すと消す。
 pub struct Scratch(PathBuf);
 
 impl Drop for Scratch {
@@ -286,6 +297,8 @@ pub struct HostState {
     wasi: WasiCtx,
     table: ResourceTable,
     files: Vec<PathBuf>,
+    /// files と同じ順の、中身を読むのに要る権限。
+    need: Vec<Option<&'static str>>,
     /// files と同じ順の、ライブラリの情報。
     items: Vec<Option<ItemInfo>>,
     /// files の頭からこの数だけが targets。
@@ -321,6 +334,7 @@ impl HostState {
             wasi: WasiCtx::builder().build(),
             table: ResourceTable::new(),
             files: Vec::new(),
+            need: Vec::new(),
             items: Vec::new(),
             targets: 0,
             context: Context::Other,
@@ -375,7 +389,7 @@ impl HostState {
 
     fn created(&self, f: &File) -> Result<&Path, String> {
         if !self.created.contains(&f.handle) {
-            return Err("assets の create で用意したファイルではありません".into());
+            return Err("files の create で用意したファイルではありません".into());
         }
         self.path(f)
     }
@@ -385,6 +399,24 @@ impl HostState {
             .get(f.handle as usize)
             .map(PathBuf::as_path)
             .ok_or_else(|| "プラグインに渡されていないファイルです".into())
+    }
+
+    /// 中身を読むファイルの場所。targets のノートは read.note、素材は read.asset の権限が要る。
+    fn readable(&self, f: &File) -> Result<&Path, String> {
+        let path = self.path(f)?;
+        if let Some(p) = self.need.get(f.handle as usize).copied().flatten() {
+            let reg = self.reg.as_ref().ok_or("現在はファイルを読み取れません")?;
+            if !reg
+                .permissions_at(self.index, self.kind)
+                .iter()
+                .any(|x| x == p)
+            {
+                return Err(format!(
+                    "plugin.json の permissions に「{p}」が記載されていないため、このファイルを読み取れません"
+                ));
+            }
+        }
+        Ok(path)
     }
 
     /// targets の何番目か。
@@ -418,6 +450,15 @@ impl HostState {
             Context::Menu => Ok(()),
             Context::Hook => Err(format!("{what}は、フックの中では使えません")),
             Context::Other => Err(format!("{what}は、右クリックメニューの中でだけ使えます")),
+        }
+    }
+
+    fn acting(&self, what: &str) -> Result<(), String> {
+        match self.context {
+            Context::Menu | Context::Hook => Ok(()),
+            Context::Other => Err(format!(
+                "{what}は、右クリックメニューとフックの中でだけ使えます"
+            )),
         }
     }
 
@@ -475,6 +516,7 @@ impl HostState {
             .to_lowercase();
         let handle = u32::try_from(self.files.len()).map_err(|e| e.to_string())?;
         self.files.push(path);
+        self.need.push(None);
         Ok(File {
             handle,
             ext,
@@ -517,19 +559,6 @@ impl WasiView for HostState {
     }
 }
 
-// 証明は呼び出しの中だけで借りて渡すので、持ち主として手放されることはない
-impl types::HostRead for HostState {
-    fn drop(&mut self, _: Resource<ReadProof>) -> wasmtime::Result<()> {
-        Ok(())
-    }
-}
-
-impl types::HostRun for HostState {
-    fn drop(&mut self, _: Resource<RunProof>) -> wasmtime::Result<()> {
-        Ok(())
-    }
-}
-
 impl types::Host for HostState {}
 
 impl patchouli::plugin::commands::Host for HostState {
@@ -548,7 +577,7 @@ impl patchouli::plugin::commands::Host for HostState {
             .into_iter()
             .map(|a| match a {
                 CommandArg::Text(s) => Ok(s.into()),
-                CommandArg::File(f) => Ok(self.path(&f)?.as_os_str().to_owned()),
+                CommandArg::File(f) => Ok(self.readable(&f)?.as_os_str().to_owned()),
             })
             .collect::<Result<Vec<_>, String>>()?;
         let timeout = timeout_ms
@@ -570,7 +599,7 @@ impl patchouli::plugin::commands::Host for HostState {
 
 impl patchouli::plugin::host::Host for HostState {
     fn read(&mut self, f: File, offset: u64, len: u32) -> Result<Vec<u8>, String> {
-        read(self.path(&f)?, offset, len)
+        read(self.readable(&f)?, offset, len)
     }
 
     fn write(&mut self, f: File, data: Vec<u8>) -> Result<(), String> {
@@ -596,12 +625,57 @@ impl patchouli::plugin::host::Host for HostState {
     }
 
     fn image_size(&mut self, f: File) -> Option<types::Dimensions> {
-        let (width, height) = library::image_size(self.path(&f).ok()?)?;
+        let (width, height) = library::image_size(self.readable(&f).ok()?)?;
         Some(types::Dimensions { width, height })
     }
 
     fn image_thumbnail(&mut self, f: File, edge: u32) -> Result<Vec<u8>, String> {
-        thumb::shrink(self.path(&f)?, edge)
+        thumb::shrink(self.readable(&f)?, edge)
+    }
+
+    fn media_info(&mut self, f: File) -> Result<types::MediaMeta, String> {
+        let path = self.readable(&f)?.to_owned();
+        let begun = Instant::now();
+        let info = patchouli_media::info(&path);
+        self.outside += begun.elapsed();
+        let info = info?;
+        Ok(types::MediaMeta {
+            duration: info.duration,
+            video: info
+                .video
+                .map(|(width, height)| types::Dimensions { width, height }),
+            audio: info.audio,
+        })
+    }
+
+    fn video_frame(&mut self, f: File, at: f64, edge: u32) -> Result<Vec<u8>, String> {
+        if edge == 0 {
+            return Err("edge は 1 以上にしてください".into());
+        }
+        let path = self.readable(&f)?.to_owned();
+        let begun = Instant::now();
+        let png = patchouli_media::video_frame(&path, at, edge).and_then(|fr| {
+            let img = image::RgbaImage::from_raw(fr.width, fr.height, fr.rgba)
+                .ok_or("フレームの大きさが合いません")?;
+            let rgb = image::DynamicImage::ImageRgba8(img).into_rgb8();
+            thumb::encode(image::DynamicImage::ImageRgb8(rgb), edge)
+        });
+        self.outside += begun.elapsed();
+        png
+    }
+
+    fn decode_audio(
+        &mut self,
+        f: File,
+        start: f64,
+        end: Option<f64>,
+        sample_rate: u32,
+    ) -> Result<Vec<f32>, String> {
+        let path = self.readable(&f)?.to_owned();
+        let begun = Instant::now();
+        let pcm = patchouli_media::decode_audio(&path, start, end, sample_rate, OUTPUT_MAX / 4);
+        self.outside += begun.elapsed();
+        pcm
     }
 
     fn setting(&mut self, key: String) -> Option<types::SettingValue> {
@@ -624,21 +698,43 @@ impl patchouli::plugin::host::Host for HostState {
             .set_data(self.index, &key, value)
     }
 
-    fn fetch(&mut self, url: String) -> Result<types::Fetched, String> {
+    fn fetch(&mut self, req: types::Request) -> Result<types::Fetched, String> {
+        if !matches!(self.kind, Type::Link | Type::Action) {
+            return Err("fetch は link と action の機能の中でだけ使えます".into());
+        }
         let reg = Arc::clone(self.reg.as_ref().ok_or("現在は接続できません")?);
         let i = self.index;
         let allow = |u: &net::Url| reg.may_fetch_at(i, u.host_str().unwrap_or_default());
-        let url = net::parse(&url)?;
+        let url = net::parse(&req.url)?;
         allow(&url)?;
+        let headers: Vec<(String, String)> =
+            req.headers.into_iter().map(|h| (h.name, h.value)).collect();
+        let sent = net::Request {
+            method: match req.method {
+                types::Method::Get => net::Method::Get,
+                types::Method::Post => net::Method::Post,
+                types::Method::Put => net::Method::Put,
+                types::Method::Patch => net::Method::Patch,
+                types::Method::Delete => net::Method::Delete,
+            },
+            url: &url,
+            headers: &headers,
+            body: req.body.as_deref(),
+        };
         let begun = Instant::now();
-        let got = net::get(&url, allow);
+        let got = net::send(&sent, allow);
         self.outside += begun.elapsed();
-        let (head, body) = got?;
+        let r = got?;
         Ok(types::Fetched {
-            status: head.status,
-            url: head.url,
-            content_type: head.kind,
-            body,
+            status: r.head.status,
+            url: r.head.url,
+            headers: r
+                .headers
+                .into_iter()
+                .map(|(name, value)| types::Header { name, value })
+                .collect(),
+            content_type: r.head.kind,
+            body: r.body,
         })
     }
 
@@ -647,48 +743,19 @@ impl patchouli::plugin::host::Host for HostState {
     }
 }
 
-impl patchouli::plugin::library::Host for HostState {
-    fn item(&mut self, _: Resource<ReadProof>, f: File) -> Result<types::ItemInfo, String> {
+impl patchouli::plugin::items::Host for HostState {
+    fn get(&mut self, f: File) -> Result<types::ItemInfo, String> {
+        let i = self.target(&f)?;
         let info = self
             .items
-            .get(f.handle as usize)
+            .get(i)
             .and_then(Option::as_ref)
             .ok_or("ライブラリの項目ではないファイルです")?;
         self.allow("items.get", Some(&info.id))?;
         Ok(info.to_wit())
     }
-}
 
-impl patchouli::plugin::clipboard::Host for HostState {
-    fn copy(&mut self, _: Resource<RunProof>, text: String) {
-        match self
-            .allow("export.clipboard", None)
-            .and_then(|()| self.menu_only("clipboard"))
-        {
-            Ok(()) => self.actions.push(Action::Copy(text)),
-            Err(e) => log::warn!("[{}] {e}", self.current),
-        }
-    }
-}
-
-impl patchouli::plugin::notes::Host for HostState {
-    fn create(&mut self, _: Resource<RunProof>, name: String, body: String) -> Result<(), String> {
-        self.allow("notes.create", None)?;
-        library::check_name(&name)?;
-        self.actions.push(Action::Note { name, body });
-        Ok(())
-    }
-
-    fn set_body(&mut self, _: Resource<RunProof>, f: File, body: String) -> Result<(), String> {
-        let target = self.note_target(&f)?;
-        self.allow("notes.write", self.id_of(target))?;
-        self.actions.push(Action::Body { target, body });
-        Ok(())
-    }
-}
-
-impl patchouli::plugin::edit::Host for HostState {
-    fn rename(&mut self, _: Resource<RunProof>, f: File, name: String) -> Result<(), String> {
+    fn rename(&mut self, f: File, name: String) -> Result<(), String> {
         let target = self.target(&f)?;
         self.allow("items.rename", self.id_of(target))?;
         library::check_name(&name)?;
@@ -696,12 +763,7 @@ impl patchouli::plugin::edit::Host for HostState {
         Ok(())
     }
 
-    fn set_tags(
-        &mut self,
-        _: Resource<RunProof>,
-        f: File,
-        tags: Vec<String>,
-    ) -> Result<(), String> {
+    fn set_tags(&mut self, f: File, tags: Vec<String>) -> Result<(), String> {
         let target = self.target(&f)?;
         self.allow("items.setTags", self.id_of(target))?;
         let mut out: Vec<String> = Vec::new();
@@ -713,20 +775,8 @@ impl patchouli::plugin::edit::Host for HostState {
         self.actions.push(Action::Tags { target, tags: out });
         Ok(())
     }
-}
 
-impl patchouli::plugin::assets::Host for HostState {
-    fn create(&mut self, _: Resource<RunProof>, name: String) -> Result<File, String> {
-        let f = self.scratch_file(&name)?;
-        self.created.push(f.handle);
-        Ok(f)
-    }
-
-    fn write(&mut self, _: Resource<RunProof>, f: File, data: Vec<u8>) -> Result<(), String> {
-        append(self.created(&f)?, &data)
-    }
-
-    fn add(&mut self, _: Resource<RunProof>, f: File, name: Option<String>) -> Result<(), String> {
+    fn import(&mut self, f: File, name: Option<String>) -> Result<(), String> {
         self.allow("items.importData", None)?;
         let path = self.created(&f)?.to_owned();
         if self.added.contains(&f.handle) {
@@ -740,7 +790,7 @@ impl patchouli::plugin::assets::Host for HostState {
         Ok(())
     }
 
-    fn replace(&mut self, _: Resource<RunProof>, target: File, source: File) -> Result<(), String> {
+    fn replace(&mut self, target: File, source: File) -> Result<(), String> {
         let target = self.asset_target(&target)?;
         self.allow("items.replace", self.id_of(target))?;
         let path = self.created(&source)?.to_owned();
@@ -753,34 +803,67 @@ impl patchouli::plugin::assets::Host for HostState {
     }
 }
 
-impl patchouli::plugin::export::Host for HostState {
-    fn create(&mut self, _: Resource<RunProof>, name: String) -> Result<File, String> {
-        self.allow("export.file", None)?;
-        self.menu_only("export")?;
-        if self.exported.is_some() {
-            return Err("一度に書き出せるファイルは 1 件のみです".into());
-        }
-        let f = self.scratch_file(&name)?;
-        self.exported = Some(f.handle);
-        let path = self.path(&f)?.to_owned();
-        self.actions.push(Action::Export { path, name });
-        Ok(f)
+impl patchouli::plugin::notes::Host for HostState {
+    fn create(&mut self, name: String, body: String) -> Result<(), String> {
+        self.allow("notes.create", None)?;
+        library::check_name(&name)?;
+        self.actions.push(Action::Note { name, body });
+        Ok(())
     }
 
-    fn write(&mut self, _: Resource<RunProof>, f: File, data: Vec<u8>) -> Result<(), String> {
-        if self.exported != Some(f.handle) {
-            return Err("export の create で用意したファイルではありません".into());
-        }
-        append(self.path(&f)?, &data)
+    fn write(&mut self, f: File, body: String) -> Result<(), String> {
+        let target = self.note_target(&f)?;
+        self.allow("notes.write", self.id_of(target))?;
+        self.actions.push(Action::Body { target, body });
+        Ok(())
     }
 }
 
-impl patchouli::plugin::embed::Host for HostState {
-    fn available(&mut self) -> bool {
-        self.ai().is_ok()
+impl patchouli::plugin::export::Host for HostState {
+    fn clipboard(&mut self, text: String) -> Result<(), String> {
+        self.allow("export.clipboard", None)?;
+        self.menu_only("export の clipboard")?;
+        self.actions.push(Action::Copy(text));
+        Ok(())
     }
 
-    fn text(&mut self, _: Resource<ReadProof>, s: String) -> Result<Vec<f32>, String> {
+    fn file(&mut self, f: File) -> Result<(), String> {
+        self.allow("export.file", None)?;
+        self.menu_only("export の file")?;
+        let path = self.created(&f)?.to_owned();
+        if self.exported.is_some() {
+            return Err("一度に書き出せるファイルは 1 件のみです".into());
+        }
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_owned();
+        self.exported = Some(f.handle);
+        self.actions.push(Action::Export { path, name });
+        Ok(())
+    }
+}
+
+impl patchouli::plugin::files::Host for HostState {
+    fn create(&mut self, name: String) -> Result<File, String> {
+        self.acting("files の create")?;
+        let f = self.scratch_file(&name)?;
+        self.created.push(f.handle);
+        Ok(f)
+    }
+
+    fn write(&mut self, f: File, data: Vec<u8>) -> Result<(), String> {
+        append(self.created(&f)?, &data)
+    }
+}
+
+impl patchouli::plugin::search::Host for HostState {
+    fn available(&mut self) -> bool {
+        self.allow("search.embed", None).is_ok() && self.ai().is_ok()
+    }
+
+    fn embed(&mut self, s: String) -> Result<Vec<f32>, String> {
         self.allow("search.embed", None)?;
         self.ai()?;
         let begun = Instant::now();
@@ -789,12 +872,7 @@ impl patchouli::plugin::embed::Host for HostState {
         v
     }
 
-    fn similar(
-        &mut self,
-        _: Resource<ReadProof>,
-        s: String,
-        limit: u32,
-    ) -> Result<Vec<types::SimilarItem>, String> {
+    fn content(&mut self, s: String, limit: u32) -> Result<Vec<types::SimilarItem>, String> {
         self.allow("search.content", None)?;
         let env = self.ai()?;
         let begun = Instant::now();
@@ -881,12 +959,16 @@ fn component(engine: &Engine, wasm: &[u8]) -> Result<Component, String> {
 }
 
 /// WASM が受け持つ役割。plugin.wit の役割ごとの world と合わせる。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Role {
     Thumbnail,
     View,
     Details,
     Excerpt,
+    Waveform,
+    LinkThumbnail,
+    LinkDetails,
+    LinkExcerpt,
     Menu,
     Hook,
     Call,
@@ -895,11 +977,15 @@ pub enum Role {
 }
 
 /// 役割ごとに export する interface と、その中の関数。
-const ROLES: [(Role, &str, &[&str]); 9] = [
+const ROLES: [(Role, &str, &[&str]); 13] = [
     (Role::Thumbnail, "thumbnail", &["thumbnail"]),
     (Role::View, "view", &["decode"]),
     (Role::Details, "details", &["details"]),
     (Role::Excerpt, "excerpt", &["excerpt"]),
+    (Role::Waveform, "waveform", &["waveform"]),
+    (Role::LinkThumbnail, "link-thumbnail", &["thumbnail"]),
+    (Role::LinkDetails, "link-details", &["details"]),
+    (Role::LinkExcerpt, "link-excerpt", &["excerpt"]),
     (Role::Menu, "menu", &["menu", "run-menu"]),
     (Role::Hook, "hook", &["hook"]),
     (Role::Call, "call", &["call"]),
@@ -907,8 +993,8 @@ const ROLES: [(Role, &str, &[&str]); 9] = [
     (Role::Archive, "archive", &["entries", "extract"]),
 ];
 
-/// 関数の名前ごとの、export の場所。
-type Funcs = HashMap<&'static str, ComponentExportIndex>;
+/// 役割と関数の名前ごとの、export の場所。
+type Funcs = HashMap<(Role, &'static str), ComponentExportIndex>;
 
 fn roles_of(engine: &Engine, component: &Component) -> Result<(Vec<Role>, Funcs), String> {
     let mut roles = Vec::new();
@@ -930,7 +1016,7 @@ fn roles_of(engine: &Engine, component: &Component) -> Result<(Vec<Role>, Funcs)
             let i = component
                 .get_export_index(Some(&at), f)
                 .ok_or_else(|| format!("{iface} の {f} が見つかりません"))?;
-            funcs.insert(f, i);
+            funcs.insert((role, f), i);
         }
         roles.push(role);
     }
@@ -976,13 +1062,16 @@ pub struct Prepared {
 /// interface を渡す権限。どれかを書いていれば渡す。
 fn granting(iface: &str) -> Option<&'static [&'static str]> {
     Some(match iface {
-        "library" => &["read.metadata"],
-        "clipboard" => &["export.clipboard"],
+        "items" => &[
+            "read.metadata",
+            "write.metadata",
+            "create.asset",
+            "write.asset",
+        ],
         "notes" => &["create.note", "write.note"],
-        "edit" => &["write.metadata"],
-        "assets" => &["create.asset", "write.asset"],
-        "export" => &["export.file"],
-        "embed" => &["search.similar"],
+        "search" => &["search.similar"],
+        "export" => &["export.clipboard", "export.file"],
+        "files" => &["create.asset", "write.asset", "export.file"],
         _ => return None,
     })
 }
@@ -991,9 +1080,7 @@ impl Prepared {
     /// commands はどれかの type の dependencies にコマンドを書いたときだけ、ほかは permissions に書いた権限で使えるものだけを渡す。
     /// 渡さないものを使う WASM は読み込まない。
     pub fn new(wasm: &[u8], m: &Manifest) -> Result<Prepared, String> {
-        use patchouli::plugin::{
-            assets, clipboard, commands, edit, embed, export, host, library, notes, types,
-        };
+        use patchouli::plugin::{commands, export, files, host, items, notes, search, types};
         use wasmtime::component::HasSelf;
         let engine = engine();
         let component = component(engine, wasm)?;
@@ -1036,26 +1123,20 @@ impl Prepared {
         if commands_ok {
             commands::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
-        if has("library") {
-            library::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
-        }
-        if has("clipboard") {
-            clipboard::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
+        if has("items") {
+            items::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
         if has("notes") {
             notes::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
-        if has("edit") {
-            edit::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
-        }
-        if has("assets") {
-            assets::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
+        if has("search") {
+            search::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
         if has("export") {
             export::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
-        if has("embed") {
-            embed::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
+        if has("files") {
+            files::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
         let pre = linker
             .instantiate_pre(&component)
@@ -1087,14 +1168,19 @@ struct Plugin {
 }
 
 impl Plugin {
-    fn func<P, R>(&self, s: &mut Store<HostState>, name: &str) -> wasmtime::Result<TypedFunc<P, R>>
+    fn func<P, R>(
+        &self,
+        s: &mut Store<HostState>,
+        role: Role,
+        name: &'static str,
+    ) -> wasmtime::Result<TypedFunc<P, R>>
     where
         P: ComponentNamedList + Lower,
         R: ComponentNamedList + Lift,
     {
         let at = self
             .funcs
-            .get(name)
+            .get(&(role, name))
             .ok_or_else(|| wasmtime::format_err!("{name} を export していません"))?;
         self.inst.get_typed_func::<P, R>(&mut *s, at)
     }
@@ -1107,16 +1193,9 @@ impl Plugin {
         edge: u32,
     ) -> wasmtime::Result<Result<Option<types::ThumbnailResult>, String>> {
         let (r,): (Result<Option<types::ThumbnailResult>, String>,) = self
-            .func::<(&str, &File, u32), _>(s, "thumbnail")?
+            .func::<(&str, &File, u32), _>(s, Role::Thumbnail, "thumbnail")?
             .call(&mut *s, (fmt, f, edge))?;
-        Ok(r.and_then(|t| {
-            within(
-                t.as_ref()
-                    .and_then(|t| t.image.as_ref())
-                    .map_or(0, Vec::len),
-            )?;
-            Ok(t)
-        }))
+        Ok(r.and_then(thumbnail_within))
     }
 
     fn call_decode(
@@ -1126,7 +1205,7 @@ impl Plugin {
         f: &File,
     ) -> wasmtime::Result<Result<Vec<u8>, String>> {
         let (r,): (Result<Vec<u8>, String>,) = self
-            .func::<(&str, &File), _>(s, "decode")?
+            .func::<(&str, &File), _>(s, Role::View, "decode")?
             .call(&mut *s, (fmt, f))?;
         Ok(r.and_then(|b| within(b.len()).map(|()| b)))
     }
@@ -1138,7 +1217,7 @@ impl Plugin {
         f: &File,
     ) -> wasmtime::Result<Result<Vec<types::Detail>, String>> {
         let (r,) = self
-            .func::<(&str, &File), _>(s, "details")?
+            .func::<(&str, &File), _>(s, Role::Details, "details")?
             .call(&mut *s, (fmt, f))?;
         Ok(r)
     }
@@ -1151,58 +1230,91 @@ impl Plugin {
         budget: ExcerptBudget,
     ) -> wasmtime::Result<Result<Vec<ExcerptPart>, String>> {
         let (r,): (Result<Vec<ExcerptPart>, String>,) = self
-            .func::<(&str, &File, ExcerptBudget), _>(s, "excerpt")?
+            .func::<(&str, &File, ExcerptBudget), _>(s, Role::Excerpt, "excerpt")?
             .call(&mut *s, (fmt, f, budget))?;
-        Ok(r.and_then(|ps| within(ps.iter().map(excerpt_size).sum()).map(|()| ps)))
+        Ok(r.and_then(excerpt_within))
+    }
+
+    fn call_waveform(
+        &self,
+        s: &mut Store<HostState>,
+        fmt: &str,
+        f: &File,
+        count: u32,
+    ) -> wasmtime::Result<Result<Vec<f32>, String>> {
+        let (r,): (Result<Vec<f32>, String>,) = self
+            .func::<(&str, &File, u32), _>(s, Role::Waveform, "waveform")?
+            .call(&mut *s, (fmt, f, count))?;
+        Ok(r.and_then(|w| within(w.len() * 4).map(|()| w)))
+    }
+
+    fn call_link_thumbnail(
+        &self,
+        s: &mut Store<HostState>,
+        url: &str,
+        edge: u32,
+    ) -> wasmtime::Result<Result<Option<types::ThumbnailResult>, String>> {
+        let (r,): (Result<Option<types::ThumbnailResult>, String>,) = self
+            .func::<(&str, u32), _>(s, Role::LinkThumbnail, "thumbnail")?
+            .call(&mut *s, (url, edge))?;
+        Ok(r.and_then(thumbnail_within))
+    }
+
+    fn call_link_details(
+        &self,
+        s: &mut Store<HostState>,
+        url: &str,
+    ) -> wasmtime::Result<Result<Vec<types::Detail>, String>> {
+        let (r,) = self
+            .func::<(&str,), _>(s, Role::LinkDetails, "details")?
+            .call(&mut *s, (url,))?;
+        Ok(r)
+    }
+
+    fn call_link_excerpt(
+        &self,
+        s: &mut Store<HostState>,
+        url: &str,
+        budget: ExcerptBudget,
+    ) -> wasmtime::Result<Result<Vec<ExcerptPart>, String>> {
+        let (r,): (Result<Vec<ExcerptPart>, String>,) = self
+            .func::<(&str, ExcerptBudget), _>(s, Role::LinkExcerpt, "excerpt")?
+            .call(&mut *s, (url, budget))?;
+        Ok(r.and_then(excerpt_within))
     }
 
     fn call_menu(
         &self,
         s: &mut Store<HostState>,
-        read: Resource<ReadProof>,
         targets: &[types::Target],
     ) -> wasmtime::Result<Result<Vec<types::MenuItem>, String>> {
         let (r,) = self
-            .func::<(Resource<ReadProof>, &[types::Target]), _>(s, "menu")?
-            .call(&mut *s, (read, targets))?;
+            .func::<(&[types::Target],), _>(s, Role::Menu, "menu")?
+            .call(&mut *s, (targets,))?;
         Ok(r)
     }
 
     fn call_run_menu(
         &self,
         s: &mut Store<HostState>,
-        read: Resource<ReadProof>,
-        run: Resource<RunProof>,
         targets: &[types::Target],
         id: &str,
     ) -> wasmtime::Result<Result<MenuOutput, String>> {
         let (r,) = self
-            .func::<(
-                Resource<ReadProof>,
-                Resource<RunProof>,
-                &[types::Target],
-                &str,
-            ), _>(s, "run-menu")?
-            .call(&mut *s, (read, run, targets, id))?;
+            .func::<(&[types::Target], &str), _>(s, Role::Menu, "run-menu")?
+            .call(&mut *s, (targets, id))?;
         Ok(r)
     }
 
     fn call_hook(
         &self,
         s: &mut Store<HostState>,
-        read: Resource<ReadProof>,
-        run: Resource<RunProof>,
         event: HookEvent,
         target: &types::Target,
     ) -> wasmtime::Result<Result<(), String>> {
         let (r,) = self
-            .func::<(
-                Resource<ReadProof>,
-                Resource<RunProof>,
-                HookEvent,
-                &types::Target,
-            ), _>(s, "hook")?
-            .call(&mut *s, (read, run, event, target))?;
+            .func::<(HookEvent, &types::Target), _>(s, Role::Hook, "hook")?
+            .call(&mut *s, (event, target))?;
         Ok(r)
     }
 
@@ -1213,7 +1325,7 @@ impl Plugin {
         source: &str,
     ) -> wasmtime::Result<Result<types::CodeImage, String>> {
         let (r,): (Result<types::CodeImage, String>,) = self
-            .func::<(&str, &str), _>(s, "render")?
+            .func::<(&str, &str), _>(s, Role::Code, "render")?
             .call(&mut *s, (lang, source))?;
         Ok(r.and_then(|c| {
             within(match &c {
@@ -1233,7 +1345,7 @@ impl Plugin {
         args: &str,
     ) -> wasmtime::Result<Result<String, String>> {
         let (r,): (Result<String, String>,) = self
-            .func::<(&str, &File, &str, &str), _>(s, "call")?
+            .func::<(&str, &File, &str, &str), _>(s, Role::Call, "call")?
             .call(&mut *s, (fmt, f, method, args))?;
         Ok(r.and_then(|x| within(x.len()).map(|()| x)))
     }
@@ -1245,7 +1357,7 @@ impl Plugin {
         f: &File,
     ) -> wasmtime::Result<Result<Vec<types::ArchiveEntry>, String>> {
         let (r,): (Result<Vec<types::ArchiveEntry>, String>,) = self
-            .func::<(&str, &File), _>(s, "entries")?
+            .func::<(&str, &File), _>(s, Role::Archive, "entries")?
             .call(&mut *s, (fmt, f))?;
         Ok(r.and_then(|l| within(l.iter().map(|e| e.path.len()).sum()).map(|()| l)))
     }
@@ -1258,7 +1370,7 @@ impl Plugin {
         outputs: &[types::ArchiveOutput],
     ) -> wasmtime::Result<Result<(), String>> {
         let (r,) = self
-            .func::<(&str, &File, &[types::ArchiveOutput]), _>(s, "extract")?
+            .func::<(&str, &File, &[types::ArchiveOutput]), _>(s, Role::Archive, "extract")?
             .call(&mut *s, (fmt, f, outputs))?;
         Ok(r)
     }
@@ -1283,6 +1395,22 @@ fn excerpt_size(p: &ExcerptPart) -> usize {
     }
 }
 
+fn excerpt_within(ps: Vec<ExcerptPart>) -> Result<Vec<ExcerptPart>, String> {
+    within(ps.iter().map(excerpt_size).sum())?;
+    Ok(ps)
+}
+
+fn thumbnail_within(
+    t: Option<types::ThumbnailResult>,
+) -> Result<Option<types::ThumbnailResult>, String> {
+    within(
+        t.as_ref()
+            .and_then(|t| t.image.as_ref())
+            .map_or(0, Vec::len),
+    )?;
+    Ok(t)
+}
+
 /// WASM の thumbnail の結果。image はアプリが読める形式の画像で、縮めるのはアプリ。
 pub struct Made {
     pub image: Option<Vec<u8>>,
@@ -1290,6 +1418,26 @@ pub struct Made {
     pub fit: Fit,
     pub media: Option<Media>,
     pub reads: Reads,
+}
+
+impl Made {
+    fn of(t: types::ThumbnailResult, reads: Reads) -> Made {
+        Made {
+            image: t.image,
+            size: t.size.map(|d| (d.width, d.height)),
+            fit: match t.fit {
+                types::Fit::Center => Fit::Center,
+                types::Fit::Top => Fit::Top,
+                types::Fit::Contain => Fit::Contain,
+            },
+            media: t.media.map(|m| match m {
+                types::Media::Image => Media::Image,
+                types::Media::Video => Media::Video,
+                types::Media::Audio => Media::Audio,
+            }),
+            reads,
+        }
+    }
 }
 
 /// アーカイブから取り出すファイル 1 つ。file は空のファイルを用意して渡す。
@@ -1364,21 +1512,19 @@ impl Runner {
     ) -> Option<Result<R, String>> {
         let (i, format) = self.reg.slot(ext, part)?;
         let format = format.to_owned();
-        Some(self.run(i, Type::Format, &format, ext, path, limit, f))
+        Some(self.run(i, Type::Format, &format, (ext, path, READ_ASSET), limit, f))
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn run<R>(
         &mut self,
         i: usize,
         kind: Type,
         format: &str,
-        ext: &str,
-        path: &Path,
+        file: Input,
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, &str, File) -> wasmtime::Result<R>,
     ) -> Result<R, String> {
-        self.run_files(i, kind, &[(ext, path)], limit, |p, s, mut files| {
+        self.run_files(i, kind, &[file], limit, |p, s, mut files| {
             f(p, s, format, files.remove(0))
         })
     }
@@ -1388,7 +1534,7 @@ impl Runner {
         &mut self,
         i: usize,
         kind: Type,
-        files: &[(&str, &Path)],
+        files: &[Input],
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<R>,
     ) -> Result<R, String> {
@@ -1396,13 +1542,16 @@ impl Runner {
         start(&mut self.store, limit);
         // 初期化の中からホストの関数を呼ぶものもあるので、どのプラグインかは起動する前に決める
         let st = self.store.data_mut();
-        st.files = files.iter().map(|(_, p)| p.to_path_buf()).collect();
+        st.files = files.iter().map(|(_, p, _)| p.to_path_buf()).collect();
+        st.need = files.iter().map(|(_, _, n)| *n).collect();
         st.current = id.clone();
         st.index = i;
         st.kind = kind;
         if !self.instances.contains_key(&i) {
             let Some(pre) = self.reg.plugins[i].wasm.as_ref() else {
-                self.store.data_mut().files.clear();
+                let st = self.store.data_mut();
+                st.files.clear();
+                st.need.clear();
                 return Err(format!("プラグイン「{id}」の plugin.wasm が見つかりません"));
             };
             match pre.instantiate(&mut self.store) {
@@ -1423,14 +1572,16 @@ impl Runner {
         let handles = files
             .iter()
             .zip(0u32..)
-            .map(|((ext, path), handle)| File {
+            .map(|((ext, path, _), handle)| File {
                 handle,
                 ext: (*ext).to_owned(),
                 size: std::fs::metadata(path).map_or(0, |m| m.len()),
             })
             .collect();
         let r = f(plugin, &mut self.store, handles);
-        self.store.data_mut().files.clear();
+        let st = self.store.data_mut();
+        st.files.clear();
+        st.need.clear();
         r.map_err(|e| {
             self.reset();
             failed(&id, &e)
@@ -1469,21 +1620,65 @@ impl Runner {
             )
         });
         let t = t.unwrap_or(Ok(Ok(None)))??;
-        Ok(t.map(|t| Made {
-            image: t.image,
-            size: t.size.map(|d| (d.width, d.height)),
-            fit: match t.fit {
-                types::Fit::Center => Fit::Center,
-                types::Fit::Top => Fit::Top,
-                types::Fit::Contain => Fit::Contain,
-            },
-            media: t.media.map(|m| match m {
-                types::Media::Image => Media::Image,
-                types::Media::Video => Media::Video,
-                types::Media::Audio => Media::Audio,
-            }),
-            reads,
-        }))
+        Ok(t.map(|t| Made::of(t, reads)))
+    }
+
+    /// WASM の waveform。区間ごとの音の大きさ（0〜1）。受け持たなければ None。
+    pub fn waveform(
+        &mut self,
+        ext: &str,
+        path: &Path,
+        count: u32,
+    ) -> Option<Result<Vec<f32>, String>> {
+        let r = self.call(
+            ext,
+            Part::Waveform,
+            path,
+            WAVEFORM_LIMIT,
+            |p, s, fmt, file| p.call_waveform(s, fmt, &file, count),
+        )?;
+        Some(r.and_then(|x| x))
+    }
+
+    /// url を受け持つ link のプラグインの WASM で、role の関数を呼ぶ。受け持たなければ None。
+    fn link_run<R>(
+        &mut self,
+        url: &str,
+        role: Role,
+        limit: Budget,
+        f: impl FnOnce(&Plugin, &mut Store<HostState>) -> wasmtime::Result<Result<R, String>>,
+    ) -> Option<Result<R, String>> {
+        let i = self.reg.link_wasm(url, role)?;
+        Some(
+            self.run_files(i, Type::Link, &[], limit, |p, s, _| f(p, s))
+                .and_then(|x| x),
+        )
+    }
+
+    pub fn link_thumbnail(&mut self, url: &str, edge: u32) -> Option<Result<Option<Made>, String>> {
+        let (t, reads) = self.reading(|r| {
+            r.link_run(url, Role::LinkThumbnail, THUMBNAIL_LIMIT, |p, s| {
+                p.call_link_thumbnail(s, url, edge)
+            })
+        });
+        Some(t?.map(|t| t.map(|t| Made::of(t, reads))))
+    }
+
+    pub fn link_details(&mut self, url: &str) -> Option<Result<Vec<(String, String)>, String>> {
+        let ds = self.link_run(url, Role::LinkDetails, DETAILS_LIMIT, |p, s| {
+            p.call_link_details(s, url)
+        })?;
+        Some(ds.map(|ds| ds.into_iter().map(|d| (d.label, d.value)).collect()))
+    }
+
+    pub fn link_excerpt(
+        &mut self,
+        url: &str,
+        budget: ExcerptBudget,
+    ) -> Option<Result<Vec<ExcerptPart>, String>> {
+        self.link_run(url, Role::LinkExcerpt, CONTENT_LIMIT, |p, s| {
+            p.call_link_excerpt(s, url, budget)
+        })
     }
 
     pub fn details(&mut self, ext: &str, path: &Path) -> Result<Vec<(String, String)>, String> {
@@ -1527,8 +1722,8 @@ impl Runner {
             .slot(ext, Part::Archive)
             .ok_or_else(|| format!("「.{ext}」の内容を読み取れるプラグインがありません"))?;
         let format = format.to_owned();
-        let mut files: Vec<(&str, &Path)> = vec![(ext, path)];
-        files.extend(outputs.iter().map(|o| ("", o.file.as_path())));
+        let mut files: Vec<Input> = vec![(ext, path, READ_ASSET)];
+        files.extend(outputs.iter().map(|o| ("", o.file.as_path(), None)));
         let r = self.run_files(i, Type::Format, &files, ARCHIVE_LIMIT, |p, s, files| {
             let st = s.data_mut();
             st.outputs = (1u32..).zip(outputs).map(|(h, o)| (h, o.size)).collect();
@@ -1584,7 +1779,10 @@ impl Runner {
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<types::Target>) -> wasmtime::Result<R>,
     ) -> Result<(R, Ran), String> {
-        let paths: Vec<(&str, &Path)> = files.iter().map(|m| (m.ext, m.path)).collect();
+        let paths: Vec<Input> = files
+            .iter()
+            .map(|m| (m.ext, m.path, if m.note { READ_NOTE } else { READ_ASSET }))
+            .collect();
         let st = self.store.data_mut();
         st.items = files.iter().map(|m| m.info.clone()).collect();
         st.targets = files.len();
@@ -1638,7 +1836,7 @@ impl Runner {
     ) -> Result<Vec<(String, String)>, String> {
         let i = self.menu_index(plugin, files)?;
         let (items, _) = self.call_targets(i, files, Context::Menu, MENU_LIMIT, |p, s, ts| {
-            p.call_menu(s, Resource::new_borrow(0), &ts)
+            p.call_menu(s, &ts)
         })?;
         Ok(items?.into_iter().map(|m| (m.id, m.label)).collect())
     }
@@ -1652,7 +1850,7 @@ impl Runner {
     ) -> Result<MenuRun, String> {
         let i = self.menu_index(plugin, files)?;
         let (out, ran) = self.call_targets(i, files, Context::Menu, MENU_LIMIT, |p, s, ts| {
-            p.call_run_menu(s, Resource::new_borrow(0), Resource::new_borrow(0), &ts, id)
+            p.call_run_menu(s, &ts, id)
         })?;
         let shown = match out? {
             MenuOutput::None => MenuShown::None,
@@ -1681,15 +1879,7 @@ impl Runner {
             std::slice::from_ref(file),
             Context::Hook,
             HOOK_LIMIT,
-            |p, s, mut ts| {
-                p.call_hook(
-                    s,
-                    Resource::new_borrow(0),
-                    Resource::new_borrow(0),
-                    event,
-                    &ts.remove(0),
-                )
-            },
+            |p, s, mut ts| p.call_hook(s, event, &ts.remove(0)),
         )?;
         out?;
         Ok(ran)
@@ -1742,7 +1932,7 @@ impl Runner {
         method: &str,
         args: &str,
     ) -> Result<String, String> {
-        let (i, format, kind) = match owner {
+        let (i, format, kind, need) = match owner {
             UiOwner::Menu { plugin, note } => {
                 let i = self.reg.index_of(plugin)?;
                 if !self.reg.menu_covers(i, ext, note) {
@@ -1750,7 +1940,8 @@ impl Runner {
                         "プラグイン「{plugin}」の右クリックメニューは、この素材に対応していません"
                     ));
                 }
-                (i, ext.to_owned(), Type::Action)
+                let need = if note { READ_NOTE } else { READ_ASSET };
+                (i, ext.to_owned(), Type::Action, need)
             }
             UiOwner::Format => {
                 let (i, format) = self
@@ -1758,7 +1949,7 @@ impl Runner {
                     .format_owner(ext)
                     .filter(|&(i, _)| self.reg.plugins[i].script.is_some())
                     .ok_or("スクリプトで対応するプラグインがありません")?;
-                (i, format.to_owned(), Type::Format)
+                (i, format.to_owned(), Type::Format, READ_ASSET)
             }
         };
         let i = match target {
@@ -1789,8 +1980,7 @@ impl Runner {
             i,
             kind,
             &format,
-            ext,
-            path,
+            (ext, path, need),
             CALL_LIMIT,
             |p, s, fmt, file| p.call_call(s, fmt, &file, method, args),
         );

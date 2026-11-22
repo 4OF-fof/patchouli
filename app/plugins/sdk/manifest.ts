@@ -3,8 +3,8 @@ import rules from './rules.json' with { type: 'json' }
 
 /**
  * プラグインが持つ機能の種類。plugin.json の types のキー。
- * - format: ファイルの形式（拡張子）。WASM がサムネイル・詳細・区間データ・アーカイブを処理し、スクリプトが詳細表示・ホバー・埋め込みを描画する
- * - link: URL のホスト名。スクリプトが処理する
+ * - format: ファイルの形式（拡張子）。WASM がサムネイル・詳細・区間データ・波形・アーカイブを処理し、スクリプトが詳細表示・ホバー・埋め込みを描画する
+ * - link: URL のホスト名。WASM の link-thumbnail・link-details・link-excerpt かスクリプトが処理する
  * - note: ノートのコードブロック（言語名）。WASM の code の render かスクリプトが描画する
  * - page: カスタム画面と概要カード。スクリプトが描画する
  * - action: 右クリックメニューとフック。WASM の menu・run-menu・hook が処理する
@@ -24,7 +24,7 @@ export type On = 'menu' | 'added' | 'changed' | 'edited'
 
 /**
  * 機能に許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
- * format は read.asset を指定しなくても使用できる。
+ * format は read.asset を指定しなくても使用できる。作る（create.*）・書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
  */
 export type Permission =
   | 'read.metadata'
@@ -84,7 +84,10 @@ export interface Capability {
   /** action が動くとき。 */
   on?: On[]
   permissions?: Permission[]
-  /** api.fetch と WASM の host::fetch で通信を許可するホスト名（サブドメインも含む。「com」のようなトップレベルドメイン単体は指定不可）。 */
+  /**
+   * api.fetch と WASM の host::fetch で通信を許可するホスト名（サブドメインも含む。「com」のようなトップレベルドメイン単体は指定不可）。
+   * WASM の host::fetch は link と action の中でだけ使用できる。
+   */
   fetch?: string[]
   dependencies?: Deps
 }
@@ -128,6 +131,9 @@ export const PERMISSIONS: readonly string[] = rules.permissions
 
 const ON: readonly string[] = ['menu', 'added', 'changed', 'edited'] satisfies On[]
 
+/** action にだけ指定できる権限。src-tauri/core/src/plugin/mod.rs の changes と合わせる。 */
+const changes = (p: string) => ['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
+
 /**
  * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。
  */
@@ -166,6 +172,10 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
       if (!PERMISSIONS.includes(x))
         errors.push(
           `${t} の permissions の「${x}」は無効です（${PERMISSIONS.join('・')} のいずれかを指定してください）`,
+        )
+      else if (t !== 'action' && changes(x))
+        errors.push(
+          `${t} の permissions に「${x}」は指定できません（作る・書き換える・外に出す権限は action にだけ指定できます）`,
         )
     for (const f of c.fetch ?? [])
       if (!new RegExp(rules.fetchHost).test(f.replace(/\.+$/, '').toLowerCase()))

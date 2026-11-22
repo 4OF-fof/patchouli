@@ -11,8 +11,8 @@ default-run = "patchouli"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [workspace]
-members = ["core"]
-default-members = [".", "core"]
+members = ["core", "core/media"]
+default-members = [".", "core", "core/media"]
 
 [lib]
 name = "patchouli_lib"

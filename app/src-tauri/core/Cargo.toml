@@ -33,6 +33,7 @@ encoding_rs = "0.8"
 lofty = { version = "0.25.5" }
 arboard = "3.7.0"
 url = "2.5.8"
+patchouli-media = { version = "0.1.0", path = "media" }
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_Security"] }

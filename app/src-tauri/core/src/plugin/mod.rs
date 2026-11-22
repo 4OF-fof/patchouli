@@ -68,6 +68,13 @@ pub enum Part {
     Menu,
     Excerpt,
     Archive,
+    Waveform,
+    #[serde(rename = "link-thumbnail")]
+    LinkThumbnail,
+    #[serde(rename = "link-details")]
+    LinkDetails,
+    #[serde(rename = "link-excerpt")]
+    LinkExcerpt,
     #[serde(other)]
     Unknown,
 }
@@ -81,10 +88,17 @@ impl Part {
             Part::Details => Some(runtime::Role::Details),
             Part::Excerpt => Some(runtime::Role::Excerpt),
             Part::Archive => Some(runtime::Role::Archive),
+            Part::Waveform => Some(runtime::Role::Waveform),
+            Part::LinkThumbnail => Some(runtime::Role::LinkThumbnail),
+            Part::LinkDetails => Some(runtime::Role::LinkDetails),
+            Part::LinkExcerpt => Some(runtime::Role::LinkExcerpt),
             _ => None,
         }
     }
 }
+
+/// link の WASM が受け持つもの。
+const LINK_PARTS: [Part; 3] = [Part::LinkThumbnail, Part::LinkDetails, Part::LinkExcerpt];
 
 /// 本体が読むショートカットで、URL ごとに links のプラグインか本体が受け持つもの。
 const SHORTCUT_PARTS: [Part; 4] = [Part::Thumbnail, Part::View, Part::Embed, Part::Details];
@@ -164,6 +178,20 @@ impl Type {
         }
     }
 
+    /// permissions に書ける権限か。作る・書き換える・外に出す権限は action にだけ書ける。
+    fn allows(self, permission: &str) -> bool {
+        self == Type::Action || !changes(permission)
+    }
+}
+
+/// 作る・書き換える・外に出す権限か。
+fn changes(permission: &str) -> bool {
+    ["create.", "write.", "export."]
+        .iter()
+        .any(|x| permission.starts_with(x))
+}
+
+impl Type {
     /// handles の値を競合したときに選ぶもの。action の handles は競合しない。
     fn exclusive(self) -> bool {
         matches!(self, Type::Format | Type::Link | Type::Note)
@@ -399,7 +427,7 @@ impl Manifest {
             .cap(t)
             .into_iter()
             .flat_map(|c| c.permissions.iter().map(String::as_str))
-            .filter(|x| rules().permitted(x))
+            .filter(|x| rules().permitted(x) && t.allows(x))
             .chain(t.implied().iter().copied())
             .map(str::to_owned)
             .collect();
@@ -1112,6 +1140,16 @@ impl Registry {
         }
     }
 
+    /// url を受け持つ link のプラグインの WASM が role を export していれば、その番号。
+    fn link_wasm(&self, url: &str, role: runtime::Role) -> Option<usize> {
+        let i = self.link_for(url)?;
+        self.plugins[i]
+            .wasm
+            .as_ref()
+            .is_some_and(|w| w.has(role))
+            .then_some(i)
+    }
+
     /// url の excerpt を受け持つスクリプトと、そのプラグインの ID と版。版が変われば区間を作り直す。
     pub fn link_excerpt(&self, url: &str) -> Option<(UiRef, String)> {
         let i = self.link_for(url)?;
@@ -1782,9 +1820,11 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
                 Part::View,
                 Part::Details,
                 Part::Excerpt,
+                Part::Waveform,
                 Part::Archive,
             ]
             .into_iter()
+            .chain(LINK_PARTS)
             .filter(|p| p.wasm_role().is_some_and(|r| w.has(r)))
             .chain(w.has(runtime::Role::Menu).then_some(Part::Menu))
             .map(|part| Cap { part, by: By::Wasm })
@@ -1840,13 +1880,14 @@ fn idle(
     s
 }
 
-/// p が t の機能を受け持てるか。link はいまはスクリプトだけが受け持つ。
+/// p が t の機能を受け持てるか。
 fn serves(p: &Loaded, t: Type) -> bool {
     let wasm = |r| p.wasm.as_ref().is_some_and(|w| w.has(r));
     let script = p.script.is_some();
     match t {
         Type::Format => p.wasm.is_some() || script,
-        Type::Link | Type::Page => script,
+        Type::Link => script || LINK_PARTS.iter().filter_map(|x| x.wasm_role()).any(wasm),
+        Type::Page => script,
         Type::Note => wasm(runtime::Role::Code) || script || p.builtin,
         Type::Action => wasm(runtime::Role::Menu) || wasm(runtime::Role::Hook),
     }
@@ -1894,11 +1935,17 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 "{n} に on は指定できません（action にだけ指定できます）"
             )));
         }
-        for x in c.permissions.iter().filter(|x| !rules().permitted(x)) {
-            out.push(error(format!(
-                "{n} の permissions の「{x}」は無効です（{} のいずれかを指定してください）",
-                rules().permissions.join("・")
-            )));
+        for x in &c.permissions {
+            if !rules().permitted(x) {
+                out.push(error(format!(
+                    "{n} の permissions の「{x}」は無効です（{} のいずれかを指定してください）",
+                    rules().permissions.join("・")
+                )));
+            } else if !t.allows(x) {
+                out.push(error(format!(
+                    "{n} の permissions に「{x}」は指定できません（作る・書き換える・外に出す権限は action にだけ指定できます）"
+                )));
+            }
         }
         for h in c.fetch.iter().filter(|h| !fetch_host_ok(h)) {
             out.push(error(format!(
@@ -1910,7 +1957,10 @@ fn check(p: &Loaded) -> Vec<Problem> {
         }
         out.push(error(match t {
             Type::Format => "format を使うには plugin.wasm か script.js が必要です".into(),
-            Type::Link => "link を使うには script.js が必要です".into(),
+            Type::Link => {
+                "link を使うには、link-thumbnail・link-details・link-excerpt のいずれかを export した plugin.wasm か script.js が必要です"
+                    .into()
+            }
             Type::Page => "page を使うには script.js が必要です".into(),
             Type::Note => {
                 "note を使うには、code の render を export した plugin.wasm か script.js が必要です"

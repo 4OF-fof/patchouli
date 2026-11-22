@@ -43,6 +43,53 @@ pub fn get(
     get_within(url, allow, &Sent::default(), LIMIT, TIMEOUT)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    Get,
+    Post,
+    Put,
+    Patch,
+    Delete,
+}
+
+/// 送るもの。headers は名前と値。
+pub struct Request<'a> {
+    pub method: Method,
+    pub url: &'a Url,
+    pub headers: &'a [(String, String)],
+    pub body: Option<&'a [u8]>,
+}
+
+/// 受け取ったもの。headers は名前と値。
+pub struct Reply {
+    pub head: Head,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// 送り方に関わるため、指定させないヘッダー。
+const FIXED: [&str; 5] = [
+    "host",
+    "content-length",
+    "transfer-encoding",
+    "connection",
+    "upgrade",
+];
+
+/// 別のホストへリダイレクトするときに外すヘッダー。
+const PRIVATE: [&str; 3] = ["authorization", "proxy-authorization", "cookie"];
+
+/// req を送る。リダイレクトは 1 回ずつたどり、行き先ごとに allow で確かめる。
+/// 303 と、POST への 301・302 は GET に変えて本文を送らない。
+pub fn send(req: &Request, allow: impl Fn(&Url) -> Result<(), String>) -> Result<Reply, String> {
+    for (k, _) in req.headers {
+        if FIXED.contains(&k.to_ascii_lowercase().as_str()) {
+            return Err(format!("ヘッダー「{k}」は指定できません"));
+        }
+    }
+    send_within(req, allow, &Sent::default(), LIMIT, TIMEOUT)
+}
+
 /// 取得するときに付けるヘッダー。Cookie は最初の URL と同じホストにだけ送る。
 #[derive(Default)]
 pub struct Sent<'a> {
@@ -57,6 +104,34 @@ pub fn get_within(
     limit: u64,
     timeout: Duration,
 ) -> Result<(Head, Vec<u8>), String> {
+    let req = Request {
+        method: Method::Get,
+        url,
+        headers: &[],
+        body: None,
+    };
+    let r = send_within(&req, allow, sent, limit, timeout)?;
+    Ok((r.head, r.body))
+}
+
+fn headed<B>(
+    mut b: ureq::RequestBuilder<B>,
+    headers: &[(String, String)],
+) -> ureq::RequestBuilder<B> {
+    for (k, v) in headers {
+        b = b.header(k, v);
+    }
+    b
+}
+
+fn send_within(
+    req: &Request,
+    allow: impl Fn(&Url) -> Result<(), String>,
+    sent: &Sent,
+    limit: u64,
+    timeout: Duration,
+) -> Result<Reply, String> {
+    let url = req.url;
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
@@ -66,18 +141,32 @@ pub fn get_within(
         .into();
     let err = |e: ureq::Error| format!("{url}: {e}");
     let mut at = url.clone();
+    let mut method = req.method;
+    let mut body = req.body;
+    let mut headers = req.headers.to_vec();
     let mut hops = 0;
     let mut res = loop {
-        let mut req = agent.get(at.as_str());
+        let mut hs = headers.clone();
         if let Some(r) = sent.referer {
-            req = req.header("referer", r);
+            hs.push(("referer".into(), r.into()));
         }
         if let Some(c) = sent.cookie
             && at.host_str() == url.host_str()
         {
-            req = req.header("cookie", c);
+            hs.push(("cookie".into(), c.into()));
         }
-        let res = req.call().map_err(err)?;
+        let u = at.as_str();
+        let res = match (method, body) {
+            (Method::Get, None) => headed(agent.get(u), &hs).call(),
+            (Method::Get, Some(b)) => headed(agent.get(u), &hs).force_send_body().send(b),
+            (Method::Delete, None) => headed(agent.delete(u), &hs).call(),
+            (Method::Delete, Some(b)) => headed(agent.delete(u), &hs).force_send_body().send(b),
+            (Method::Post, b) => headed(agent.post(u), &hs).send(b.unwrap_or_default()),
+            (Method::Put, b) => headed(agent.put(u), &hs).send(b.unwrap_or_default()),
+            (Method::Patch, b) => headed(agent.patch(u), &hs).send(b.unwrap_or_default()),
+        }
+        .map_err(err)?;
+        let status = res.status().as_u16();
         let location = res
             .status()
             .is_redirection()
@@ -94,22 +183,35 @@ pub fn get_within(
             .map_err(|e| format!("{url}: リダイレクト先が正しくありません：{e}"))
             .and_then(|u| parse(u.as_str()))?;
         allow(&next).map_err(|e| format!("{url} のリダイレクト先を取りに行けません：{e}"))?;
+        if status == 303 || (matches!(status, 301 | 302) && method == Method::Post) {
+            method = Method::Get;
+            body = None;
+        }
+        if next.host_str() != at.host_str() {
+            headers.retain(|(k, _)| !PRIVATE.contains(&k.to_ascii_lowercase().as_str()));
+        }
         at = next;
     };
+    let text = |v: &ureq::http::HeaderValue| v.to_str().ok().map(str::to_owned);
     let head = Head {
         status: res.status().as_u16(),
         url: at.to_string(),
-        kind: res
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned),
+        kind: res.headers().get("content-type").and_then(text),
     };
+    let headers = res
+        .headers()
+        .iter()
+        .filter_map(|(k, v)| Some((k.as_str().to_owned(), text(v)?)))
+        .collect();
     let body = res
         .body_mut()
         .with_config()
         .limit(limit)
         .read_to_vec()
         .map_err(err)?;
-    Ok((head, body))
+    Ok(Reply {
+        head,
+        headers,
+        body,
+    })
 }

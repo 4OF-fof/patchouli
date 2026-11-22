@@ -1,0 +1,30 @@
+[package]
+name = "patchouli-media"
+version = "0.1.0"
+description = "Patchouli の動画のフレームと音声のデコード。OS のメディア機能を使う"
+license = "MIT"
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+name = "patchouli_media"
+
+[dependencies]
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.62.2", features = [
+  "Win32_Foundation",
+  "Win32_Media_MediaFoundation",
+  "Win32_System_Com",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-av-foundation = { version = "0.3.2", features = ["objc2-core-media"] }
+objc2-avf-audio = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-core-media = "0.3.2"
+objc2-foundation = "0.3.2"

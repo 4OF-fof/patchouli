@@ -24,7 +24,7 @@ export type Fit = 'center' | 'top' | 'contain'
 export type Media = 'image' | 'video' | 'audio'
 
 /** 受け持つ機能。 */
-export type Part = 'thumbnail' | 'view' | 'hover' | 'details' | 'embed' | 'excerpt' | 'archive'
+export type Part = 'thumbnail' | 'view' | 'hover' | 'details' | 'embed' | 'excerpt' | 'waveform' | 'archive'
 
 export type By = 'wasm' | 'script'
 
@@ -37,8 +37,8 @@ export type MenuOutput =
   | { overlay: { title?: string; rows: Detail[] } }
   | { screen: { id: string } }
 
-/** 受け持つもの。formats の Part に、plugin.json の menu の右クリックメニューを足したもの。 */
-export type CapPart = Part | 'menu'
+/** 受け持つもの。formats の Part に、右クリックメニューと link の WASM が受け持つものを足したもの。 */
+export type CapPart = Part | 'menu' | 'link-thumbnail' | 'link-details' | 'link-excerpt'
 
 export interface Cap {
   part: CapPart
