@@ -44,6 +44,11 @@
 .risks li[data-full='true'] small {
   color: var(--warm-ink);
 }
+.script {
+  margin: 0 0 var(--space-4);
+  color: var(--warm-ink);
+  font-size: var(--fs-meta);
+}
 .none {
   margin-top: var(--space-12) !important;
 }

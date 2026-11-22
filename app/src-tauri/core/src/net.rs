@@ -29,12 +29,6 @@ pub struct Head {
 /// たどるリダイレクトの数。
 const REDIRECTS: usize = 5;
 
-/// 取ってきたもの。頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く。
-pub fn fetch(url: &Url, allow: impl Fn(&Url) -> Result<(), String>) -> Result<Vec<u8>, String> {
-    let (head, body) = get(url, allow)?;
-    crate::framed::join(&head, &body)
-}
-
 /// GET で取ってくる。リダイレクトは 1 回ずつたどり、行き先ごとに allow で確かめる。
 pub fn get(
     url: &Url,

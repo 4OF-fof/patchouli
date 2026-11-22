@@ -1,5 +1,4 @@
 import { type Accessor, createEffect, createSignal, onMount } from 'solid-js'
-import type { NewNote } from '../../plugins/sdk'
 import type { Backend, ItemPatch, Orphan } from '../backend'
 import type { Selection } from '../components/media/Selection/Selection'
 import type { ToastLevel } from '../components/overlay/Toast/Toast'
@@ -233,17 +232,6 @@ export function createEdits(d: EditsDeps) {
     const it = await addNote(name, ROOT)
     if (it) go({ s: 'note', id: it.id })
   }
-  const addNoteWith = async (n: NewNote) => {
-    const it = await addNote(n.name, { project: n.project ?? null, group: null })
-    if (it && n.body) editItem(it.id, { body: n.body }, { body: n.body })
-    return it
-  }
-  const setTags = (id: string, tags: string[]) => {
-    const old = lib().byId.get(id)?.tags ?? []
-    const add = tags.filter((t) => !old.includes(t))
-    const remove = old.filter((t) => !tags.includes(t))
-    if (add.length || remove.length) editItem(id, { tags }, { tags: { add, remove } })
-  }
 
   const renameTag = (from: string, to: string, keepFrom = false) => {
     const re = retag(from, to)
@@ -345,7 +333,6 @@ export function createEdits(d: EditsDeps) {
     saveState()
   }
   return {
-    changeFile,
     editItem,
     recentTags,
     tagItem,
@@ -363,8 +350,6 @@ export function createEdits(d: EditsDeps) {
     createProject,
     addNote,
     createNote,
-    addNoteWith,
-    setTags,
     renameTag,
     merging,
     setMerging,

@@ -2,6 +2,7 @@ import { entryId } from '../model/archive'
 import { emptyNote, emptyProject } from '../model/library'
 import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from '../samples/library'
 import { BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
+import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
 import { sampleSpec } from '../samples/spec'
 import type { SettingValue } from '../../plugins/sdk'
@@ -104,6 +105,7 @@ export function sampleBackend(): Backend {
     plugins: async () => builtinReport(),
     notes: () => BUILTIN_NOTES,
     ownApi: (plugin) => ({
+      ...NO_OPS,
       settings: async () => ({ ...settings.get(plugin) }),
       setSetting: async (key, value) => void settings.set(plugin, { ...settings.get(plugin), [key]: value }),
       getData: async (key) =>

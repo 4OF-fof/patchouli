@@ -521,6 +521,8 @@ pub enum SettingKind {
     Choice {
         choices: Vec<Choice>,
     },
+    /// 端末ごとに OS の資格情報の保管庫に入れ、画面では伏せて出す文字列。
+    Secret,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -554,7 +556,7 @@ impl SettingDecl {
                 }
                 serde_json::Number::from_f64(x).map(Value::Number)
             }
-            (SettingKind::Text, Value::String(_)) => Some(v.clone()),
+            (SettingKind::Text | SettingKind::Secret, Value::String(_)) => Some(v.clone()),
             (SettingKind::Choice { choices }, Value::String(s)) => {
                 choices.iter().any(|c| &c.value == s).then(|| v.clone())
             }
@@ -1382,6 +1384,12 @@ impl Registry {
     fn setting(&self, i: usize, key: &str) -> Option<Value> {
         let p = &self.plugins[i];
         let decl = p.settings.iter().find(|s| s.key == key)?;
+        if matches!(decl.kind, SettingKind::Secret) {
+            return Some(
+                crate::secret::get(&p.manifest.id, key)
+                    .map_or_else(|| decl.default.clone(), Value::String),
+            );
+        }
         let stored = self
             .stored
             .read()
@@ -1454,6 +1462,13 @@ impl Registry {
         let v = decl
             .accept(value)
             .ok_or_else(|| format!("「{key}」の設定値が無効です：{value}"))?;
+        if matches!(decl.kind, SettingKind::Secret) {
+            return crate::secret::set(
+                &self.plugins[i].manifest.id,
+                key,
+                v.as_str().unwrap_or_default(),
+            );
+        }
         self.store(i, |s| {
             s.settings.insert(key.to_owned(), v);
         })

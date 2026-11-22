@@ -9,7 +9,7 @@ import type {
   Prepared,
   SettingValue,
 } from '../../../plugins/types'
-import { CONFLICT_TYPE, FULL_ACCESS, ON, PERMISSION, handleLabel, sourceLabel } from '../../../plugins/labels'
+import { CONFLICT_TYPE, ON, PERMISSION, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../../../plugins/labels'
 import { Icon } from '../../base/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
@@ -110,11 +110,11 @@ const needs = (p: PluginStatus, k: keyof Deps): Need[] => [
 const need = (d: { need: string; min?: string; from?: string }) =>
   [d.need, d.min && `${d.min} 以上`, d.from && `${d.from} から使用`].filter(Boolean).join(' · ')
 
-// フルアクセスはほかの権限を含むので、それと並べるのは外部ツールの実行だけにする
+// スクリプトはほかの権限を含むので、それと並べるのは外部ツールの実行だけにする
 const perms = (p: PluginStatus) => {
   const full = p.script || p.caps.some((c) => c.by === 'script')
   return [
-    ...(full ? [{ ...FULL_ACCESS, full: true }] : []),
+    ...(full ? [{ label: SCRIPT_ACCESS.label, text: SCRIPT_ACCESS.can.join('、'), full: true }] : []),
     ...(!full && p.formats.length
       ? [{ label: 'ファイルの読み取り', text: '対応形式のファイルのみ', full: false }]
       : []),

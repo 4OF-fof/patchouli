@@ -1,9 +1,11 @@
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Core;
+use crate::framed;
 use crate::library::shortcut;
 use crate::link;
 use crate::net;
@@ -104,14 +106,76 @@ pub fn item_decoded(core: &Core, id: String) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 
-/// plugin が None のときは、本体（どの links にも当てはまらない URL の OGP など）が取りに行く。
-pub fn plugin_fetch(core: &Core, plugin: String, url: String) -> Result<Vec<u8>, String> {
+/// スクリプトの fetch で送るもの。method を省略すると GET。
+#[derive(Deserialize)]
+struct FetchAsk {
+    plugin: String,
+    url: String,
+    #[serde(default)]
+    method: Option<String>,
+    #[serde(default)]
+    headers: Vec<(String, String)>,
+}
+
+#[derive(Serialize)]
+struct FetchAnswer {
+    #[serde(flatten)]
+    head: net::Head,
+    /// 名前は小文字。同じ名前が複数あれば「, 」でつなぐ。
+    headers: BTreeMap<String, String>,
+}
+
+/// スクリプトの fetch。framed の形で、頭の FetchAsk と本文を受け取り、頭の FetchAnswer と本文を返す。
+pub fn plugin_fetch(core: &Core, body: &[u8]) -> Result<Vec<u8>, String> {
+    let (ask, sent): (FetchAsk, &[u8]) = framed::split(body)?;
+    let method = match ask
+        .method
+        .as_deref()
+        .unwrap_or("GET")
+        .to_ascii_uppercase()
+        .as_str()
+    {
+        "GET" => net::Method::Get,
+        "POST" => net::Method::Post,
+        "PUT" => net::Method::Put,
+        "PATCH" => net::Method::Patch,
+        "DELETE" => net::Method::Delete,
+        m => return Err(format!("メソッド「{m}」は使えません")),
+    };
+    if method == net::Method::Get && !sent.is_empty() {
+        return Err("GET では本文を送れません".into());
+    }
     let cur = core.current();
-    let url = net::parse(&url)?;
+    let url = net::parse(&ask.url)?;
     let plugins = with_session(cur, |s| Ok(Arc::clone(&s.plugins)))?;
-    let allow = move |u: &net::Url| plugins.may_fetch(&plugin, u.host_str().unwrap_or_default());
+    let allow = |u: &net::Url| plugins.may_fetch(&ask.plugin, u.host_str().unwrap_or_default());
     allow(&url)?;
-    net::fetch(&url, allow)
+    let r = net::send(
+        &net::Request {
+            method,
+            url: &url,
+            headers: &ask.headers,
+            body: (method != net::Method::Get).then_some(sent),
+        },
+        allow,
+    )?;
+    let mut headers: BTreeMap<String, String> = BTreeMap::new();
+    for (k, v) in r.headers {
+        headers
+            .entry(k.to_ascii_lowercase())
+            .and_modify(|x| {
+                x.push_str(", ");
+                x.push_str(&v);
+            })
+            .or_insert(v);
+    }
+    framed::join(
+        &FetchAnswer {
+            head: r.head,
+            headers,
+        },
+        &r.body,
+    )
 }
 
 pub fn plugin_read(core: &Core, id: String, offset: u64, length: u32) -> Result<Vec<u8>, String> {

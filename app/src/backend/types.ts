@@ -25,7 +25,8 @@ import type {
   ScreenInfo,
   UiRef,
 } from '../plugins/types'
-import type { CodeImage, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
+import type { CodeImage, FetchInit, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
+import type { OpCall } from '../plugins/ops'
 import type { Page } from '../plugins/links'
 import type { UiApi, UiItem } from '../plugins/ui'
 
@@ -467,10 +468,10 @@ export interface Backend {
   runItemMenu?: (ids: string[], plugin: string, entry: string) => Promise<MenuResult>
   waveform?: (id: string) => Promise<Uint8Array | null>
   uiApi?: (item: UiItem, part: CapPart, plugin: string) => UiApi
-  /** プラグインの、自分の設定と残した値の窓口。 */
+  /** プラグインの、ライブラリの操作と、自分の設定と残した値の窓口。 */
   ownApi?: (plugin: string) => OwnApi
   /** コアの操作の一覧（src-tauri/core/src/ops/list.rs）にある操作を、スクリプトとして呼ぶ。 */
-  op?: (method: string, params: Record<string, unknown>) => Promise<unknown>
+  op?: OpCall
   /** ノートに足すもの（コードブロックを描くものと / の項目）。プラグインを読み直すと変わる。 */
   notes?: () => NotesInfo
   /** プラグインが概要に足すカード。プラグインを読み直すと変わる。 */
@@ -478,7 +479,7 @@ export interface Backend {
   /** plugin の WASM でコードブロックを描く。 */
   renderCode?: (plugin: string, lang: string, source: string) => Promise<CodeImage>
   /** plugin の fetch に書いたホストへ取りに行く。 */
-  pluginFetch?: (plugin: string, url: string) => Promise<Fetched>
+  pluginFetch?: (plugin: string, url: string, init?: FetchInit) => Promise<Fetched>
   uiUrl?: (ui: UiRef) => string
   /** url の part を受け持つもの。 */
   linkOf?: (url: string, part: Part) => LinkShown

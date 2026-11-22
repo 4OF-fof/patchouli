@@ -1,5 +1,5 @@
 import { Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js'
-import type { CodeApi, CodeModule, CoverApi, LinkApi, ScreenApi } from '../../../../plugins/sdk'
+import type { CodeApi, CodeModule, CoverApi, LinkApi, Mounted, ScreenApi } from '../../../../plugins/sdk'
 import { type UiApi, loadUi } from '../../../plugins/ui'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { SelectList } from '../../controls/Select/Select'
@@ -13,6 +13,8 @@ export type PluginViewProps = {
   class?: string
   /** 読み込めたとき。読めなかったときも呼ぶ */
   onReady?: () => void
+  /** mount が false を返したとき。 */
+  onDecline?: () => void
 } & (
   | { api: UiApi; link?: false; screen?: undefined; code?: undefined; cover?: undefined }
   /** links の関数で、URL を描く */
@@ -92,11 +94,24 @@ export function PluginView(props: PluginViewProps) {
       { defer: true },
     ),
   )
+  /** mount の戻り値を待ち、閉じる関数を持つか、false なら onDecline を呼ぶ。 */
+  const settle = async (r: Mounted | Promise<Mounted>) => {
+    const done = await r
+    if (done === false) {
+      if (!closed) {
+        el.replaceChildren()
+        props.onDecline?.()
+      }
+      return
+    }
+    if (closed) done?.()
+    else unmount = done ?? undefined
+  }
   onMount(() => {
     const draw = props.draw ?? 'mount'
     const what = draw === 'mount' ? '詳細表示' : '埋め込み表示'
     loadUi(props.url)
-      .then((mod) => {
+      .then(async (mod) => {
         if (closed) return
         if (props.code !== undefined) {
           const c = mod.code?.[props.code]
@@ -125,7 +140,7 @@ export function PluginView(props: PluginViewProps) {
         }
         const fn = mod[draw]
         if (!fn) throw new Error(`${what}の関数（${draw}）が見つかりません`)
-        unmount = fn(el, props.api) ?? undefined
+        await settle(fn(el, props.api))
       })
       .catch((e: unknown) => setError(`プラグインの表示に失敗しました：${message(e)}`))
       .finally(() => closed || props.onReady?.())

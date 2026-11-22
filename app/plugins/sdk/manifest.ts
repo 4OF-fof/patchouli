@@ -92,8 +92,11 @@ export interface Capability {
   dependencies?: Deps
 }
 
-/** 設定項目の種類。number は min・max・step、choice は choices を指定できる。 */
-export type SettingKind = 'toggle' | 'number' | 'text' | 'choice'
+/**
+ * 設定項目の種類。number は min・max・step、choice は choices を指定できる。
+ * secret は API のトークンなどに使う文字列。ライブラリでなく端末ごとに OS の資格情報の保管庫に保存し、画面では伏せて表示する。
+ */
+export type SettingKind = 'toggle' | 'number' | 'text' | 'choice' | 'secret'
 
 /** 設定項目 1 件。プラグイン一覧の設定欄に表示される。 */
 export interface SettingDecl {
@@ -106,7 +109,7 @@ export interface SettingDecl {
   max?: number
   step?: number
   choices?: { value: string; label: string }[]
-  /** 既定値。kind に合う型（toggle は真偽値、number は数値、text・choice は文字列）で指定する。 */
+  /** 既定値。kind に合う型（toggle は真偽値、number は数値、text・choice・secret は文字列）で指定する。 */
   default: boolean | number | string
 }
 

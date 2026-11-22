@@ -1,6 +1,6 @@
 import { type Accessor, createMemo, createResource, createSignal } from 'solid-js'
-import type { NewNote, OpenOptions, OwnApi } from '../../plugins/sdk'
-import type { Backend, ItemPatch, PluginWork } from '../backend'
+import type { OpenOptions, OwnApi } from '../../plugins/sdk'
+import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../components/editor/NoteEditor/NoteEditor'
 import type { HoverHost } from '../components/media/HoverPreview/HoverPreview'
 import type { Selection } from '../components/media/Selection/Selection'
@@ -8,9 +8,10 @@ import type { MenuAt } from '../components/media/Thumb/Thumb'
 import type { Blocker } from '../components/media/Unsupported/Unsupported'
 import { asNewTab } from '../components/nav/TabPane/newTab'
 import { Toast, type ToastLevel } from '../components/overlay/Toast/Toast'
-import { type Item, type Library, type Suggestion, newNoteName, withChanged, withSuggestions } from '../model/library'
+import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
+import { NO_OPS } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { MenuGroup, ScreenInfo } from '../plugins/types'
 import type { BarRequest } from '../screens/AppBar'
@@ -23,6 +24,7 @@ import { LABEL, type View } from './view'
 
 /** 設定と残した値を持てないときに、プラグインの画面に渡す窓口。 */
 const NO_OWN: OwnApi = {
+  ...NO_OPS,
   settings: async () => ({}),
   setSetting: async () => {},
   getData: async () => undefined,
@@ -48,12 +50,6 @@ export interface PluginsDeps {
   screenOfView: (v: View & { s: 'screen' }) => ScreenInfo | undefined
   go: (v: View) => void
   openItem: (id: string) => void
-  addNoteWith: (n: NewNote) => Promise<Item | undefined>
-  /** 画面に先に反映してから run で保存する。失敗したら undo に戻す。 */
-  changeFile: (id: string, change: Partial<Item>, undo: Partial<Item>, run: () => Promise<Item | undefined>) => void
-  editItem: (id: string, change: Partial<Item>, patch: ItemPatch) => void
-  setTags: (id: string, tags: string[]) => void
-  renameItem: (id: string, name: string) => void
   /** 読み込み直したライブラリに重ねる自動分類の提案。 */
   suggestions: () => Record<string, Suggestion> | undefined
   setBarRequest: (r: BarRequest) => void
@@ -64,7 +60,7 @@ export interface PluginsDeps {
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
   const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, selection, screenOfView } = d
-  const { go, openItem, addNoteWith, changeFile, editItem, setTags, renameItem, setBarRequest, notify, failOpen } = d
+  const { go, openItem, setBarRequest, notify, failOpen } = d
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
       () => notify(done, 'success'),
@@ -119,35 +115,6 @@ export function createPlugins(d: PluginsDeps) {
     )
   }
 
-  // 作ったノートは、コアからの変更の知らせで lib に入る
-  const arrived = async (id: string) => {
-    for (let i = 0; i < 100 && !lib().byId.has(id); i++) await new Promise((r) => setTimeout(r, 20))
-    return lib().byId.get(id)
-  }
-  /** スクリプトの画面の書き換えを、コアの操作で保存する。画面には先に反映し、コアからの変更の知らせで保存した値にそろう。 */
-  const byOp = (op: NonNullable<Backend['op']>) => {
-    const change = (id: string, c: Partial<Item>, method: string, params: Record<string, unknown>) => {
-      const it = lib().byId.get(id)
-      if (!it) return
-      const undo: Partial<Item> = Object.fromEntries(Object.entries(it).filter(([k]) => k in c))
-      changeFile(id, c, undo, async () => {
-        await op(method, params)
-        return undefined
-      })
-    }
-    return {
-      createNote: async (n: NewNote) => {
-        const r = await op('notes.create', { name: newNoteName(lib(), n.name), body: n.body, project: n.project })
-        if (typeof r !== 'object' || r === null || !('id' in r) || typeof r.id !== 'string') return undefined
-        return arrived(r.id)
-      },
-      body: (id: string, body: string) => change(id, { body }, 'notes.write', { id, body }),
-      tags: (id: string, tags: string[]) => change(id, { tags }, 'items.setTags', { id, tags }),
-      rename: (id: string, name: string) => change(id, { name }, 'items.rename', { id, name }),
-    }
-  }
-  const scriptOps = backend.op && byOp(backend.op)
-
   const pluginScreen = (v: View & { s: 'screen' }) => {
     const s = screenOfView(v)
     return (
@@ -161,10 +128,6 @@ export function createPlugins(d: PluginsDeps) {
         onOpen={(id, o) => openWith(o, () => openItem(id))}
         onOpenTag={(tag, o) => openWith(o, () => go({ s: 'tag', tag }))}
         onOpenProject={(name, o) => openWith(o, () => go({ s: 'project', name }))}
-        onCreateNote={scriptOps?.createNote ?? addNoteWith}
-        onBody={scriptOps?.body ?? ((id, body) => editItem(id, { body }, { body }))}
-        onTags={scriptOps?.tags ?? setTags}
-        onRename={scriptOps?.rename ?? renameItem}
       />
     )
   }

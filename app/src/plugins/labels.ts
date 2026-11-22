@@ -14,9 +14,10 @@ export const PERMISSION: Record<Permission, string> = {
   'export.file': 'ファイルを書き出し',
 }
 
-export const FULL_ACCESS = {
-  label: 'フルアクセス',
-  text: 'アプリの画面上で直接動作し、すべての機能にアクセス可能',
+export const SCRIPT_ACCESS = {
+  label: 'スクリプト',
+  text: 'アプリの画面上で直接動作するスクリプトを含むため、次の操作が可能です。',
+  can: ['ライブラリ全体の読み取り・編集・削除', 'アプリの操作', '外部との通信'],
 }
 
 export const ON: Record<On, string> = {

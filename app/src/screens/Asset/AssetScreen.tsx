@@ -230,6 +230,22 @@ export function AssetScreen(props: AssetScreenProps) {
     return v
   })
   onCleanup(() => revokeView(view.latest))
+  /** スクリプトの mount が扱わなかった素材と、代わりに出すもの。 */
+  const [declined, setDeclined] = createSignal<{ id: string; view: ItemView | null }>()
+  createEffect<ItemView | null | undefined>((prev) => {
+    const v = declined()?.view
+    if (prev !== v) revokeView(prev)
+    return v
+  })
+  onCleanup(() => revokeView(declined()?.view))
+  const decline = (id: string) => {
+    const v = view.state === 'ready' ? view() : undefined
+    if (v?.kind !== 'ui' || !v.fallback) return
+    v.fallback().then(
+      (x) => setDeclined({ id, view: x }),
+      () => setDeclined({ id, view: null }),
+    )
+  }
   // 波形はサムネイルと一緒にできるので、サムネイルが変わったら読み直す
   const waveOf = createMemo(
     () => {
@@ -250,8 +266,9 @@ export function AssetScreen(props: AssetScreenProps) {
   const settled = () => !props.host || view.state === 'ready'
   const look = createMemo<Look | undefined>(
     () => {
-      const v = view.state === 'ready' ? view() : undefined
       const a = it()
+      const d = declined()
+      const v = d && d.id === a?.id ? d.view : view.state === 'ready' ? view() : undefined
       if (!v || !a) return undefined
       if (v.kind === 'ui') {
         const make = props.host?.ui
@@ -291,7 +308,10 @@ export function AssetScreen(props: AssetScreenProps) {
     const start = a().id === props.list[props.index ?? 0] ? props.startAt : undefined
     const onReady = () => ready(l)
     const onUnsupported = () => setBroken(l.src)
-    if (l.kind === 'ui') return <PluginView url={l.src} api={l.api()} class={styles.page} onReady={onReady} />
+    if (l.kind === 'ui')
+      return (
+        <PluginView url={l.src} api={l.api()} class={styles.page} onReady={onReady} onDecline={() => decline(l.id)} />
+      )
     if (l.kind === 'note') {
       queueMicrotask(onReady)
       return (

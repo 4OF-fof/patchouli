@@ -67,8 +67,9 @@ function Card(props: CardProps & { host: CardHost; info: CoverInfo; part: Part }
       { defer: true },
     ),
   )
+  const own = props.host.own(props.part.plugin)
   const api: CoverApi = {
-    ...props.host.own(props.part.plugin),
+    ...own,
     on: props.on,
     name: props.name,
     id: props.part.id,
@@ -88,7 +89,7 @@ function Card(props: CardProps & { host: CardHost; info: CoverInfo; part: Part }
       editSubs.add(fn)
       return () => editSubs.delete(fn)
     },
-    items: () => items(),
+    items: Object.assign(() => items(), own.items),
     onChange: (fn) => {
       changeSubs.add(fn)
       return () => changeSubs.delete(fn)

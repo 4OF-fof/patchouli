@@ -58,11 +58,12 @@ export function SettingField(props: SettingFieldProps) {
             />
           )}
         </Match>
-        <Match when={s().kind === 'text'}>
+        <Match when={s().kind === 'text' || s().kind === 'secret'}>
           <input
             id={id}
             class={styles.input}
-            type="text"
+            type={s().kind === 'secret' ? 'password' : 'text'}
+            autocomplete="off"
             value={String(s().value)}
             disabled={props.disabled}
             onChange={(e) => {

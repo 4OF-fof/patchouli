@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo, on } from 'solid-js'
-import type { LibraryItem, NewNote, OpenOptions, OwnApi, ScreenApi } from '../../../plugins/sdk'
+import type { LibraryItem, OpenOptions, OwnApi, ScreenApi } from '../../../plugins/sdk'
 import { NoneText } from '../../components/base/NoneText/NoneText'
 import { PluginView } from '../../components/media/PluginView/PluginView'
 import type { Item, Library } from '../../model/library'
@@ -20,11 +20,6 @@ export interface PluginScreenProps {
   onOpen: (id: string, opts?: OpenOptions) => void
   onOpenTag: (tag: string, opts?: OpenOptions) => void
   onOpenProject: (name: string, opts?: OpenOptions) => void
-  /** 作れなかったときは undefined。 */
-  onCreateNote: (note: NewNote) => Promise<Item | undefined>
-  onBody: (id: string, body: string) => void
-  onTags: (id: string, tags: string[]) => void
-  onRename: (id: string, name: string) => void
 }
 
 export function PluginScreen(props: PluginScreenProps) {
@@ -49,7 +44,7 @@ export function PluginScreen(props: PluginScreenProps) {
   const api: ScreenApi = {
     ...props.own,
     targets: () => props.targets.flatMap((id) => api.item(id) ?? []),
-    items: () => items(),
+    items: Object.assign(() => items(), props.own.items),
     item: (id) => {
       const it = props.lib.byId.get(id)
       return it && itemOf(it)
@@ -63,28 +58,6 @@ export function PluginScreen(props: PluginScreenProps) {
     openProject: (name, opts) => {
       if (!props.lib.projectBy.has(name)) throw new Error(`プロジェクト「${name}」が見つかりません`)
       props.onOpenProject(name, opts)
-    },
-    createNote: async (note = {}) => {
-      if (note.project !== undefined && !props.lib.projectBy.has(note.project))
-        throw new Error(`プロジェクト「${note.project}」が見つかりません`)
-      const it = await props.onCreateNote(note)
-      if (!it) throw new Error('ノートを作成できませんでした')
-      return itemOf(props.lib.byId.get(it.id) ?? it)
-    },
-    setBody: (id, body) => {
-      const it = need(id)
-      if (!it.note) throw new Error(`「${it.name}」はノートではありません`)
-      if (it.body !== body) props.onBody(id, body)
-    },
-    setTags: (id, tags) => {
-      need(id)
-      props.onTags(id, [...new Set(tags.map((t) => t.trim()).filter(Boolean))])
-    },
-    rename: (id, name) => {
-      need(id)
-      const n = name.trim()
-      if (!n) throw new Error('名前が空です')
-      props.onRename(id, n)
     },
   }
   return (

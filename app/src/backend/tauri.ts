@@ -37,7 +37,8 @@ import type {
   SettingValue,
   SlashInfo,
 } from '../plugins/types'
-import type { Caller, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
+import type { Caller, FetchInit, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
+import { type OpCall, opsOf } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
 import { type UiApi, type UiItem, type UiModule, loadUi } from '../plugins/ui'
 import type {
@@ -194,15 +195,30 @@ const callerOf = <M extends object>(item: UiItem, part: CapPart, owner: string, 
   },
 })
 
-/** 頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く。src-tauri/core/src/plugin/api/call.rs の plugin_fetch と合わせる。 */
-const fetchVia = async (plugin: string, url: string): Promise<Fetched> => {
-  const b = new Uint8Array(await invoke<ArrayBuffer>('plugin_fetch', { plugin, url }))
+/** 頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く形。src-tauri/core/src/framed.rs と合わせる。 */
+const framed = (head: unknown, body: Uint8Array) => {
+  const json = new TextEncoder().encode(JSON.stringify(head))
+  const out = new Uint8Array(4 + json.length + body.length)
+  new DataView(out.buffer).setUint32(0, json.length, true)
+  out.set(json, 4)
+  out.set(body, 4 + json.length)
+  return out
+}
+
+/** src-tauri/core/src/plugin/api/call.rs の plugin_fetch と合わせる。 */
+const fetchVia = async (plugin: string, url: string, init: FetchInit = {}): Promise<Fetched> => {
+  const sent = typeof init.body === 'string' ? new TextEncoder().encode(init.body) : (init.body ?? new Uint8Array())
+  const ask = { plugin, url, method: init.method ?? 'GET', headers: Object.entries(init.headers ?? {}) }
+  const b = new Uint8Array(await invoke<ArrayBuffer>('plugin_fetch', framed(ask, sent)))
   const n = new DataView(b.buffer, b.byteOffset, 4).getUint32(0, true)
-  const head: { status: number; url: string; type?: string } = JSON.parse(
+  const head: { status: number; url: string; type?: string; headers: Record<string, string> } = JSON.parse(
     new TextDecoder().decode(b.subarray(4, 4 + n)),
   )
   return { ...head, body: b.slice(4 + n) }
 }
+
+const op: OpCall = (method, params) => invoke('run_op', { method, params })
+const ops = opsOf(op)
 
 const setSetting = (plugin: string, key: string, value: SettingValue) =>
   invoke<void>('set_plugin_setting', { id: plugin, key, value })
@@ -265,6 +281,7 @@ export function tauriBackend(): Backend {
   let dropped: string[] = []
 
   const ownApi = (plugin: string): OwnApi => ({
+    ...ops,
     settings: () => invoke('plugin_settings', { plugin }),
     setSetting: (key, value) => setSetting(plugin, key, value),
     getData: async (key) => (await invoke<string | null>('plugin_data', { plugin, key })) ?? undefined,
@@ -282,7 +299,7 @@ export function tauriBackend(): Backend {
 
   const linkApi = (url: string, plugin: string): LinkApi => ({
     url,
-    fetch: (u) => fetchVia(plugin, u),
+    fetch: (u, init) => fetchVia(plugin, u, init),
     ...ownApi(plugin),
   })
 
@@ -607,7 +624,9 @@ export function tauriBackend(): Backend {
         if (v.kind === 'ui') {
           const url = pluginUrl(v.plugin, v.module)
           const mod = await loadUi(url).catch((e: unknown) => console.warn('スクリプトを読めない', e))
-          return mod && !mod.mount && v.then ? viewOf(v.then) : { kind: 'ui', plugin: v.plugin, url }
+          const then = v.then
+          if (!then) return { kind: 'ui', plugin: v.plugin, url }
+          return mod && !mod.mount ? viewOf(then) : { kind: 'ui', plugin: v.plugin, url, fallback: () => viewOf(then) }
         }
         if (v.kind === 'link') return { kind: 'link', url: v.url }
         if (v.kind !== 'decoded') return { kind: v.kind }
@@ -633,7 +652,7 @@ export function tauriBackend(): Backend {
     },
     uiApi,
     ownApi,
-    op: (method, params) => invoke('run_op', { method, params }),
+    op,
     notes: () => notes,
     covers: () => covers,
     async renderCode(plugin, lang, source) {

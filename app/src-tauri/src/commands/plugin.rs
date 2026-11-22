@@ -11,18 +11,13 @@ use super::{Owned, run};
 /// スクリプトから、コアの操作の一覧にある操作を呼ぶ。
 #[tauri::command]
 pub async fn run_op(
-    core: State<'_, Core>,
+    app: AppHandle,
     method: String,
     params: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
-    let core = core.inner().clone();
     run(move || {
-        patchouli_core::ops::call(
-            &core,
-            &patchouli_core::ops::Caller::Script,
-            &method,
-            &params,
-        )
+        patchouli_core::ops::check(&patchouli_core::ops::Caller::Script, &method, &params)?;
+        crate::remote::ops::call(&app, &method, &params)
     })
     .await
 }
@@ -96,11 +91,11 @@ pub async fn item_decoded(
 #[tauri::command]
 pub async fn plugin_fetch(
     core: State<'_, Core>,
-    plugin: String,
-    url: String,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<tauri::ipc::Response, String> {
+    let raw = Owned::of(&request)?;
     let core = core.inner().clone();
-    run(move || patchouli_core::plugin::api::call::plugin_fetch(&core, plugin, url))
+    run(move || raw.with(|r| patchouli_core::plugin::api::call::plugin_fetch(&core, r.body)))
         .await
         .map(tauri::ipc::Response::new)
 }

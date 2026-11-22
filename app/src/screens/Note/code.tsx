@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
-import type { CodeApi, CodeImage, Fetched, OwnApi } from '../../../plugins/sdk'
+import type { CodeApi, CodeImage, FetchInit, Fetched, OwnApi } from '../../../plugins/sdk'
 import { type CodeView, type NoteSyntax, syntaxOf } from '../../components/editor/NoteEditor/NoteEditor'
 import { PluginView } from '../../components/media/PluginView/PluginView'
 import { message } from '../../model/busy'
@@ -12,7 +12,7 @@ export interface CodeHost {
   uiUrl?: (ui: UiRef) => string
   own: (plugin: string) => OwnApi
   renderCode?: (plugin: string, lang: string, source: string) => Promise<CodeImage>
-  fetch?: (plugin: string, url: string) => Promise<Fetched>
+  fetch?: (plugin: string, url: string, init?: FetchInit) => Promise<Fetched>
 }
 
 type Render = NonNullable<CodeHost['renderCode']>
@@ -35,7 +35,7 @@ function scriptView(c: CodeInfo, url: string, host: CodeHost): CodeView {
         setSource: (s) => block.setSource(s),
         wasm: () =>
           renderCode ? renderCode(c.plugin, c.lang, source()) : unavailable(' WASM による描画を利用できません'),
-        fetch: (u) => (fetch ? fetch(c.plugin, u) : unavailable('データを取得できません')),
+        fetch: (u, init) => (fetch ? fetch(c.plugin, u, init) : unavailable('データを取得できません')),
       }
       const dispose = render(() => <PluginView url={url} api={api} code={c.lang} />, el)
       return { update: (b) => setSource(b.source), destroy: dispose }

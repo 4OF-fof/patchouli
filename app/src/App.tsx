@@ -205,7 +205,6 @@ export function App(props: AppProps) {
     failLoad,
   })
   const {
-    changeFile,
     editItem,
     recentTags,
     tagItem,
@@ -223,8 +222,6 @@ export function App(props: AppProps) {
     createProject,
     addNote,
     createNote,
-    addNoteWith,
-    setTags,
     renameTag,
     merging,
     setMerging,
@@ -321,11 +318,6 @@ export function App(props: AppProps) {
     screenOfView,
     go,
     openItem,
-    addNoteWith,
-    changeFile,
-    editItem,
-    setTags,
-    renameItem,
     suggestions,
     setBarRequest,
     notify,

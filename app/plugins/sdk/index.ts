@@ -16,6 +16,9 @@ export type SettingValue = boolean | number | string
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
 export type * from './manifest.ts'
+export type * from './ops.ts'
+
+import type { Ops } from './ops.ts'
 
 /** スクリプトに渡される素材情報。 */
 export interface Item {
@@ -51,9 +54,9 @@ export interface Caller<M extends object = AnyMethods> {
   call<K extends keyof M & string>(method: K, ...args: ArgsOf<M[K]>): Promise<ResultOf<M[K]>>
 }
 
-/** プラグイン設定と保存データの操作 API。 */
-export interface OwnApi<T extends PluginTypes = PluginTypes> {
-  /** 現在の設定値を取得する。 */
+/** どのスクリプトの API にもある部分。ライブラリの操作（Ops）と、プラグインの設定・保存データ。 */
+export interface OwnApi<T extends PluginTypes = PluginTypes> extends Ops {
+  /** 現在の設定値を取得する。secret の値も含む。 */
   settings(): Promise<SettingsOf<T>>
   setSetting<K extends keyof SettingsOf<T> & string>(key: K, value: SettingsOf<T>[K]): Promise<void>
   /** ライブラリごとに保存されたプラグイン固有データを取得する（WASM の get-data と共通）。未保存の場合は undefined。 */
@@ -80,22 +83,31 @@ export interface Detail {
   value: string
 }
 
+/** api.fetch で送るもの。method の省略時は GET。GET では body を送れない。 */
+export interface FetchInit {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  headers?: Record<string, string>
+  body?: string | Uint8Array
+}
+
 /** api.fetch のレスポンス。url はリダイレクト解決後の URL。 */
 export interface Fetched {
   status: number
   url: string
   /** Content-Type。 */
   type?: string
+  /** 名前は小文字。同じ名前が複数あれば「, 」でつなぐ。 */
+  headers: Record<string, string>
   body: Uint8Array<ArrayBuffer>
 }
 
 /**
- * URL 用の API。fetch はアプリ本体経由で HTTP GET を行うため CORS の制限を受けない。
+ * URL 用の API。fetch はアプリ本体経由で通信するため CORS の制限を受けない。
  * 通信先は plugin.json の types の fetch に指定したホスト名に制限される（最大 16 MB）。
  */
 export interface LinkApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
   url: string
-  fetch(url: string): Promise<Fetched>
+  fetch(url: string, init?: FetchInit): Promise<Fetched>
 }
 
 /** plugin.json の link の handles に書いたホスト名の URL を描画する実装。サムネイル・詳細欄・区間データは WASM の link-thumbnail・link-details・link-excerpt が作る。 */
@@ -123,7 +135,7 @@ export interface CodeApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> 
   setSource(source: string): void
   /** WASM の code の render を現在の source で呼び出す。plugin.wasm が code を export していない場合は失敗する。 */
   wasm(): Promise<CodeImage>
-  fetch(url: string): Promise<Fetched>
+  fetch(url: string, init?: FetchInit): Promise<Fetched>
 }
 
 /** plugin.json の note の handles に書いた言語のコードブロック描画モジュール。 */
@@ -180,32 +192,18 @@ export interface OpenOptions {
   newTab?: boolean
 }
 
-/** 作成するノートの指定。同名のノートがある場合は末尾に連番が付く。project 省略時は所属なしになる。 */
-export interface NewNote {
-  name?: string
-  body?: string
-  project?: string
-}
-
-/**
- * カスタム画面用の API。更新操作は即座に items に反映された後、ディスクへ保存される（保存失敗時はエラー通知を出して再読み込みされる）。
- */
+/** カスタム画面用の API。 */
 export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
   /** 右クリックメニューから開いた際に選択されていた項目。メニュー以外から開いた場合は空配列。 */
   targets(): LibraryItem[]
-  /** 現在のライブラリ内の全項目。 */
-  items(): LibraryItem[]
+  /** items() は現在のライブラリ内の全項目。items.list などはライブラリの操作（Ops）。 */
+  items: Ops['items'] & (() => LibraryItem[])
   item(id: string): LibraryItem | undefined
   /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onChange(fn: () => void): () => void
   open(id: string, opts?: OpenOptions): void
   openTag(tag: string, opts?: OpenOptions): void
   openProject(name: string, opts?: OpenOptions): void
-  createNote(note?: NewNote): Promise<LibraryItem>
-  /** ノートの本文を更新する。 */
-  setBody(id: string, body: string): void
-  setTags(id: string, tags: string[]): void
-  rename(id: string, name: string): void
 }
 
 /** アプリに追加するカスタム画面 1 つ。ホームや「すべて」と並べてナビゲーションメニューやコマンドから開ける。plugin.json の page の type が必要。 */
@@ -239,8 +237,11 @@ export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>
   readonly editing: boolean
   /** 編集モードの開始・終了時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onEditing(fn: (editing: boolean) => void): () => void
-  /** 画面に表示されている対象項目の一覧。タグ画面でサブタグ絞り込み中は絞り込み後の項目、プロジェクト画面ではサブフォルダ内を含む全項目。 */
-  items(): LibraryItem[]
+  /**
+   * items() は画面に表示されている対象項目の一覧。タグ画面でサブタグ絞り込み中は絞り込み後の項目、プロジェクト画面ではサブフォルダ内を含む全項目。
+   * items.list などはライブラリの操作（Ops）。
+   */
+  items: Ops['items'] & (() => LibraryItem[])
   /** 対象項目またはカードの保存値が変更されたときに呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onChange(fn: () => void): () => void
   open(id: string, opts?: OpenOptions): void
@@ -273,10 +274,16 @@ export interface SlashItem {
   insert: string
 }
 
+/** mount の戻り値。関数は画面を閉じるときに呼ばれる。false は「扱わない」。 */
+export type Mounted = void | (() => void) | false
+
 /** スクリプト（script.ts）の ES モジュールが default エクスポートするオブジェクト。plugin.json の types に書いた機能のものだけを実装すればよい。 */
 export interface PluginModule<T extends PluginTypes = PluginTypes> {
-  /** format の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。 */
-  mount?(el: HTMLElement, api: Api<T>): void | (() => void)
+  /**
+   * format の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。
+   * false（または false になる Promise）を返すと、WASM の view が作った画像か、本体が読める形式ならその表示に切り替わる。
+   */
+  mount?(el: HTMLElement, api: Api<T>): Mounted | Promise<Mounted>
   /**
    * サムネイルにカーソルを合わせたときのホバー表示を el 内に描画する。戻り値の関数はカーソルが離れたときに呼ばれる。
    * カーソルが乗っている 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能。

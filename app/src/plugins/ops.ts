@@ -1,0 +1,59 @@
+/* スクリプトの API の、ライブラリを操作する口。名前は src-tauri/core/src/ops/list.rs の method を . で分けた階層にする。 */
+import type { Ops } from '../../plugins/sdk'
+
+/** コアの操作を呼ぶ。戻り値の形は呼ぶ側が決める。 */
+export type OpCall = <T>(method: string, params: object) => Promise<T>
+
+export const opsOf = (op: OpCall): Ops => ({
+  library: {
+    info: () => op('library.info', {}),
+  },
+  items: {
+    list: (p = {}) => op('items.list', p),
+    get: (p) => op('items.get', p),
+    import: (p) => op('items.import', p),
+    importUrl: (p) => op('items.importUrl', p),
+    addLink: (p) => op('items.addLink', p),
+    importData: (p) => op('items.importData', p),
+    replace: (p) => op('items.replace', p),
+    update: (p) => op('items.update', p),
+    setTags: (p) => op('items.setTags', p),
+    rename: (p) => op('items.rename', p),
+    move: (p) => op('items.move', p),
+    delete: (p) => op('items.delete', p),
+  },
+  notes: {
+    read: (p) => op('notes.read', p),
+    create: (p) => op('notes.create', p),
+    write: (p) => op('notes.write', p),
+    append: (p) => op('notes.append', p),
+  },
+  tags: {
+    list: () => op('tags.list', {}),
+    rename: (p) => op('tags.rename', p),
+  },
+  projects: {
+    list: () => op('projects.list', {}),
+    create: (p) => op('projects.create', p),
+    rename: (p) => op('projects.rename', p),
+    delete: (p) => op('projects.delete', p),
+  },
+  groups: {
+    create: (p) => op('groups.create', p),
+  },
+  search: {
+    content: (p) => op('search.content', p),
+    embed: (p) => op('search.embed', p),
+  },
+  export: {
+    clipboard: (p) => op('export.clipboard', p),
+    file: (p) => op('export.file', p),
+  },
+  app: {
+    show: (p = {}) => op('app.show', p),
+    quit: () => op('app.quit', {}),
+  },
+})
+
+/** ライブラリを操作できない環境（見本・Storybook）の窓口。 */
+export const NO_OPS = opsOf(() => Promise.reject(new Error('この環境ではライブラリを操作できません')))

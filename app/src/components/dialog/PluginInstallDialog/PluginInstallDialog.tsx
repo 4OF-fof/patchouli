@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import { FULL_ACCESS, PERMISSION, clashTarget, sourceLabel } from '../../../plugins/labels'
+import { PERMISSION, SCRIPT_ACCESS, clashTarget, sourceLabel } from '../../../plugins/labels'
 import type { Prepared } from '../../../plugins/types'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { Button } from '../../controls/Button/Button'
@@ -18,10 +18,9 @@ export function PluginInstallDialog(props: PluginInstallDialogProps) {
   const p = () => props.prepared.plugin
   const added = () => props.prepared.added
   const rows = () => [
-    ...(added().full ? [{ ...FULL_ACCESS, full: true }] : []),
-    ...added().permissions.map((x) => ({ label: PERMISSION[x] ?? x, text: '', full: false })),
-    ...(added().commands.length ? [{ label: '外部ツールの実行', text: added().commands.join(', '), full: false }] : []),
-    ...(added().fetch.length ? [{ label: '接続先', text: added().fetch.join(', '), full: false }] : []),
+    ...added().permissions.map((x) => ({ label: PERMISSION[x] ?? x, text: '' })),
+    ...(added().commands.length ? [{ label: '外部ツールの実行', text: added().commands.join(', ') }] : []),
+    ...(added().fetch.length ? [{ label: '接続先', text: added().fetch.join(', ') }] : []),
   ]
   const verb = () => (props.prepared.first ? 'インストール' : '更新')
   const install = () => !props.busy && props.onInstall?.()
@@ -67,12 +66,28 @@ export function PluginInstallDialog(props: PluginInstallDialogProps) {
       <Show when={p().description}>
         <p>{p().description}</p>
       </Show>
-      <Show when={rows().length} fallback={<p class={styles.none}>特別な権限は使用しません</p>}>
+      <Show when={added().full}>
+        <h3>{props.prepared.first ? SCRIPT_ACCESS.label : `新しく追加される${SCRIPT_ACCESS.label}`}</h3>
+        <p class={styles.script}>{SCRIPT_ACCESS.text}</p>
+        <ul class={styles.risks}>
+          <For each={SCRIPT_ACCESS.can}>
+            {(c) => (
+              <li data-full="true">
+                <span>{c}</span>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
+      <Show when={!added().full && !rows().length}>
+        <p class={styles.none}>特別な権限は使用しません</p>
+      </Show>
+      <Show when={rows().length}>
         <h3>{props.prepared.first ? '使用する権限' : '新しく追加される権限'}</h3>
         <ul class={styles.risks}>
           <For each={rows()}>
             {(r) => (
-              <li data-full={r.full}>
+              <li>
                 <span>{r.label}</span>
                 <Show when={r.text}>
                   <small>{r.text}</small>

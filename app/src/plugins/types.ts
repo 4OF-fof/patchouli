@@ -140,6 +140,8 @@ export type Setting = {
   | { kind: 'number'; min?: number | null; max?: number | null; step?: number | null }
   | { kind: 'text' }
   | { kind: 'choice'; choices: { value: string; label: string }[] }
+  /** 端末ごとに OS の資格情報の保管庫に入れる文字列。画面では伏せて出す。 */
+  | { kind: 'secret' }
 )
 
 export type PluginState = 'active' | 'missing' | 'broken' | 'blocked' | 'disabled'
@@ -269,7 +271,8 @@ export type ItemView =
   | { kind: 'image'; url?: string }
   | { kind: 'video' }
   | { kind: 'audio' }
-  | { kind: 'ui'; plugin: string; url: string }
+  /** fallback は、スクリプトの mount が false を返したときに出すもの。 */
+  | { kind: 'ui'; plugin: string; url: string; fallback?: () => Promise<ItemView | null> }
   /** ファイルが指す URL。ui があれば links のプラグインが描き、なければページをそのまま出す。 */
   | { kind: 'link'; url: string; ui?: { plugin: string; url: string } }
   /** アーカイブの中のノート。読み取り専用で表示する。 */
