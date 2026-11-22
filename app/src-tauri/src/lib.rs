@@ -10,6 +10,9 @@ use shell::{ghost, tray, web};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    if let Some(code) = patchouli_core::ai::embed::worker::from_args() {
+        std::process::exit(code);
+    }
     let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             commands::library::open_library,

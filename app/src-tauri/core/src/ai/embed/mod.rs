@@ -1,19 +1,24 @@
-//! EmbeddingGemma 2 を llama-server で動かし、区間と文章をベクトルにする。
-//! サーバーは使うときに起動し、5 分使わなければ止める。アプリが落ちても残らないよう、
-//! Windows ではジョブに入れ、ほかでは標準入力が閉じたら止める sh で包む。
+//! EmbeddingGemma 2 を AI の子プロセスで動かし、区間と文章をベクトルにする。
+//! 子プロセスは本体の実行ファイルを worker::ARG 付きで起動したもので、使うときに起動し、5 分使わなければ止める。
+//! AI が落ちても本体は落ちず、止めれば GPU のメモリを返す。アプリが落ちても残らないよう、
+//! Windows ではジョブに入れ、ほかでは子プロセスが本体の終了を見て止まる。
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, OnceLock};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::{Mutex, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use serde_json::{Value, json};
 
 use crate::plugin::ExcerptMedia;
+use worker::{Reply, Request};
 
 pub mod install;
+pub mod worker;
 
 /// ベクトルの鍵に入れるモデルの名前。モデルか、モデルへの渡し方を変えたら変える。
 pub const MODEL: &str = "embeddinggemma-2-Q8_0/1";
@@ -24,12 +29,13 @@ const MMPROJ_FILE: &str = "mmproj-embeddinggemma-2-Q8_0.gguf";
 /// 使わないまま、これだけたったら止める。
 const IDLE: Duration = Duration::from_secs(300);
 const START_LIMIT: Duration = Duration::from_secs(90);
-const HEALTH_TIMEOUT: Duration = Duration::from_secs(2);
 const EMBED_TIMEOUT: Duration = Duration::from_secs(120);
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
+/// 処理中に止めるよう頼まれた。
+static STOP: AtomicBool = AtomicBool::new(false);
 
-/// llama.cpp とモデルの置き場。開発中は PATCHOULI_EMBED_DIR か example/dev-embed を使う。
+/// モデルの置き場。開発中は PATCHOULI_EMBED_DIR か example/dev-embed を使う。
 pub fn init(app_data: &Path) {
     #[cfg(debug_assertions)]
     let dir = {
@@ -45,41 +51,31 @@ fn dir() -> PathBuf {
     DIR.get().cloned().unwrap_or_default()
 }
 
-fn exe() -> PathBuf {
-    let name = if cfg!(windows) {
-        "llama-server.exe"
-    } else {
-        "llama-server"
-    };
-    dir().join("llama").join(name)
-}
-
 fn models() -> PathBuf {
     dir().join("models")
 }
 
 pub fn installed() -> bool {
-    exe().is_file() && models().join(MODEL_FILE).is_file() && models().join(MMPROJ_FILE).is_file()
+    models().join(MODEL_FILE).is_file() && models().join(MMPROJ_FILE).is_file()
 }
 
-struct Server {
+struct Worker {
     child: Child,
-    port: u16,
+    stdin: ChildStdin,
+    replies: Receiver<Reply>,
     used: Instant,
 }
 
-impl Drop for Server {
+impl Drop for Worker {
     fn drop(&mut self) {
-        // sh で包んだときは、標準入力を閉じると中の llama-server も止まる
-        drop(self.child.stdin.take());
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
 
-fn server() -> &'static Mutex<Option<Server>> {
-    static S: OnceLock<Mutex<Option<Server>>> = OnceLock::new();
-    S.get_or_init(|| Mutex::new(None))
+fn worker() -> &'static Mutex<Option<Worker>> {
+    static W: OnceLock<Mutex<Option<Worker>>> = OnceLock::new();
+    W.get_or_init(|| Mutex::new(None))
 }
 
 fn watch_idle() {
@@ -88,10 +84,10 @@ fn watch_idle() {
         std::thread::spawn(|| {
             loop {
                 std::thread::sleep(Duration::from_secs(30));
-                if let Ok(mut g) = server().lock()
-                    && g.as_ref().is_some_and(|s| s.used.elapsed() > IDLE)
+                if let Ok(mut g) = worker().lock()
+                    && g.as_ref().is_some_and(|w| w.used.elapsed() > IDLE)
                 {
-                    log::info!("llama-server を止めた");
+                    log::info!("AI の子プロセスを止めた");
                     *g = None;
                 }
             }
@@ -99,58 +95,50 @@ fn watch_idle() {
     });
 }
 
-fn quiet(exe: &Path) -> Command {
+/// 本体の実行ファイルを、黒い窓を出さずに起動する。
+fn command(arg: &str) -> Result<Command, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut c = Command::new(exe);
+    c.arg(arg);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        // 黒い窓を出さない
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         c.creation_flags(CREATE_NO_WINDOW);
     }
-    c.stdin(Stdio::null());
-    c
+    c.stderr(if cfg!(debug_assertions) {
+        Stdio::inherit()
+    } else {
+        Stdio::null()
+    });
+    Ok(c)
 }
 
-/// llama-server が使える GPU の名前。空なら CPU で動かす。
+/// 子プロセスの応答の行。ほかの行は llama.cpp が書いたものなので読み飛ばす。
+fn parse(line: &str) -> Option<Reply> {
+    serde_json::from_str(line.strip_prefix(worker::MARK)?).ok()
+}
+
+/// AI が使える GPU の名前。空なら CPU で動かす。
 pub fn gpus() -> Result<Vec<String>, String> {
     static FOUND: Mutex<Option<Vec<String>>> = Mutex::new(None);
     let mut g = FOUND.lock().map_err(|e| e.to_string())?;
     if let Some(v) = g.as_ref() {
         return Ok(v.clone());
     }
-    let out = quiet(&exe())
-        .arg("--list-devices")
+    let out = command(worker::DEVICES_ARG)?
+        .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("llama-server の起動に失敗しました：{e}"))?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    let v: Vec<String> = text
+        .map_err(|e| format!("AI の子プロセスの起動に失敗しました：{e}"))?;
+    let v = String::from_utf8_lossy(&out.stdout)
         .lines()
-        .skip_while(|l| !l.starts_with("Available devices"))
-        .skip(1)
-        .filter_map(|l| {
-            let (_, name) = l.trim().split_once(": ")?;
-            Some(name.split(" (").next().unwrap_or(name).to_owned())
+        .find_map(|l| match parse(l) {
+            Some(Reply::Devices(v)) => Some(v),
+            _ => None,
         })
-        .collect();
+        .ok_or("AI が使える GPU を取得できません")?;
     *g = Some(v.clone());
     Ok(v)
-}
-
-#[cfg(windows)]
-fn command(exe: &Path) -> Command {
-    quiet(exe)
-}
-
-/// sh が llama-server を待ち、別のサブシェルが標準入力の終わり（アプリが閉じたか落ちた）で止める。
-#[cfg(not(windows))]
-fn command(exe: &Path) -> Command {
-    let mut c = Command::new("sh");
-    c.arg("-c")
-        .arg(r#""$0" "$@" & p=$!; (read _; kill $p) & wait $p"#)
-        .arg(exe)
-        .stdin(Stdio::piped());
-    c
 }
 
 /// アプリのジョブに入れる。ジョブのハンドルは閉じずに持ち、アプリが終わるとジョブごと止まる。
@@ -180,84 +168,96 @@ fn bind(child: &Child) {
         if ok == 0 { 0 } else { job as usize }
     });
     if job == 0 || unsafe { AssignProcessToJobObject(job as HANDLE, child.as_raw_handle()) } == 0 {
-        log::warn!("llama-server をアプリのジョブに入れられない");
+        log::warn!("AI の子プロセスをアプリのジョブに入れられない");
     }
 }
 
 #[cfg(not(windows))]
 fn bind(_: &Child) {}
 
-fn port() -> Result<u16, String> {
-    let mut g = server().lock().map_err(|e| e.to_string())?;
-    if let Some(s) = g.as_mut()
-        && matches!(s.child.try_wait(), Ok(None))
-    {
-        s.used = Instant::now();
-        return Ok(s.port);
-    }
-    *g = None;
+fn start() -> Result<Worker, String> {
     if !installed() {
-        return Err("llama.cpp かモデルが見つかりません".into());
+        return Err("AI のモデルが見つかりません".into());
     }
     watch_idle();
-    let port = std::net::TcpListener::bind("127.0.0.1:0")
-        .and_then(|l| l.local_addr())
-        .map_err(|e| e.to_string())?
-        .port();
-    let child = command(&exe())
-        .arg("-m")
+    let start = Instant::now();
+    let mut child = command(worker::ARG)?
         .arg(models().join(MODEL_FILE))
-        .arg("--mmproj")
         .arg(models().join(MMPROJ_FILE))
-        .args(["--embeddings", "-ngl", "99", "-c", "8192", "-ub", "8192"])
-        .args(["-b", "8192", "-np", "1", "--image-max-tokens", "280"])
-        .args(["--host", "127.0.0.1", "--port", &port.to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("llama-server の起動に失敗しました：{e}"))?;
+        .map_err(|e| format!("AI の子プロセスの起動に失敗しました：{e}"))?;
     bind(&child);
-    let mut s = Server {
+    let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        return Err("AI の子プロセスと接続できません".into());
+    };
+    let (tx, replies) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if let Some(r) = parse(&line)
+                && tx.send(r).is_err()
+            {
+                break;
+            }
+        }
+    });
+    let w = Worker {
         child,
-        port,
+        stdin,
+        replies,
         used: Instant::now(),
     };
-    let start = Instant::now();
-    while ureq::get(format!("http://127.0.0.1:{port}/health"))
-        .config()
-        .timeout_global(Some(HEALTH_TIMEOUT))
-        .build()
-        .call()
-        .is_err()
-    {
-        if !matches!(s.child.try_wait(), Ok(None)) {
-            return Err("llama-server が途中で終了しました".into());
+    match w.replies.recv_timeout(START_LIMIT) {
+        Ok(Reply::Ready) => {}
+        Ok(Reply::Error(e)) => return Err(e),
+        Ok(_) | Err(RecvTimeoutError::Disconnected) => {
+            return Err("AI の子プロセスが途中で終了しました".into());
         }
-        if start.elapsed() > START_LIMIT {
+        Err(RecvTimeoutError::Timeout) => {
             return Err(format!(
-                "llama-server の起動が {} 秒以内に終わりませんでした",
+                "AI の子プロセスの起動が {} 秒以内に終わりませんでした",
                 START_LIMIT.as_secs()
             ));
         }
-        std::thread::sleep(Duration::from_millis(300));
     }
     log::info!(
-        "llama-server を起動した（{:.1} 秒）",
+        "AI の子プロセスを起動した（{:.1} 秒）",
         start.elapsed().as_secs_f32()
     );
-    s.used = Instant::now();
-    *g = Some(s);
-    Ok(port)
+    Ok(w)
 }
 
-/// llama-server を起動し終えるまで待つ。
-pub fn warm() -> Result<(), String> {
-    port().map(|_| ())
-}
-
-pub fn shutdown() {
-    if let Ok(mut g) = server().lock() {
+/// 動いている子プロセス。なければ起動する。
+fn running(g: &mut Option<Worker>) -> Result<&mut Worker, String> {
+    if g
+        .as_mut()
+        .is_some_and(|w| !matches!(w.child.try_wait(), Ok(None)))
+    {
         *g = None;
+    }
+    if g.is_none() {
+        STOP.store(false, Ordering::Relaxed);
+        *g = Some(start()?);
+    }
+    let w = g.as_mut().ok_or("AI の子プロセスが見つかりません")?;
+    w.used = Instant::now();
+    Ok(w)
+}
+
+/// AI の子プロセスを起動し終えるまで待つ。
+pub fn warm() -> Result<(), String> {
+    let mut g = worker().lock().map_err(|e| e.to_string())?;
+    running(&mut g).map(|_| ())
+}
+
+/// 処理中なら、終わってから止める。
+pub fn shutdown() {
+    match worker().try_lock() {
+        Ok(mut g) => *g = None,
+        Err(TryLockError::Poisoned(e)) => *e.into_inner() = None,
+        Err(TryLockError::WouldBlock) => STOP.store(true, Ordering::Relaxed),
     }
 }
 
@@ -267,54 +267,57 @@ pub fn normalize(mut v: Vec<f32>) -> Vec<f32> {
     v
 }
 
-fn embed(input: Value) -> Result<Vec<f32>, String> {
-    let port = port()?;
-    let mut res = ureq::post(format!("http://127.0.0.1:{port}/v1/embeddings"))
-        .config()
-        .timeout_global(Some(EMBED_TIMEOUT))
-        .build()
-        .send_json(json!({ "model": "embeddinggemma", "input": [input] }))
-        .map_err(|e| e.to_string())?;
-    let v: Value = res.body_mut().read_json().map_err(|e| e.to_string())?;
-    let e = v["data"][0]["embedding"]
-        .as_array()
-        .ok_or("llama-server からベクトルが返ってきませんでした")?;
-    if let Ok(mut g) = server().lock()
-        && let Some(s) = g.as_mut()
-    {
-        s.used = Instant::now();
+/// 頼みは 1 つずつ流す。
+fn embed(req: &Request) -> Result<Vec<f32>, String> {
+    let line = serde_json::to_string(req).map_err(|e| e.to_string())?;
+    let mut g = worker().lock().map_err(|e| e.to_string())?;
+    let w = running(&mut g)?;
+    let r = writeln!(w.stdin, "{line}")
+        .and_then(|()| w.stdin.flush())
+        .map_err(|_| RecvTimeoutError::Disconnected)
+        .and_then(|()| w.replies.recv_timeout(EMBED_TIMEOUT));
+    w.used = Instant::now();
+    if STOP.swap(false, Ordering::Relaxed) {
+        *g = None;
     }
-    Ok(normalize(
-        e.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect(),
-    ))
+    match r {
+        Ok(Reply::Vector(v)) => Ok(normalize(v)),
+        Ok(Reply::Error(e)) => Err(e),
+        Ok(_) | Err(RecvTimeoutError::Disconnected) => {
+            *g = None;
+            Err("AI の子プロセスが途中で終了しました".into())
+        }
+        Err(RecvTimeoutError::Timeout) => {
+            *g = None;
+            Err(format!(
+                "AI の処理が {} 秒以内に終わりませんでした",
+                EMBED_TIMEOUT.as_secs()
+            ))
+        }
+    }
 }
 
-fn image_part(b: &[u8]) -> Value {
-    let mime = if b.starts_with(b"\x89PNG") {
-        "image/png"
-    } else {
-        "image/jpeg"
-    };
-    json!({ "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{}", STANDARD.encode(b)) } })
+fn media_of<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> Request {
+    Request::Media {
+        parts: parts.into_iter().map(|b| STANDARD.encode(b)).collect(),
+    }
 }
 
 /// 素材の文章は classification、検索の言葉は search result の書き方で渡す。
 pub fn text(task: &str, s: &str) -> Result<Vec<f32>, String> {
-    embed(json!(format!("task: {task} | query: {s}")))
+    embed(&Request::Text {
+        text: format!("task: {task} | query: {s}"),
+    })
 }
 
 pub fn image(b: &[u8]) -> Result<Vec<f32>, String> {
-    embed(json!({ "content": [image_part(b)] }))
+    embed(&media_of([b]))
 }
 
 pub fn media(m: &ExcerptMedia) -> Result<Vec<f32>, String> {
     match m {
-        ExcerptMedia::Images(bs) => {
-            embed(json!({ "content": bs.iter().map(|b| image_part(b)).collect::<Vec<_>>() }))
-        }
-        ExcerptMedia::Audio(wav) => embed(
-            json!({ "content": [{ "type": "input_audio", "input_audio": { "data": STANDARD.encode(wav), "format": "wav" } }] }),
-        ),
+        ExcerptMedia::Images(bs) => embed(&media_of(bs.iter().map(Vec::as_slice))),
+        ExcerptMedia::Audio(wav) => embed(&media_of([wav.as_slice()])),
         ExcerptMedia::Text(s) => text("classification", s),
     }
 }

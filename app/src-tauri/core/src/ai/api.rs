@@ -16,7 +16,7 @@ pub struct AutoTag {
     downloading: bool,
     /// これからダウンロードする大きさ
     need: u64,
-    /// llama-server が使える GPU。空なら CPU で動かす。入れる前は None
+    /// AI が使える GPU。空なら CPU で動かす。入れる前は None
     gpus: Option<Vec<String>>,
     suggest: settings::TagSuggest,
     search: bool,
@@ -50,7 +50,7 @@ struct DownloadProgress<'a> {
     total: u64,
 }
 
-/// 有効にするときは、なければ llama.cpp とモデルをダウンロードし終えてから、いまのライブラリのベクトルを作り始める。
+/// 有効にするときは、なければモデルをダウンロードし終えてから、いまのライブラリのベクトルを作り始める。
 pub fn set_auto_tag(core: &Core, on: bool) -> Result<(), String> {
     {
         if !on {
@@ -103,7 +103,7 @@ pub fn set_content_search(core: &Core, on: bool) -> Result<(), String> {
     settings::set_content_search(core, on)
 }
 
-/// 内容での検索に入ったときに呼ぶ。llama-server が起動し終えるまで待つ。
+/// 内容での検索に入ったときに呼ぶ。AI の子プロセスが起動し終えるまで待つ。
 pub fn prepare_content_search(core: &Core) -> Result<(), String> {
     {
         if !settings::auto_tag(core)? {

@@ -536,7 +536,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
           {
             page: 'general' as const,
             group: 'AI 機能',
-            words: 'AI 機能を有効化 自動分類 AI 検索 タグ 候補 モデル llama.cpp 実行環境 GPU',
+            words: 'AI 機能を有効化 自動分類 AI 検索 タグ 候補 モデル 実行環境 GPU',
             body: () => aiSettings(props.onAutoTagChange!),
           },
         ]
@@ -720,7 +720,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
                 value: a().enabled || downloading(),
                 help: a().installed
                   ? '自動分類と AI 検索に使用します'
-                  : `自動分類と AI 検索に使用します。有効にすると、モデルと llama.cpp（${bytesLabel(a().need)}）をダウンロードします`,
+                  : `自動分類と AI 検索に使用します。有効にすると、モデル（${bytesLabel(a().need)}）をダウンロードします`,
               }}
               disabled={downloading()}
               onChange={(v) => changeAutoTag(change, v === true)}

@@ -1,4 +1,4 @@
-//! llama.cpp とモデルをダウンロードする。版とハッシュは固定し、途中で切れたら続きから読む。
+//! モデルをダウンロードする。版とハッシュは固定し、途中で切れたら続きから読む。
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
-use super::{dir, exe, models};
+use super::{dir, models};
 
 struct Asset {
     url: &'static str,
@@ -16,59 +16,6 @@ struct Asset {
     size: u64,
     sha256: &'static str,
 }
-
-const LLAMA_BUILD: &str = "b12020";
-
-macro_rules! llama {
-    ($file:literal, $size:literal, $sha:literal) => {
-        Asset {
-            url: concat!(
-                "https://github.com/ggml-org/llama.cpp/releases/download/b12020/",
-                $file
-            ),
-            name: $file,
-            size: $size,
-            sha256: $sha,
-        }
-    };
-}
-
-#[cfg(all(windows, target_arch = "x86_64"))]
-const LLAMA: Asset = llama!(
-    "llama-b12020-bin-win-vulkan-x64.zip",
-    37515077,
-    "aa3452dfa16cdf7d902b44e5445e43e13023c64fb179ca7a13d60611d4371691"
-);
-#[cfg(all(windows, target_arch = "aarch64"))]
-const LLAMA: Asset = llama!(
-    "llama-b12020-bin-win-vulkan-arm64.zip",
-    25593820,
-    "d93e464293c10192035fcb40e002e7b2a6333c204771e86030f43721596f744a"
-);
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-const LLAMA: Asset = llama!(
-    "llama-b12020-bin-ubuntu-vulkan-x64.tar.gz",
-    35664875,
-    "8b7ec1fbef304ea4e024cf34f68ef1276556b38b666dc71b8af5de6e9d93b42c"
-);
-#[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-const LLAMA: Asset = llama!(
-    "llama-b12020-bin-ubuntu-vulkan-arm64.tar.gz",
-    28986505,
-    "e4db03071cffa07d3ff278cc39545db7ae729fa6ca907fc96af3f01a70272b30"
-);
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-const LLAMA: Asset = llama!(
-    "llama-b12020-bin-macos-arm64.tar.gz",
-    16509249,
-    "b630ebd5da34b02e86f7294dd5743aba842a0a02cb023130debd64599721c541"
-);
-#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-const LLAMA: Asset = llama!(
-    "llama-b12020-bin-macos-x64.tar.gz",
-    12248997,
-    "774fba46a668cf6c94eb8d515b2dfb5897878ab6da08943585f487a1dd1aa6a0"
-);
 
 const MODELS: [Asset; 2] = [
     Asset {
@@ -85,8 +32,6 @@ const MODELS: [Asset; 2] = [
     },
 ];
 
-/// 展開したあとの大きさの見込み。圧縮した大きさの何倍か。
-const UNPACKED: u64 = 4;
 const MARGIN: u64 = 64 << 20;
 
 static BUSY: AtomicBool = AtomicBool::new(false);
@@ -112,23 +57,13 @@ fn part_of(to: &Path) -> PathBuf {
     to.with_file_name(name)
 }
 
-fn llama_archive() -> PathBuf {
-    dir().join(LLAMA.name)
-}
-
 /// まだダウンロードしていないもの（ダウンロードした先と、もの）。
 fn missing() -> Vec<(PathBuf, &'static Asset)> {
-    let mut out = Vec::new();
-    if !exe().is_file() {
-        out.push((llama_archive(), &LLAMA));
-    }
-    for m in &MODELS {
-        let to = models().join(m.name);
-        if !to.is_file() {
-            out.push((to, m));
-        }
-    }
-    out
+    MODELS
+        .iter()
+        .map(|m| (models().join(m.name), m))
+        .filter(|(to, _)| !to.is_file())
+        .collect()
 }
 
 /// これからダウンロードする大きさ。途中まで読んだものは、その分を引く。
@@ -161,7 +96,7 @@ impl Drop for Busy {
     }
 }
 
-/// ないものをダウンロードし、llama.cpp は展開する。
+/// ないものをダウンロードする。
 pub fn install(progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
     if BUSY.swap(true, Ordering::Relaxed) {
         return Err("ダウンロード中です".into());
@@ -169,10 +104,7 @@ pub fn install(progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
     let _busy = Busy;
     CANCEL.store(false, Ordering::Relaxed);
     let todo = missing();
-    let mut room = need() + MARGIN;
-    if !exe().is_file() {
-        room += LLAMA.size * UNPACKED;
-    }
+    let room = need() + MARGIN;
     let free = fs4::available_space(existing(&dir())).map_err(|e| e.to_string())?;
     if free < room {
         return Err(format!(
@@ -182,10 +114,6 @@ pub fn install(progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
     }
     for (to, a) in todo {
         download(a, &to, progress)?;
-        if std::ptr::eq(a, &LLAMA) {
-            unpack(&to, &dir().join("llama"))?;
-            let _ = fs::remove_file(&to);
-        }
     }
     Ok(())
 }
@@ -260,65 +188,4 @@ fn download(a: &Asset, to: &Path, progress: &mut dyn FnMut(Progress)) -> Result<
         return Err(format!("ファイル「{}」のハッシュが一致しません", a.name));
     }
     fs::rename(&part, to).map_err(|e| failed(&e))
-}
-
-/// 中のフォルダはなくし、ファイルを to にじかに並べる。展開し終えてから置き換える。
-fn unpack(archive: &Path, to: &Path) -> Result<(), String> {
-    let tmp = to.with_extension("tmp");
-    let _ = fs::remove_dir_all(&tmp);
-    fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
-    extract(archive, &tmp).map_err(|e| format!("llama.cpp の展開に失敗しました：{e}"))?;
-    let _ = fs::remove_dir_all(to);
-    fs::rename(&tmp, to).map_err(|e| e.to_string())?;
-    log::info!("llama.cpp {LLAMA_BUILD} を展開した");
-    Ok(())
-}
-
-#[cfg(windows)]
-fn extract(archive: &Path, to: &Path) -> Result<(), String> {
-    let f = File::open(archive).map_err(|e| e.to_string())?;
-    let mut z = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
-    for i in 0..z.len() {
-        let mut e = z.by_index(i).map_err(|e| e.to_string())?;
-        if e.is_dir() {
-            continue;
-        }
-        let Some(name) = e
-            .enclosed_name()
-            .and_then(|p| p.file_name().map(PathBuf::from))
-        else {
-            continue;
-        };
-        let mut out = File::create(to.join(name)).map_err(|e| e.to_string())?;
-        std::io::copy(&mut e, &mut out).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-#[cfg(not(windows))]
-fn extract(archive: &Path, to: &Path) -> Result<(), String> {
-    let f = File::open(archive).map_err(|e| e.to_string())?;
-    let mut t = tar::Archive::new(flate2::read::GzDecoder::new(f));
-    for e in t.entries().map_err(|e| e.to_string())? {
-        let mut e = e.map_err(|e| e.to_string())?;
-        let path = e.path().map_err(|e| e.to_string())?.into_owned();
-        let Some(name) = path.file_name().map(PathBuf::from) else {
-            continue;
-        };
-        let kind = e.header().entry_type();
-        if kind.is_symlink() {
-            // 共有ライブラリの版の付いた名前への別名。中のフォルダをなくすので、名前だけにする
-            let Some(target) = e
-                .link_name()
-                .map_err(|e| e.to_string())?
-                .and_then(|l| l.file_name().map(PathBuf::from))
-            else {
-                continue;
-            };
-            std::os::unix::fs::symlink(target, to.join(name)).map_err(|e| e.to_string())?;
-        } else if kind.is_file() {
-            e.unpack(to.join(name)).map_err(|e| e.to_string())?;
-        }
-    }
-    Ok(())
 }

@@ -296,7 +296,7 @@ export interface AutoTag {
   downloading: boolean
   /** これからダウンロードする大きさ（バイト） */
   need: number
-  /** llama-server が使える GPU。空なら CPU で動かす。インストールする前は undefined */
+  /** AI が使える GPU。空なら CPU で動かす。インストールする前は undefined */
   gpus?: string[]
   suggest: TagSuggest
   /** AI 検索を使うか */
@@ -327,7 +327,7 @@ export interface ContentHit {
 }
 
 export interface ContentSearch {
-  /** llama-server が起動し終えるまで待つ。 */
+  /** AI の子プロセスが起動し終えるまで待つ。 */
   prepare(): Promise<void>
   search(query: string): Promise<ContentHit[]>
 }

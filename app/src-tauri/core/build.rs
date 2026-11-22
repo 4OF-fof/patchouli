@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};
 
@@ -115,7 +115,63 @@ fn build_plugins() {
     }
 }
 
+fn is_shared_lib(name: &str) -> bool {
+    name.ends_with(".dll") || name.ends_with(".dylib") || name.ends_with(".so") || name.contains(".so.")
+}
+
+fn copy_changed(from: &Path, to: &Path) {
+    let same = |a: &fs::Metadata, b: &fs::Metadata| {
+        a.len() == b.len() && a.modified().ok() <= b.modified().ok()
+    };
+    if let (Ok(a), Ok(b)) = (fs::metadata(from), fs::metadata(to))
+        && same(&a, &b)
+    {
+        return;
+    }
+    if let Err(e) = fs::copy(from, to) {
+        println!("cargo:warning={} を {} にコピーできない: {e}", from.display(), to.display());
+    }
+}
+
+/// llama.cpp の共有ライブラリと ggml のバックエンドを、実行ファイルとテストの隣に置く。
+/// 配布物に入れる分は target/llama に置く（tauri.*.conf.json の resources）。
+fn copy_llama() {
+    let Ok(backends) = env::var("DEP_LLAMA_BACKENDS_DIR") else {
+        return;
+    };
+    let backends = PathBuf::from(backends);
+    let Some(out) = backends.parent() else {
+        return;
+    };
+    let windows = env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows");
+    let libs = out.join(if windows { "bin" } else { "lib" });
+    let profile = PathBuf::from(env::var("OUT_DIR").unwrap())
+        .ancestors()
+        .nth(3)
+        .unwrap()
+        .to_owned();
+    let bundle = profile.parent().unwrap().join("llama");
+    fs::create_dir_all(&bundle).unwrap();
+    let mut dests = vec![profile.clone(), profile.join("deps")];
+    if env::var("PROFILE").is_ok_and(|p| p == "release") {
+        dests.push(bundle);
+    }
+    for dir in [&libs, &backends] {
+        println!("cargo:rerun-if-changed={}", dir.display());
+        for e in fs::read_dir(dir).into_iter().flatten().flatten() {
+            let name = e.file_name();
+            if !is_shared_lib(&name.to_string_lossy()) {
+                continue;
+            }
+            for d in &dests {
+                copy_changed(&e.path(), &d.join(&name));
+            }
+        }
+    }
+}
+
 fn main() {
     build_plugins();
     build_ui();
+    copy_llama();
 }

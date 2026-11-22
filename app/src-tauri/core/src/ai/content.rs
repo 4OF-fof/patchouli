@@ -106,7 +106,7 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
         *c = Arc::clone(&stop);
     }
     if !embed::installed() {
-        log::info!("llama.cpp かモデルがないので、ベクトルを作らない");
+        log::info!("モデルがないので、ベクトルを作らない");
         return;
     }
     let mut store = match Store::open(&vectors::path_for(thumbs)) {
