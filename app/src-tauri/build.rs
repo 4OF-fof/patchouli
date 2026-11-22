@@ -82,6 +82,8 @@ fn build_plugins() {
     let target = here.join("target/plugins");
     let status = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
         .args([
+            "--config",
+            "target.wasm32-wasip2.rustflags=['-C','target-feature=+simd128']",
             "build",
             "--release",
             "--target",

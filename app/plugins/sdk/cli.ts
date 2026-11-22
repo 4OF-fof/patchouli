@@ -58,7 +58,16 @@ async function loadEsbuild(dir: string): Promise<Esbuild> {
 /** cargo で WASM のコンポーネントを作り、そのパスを返す。 */
 function cargo(dir: string): Promise<string> {
   const manifest = path.join(dir, 'Cargo.toml')
-  const args = ['build', '--release', '--target', 'wasm32-wasip2', '--message-format=json-render-diagnostics']
+  // rustflags は Cargo.toml に書けないので、SIMD を使う指定はここで足す
+  const args = [
+    '--config',
+    "target.wasm32-wasip2.rustflags=['-C','target-feature=+simd128']",
+    'build',
+    '--release',
+    '--target',
+    'wasm32-wasip2',
+    '--message-format=json-render-diagnostics',
+  ]
   return new Promise((resolve, reject) => {
     // .cargo/config.toml を効かせるため、プラグインのフォルダで動かす
     const p = spawn('cargo', [...args, '--manifest-path', manifest], {

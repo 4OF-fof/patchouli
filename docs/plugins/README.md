@@ -44,7 +44,7 @@
    ```
 
    - `dist/` に配布・読み込み用のファイル（`plugin.json`・`plugin.wasm`・`ui.js`）が出力される
-   - `plugin.wasm` は `Cargo.toml` がある場合に `cargo build --release --target wasm32-wasip2` でビルドされる
+   - `plugin.wasm` は `Cargo.toml` がある場合に `cargo build --release --target wasm32-wasip2` でビルドされる。WASM の SIMD（`simd128`）は有効になる
    - `ui.js` は `plugin.json` の `script` の拡張子を `.ts` に置き換えたファイルを esbuild で単一の ES モジュールにバンドルしたもの。`@patchouli/plugin` は SDK に解決される
 
 6. アプリで動作確認する。設定の「開発者モード」を有効にし、次のいずれかを登録して「再読み込み」を押す。
