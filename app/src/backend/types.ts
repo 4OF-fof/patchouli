@@ -6,6 +6,7 @@ import type {
   Place,
   Project,
   Suggestion,
+  Synced,
   TagCoverPart,
   Thumbnail,
 } from '../model/library'
@@ -56,7 +57,6 @@ export interface ItemPatch {
   memo?: string
   /** 空にすると削除する。ショートカット（.url）は、リンク先を書き換える */
   url?: string
-  body?: string
 }
 
 /** 本体が見つからない .meta。 */
@@ -389,17 +389,16 @@ export interface ArchiveActions {
   text(id: string, path: string): Promise<string>
 }
 
-/**
- * 書き終えた結果。external は、アプリの外で変わっていたため本文などを書かずに読み直したときで、item は読み直したもの。
- * そうでなければ、本文から作り直した抜粋とリンク先。
- */
-export type Saved = { external: true; item: Item } | { external: false; excerpt?: string; links?: string[] }
+/** 書き終えた結果。external は、アプリの外で変わっていたためメモなどを書かずに読み直したときで、item は読み直したもの。 */
+export type Saved = { external: true; item: Item } | { external: false }
 
 export interface Backend {
   open(): Promise<Opened>
   saveItem(id: string, patch: ItemPatch): Promise<Saved>
   /** ノートの本文。 */
   noteBody: (id: string) => Promise<string>
+  /** 書き換えた本文 body を、最後に読んだ本文 base とファイルの本文に合わせて書く。 */
+  syncNote: (id: string, base: string, body: string) => Promise<Synced>
   search: SearchFn
   moveItem(id: string, place: Place): Promise<Item | undefined>
   renameItem(id: string, name: string): Promise<Item | undefined>

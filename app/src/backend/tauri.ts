@@ -15,7 +15,7 @@ import {
   toOpened,
   toProject,
 } from './stored'
-import type { Thumbnail } from '../model/library'
+import type { TextChange, Thumbnail } from '../model/library'
 import type { Hit } from '../model/search'
 import type {
   CapPart,
@@ -435,9 +435,26 @@ export function tauriBackend(): Backend {
     async saveItem(id, patch) {
       const r = await invoke<{ item: TauriItem | null; external: boolean }>('save_item', { id, patch })
       if (r.external && r.item) return { external: true, item: toItem(r.item, new Date(), formats, urlsOf(r.item)) }
-      return { external: false, excerpt: r.item?.excerpt, links: r.item?.links }
+      return { external: false }
     },
     noteBody: (id) => invoke<string>('note_body', { id }),
+    async syncNote(id, base, body) {
+      const r = await invoke<{
+        body: string
+        changes: TextChange[]
+        copy: TauriItem | null
+        dropped: string | null
+        item: TauriItem | null
+      }>('sync_note', { id, base, body })
+      const item = (it: TauriItem | null) => (it ? toItem(it, new Date(), formats, urlsOf(it)) : undefined)
+      return {
+        body: r.body,
+        changes: r.changes,
+        copy: item(r.copy),
+        dropped: r.dropped ?? undefined,
+        item: item(r.item),
+      }
+    },
     search: (query, chips) => invoke<Hit[]>('search_items', { query, chips }),
     async moveItem(id, place) {
       const it = await invoke<TauriItem>('move_item', { id, place })

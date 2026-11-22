@@ -1,14 +1,22 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, commonmarkLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
-import { EditorState, Prec, Transaction } from '@codemirror/state'
+import { ChangeSet, EditorState, Prec, type Text, Transaction } from '@codemirror/state'
 import { EditorView, type ViewUpdate, keymap } from '@codemirror/view'
 import { GFM } from '@lezer/markdown'
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js'
 import { BUILTIN_NOTES } from '../../../plugins/builtin'
 import { hostOf } from '../../../plugins/links'
 import type { CodeInfo, NotesInfo } from '../../../plugins/types'
-import { EMBED_SCALES, type Item, type Library, type Place, hrefOf, thumbOf } from '../../../model/library'
+import {
+  EMBED_SCALES,
+  type Item,
+  type Library,
+  type Place,
+  type TextChange,
+  hrefOf,
+  thumbOf,
+} from '../../../model/library'
 import { onFlush } from '../../../model/persist'
 import type { SearchFn } from '../../../model/search'
 import { ICON_NAMES, Icon, type IconName } from '../../base/Icon/Icon'
@@ -51,7 +59,7 @@ export interface NoteSyntax {
 const MATH_SLASH: SlashItem = {
   label: '数式',
   icon: 'math',
-  keys: 'math tex katex suushiki',
+  keys: 'math tex katex suushiki すうしき',
   action: { type: 'insert', text: '$$\n$0\n$$' },
 }
 
@@ -101,6 +109,11 @@ export interface NoteEditorApi {
   dropAt: (p: Point | undefined) => void
   /** 素材を入れる。動画・音声・画像は埋め込み、ほかはリンクにする。p がなければカーソルの位置に入れる。 */
   insertItems: (items: Item[], p?: Point) => Promise<void>
+  /** 保存に送る本文。このあとの入力を、merge で重ねるために覚えておく。 */
+  mark: () => string
+  /** mark で送った本文に対するほかからの変更を、送ったあとの入力の上に重ねて入れる。カーソルの位置と元に戻す履歴は保つ。 */
+  merge: (changes: readonly TextChange[]) => void
+  text: () => string
 }
 
 export interface NoteEditorProps {
@@ -242,6 +255,8 @@ export function NoteEditor(props: NoteEditorProps) {
   let view: EditorView | undefined
   let last = props.value
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** mark で送った本文と、そのあとの入力。 */
+  let sent: { doc: Text; since: ChangeSet } | undefined
   const [slash, setSlash] = createSignal<Slash>()
   const [slashIdx, setSlashIdx] = createSignal(0)
   const [selected, setSelected] = createSignal<At & { marks: string[] }>()
@@ -275,6 +290,8 @@ export function NoteEditor(props: NoteEditorProps) {
 
   /** カーソルや選んでいる範囲に合わせて、浮かべる部品を出し直す。 */
   let slashFrom: number | undefined
+  /** Ctrl+/ でメニューを開いた位置。そこからカーソルまでの文字で絞り込む。 */
+  let slashKey: number | undefined
   const place = (v: EditorView, typed: boolean) => {
     const { state } = v
     const sel = state.selection.main
@@ -288,10 +305,21 @@ export function NoteEditor(props: NoteEditorProps) {
     setActive(r && rc ? { ...r, ...rc } : undefined)
     const close = () => {
       slashFrom = undefined
+      slashKey = undefined
       setSlash(undefined)
     }
-    if (!sel.empty || !focused || v.composing) return close()
+    if (!sel.empty || !focused) return close()
     const line = state.doc.lineAt(sel.head)
+    if (slashKey !== undefined) {
+      const at = slashKey
+      const query = state.sliceDoc(at, sel.head)
+      const sc = sel.head >= at && at >= line.from && !/\s/.test(query) ? coords(v, at) : undefined
+      if (!sc) return close()
+      if (slashFrom !== at) setSlashIdx(0)
+      slashFrom = at
+      setSlash({ ...sc, query, from: at, to: sel.head })
+      return undefined
+    }
     const before = state.sliceDoc(line.from, sel.head)
     const m = /(?:^|\s)\/([^\s/]*)$/.exec(before)
     const from = m ? sel.head - (m[1]?.length ?? 0) - 1 : undefined
@@ -330,7 +358,8 @@ export function NoteEditor(props: NoteEditorProps) {
   }
 
   const onUpdate = (u: ViewUpdate) => {
-    if (u.docChanged) {
+    for (const t of u.transactions) if (sent && t.docChanged) sent.since = sent.since.compose(t.changes)
+    if (u.transactions.some((t) => t.docChanged && !t.annotation(Transaction.remote))) {
       if (timer) clearTimeout(timer)
       timer = setTimeout(flush, 150)
     }
@@ -386,6 +415,14 @@ export function NoteEditor(props: NoteEditorProps) {
     }, 250)
   }
 
+  const openSlash = (v: EditorView) => {
+    if (!v.state.selection.main.empty) return false
+    slashKey = v.state.selection.main.head
+    slashFrom = undefined
+    v.requestMeasure({ read: () => place(v, false), key: 'patchouli-place' })
+    return true
+  }
+
   const menuKey = (key: string) => () => {
     if (!slash()) return false
     const n = items().length
@@ -400,6 +437,7 @@ export function NoteEditor(props: NoteEditorProps) {
       chooseSlash(it.action)
       return true
     }
+    slashKey = undefined
     setSlash(undefined)
     return true
   }
@@ -425,9 +463,10 @@ export function NoteEditor(props: NoteEditorProps) {
             { key: 'Mod-i', run: markKeys('*') },
             { key: 'Mod-e', run: markKeys('`') },
             { key: 'Mod-Alt-x', run: markKeys('~~') },
+            { key: 'Mod-/', run: openSlash },
             indentWithTab,
             ...historyKeymap,
-            ...defaultKeymap,
+            ...defaultKeymap.filter((b) => b.key !== 'Mod-/'),
           ]),
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ spellcheck: 'false', 'aria-label': '本文' }),
@@ -522,6 +561,24 @@ export function NoteEditor(props: NoteEditorProps) {
         const v = view
         if (v) await insertItems(list, posOf(v, p))
       },
+      mark: () => {
+        const doc = view?.state.doc
+        if (!doc) return last
+        sent = { doc, since: ChangeSet.empty(doc.length) }
+        return doc.toString()
+      },
+      merge: (changes) => {
+        const v = view
+        const s = sent
+        sent = undefined
+        if (!v || !s || !changes.length) return
+        v.dispatch({
+          changes: ChangeSet.of(changes, s.doc.length).map(s.since),
+          annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)],
+        })
+        if (!timer) last = v.state.doc.toString()
+      },
+      text: () => view?.state.doc.toString() ?? last,
     })
   })
 
@@ -584,6 +641,7 @@ export function NoteEditor(props: NoteEditorProps) {
     const s = slash()
     const v = view
     if (!s || !v) return
+    slashKey = undefined
     setSlash(undefined)
     v.dispatch({ changes: { from: s.from, to: s.to } })
     if (a.type === 'link' || a.type === 'embed') {

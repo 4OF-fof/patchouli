@@ -260,13 +260,36 @@ pub enum MenuShown {
 /// run-menu・added の中で頼まれ、終わってからアプリが起こすこと。target は渡したものの順番。
 pub enum Action {
     Copy(String),
-    Note { name: String, body: String },
-    Asset { path: PathBuf, name: Option<String> },
-    Body { target: usize, body: String },
-    Rename { target: usize, name: String },
-    Tags { target: usize, tags: Vec<String> },
-    Replace { target: usize, path: PathBuf },
-    Export { path: PathBuf, name: String },
+    Note {
+        name: String,
+        body: String,
+    },
+    Asset {
+        path: PathBuf,
+        name: Option<String>,
+    },
+    /// base は、プラグインが読んだときの本文。
+    Body {
+        target: usize,
+        body: String,
+        base: String,
+    },
+    Rename {
+        target: usize,
+        name: String,
+    },
+    Tags {
+        target: usize,
+        tags: Vec<String>,
+    },
+    Replace {
+        target: usize,
+        path: PathBuf,
+    },
+    Export {
+        path: PathBuf,
+        name: String,
+    },
 }
 
 pub struct MenuRun {
@@ -276,6 +299,8 @@ pub struct MenuRun {
 
 /// 頼まれたこと。
 pub struct Ran {
+    /// 頼んだプラグインの名前。
+    pub plugin: String,
     pub actions: Vec<Action>,
     /// files の create で用意したファイルの置き場。起こし終えるまで持っておく。
     pub scratch: Option<Scratch>,
@@ -313,6 +338,8 @@ pub struct HostState {
     added: Vec<u32>,
     exported: Option<u32>,
     actions: Vec<Action>,
+    /// targets の番号ごとの、プラグインが最初に読んだときのノートの本文。
+    bases: HashMap<usize, String>,
     scratch: Option<Scratch>,
     current: String,
     index: usize,
@@ -346,6 +373,7 @@ impl HostState {
             added: Vec::new(),
             exported: None,
             actions: Vec::new(),
+            bases: HashMap::new(),
             scratch: None,
             current: String::new(),
             index: 0,
@@ -601,7 +629,13 @@ impl patchouli::plugin::commands::Host for HostState {
 
 impl patchouli::plugin::host::Host for HostState {
     fn read(&mut self, f: File, offset: u64, len: u32) -> Result<Vec<u8>, String> {
-        read(self.readable(&f)?, offset, len)
+        let path = self.readable(&f)?.to_owned();
+        if let Ok(i) = self.note_target(&f)
+            && !self.bases.contains_key(&i)
+        {
+            self.bases.insert(i, library::merge::file_body(&path)?);
+        }
+        read(&path, offset, len)
     }
 
     fn write(&mut self, f: File, data: Vec<u8>) -> Result<(), String> {
@@ -816,7 +850,11 @@ impl patchouli::plugin::notes::Host for HostState {
     fn write(&mut self, f: File, body: String) -> Result<(), String> {
         let target = self.note_target(&f)?;
         self.allow("notes.write", self.id_of(target))?;
-        self.actions.push(Action::Body { target, body });
+        let base = match self.bases.get(&target) {
+            Some(b) => b.clone(),
+            None => library::merge::file_body(self.path(&f)?)?,
+        };
+        self.actions.push(Action::Body { target, body, base });
         Ok(())
     }
 }
@@ -1814,7 +1852,9 @@ impl Runner {
         st.created.clear();
         st.added.clear();
         st.exported = None;
+        st.bases.clear();
         let ran = Ran {
+            plugin: self.reg.plugin_name(i).to_owned(),
             actions: std::mem::take(&mut st.actions),
             scratch: st.scratch.take(),
         };

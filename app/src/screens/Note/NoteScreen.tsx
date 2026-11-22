@@ -1,5 +1,16 @@
 import { Portal } from 'solid-js/web'
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js'
+import {
+  For,
+  Show,
+  batch,
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+} from 'solid-js'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { Chip } from '../../components/controls/Chip/Chip'
 import { PlaceSelect } from '../../components/controls/PlaceSelect/PlaceSelect'
@@ -23,7 +34,17 @@ import {
   type NoteSyntax,
   type UrlPreview,
 } from '../../components/editor/NoteEditor/NoteEditor'
-import { type Item, type Library, type Place, headingsOf, placeOf, refsOf, relDay } from '../../model/library'
+import {
+  type Item,
+  type Library,
+  type Place,
+  type Synced,
+  headingsOf,
+  placeOf,
+  refsOf,
+  relDay,
+} from '../../model/library'
+import { persist } from '../../model/persist'
 import { prefs } from '../../model/prefs'
 import type { SearchFn } from '../../model/search'
 import { useTagPicker } from '../useTagPicker'
@@ -45,8 +66,10 @@ export interface NoteScreenProps {
   search?: SearchFn
   /** ノートの本文を読む。 */
   readBody: (id: string) => Promise<string>
-  onBody?: (id: string, body: string) => void
-  /** 本文を読めなかったとき。 */
+  /** 書き換えた本文 body を、最後に読んだ本文 base とファイルの本文に合わせて書く。 */
+  syncBody: (id: string, base: string, body: string) => Promise<Synced>
+  onSynced?: (r: Synced) => void
+  /** 本文を読み書きできなかったとき。 */
   onError?: (e: unknown) => void
   /** 本文を書き換えたノートから離れたとき。ほかのノートに移ったときや、タブが見えなくなったとき。 */
   onLeave?: (id: string) => void
@@ -83,6 +106,19 @@ export const fileSafe = (name: string) =>
     .replace(/\.+$/, '')
     .trim()
 
+/** 開いたノートの本文の、ファイルとの合わせ方。 */
+interface Doc {
+  id: string
+  /** ファイルと合っている本文。保存するときに、最後に読んだ本文として送る。 */
+  base: string
+  /** 編集欄の最新の本文。編集欄を閉じたあとはこれを送る。 */
+  text: string
+  /** 最後に読んだか合わせたときの更新日時。違えばアプリの外で書き換わっている。 */
+  mtime?: number
+  editor?: NoteEditorApi
+  queued: boolean
+}
+
 export function NoteScreen(props: NoteScreenProps) {
   const lib = () => props.lib
   const note = () => lib().byId.get(props.noteId)
@@ -96,26 +132,63 @@ export function NoteScreen(props: NoteScreenProps) {
   const more = (e: MouseEvent & { currentTarget: HTMLElement }) => itemMenu?.open(props.noteId, menuBelow(e))
   let moreBtn: HTMLButtonElement | undefined
   let editor: NoteEditorApi | undefined
-  // 本文は開いたときと、アプリの外での変更を読み直して更新日時が変わったときに読む。
-  // 読み終えるまでは、前のノートの本文を書き込まないよう編集欄を出さない
-  const [loaded, setLoaded] = createSignal<{ id: string; text: string }>()
+  // 本文は開いたときに読む。読み終えるまでは、前のノートの本文を書き込まないよう編集欄を出さない
+  const [doc, setDoc] = createSignal<Doc>()
+  const [text, setText] = createSignal('')
   createEffect(
     on(
-      () => [props.noteId, note()?.mtime] as const,
-      ([id]) => {
+      () => props.noteId,
+      (id) => {
         let live = true
         onCleanup(() => (live = false))
+        const mtime = note()?.mtime
         void props.readBody(id).then(
-          (text) => live && setLoaded({ id, text }),
+          (t) =>
+            live &&
+            batch(() => {
+              setText(t)
+              setDoc({ id, base: t, text: t, mtime, queued: false })
+            }),
           (e: unknown) => props.onError?.(e),
         )
       },
     ),
   )
-  const read = () => {
-    const l = loaded()
-    return l?.id === props.noteId ? l.text : undefined
+  const current = () => {
+    const d = doc()
+    return d?.id === props.noteId ? d : undefined
   }
+  // 保存は順に流し、流すときの編集欄の本文を送る。返ってきたほかからの変更は、そのあとの入力の上に重ねる
+  const sync = (d: Doc) => {
+    if (d.queued) return
+    d.queued = true
+    persist(
+      async () => {
+        d.queued = false
+        const sent = d.editor?.mark() ?? d.text
+        const r = await props.syncBody(d.id, d.base, sent)
+        d.base = r.body
+        if (r.item) d.mtime = r.item.mtime
+        d.editor?.merge(r.changes)
+        d.text = d.editor?.text() ?? r.body
+        if (doc() === d) setText(d.text)
+        props.onSynced?.(r)
+      },
+      (e) => props.onError?.(e),
+    )
+  }
+  // アプリの外で書き換わったら、編集中の内容と合わせる
+  createEffect(
+    on(
+      () => note()?.mtime,
+      (m) => {
+        const d = current()
+        if (d && m !== d.mtime) sync(d)
+      },
+      { defer: true },
+    ),
+  )
+  const read = () => (current() ? text() : undefined)
   const body = createMemo(() => read() ?? '')
   const headings = createMemo(() => headingsOf(body()))
   const into = () => {
@@ -285,32 +358,40 @@ export function NoteScreen(props: NoteScreenProps) {
                   <dd>{relDay(lib(), n().moved)}</dd>
                 </dl>
               </Show>
-              <Show when={read() !== undefined}>
-                <NoteEditor
-                  lib={lib()}
-                  noteId={n().id}
-                  place={placeOf(n())}
-                  value={body()}
-                  search={props.search}
-                  onChange={(md) => {
-                    const id = n().id
-                    edited = id
-                    setLoaded({ id, text: md })
-                    props.onBody?.(id, md)
-                  }}
-                  onOpenRef={props.onOpenRef}
-                  onCreateNote={async (name) => props.onCreateNote?.(name, placeOf(n()))}
-                  embedOf={props.embedOf}
-                  urlEmbedOf={props.urlEmbedOf}
-                  urlPreviewOf={props.urlPreviewOf}
-                  syntax={props.syntax}
-                  onOpenPage={props.onOpenPage}
-                  onImport={props.onImport && ((files) => props.onImport?.(files, placeOf(n())) ?? Promise.resolve([]))}
-                  ref={(api) => {
-                    editor = api
-                    props.editorRef?.(api)
-                  }}
-                />
+              <Show when={current()} keyed>
+                {(d) => {
+                  onCleanup(() => (d.editor = undefined))
+                  return (
+                    <NoteEditor
+                      lib={lib()}
+                      noteId={d.id}
+                      place={placeOf(n())}
+                      value={d.base}
+                      search={props.search}
+                      onChange={(md) => {
+                        edited = d.id
+                        d.text = md
+                        if (doc() === d) setText(md)
+                        sync(d)
+                      }}
+                      onOpenRef={props.onOpenRef}
+                      onCreateNote={async (name) => props.onCreateNote?.(name, placeOf(n()))}
+                      embedOf={props.embedOf}
+                      urlEmbedOf={props.urlEmbedOf}
+                      urlPreviewOf={props.urlPreviewOf}
+                      syntax={props.syntax}
+                      onOpenPage={props.onOpenPage}
+                      onImport={
+                        props.onImport && ((files) => props.onImport?.(files, placeOf(n())) ?? Promise.resolve([]))
+                      }
+                      ref={(api) => {
+                        d.editor = api
+                        editor = api
+                        props.editorRef?.(api)
+                      }}
+                    />
+                  )
+                }}
               </Show>
             </article>
           </ScrollArea>

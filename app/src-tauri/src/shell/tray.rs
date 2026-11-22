@@ -11,8 +11,8 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::shell::web::{self, MAIN};
 use patchouli_core::{Core, settings};
 
-/// 画面が書きかけのものを保存し終えるのを待つ長さ。過ぎたら、待たずに終える。
-const QUIT_WAIT: Duration = Duration::from_secs(5);
+/// 画面が書きかけのものを保存し終えるのと、フックが終わるのを待つ長さ。過ぎたら、待たずに終える。
+pub const QUIT_WAIT: Duration = Duration::from_secs(5);
 
 /// 本体のウィンドウを開かずに起動する引数。CLI がアプリを起動するときに付ける。
 pub const BACKGROUND: &str = "--background";

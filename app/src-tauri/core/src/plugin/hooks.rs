@@ -4,6 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -86,6 +87,14 @@ pub fn pending() -> Vec<String> {
         out.extend(q.iter().map(|j| j.id.clone()));
     }
     out
+}
+
+/// 待っているものを渡し終えるまで、limit まで待つ。アプリを終える前に使う。
+pub fn wait(limit: Duration) {
+    let begun = Instant::now();
+    while WORKING.load(Ordering::Acquire) && begun.elapsed() < limit {
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// 待っているものを捨て、動いているフックを止める。

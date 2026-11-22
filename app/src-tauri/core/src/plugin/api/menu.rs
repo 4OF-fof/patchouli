@@ -5,6 +5,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use crate::background;
+use crate::library::merge::Writer;
 use crate::library::{self, ItemPatch, Library, ListDiff, Place, StoredItem};
 use crate::plugin::{
     Action, HookEvent, ItemInfo, MenuRun, MenuShown, Ran, Runner, TargetFile, hooks,
@@ -124,7 +125,11 @@ pub struct Applied {
 /// run-menu・hook で頼まれたことを起こす。作るものの置き場は ids の先頭と同じにする。
 /// 書き換えたものは library-changed で画面に知らせる。
 pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result<Applied, String> {
-    let Ran { actions, scratch } = ran;
+    let Ran {
+        plugin,
+        actions,
+        scratch,
+    } = ran;
     let mut out = Applied::default();
     let mut notes = Vec::new();
     let mut assets = Vec::new();
@@ -180,7 +185,7 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
                 renamed.entry(id.clone()).or_insert(it.name);
             }
             let content = matches!(a, Action::Body { .. } | Action::Replace { .. });
-            match edit_item(&mut s.lib, ids, a) {
+            match edit_item(&mut s.lib, ids, &plugin, a) {
                 Ok(id) => {
                     let by = if content {
                         &mut out.changed
@@ -231,20 +236,16 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
 }
 
 /// ids の target 番目を書き換える。書き換えたものの ID を返す。
-fn edit_item(lib: &mut Library, ids: &[String], a: Action) -> Result<String, String> {
+fn edit_item(lib: &mut Library, ids: &[String], plugin: &str, a: Action) -> Result<String, String> {
     let id_of = |t: usize| {
         ids.get(t)
             .cloned()
             .ok_or_else(|| "対象の項目が見つかりません".to_owned())
     };
     match a {
-        Action::Body { target, body } => {
+        Action::Body { target, body, base } => {
             let id = id_of(target)?;
-            let patch = ItemPatch {
-                body: Some(body),
-                ..ItemPatch::default()
-            };
-            lib.save_item(&id, &patch)?;
+            lib.sync_note(&id, Some(&base), &body, Writer::Plugin(plugin))?;
             Ok(id)
         }
         Action::Rename { target, name } => {

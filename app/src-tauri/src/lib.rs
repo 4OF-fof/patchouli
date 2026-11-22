@@ -23,6 +23,7 @@ pub fn run() {
             commands::library::forget_library,
             commands::library::save_item,
             commands::library::note_body,
+            commands::library::sync_note,
             commands::library::search_items,
             commands::library::move_item,
             commands::library::rename_item,
@@ -164,6 +165,7 @@ pub fn run() {
             if w.label() == web::MAIN && matches!(e, tauri::WindowEvent::Destroyed) {
                 web::close_popouts(w.app_handle());
                 ghost::close(w.app_handle());
+                patchouli_core::library::api::close_notes(&w.app_handle().state::<Core>());
             }
         })
         .setup(|app| {
@@ -206,7 +208,11 @@ pub fn run() {
             tauri::RunEvent::ExitRequested {
                 code: None, api, ..
             } if tray::keep_running(app) => api.prevent_exit(),
-            tauri::RunEvent::Exit => patchouli_core::ai::embed::shutdown(),
+            tauri::RunEvent::Exit => {
+                patchouli_core::library::api::close_notes(&app.state::<Core>());
+                patchouli_core::plugin::hooks::wait(tray::QUIT_WAIT);
+                patchouli_core::ai::embed::shutdown();
+            }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => tray::show_main(app),
             _ => {}

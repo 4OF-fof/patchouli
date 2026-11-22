@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 
 use crate::ai::{embed, search};
 use crate::library::api::{import_paths, recheck, relinked};
+use crate::library::merge::Writer;
 use crate::library::{Changes, ItemPatch, ListDiff, Place, StoredItem, shortcut};
 use crate::net::{self, Url};
 use crate::plugin::{HookEvent, hooks};
@@ -140,11 +141,12 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             Ok(out(&it, &group_names(cur)?))
         }
         "notes.read" => {
-            let it = stored(cur, &text(p, "id")?)?;
+            let id = text(p, "id")?;
+            let it = stored(cur, &id)?;
             if !it.note {
                 return Err(format!("「{}」はノートではありません", it.name));
             }
-            Ok(json!(it.body.unwrap_or_default()))
+            Ok(json!(with(cur, |l| l.note_body(&id))?))
         }
         "tags.list" => tags(cur),
         "projects.list" => projects(cur),
@@ -159,18 +161,21 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "items.replace" => replace(core, cur, p),
         "items.setTags" => set_tags(core, cur, p),
         "notes.create" => create_note(core, cur, p),
-        "notes.write" => write_note(core, cur, &text(p, "id")?, text(p, "body")?),
+        "notes.write" => write_note(core, cur, &text(p, "id")?, &text(p, "body")?),
         "notes.append" => {
             let id = text(p, "id")?;
             let it = stored(cur, &id)?;
-            let body = it.body.unwrap_or_default();
+            if !it.note {
+                return Err(format!("「{}」はノートではありません", it.name));
+            }
+            let body = with(cur, |l| l.note_body(&id))?;
             let add = text(p, "text")?;
             let sep = if body.is_empty() || body.ends_with('\n') {
                 ""
             } else {
                 "\n"
             };
-            write_note(core, cur, &id, format!("{body}{sep}{add}"))
+            write_note(core, cur, &id, &format!("{body}{sep}{add}"))
         }
         "items.update" => update(core, cur, p),
         "items.rename" => rename(core, cur, p),
@@ -853,27 +858,17 @@ fn create_note(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
         .ok_or_else(|| "ノートの作成に失敗しました".into())
 }
 
-fn write_note(core: &Core, cur: &Current, id: &str, body: String) -> Result<Value, String> {
+fn write_note(core: &Core, cur: &Current, id: &str, body: &str) -> Result<Value, String> {
     let it = stored(cur, id)?;
     if !it.note {
         return Err(format!("「{}」はノートではありません", it.name));
     }
-    let patch = ItemPatch {
-        body: Some(body),
-        ..ItemPatch::default()
-    };
-    let (conflict, it) = with(cur, |l| {
-        let conflict = l.save_item(id, &patch)?;
-        Ok((conflict, l.stored(id)?))
+    let it = with(cur, |l| {
+        l.sync_note(id, None, body, Writer::Outside)?;
+        l.stored(id)
     })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
-    if conflict.is_some() {
-        return Err(format!(
-            "「{}」がアプリの外で変更されていたため、書き換えずに読み込み直しました",
-            it.name
-        ));
-    }
     hooks::queue(core, HookEvent::Changed, &[id.to_owned()]);
     Ok(out(&it, &group_names(cur)?))
 }

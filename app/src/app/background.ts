@@ -53,7 +53,6 @@ export interface BackgroundDeps {
   setPinnedTags: (t: string[]) => void
   setOrphans: (o: Orphan[]) => void
   setOrphansHeld: (held: boolean) => void
-  tabs: Accessor<Tab[]>
   currentTab: Accessor<Tab>
   view: () => View
   peek: Accessor<string | undefined>
@@ -66,7 +65,7 @@ export interface BackgroundDeps {
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
   const { backend, lib, setLib, setPinnedProjects, setPinnedTags, setOrphans, setOrphansHeld } = d
-  const { tabs, currentTab, view, peek, editors, approveTags, forget, notify } = d
+  const { currentTab, view, peek, editors, approveTags, forget, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
   let infos = new Map<string, ThumbInfo>()
@@ -108,15 +107,7 @@ export function createBackground(d: BackgroundDeps) {
   const stopChanged =
     backend.onChanged?.((c) => {
       const s = c.state
-      const open = new Set(
-        tabs().flatMap((t) => {
-          const v = t.stack().at(-1)
-          return v?.s === 'note' ? [v.id] : []
-        }),
-      )
-      const rewritten = c.items.filter((it) => open.has(it.id) && it.mtime !== lib().byId.get(it.id)?.mtime)
       setLib(withChanged(lib(), c.items, c.removed, c.projects, c.tagCovers, s?.pins, c.groups))
-      for (const it of rewritten) notify(`「${it.name}」が外部で変更されたため再読み込みしました`, 'info')
       if (c.removed.length) forget(c.removed)
       if (s?.pinnedProjects) setPinnedProjects(s.pinnedProjects)
       if (s?.pinnedTags) setPinnedTags(s.pinnedTags)

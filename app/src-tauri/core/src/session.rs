@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -34,6 +34,10 @@ pub struct Session {
     /// 開いたときに見つけた問題。画面を作り直したときにも出す。
     pub problems: Vec<String>,
     pub search: crate::search::Shared,
+    /// 画面で本文を書き換えて、まだ離れていないノート。
+    pub edited: HashSet<String>,
+    /// ライブラリのフォルダの監視。手放すと止まる。
+    pub watch: Option<crate::library::watch::Watch>,
 }
 
 #[cfg(debug_assertions)]

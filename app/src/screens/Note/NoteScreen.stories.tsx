@@ -20,6 +20,7 @@ const note = (o: Partial<NoteScreenProps> = {}, name = '配色メモ：秋の企
         lib={lib}
         noteId={lib.byName.get(name)?.id ?? ''}
         readBody={backend.noteBody}
+        syncBody={backend.syncNote}
         search={backend.search}
         {...o}
       />

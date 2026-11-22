@@ -101,6 +101,17 @@ pub async fn note_body(core: State<'_, Core>, id: String) -> Result<String, Stri
 }
 
 #[tauri::command]
+pub async fn sync_note(
+    core: State<'_, Core>,
+    id: String,
+    base: String,
+    body: String,
+) -> Result<patchouli_core::library::merge::Synced, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::sync_note(&core, id, base, body)).await
+}
+
+#[tauri::command]
 pub async fn search_items(
     core: State<'_, Core>,
     query: String,

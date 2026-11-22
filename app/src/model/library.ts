@@ -56,6 +56,26 @@ export interface Item {
   media?: Media
 }
 
+/** 本文の書き換え。位置は UTF-16 で、書き換える前の本文のもの。 */
+export interface TextChange {
+  from: number
+  to: number
+  insert: string
+}
+
+/** 画面で書き換えた本文を、最後に読んだ本文とファイルの本文に合わせて書いた結果。 */
+export interface Synced {
+  /** ファイルにある本文。 */
+  body: string
+  /** 送った本文を body にする書き換え。前から順に、重ならず並ぶ。 */
+  changes: TextChange[]
+  /** 重なったアプリの外の本文を残したノート。 */
+  copy?: Item
+  /** 書き換えを取り消したプラグインの名前。 */
+  dropped?: string
+  item?: Item
+}
+
 /** プラグインが足したカード。card は plugin.json の covers の id、value はプラグインが残した値。 */
 export interface PluginCard {
   type: 'plugin'

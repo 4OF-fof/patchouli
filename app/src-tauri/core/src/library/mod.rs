@@ -2,10 +2,12 @@ pub mod api;
 pub mod cache;
 pub mod cover;
 pub mod import;
+pub mod merge;
 pub mod note;
 pub mod orphan;
 pub mod shortcut;
 pub mod text;
+pub mod watch;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -289,6 +291,8 @@ pub struct Library {
     orphans: Vec<Orphan>,
     /// アーカイブから取り出したファイル。中のファイルの ID で読むだけで、書き換えの対象にはしない。
     extracted: HashMap<String, (PathBuf, Option<crate::thumb::Info>)>,
+    /// ノートの ID ごとの、プラグインが最後に書き換えた本文。
+    plugin_writes: HashMap<String, merge::PluginWrite>,
 }
 
 fn new_id() -> String {
@@ -418,6 +422,7 @@ impl Library {
             owners: HashMap::new(),
             orphans: Vec::new(),
             extracted: HashMap::new(),
+            plugin_writes: HashMap::new(),
         }
     }
 
@@ -756,6 +761,11 @@ impl Library {
         Ok(changes)
     }
 
+    /// 裏で突き合わせはじめる。突き合わせ終えるまでに書いたファイルは、突き合わせた結果より書いたほうを残す。
+    pub fn begin_check(&mut self) {
+        self.touched.get_or_insert_with(HashSet::new);
+    }
+
     fn mark(&mut self, path: &Path) {
         if let Some(t) = &mut self.touched {
             t.insert(path.to_owned());
@@ -1046,7 +1056,7 @@ impl Library {
         if !e.note {
             return Err("ノートではありません".into());
         }
-        Ok(read_note(&e.path)?.body.unwrap_or_default())
+        merge::file_body(&e.path)
     }
 
     /// 素材とノートのパス・拡張子（小文字）・ノートか。

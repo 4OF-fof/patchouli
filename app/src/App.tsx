@@ -24,7 +24,7 @@ import { TagMergeDialog } from './components/dialog/TagMergeDialog/TagMergeDialo
 import { Toast } from './components/overlay/Toast/Toast'
 import { Peek } from './components/overlay/Peek/Peek'
 import { ItemMenu } from './components/overlay/ItemMenu/ItemMenu'
-import { type Library, hasTag, tagClash } from './model/library'
+import { type Library, type Synced, hasTag, tagClash, withChanged } from './model/library'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './components/media/HoverPreview/HoverPreview'
@@ -270,7 +270,6 @@ export function App(props: AppProps) {
       setPinnedTags,
       setOrphans,
       setOrphansHeld,
-      tabs,
       currentTab,
       view,
       peek,
@@ -399,6 +398,18 @@ export function App(props: AppProps) {
   }
 
   const editUrl = (id: string, url: string) => editItem(id, { url: url || undefined }, { url })
+  const synced = (r: Synced) => {
+    const done = [r.item, r.copy].filter((it) => it !== undefined)
+    if (done.length) setLib(withChanged(lib(), done, []))
+    const name = r.item?.name ?? ''
+    if (r.copy)
+      notify(`「${name}」の本文が外部での変更と重なったため、外部の内容を「${r.copy.name}」として保存しました`, 'info')
+    if (r.dropped)
+      notify(
+        `「${name}」の本文が編集中の内容と重なったため、プラグイン「${r.dropped}」による変更を破棄しました`,
+        'info',
+      )
+  }
   const noteScreen = (noteId: string, tab?: Tab) => (
     <NoteScreen
       lib={lib()}
@@ -408,8 +419,9 @@ export function App(props: AppProps) {
       onOpenTag={(tag) => go({ s: 'tag', tag })}
       onTogglePin={togglePin}
       readBody={backend.noteBody}
+      syncBody={backend.syncNote}
+      onSynced={synced}
       search={backend.search}
-      onBody={(id, body) => editItem(id, {}, { body })}
       onError={fail}
       onLeave={(id) => void flushWrites().then(() => backend.noteLeft?.(id))}
       onRename={renameItem}

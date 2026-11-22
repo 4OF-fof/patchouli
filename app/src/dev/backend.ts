@@ -91,20 +91,20 @@ export function sampleBackend(): Backend {
       return { lib, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS, problems: [] }
     },
     async saveItem(id, patch) {
-      if (patch.body !== undefined) bodies.set(id, patch.body)
-      const it = change(id, (old) => {
-        const next = {
-          ...old,
-          ...(patch.tags && { tags: applied(old.tags, patch.tags) }),
-          ...(patch.aliases && { aliases: applied(old.aliases ?? [], patch.aliases) }),
-          ...(patch.memo !== undefined && { memo: patch.memo }),
-          ...(patch.url !== undefined && { url: patch.url || undefined }),
-        }
-        return patch.body === undefined ? next : withBody(next, patch.body)
-      })
-      return { external: false, excerpt: it?.excerpt, links: it?.links }
+      change(id, (old) => ({
+        ...old,
+        ...(patch.tags && { tags: applied(old.tags, patch.tags) }),
+        ...(patch.aliases && { aliases: applied(old.aliases ?? [], patch.aliases) }),
+        ...(patch.memo !== undefined && { memo: patch.memo }),
+        ...(patch.url !== undefined && { url: patch.url || undefined }),
+      }))
+      return { external: false }
     },
     noteBody: async (id) => bodies.get(id) ?? '',
+    async syncNote(id, _base, body) {
+      bodies.set(id, body)
+      return { body, changes: [], item: change(id, (old) => withBody(old, body)) }
+    },
     search: async (query, chips) => searchSample(current(), (id) => bodies.get(id) ?? '', query, chips),
     async moveItem(id, place) {
       change(id, (it) => ({ ...it, ...place }))

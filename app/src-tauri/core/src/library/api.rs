@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,6 +12,7 @@ use crate::archive;
 use crate::background;
 use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
+use crate::library::merge::{Synced, Writer};
 use crate::library::{
     self, ItemPatch, Library, LibraryState, Opened, Place, StoredItem, StoredProject, import,
 };
@@ -121,6 +122,8 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         latest: HashMap::new(),
         problems: opened.problems.clone(),
         search: search::Shared::default(),
+        edited: HashSet::new(),
+        watch: library::watch::start(core, id, &root),
     });
     // キャッシュから開いたときは、確かめ終えてから作る
     if !checking && settings::auto_tag(core).unwrap_or(false) {
@@ -171,6 +174,16 @@ pub fn check(
     cache: &Arc<Cache>,
     thumbs: &Path,
 ) {
+    let cur = core.current();
+    let begun = with_session(cur, |s| {
+        if s.id == id {
+            s.lib.begin_check();
+        }
+        Ok(s.id == id)
+    });
+    if begun != Ok(true) {
+        return;
+    }
     let since = std::time::SystemTime::now();
     let (fresh, mut scan) = match Library::scan(root, Arc::clone(plugins), Arc::clone(cache)) {
         Ok(r) => r,
@@ -187,7 +200,6 @@ pub fn check(
         scan.items.iter_mut().map(|r| &mut r.item),
     );
     let all_found = job.2 && scan.problems.is_empty();
-    let cur = core.current();
     let changes = {
         let mut g = cur.lock();
         match g.as_mut() {
@@ -441,11 +453,30 @@ pub fn rename_item(core: &Core, id: String, name: String) -> Result<StoredItem, 
     Ok(it)
 }
 
-/// ノートを書き換えて離れたとき。中身が変わったときのフックを呼ぶ。
 /// ノートの本文をファイルから読む。
 pub fn note_body(core: &Core, id: String) -> Result<String, String> {
     let cur = core.current();
     with(cur, |l| l.note_body(&id))
+}
+
+/// 画面で書き換えた本文を、最後に読んだ本文 base とファイルの本文に合わせて書く。
+pub fn sync_note(core: &Core, id: String, base: String, body: String) -> Result<Synced, String> {
+    let cur = core.current();
+    let synced = with_session(cur, |s| {
+        let r = s.lib.sync_note(&id, Some(&base), &body, Writer::Screen)?;
+        if r.written {
+            s.edited.insert(id.clone());
+        }
+        Ok(r)
+    })?;
+    if let Some(copy) = &synced.copy {
+        let changes = library::Changes {
+            items: vec![copy.clone()],
+            ..library::Changes::default()
+        };
+        core.emit("library-changed", &changes);
+    }
+    Ok(synced)
 }
 
 /// 検索バーに書いた言葉と絞り込みで探す。
@@ -461,8 +492,17 @@ pub fn search_items(
     search::search(&index, &cache, &plugins, &query, &chips)
 }
 
+/// 本文を書き換えたノートから画面が離れたとき。中身が変わったときのフックを呼ぶ。
 pub fn note_left(core: &Core, id: String) {
+    let _ = with_session(core.current(), |s| Ok(s.edited.remove(&id)));
     hooks::queue(core, HookEvent::Changed, &[id]);
+}
+
+/// 画面を閉じたときとアプリを終えるとき。本文を書き換えたまま離れていないノートの、中身が変わったときのフックを呼ぶ。
+pub fn close_notes(core: &Core) {
+    let ids: Vec<String> =
+        with_session(core.current(), |s| Ok(s.edited.drain().collect())).unwrap_or_default();
+    hooks::queue(core, HookEvent::Changed, &ids);
 }
 
 pub fn delete_item(core: &Core, id: String) -> Result<(), String> {
