@@ -80,40 +80,6 @@ export interface Detail {
   value: string
 }
 
-/** AI 検索・自動分類で抽出する区間データの上限。WIT の excerpt-budget と同じ。 */
-export interface ExcerptBudget {
-  /** 画像区間の最大数。 */
-  maxImageParts: number
-  /** 音声区間の最大数。 */
-  maxAudioParts: number
-  /** テキスト区間の最大数。 */
-  maxTextParts: number
-  /** 1 区間あたりの最大画像数。 */
-  maxImages: number
-  /** 画像の長辺の最大サイズ（px）。 */
-  edge: number
-  /** 1 区間あたりの音声の最大秒数。 */
-  maxAudioSecs: number
-}
-
-type Bytes = Blob | ArrayBuffer | Uint8Array
-
-/** アプリ本体が読み取る区間データ。images（PNG または JPEG）・audio（WAV）・text のいずれか 1 つを指定する。start と end は秒数（ファイル全体なら省略）。 */
-export interface ExcerptPart {
-  start?: number
-  end?: number
-  images?: Bytes[]
-  audio?: Bytes
-  text?: string
-}
-
-/** 生成されたサムネイル。png は長辺が edge 以下の PNG。width と height は元素材のピクセルサイズ。 */
-export interface Thumbnail {
-  png: Blob | ArrayBuffer | Uint8Array
-  width?: number
-  height?: number
-}
-
 /** api.fetch のレスポンス。url はリダイレクト解決後の URL。 */
 export interface Fetched {
   status: number
@@ -132,27 +98,10 @@ export interface LinkApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> 
   fetch(url: string): Promise<Fetched>
 }
 
-/** URL のサムネイル生成時の API。 */
-export interface LinkThumbnailApi<T extends PluginTypes = PluginTypes> extends LinkApi<T> {
-  edge: number
-}
-
-/** URL の区間抽出時の API。 */
-export interface LinkExcerptApi<T extends PluginTypes = PluginTypes> extends LinkApi<T> {
-  budget: ExcerptBudget
-  signal: AbortSignal
-}
-
-/** plugin.json の link の handles に書いたホスト名の URL に対応する実装。 */
+/** plugin.json の link の handles に書いたホスト名の URL を描画する実装。サムネイル・詳細欄・区間データは WASM の link-thumbnail・link-details・link-excerpt が作る。 */
 export interface LinkModule<T extends PluginTypes = PluginTypes> {
-  /** サムネイルを生成する。生成しない場合は null を返す。 */
-  thumbnail?(api: LinkThumbnailApi<T>): Promise<Thumbnail | null>
   /** 詳細表示を描画する。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount?(el: HTMLElement, api: LinkApi<T>): void | (() => void)
-  /** ファイルの詳細欄に追加する行を返す。 */
-  details?(api: LinkApi<T>): Promise<Detail[]>
-  /** ショートカットの AI 検索・自動分類用の区間データを返す。budget の上限内で返す。 */
-  excerpt?(api: LinkExcerptApi<T>): Promise<ExcerptPart[]>
   /** ショートカットのサムネイルにカーソルを合わせたときのホバー表示を描画する。戻り値の関数はカーソルが離れたときに呼ばれる。 */
   hover?(el: HTMLElement, api: LinkApi<T>): void | (() => void)
   /** ノートへの埋め込み表示を描画する。ショートカットの埋め込みと URL の直接埋め込みの両方で使われる。 */

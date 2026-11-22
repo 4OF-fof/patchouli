@@ -91,6 +91,8 @@ const WAVEFORM_LIMIT: Budget = Budget {
     time: Duration::from_secs(60),
     memory: 1 << 30,
 };
+/// 波形の時間の上限をなくしたときに使う長さ。
+const UNLIMITED: Duration = Duration::from_secs(60 * 60 * 24);
 
 /// 1 つの Store に入れてよいインスタンス・テーブル・メモリの数。Store にはプラグインをいくつも入れる。
 const STORE_ITEMS: usize = 1000;
@@ -1623,20 +1625,25 @@ impl Runner {
         Ok(t.map(|t| Made::of(t, reads)))
     }
 
-    /// WASM の waveform。区間ごとの音の大きさ（0〜1）。受け持たなければ None。
+    /// WASM の waveform。区間ごとの音の大きさ。limit は秒で、0 なら上限なし。受け持たなければ None。
     pub fn waveform(
         &mut self,
         ext: &str,
         path: &Path,
         count: u32,
+        limit: u32,
     ) -> Option<Result<Vec<f32>, String>> {
-        let r = self.call(
-            ext,
-            Part::Waveform,
-            path,
-            WAVEFORM_LIMIT,
-            |p, s, fmt, file| p.call_waveform(s, fmt, &file, count),
-        )?;
+        let budget = Budget {
+            time: if limit == 0 {
+                UNLIMITED
+            } else {
+                Duration::from_secs(u64::from(limit))
+            },
+            ..WAVEFORM_LIMIT
+        };
+        let r = self.call(ext, Part::Waveform, path, budget, |p, s, fmt, file| {
+            p.call_waveform(s, fmt, &file, count)
+        })?;
         Some(r.and_then(|x| x))
     }
 

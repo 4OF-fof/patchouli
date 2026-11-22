@@ -3,13 +3,7 @@
 use patchouli_core::Core;
 use tauri::State;
 
-use super::{Owned, run};
-
-#[tauri::command]
-pub async fn put_content(request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let raw = Owned::any(&request);
-    run(move || raw.with(patchouli_core::ai::api::put_content)).await
-}
+use super::run;
 
 #[tauri::command]
 pub async fn auto_tag(core: State<'_, Core>) -> Result<patchouli_core::ai::api::AutoTag, String> {

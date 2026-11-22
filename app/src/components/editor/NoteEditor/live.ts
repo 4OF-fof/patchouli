@@ -45,8 +45,6 @@ export interface LiveHooks {
   onOpenRef: (id: string) => void
   /** コードブロックの言語（小文字）ごとの描き方。なければコードのまま見せる。 */
   codeOf?: (lang: string) => CodeView | undefined
-  /** $…$ と $$…$$ を数式として読むか。 */
-  math?: boolean
   classes: Record<string, string | undefined>
 }
 
@@ -496,7 +494,7 @@ class EmbedView extends WidgetType {
   }
 }
 
-const cellParsers = { math: markdownParser.configure([GFM, MathSyntax]), plain: markdownParser.configure([GFM]) }
+const cellParser = markdownParser.configure([GFM, MathSyntax])
 const MARKS = new Set(['EmphasisMark', 'StrikethroughMark', 'CodeMark', 'LinkMark', 'MathMark', 'URL'])
 
 /** 書式の記号に挟まれたところ。 */
@@ -510,11 +508,7 @@ function inline(src: string, h: LiveHooks): Node {
   const frag = document.createDocumentFragment()
   const doc = `|${src}|
 |-|`
-  const cell = cellParsers[h.math ? 'math' : 'plain']
-    .parse(doc)
-    .topNode.getChild('Table')
-    ?.getChild('TableHeader')
-    ?.getChild('TableCell')
+  const cell = cellParser.parse(doc).topNode.getChild('Table')?.getChild('TableHeader')?.getChild('TableCell')
   if (!cell) {
     frag.append(src)
     return frag

@@ -1,20 +1,11 @@
 {
   "id": "patchouli.video",
   "name": "動画",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "動画のサムネイルと再生、解像度と再生時間",
   "types": {
     "format": {
-      "handles": ["mp4", "webm", "mov", "m4v"],
-      "dependencies": {
-        "commands": {
-          "ffmpeg": {
-            "version": { "args": ["-version"], "pattern": "ffmpeg version n?([0-9][^ ]*)" },
-            "description": "サムネイル生成と、Opus・AC-3 などの音声の AI 解析",
-            "optional": true
-          }
-        }
-      }
+      "handles": ["mp4", "webm", "mov", "m4v"]
     }
   }
 }

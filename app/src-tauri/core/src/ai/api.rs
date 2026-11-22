@@ -5,20 +5,8 @@ use serde::Serialize;
 
 use crate::Core;
 use crate::ai::{content, decisions, embed, search, suggest};
-use crate::framed::Raw;
 use crate::session::{root_of, with_session};
 use crate::settings;
-
-/// 画面が作った区間を受け取る。本文が空でもよい。
-pub fn put_content(raw: Raw) -> Result<(), String> {
-    let head = raw.head;
-    let job = head("job")
-        .and_then(|v| v.parse().ok())
-        .ok_or("job が指定されていません")?;
-    let error: Option<String> = head("error").and_then(|v| serde_json::from_str(v).ok());
-    let ms = head("ms").and_then(|v| v.parse().ok()).unwrap_or(0.0);
-    content::put(job, raw.body, error.as_deref(), ms)
-}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,7 +55,7 @@ pub fn set_auto_tag(core: &Core, on: bool) -> Result<(), String> {
     {
         if !on {
             settings::set_auto_tag(core, false)?;
-            content::stop(core);
+            content::stop();
             embed::shutdown();
             return Ok(());
         }

@@ -6,10 +6,10 @@ use serde::Serialize;
 
 use crate::Core;
 use crate::background;
-use crate::framed::Raw;
 use crate::library::cache::Cache;
 use crate::library::{Changes, CustomThumb, StoredItem, shortcut};
-use crate::plugin::{By, Fit, Media, Part, Reads, Registry};
+use crate::link;
+use crate::plugin::{By, Fit, Media, Part, Reads, Registry, Runner};
 use crate::session::{Current, with_session};
 use crate::settings;
 use crate::thumb;
@@ -108,12 +108,13 @@ pub fn plan_thumbs<'a>(
         it.custom_thumb = None;
         it.standard_thumb = None;
         let by = plugins.handles(&it.ext, Part::Thumbnail);
+        let link = it.ext == shortcut::EXT;
         let info = infos.get(&it.file).filter(|_| by == Some(By::Wasm));
         it.fit = info.map(|i| i.fit);
         it.media = info.and_then(|i| i.media);
         let chosen = customs.find(&it.id);
-        // 音声は、波形をサムネイルにすることがある
-        let waves = it.media == Some(Media::Audio);
+        // 波形を作る形式は、波形をサムネイルにすることがある
+        let waves = plugins.handles(&it.ext, Part::Waveform) == Some(By::Wasm);
         if by.is_none() && !waves {
             if let Some(c) = chosen {
                 show_custom(it, c);
@@ -160,15 +161,25 @@ pub fn plan_thumbs<'a>(
             it.wave_thumb = thumb::is_wave_thumb(&found);
             it.thumb = Some(found);
         }
-        if (it.thumb.is_none() || ask) && by == Some(By::Wasm) {
+        let job = |work| thumb::Job {
+            id: it.id.clone(),
+            src: it.file.clone(),
+            ext: it.ext.clone(),
+            dir: thumbs.to_owned(),
+            mtime: it.mtime,
+            work,
+        };
+        if it.thumb.is_none() && link {
+            jobs.push(job(thumb::Work::Link));
+        } else if (it.thumb.is_none() || ask) && by == Some(By::Wasm) {
             thumb::start_making(&it.file);
-            jobs.push(thumb::Job {
-                id: it.id.clone(),
-                src: it.file.clone(),
-                ext: it.ext.clone(),
-                dir: thumbs.to_owned(),
-                mtime: it.mtime,
-            });
+            jobs.push(job(thumb::Work::Thumbnail));
+        }
+        if waves
+            && !thumb::wave_pending(&it.id)
+            && thumb::wave_path_of(thumbs, &it.id, &src).is_some_and(|p| !made.has(&p))
+        {
+            jobs.push(job(thumb::Work::Wave));
         }
         if let Some(c) = chosen {
             show_custom(it, c);
@@ -184,21 +195,34 @@ fn show_custom(it: &mut StoredItem, (path, custom): (PathBuf, CustomThumb)) {
     it.custom_thumb = Some(custom);
 }
 
-/// 裏でサムネイルを作り、できたものから画面へ知らせる。
+/// 裏でサムネイルと波形を作り、できたものから画面へ知らせる。
 /// プラグインが画像を作らなかったもので、波形がもうあれば、波形をサムネイルにする。
 pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Vec<thumb::Job>) {
-    thumb::make_all(plugins, jobs, |j, p| {
-        thumb::end_making(&j.src);
-        let out = p.and_then(|p| {
-            tell_info(core, cache, &j.id, &j.src, p.info, p.size);
-            Some((p.out?, p.size?, p.reads))
-        });
-        let made = match out {
-            Some((out, size, reads)) => {
-                tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
+    let wave_limit = settings::app_settings(core).map_or(0, |s| s.wave_limit);
+    thumb::make_all(plugins, jobs, wave_limit, |j, p| {
+        let made = match j.work {
+            thumb::Work::Thumbnail => {
+                thumb::end_making(&j.src);
+                let out = p.and_then(|p| {
+                    tell_info(core, cache, &j.id, &j.src, p.info, p.size);
+                    Some((p.out?, p.size?, p.reads))
+                });
+                match out {
+                    Some((out, size, reads)) => {
+                        tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
+                        Ok(())
+                    }
+                    None => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
+                }
+            }
+            thumb::Work::Link => {
+                if let Some((out, size, reads)) = p.and_then(|p| Some((p.out?, p.size?, p.reads))) {
+                    tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
+                }
                 Ok(())
             }
-            None => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
+            thumb::Work::Wave if thumb::is_making(&j.src) => Ok(()),
+            thumb::Work::Wave => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
         };
         if let Err(e) = made {
             log::warn!("波形をサムネイルにできない: {e}");
@@ -457,49 +481,6 @@ pub fn clear_custom_thumb(core: &Core, id: String) -> Result<(), String> {
     show_changed(core, cur, item)
 }
 
-/// 画面が作ったショートカットのサムネイルを置く。URL ごとに受け持つもの（link のスクリプトか本体）が作る。
-pub fn put_thumbnail(core: &Core, raw: Raw) -> Result<(), String> {
-    let cur = core.current();
-    let image = raw.body;
-    let head = raw.head;
-    let id = head("id").ok_or("ID が指定されていません")?.to_owned();
-    let num = |k: &str| head(k).and_then(|v| v.parse::<u32>().ok());
-    let original = num("width").zip(num("height"));
-    let reads = Reads::new();
-    let (src, out, cache) = with_session(cur, |s| {
-        let (path, ext) = s.lib.asset(&id)?;
-        if !s.plugins.by_link(&ext, Part::Thumbnail) {
-            return Err(format!(
-                "「.{ext}」のサムネイルは画面で作成するものではありません"
-            ));
-        }
-        let out = thumb::path_for(&s.thumbs, &id, path, &reads)
-            .ok_or_else(|| format!("{} の読み込みに失敗しました", path.display()))?;
-        Ok((path.to_owned(), out, s.lib.cache()))
-    })?;
-    let size =
-        thumb::place(image, original, &out).map_err(|e| format!("{}: {e}", src.display()))?;
-    tell_thumb(core, &cache, &id, &src, &out, size, &reads);
-    Ok(())
-}
-
-/// 音声の項目のうち、波形がまだないもの。
-pub fn missing_waveforms(core: &Core, ids: Vec<String>) -> Result<Vec<String>, String> {
-    let cur = core.current();
-    with_session(cur, |s| {
-        let cache = s.lib.cache();
-        Ok(ids
-            .into_iter()
-            .filter(|id| {
-                s.lib.asset(id).is_ok_and(|(path, _)| {
-                    is_audio(&cache, path)
-                        && thumb::wave_path(&s.thumbs, id, path).is_some_and(|p| !p.exists())
-                })
-            })
-            .collect())
-    })
-}
-
 fn is_audio(cache: &Cache, path: &Path) -> bool {
     cache.thumb_info(path).ok().flatten().and_then(|i| i.media) == Some(Media::Audio)
 }
@@ -514,35 +495,19 @@ pub fn waveform(core: &Core, id: String) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-pub fn put_waveform(core: &Core, raw: Raw) -> Result<(), String> {
-    let cur = core.current();
-    let wave = raw.body;
-    if wave.is_empty() || wave.len() > 1 << 16 {
-        return Err(format!("波形のデータの長さ（{}）が不正です", wave.len()));
-    }
-    let id = (raw.head)("id")
-        .ok_or("ID が指定されていません")?
-        .to_owned();
-    let (src, ext, thumbs, plugins, cache) = with_session(cur, |s| {
-        let (path, ext) = s.lib.asset(&id)?;
-        if !is_audio(&s.lib.cache(), path) {
-            return Err(format!(
-                "{} は音声として読み込まれていません",
-                path.display()
-            ));
-        }
-        Ok((
-            path.to_owned(),
-            ext,
-            s.thumbs.clone(),
-            Arc::clone(&s.plugins),
-            s.lib.cache(),
-        ))
-    })?;
-    let err = || format!("{} の読み込みに失敗しました", src.display());
-    thumb::keep(&thumb::wave_path(&thumbs, &id, &src).ok_or_else(err)?, wave);
-    if thumb::is_making(&src) {
-        return Ok(());
-    }
-    wave_thumb(core, &cache, &plugins, &thumbs, &id, &src, &ext)
+/// ノートに埋め込んだ URL のカードに出す、ページの OGP。
+pub fn link_page(url: String) -> Result<link::Page, String> {
+    link::page(&url)
+}
+
+/// ノートの URL に出す、ショートカットと同じ作り方のサムネイル。サイトアイコンしかなければ空にする。
+pub fn link_thumbnail(core: &Core, url: String) -> Result<Vec<u8>, String> {
+    let plugins = with_session(core.current(), |s| Ok(Arc::clone(&s.plugins)))?;
+    let made = match Runner::new(plugins).link_thumbnail(&url, thumb::edge()) {
+        Some(made) => made?.and_then(|m| m.image),
+        None => link::thumbnail(&url, thumb::edge())?
+            .filter(|(_, size)| *size != (link::SITE_ICON, link::SITE_ICON))
+            .map(|(png, _)| png),
+    };
+    made.map_or(Ok(Vec::new()), |image| thumb::fitted(&image))
 }

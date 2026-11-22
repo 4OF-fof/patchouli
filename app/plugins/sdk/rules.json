@@ -3,6 +3,7 @@
   "screenId": "^[A-Za-z0-9_-]+$",
   "fetchHost": "^[^.]+(\\.[^.]+)+$",
   "codeLang": "^[^\\s`]+$",
+  "reserved": { "format": ["url"], "note": ["math"] },
   "types": ["format", "link", "note", "page", "action"],
   "permissions": [
     "read.metadata",

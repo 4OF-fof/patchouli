@@ -6,6 +6,7 @@ wit_bindgen::generate!({
             include patchouli:plugin/thumbnail-role@0.14.0;
             include patchouli:plugin/details-role@0.14.0;
             include patchouli:plugin/excerpt-role@0.14.0;
+            include patchouli:plugin/waveform-role@0.14.0;
         }
     ",
     path: "../sdk/wit",
@@ -14,13 +15,10 @@ wit_bindgen::generate!({
 });
 
 use exports::patchouli::plugin as role;
-use patchouli::plugin::commands;
+use patchouli::plugin::host;
 use patchouli::plugin::types::{
     Detail, ExcerptBudget, ExcerptPart, File, Fit, Media, ThumbnailResult,
 };
-
-#[path = "../../shared/frame.rs"]
-mod frame;
 
 #[path = "../../shared/clock.rs"]
 mod clock;
@@ -32,17 +30,15 @@ mod pcm;
 mod analyze;
 mod bpm;
 mod cover;
+mod wave;
 
 struct Audio;
 
 impl role::thumbnail::Guest for Audio {
+    /// タグに入っているジャケット。なければ画像は返さず、アプリが波形を描く。
     fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailResult>, String> {
-        let png = match cover::cover(&f, edge) {
-            Ok(Some(png)) => Some(png),
-            _ => frame::frame(&f, 0.0, edge).ok(),
-        };
         Ok(Some(ThumbnailResult {
-            image: png,
+            image: cover::cover(&f, edge).ok().flatten(),
             size: None,
             fit: Fit::Center,
             media: Some(Media::Audio),
@@ -50,12 +46,22 @@ impl role::thumbnail::Guest for Audio {
     }
 }
 
+fn row(label: &str, value: String) -> Detail {
+    Detail {
+        label: label.into(),
+        value,
+    }
+}
+
 impl role::details::Guest for Audio {
+    /// symphonia で読めなければ、再生時間だけを OS のメディア機能で読む。
     fn details(format: String, f: File) -> Result<Vec<Detail>, String> {
-        let a = analyze::analyze(&format, &f)?;
-        let row = |label: &str, value: String| Detail {
-            label: label.into(),
-            value,
+        let a = match analyze::analyze(&format, &f) {
+            Ok(a) => a,
+            Err(e) => {
+                let m = host::media_info(&f).map_err(|e2| format!("{e} / {e2}"))?;
+                return Ok(vec![row("再生時間", clock::clock(m.duration))]);
+            }
         };
         let bpm = a.bpm.map_or("—".into(), |b| format!("{b:.0}"));
         let kbps = a.kbps.map_or("—".into(), |k| format!("{k:.0} kbps"));
@@ -68,12 +74,18 @@ impl role::details::Guest for Audio {
 }
 
 impl role::excerpt::Guest for Audio {
+    /// symphonia で読めなければ、OS のメディア機能で読む。
     fn excerpt(format: String, f: File, budget: ExcerptBudget) -> Result<Vec<ExcerptPart>, String> {
-        match pcm::audio(&format, &f, &budget) {
-            Ok(parts) => Ok(parts),
-            Err(_) if commands::available("ffmpeg") => Ok(excerpt::audio(&f, None, &budget)),
-            Err(e) => Err(e),
-        }
+        pcm::audio(&format, &f, &budget).or_else(|e| {
+            let m = host::media_info(&f).map_err(|e2| format!("{e} / {e2}"))?;
+            Ok(excerpt::decoded(&f, m.duration, &budget))
+        })
+    }
+}
+
+impl role::waveform::Guest for Audio {
+    fn waveform(format: String, f: File, count: u32) -> Result<Vec<f32>, String> {
+        wave::waveform(&format, &f, count)
     }
 }
 

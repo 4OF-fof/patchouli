@@ -96,7 +96,7 @@ pub async fn item_decoded(
 #[tauri::command]
 pub async fn plugin_fetch(
     core: State<'_, Core>,
-    plugin: Option<String>,
+    plugin: String,
     url: String,
 ) -> Result<tauri::ipc::Response, String> {
     let core = core.inner().clone();
@@ -188,13 +188,13 @@ pub async fn reload_plugins(
 }
 
 #[tauri::command]
-pub fn plugin_work() -> Vec<String> {
+pub fn plugin_work() -> patchouli_core::plugin::api::manage::Work {
     patchouli_core::plugin::api::manage::plugin_work()
 }
 
 #[tauri::command]
-pub fn stop_plugin_work() {
-    patchouli_core::plugin::api::manage::stop_plugin_work()
+pub fn stop_plugin_work(part: Option<patchouli_core::plugin::Part>) {
+    patchouli_core::plugin::api::manage::stop_plugin_work(part)
 }
 
 #[tauri::command]

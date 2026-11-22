@@ -2,7 +2,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::{Loaded, Manifest, SCRIPT, error, files, runtime::Prepared, settings_of};
 
-const ALL: [(&str, &str, Option<&[u8]>); 7] = [
+const ALL: [(&str, &str, Option<&[u8]>); 6] = [
     (
         "image",
         include_str!("../../../../plugins/image/plugin.json"),
@@ -26,16 +26,11 @@ const ALL: [(&str, &str, Option<&[u8]>); 7] = [
     (
         "youtube",
         include_str!("../../../../plugins/youtube/plugin.json"),
-        None,
+        Some(include_bytes!(concat!(env!("OUT_DIR"), "/youtube.wasm"))),
     ),
     (
         "mermaid",
         include_str!("../../../../plugins/mermaid/plugin.json"),
-        None,
-    ),
-    (
-        "math",
-        include_str!("../../../../plugins/math/plugin.json"),
         None,
     ),
 ];

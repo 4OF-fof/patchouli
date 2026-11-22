@@ -5,11 +5,12 @@
 import archive from '../../plugins/archive/plugin.json'
 import audio from '../../plugins/audio/plugin.json'
 import image from '../../plugins/image/plugin.json'
-import math from '../../plugins/math/plugin.json'
 import mermaid from '../../plugins/mermaid/plugin.json'
+import rules from '../../plugins/sdk/rules.json'
 import video from '../../plugins/video/plugin.json'
 import youtube from '../../plugins/youtube/plugin.json'
 import type {
+  CapPart,
   CodeInfo,
   Conflict,
   ConflictType,
@@ -17,21 +18,21 @@ import type {
   FormatInfo,
   Manifest,
   NotesInfo,
-  Part,
   Permission,
   PluginReport,
   PluginStatus,
   Type,
 } from './types'
 
-export const BUILTIN_MANIFESTS: Manifest[] = [image, video, audio, archive, youtube, mermaid, math]
+export const BUILTIN_MANIFESTS: Manifest[] = [image, video, audio, archive, youtube, mermaid]
 
 /** コア機能の WASM が受け持つもの。デスクトップでは Rust 側が WASM の書き出しから決める。 */
-const WASM_PARTS: Record<string, Part[]> = {
+const WASM_PARTS: Record<string, CapPart[]> = {
   'patchouli.image': ['thumbnail', 'details', 'excerpt'],
   'patchouli.video': ['thumbnail', 'details', 'excerpt'],
-  'patchouli.audio': ['thumbnail', 'details', 'excerpt'],
+  'patchouli.audio': ['thumbnail', 'details', 'excerpt', 'waveform'],
   'patchouli.archive': ['archive'],
+  'patchouli.youtube': ['link-thumbnail', 'link-details'],
 }
 
 /** コア機能のスクリプト。src-tauri/core/build.rs の UI_PLUGINS と合わせる。 */
@@ -45,6 +46,8 @@ const EXCLUSIVE: readonly ConflictType[] = ['format', 'link', 'note']
 /** 本体が読むショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
 const SHORTCUT: FormatInfo = { ext: 'url', name: 'ショートカット', thumbnail: true, link: true }
 
+const RESERVED: Partial<Record<Type, string[]>> = rules.reserved
+
 const handlesOf = (m: Manifest, t: Type) => {
   const h = m.types[t]?.handles
   return Array.isArray(h) ? [...new Set(h.map((v) => v.toLowerCase()))] : []
@@ -57,7 +60,7 @@ function resolve(manifests: Manifest[]) {
   for (const t of EXCLUSIVE) {
     const by = new Map<string, Manifest[]>()
     for (const m of manifests.toReversed())
-      for (const v of handlesOf(m, t)) if (t !== 'format' || v !== SHORTCUT.ext) by.set(v, [...(by.get(v) ?? []), m])
+      for (const v of handlesOf(m, t)) if (!RESERVED[t]?.includes(v)) by.set(v, [...(by.get(v) ?? []), m])
     const own = new Map<string, Manifest>()
     for (const [value, [first, ...rest]] of [...by].toSorted(([a], [b]) => (a < b ? -1 : 1))) {
       if (!first) continue
@@ -137,15 +140,14 @@ export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
 
 export const BUILTIN_FORMATS: ReadonlyMap<string, FormatInfo> = formatsOf()
 
-/** ノートに足すもの。コア機能のうち、スクリプトもないものは本体が描く。 */
+/** ノートに足すもの。コア機能はスクリプトが描く。 */
 export const BUILTIN_NOTES: NotesInfo = {
   code: [...(resolved.owners.get('note') ?? [])]
-    .map(([lang, m]): CodeInfo =>
-      SCRIPTS.has(m.id) ? { lang, plugin: m.id, by: 'script', module: SCRIPT } : { lang, plugin: m.id, by: 'app' },
+    .flatMap(([lang, m]): CodeInfo[] =>
+      SCRIPTS.has(m.id) ? [{ lang, plugin: m.id, by: 'script', module: SCRIPT }] : [],
     )
     .toSorted((a, b) => (a.lang < b.lang ? -1 : 1)),
   slash: [],
-  core: BUILTIN_MANIFESTS.map((m) => m.id),
 }
 
 export const builtinReport = (): PluginReport => ({

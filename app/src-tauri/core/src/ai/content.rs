@@ -1,13 +1,11 @@
-//! 自動分類で読む区間を、プラグインに作らせてベクトルにする。
-//! WASM が受け持つ形式は裏で呼び、ショートカットの URL を受け持つ links のスクリプトには画面で作ってもらう（content-wanted）。
+//! 自動分類で読む区間を、プラグインの WASM に作らせてベクトルにする。
+//! 形式の excerpt と、ショートカットの URL を受け持つ link の link-excerpt を裏で呼ぶ。
 //! ベクトルにするのは 1 つのスレッドで、区間を作る側はそこへ 1 件ずつ渡す。
 
-use serde::{Deserialize, Serialize};
-use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -15,7 +13,7 @@ use crate::Core;
 use crate::ai::embed;
 use crate::ai::vectors::{self, Store};
 use crate::library::{StoredItem, shortcut};
-use crate::plugin::{By, ExcerptBudget, ExcerptMedia, ExcerptPart, Part, Registry, Runner, UiRef};
+use crate::plugin::{By, ExcerptBudget, ExcerptMedia, ExcerptPart, Part, Registry, Runner};
 use crate::thumb;
 
 fn budget() -> ExcerptBudget {
@@ -51,28 +49,12 @@ struct Work {
     thumb: Option<PathBuf>,
 }
 
-/// 画面に頼んだ 1 件。
-struct Job {
-    work: Work,
-    stop: Arc<AtomicBool>,
-    tx: SyncSender<Work>,
-}
-
-/// ショートカットが指す URL の区間を、links のスクリプトに作ってもらう 1 件。
-#[derive(Serialize)]
-struct Wanted {
-    job: u64,
-    #[serde(flatten)]
-    ui: UiRef,
-    name: String,
-    url: String,
-}
-
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
-fn jobs() -> &'static Mutex<HashMap<u64, Job>> {
-    static J: OnceLock<Mutex<HashMap<u64, Job>>> = OnceLock::new();
-    J.get_or_init(|| Mutex::new(HashMap::new()))
+/// 区間を作る元。
+enum Source {
+    /// 拡張子と場所。
+    File(String, PathBuf),
+    /// ショートカットが指す URL。
+    Url(String),
 }
 
 /// いま動いている集めの中止の印。新しく始めると、前のものを止める。
@@ -109,15 +91,11 @@ fn hash(s: &str) -> String {
     format!("{:016x}", thumb::fnv(&[s.as_bytes()]))
 }
 
-/// 作りかけを止め、画面に頼んだものも取り下げる。
-pub fn stop(core: &Core) {
+/// 作りかけを止める。
+pub fn stop() {
     if let Ok(c) = current().lock() {
         c.store(true, Ordering::Relaxed);
     }
-    if let Ok(mut j) = jobs().lock() {
-        j.clear();
-    }
-    core.emit("content-wanted", json!({ "items": [] }));
 }
 
 /// items のベクトルを、変わったものだけ作り直す。新しく始めると、前のものは止める。
@@ -126,9 +104,6 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     if let Ok(mut c) = current().lock() {
         c.store(true, Ordering::Relaxed);
         *c = Arc::clone(&stop);
-    }
-    if let Ok(mut j) = jobs().lock() {
-        j.clear();
     }
     if !embed::installed() {
         log::info!("llama.cpp かモデルがないので、ベクトルを作らない");
@@ -158,7 +133,6 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
         .collect();
     let (tx, rx) = sync_channel::<Work>(1);
     let mut wasm = Vec::new();
-    let mut wanted = Vec::new();
     let mut by_thumb = Vec::new();
     let key = budget_key();
     for it in items.iter().filter(|it| !it.note) {
@@ -167,15 +141,12 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
         let link = (ext == shortcut::EXT)
             .then(|| shortcut::url_of(&it.file))
             .flatten()
-            .and_then(|url| {
-                plugins
-                    .link_excerpt(&url)
-                    .map(|(ui, owner)| (url, ui, owner))
-            });
-        let (by, owner) = match &link {
-            Some((_, _, owner)) => (Some(By::Script), Some(owner.clone())),
+            .and_then(|url| plugins.link_excerpt_owner(&url).map(|owner| (url, owner)));
+        let (source, owner) = match link {
+            Some((url, owner)) => (Some(Source::Url(url)), Some(owner)),
             None => (
-                plugins.handles(&ext, Part::Excerpt),
+                (plugins.handles(&ext, Part::Excerpt) == Some(By::Wasm))
+                    .then(|| Source::File(ext.clone(), it.file.clone())),
                 plugins.excerpt_owner(&ext),
             ),
         };
@@ -198,38 +169,15 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
             parts: Vec::new(),
             thumb,
         };
-        match by {
-            Some(By::Wasm) => wasm.push((ext, it.file.clone(), work)),
-            Some(By::Script) => {
-                let Some((url, ui, _)) = link else {
-                    continue;
-                };
-                let job = NEXT.fetch_add(1, Ordering::Relaxed);
-                wanted.push(Wanted {
-                    job,
-                    ui,
-                    name: it.name.clone(),
-                    url,
-                });
-                if let Ok(mut j) = jobs().lock() {
-                    j.insert(
-                        job,
-                        Job {
-                            work,
-                            stop: Arc::clone(&stop),
-                            tx: tx.clone(),
-                        },
-                    );
-                }
-            }
+        match source {
+            Some(s) => wasm.push((s, work)),
             None => by_thumb.push(work),
         }
     }
     log::info!(
-        "ベクトルを作る: 文章 {} 件・WASM {} 件・スクリプト {} 件・サムネイル {} 件",
+        "ベクトルを作る: 文章 {} 件・WASM {} 件・サムネイル {} 件",
         texts.len(),
         wasm.len(),
-        wanted.len(),
         by_thumb.len()
     );
     {
@@ -241,33 +189,20 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
             }
         });
     }
-    if !wanted.is_empty() {
-        let b = budget();
-        core.emit(
-            "content-wanted",
-            json!({
-                "items": wanted,
-                "budget": {
-                    "maxImageParts": b.max_image_parts,
-                    "maxAudioParts": b.max_audio_parts,
-                    "maxTextParts": b.max_text_parts,
-                    "maxImages": b.max_images,
-                    "edge": b.edge,
-                    "maxAudioSecs": b.max_audio_secs,
-                },
-            }),
-        );
-    }
     let plugins = Arc::clone(plugins);
     crate::background::spawn(move || {
         let mut runner = Runner::new(plugins);
         runner.set_stop(Arc::clone(&stop));
-        for (ext, file, mut work) in wasm {
+        for (source, mut work) in wasm {
             if stop.load(Ordering::Relaxed) {
                 return;
             }
             let started = Instant::now();
-            match runner.excerpt(&ext, &file, budget()) {
+            let made = match &source {
+                Source::File(ext, file) => runner.excerpt(ext, file, budget()),
+                Source::Url(url) => runner.link_excerpt(url, budget()),
+            };
+            match made {
                 Some(Ok(parts)) => {
                     log::info!(
                         "区間を作った: {} {}（{:.1} 秒）",
@@ -341,43 +276,20 @@ fn embed_all(
     !stop.load(Ordering::Relaxed)
 }
 
-/// 画面が区間を返さないまま、これだけ何も届かなければ、残りの頼みを取り下げる。WASM の 1 件にかかる上限より長くする。
-const STALL: Duration = Duration::from_secs(180);
-
 /// 届いたものを順に渡す。止めたら終える。
 fn received<'a>(rx: &'a Receiver<Work>, stop: &'a AtomicBool) -> impl Iterator<Item = Work> + 'a {
-    let mut last = Instant::now();
     std::iter::from_fn(move || {
         loop {
             if stop.load(Ordering::Relaxed) {
                 return None;
             }
             match rx.recv_timeout(Duration::from_secs(1)) {
-                Ok(w) => {
-                    last = Instant::now();
-                    return Some(w);
-                }
+                Ok(w) => return Some(w),
                 Err(RecvTimeoutError::Disconnected) => return None,
-                Err(RecvTimeoutError::Timeout) if last.elapsed() >= STALL => {
-                    abandon(stop);
-                    last = Instant::now();
-                }
                 Err(RecvTimeoutError::Timeout) => {}
             }
         }
     })
-}
-
-/// 画面に頼んだもののうち、stop の集めのものを取り下げる。
-fn abandon(stop: &AtomicBool) {
-    if let Ok(mut j) = jobs().lock() {
-        let before = j.len();
-        j.retain(|_, job| !std::ptr::eq(Arc::as_ptr(&job.stop), stop));
-        let n = before - j.len();
-        if n > 0 {
-            log::warn!("区間が返ってこないので、{n} 件をあきらめる");
-        }
-    }
 }
 
 type Embedded = (Option<Vec<f32>>, Vec<vectors::Part>);
@@ -427,73 +339,4 @@ fn kind_of(m: &ExcerptMedia) -> &'static str {
         ExcerptMedia::Audio(_) => "audio",
         ExcerptMedia::Text(_) => "text",
     }
-}
-
-/// 画面から届く区間の形。中身は images・audio の大きさの順に、形のあとに並ぶ。
-#[derive(Deserialize)]
-struct SentPart {
-    start: Option<f64>,
-    end: Option<f64>,
-    #[serde(default)]
-    images: Vec<usize>,
-    audio: Option<usize>,
-    text: Option<String>,
-}
-
-/// 画面が作り終えた区間を、ベクトルにするスレッドへ渡す。body は、頭の 4 バイトが区間の形（SentPart）の JSON の長さで、JSON、中身と続く。
-/// error があれば、作れなかった。ms は画面で作るのにかかった時間。
-pub fn put(job: u64, body: &[u8], error: Option<&str>, ms: f64) -> Result<(), String> {
-    let Job { mut work, tx, .. } = jobs()
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&job)
-        .ok_or("区間を待っていない項目です")?;
-    if let Some(e) = error {
-        log::warn!("区間を作れない: {}: {e}", work.name);
-        let _ = tx.send(work);
-        return Ok(());
-    }
-    let (sent, rest): (Vec<SentPart>, _) =
-        crate::framed::split(body).map_err(|e| format!("区間の{e}"))?;
-    let mut at = 0;
-    let mut take = |n: usize| -> Result<Vec<u8>, String> {
-        let b = rest
-            .get(at..at + n)
-            .ok_or("区間の中身が足りません")?
-            .to_vec();
-        at += n;
-        Ok(b)
-    };
-    let mut parts = std::mem::take(&mut work.parts);
-    for p in sent {
-        let media = if !p.images.is_empty() {
-            ExcerptMedia::Images(
-                p.images
-                    .iter()
-                    .map(|&n| take(n))
-                    .collect::<Result<_, _>>()?,
-            )
-        } else if let Some(n) = p.audio {
-            ExcerptMedia::Audio(take(n)?)
-        } else if let Some(t) = p.text {
-            ExcerptMedia::Text(t)
-        } else {
-            continue;
-        };
-        parts.push(ExcerptPart {
-            start: p.start,
-            end: p.end,
-            media,
-        });
-    }
-    log::info!(
-        "区間を作った: {} {}（{:.1} 秒）",
-        work.name,
-        counts(&parts),
-        ms / 1000.0
-    );
-    work.parts = parts;
-    // ベクトルにするスレッドが前の 1 件を受け取るまで待つ。止めたあとなら捨てる
-    let _ = tx.send(work);
-    Ok(())
 }

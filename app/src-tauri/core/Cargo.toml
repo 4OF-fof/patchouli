@@ -16,7 +16,7 @@ log = "0.4"
 serde_yaml_ng = { version = "0.10.0", default-features = false }
 imagesize = "0.15.0"
 uuid = { version = "1.29.0", features = ["v4"] }
-image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "ico"] }
 kamadak-exif = "0.6.1"
 wasmtime = { version = "50", default-features = false, features = ["cranelift", "component-model", "runtime", "std"] }
 wasmtime-wasi = { version = "50", default-features = false, features = ["p2"] }

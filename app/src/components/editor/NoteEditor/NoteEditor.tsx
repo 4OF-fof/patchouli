@@ -1,7 +1,7 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, commonmarkLanguage } from '@codemirror/lang-markdown'
 import { languages } from '@codemirror/language-data'
-import { Compartment, EditorState, Prec, type StateEffect, Transaction } from '@codemirror/state'
+import { EditorState, Prec, Transaction } from '@codemirror/state'
 import { EditorView, type ViewUpdate, keymap } from '@codemirror/view'
 import { GFM } from '@lezer/markdown'
 import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js'
@@ -43,13 +43,9 @@ export type { CodeBlock, CodeMounted, CodeView } from './code'
 export interface NoteSyntax {
   /** コードブロックの言語（小文字）ごとの描き方。 */
   codeOf: (lang: string) => CodeView | undefined
-  /** $…$ と $$…$$ を数式として読むか。 */
-  math: boolean
   /** / のメニューに足す項目。 */
   slash: SlashItem[]
 }
-
-const MATH_PLUGIN = 'patchouli.math'
 
 const MATH_SLASH: SlashItem = {
   label: '数式',
@@ -58,28 +54,25 @@ const MATH_SLASH: SlashItem = {
   action: { type: 'insert', text: '$$\n$0\n$$' },
 }
 
-/** コア機能が本体で描くコードブロック。キーは、プラグインの ID と言語。 */
-const CORE_CODE: Record<string, CodeView> = {
-  'patchouli.math:math': mathView({
-    inline: styles.math ?? '',
-    block: styles.mathBlock ?? '',
-    error: styles.mathError ?? '',
-  }),
-}
+/** 本体が描く math のコードブロック。 */
+const MATH_CODE = mathView({
+  inline: styles.math ?? '',
+  block: styles.mathBlock ?? '',
+  error: styles.mathError ?? '',
+})
 
-/** ノートに足すものから、書き方を作る。codeOf は、本体で描かないコードブロックの描き方。 */
+/** ノートに足すものから、書き方を作る。codeOf は、プラグインのコードブロックの描き方。 */
 export function syntaxOf(info: NotesInfo, codeOf?: (c: CodeInfo) => CodeView | undefined): NoteSyntax {
   const views = new Map<string, CodeView>()
   for (const c of info.code) {
-    const v = c.by === 'app' ? CORE_CODE[`${c.plugin}:${c.lang}`] : codeOf?.(c)
+    const v = codeOf?.(c)
     if (v) views.set(c.lang, v)
   }
-  const math = info.core.includes(MATH_PLUGIN)
+  views.set('math', MATH_CODE)
   return {
     codeOf: (lang) => views.get(lang),
-    math,
     slash: [
-      ...(math ? [MATH_SLASH] : []),
+      MATH_SLASH,
       ...info.slash.map((s): SlashItem => ({
         label: s.label,
         icon: ICON_NAMES.find((n) => n === s.icon) ?? 'plugin',
@@ -92,8 +85,7 @@ export function syntaxOf(info: NotesInfo, codeOf?: (c: CodeInfo) => CodeView | u
 
 const CORE_SYNTAX = syntaxOf(BUILTIN_NOTES)
 
-const markdownOf = (math: boolean) =>
-  markdown({ base: commonmarkLanguage, extensions: math ? [GFM, MathSyntax] : [GFM], codeLanguages: languages })
+const MARKDOWN = markdown({ base: commonmarkLanguage, extensions: [GFM, MathSyntax], codeLanguages: languages })
 
 export interface Point {
   x: number
@@ -256,8 +248,6 @@ export function NoteEditor(props: NoteEditorProps) {
   const [caret, setCaret] = createSignal<At>()
   const syntax = () => props.syntax ?? CORE_SYNTAX
   const items = () => slashMatches(slash()?.query ?? '', syntax().slash)
-  const language = new Compartment()
-  let math = syntax().math
 
   const flush = () => {
     if (timer) clearTimeout(timer)
@@ -277,9 +267,6 @@ export function NoteEditor(props: NoteEditorProps) {
     urlEmbedOf: async (url, image) => props.urlEmbedOf?.(url, image),
     onOpenRef: (id) => props.onOpenRef?.(id),
     codeOf: (lang) => syntax().codeOf(lang),
-    get math() {
-      return math
-    },
     classes: styles,
   }
 
@@ -422,7 +409,7 @@ export function NoteEditor(props: NoteEditorProps) {
         extensions: [
           ...(props.readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []),
           history(),
-          language.of(markdownOf(math)),
+          MARKDOWN,
           codeHighlight(styles),
           Prec.highest(
             keymap.of(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', 'Escape'].map((key) => ({ key, run: menuKey(key) }))),
@@ -570,22 +557,7 @@ export function NoteEditor(props: NoteEditorProps) {
     ),
   )
 
-  createEffect(
-    on(
-      syntax,
-      (s) => {
-        const v = view
-        if (!v) return
-        const effects: StateEffect<unknown>[] = [refresh.of(null)]
-        if (s.math !== math) {
-          math = s.math
-          effects.push(language.reconfigure(markdownOf(math)))
-        }
-        v.dispatch({ effects })
-      },
-      { defer: true },
-    ),
-  )
+  createEffect(on(syntax, () => view?.dispatch({ effects: refresh.of(null) }), { defer: true }))
 
   let frame = 0
   // 送ってリンクが動いたら、浮かべた表示は元の位置に残さず消す

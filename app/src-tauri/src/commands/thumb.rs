@@ -5,7 +5,7 @@ use patchouli_core::thumb::api::Applied;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
-use super::{Owned, run};
+use super::run;
 
 #[tauri::command]
 pub async fn pick_custom_thumb(
@@ -47,25 +47,6 @@ pub async fn clear_custom_thumb(core: State<'_, Core>, id: String) -> Result<(),
 }
 
 #[tauri::command]
-pub async fn put_thumbnail(
-    core: State<'_, Core>,
-    request: tauri::ipc::Request<'_>,
-) -> Result<(), String> {
-    let raw = Owned::of(&request)?;
-    let core = core.inner().clone();
-    run(move || raw.with(|r| patchouli_core::thumb::api::put_thumbnail(&core, r))).await
-}
-
-#[tauri::command]
-pub async fn missing_waveforms(
-    core: State<'_, Core>,
-    ids: Vec<String>,
-) -> Result<Vec<String>, String> {
-    let core = core.inner().clone();
-    run(move || patchouli_core::thumb::api::missing_waveforms(&core, ids)).await
-}
-
-#[tauri::command]
 pub async fn waveform(core: State<'_, Core>, id: String) -> Result<tauri::ipc::Response, String> {
     let core = core.inner().clone();
     run(move || patchouli_core::thumb::api::waveform(&core, id))
@@ -74,11 +55,17 @@ pub async fn waveform(core: State<'_, Core>, id: String) -> Result<tauri::ipc::R
 }
 
 #[tauri::command]
-pub async fn put_waveform(
+pub async fn link_page(url: String) -> Result<patchouli_core::link::Page, String> {
+    run(move || patchouli_core::thumb::api::link_page(url)).await
+}
+
+#[tauri::command]
+pub async fn link_thumbnail(
     core: State<'_, Core>,
-    request: tauri::ipc::Request<'_>,
-) -> Result<(), String> {
-    let raw = Owned::of(&request)?;
+    url: String,
+) -> Result<tauri::ipc::Response, String> {
     let core = core.inner().clone();
-    run(move || raw.with(|r| patchouli_core::thumb::api::put_waveform(&core, r))).await
+    run(move || patchouli_core::thumb::api::link_thumbnail(&core, url))
+        .await
+        .map(tauri::ipc::Response::new)
 }

@@ -299,6 +299,8 @@ pub struct Rules {
     id: regex::Regex,
     fetch_host: regex::Regex,
     code_lang: regex::Regex,
+    /// type ごとの、本体が使うので handles に書けない値。
+    reserved: HashMap<Type, Vec<String>>,
     /// permissions に書けるもの。コアの操作の一覧の権限の名前。
     pub permissions: Vec<String>,
 }
@@ -309,6 +311,7 @@ struct RulesJson {
     id: String,
     fetch_host: String,
     code_lang: String,
+    reserved: HashMap<Type, Vec<String>>,
     permissions: Vec<String>,
 }
 
@@ -322,12 +325,19 @@ pub fn rules() -> &'static Rules {
             id: re(&j.id),
             fetch_host: re(&j.fetch_host),
             code_lang: re(&j.code_lang),
+            reserved: j.reserved,
             permissions: j.permissions,
         }
     })
 }
 
 impl Rules {
+    pub fn reserved(&self, t: Type, v: &str) -> bool {
+        self.reserved
+            .get(&t)
+            .is_some_and(|r| r.iter().any(|x| x.eq_ignore_ascii_case(v)))
+    }
+
     pub fn id_ok(&self, id: &str) -> bool {
         self.id.is_match(id)
     }
@@ -663,23 +673,20 @@ pub struct ScriptInfo {
 }
 
 /// コードブロックの言語ごとに描くもの。画面に渡す。
-/// スクリプトがその言語の code を書き出していればスクリプトが、なければ WASM が描く。どちらもないコア機能は本体が描く。
+/// スクリプトがその言語の code を書き出していればスクリプトが、なければ WASM が描く。
 #[derive(Debug, Clone, Serialize)]
 pub struct CodeInfo {
     pub lang: String,
     pub plugin: String,
     pub wasm: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub app: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
 }
 
-/// ノートに足すもの。画面に渡す。core は、有効なコア機能の ID。
+/// ノートに足すもの。画面に渡す。
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct NotesInfo {
     pub code: Vec<CodeInfo>,
-    pub core: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -1019,9 +1026,10 @@ impl Registry {
             {
                 let mut seen = HashSet::new();
                 for v in p.manifest.handles(t) {
-                    if t == Type::Format && v == shortcut::EXT {
+                    if rules().reserved(t, v) {
                         found.push(warning(format!(
-                            "「.{v}」はアプリ本体が対応しているため、使用していません"
+                            "{}は予約されているため使用できません",
+                            t.subject(v)
                         )));
                     } else if t == Type::Note && !rules().code_lang.is_match(v) {
                         found.push(error(format!(
@@ -1150,11 +1158,11 @@ impl Registry {
             .then_some(i)
     }
 
-    /// url の excerpt を受け持つスクリプトと、そのプラグインの ID と版。版が変われば区間を作り直す。
-    pub fn link_excerpt(&self, url: &str) -> Option<(UiRef, String)> {
-        let i = self.link_for(url)?;
+    /// url の link-excerpt を受け持つプラグインの ID と版。版が変われば区間を作り直す。
+    pub fn link_excerpt_owner(&self, url: &str) -> Option<String> {
+        let i = self.link_wasm(url, runtime::Role::LinkExcerpt)?;
         let m = &self.plugins[i].manifest;
-        Some((self.ui(i)?, format!("{}@{}", m.id, m.version)))
+        Some(format!("{}@{}", m.id, m.version))
     }
 
     /// スクリプトを持つプラグイン。画面は書き出しから画面・カード・/ メニューの項目を取る。
@@ -1185,21 +1193,12 @@ impl Registry {
                     lang: lang.clone(),
                     plugin: p.manifest.id.clone(),
                     wasm,
-                    app: p.builtin && !wasm && p.script.is_none(),
                     module: p.script.clone(),
                 }
             })
             .collect();
         code.sort_by(|a, b| a.lang.cmp(&b.lang));
-        NotesInfo {
-            code,
-            core: self
-                .plugins
-                .iter()
-                .filter(|p| p.builtin && !p.blocked)
-                .map(|p| p.manifest.id.clone())
-                .collect(),
-        }
+        NotesInfo { code }
     }
 
     /// 右クリックメニューに項目を足すプラグイン。targets（拡張子とノートか）のすべてを対象にするものだけを、並び順に返す。
@@ -1261,9 +1260,8 @@ impl Registry {
     }
 
     /// plugin が host へ取りに行けるか。plugin が None のときは本体（どのホストにも行ける）。
-    pub fn may_fetch(&self, plugin: Option<&str>, host: &str) -> Result<(), String> {
-        let Some(id) = plugin else { return Ok(()) };
-        self.may_fetch_at(self.index_of(id)?, host)
+    pub fn may_fetch(&self, plugin: &str, host: &str) -> Result<(), String> {
+        self.may_fetch_at(self.index_of(plugin)?, host)
     }
 
     /// plugins の i 番目が host へ取りに行けるか。
@@ -1284,7 +1282,7 @@ impl Registry {
         &self.plugins[i].manifest.name
     }
 
-    /// ext の part を WASM が受け持つか。ショートカットは、URL ごとに受け持つものを画面が呼ぶので Script にする。
+    /// ext の part を WASM が受け持つか。ショートカットは、形式でなく URL ごとに受け持つもの（link のプラグインか本体）が作るので Script にする。
     pub fn handles(&self, ext: &str, part: Part) -> Option<By> {
         if ext == shortcut::EXT {
             return SHORTCUT_PARTS.contains(&part).then_some(By::Script);

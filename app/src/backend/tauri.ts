@@ -36,22 +36,10 @@ import type {
   ScriptInfo,
   SettingValue,
   SlashInfo,
-  UiRef,
 } from '../plugins/types'
-import type { Caller, ExcerptBudget, ExcerptPart, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
-import { handlerOf, iconThumbnail, imageThumbnail, isSiteIcon, pageOf, pageRows } from '../plugins/links'
-import {
-  EDGE,
-  ThumbnailTimeout,
-  type UiApi,
-  type UiItem,
-  type UiModule,
-  loadUi,
-  uiLinkDetails,
-  uiLinkExcerpt,
-  uiLinkThumbnail,
-} from '../plugins/ui'
-import { waveform } from '../media/waveform'
+import type { Caller, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
+import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
+import { type UiApi, type UiItem, type UiModule, loadUi } from '../plugins/ui'
 import type {
   ArchiveActions,
   ArchiveEntry,
@@ -102,14 +90,13 @@ interface TauriCode {
   lang: string
   plugin: string
   wasm: boolean
-  app?: boolean
   module?: string
 }
 
 type TauriLibrary = StoredLibrary<TauriItem> & {
   links: LinkInfo[]
   scripts: ScriptInfo[]
-  notes: { code: TauriCode[]; core: string[] }
+  notes: { code: TauriCode[] }
 }
 
 /** プラグインを読み直した回数。組み込み UI の ES モジュールは URL ごとに使い回すので、URL に付けて読み直させる。 */
@@ -170,8 +157,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
   const codeOf = (c: TauriCode): CodeInfo[] => {
     if (c.module && mods.get(c.plugin)?.code?.[c.lang])
       return [{ lang: c.lang, plugin: c.plugin, by: 'script', module: c.module }]
-    if (c.wasm) return [{ lang: c.lang, plugin: c.plugin, by: 'wasm' }]
-    return c.app ? [{ lang: c.lang, plugin: c.plugin, by: 'app' }] : []
+    return c.wasm ? [{ lang: c.lang, plugin: c.plugin, by: 'wasm' }] : []
   }
   /** links のスクリプトが書き出しているもの。 */
   const linkOf = (l: LinkInfo): ShownLink => {
@@ -183,10 +169,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
 
 /** 受け持つものと、links の書き出しの名前。 */
 const LINK_PARTS: readonly [Part, string][] = [
-  ['thumbnail', 'thumbnail'],
   ['view', 'mount'],
-  ['details', 'details'],
-  ['excerpt', 'excerpt'],
   ['hover', 'hover'],
   ['embed', 'embed'],
 ]
@@ -211,54 +194,15 @@ const callerOf = <M extends object>(item: UiItem, part: CapPart, owner: string, 
   },
 })
 
-const bytesOf = async (b: Blob | ArrayBuffer | Uint8Array) =>
-  b instanceof Uint8Array ? b : new Uint8Array(b instanceof Blob ? await b.arrayBuffer() : b)
-
-/**
- * Rust に渡す区間。頭の 4 バイトが区間の形の JSON の長さで、JSON、中身と続く。
- * 形は src-tauri/core/src/ai/content.rs の SentPart と合わせる。
- */
-async function packParts(parts: ExcerptPart[]) {
-  const chunks: Uint8Array[] = []
-  const sent = []
-  for (const p of parts) {
-    const images = await Promise.all((p.images ?? []).map(bytesOf))
-    const audio = p.audio && (await bytesOf(p.audio))
-    chunks.push(...images, ...(audio ? [audio] : []))
-    sent.push({ start: p.start, end: p.end, images: images.map((b) => b.length), audio: audio?.length, text: p.text })
-  }
-  const head = new TextEncoder().encode(JSON.stringify(sent))
-  const out = new Uint8Array(4 + head.length + chunks.reduce((n, c) => n + c.length, 0))
-  new DataView(out.buffer).setUint32(0, head.length, true)
-  out.set(head, 4)
-  let pos = 4 + head.length
-  for (const c of chunks) {
-    out.set(c, pos)
-    pos += c.length
-  }
-  return out
-}
-
-const putContent = async (job: number, body: Uint8Array, headers: Record<string, string>) => {
-  await invoke('put_content', body, { headers: { job: `${job}`, ...headers } }).catch((e: unknown) =>
-    console.warn('区間を渡せない', e),
-  )
-}
-
 /** 頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く。src-tauri/core/src/plugin/api/call.rs の plugin_fetch と合わせる。 */
-const fetchVia = async (plugin: string | undefined, url: string): Promise<Fetched> => {
-  const b = new Uint8Array(await invoke<ArrayBuffer>('plugin_fetch', { plugin: plugin ?? null, url }))
+const fetchVia = async (plugin: string, url: string): Promise<Fetched> => {
+  const b = new Uint8Array(await invoke<ArrayBuffer>('plugin_fetch', { plugin, url }))
   const n = new DataView(b.buffer, b.byteOffset, 4).getUint32(0, true)
   const head: { status: number; url: string; type?: string } = JSON.parse(
     new TextDecoder().decode(b.subarray(4, 4 + n)),
   )
   return { ...head, body: b.slice(4 + n) }
 }
-
-/** 本体が取りに行く（どの links にも当てはまらない URL の OGP など）。 */
-const hostFetch = (u: string) => fetchVia(undefined, u)
-
-const idsOf = (xs: ({ id: string } | undefined)[]) => xs.flatMap((it) => (it ? [it.id] : []))
 
 const setSetting = (plugin: string, key: string, value: SettingValue) =>
   invoke<void>('set_plugin_setting', { id: plugin, key, value })
@@ -267,9 +211,7 @@ export function tauriBackend(): Backend {
   // 開いた直後からサムネイルが届くので、画面が受け取れるようになるまで溜めておく
   const ready: [string, Thumbnail][] = []
   const subs = new Set<(id: string, thumb: Thumbnail) => void>()
-  const thumbed = new Set<string>()
   const sendThumb = (id: string, t: Thumbnail) => {
-    if (!('info' in t)) thumbed.add(id)
     if (subs.size) for (const cb of subs) cb(id, t)
     else ready.push([id, t])
   }
@@ -298,10 +240,8 @@ export function tauriBackend(): Backend {
           }),
         })
       }),
-      // 出し方が変わった。音声と分かったら波形を作る
-      listen<{ id: string; name: string; ext: string; fit: Fit; media?: Media }>('thumbnail-info', ({ payload: p }) => {
+      listen<{ id: string; fit: Fit; media?: Media }>('thumbnail-info', ({ payload: p }) => {
         sendThumb(p.id, { info: { fit: p.fit, ...(p.media && { media: p.media }) } })
-        void makeWaves([{ id: p.id, name: p.name, ext: p.ext, note: false, media: p.media }])
       }),
     ]))
   // 写しから開いたあとの突き合わせの結果も、画面が受け取れるようになるまで溜めておく
@@ -311,15 +251,12 @@ export function tauriBackend(): Backend {
   const listenChanges = () =>
     (listeningChanges ??= listen<StoredChanged<TauriItem>>('library-changed', (e) => {
       const c = toChanged(e.payload, new Date(), formats, urlsOf)
-      const items = e.payload.items.toSorted((a, b) => b.mtime - a.mtime)
-      void makeLinkThumbs(items)
-      void makeWaves(items)
       if (changeSubs.size) for (const cb of changeSubs) cb(c)
       else changes.push(c)
     }))
   let formats = new Map<string, FormatInfo>()
   let links = new Map<string, ShownLink>()
-  let notes: NotesInfo = { code: [], slash: [], core: [] }
+  let notes: NotesInfo = { code: [], slash: [] }
   let covers: CoverInfo[] = []
   // 前に開いていた画面が出した外のページは、読み直すと持ち主がいなくなる
   void invoke('browser_close_all').catch((e: unknown) => console.warn('外のページを閉じられない', e))
@@ -350,26 +287,6 @@ export function tauriBackend(): Backend {
   })
 
   const linkThumbs = new Map<string, Promise<Blob | undefined>>()
-  const linkThumbnail = async (url: string) => {
-    const h = handlerOf(links, url)
-    if (h?.parts.includes('thumbnail')) return uiLinkThumbnail(pluginUrl(h.plugin, h.module), linkApi(url, h.plugin))
-    const p = await pageOf(url, hostFetch)
-    const image = p.image && (await imageThumbnail(p.image, hostFetch, EDGE).catch(() => null))
-    return image || iconThumbnail(p, hostFetch)
-  }
-
-  const linkDetails = async (d: ItemDetails, url: string): Promise<ItemDetails> => {
-    const h = handlerOf(links, url)
-    const rows = await (
-      h?.parts.includes('details')
-        ? uiLinkDetails(pluginUrl(h.plugin, h.module), linkApi(url, h.plugin))
-        : pageOf(url, hostFetch).then(pageRows)
-    ).catch((err: unknown) => {
-      console.warn(`URL の詳細を足せない: ${url}`, err)
-      return []
-    })
-    return { size: d.size, rows, url }
-  }
 
   interface MenuDone {
     output: MenuOutput | null
@@ -380,8 +297,6 @@ export function tauriBackend(): Backend {
   }
 
   const menuResultOf = (d: MenuDone): MenuResult => {
-    void makeLinkThumbs(d.items)
-    void makeWaves(d.items)
     const now = new Date()
     return {
       output: d.output ?? undefined,
@@ -392,122 +307,6 @@ export function tauriBackend(): Backend {
     }
   }
 
-  const lateThumb = (it: TauriItem) => (e: unknown) => {
-    if (!(e instanceof ThumbnailTimeout)) throw e
-    console.warn(`サムネイルが ${e.ms / 1000} 秒で作り終わらない: ${it.name}.${it.ext}`)
-    sendThumb(it.id, { failed: true })
-    return null
-  }
-
-  const makeLinkThumb = async (it: TauriItem) => {
-    const v = await invoke<TauriView | null>('item_view', { id: it.id })
-    const t = v?.kind === 'link' && (await linkThumbnail(v.url).catch(lateThumb(it)))
-    if (!t) return
-    const headers: Record<string, string> = { id: it.id }
-    if (t.width && t.height) Object.assign(headers, { width: `${t.width}`, height: `${t.height}` })
-    const png = t.png instanceof Uint8Array ? t.png : new Uint8Array(await new Response(t.png).arrayBuffer())
-    await invoke('put_thumbnail', png, { headers })
-  }
-
-  // ショートカットのサムネイルは、画面で 1 つずつ作って Rust に置かせる（できたら thumbnail が届く）
-  const uiQueue: TauriItem[] = []
-  let making: TauriItem | undefined
-  let seen = new Set<string>()
-  const nextUi = () => {
-    const i = uiQueue.findIndex((it) => seen.has(it.id))
-    return uiQueue.splice(Math.max(i, 0), 1)[0]
-  }
-  const makeLinkThumbs = async (items: TauriItem[]) => {
-    uiQueue.push(...items.filter((it) => !it.note && !it.thumb && formats.get(it.ext)?.link))
-    if (making) return
-    try {
-      for (let it = nextUi(); it; it = nextUi()) {
-        making = it
-        try {
-          await makeLinkThumb(it)
-        } catch (e) {
-          console.warn(`サムネイルを作れない: ${it.name}.${it.ext}`, e)
-        }
-      }
-    } finally {
-      making = undefined
-    }
-  }
-
-  // 波形は、画面で 1 つずつ作って Rust に置かせる。サムネイルがまだなければ、Rust が波形を描いてサムネイルにする
-  type WaveItem = Pick<TauriItem, 'id' | 'name' | 'ext' | 'note' | 'media' | 'thumb'>
-  const waveQueue: WaveItem[] = []
-  const waveIds = new Set<string>()
-  let waving: WaveItem | undefined
-  const makeWave = async (it: WaveItem) => {
-    const { waveLimit } = await invoke<AppSettings>('app_settings')
-    const read = async (offset: number, length: number) =>
-      new Uint8Array(await invoke<ArrayBuffer>('plugin_read', { id: it.id, offset, length }))
-    const wave = await waveform(it.ext, read, waveLimit * 1000)
-    await invoke('put_waveform', wave, { headers: { id: it.id } })
-  }
-  const makeWaves = async (items: WaveItem[]) => {
-    const want = items.filter((it) => !it.note && !waveIds.has(it.id) && it.media === 'audio')
-    if (!want.length) return
-    const missing = new Set(await invoke<string[]>('missing_waveforms', { ids: want.map((it) => it.id) }))
-    for (const it of want)
-      if (missing.has(it.id) && !waveIds.has(it.id)) {
-        waveIds.add(it.id)
-        waveQueue.push(it)
-      }
-    if (waving) return
-    try {
-      for (let it = waveQueue.shift(); it; it = waveQueue.shift()) {
-        waving = it
-        try {
-          await makeWave(it)
-        } catch (e) {
-          console.warn(`波形を作れない: ${it.name}.${it.ext}`, e)
-          if (!it.thumb && !thumbed.has(it.id)) sendThumb(it.id, { failed: true })
-        } finally {
-          waveIds.delete(it.id)
-        }
-      }
-    } finally {
-      waving = undefined
-    }
-  }
-
-  // 自動分類で読む区間のうち、ショートカットの URL を受け持つ links のスクリプトが作るもの。Rust が頼んできたものを 1 つずつ作って返す
-  interface ContentWanted extends UiRef {
-    job: number
-    name: string
-    url: string
-  }
-  let contentQueue: ContentWanted[] = []
-  let contentStop = new AbortController()
-  let contentBudget: ExcerptBudget | undefined
-  let contenting = false
-  const makeContents = async () => {
-    if (contenting) return
-    contenting = true
-    try {
-      for (let w = contentQueue.shift(); w; w = contentQueue.shift()) {
-        const budget = contentBudget
-        if (!budget) break
-        const started = performance.now()
-        const ms = () => `${performance.now() - started}`
-        try {
-          const module = pluginUrl(w.plugin, w.module)
-          const parts = await uiLinkExcerpt(module, linkApi(w.url, w.plugin), budget, contentStop.signal)
-          await putContent(w.job, await packParts(parts), { ms: ms() })
-        } catch (e) {
-          await putContent(w.job, new Uint8Array(), {
-            error: asciiJson(e instanceof Error ? e.message : String(e)),
-            ms: ms(),
-          })
-        }
-      }
-    } finally {
-      contenting = false
-    }
-  }
-  let listeningContent: Promise<unknown> | undefined
   let suggestions: Suggestions | undefined
   const suggestionSubs = new Set<(s: Suggestions) => void>()
   let listeningSuggestions: Promise<unknown> | undefined
@@ -517,52 +316,17 @@ export function tauriBackend(): Backend {
       for (const cb of suggestionSubs) cb(e.payload)
     }))
 
-  const listenContent = () =>
-    (listeningContent ??= listen<{ items: ContentWanted[]; budget?: ExcerptBudget }>('content-wanted', (e) => {
-      contentStop.abort()
-      contentStop = new AbortController()
-      contentQueue = [...e.payload.items]
-      contentBudget = e.payload.budget
-      void makeContents()
-    }))
-
   const openedOf = async (s: TauriLibrary) => {
     formats = new Map(s.formats.map((f) => [f.ext, f]))
     const from = await fromScripts(s.scripts)
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
-    notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash, core: s.notes.core }
+    notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
     covers = from.covers
-    const items = s.items.toSorted((a, b) => b.mtime - a.mtime)
-    void makeLinkThumbs(items)
-    void makeWaves(items)
     return { ...toOpened(s, new Date(), urlsOf), screens: from.screens }
-  }
-  const stopFront = () => {
-    uiQueue.length = 0
-    for (const it of waveQueue.splice(0)) waveIds.delete(it.id)
   }
   let archiveJob = 0
   const archiveThumbs = new Map<number, (t: ArchiveThumb) => void>()
   let listeningArchive: Promise<unknown> | undefined
-  /** 音声と分かった中のファイル。波形を作って返す。 */
-  interface ArchiveSource {
-    job: number
-    id: string
-    name: string
-    ext: string
-  }
-  const makeArchiveWave = async (s: ArchiveSource) => {
-    try {
-      const { waveLimit } = await invoke<AppSettings>('app_settings')
-      const read = async (offset: number, length: number) =>
-        new Uint8Array(await invoke<ArrayBuffer>('plugin_read', { id: s.id, offset, length }))
-      const wave = await waveform(s.ext, read, waveLimit * 1000)
-      await invoke('archive_put_wave', wave, { headers: { job: `${s.job}` } })
-    } catch (e) {
-      console.warn(`波形を作れない: ${s.name}.${s.ext}`, e)
-    }
-    await invoke('archive_source_done', { job: s.job })
-  }
   interface ArchiveNews {
     job: number
     path: string
@@ -574,24 +338,21 @@ export function tauriBackend(): Backend {
     media?: Media
   }
   const listenArchive = () =>
-    (listeningArchive ??= Promise.all([
-      listen<ArchiveNews>('archive-thumbnail', ({ payload: p }) =>
-        archiveThumbs.get(p.job)?.(
-          p.file
-            ? {
-                path: p.path,
-                url: convertFileSrc(p.file),
-                width: p.width,
-                height: p.height,
-                wave: p.wave,
-                ...(p.fit && { fit: p.fit }),
-                ...(p.media && { media: p.media }),
-              }
-            : { path: p.path, failed: true },
-        ),
+    (listeningArchive ??= listen<ArchiveNews>('archive-thumbnail', ({ payload: p }) =>
+      archiveThumbs.get(p.job)?.(
+        p.file
+          ? {
+              path: p.path,
+              url: convertFileSrc(p.file),
+              width: p.width,
+              height: p.height,
+              wave: p.wave,
+              ...(p.fit && { fit: p.fit }),
+              ...(p.media && { media: p.media }),
+            }
+          : { path: p.path, failed: true },
       ),
-      listen<ArchiveSource>('archive-source', ({ payload }) => void makeArchiveWave(payload)),
-    ]))
+    ))
   const archiveWork = async <T>(signal: AbortSignal, run: (job: number) => Promise<T>) => {
     signal.throwIfAborted()
     const job = ++archiveJob
@@ -626,22 +387,17 @@ export function tauriBackend(): Backend {
     },
     text: (id, path) => invoke<string>('archive_text', { id, path }),
   }
-  const frontBusy = () => !!(making || waving)
-  const frontIdle = async () => {
-    while (frontBusy()) await new Promise((r) => setTimeout(r, 50))
-  }
 
   return {
     archive,
     async open() {
       suggestions = undefined
-      await Promise.all([listenThumbs(), listenChanges(), listenContent(), listenSuggestions()])
-      for (const it of waveQueue.splice(0)) waveIds.delete(it.id)
+      await Promise.all([listenThumbs(), listenChanges(), listenSuggestions()])
       return openedOf(await invoke<TauriLibrary>('open_library'))
     },
     async pluginWork() {
-      const thumbnails = [...new Set([...idsOf([...uiQueue, making]), ...(await invoke<string[]>('plugin_work'))])]
-      return { thumbnails, waveforms: idsOf([...waveQueue, waving]), hooks: await invoke<string[]>('hook_work') }
+      const work = await invoke<{ thumbnails: string[]; waveforms: string[] }>('plugin_work')
+      return { ...work, hooks: await invoke<string[]>('hook_work') }
     },
     onHookFailed(fn) {
       const off = listen<HookFailed>('hook-failed', (e) => fn(e.payload))
@@ -649,19 +405,11 @@ export function tauriBackend(): Backend {
     },
     async stopPluginWork(part) {
       if (part === 'hook') return invoke('stop_hooks')
-      if (part !== 'thumbnail') for (const it of waveQueue.splice(0)) waveIds.delete(it.id)
-      if (part === 'waveform') return
-      uiQueue.length = 0
-      await invoke('stop_plugin_work')
+      await invoke('stop_plugin_work', { part: part ?? null })
     },
-    seenThumbs(ids) {
-      seen = new Set(ids)
-      void invoke('seen_thumbs', { ids })
-    },
+    seenThumbs: (ids) => void invoke('seen_thumbs', { ids }),
     checking: () => invoke<boolean>('checking'),
     async reloadPlugins(wait) {
-      if (!wait) stopFront()
-      await frontIdle()
       const s = await invoke<TauriLibrary>('reload_plugins', { wait })
       uiVersion++
       return openedOf(s)
@@ -816,8 +564,6 @@ export function tauriBackend(): Backend {
         { paths: dropped, place },
       )
       const now = new Date()
-      void makeLinkThumbs(r.items)
-      void makeWaves(r.items)
       return {
         items: r.items.map((it) => toItem(it, now, formats, urlsOf(it))),
         groups: r.groups.map((g) => toGroup(g, now)),
@@ -829,8 +575,6 @@ export function tauriBackend(): Backend {
       const it = await invoke<TauriItem>('import_data', await file.arrayBuffer(), {
         headers: { meta: asciiJson([file.name, place]) },
       })
-      void makeLinkThumbs([it])
-      void makeWaves([it])
       return toItem(it, new Date(), formats, urlsOf(it))
     },
     onThumbnail(cb) {
@@ -872,10 +616,7 @@ export function tauriBackend(): Backend {
       }
       return viewOf(await invoke<TauriView | null>('item_view', { id }))
     },
-    async itemDetails(id) {
-      const d = await invoke<ItemDetails>('item_details', { id })
-      return d.url ? linkDetails(d, d.url) : d
-    },
+    itemDetails: (id) => invoke<ItemDetails>('item_details', { id }),
     revealItem: (id) => invoke('reveal_item', { id }),
     openItemDefault: (id) => invoke('open_item_default', { id }),
     exportFile: async (name, data) =>
@@ -900,25 +641,21 @@ export function tauriBackend(): Backend {
       // Rust は PNG をそのまま、SVG を UTF-8 で返す。PNG の先頭の 0x89 は UTF-8 の文字の先頭にならない
       return b[0] === 0x89 ? { png: b } : { svg: new TextDecoder().decode(b) }
     },
-    pluginFetch: (plugin, url) => fetchVia(plugin, url),
+    pluginFetch: fetchVia,
     uiUrl: (ui) => pluginUrl(ui.plugin, ui.module),
     linkOf(url, part) {
       const h = handlerOf(links, url)
       return {
         url,
         ui: h?.parts.includes(part) ? { url: pluginUrl(h.plugin, h.module), api: linkApi(url, h.plugin) } : undefined,
-        page: () => pageOf(url, hostFetch),
+        page: () => invoke<Page>('link_page', { url }),
       }
     },
     linkThumb(url) {
       let t = linkThumbs.get(url)
       if (!t) {
-        t = linkThumbnail(url).then((x) =>
-          x && !isSiteIcon(x.width, x.height)
-            ? x.png instanceof Blob
-              ? x.png
-              : new Blob([new Uint8Array(x.png)])
-            : undefined,
+        t = invoke<ArrayBuffer>('link_thumbnail', { url }).then((png) =>
+          png.byteLength ? new Blob([png], { type: 'image/png' }) : undefined,
         )
         linkThumbs.set(url, t)
         t.catch(() => linkThumbs.delete(url))

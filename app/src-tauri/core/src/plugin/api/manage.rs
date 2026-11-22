@@ -8,7 +8,7 @@ use serde_json::Value;
 use crate::background;
 use crate::library::{self, StoredItem};
 use crate::plugin::record::{self, Source};
-use crate::plugin::{self, Registry, Runner, hooks, install};
+use crate::plugin::{self, Part, Registry, Runner, hooks, install};
 use crate::thumb;
 
 use crate::Core;
@@ -48,12 +48,27 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
     Ok(opened)
 }
 
-pub fn plugin_work() -> Vec<String> {
-    thumb::pending_items()
+/// 裏で作っているか、作るのを待っているものの ID。
+#[derive(Serialize)]
+pub struct Work {
+    thumbnails: Vec<String>,
+    waveforms: Vec<String>,
 }
 
-pub fn stop_plugin_work() {
-    thumb::stop();
+pub fn plugin_work() -> Work {
+    Work {
+        thumbnails: thumb::pending_items(),
+        waveforms: thumb::pending_waves(),
+    }
+}
+
+/// part がなければ、サムネイルと波形の両方を止める。
+pub fn stop_plugin_work(part: Option<Part>) {
+    match part {
+        Some(Part::Thumbnail) => thumb::stop_thumbs(),
+        Some(Part::Waveform) => thumb::stop_waves(),
+        _ => thumb::stop(),
+    }
 }
 
 /// フックを待っているものと、いま渡しているものの ID。

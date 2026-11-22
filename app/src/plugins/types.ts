@@ -79,7 +79,7 @@ export interface ScriptInfo extends UiRef {
 }
 
 /** コードブロックを描くもの。app は本体で、WASM もスクリプトもないコア機能だけが使う。 */
-export type CodeBy = 'wasm' | 'script' | 'app'
+export type CodeBy = 'wasm' | 'script'
 
 /** コードブロックの言語ごとに描くもの。module は、スクリプトが描くときの ES モジュール。 */
 export interface CodeInfo {
@@ -98,11 +98,10 @@ export interface SlashInfo {
   insert: string
 }
 
-/** ノートに足すもの。core は、有効なコア機能の ID。 */
+/** ノートに足すもの。 */
 export interface NotesInfo {
   code: CodeInfo[]
   slash: SlashInfo[]
-  core: string[]
 }
 
 /** プラグインが概要に足すカード。card はスクリプトの covers のキー。 */

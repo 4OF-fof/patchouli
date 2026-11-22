@@ -3,7 +3,7 @@
 use patchouli_core::Core;
 use tauri::State;
 
-use super::{Owned, run};
+use super::run;
 
 #[tauri::command]
 pub async fn archive_entries(
@@ -57,17 +57,6 @@ pub async fn archive_thumbs(
 ) -> Result<(), String> {
     let core = core.inner().clone();
     run(move || patchouli_core::archive::api::archive_thumbs(&core, id, paths, job)).await
-}
-
-#[tauri::command]
-pub async fn archive_put_wave(request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    let raw = Owned::of(&request)?;
-    run(move || raw.with(patchouli_core::archive::api::archive_put_wave)).await
-}
-
-#[tauri::command]
-pub fn archive_source_done(job: u32) {
-    patchouli_core::archive::api::archive_source_done(job)
 }
 
 #[tauri::command]

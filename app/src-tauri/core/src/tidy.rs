@@ -47,7 +47,7 @@ pub fn set_app_settings(core: &Core, s: settings::AppSettings) -> Result<(), Str
 fn close_for_clearing(core: &Core) -> Result<(), String> {
     const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
     thumb::stop();
-    content::stop(core);
+    content::stop();
     suggest::stop();
     if !background::wait(LIMIT) {
         return Err("実行中の処理が完了しないため、キャッシュを削除できませんでした".into());

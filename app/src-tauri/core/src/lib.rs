@@ -7,6 +7,7 @@ pub mod archive;
 pub mod background;
 pub mod framed;
 pub mod library;
+pub mod link;
 pub mod net;
 pub mod ops;
 pub mod plugin;

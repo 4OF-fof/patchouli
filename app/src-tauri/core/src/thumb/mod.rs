@@ -12,6 +12,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 
+use crate::library::shortcut;
+use crate::link;
 use crate::plugin::{Fit, Media, Reads, Registry, Runner};
 
 /// WASM の thumbnail が返した、項目の出し方。画像を返さなくても残す。
@@ -33,12 +35,50 @@ pub fn edge() -> u32 {
     EDGE.load(Ordering::Relaxed)
 }
 
+/// 裏で作るもの。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    /// 形式を受け持つプラグインの thumbnail。
+    Thumbnail,
+    /// ショートカットのサムネイル。URL を受け持つ link のプラグインの link-thumbnail か、本体がページの OGP から作る。
+    Link,
+    /// 音声の波形。形式を受け持つプラグインの waveform。
+    Wave,
+}
+
 pub struct Job {
     pub id: String,
     pub src: PathBuf,
     pub ext: String,
     pub dir: PathBuf,
     pub mtime: f64,
+    pub work: Work,
+}
+
+/// 波形の区間の数。
+pub const WAVE_POINTS: u32 = 4000;
+
+/// WASM の waveform で波形を作り、いちばん大きい区間を 255 にそろえる。limit は秒で、0 なら上限なし。
+/// 受け持つものがなければ None。
+pub fn make_wave(
+    runner: &mut Runner,
+    ext: &str,
+    path: &Path,
+    limit: u32,
+) -> Option<Result<Vec<u8>, String>> {
+    let r = runner.waveform(ext, path, WAVE_POINTS, limit)?;
+    Some(r.and_then(|v| {
+        if v.is_empty() || v.len() > 1 << 16 {
+            return Err(format!("波形の区間の数（{}）が不正です", v.len()));
+        }
+        let v: Vec<f32> = v
+            .into_iter()
+            .map(|x| if x.is_finite() && x > 0.0 { x } else { 0.0 })
+            .collect();
+        let top = v.iter().fold(0.0f32, |m, &x| m.max(x));
+        let scale = if top > 0.0 { 255.0 / top } else { 0.0 };
+        Ok(v.iter().map(|x| (x * scale).round() as u8).collect())
+    }))
 }
 
 /// 置き場所の名前に使う、版をまたいでも変わらないハッシュ（FNV-1a）。
@@ -69,7 +109,11 @@ pub fn decoded_dir(thumbs: &Path, id: &str, format: &str) -> PathBuf {
 const DECODED: &str = "decoded";
 
 pub fn wave_path(thumbs: &Path, id: &str, src: &Path) -> Option<PathBuf> {
-    path_for(&thumbs.join(WAVES), id, src, &Reads::new()).map(|p| p.with_extension("wave"))
+    wave_path_of(thumbs, id, &fs::metadata(src).ok()?)
+}
+
+pub fn wave_path_of(thumbs: &Path, id: &str, m: &fs::Metadata) -> Option<PathBuf> {
+    path_of(&thumbs.join(WAVES), id, m, &Reads::new()).map(|p| p.with_extension("wave"))
 }
 
 const WAVES: &str = "waves";
@@ -391,17 +435,68 @@ fn make(runner: &mut Runner, job: &Job) -> Result<Option<Placed>, String> {
     }))
 }
 
-/// プラグインが返した画像を置く。edge に収まる PNG はそのまま、ほかはアプリが縮めて PNG にする。
-pub fn place(image: &[u8], original: Option<(u32, u32)>, out: &Path) -> Result<(u32, u32), String> {
+fn make_link(runner: &mut Runner, job: &Job) -> Result<Option<Placed>, String> {
+    let err = |e: &dyn std::fmt::Display| format!("{}: {e}", job.src.display());
+    let url = shortcut::url_of(&job.src).ok_or_else(|| err(&"URL を読み取れません"))?;
+    let (image, original) = match runner.link_thumbnail(&url, edge()) {
+        Some(made) => match made
+            .map_err(|e| err(&e))?
+            .and_then(|m| Some((m.image?, m.size)))
+        {
+            Some(t) => t,
+            None => return Ok(None),
+        },
+        None => match link::thumbnail(&url, edge()).map_err(|e| err(&e))? {
+            Some((png, size)) => (png, Some(size)),
+            None => return Ok(None),
+        },
+    };
+    // URL を受け持つプラグインの設定は、形式のサムネイルの置き場所に関わらない
+    let reads = Reads::new();
+    let out = path_for(&job.dir, &job.id, &job.src, &reads)
+        .ok_or_else(|| err(&"読み込みに失敗しました"))?;
+    let size = place(&image, original, &out).map_err(|e| err(&e))?;
+    Ok(Some(Placed {
+        out: Some(out),
+        size: Some(size),
+        info: Info {
+            fit: Fit::Center,
+            media: None,
+        },
+        reads,
+    }))
+}
+
+fn make_wave_job(runner: &mut Runner, job: &Job, limit: u32) {
+    let Some(out) = wave_path(&job.dir, &job.id, &job.src) else {
+        return;
+    };
+    if out.exists() {
+        return;
+    }
+    match make_wave(runner, &job.ext, &job.src, limit) {
+        Some(Ok(wave)) => keep(&out, &wave),
+        Some(Err(e)) => log::warn!("波形を作れない: {}: {e}", job.src.display()),
+        None => {}
+    }
+}
+
+/// edge に収まる PNG はそのまま、ほかは縮めて PNG にする。
+pub fn fitted(image: &[u8]) -> Result<Vec<u8>, String> {
     let fits = imagesize::image_type(image).ok() == Some(imagesize::ImageType::Png)
         && imagesize::blob_size(image)
             .is_ok_and(|s| s.width as u32 <= edge() && s.height as u32 <= edge());
-    let png = if fits {
-        image.to_vec()
+    if fits {
+        Ok(image.to_vec())
     } else {
         shrink_bytes(image, edge())
-            .map_err(|e| format!("プラグインが返したサムネイルを読み込めません：{e}"))?
-    };
+    }
+}
+
+/// プラグインが返した画像を置く。edge に収まる PNG はそのまま、ほかはアプリが縮めて PNG にする。
+pub fn place(image: &[u8], original: Option<(u32, u32)>, out: &Path) -> Result<(u32, u32), String> {
+    let png =
+        fitted(image).map_err(|e| format!("プラグインが返したサムネイルを読み込めません：{e}"))?;
     let size = imagesize::blob_size(&png).map_err(|e| e.to_string())?;
     let (w, h) = (size.width as u32, size.height as u32);
     if let Some(dir) = out.parent() {
@@ -435,38 +530,82 @@ pub fn is_making(src: &Path) -> bool {
     making().lock().is_ok_and(|m| m.contains(src))
 }
 
-fn pending_ids() -> &'static Mutex<HashSet<String>> {
-    static P: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    P.get_or_init(Default::default)
+/// 作っている途中か、作るのを待っている項目の ID。サムネイル（形式とショートカット）と波形で分ける。
+fn pending_ids(work: Work) -> &'static Mutex<HashSet<String>> {
+    static THUMBS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    static WAVES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    (if work == Work::Wave { &WAVES } else { &THUMBS }).get_or_init(Default::default)
 }
 
-pub fn pending() -> usize {
-    pending_ids().lock().map_or(0, |p| p.len())
-}
-
-pub fn pending_items() -> Vec<String> {
-    pending_ids()
+fn items_of(work: Work) -> Vec<String> {
+    pending_ids(work)
         .lock()
         .map(|p| p.iter().cloned().collect())
         .unwrap_or_default()
 }
 
-/// stop を呼んだ回数。make_all は始めたときと違っていたら打ち切る。
+/// 作り終えていないサムネイルと波形の数。
+pub fn pending() -> usize {
+    [Work::Thumbnail, Work::Wave]
+        .into_iter()
+        .map(|w| pending_ids(w).lock().map_or(0, |p| p.len()))
+        .sum()
+}
+
+pub fn pending_items() -> Vec<String> {
+    items_of(Work::Thumbnail)
+}
+
+pub fn pending_waves() -> Vec<String> {
+    items_of(Work::Wave)
+}
+
+pub fn wave_pending(id: &str) -> bool {
+    pending_ids(Work::Wave).lock().is_ok_and(|p| p.contains(id))
+}
+
+/// 止めた回数。make_all は、始めたときと違っていたらその種類の残りを捨てる。
 static STOPS: AtomicUsize = AtomicUsize::new(0);
+static WAVE_STOPS: AtomicUsize = AtomicUsize::new(0);
+
+fn stops_of(work: Work) -> &'static AtomicUsize {
+    if work == Work::Wave {
+        &WAVE_STOPS
+    } else {
+        &STOPS
+    }
+}
 
 pub fn stop() {
+    stop_thumbs();
+    stop_waves();
+}
+
+pub fn stop_thumbs() {
     STOPS.fetch_add(1, Ordering::Relaxed);
 }
 
-fn set_pending<'a>(ids: impl IntoIterator<Item = &'a String>, on: bool) {
-    if let Ok(mut p) = pending_ids().lock() {
-        for id in ids {
-            if on {
-                p.insert(id.clone());
-            } else {
-                p.remove(id);
-            }
+pub fn stop_waves() {
+    WAVE_STOPS.fetch_add(1, Ordering::Relaxed);
+}
+
+fn set_pending(job: &Job, on: bool) {
+    if let Ok(mut p) = pending_ids(job.work).lock() {
+        if on {
+            p.insert(job.id.clone());
+        } else {
+            p.remove(&job.id);
         }
+    }
+}
+
+/// 作らずに終えたもの。
+fn drop_jobs(jobs: &[Job]) {
+    for j in jobs {
+        if j.work == Work::Thumbnail {
+            end_making(&j.src);
+        }
+        set_pending(j, false);
     }
 }
 
@@ -482,24 +621,50 @@ pub fn set_seen(ids: Vec<String>) {
     }
 }
 
-fn next_job(jobs: &Mutex<VecDeque<Job>>) -> Option<Job> {
+/// 次に作るもの。波形より先にサムネイルを、それぞれ画面に見えている項目を先にする。止めた種類のものは捨てる。
+fn next_job(jobs: &Mutex<VecDeque<Job>>, started: [usize; 2]) -> Option<Job> {
     let mut q = jobs.lock().ok()?;
-    let at = seen()
-        .lock()
-        .ok()
-        .and_then(|s| q.iter().position(|j| s.contains(&j.id)))
-        .unwrap_or(0);
+    let live = |j: &Job| {
+        stops_of(j.work).load(Ordering::Relaxed) == started[usize::from(j.work == Work::Wave)]
+    };
+    let (keep, gone): (Vec<Job>, Vec<Job>) = q.drain(..).partition(live);
+    *q = keep.into();
+    drop_jobs(&gone);
+    let at = {
+        let waves = q
+            .iter()
+            .position(|j| j.work == Work::Wave)
+            .unwrap_or(q.len());
+        let range = if waves > 0 { 0..waves } else { 0..q.len() };
+        seen()
+            .lock()
+            .ok()
+            .and_then(|s| q.range(range).position(|j| s.contains(&j.id)))
+            .unwrap_or(0)
+    };
     q.remove(at)
 }
 
+/// jobs を作る。wave_limit は波形 1 つにかける時間の上限（秒）で、0 なら上限なし。
 pub fn make_all(
     reg: &Arc<Registry>,
     mut jobs: Vec<Job>,
+    wave_limit: u32,
     done: impl Fn(&Job, Option<Placed>) + Sync,
 ) {
-    jobs.sort_by(|a, b| b.mtime.total_cmp(&a.mtime));
-    set_pending(jobs.iter().map(|j| &j.id), true);
-    let stops = STOPS.load(Ordering::Relaxed);
+    // 波形は時間がかかり、サムネイルがなければ波形から描くので、サムネイルのあとにする
+    jobs.sort_by(|a, b| {
+        (a.work == Work::Wave)
+            .cmp(&(b.work == Work::Wave))
+            .then(b.mtime.total_cmp(&a.mtime))
+    });
+    for j in &jobs {
+        set_pending(j, true);
+    }
+    let started = [
+        STOPS.load(Ordering::Relaxed),
+        WAVE_STOPS.load(Ordering::Relaxed),
+    ];
     let jobs = Mutex::new(VecDeque::from(jobs));
     let width = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
     std::thread::scope(|s| {
@@ -507,22 +672,26 @@ pub fn make_all(
             s.spawn(|| {
                 let mut runner = Runner::new(Arc::clone(reg));
                 while !reg.stopped()
-                    && STOPS.load(Ordering::Relaxed) == stops
-                    && let Some(job) = next_job(&jobs)
+                    && let Some(job) = next_job(&jobs, started)
                 {
-                    let placed = make(&mut runner, &job).unwrap_or_else(|e| {
+                    let placed = match job.work {
+                        Work::Thumbnail => make(&mut runner, &job),
+                        Work::Link => make_link(&mut runner, &job),
+                        Work::Wave => {
+                            make_wave_job(&mut runner, &job, wave_limit);
+                            Ok(None)
+                        }
+                    }
+                    .unwrap_or_else(|e| {
                         log::warn!("サムネイルを作れない: {e}");
                         None
                     });
                     done(&job, placed);
-                    set_pending([&job.id], false);
+                    set_pending(&job, false);
                 }
             });
         }
     });
-    let undone = jobs.into_inner().unwrap_or_default();
-    for j in &undone {
-        end_making(&j.src);
-    }
-    set_pending(undone.iter().map(|j| &j.id), false);
+    let undone: Vec<Job> = jobs.into_inner().unwrap_or_default().into();
+    drop_jobs(&undone);
 }

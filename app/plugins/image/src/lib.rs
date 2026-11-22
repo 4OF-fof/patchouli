@@ -14,30 +14,16 @@ wit_bindgen::generate!({
 });
 
 use exports::patchouli::plugin as role;
+use patchouli::plugin::host;
 use patchouli::plugin::types::{
     Detail, ExcerptBudget, ExcerptMedia, ExcerptPart, File, Fit, Media, ThumbnailResult,
 };
-use patchouli::plugin::{commands, host};
-
-#[path = "../../shared/frame.rs"]
-mod frame;
 
 struct Image;
 
-/// 本体が読めない形式は、ffmpeg があればそちらで縮める。
-fn shrink(f: &File, edge: u32) -> Result<Vec<u8>, String> {
-    match host::image_thumbnail(f, edge) {
-        Ok(png) => Ok(png),
-        Err(e) if commands::available("ffmpeg") => {
-            frame::frame(f, 0.0, edge).map_err(|e2| format!("{e} / {e2}"))
-        }
-        Err(e) => Err(e),
-    }
-}
-
 impl role::thumbnail::Guest for Image {
     fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailResult>, String> {
-        let png = shrink(&f, edge)?;
+        let png = host::image_thumbnail(&f, edge)?;
         Ok(Some(ThumbnailResult {
             image: Some(png),
             size: host::image_size(&f),
@@ -65,7 +51,7 @@ impl role::excerpt::Guest for Image {
         f: File,
         budget: ExcerptBudget,
     ) -> Result<Vec<ExcerptPart>, String> {
-        let png = shrink(&f, budget.edge)?;
+        let png = host::image_thumbnail(&f, budget.edge)?;
         Ok(vec![ExcerptPart {
             start: None,
             end: None,

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::{env, fs};
 
-const WASM_PLUGINS: [&str; 4] = ["image", "video", "audio", "archive"];
+const WASM_PLUGINS: [&str; 5] = ["image", "video", "audio", "archive", "youtube"];
 
 const UI_PLUGINS: [&str; 2] = ["youtube", "mermaid"];
 

@@ -1,5 +1,5 @@
 /*
- * YouTube の動画の URL。サムネイルは動画の ID から決まる画像を、詳細は oEmbed を、表示は埋め込みのプレーヤーを使う。
+ * YouTube の動画の URL の表示。埋め込みのプレーヤーを使う。サムネイルと詳細は WASM が作る。
  */
 
 import { type LinkApi, definePlugin } from '@patchouli/plugin'
@@ -32,28 +32,7 @@ function player(el: HTMLElement, api: LinkApi, fill: boolean) {
 
 export default definePlugin({
   links: {
-    async thumbnail(api) {
-      const id = videoOf(api.url)
-      if (!id) return null
-      const f = await api.fetch(`https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`)
-      if (f.status >= 400) return null
-      const bmp = await createImageBitmap(new Blob([f.body], { type: f.type }))
-      // hqdefault は 4:3 で、上下に黒い帯が付いている
-      const h = Math.round((bmp.width * 9) / 16)
-      const top = Math.round((bmp.height - h) / 2)
-      const s = Math.min(1, api.edge / bmp.width)
-      const canvas = new OffscreenCanvas(Math.round(bmp.width * s), Math.round(h * s))
-      canvas.getContext('2d')?.drawImage(bmp, 0, top, bmp.width, h, 0, 0, canvas.width, canvas.height)
-      bmp.close()
-      return { png: await canvas.convertToBlob({ type: 'image/png' }) }
-    },
     mount: (el, api) => player(el, api, true),
     embed: (el, api) => player(el, api, false),
-    async details(api) {
-      const f = await api.fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(api.url)}`)
-      if (f.status >= 400) return []
-      const o: { title?: string } = JSON.parse(new TextDecoder().decode(f.body))
-      return o.title ? [{ label: 'タイトル', value: o.title }] : []
-    },
   },
 })

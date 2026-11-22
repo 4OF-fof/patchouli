@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use crate::Core;
 use crate::library::shortcut;
+use crate::link;
 use crate::net;
 use crate::plugin::api::Target;
 use crate::plugin::{self, CodeOut, Part, Reads, Runner, UiOwner, ViewOut};
@@ -31,7 +32,7 @@ pub struct Detail {
 pub struct Details {
     size: u64,
     rows: Vec<Detail>,
-    /// ショートカットが指す URL。URL ごとに受け持つものが行を作る。
+    /// ショートカットが指す URL。
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
 }
@@ -42,7 +43,7 @@ pub fn rows_of(rows: Vec<(String, String)>) -> Vec<Detail> {
         .collect()
 }
 
-/// ショートカットは、行を作らずに url を返す（画面が URL ごとに受け持つもので作る）。
+/// ショートカットの行は、URL を受け持つ link のプラグインの link-details か、本体がページの OGP から作る。
 pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
@@ -50,10 +51,17 @@ pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
         .map_err(|e| format!("{}: {e}", t.path.display()))?
         .len();
     if t.plugins.by_link(&t.ext, Part::Details) {
+        let url = shortcut::url_of(&t.path);
+        let rows = url.as_deref().map_or_else(Vec::new, |u| {
+            link_rows(&t.plugins, u).unwrap_or_else(|e| {
+                log::warn!("URL の詳細を足せない: {u}: {e}");
+                Vec::new()
+            })
+        });
         return Ok(Details {
             size,
-            rows: Vec::new(),
-            url: shortcut::url_of(&t.path),
+            rows: rows_of(rows),
+            url,
         });
     }
     let rows = t
@@ -67,6 +75,13 @@ pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
         rows: rows_of(rows),
         url: None,
     })
+}
+
+fn link_rows(plugins: &Arc<plugin::Registry>, url: &str) -> Result<Vec<(String, String)>, String> {
+    match Runner::new(Arc::clone(plugins)).link_details(url) {
+        Some(rows) => rows,
+        None => Ok(link::rows(&link::page(url)?)),
+    }
 }
 
 pub fn item_decoded(core: &Core, id: String) -> Result<Vec<u8>, String> {
@@ -90,12 +105,11 @@ pub fn item_decoded(core: &Core, id: String) -> Result<Vec<u8>, String> {
 }
 
 /// plugin が None のときは、本体（どの links にも当てはまらない URL の OGP など）が取りに行く。
-pub fn plugin_fetch(core: &Core, plugin: Option<String>, url: String) -> Result<Vec<u8>, String> {
+pub fn plugin_fetch(core: &Core, plugin: String, url: String) -> Result<Vec<u8>, String> {
     let cur = core.current();
     let url = net::parse(&url)?;
     let plugins = with_session(cur, |s| Ok(Arc::clone(&s.plugins)))?;
-    let allow =
-        move |u: &net::Url| plugins.may_fetch(plugin.as_deref(), u.host_str().unwrap_or_default());
+    let allow = move |u: &net::Url| plugins.may_fetch(&plugin, u.host_str().unwrap_or_default());
     allow(&url)?;
     net::fetch(&url, allow)
 }

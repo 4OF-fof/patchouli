@@ -163,7 +163,10 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
         else if (!h.length) errors.push(`${t} の handles が空です`)
       }
     }
+    const reserved: readonly string[] = (rules.reserved as Record<string, string[]>)[t] ?? []
     for (const v of Array.isArray(h) ? h : []) {
+      if (reserved.includes(v.toLowerCase()))
+        warnings.push(`${t} の handles の「${v}」は予約されているため使用できません`)
       if (t === 'note' && !new RegExp(rules.codeLang).test(v))
         errors.push(`note の handles の「${v}」に空白や \` は使用できません`)
       if (t !== 'link' && v !== v.toLowerCase()) warnings.push(`${t} の handles の「${v}」は小文字として扱われます`)
