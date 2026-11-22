@@ -866,6 +866,7 @@ export function tauriBackend(): Backend {
     },
     uiApi,
     ownApi,
+    op: (method, params) => invoke('run_op', { method, params }),
     notes: () => notes,
     covers: () => covers,
     async renderCode(plugin, lang, source) {

@@ -6,8 +6,11 @@ use interprocess::local_socket::{ListenerOptions, Stream, prelude::*};
 use serde_json::{Value, json};
 use tauri::AppHandle;
 
+use patchouli_core::ops::list::REMOTE_PERMISSIONS;
+use patchouli_core::ops::{Caller, Refused};
+
 use crate::remote::proto::{
-    self, ACTIVATE, DENIED, FAILED, HELLO, INVALID, NOT_FOUND, PARSE_ERROR, PERMISSIONS,
+    self, ACTIVATE, DENIED, FAILED, HELLO, INVALID, NOT_FOUND, PARSE_ERROR,
 };
 use crate::remote::{clients, ops, setup};
 use crate::shell::tray;
@@ -143,7 +146,7 @@ fn dispatch(
                 .filter_map(Value::as_str)
                 .map(str::to_owned)
                 .collect(),
-            None => PERMISSIONS.iter().map(|s| (*s).to_owned()).collect(),
+            None => REMOTE_PERMISSIONS.iter().map(|s| (*s).to_owned()).collect(),
         };
         let granted = clients::grant(app, &key, &name, wanted).map_err(|e| (DENIED, e))?;
         *client = Some(key);
@@ -155,17 +158,10 @@ fn dispatch(
     let Some(key) = client.as_deref() else {
         return Err((DENIED, "最初に hello で名乗ってください".into()));
     };
-    let op =
-        proto::op(method).ok_or_else(|| (NOT_FOUND, format!("操作「{method}」は存在しません")))?;
     let granted = clients::current(app, key).map_err(|e| (DENIED, e))?;
-    if !granted.iter().any(|g| g == op.permission) {
-        return Err((
-            DENIED,
-            format!(
-                "権限「{}」が許可されていません",
-                proto::permission_label(op.permission)
-            ),
-        ));
-    }
+    patchouli_core::ops::check(&Caller::Remote(&granted), method, p).map_err(|r| match r {
+        Refused::NotFound(e) => (NOT_FOUND, e),
+        Refused::Denied(e) => (DENIED, e),
+    })?;
     ops::call(app, method, p).map_err(|e| (FAILED, e))
 }

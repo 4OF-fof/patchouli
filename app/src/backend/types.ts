@@ -196,8 +196,17 @@ export interface AppSettings {
 
 export type ThumbApplied = 'thumbnail' | 'jacket'
 
-/** 外から操作してくる口に渡す権限。src-tauri/src/remote/proto.rs の PERMISSIONS と合わせる。 */
-export type RemotePermission = 'library' | 'assets' | 'notes' | 'edit' | 'delete' | 'window'
+/** 外から操作してくる口に渡す権限。src-tauri/core/src/ops/list.rs の REMOTE_PERMISSIONS と合わせる。 */
+export type RemotePermission =
+  | 'read.metadata'
+  | 'read.note'
+  | 'search.similar'
+  | 'create.note'
+  | 'write.note'
+  | 'write.metadata'
+  | 'create.asset'
+  | 'delete.item'
+  | 'app.window'
 
 /** 外から操作してくる口。key は cli・extension:{ID}・app:{名前}。 */
 export interface RemoteClient {
@@ -456,6 +465,8 @@ export interface Backend {
   uiApi?: (item: UiItem, part: CapPart, plugin: string) => UiApi
   /** プラグインの、自分の設定と残した値の窓口。 */
   ownApi?: (plugin: string) => OwnApi
+  /** コアの操作の一覧（src-tauri/core/src/ops/list.rs）にある操作を、スクリプトとして呼ぶ。 */
+  op?: (method: string, params: Record<string, unknown>) => Promise<unknown>
   /** ノートに足すもの（コードブロックを描くものと / の項目）。プラグインを読み直すと変わる。 */
   notes?: () => NotesInfo
   /** プラグインが概要に足すカード。プラグインを読み直すと変わる。 */

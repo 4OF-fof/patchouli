@@ -8,6 +8,25 @@ use tauri_plugin_dialog::DialogExt;
 
 use super::{Owned, run};
 
+/// スクリプトから、コアの操作の一覧にある操作を呼ぶ。
+#[tauri::command]
+pub async fn run_op(
+    core: State<'_, Core>,
+    method: String,
+    params: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    let core = core.inner().clone();
+    run(move || {
+        patchouli_core::ops::call(
+            &core,
+            &patchouli_core::ops::Caller::Script,
+            &method,
+            &params,
+        )
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn pick_plugin(app: AppHandle) -> Result<Option<PathBuf>, String> {
     app.dialog()

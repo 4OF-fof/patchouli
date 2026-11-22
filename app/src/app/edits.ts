@@ -345,6 +345,7 @@ export function createEdits(d: EditsDeps) {
     saveState()
   }
   return {
+    changeFile,
     editItem,
     recentTags,
     tagItem,

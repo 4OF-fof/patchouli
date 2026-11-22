@@ -22,6 +22,7 @@ use super::{
 };
 use crate::ai::{embed, search};
 use crate::net;
+use crate::ops::{self, Caller};
 use crate::{library, thumb};
 
 // 役割ごとの export は WASM によってあったりなかったりするので、world 全体の型と import だけを使い、export は名前で呼ぶ
@@ -231,6 +232,8 @@ pub struct Env {
 enum Context {
     Menu,
     Hook,
+    /// 右クリックメニューとフックのほか。ライブラリを書き換えられない
+    Other,
 }
 
 /// run-menu の結果の出し方。
@@ -324,7 +327,7 @@ impl HostState {
             files: Vec::new(),
             items: Vec::new(),
             targets: 0,
-            context: Context::Menu,
+            context: Context::Other,
             env: None,
             created: Vec::new(),
             added: Vec::new(),
@@ -417,7 +420,39 @@ impl HostState {
         match self.context {
             Context::Menu => Ok(()),
             Context::Hook => Err(format!("{what}は、フックの中では使えません")),
+            Context::Other => Err(format!("{what}は、右クリックメニューの中でだけ使えます")),
         }
+    }
+
+    /// コアの操作の一覧で、method を呼べるか確かめる。id は対象の項目。
+    fn allow(&self, method: &str, id: Option<&str>) -> Result<(), String> {
+        let reg = self
+            .reg
+            .as_ref()
+            .ok_or("現在はライブラリを操作できません")?;
+        let permissions = ops::plugin_permissions(&reg.plugins[self.index].manifest.permissions);
+        let scope: Vec<String> = self.items[..self.targets.min(self.items.len())]
+            .iter()
+            .flatten()
+            .map(|it| it.id.clone())
+            .collect();
+        let caller = Caller::Plugin {
+            permissions: &permissions,
+            scope: &scope,
+            action: self.context != Context::Other,
+        };
+        let p = id.map_or(Value::Null, |id| serde_json::json!({ "id": id }));
+        ops::check(&caller, method, &p)
+            .map(|_| ())
+            .map_err(String::from)
+    }
+
+    /// targets の i 番目の項目の ID。
+    fn id_of(&self, i: usize) -> Option<&str> {
+        self.items
+            .get(i)
+            .and_then(Option::as_ref)
+            .map(|it| it.id.as_str())
     }
 
     /// 作業用の置き場に、空のファイルを用意する。
@@ -617,17 +652,22 @@ impl patchouli::plugin::host::Host for HostState {
 
 impl patchouli::plugin::library::Host for HostState {
     fn item(&mut self, _: Resource<ReadProof>, f: File) -> Result<types::ItemInfo, String> {
-        self.items
+        let info = self
+            .items
             .get(f.handle as usize)
             .and_then(Option::as_ref)
-            .map(ItemInfo::to_wit)
-            .ok_or_else(|| "ライブラリの項目ではないファイルです".into())
+            .ok_or("ライブラリの項目ではないファイルです")?;
+        self.allow("items.get", Some(&info.id))?;
+        Ok(info.to_wit())
     }
 }
 
 impl patchouli::plugin::clipboard::Host for HostState {
     fn copy(&mut self, _: Resource<RunProof>, text: String) {
-        match self.menu_only("clipboard") {
+        match self
+            .allow("export.clipboard", None)
+            .and_then(|()| self.menu_only("clipboard"))
+        {
             Ok(()) => self.actions.push(Action::Copy(text)),
             Err(e) => log::warn!("[{}] {e}", self.current),
         }
@@ -636,6 +676,7 @@ impl patchouli::plugin::clipboard::Host for HostState {
 
 impl patchouli::plugin::notes::Host for HostState {
     fn create(&mut self, _: Resource<RunProof>, name: String, body: String) -> Result<(), String> {
+        self.allow("notes.create", None)?;
         library::check_name(&name)?;
         self.actions.push(Action::Note { name, body });
         Ok(())
@@ -643,6 +684,7 @@ impl patchouli::plugin::notes::Host for HostState {
 
     fn set_body(&mut self, _: Resource<RunProof>, f: File, body: String) -> Result<(), String> {
         let target = self.note_target(&f)?;
+        self.allow("notes.write", self.id_of(target))?;
         self.actions.push(Action::Body { target, body });
         Ok(())
     }
@@ -651,6 +693,7 @@ impl patchouli::plugin::notes::Host for HostState {
 impl patchouli::plugin::edit::Host for HostState {
     fn rename(&mut self, _: Resource<RunProof>, f: File, name: String) -> Result<(), String> {
         let target = self.target(&f)?;
+        self.allow("items.rename", self.id_of(target))?;
         library::check_name(&name)?;
         self.actions.push(Action::Rename { target, name });
         Ok(())
@@ -663,6 +706,7 @@ impl patchouli::plugin::edit::Host for HostState {
         tags: Vec<String>,
     ) -> Result<(), String> {
         let target = self.target(&f)?;
+        self.allow("items.setTags", self.id_of(target))?;
         let mut out: Vec<String> = Vec::new();
         for t in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
             if !out.iter().any(|x| x == t) {
@@ -686,6 +730,7 @@ impl patchouli::plugin::assets::Host for HostState {
     }
 
     fn add(&mut self, _: Resource<RunProof>, f: File, name: Option<String>) -> Result<(), String> {
+        self.allow("items.importData", None)?;
         let path = self.created(&f)?.to_owned();
         if self.added.contains(&f.handle) {
             return Err("このファイルはすでに登録しています".into());
@@ -700,6 +745,7 @@ impl patchouli::plugin::assets::Host for HostState {
 
     fn replace(&mut self, _: Resource<RunProof>, target: File, source: File) -> Result<(), String> {
         let target = self.asset_target(&target)?;
+        self.allow("items.replace", self.id_of(target))?;
         let path = self.created(&source)?.to_owned();
         if self.added.contains(&source.handle) {
             return Err("このファイルはすでに使っています".into());
@@ -712,6 +758,7 @@ impl patchouli::plugin::assets::Host for HostState {
 
 impl patchouli::plugin::export::Host for HostState {
     fn create(&mut self, _: Resource<RunProof>, name: String) -> Result<File, String> {
+        self.allow("export.file", None)?;
         self.menu_only("export")?;
         if self.exported.is_some() {
             return Err("一度に書き出せるファイルは 1 件のみです".into());
@@ -737,6 +784,7 @@ impl patchouli::plugin::embed::Host for HostState {
     }
 
     fn text(&mut self, _: Resource<ReadProof>, s: String) -> Result<Vec<f32>, String> {
+        self.allow("search.embed", None)?;
         self.ai()?;
         let begun = Instant::now();
         let v = embed::text("sentence similarity", &s);
@@ -750,6 +798,7 @@ impl patchouli::plugin::embed::Host for HostState {
         s: String,
         limit: u32,
     ) -> Result<Vec<types::SimilarItem>, String> {
+        self.allow("search.content", None)?;
         let env = self.ai()?;
         let begun = Instant::now();
         let hits = search::similar(&env.thumbs, &s, limit as usize);
@@ -1566,6 +1615,7 @@ impl Runner {
         let st = self.store.data_mut();
         st.items.clear();
         st.targets = 0;
+        st.context = Context::Other;
         st.env = None;
         st.created.clear();
         st.added.clear();

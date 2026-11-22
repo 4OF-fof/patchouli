@@ -43,6 +43,7 @@ pub fn run() {
             commands::library::delete_project,
             commands::library::relink_meta,
             commands::library::discard_meta,
+            commands::plugin::run_op,
             commands::plugin::pick_plugin,
             commands::plugin::item_view,
             commands::plugin::item_details,

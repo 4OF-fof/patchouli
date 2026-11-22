@@ -1,4 +1,4 @@
-//! 外から頼まれた操作。窓を扱うものだけをここで行い、ほかはコアに渡す。
+//! 外から頼まれた操作。権限は確かめてある。窓を扱うものだけをここで行い、ほかはコアに渡す。
 
 use std::sync::Mutex;
 
@@ -15,7 +15,7 @@ pub fn call(app: &AppHandle, method: &str, p: &Value) -> Result<Value, String> {
             tray::quit(app);
             Ok(Value::Null)
         }
-        _ => patchouli_core::ops::call(&app.state::<Core>(), method, p),
+        _ => patchouli_core::ops::run(&app.state::<Core>(), method, p),
     }
 }
 

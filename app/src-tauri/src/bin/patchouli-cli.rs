@@ -1,9 +1,13 @@
 //! 動いている Patchouli を操作する CLI。ブラウザの拡張機能から呼ぶ Native Messaging のホストも兼ねる。
-//! アプリの本体は大きいので、ライブラリのクレートは使わず、決まりを書いた proto.rs だけを読む。
+//! アプリの本体は大きいので、ライブラリのクレートは使わず、決まりを書いた proto.rs と操作の一覧だけを読む。
 
 #[path = "../remote/proto.rs"]
 #[allow(dead_code)]
 mod proto;
+
+#[path = "../../core/src/ops/list.rs"]
+#[allow(dead_code)]
+mod list;
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -14,7 +18,8 @@ use std::time::{Duration, Instant};
 use interprocess::local_socket::{Stream, prelude::*};
 use serde_json::{Map, Value, json};
 
-use proto::{HELLO, Kind, OPS, Op, PERMISSIONS, Param};
+use list::{Kind, OPS, Op, Param, REMOTE_PERMISSIONS};
+use proto::HELLO;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMAND: &str = "patchouli";
@@ -112,7 +117,7 @@ impl Conn {
 }
 
 fn hello(client: &str) -> Value {
-    json!({ "client": client, "permissions": PERMISSIONS })
+    json!({ "client": client, "permissions": REMOTE_PERMISSIONS })
 }
 
 fn connect() -> io::Result<Stream> {
@@ -186,7 +191,7 @@ fn help(words: &[String]) {
         })
         .flatten();
     if let Some(op) = found {
-        println!("{}\n    {}", proto::usage(COMMAND, op), op.summary);
+        println!("{}\n    {}", list::usage(COMMAND, op), op.summary);
         for p in op.params {
             println!("    {}: {}", flag_name(p), p.help);
         }
@@ -200,7 +205,7 @@ fn help(words: &[String]) {
     println!(
         "--json を付けると、結果を JSON で表示します。文を受け取るオプションに「-」を渡すと、標準入力から読み込みます。\n"
     );
-    print!("{}", proto::reference(COMMAND));
+    print!("{}", list::reference(COMMAND));
 }
 
 fn flag_name(p: &Param) -> String {
@@ -336,7 +341,7 @@ fn run(args: &[String]) -> ExitCode {
     let params = match parse(op, rest) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{e}\n使い方: {}", proto::usage(COMMAND, op));
+            eprintln!("{e}\n使い方: {}", list::usage(COMMAND, op));
             return ExitCode::from(2);
         }
     };
@@ -696,7 +701,7 @@ fn native(extension: &str) -> ExitCode {
     let mut input = io::stdin().lock();
     let mut bridge: Option<Bridge> = None;
     let mut hello =
-        json!({ "client": "extension", "extension": extension, "permissions": PERMISSIONS });
+        json!({ "client": "extension", "extension": extension, "permissions": REMOTE_PERMISSIONS });
     while let Ok(Some(msg)) = read_frame(&mut input) {
         let mut req: Value = match serde_json::from_slice(&msg) {
             Ok(v) => v,

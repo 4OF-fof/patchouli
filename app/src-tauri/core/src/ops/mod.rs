@@ -1,4 +1,6 @@
-//! 外から頼まれた操作。画面から操作したときと同じように、サムネイルとフックを用意し、画面に変わったものを知らせる。
+//! ライブラリを操作する口。権限を確かめてから、画面から操作したときと同じようにサムネイルとフックを用意し、画面に変わったものを知らせる。
+
+pub mod list;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -16,13 +18,139 @@ use crate::plugin::{HookEvent, hooks};
 use crate::session::{Current, with, with_session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
 use crate::{Core, background, settings};
+use list::{Op, Reach, permission_label};
 
 /// ライブラリを開き終えるのを待つ長さ。CLI がアプリを起動した直後は、まだ開いていない。
 const OPEN_WAIT: Duration = Duration::from_secs(60);
 const DOWNLOAD_LIMIT: u64 = 2 << 30;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
-pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
+/// 操作を頼んできたもの。届く範囲と使える権限が決まる。
+pub enum Caller<'a> {
+    /// CLI・拡張機能・ほかのアプリ。許した権限で、ライブラリ全体に届く。
+    Remote(&'a [String]),
+    /// プラグインの WASM。届くのは渡された項目だけで、作る・書き換える・外に出すのは action の中だけ。
+    Plugin {
+        permissions: &'a [String],
+        scope: &'a [String],
+        action: bool,
+    },
+    /// スクリプト。本体と同じ環境で動くので、すべての操作を使える。
+    Script,
+}
+
+pub enum Refused {
+    NotFound(String),
+    Denied(String),
+}
+
+impl From<Refused> for String {
+    fn from(r: Refused) -> String {
+        match r {
+            Refused::NotFound(s) | Refused::Denied(s) => s,
+        }
+    }
+}
+
+/// plugin.json の permissions を、いまの権限の名前に読み替える。ノートの本文と素材のファイルは、権限を書かなくても読める。
+pub fn plugin_permissions(declared: &[String]) -> Vec<String> {
+    let mut out: Vec<&str> = vec!["read.note", "read.asset"];
+    for p in declared {
+        match p.as_str() {
+            "library" => out.push("read.metadata"),
+            "clipboard" => out.push("export.clipboard"),
+            "notes" => out.extend(["create.note", "write.note"]),
+            "edit" => out.push("write.metadata"),
+            "assets" => out.extend(["create.asset", "write.asset"]),
+            "export" => out.push("export.file"),
+            "embed" => out.push("search.similar"),
+            _ => {}
+        }
+    }
+    list::PLUGIN_PERMISSIONS
+        .iter()
+        .filter(|p| out.contains(p))
+        .map(|p| (*p).to_owned())
+        .collect()
+}
+
+/// caller が method を p で呼べるか確かめる。
+pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Refused> {
+    let op = list::op(method)
+        .ok_or_else(|| Refused::NotFound(format!("操作「{method}」は存在しません")))?;
+    let label = permission_label(op.permission);
+    match caller {
+        Caller::Script => {}
+        Caller::Remote(granted) => {
+            if !granted.iter().any(|g| g == op.permission) {
+                return Err(Refused::Denied(format!(
+                    "権限「{label}」が許可されていません"
+                )));
+            }
+        }
+        Caller::Plugin {
+            permissions,
+            scope,
+            action,
+        } => {
+            if !permissions.iter().any(|g| g == op.permission) {
+                return Err(Refused::Denied(format!(
+                    "plugin.json の permissions に「{}」が記載されていないため、「{label}」は使えません",
+                    op.permission
+                )));
+            }
+            let changes = ["create.", "write.", "export."]
+                .iter()
+                .any(|x| op.permission.starts_with(x));
+            if changes && !action {
+                return Err(Refused::Denied(format!(
+                    "「{label}」は、右クリックメニューとフックの中でだけ使えます"
+                )));
+            }
+            match op.reach {
+                Reach::Item => {
+                    let id = p.get("id").and_then(Value::as_str).unwrap_or_default();
+                    if !scope.iter().any(|s| s == id) {
+                        return Err(Refused::Denied("プラグインに渡されていない項目です".into()));
+                    }
+                }
+                Reach::Library if op.permission != "search.similar" => {
+                    return Err(Refused::Denied(format!(
+                        "操作「{method}」はライブラリ全体に届くため、プラグインからは使えません"
+                    )));
+                }
+                Reach::Outside if op.permission == "app.window" => {
+                    return Err(Refused::Denied(format!(
+                        "操作「{method}」は、プラグインからは使えません"
+                    )));
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(op)
+}
+
+/// 権限を確かめてから操作する。
+pub fn call(core: &Core, caller: &Caller, method: &str, p: &Value) -> Result<Value, String> {
+    check(caller, method, p)?;
+    run(core, method, p)
+}
+
+/// 権限を確かめずに操作する。確かめるのは呼ぶ側。
+pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
+    match method {
+        "search.embed" => return embed_text(core, p),
+        "export.clipboard" => {
+            let s = text(p, "text")?;
+            return arboard::Clipboard::new()
+                .and_then(|mut c| c.set_text(s))
+                .map(|()| Value::Null)
+                .map_err(|e| format!("クリップボードにコピーできません：{e}"));
+        }
+        "export.file" => return export_file(core, p),
+        _ => {}
+    }
     wait_open(core)?;
     let cur = core.current();
     match method {
@@ -47,11 +175,11 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "items.importUrl" => import_url(core, cur, p),
         "items.addLink" => add_link(core, cur, p),
         "items.importData" => {
-            let data = base64::engine::general_purpose::STANDARD
-                .decode(text(p, "data")?.trim())
-                .map_err(|e| format!("data を Base64 として読み込めませんでした：{e}"))?;
+            let data = base64_of(p)?;
             import_bytes(core, cur, p, &text(p, "name")?, &data, opt_text(p, "url"))
         }
+        "items.replace" => replace(core, cur, p),
+        "items.setTags" => set_tags(core, cur, p),
         "notes.create" => create_note(core, cur, p),
         "notes.write" => write_note(core, cur, &text(p, "id")?, text(p, "body")?),
         "notes.append" => {
@@ -123,6 +251,96 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         }
         _ => Err(format!("操作「{method}」は存在しません")),
     }
+}
+
+fn base64_of(p: &Value) -> Result<Vec<u8>, String> {
+    base64::engine::general_purpose::STANDARD
+        .decode(text(p, "data")?.trim())
+        .map_err(|e| format!("data を Base64 として読み込めませんでした：{e}"))
+}
+
+fn embed_text(core: &Core, p: &Value) -> Result<Value, String> {
+    if !settings::auto_tag(core)? {
+        return Err("AI 機能が無効になっています".into());
+    }
+    embed::warm()?;
+    Ok(json!(embed::text(
+        "sentence similarity",
+        &text(p, "text")?
+    )?))
+}
+
+fn export_file(core: &Core, p: &Value) -> Result<Value, String> {
+    let name = text(p, "name")?;
+    crate::library::check_name(&name)?;
+    let data = base64_of(p)?;
+    let Some(to) = core.host().save_file(&name) else {
+        return Ok(Value::Null);
+    };
+    std::fs::write(&to, data)
+        .map_err(|e| format!("「{}」への書き出しに失敗しました：{e}", to.display()))?;
+    Ok(json!(to))
+}
+
+fn set_tags(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+    let id = text(p, "id")?;
+    let mut tags: Vec<String> = Vec::new();
+    for t in texts(p, "tags").iter().map(|t| t.trim()) {
+        if !t.is_empty() && !tags.iter().any(|x| x == t) {
+            tags.push(t.to_owned());
+        }
+    }
+    let it = with(cur, |l| {
+        let old = l
+            .stored(&id)?
+            .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?
+            .tags;
+        let patch = ItemPatch {
+            tags: Some(ListDiff {
+                add: tags.iter().filter(|t| !old.contains(t)).cloned().collect(),
+                remove: old.iter().filter(|t| !tags.contains(t)).cloned().collect(),
+            }),
+            ..ItemPatch::default()
+        };
+        l.save_item(&id, &patch)?;
+        l.stored(&id)
+    })?
+    .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
+    hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
+    changed(core, vec![it.clone()], vec![]);
+    Ok(out(&it, &group_names(cur)?))
+}
+
+fn replace(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+    let id = text(p, "id")?;
+    let it = stored(cur, &id)?;
+    if it.note {
+        return Err(format!("「{}」は素材ではありません", it.name));
+    }
+    let dir = std::env::temp_dir()
+        .join("patchouli-replace")
+        .join(uuid::Uuid::new_v4().simple().to_string());
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let path = match it.ext.as_str() {
+        "" => dir.join(&it.name),
+        ext => dir.join(format!("{}.{ext}", it.name)),
+    };
+    let r = std::fs::write(&path, base64_of(p)?)
+        .map_err(|e| format!("{}: {e}", path.display()))
+        .and_then(|()| with(cur, |l| l.replace_file(&id, &path)));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut items = vec![r?];
+    let (thumbs, plugins, cache) = with_session(cur, |s| {
+        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
+    })?;
+    let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
+    if !jobs.is_empty() {
+        let core = core.clone();
+        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+    }
+    hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
+    changed(core, items.clone(), vec![]);
+    Ok(out(&items[0], &group_names(cur)?))
 }
 
 pub fn wait_open(core: &Core) -> Result<(), String> {

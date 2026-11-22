@@ -7,9 +7,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::remote::proto::PERMISSIONS;
 use crate::shell::{tray, web};
 use patchouli_core::Core;
+use patchouli_core::ops::list::upgrade_remote;
 use patchouli_core::settings::{self, RemoteClient};
 
 const ASK_WAIT: Duration = Duration::from_secs(300);
@@ -36,11 +36,7 @@ fn now() -> f64 {
 
 pub fn known_permissions(list: impl IntoIterator<Item = String>) -> Vec<String> {
     let list: Vec<String> = list.into_iter().collect();
-    PERMISSIONS
-        .iter()
-        .filter(|p| list.iter().any(|x| x == *p))
-        .map(|p| (*p).to_owned())
-        .collect()
+    upgrade_remote(&list)
 }
 
 /// key の口に許した権限。初めての口なら、画面で聞いてから決める。

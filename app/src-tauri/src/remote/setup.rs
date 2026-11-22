@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tauri::{AppHandle, Manager};
 
-use crate::remote::proto::{self, HOST};
+use crate::remote::proto::HOST;
+use patchouli_core::ops::list;
 use patchouli_core::{Core, settings};
 
 const CLI: &str = if cfg!(windows) {
@@ -434,7 +435,7 @@ fn skill_text(app: &AppHandle) -> Result<String, String> {
     };
     Ok(SKILL
         .replace("{{command}}", &command)
-        .replace("{{reference}}", proto::reference(&command).trim_end()))
+        .replace("{{reference}}", list::reference(&command).trim_end()))
 }
 
 fn write_skill(app: &AppHandle, dir: &Path) -> Result<(), String> {

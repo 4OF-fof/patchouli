@@ -205,6 +205,7 @@ export function App(props: AppProps) {
     failLoad,
   })
   const {
+    changeFile,
     editItem,
     recentTags,
     tagItem,
@@ -321,6 +322,7 @@ export function App(props: AppProps) {
     go,
     openItem,
     addNoteWith,
+    changeFile,
     editItem,
     setTags,
     renameItem,

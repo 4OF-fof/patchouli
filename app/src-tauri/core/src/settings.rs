@@ -309,12 +309,21 @@ pub struct Remote {
     pub path: bool,
 }
 
-pub fn remote(core: &Core) -> Result<Remote, String> {
-    Ok(read(core)?
+/// 保存してある外からの口の設定。許した権限は古い名前をいまの名前に読み替える。
+fn remote_of(m: &Map<String, Value>) -> Remote {
+    let mut r: Remote = m
         .get(REMOTE)
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default())
+        .unwrap_or_default();
+    for c in &mut r.clients {
+        c.permissions = crate::ops::list::upgrade_remote(&c.permissions);
+    }
+    r
+}
+
+pub fn remote(core: &Core) -> Result<Remote, String> {
+    Ok(remote_of(&read(core)?))
 }
 
 pub fn update_remote<T>(
@@ -322,11 +331,7 @@ pub fn update_remote<T>(
     f: impl FnOnce(&mut Remote) -> Result<T, String>,
 ) -> Result<T, String> {
     update(core, |m| {
-        let mut r: Remote = m
-            .get(REMOTE)
-            .cloned()
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default();
+        let mut r = remote_of(m);
         let out = f(&mut r)?;
         m.insert(
             REMOTE.into(),
