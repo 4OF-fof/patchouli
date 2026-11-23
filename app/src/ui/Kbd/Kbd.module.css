@@ -1,0 +1,18 @@
+.root {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-4);
+}
+
+.key {
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: var(--fs-tiny);
+  line-height: var(--lh-tight);
+  color: var(--muted);
+}

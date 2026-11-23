@@ -1,0 +1,39 @@
+.root {
+  width: var(--h-control);
+  height: var(--h-control);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.root:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.root[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.root:disabled {
+  background: transparent;
+  color: var(--disabled);
+  cursor: default;
+}
+
+.sm {
+  width: var(--h-control-sm);
+  height: var(--h-control-sm);
+  border-radius: var(--radius-sm);
+}

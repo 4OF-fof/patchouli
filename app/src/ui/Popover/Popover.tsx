@@ -1,0 +1,192 @@
+import { createContext, createEffect, omit, onSettled, useContext } from 'solid-js'
+import { type JSX, Portal } from '@solidjs/web'
+import { coverPage } from '../../components/media/WebPage/layer'
+import { useHost } from '../../window/host'
+import { type Align, type Side, place } from './place'
+import styles from './Popover.module.css'
+
+/** モーダルのダイアログの中では、ダイアログの外の要素を操作できない。中で開くポップオーバーはその場に置く。 */
+export const InLayer = createContext(false)
+
+export interface PopoverProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'popover' | 'ref' | 'children'> {
+  open: boolean
+  onClose: () => void
+  /** 横に出す要素。押すと開閉するボタンなら、そのボタンを押して閉じたときにすぐ開き直さない */
+  anchor?: Element
+  /** 右クリックした位置など、要素のない場所に出すとき */
+  at?: { x: number; y: number }
+  side?: Side
+  align?: Align
+  gap?: number
+  /** manual は、ほかのポップオーバーを開いても、Esc や外側のクリックでも閉じない */
+  mode?: 'auto' | 'manual'
+  /** 親のポップオーバーの中に置いて入れ子にする。入れ子のものは親と同時に開いていられる */
+  inline?: boolean
+  onOpen?: (el: HTMLDivElement) => void
+  ref?: (el: HTMLDivElement) => void
+  children: JSX.Element
+}
+
+type Target = Pick<PopoverProps, 'anchor' | 'at' | 'side' | 'align' | 'gap'>
+
+export function Popover(props: PopoverProps) {
+  const host = useHost()
+  const inLayer = useContext(InLayer)
+  const rest = omit(
+    props,
+    'open',
+    'onClose',
+    'anchor',
+    'at',
+    'side',
+    'align',
+    'gap',
+    'mode',
+    'inline',
+    'onOpen',
+    'ref',
+    'children',
+    'class',
+  )
+  let el!: HTMLDivElement
+  let target: Target = {}
+  let opener: Element | null = null
+  let selfClosing = false
+  let downOnAnchor = false
+  let swallow = false
+
+  const shown = () => el.matches(':popover-open')
+  const inAnchor = (t: EventTarget | null) => t instanceof Node && !!target.anchor?.contains(t)
+
+  const reposition = () => {
+    if (!shown()) return
+    const box = target.anchor?.getBoundingClientRect() ?? (target.at && { ...target.at, width: 0, height: 0 })
+    if (!box) return
+    const win = el.ownerDocument.defaultView ?? window
+    const p = place(el.getBoundingClientRect(), box, { width: win.innerWidth, height: win.innerHeight }, target)
+    el.style.left = `${p.left}px`
+    el.style.top = `${p.top}px`
+  }
+
+  const returnFocus = () => {
+    if (!el.contains(el.ownerDocument.activeElement)) return
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+  }
+
+  const hide = () => {
+    if (!shown()) return
+    selfClosing = true
+    try {
+      el.hidePopover()
+    } finally {
+      selfClosing = false
+    }
+  }
+
+  const onBeforeToggle = (e: ToggleEvent) => {
+    if (e.newState !== 'closed') return
+    returnFocus()
+    if (selfClosing) return
+    swallow = downOnAnchor
+    props.onClose()
+  }
+
+  createEffect(
+    () => ({
+      open: props.open,
+      anchor: props.anchor,
+      at: props.at,
+      side: props.side,
+      align: props.align,
+      gap: props.gap,
+      onOpen: props.onOpen,
+    }),
+    (s) => {
+      target = s
+      if (!s.open) return hide()
+      if (shown()) return reposition()
+      opener = el.ownerDocument.activeElement
+      el.style.left = '0px'
+      el.style.top = '0px'
+      el.showPopover()
+      reposition()
+      s.onOpen?.(el)
+    },
+  )
+
+  const follow = () => (target.anchor ? reposition() : props.onClose())
+  const onScroll = (e: Event) => {
+    if (!(e.target instanceof Node && el.contains(e.target))) follow()
+  }
+  const onBlur = () => props.onClose()
+
+  createEffect(
+    () => (props.open ? { host: host(), auto: (props.mode ?? 'auto') === 'auto' } : undefined),
+    (s) => {
+      if (!s) return undefined
+      const { win } = s.host
+      const sized = new ResizeObserver(reposition)
+      sized.observe(el)
+      win.addEventListener('scroll', onScroll, { capture: true, passive: true })
+      win.addEventListener('resize', follow)
+      if (s.auto) win.addEventListener('blur', onBlur)
+      return () => {
+        sized.disconnect()
+        win.removeEventListener('scroll', onScroll, { capture: true })
+        win.removeEventListener('resize', follow)
+        win.removeEventListener('blur', onBlur)
+      }
+    },
+  )
+
+  // 開いた元のボタンを押すと、押した時点で外側のクリックとして閉じ、続く click で開き直してしまう。その click を捨てる
+  const onDown = (e: PointerEvent) => {
+    swallow = false
+    downOnAnchor = inAnchor(e.target)
+  }
+  const onClick = (e: MouseEvent) => {
+    if (swallow && inAnchor(e.target)) {
+      e.stopPropagation()
+      e.preventDefault()
+    }
+    swallow = false
+    downOnAnchor = false
+  }
+  const onKey = () => {
+    downOnAnchor = false
+  }
+
+  createEffect(host, ({ doc, win }) => {
+    doc.addEventListener('pointerdown', onDown, true)
+    doc.addEventListener('keydown', onKey, true)
+    win.addEventListener('click', onClick, true)
+    return () => {
+      doc.removeEventListener('pointerdown', onDown, true)
+      doc.removeEventListener('keydown', onKey, true)
+      win.removeEventListener('click', onClick, true)
+    }
+  })
+
+  onSettled(() => () => {
+    returnFocus()
+    hide()
+  })
+
+  const node = () => (
+    <div
+      {...rest}
+      ref={(e) => {
+        el = e
+        if (host().main) coverPage(e)
+        props.ref?.(e)
+      }}
+      popover={props.mode ?? 'auto'}
+      class={[styles.root, props.class]}
+      onBeforeToggle={onBeforeToggle}
+    >
+      {props.children}
+    </div>
+  )
+
+  return <>{(props.inline ?? inLayer) ? node() : <Portal mount={host().doc.body}>{node()}</Portal>}</>
+}

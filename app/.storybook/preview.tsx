@@ -1,6 +1,6 @@
 import type { Preview } from 'storybook-solidjs-vite'
 import '../src/index.css'
-import { TooltipHost } from '../src/components/overlay/Tooltip/Tooltip'
+import { TooltipHost } from '../src/ui/Tooltip/Tooltip'
 
 document.documentElement.lang = 'ja'
 

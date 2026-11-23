@@ -1,0 +1,232 @@
+import { For, Show, createSignal } from 'solid-js'
+import { Icon, type IconName } from '../../components/base/Icon/Icon'
+import { ariaBool } from '../aria'
+import { Kbd } from '../Kbd/Kbd'
+import { Popover } from '../Popover/Popover'
+import type { Align, Side } from '../Popover/place'
+import { delayOf } from '../tokens'
+import styles from './Menu.module.css'
+
+export interface MenuAction {
+  label: string
+  icon?: IconName
+  /** 「Ctrl Shift P」のように半角スペースで区切る */
+  keys?: string
+  danger?: boolean
+  disabled?: boolean
+  /** オンとオフを持つ項目のとき */
+  checked?: boolean
+  onSelect: () => void
+}
+
+export interface MenuGroup {
+  label: string
+  icon?: IconName
+  disabled?: boolean
+  items: MenuEntry[]
+}
+
+export type MenuEntry = MenuAction | MenuGroup | 'separator'
+
+export interface MenuProps {
+  open: boolean
+  onClose: () => void
+  label: string
+  items: MenuEntry[]
+  anchor?: Element
+  at?: { x: number; y: number }
+  side?: Side
+  align?: Align
+}
+
+export function Menu(props: MenuProps) {
+  let root!: HTMLDivElement
+  return <MenuList {...props} ref={(e) => (root = e)} done={() => root.hidePopover()} />
+}
+
+interface MenuListProps extends MenuProps {
+  ref?: (el: HTMLDivElement) => void
+  /** 項目を選んだときに、いちばん外のメニューまで閉じる */
+  done: () => void
+  /** サブメニューを開いた親の項目 */
+  parent?: HTMLElement
+  focusFirst?: () => boolean
+}
+
+function MenuList(props: MenuListProps) {
+  let el!: HTMLDivElement
+  const [sub, setSub] = createSignal<number>()
+  let byKey = false
+  let closing: ReturnType<typeof setTimeout> | undefined
+
+  const items = () =>
+    [...el.querySelectorAll<HTMLElement>('[role^="menuitem"]')].filter(
+      (i) => i.closest('[role="menu"]') === el && i.getAttribute('aria-disabled') !== 'true',
+    )
+
+  const move = (to: number | 'first' | 'last') => {
+    const list = items()
+    if (!list.length) return
+    const now = list.findIndex((i) => i === el.ownerDocument.activeElement)
+    const next =
+      to === 'first'
+        ? 0
+        : to === 'last'
+          ? list.length - 1
+          : now < 0
+            ? to > 0
+              ? 0
+              : list.length - 1
+            : (now + to + list.length) % list.length
+    list[next].focus()
+  }
+
+  const openSub = (i: number | undefined, key: boolean) => {
+    clearTimeout(closing)
+    byKey = key
+    setSub(i)
+  }
+
+  const onPointerEnter = (item: HTMLElement, i: number | undefined) => {
+    item.focus({ preventScroll: true })
+    if (i !== undefined) return openSub(i, false)
+    if (sub() === undefined) return
+    clearTimeout(closing)
+    closing = setTimeout(() => setSub(undefined), delayOf(el, '--delay-hover-close'))
+  }
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!(e.target instanceof HTMLElement) || e.target.closest('[role="menu"]') !== el) return
+    switch (e.key) {
+      case 'ArrowDown':
+        move(1)
+        break
+      case 'ArrowUp':
+        move(-1)
+        break
+      case 'Home':
+        move('first')
+        break
+      case 'End':
+        move('last')
+        break
+      case 'ArrowRight': {
+        const i = e.target.dataset.sub
+        if (i === undefined) return
+        openSub(Number(i), true)
+        break
+      }
+      case 'ArrowLeft':
+        if (!props.parent) return
+        props.onClose()
+        props.parent.focus()
+        break
+      case 'Tab':
+        props.done()
+        break
+      default:
+        return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  return (
+    <Popover
+      ref={(e) => {
+        el = e
+        props.ref?.(e)
+      }}
+      open={props.open}
+      onClose={props.onClose}
+      anchor={props.anchor}
+      at={props.at}
+      side={props.side}
+      align={props.align}
+      inline={!!props.parent}
+      gap={props.parent ? 0 : undefined}
+      onOpen={() => {
+        if (!props.parent || props.focusFirst?.()) move('first')
+      }}
+      role="menu"
+      aria-label={props.label}
+      class={styles.menu}
+      onKeyDown={onKeyDown}
+      onPointerOver={(e) => {
+        if (e.target instanceof Element && e.target.closest('[role="menu"]') !== el) clearTimeout(closing)
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <For each={props.items}>
+        {(entry, i) => {
+          if (entry === 'separator') return <hr class={styles.sep} />
+          if ('items' in entry) {
+            let item!: HTMLButtonElement
+            return (
+              <>
+                <button
+                  ref={item}
+                  type="button"
+                  role="menuitem"
+                  tabindex="-1"
+                  aria-haspopup="menu"
+                  aria-expanded={ariaBool(sub() === i())}
+                  aria-disabled={ariaBool(entry.disabled || undefined)}
+                  data-sub={i()}
+                  class={styles.item}
+                  onClick={(e) => !entry.disabled && openSub(i(), e.detail === 0)}
+                  onPointerEnter={(e) => !entry.disabled && onPointerEnter(e.currentTarget, i())}
+                >
+                  <Show when={entry.icon}>{(name) => <Icon name={name()} class={styles.icon} />}</Show>
+                  <span class={styles.label}>{entry.label}</span>
+                  <Icon name="chevron" class={styles.more} />
+                </button>
+                <MenuList
+                  open={sub() === i()}
+                  onClose={() => setSub(undefined)}
+                  label={entry.label}
+                  items={entry.items}
+                  anchor={item}
+                  side="right"
+                  align="start"
+                  done={props.done}
+                  parent={item}
+                  focusFirst={() => byKey}
+                />
+              </>
+            )
+          }
+          return (
+            <button
+              type="button"
+              role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+              tabindex="-1"
+              aria-checked={ariaBool(entry.checked)}
+              aria-disabled={ariaBool(entry.disabled || undefined)}
+              class={[styles.item, { [styles.danger]: entry.danger }]}
+              onClick={() => {
+                if (entry.disabled) return
+                props.done()
+                entry.onSelect()
+              }}
+              onPointerEnter={(e) => onPointerEnter(e.currentTarget, undefined)}
+            >
+              <Show
+                when={entry.checked !== undefined}
+                fallback={<Show when={entry.icon}>{(name) => <Icon name={name()} class={styles.icon} />}</Show>}
+              >
+                <span class={styles.check}>
+                  <Show when={entry.checked}>
+                    <Icon name="check" />
+                  </Show>
+                </span>
+              </Show>
+              <span class={styles.label}>{entry.label}</span>
+              <Show when={entry.keys}>{(keys) => <Kbd keys={keys()} />}</Show>
+            </button>
+          )
+        }}
+      </For>
+    </Popover>
+  )
+}

@@ -1,0 +1,16 @@
+.root {
+  position: fixed;
+  inset: auto;
+  max-width: 320px;
+  margin: 0;
+  padding: var(--space-4) var(--space-8);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  color: var(--ink);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-tight);
+  pointer-events: none;
+}
