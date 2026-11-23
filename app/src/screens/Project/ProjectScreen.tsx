@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import { Kbd } from '../../components/base/Kbd/Kbd'
 import { Button } from '../../components/controls/Button/Button'
 import { IconButton } from '../../components/controls/IconButton/IconButton'

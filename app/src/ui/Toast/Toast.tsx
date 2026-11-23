@@ -1,6 +1,6 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
-import { Icon, type IconName } from '../../components/base/Icon/Icon'
+import { Icon, type IconName } from '../Icon/Icon'
 import { coverPage } from '../../components/media/WebPage/layer'
 import { useHost } from '../../window/host'
 import type { ToastItem, ToastLevel } from './toaster'

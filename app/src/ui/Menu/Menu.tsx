@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js'
-import { Icon, type IconName } from '../../components/base/Icon/Icon'
+import { Icon, type IconName } from '../Icon/Icon'
 import { ariaBool } from '../aria'
 import { Kbd } from '../Kbd/Kbd'
 import { Popover } from '../Popover/Popover'

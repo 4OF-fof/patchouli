@@ -1,6 +1,6 @@
 import { createEffect } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon, type IconName } from '../../base/Icon/Icon'
+import { Icon, type IconName } from '../../../ui/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
 import { middleClick } from '../TabPane/newTab'

@@ -1,6 +1,6 @@
 import { Loading, Show, createMemo, createSignal, refresh } from 'solid-js'
 import type { KnownLibrary, LibraryActions } from '../../backend/types'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import { Button } from '../../components/controls/Button/Button'
 import { LibrariesDialog } from '../../components/dialog/LibrariesDialog/LibrariesDialog'
 import { TitleBar } from '../../components/nav/TitleBar/TitleBar'

@@ -1,5 +1,5 @@
 import { Show, createEffect, createSignal, flush } from 'solid-js'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
 import styles from './UrlField.module.css'
 

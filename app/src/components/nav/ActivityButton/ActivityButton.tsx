@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
-import { Icon, type IconName } from '../../base/Icon/Icon'
+import { Icon, type IconName } from '../../../ui/Icon/Icon'
 import { ProgressBar } from '../../base/ProgressBar/ProgressBar'
 import { Spinner } from '../../base/Spinner/Spinner'
 import { coverPage } from '../../media/WebPage/layer'

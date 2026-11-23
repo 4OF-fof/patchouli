@@ -2,7 +2,7 @@ import { For, Show } from 'solid-js'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { DialogFrame } from '../DialogFrame/DialogFrame'
 import styles from './HelpDialog.module.css'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { IconButton } from '../../controls/IconButton/IconButton'
 
 export const SHORTCUTS: [string, string][] = [

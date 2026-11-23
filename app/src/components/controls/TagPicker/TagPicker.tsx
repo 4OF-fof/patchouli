@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { NoneText } from '../../base/NoneText/NoneText'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { Spinner } from '../../base/Spinner/Spinner'

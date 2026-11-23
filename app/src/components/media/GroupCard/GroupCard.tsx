@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { middleClick } from '../../nav/TabPane/newTab'
 import { Thumb, type ThumbProps } from '../Thumb/Thumb'
 import styles from './GroupCard.module.css'

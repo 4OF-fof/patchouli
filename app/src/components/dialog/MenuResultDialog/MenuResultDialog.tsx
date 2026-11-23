@@ -1,6 +1,6 @@
 import { For, createSignal } from 'solid-js'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { IconButton } from '../../controls/IconButton/IconButton'
 import { DialogFrame } from '../DialogFrame/DialogFrame'
 import styles from './MenuResultDialog.module.css'

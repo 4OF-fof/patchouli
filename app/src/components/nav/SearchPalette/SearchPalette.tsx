@@ -1,6 +1,6 @@
 import { For, Show, createEffect } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { Chip } from '../../controls/Chip/Chip'

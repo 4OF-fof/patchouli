@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { BrowserActions } from '../../../backend/types'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { Button } from '../../controls/Button/Button'
 import { IconButton } from '../../controls/IconButton/IconButton'
 import { useHost } from '../../../window/host'

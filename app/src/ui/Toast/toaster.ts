@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js'
-import type { IconName } from '../../components/base/Icon/Icon'
+import type { IconName } from '../Icon/Icon'
 
 export type ToastLevel = 'info' | 'success' | 'warning' | 'error'
 

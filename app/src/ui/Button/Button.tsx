@@ -1,6 +1,6 @@
 import { Show, omit } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon, type IconName } from '../../components/base/Icon/Icon'
+import { Icon, type IconName } from '../Icon/Icon'
 import styles from './Button.module.css'
 
 export interface ButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {

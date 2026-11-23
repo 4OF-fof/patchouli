@@ -8,7 +8,7 @@ import { type CoverPart, type Library, dueLabel, newCardId } from '../../model/l
 import { DetailPart } from '../Detail/DetailPart'
 import type { PartKind } from '../Detail/parts'
 import styles from './CoverPart.module.css'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 
 export type PartType = Exclude<CoverPart['type'], 'plugin'>
 

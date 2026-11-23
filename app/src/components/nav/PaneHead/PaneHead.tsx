@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { TabMenu } from '../TabMenu/TabMenu'
 import type { TabStripProps } from '../TabStrip/TabStrip'
 import { TabItem } from '../TabStrip/TabItem'

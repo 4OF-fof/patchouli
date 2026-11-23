@@ -1,7 +1,7 @@
 import { type Accessor, Show, createContext, createEffect, createSignal, useContext } from 'solid-js'
 import { useFormats } from '../../../plugins/formats'
 import type { Fit } from '../../../plugins/types'
-import { Icon, type IconName } from '../../base/Icon/Icon'
+import { Icon, type IconName } from '../../../ui/Icon/Icon'
 import { Spinner } from '../../base/Spinner/Spinner'
 import styles from './Thumb.module.css'
 

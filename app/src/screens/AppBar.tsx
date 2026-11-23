@@ -28,7 +28,7 @@ import type {
   StartupActions,
   TidyActions,
 } from '../backend/types'
-import { Icon, type IconName } from '../components/base/Icon/Icon'
+import { Icon, type IconName } from '../ui/Icon/Icon'
 import { Spinner } from '../components/base/Spinner/Spinner'
 import { TitleBar } from '../components/nav/TitleBar/TitleBar'
 import { HelpDialog } from '../components/dialog/HelpDialog/HelpDialog'

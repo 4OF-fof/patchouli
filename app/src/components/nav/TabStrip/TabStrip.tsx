@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import { Icon, type IconName } from '../../base/Icon/Icon'
+import { Icon, type IconName } from '../../../ui/Icon/Icon'
 import { type TabAction, TabMenu } from '../TabMenu/TabMenu'
 import { TabItem } from './TabItem'
 import { type TabSlots, createTabRow, useSlots } from './row'

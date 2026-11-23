@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import { Tabs } from '../../components/controls/Tabs/Tabs'
 import { ThumbStrip } from '../../components/media/ThumbStrip/ThumbStrip'
 import { middleClick } from '../../components/nav/TabPane/newTab'

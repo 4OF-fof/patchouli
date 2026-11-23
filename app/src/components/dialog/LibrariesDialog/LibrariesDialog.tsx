@@ -5,7 +5,7 @@ import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { Button } from '../../controls/Button/Button'
 import { DialogFrame } from '../DialogFrame/DialogFrame'
 import styles from './LibrariesDialog.module.css'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { IconButton } from '../../controls/IconButton/IconButton'
 import { createBusy } from '../../../model/busy'
 

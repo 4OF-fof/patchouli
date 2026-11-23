@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { Button } from '../../components/controls/Button/Button'
 import { Chip } from '../../components/controls/Chip/Chip'

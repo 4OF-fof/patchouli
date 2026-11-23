@@ -39,7 +39,7 @@ import type { SearchFn } from '../../model/search'
 import { useTagPicker } from '../useTagPicker'
 import shared from '../screen.module.css'
 import styles from './NoteScreen.module.css'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 
 export interface NoteScreenProps {
   lib: Library

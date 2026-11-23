@@ -1,5 +1,5 @@
 import { type Accessor, type Signal, createSignal } from 'solid-js'
-import { ICON_NAMES, type IconName } from '../components/base/Icon/Icon'
+import { ICON_NAMES, type IconName } from '../ui/Icon/Icon'
 import type { EntryItem } from '../model/archive'
 import { sorter } from '../model/filter'
 import { type Item, type Library, samePlace } from '../model/library'

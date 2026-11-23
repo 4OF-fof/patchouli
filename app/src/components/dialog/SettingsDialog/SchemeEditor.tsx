@@ -12,7 +12,7 @@ import {
   schemeJson,
   uniqueName,
 } from '../../../model/colorScheme'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { Button } from '../../controls/Button/Button'
 import { ColorField } from '../../controls/ColorField/ColorField'

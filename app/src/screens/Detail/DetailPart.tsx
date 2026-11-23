@@ -1,7 +1,7 @@
 import { Show } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import styles from './DetailPart.module.css'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import { dragPart, nudgePart } from './partDrag'
 
 export interface DetailPartProps {

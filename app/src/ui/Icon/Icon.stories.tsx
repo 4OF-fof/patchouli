@@ -3,7 +3,7 @@ import { For } from 'solid-js'
 import { ICON_NAMES, Icon } from './Icon'
 
 const meta = {
-  title: '部品/base/Icon',
+  title: '部品/Icon',
   component: Icon,
   args: { name: 'pin' },
 } satisfies Meta<typeof Icon>

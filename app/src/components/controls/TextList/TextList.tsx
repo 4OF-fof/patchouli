@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal, flush } from 'solid-js'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { Button } from '../Button/Button'
 import { IconButton } from '../IconButton/IconButton'
 import styles from './TextList.module.css'

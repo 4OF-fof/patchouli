@@ -10,7 +10,7 @@ import { Thumb } from '../../components/media/Thumb/Thumb'
 import { type Item, type Library, type TagCandidate, thumbOf } from '../../model/library'
 import { useTagPicker } from '../useTagPicker'
 import styles from './TidyPanel.module.css'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 
 export interface TidyPanelProps {
   lib: Library

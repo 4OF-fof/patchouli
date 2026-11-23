@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js'
 import styles from './AddPart.module.css'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 
 export interface AddPartProps<T extends string> {
   parts: { type: T; label: string; note: string }[]

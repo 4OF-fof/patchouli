@@ -1,6 +1,6 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js'
 import type { Backend, Dropped, Imported, Orphan } from '../backend'
-import type { IconName } from '../components/base/Icon/Icon'
+import type { IconName } from '../ui/Icon/Icon'
 import type { NoteEditorApi } from '../components/editor/NoteEditor/NoteEditor'
 import { watchSeen } from '../components/media/Thumb/Thumb'
 import type { Activity } from '../components/nav/ActivityButton/ActivityButton'

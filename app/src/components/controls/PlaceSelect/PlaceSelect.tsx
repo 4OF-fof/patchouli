@@ -1,6 +1,6 @@
 import { Show, createSignal } from 'solid-js'
 import type { Library, Place } from '../../../model/library'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { PlaceMenu } from '../../nav/PlaceMenu/PlaceMenu'
 import { ContextMenu } from '../../overlay/ContextMenu/ContextMenu'
 import styles from './PlaceSelect.module.css'

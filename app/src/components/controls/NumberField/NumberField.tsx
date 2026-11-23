@@ -1,4 +1,4 @@
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import styles from './NumberField.module.css'
 
 export interface NumberFieldProps {

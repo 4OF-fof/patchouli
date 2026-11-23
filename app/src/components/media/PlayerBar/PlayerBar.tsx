@@ -1,6 +1,6 @@
 import { Show, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { useTabActive } from '../../nav/TabPane/TabPane'
 import { clock } from './clock'
 import { useFullscreen } from './fullscreen'

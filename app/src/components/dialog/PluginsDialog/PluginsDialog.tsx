@@ -11,7 +11,7 @@ import type {
   SettingValue,
 } from '../../../plugins/types'
 import { CONFLICT_TYPE, ON, PERMISSION, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../../../plugins/labels'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { Button } from '../../controls/Button/Button'

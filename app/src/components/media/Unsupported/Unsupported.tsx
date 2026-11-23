@@ -1,6 +1,6 @@
 import { Show } from 'solid-js'
 import type { PluginStatus } from '../../../plugins/types'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { Button } from '../../controls/Button/Button'
 import { createBusy } from '../../../model/busy'
 import styles from './Unsupported.module.css'

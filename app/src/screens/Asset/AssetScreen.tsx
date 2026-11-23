@@ -50,7 +50,7 @@ import { useTagPicker } from '../useTagPicker'
 import shared from '../screen.module.css'
 import styles from './AssetScreen.module.css'
 import { coverPage } from '../../components/media/WebPage/layer'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import { Spinner } from '../../components/base/Spinner/Spinner'
 
 export interface AssetViewHost {

@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web'
 import styles from './FloatingCard.module.css'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 
 export interface FloatingCardProps {
   title?: JSX.Element

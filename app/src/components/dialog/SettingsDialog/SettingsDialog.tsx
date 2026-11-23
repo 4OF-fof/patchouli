@@ -29,7 +29,7 @@ import {
 import { SchemeEditor } from './SchemeEditor'
 import { DialogFrame } from '../DialogFrame/DialogFrame'
 import styles from './SettingsDialog.module.css'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { IconButton } from '../../controls/IconButton/IconButton'
 import { createBusy, message } from '../../../model/busy'
 

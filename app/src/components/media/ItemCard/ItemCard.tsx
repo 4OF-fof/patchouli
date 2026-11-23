@@ -1,6 +1,6 @@
 import { Show, createSignal, omit, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { PinToggle } from '../../controls/PinToggle/PinToggle'
 import { middleClick } from '../../nav/TabPane/newTab'
 import { useSelectArea } from '../Selection/Selection'

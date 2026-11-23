@@ -1,5 +1,5 @@
 import { type Library, type Place, ROOT, samePlace } from '../../../model/library'
-import type { IconName } from '../../base/Icon/Icon'
+import type { IconName } from '../../../ui/Icon/Icon'
 import { CascadeMenu } from '../CascadeMenu/CascadeMenu'
 import type { NavMenuEntry } from '../NavMenu/NavMenu'
 

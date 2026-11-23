@@ -7,7 +7,7 @@ import { type Item, type Library, type TagCandidate, thumbOf } from '../../model
 import shared from '../screen.module.css'
 import styles from './TidyScreen.module.css'
 import { TidyPanel } from './TidyPanel'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 
 export interface TidyDecision {
   tags: string[]

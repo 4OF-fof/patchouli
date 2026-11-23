@@ -30,7 +30,7 @@ import {
 } from '../../../model/library'
 import { onFlush } from '../../../model/persist'
 import type { SearchFn } from '../../../model/search'
-import { ICON_NAMES, Icon, type IconName } from '../../base/Icon/Icon'
+import { ICON_NAMES, Icon, type IconName } from '../../../ui/Icon/Icon'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { LinkPicker } from '../../nav/LinkPicker/LinkPicker'
 import { QuickView } from '../../overlay/QuickView/QuickView'

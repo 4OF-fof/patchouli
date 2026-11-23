@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
 import { TabMenu } from '../TabMenu/TabMenu'
 import type { TabStripProps } from '../TabStrip/TabStrip'

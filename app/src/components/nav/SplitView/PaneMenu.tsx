@@ -1,4 +1,4 @@
-import type { IconName } from '../../base/Icon/Icon'
+import type { IconName } from '../../../ui/Icon/Icon'
 import { ContextMenu } from '../../overlay/ContextMenu/ContextMenu'
 import { NavMenu } from '../NavMenu/NavMenu'
 import type { PaneDir, Rect } from './split'

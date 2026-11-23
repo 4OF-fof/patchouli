@@ -1,7 +1,7 @@
 import { onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import styles from './Toast.module.css'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
 
 export type ToastLevel = 'info' | 'success' | 'warning' | 'error'

@@ -1,5 +1,5 @@
 import { For, createEffect } from 'solid-js'
-import { Icon, type IconName } from '../../base/Icon/Icon'
+import { Icon, type IconName } from '../../../ui/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { coverPage } from '../../media/WebPage/layer'

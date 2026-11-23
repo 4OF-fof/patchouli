@@ -1,4 +1,4 @@
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
 import styles from './PinToggle.module.css'
 

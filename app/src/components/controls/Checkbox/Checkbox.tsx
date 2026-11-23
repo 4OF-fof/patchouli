@@ -1,6 +1,6 @@
 import { omit } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon } from '../../base/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import styles from './Checkbox.module.css'
 
 export type CheckboxProps = Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'type'>

@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from 'solid-js'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
-import { Icon } from '../../components/base/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import { Button } from '../../components/controls/Button/Button'
 import { Tabs } from '../../components/controls/Tabs/Tabs'
 import { Mosaic } from '../../components/media/Mosaic/Mosaic'
