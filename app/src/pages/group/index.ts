@@ -1,5 +1,5 @@
 import { type Page, definePage, str } from '../../shell/page'
-import { LegacyPage } from '../legacy'
+import { GroupPage } from './GroupPage'
 
 export interface GroupView {
   s: 'group'
@@ -14,5 +14,5 @@ export const groupPage: Page<GroupView> = definePage({
     const id = str(x.id)
     return id && lib().groupBy.has(id) ? { s: 'group', id } : undefined
   },
-  component: LegacyPage,
+  component: GroupPage,
 })

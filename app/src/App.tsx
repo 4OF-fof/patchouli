@@ -48,11 +48,9 @@ import { SelectionProvider } from './components/media/Selection/Selection'
 import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './components/media/Thumb/Thumb'
 import { AppBar, BarToolsProvider } from './screens/AppBar'
 import type { BarRequest } from './app/view'
-import { ArchiveScreen } from './screens/Archive/ArchiveScreen'
 import { EntryScreen } from './screens/Archive/EntryScreen'
 import { AssetScreen } from './screens/Asset/AssetScreen'
 import { EditionScreen } from './screens/Edition/EditionScreen'
-import { GroupScreen } from './screens/Group/GroupScreen'
 import { NoteScreen } from './screens/Note/NoteScreen'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { urlEmbedOf as urlEmbedFor } from './screens/Note/embed'
@@ -561,20 +559,6 @@ export function App(props: AppProps) {
       onOpenArchive={(id) => openItem(id)}
     />
   )
-  const archiveScreen = (v: View & { s: 'archive' }) => (
-    <ArchiveScreen
-      lib={lib()}
-      id={v.id}
-      name={v.name}
-      path={v.path}
-      actions={backend.archive}
-      onOpenFolder={(path) => go({ ...v, path })}
-      onOpenEntries={(items, index) => go({ s: 'entry', items, index })}
-      onOpenArchive={(id, name) => go({ s: 'archive', id, name, path: '' })}
-      onInfo={lib().byId.has(v.id) ? () => go({ s: 'asset', list: [v.id], index: 0 }) : undefined}
-      onError={(m) => notify(m, 'error')}
-    />
-  )
   const entryScreen = (v: View & { s: 'entry' }) => (
     <EntryScreen
       lib={lib()}
@@ -808,12 +792,6 @@ export function App(props: AppProps) {
             onTidy={openTidy}
           />
         )
-      case 'group':
-        return (
-          <GroupScreen lib={lib()} id={v.id} onTogglePin={togglePin} onOpenItem={openItem} onOpenGroup={openGroup} />
-        )
-      case 'archive':
-        return archiveScreen(v)
       case 'entry':
         return entryScreen(v)
       case 'web':
@@ -825,6 +803,8 @@ export function App(props: AppProps) {
       case 'tag':
       case 'plist':
       case 'tlist':
+      case 'group':
+      case 'archive':
       case 'asset':
       case 'note':
         return undefined

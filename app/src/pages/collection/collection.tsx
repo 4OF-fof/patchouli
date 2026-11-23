@@ -40,13 +40,15 @@ export interface CollectionOpts {
   /** 絞り込みの候補を数える項目 */
   items: Accessor<Item[]>
   facets: FacetKey[]
+  /** 並び順の初期値。なければ設定の並び順 */
+  sort?: Sort
 }
 
 /** 一覧系の page の並び順・カードのサイズ・絞り込み。 */
 export function createCollection(o: CollectionOpts) {
   const formats = useFormats()
   const kindOf = (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? 'その他'))
-  const [sortBy, setSortBy] = createSignal<Sort>(prefs().sort)
+  const [sortBy, setSortBy] = createSignal<Sort>(o.sort ?? prefs().sort)
   const [filter, setFilter] = createSignal<CollectionFilter>(NO_FILTER)
   const [filterOpen, setFilterOpen] = createSignal(false)
   const match = createMemo(() => matcher(filter(), kindOf))
@@ -156,7 +158,10 @@ export interface ItemGridProps {
   c: Collection
   items: Item[]
   scroll: () => HTMLElement
-  info: Info
+  /** カーソルを合わせて情報を出すとき */
+  info?: Info
+  /** ライブラリの外の項目（アーカイブの中など）。ホバー再生をしない */
+  plain?: boolean
   onOpen: (it: Item) => void
 }
 
@@ -170,8 +175,8 @@ export function ItemGrid(props: ItemGridProps) {
           item={it}
           size={props.c.size()}
           onOpen={() => props.onOpen(it)}
-          preview={preview(it, { clock: true })}
-          onHover={(anchor, on) => (on ? props.info.enter({ id: it.id, anchor }) : props.info.exit(it.id, anchor))}
+          preview={props.plain ? undefined : preview(it, { clock: true })}
+          onHover={(anchor, on) => (on ? props.info?.enter({ id: it.id, anchor }) : props.info?.exit(it.id, anchor))}
         />
       )}
     </JustifiedList>
