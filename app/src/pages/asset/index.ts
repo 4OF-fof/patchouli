@@ -2,8 +2,8 @@ import { sorter } from '../../model/filter'
 import { type Item, type Library, samePlace } from '../../model/library'
 import { prefs } from '../../model/prefs'
 import { type Page, definePage, str } from '../../shell/page'
-import { LegacyPage } from '../legacy'
 import type { View } from '..'
+import { AssetPage } from './AssetPage'
 import { assetIndex } from './position'
 
 export interface AssetView {
@@ -51,5 +51,5 @@ export const assetPage: Page<AssetView> = definePage({
     const index = typeof x.index === 'number' ? x.index : 0
     return list.length ? { s: 'asset', list, index: Math.min(Math.max(0, index), list.length - 1) } : undefined
   },
-  component: LegacyPage,
+  component: AssetPage,
 })

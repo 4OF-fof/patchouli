@@ -1,0 +1,343 @@
+import {
+  For,
+  Loading,
+  Match,
+  Show,
+  Switch,
+  createEffect,
+  createMemo,
+  createSignal,
+  isPending,
+  latest,
+  onCleanup,
+  onSettled,
+} from 'solid-js'
+import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
+import type { LinkShown } from '../../backend/types'
+import { Spinner } from '../../components/base/Spinner/Spinner'
+import { AudioPlayer } from '../../components/media/AudioPlayer/AudioPlayer'
+import { ImageZoom } from '../../components/media/ImageZoom/ImageZoom'
+import { PluginView } from '../../components/media/PluginView/PluginView'
+import { Thumb } from '../../components/media/Thumb/Thumb'
+import { Unsupported } from '../../components/media/Unsupported/Unsupported'
+import { VideoPlayer } from '../../components/media/VideoPlayer/VideoPlayer'
+import { WebPage } from '../../components/media/WebPage/WebPage'
+import { type Item, jacketOf, thumbOf } from '../../model/library'
+import type { Blocker, ItemView } from '../../plugins/types'
+import type { UiApi, UiItem } from '../../plugins/ui'
+import { usePage } from '../../shell/page'
+import { Button } from '../../ui/Button/Button'
+import styles from './Stage.module.css'
+
+export interface StageProps {
+  item: Item
+  /** この秒から再生する */
+  start?: number
+}
+
+/** 表示するもの。同じ素材でも、これが変わったら読み直す。 */
+type Look =
+  | { id: string; kind: 'image' | 'video' | 'audio'; src: string }
+  | { id: string; kind: 'ui'; src: string; item: UiItem; api: () => UiApi }
+  | { id: string; kind: 'link'; src: string; shown?: LinkShown }
+
+const sameLook = (x: Look | undefined, y: Look | undefined) =>
+  x === y ||
+  (!!x &&
+    !!y &&
+    x.id === y.id &&
+    x.kind === y.kind &&
+    x.src === y.src &&
+    (x.kind !== 'ui' || (y.kind === 'ui' && x.item.name === y.item.name && x.item.url === y.item.url)))
+
+const revokeView = (v: ItemView | null | undefined) => {
+  if (v?.kind === 'image' && v.url?.startsWith('blob:')) URL.revokeObjectURL(v.url)
+}
+
+/** 再生の操作を隠すまでの、カーソルが止まってからの時間（ms） */
+const HIDE_AFTER = 2000
+
+/** 素材の詳細の中央。素材を形式に合わせて表示し、読み込めないときはサムネイルと理由を出す。 */
+export function Stage(props: StageProps) {
+  const { lib } = useLibrary()
+  const backend = useBackend()
+  const plugins = usePlugins()
+  const nav = useNav()
+  const page = usePage()
+  const host = plugins.viewHost
+  let root!: HTMLDivElement
+  const it = () => props.item
+
+  const unsupported = () => !lib().formats.has(it().ext)
+  const blockerOf = createMemo(() => (unsupported() ? it().ext : undefined))
+  const blocker = createMemo<Blocker | null | undefined>((prev) => {
+    const ext = blockerOf()
+    return ext
+      ? plugins.blockerOf(ext).then(
+          (b) => b ?? null,
+          () => null,
+        )
+      : prev
+  })
+  const viewOf = createMemo(() => (host && !unsupported() ? it().id : undefined))
+  const view = createMemo<ItemView | null | undefined>((prev) => {
+    const id = viewOf()
+    return id && host
+      ? host.view(id).then(
+          (v) => v ?? null,
+          () => null,
+        )
+      : prev
+  })
+  const viewReady = createMemo(() => (isPending(() => view()) ? undefined : latest(view)))
+  let viewShown: ItemView | null | undefined
+  createEffect(
+    () => latest(view),
+    (v) => {
+      if (viewShown !== v) revokeView(viewShown)
+      viewShown = v
+    },
+  )
+  onCleanup(() => revokeView(viewShown))
+  /** スクリプトの mount が扱わなかった素材と、代わりに出すもの。 */
+  const [declined, setDeclined] = createSignal<{ id: string; view: ItemView | null }>()
+  createEffect(
+    () => declined()?.view,
+    (v, prev) => {
+      if (prev !== v) revokeView(prev)
+    },
+  )
+  onCleanup(() => revokeView(declined()?.view))
+  const decline = (id: string) => {
+    const v = viewReady()
+    if (v?.kind !== 'ui' || !v.fallback) return
+    v.fallback().then(
+      (x) => setDeclined({ id, view: x }),
+      () => setDeclined({ id, view: null }),
+    )
+  }
+  // 波形はサムネイルと一緒にできるので、サムネイルが変わったら読み直す
+  const waveOf = createMemo(() => (host?.waveform ? { id: it().id, thumb: it().thumb } : undefined), {
+    equals: (x, y) => x?.id === y?.id && x?.thumb === y?.thumb,
+  })
+  // 波形は作るのに時間がかかる。Loading で待つとプレーヤーが作り直されて再生が止まるので、届いたら差し替える
+  const [shownWave, setShownWave] = createSignal<{ id: string; wave: Uint8Array | null }>()
+  createEffect(waveOf, (w) => {
+    const of = host?.waveform
+    if (!w || !of) return undefined
+    let live = true
+    setShownWave((prev) => (prev?.id === w.id ? prev : { id: w.id, wave: null }))
+    void of(w.id)
+      .then(
+        (x) => x ?? null,
+        () => null,
+      )
+      .then((x) => {
+        if (live) setShownWave({ id: w.id, wave: x })
+      })
+    return () => {
+      live = false
+    }
+  })
+  /** いまの素材について決まったもの。決まるまでは、前の素材のものもサムネイルも出さない。 */
+  const settled = () => !host || viewReady() !== undefined
+  const look = createMemo<Look | undefined>(
+    () => {
+      const a = it()
+      const d = declined()
+      const v = d && d.id === a.id ? d.view : viewReady()
+      if (!v) return undefined
+      if (v.kind === 'ui') {
+        const make = host?.ui
+        const item = { id: a.id, name: a.name, ext: a.ext, url: a.src }
+        return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, 'view', v.plugin) }
+      }
+      if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }
+      if (v.kind === 'note') return undefined
+      const src = (v.kind === 'image' && v.url) || a.src
+      return src ? { id: a.id, kind: v.kind, src } : undefined
+    },
+    { equals: sameLook },
+  )
+  /** 先頭が出しているもの、2 つ目が裏で読んでいるもの。同じ素材のまま変わったときは、読めるまで前のものを出しておく。 */
+  const [looks, setLooks] = createSignal<Look[]>([])
+  createEffect(look, (next) => {
+    const [now] = looks()
+    setLooks(!next ? [] : now?.id !== next.id || sameLook(now, next) ? [next] : [now, next])
+  })
+  const ready = (l: Look) => {
+    if (looks()[1] === l) setLooks([l])
+  }
+  /** WebView のデコーダーで読めなかったものの src。 */
+  const [broken, setBroken] = createSignal<string>()
+  const undecoded = () => {
+    const l = looks()[0]
+    return !!l && l.kind !== 'ui' && broken() === l.src
+  }
+
+  // 再生の操作は、カーソルを動かしたときに出し、止まって 2 秒で隠す。止めている間は出したままにする
+  const [playing, setPlaying] = createSignal(false)
+  const [near, setNear] = createSignal(false)
+  let timer = 0
+  const wake = () => {
+    setNear(true)
+    clearTimeout(timer)
+    timer = window.setTimeout(() => {
+      if (root.querySelector('[role="group"]:hover')) wake()
+      else setNear(false)
+    }, HIDE_AFTER)
+  }
+  const media = () => {
+    const k = looks()[0]?.kind
+    return k === 'video' || k === 'audio'
+  }
+  const controls = () => near() || (media() && !playing())
+  createEffect(
+    () => it().id,
+    () => {
+      setPlaying(false)
+    },
+  )
+  const onPlay = (e: Event) => {
+    if (e.target instanceof HTMLMediaElement) setPlaying(true)
+  }
+  const onPause = (e: Event) => {
+    if (e.target instanceof HTMLMediaElement) setPlaying(false)
+  }
+  onSettled(() => {
+    root.addEventListener('play', onPlay, true)
+    root.addEventListener('pause', onPause, true)
+  })
+  onCleanup(() => {
+    clearTimeout(timer)
+    root.removeEventListener('play', onPlay, true)
+    root.removeEventListener('pause', onPause, true)
+  })
+
+  const lookView = (l: Look, a: () => Item) => {
+    const onReady = () => ready(l)
+    const onUnsupported = () => setBroken(l.src)
+    if (l.kind === 'ui')
+      return (
+        <PluginView url={l.src} api={l.api()} class={styles.fill} onReady={onReady} onDecline={() => decline(l.id)} />
+      )
+    if (l.kind === 'link') {
+      const ui = l.shown?.ui
+      if (ui) return <PluginView url={ui.url} api={ui.api} link class={styles.fill} onReady={onReady} />
+      queueMicrotask(onReady)
+      return <WebPage url={l.src} browser={host?.browser} onOpenDefault={host?.openUrl} class={styles.fill} />
+    }
+    if (l.kind === 'image')
+      return (
+        <ImageZoom
+          src={l.src}
+          name={a().name}
+          class={styles.fill}
+          fullscreen={() => root}
+          onReady={onReady}
+          onUnsupported={onUnsupported}
+        />
+      )
+    if (l.kind === 'video')
+      return (
+        <VideoPlayer
+          src={l.src}
+          poster={a().thumb}
+          name={a().name}
+          class={styles.fill}
+          start={props.start}
+          autoHide={false}
+          fullscreen={() => root}
+          onReady={onReady}
+          onUnsupported={onUnsupported}
+        />
+      )
+    return (
+      <AudioPlayer
+        src={l.src}
+        wave={shownWave()?.wave ?? null}
+        name={a().name}
+        look="stage"
+        jacket={jacketOf(a())}
+        class={styles.audio}
+        start={props.start}
+        fullscreen={() => root}
+        onReady={onReady}
+        onUnsupported={onUnsupported}
+      />
+    )
+  }
+  const reveal = () => backend.revealItem && (() => backend.revealItem!(it().id))
+  const openDefault = () => backend.openItemDefault && (() => backend.openItemDefault!(it().id))
+  const openArchive = () => {
+    const v = nav.itemView(it().id)
+    if (v) page.open(v)
+  }
+
+  return (
+    <div
+      ref={root}
+      class={styles.root}
+      data-controls={controls() || undefined}
+      onPointerMove={wake}
+      onPointerDown={wake}
+      onPointerLeave={wake}
+    >
+      <Switch
+        fallback={
+          <Loading>
+            <Show when={settled()}>
+              <Thumb {...thumbOf(it(), 'L')} class={styles.box} />
+              <Show when={lib().formats.get(it().ext)?.archive}>
+                <Button class={styles.archive} onClick={openArchive}>
+                  内容を表示
+                </Button>
+              </Show>
+            </Show>
+          </Loading>
+        }
+      >
+        <Match when={unsupported()}>
+          <Loading>
+            <Show when={!isPending(() => blocker())}>
+              <Unsupported
+                name={it().name}
+                ext={it().ext}
+                label={lib().formatLabel(it())}
+                blocker={latest(blocker) ?? undefined}
+                onEnable={plugins.enablePlugin}
+                onOpenPlugins={plugins.openPlugins}
+                onReveal={reveal()}
+                onOpenDefault={openDefault()}
+              />
+            </Show>
+          </Loading>
+        </Match>
+        <Match when={undecoded()}>
+          <Unsupported
+            name={it().name}
+            ext={it().ext}
+            label={lib().formatLabel(it())}
+            decoder
+            onReveal={reveal()}
+            onOpenDefault={openDefault()}
+          />
+        </Match>
+        <Match when={looks().length}>
+          <For each={looks()}>
+            {(l, n) => (
+              <div class={styles.look} data-next={n() > 0 || undefined}>
+                {lookView(l, it)}
+              </div>
+            )}
+          </For>
+          <Show when={looks().length > 1}>
+            <div class={styles.veil}>
+              <Spinner size={28} />
+            </div>
+          </Show>
+        </Match>
+      </Switch>
+    </div>
+  )
+}

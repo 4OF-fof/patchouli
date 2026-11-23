@@ -878,13 +878,6 @@ export function App(props: AppProps) {
         )
       case 'note':
         return noteScreen(v.id, tab)
-      case 'asset':
-        return assetScreen(
-          v.list,
-          untrack(() => assetIndex(v)),
-          (i) => assetIndexOf(v)[1](i),
-          v.at,
-        )
       case 'archive':
         return archiveScreen(v)
       case 'entry':
@@ -894,6 +887,7 @@ export function App(props: AppProps) {
       case 'screen':
         return pluginScreen(v)
       case 'all':
+      case 'asset':
         return undefined
     }
     return (

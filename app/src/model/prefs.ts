@@ -30,6 +30,8 @@ export interface Prefs {
   noteWidth: 'narrow' | 'normal' | 'wide'
   /** ノートを開いたときに、見出しのカードを開いておくか */
   headsOpen: boolean
+  /** 素材の詳細で、右に情報の列を出すか */
+  assetInfo: boolean
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -45,6 +47,7 @@ export const DEFAULT_PREFS: Prefs = {
   noteFont: 'M',
   noteWidth: 'normal',
   headsOpen: true,
+  assetInfo: true,
 }
 
 const KEY = 'patchouli.prefs'
@@ -63,6 +66,7 @@ const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
   noteFont: ['S', 'M', 'L'],
   noteWidth: ['narrow', 'normal', 'wide'],
   headsOpen: [true, false],
+  assetInfo: [true, false],
 }
 
 export const screenStart = (plugin: string, id: string): ScreenStart => `screen:${plugin}/${id}`
@@ -100,6 +104,7 @@ const read = (): Prefs => {
       noteFont: pick(saved, 'noteFont'),
       noteWidth: pick(saved, 'noteWidth'),
       headsOpen: pick(saved, 'headsOpen'),
+      assetInfo: pick(saved, 'assetInfo'),
     }
   } catch {
     return DEFAULT_PREFS

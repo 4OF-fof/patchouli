@@ -13,6 +13,8 @@ export interface VideoPlayerProps {
   local?: boolean
   /** 再生速度のボタンを出すか。既定は出す */
   rate?: boolean
+  /** 再生中にカーソルが離れたら操作を隠す。既定は隠す。置き場所の側で隠すときは false */
+  autoHide?: boolean
   /** 全画面にする要素。既定はこの部品 */
   fullscreen?: () => HTMLElement | undefined
   class?: string
@@ -40,7 +42,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
       ref={setRoot}
       class={`${styles.root} ${props.class ?? ''}`}
       data-flow={!!props.ratio}
-      data-playing={playing() || undefined}
+      data-playing={(props.autoHide !== false && playing()) || undefined}
     >
       <div class={styles.frame} style={{ '--ratio': props.ratio ?? natural() ?? 16 / 9 }}>
         {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- 素材に字幕はない */}

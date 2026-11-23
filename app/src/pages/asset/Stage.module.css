@@ -1,0 +1,68 @@
+.root {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--stage);
+  color: var(--overlay-ink);
+}
+
+.root:not([data-controls]) {
+  --player-controls: 0;
+  --player-events: none;
+}
+
+.look {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.look[data-next] {
+  visibility: hidden;
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+}
+
+.fill {
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+}
+
+.audio {
+  min-height: 0;
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-48) var(--space-48) 0;
+}
+
+.box {
+  width: auto;
+  height: min(88%, 66vw);
+  max-width: 96%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+}
+
+.archive {
+  position: absolute;
+  bottom: var(--space-24);
+  left: 50%;
+  translate: -50% 0;
+}

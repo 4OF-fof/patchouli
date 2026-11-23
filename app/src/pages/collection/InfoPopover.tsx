@@ -1,16 +1,21 @@
-import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js'
-import { useBackend, useEdits, useLibrary } from '../../app/services'
-import { type Item, NOTE_LABEL, placeOf, relDay, touchedLabel } from '../../model/library'
-import { onFlush } from '../../model/persist'
+import { Show, createEffect } from 'solid-js'
+import { useEdits, useLibrary } from '../../app/services'
+import { type Item, relDay, touchedLabel } from '../../model/library'
 import { bytes } from '../../model/units'
-import { useFormats } from '../../plugins/formats'
-import { useOverlay } from '../../shell/overlay'
-import { placeMenu } from '../../shell/selection/places'
 import { IconButton } from '../../ui/Button/IconButton'
-import { Chip } from '../../ui/Chip/Chip'
-import { Icon } from '../../ui/Icon/Icon'
 import { Popover } from '../../ui/Popover/Popover'
-import { TagPicker } from '../../ui/TagPicker/TagPicker'
+import {
+  FactsRow,
+  FieldGrid,
+  FieldKey,
+  MemoField,
+  NameField,
+  PlaceField,
+  TagField,
+  TextButton,
+  kindOf,
+  useDetails,
+} from '../item/fields'
 import type { Info } from './info'
 import styles from './InfoPopover.module.css'
 
@@ -129,40 +134,20 @@ export function InfoPopover(props: InfoPopoverProps) {
 function Body(props: { id: string; onOpen: (it: Item) => void }) {
   const { lib } = useLibrary()
   const edits = useEdits()
-  const backend = useBackend()
-  const formats = useFormats()
-  const overlay = useOverlay()
-  const [picking, setPicking] = createSignal(false)
-  const [size, setSize] = createSignal<string>()
-  let add!: HTMLSpanElement
+  const details = useDetails(() => props.id)
   const pinned = () => lib().pins.includes(props.id)
-
-  createEffect(
-    () => props.id,
-    (id) => {
-      let live = true
-      void backend.itemDetails?.(id).then(
-        (d) => live && !d.url && setSize(bytes(d.size)),
-        () => undefined,
-      )
-      return () => {
-        live = false
-      }
-    },
-  )
-
   const facts = (it: Item) => {
-    const kind = it.note ? NOTE_LABEL : [it.ext.toUpperCase(), formats().get(it.ext)?.name].filter(Boolean).join(' ')
+    const d = details()
+    const size = d && !d.url ? bytes(d.size) : undefined
     const when = it.mtime ? touchedLabel(lib().today, new Date(it.mtime)) : relDay(lib(), it.moved)
-    return [kind, size(), when].filter(Boolean).join('・')
+    return [kindOf(lib(), it), size, when].filter(Boolean).join('・')
   }
-
   return (
     <Show when={lib().byId.get(props.id)}>
       {(it) => (
         <>
           <div class={styles.head}>
-            <NameField value={it().name} onChange={(name) => edits.renameItem(props.id, name)} />
+            <NameField class={styles.name} value={it().name} onChange={(name) => edits.renameItem(props.id, name)} />
             <IconButton
               icon="pin"
               size="sm"
@@ -171,132 +156,19 @@ function Body(props: { id: string; onOpen: (it: Item) => void }) {
               onClick={() => edits.togglePin(props.id)}
             />
           </div>
-          <div class={styles.fields}>
-            <span class={styles.key}>所属</span>
-            <button
-              type="button"
-              class={styles.place}
-              aria-haspopup="menu"
-              aria-label={`所属：${lib().placeName(placeOf(it())) ?? '所属なし'}`}
-              onClick={(e) =>
-                overlay.menu({
-                  label: '所属を変更',
-                  anchor: e.currentTarget,
-                  items: placeMenu(lib(), placeOf(it()), (to) => edits.moveItem(props.id, to)),
-                })
-              }
-            >
-              <span class={styles.placeName}>{lib().placeName(placeOf(it())) ?? '所属なし'}</span>
-              <Icon name="chevronDown" size={12} class={styles.chevron} />
-            </button>
-            <span class={styles.key}>タグ</span>
-            <div class={styles.tags}>
-              <For each={it().tags}>
-                {(t) => (
-                  <Chip kind="tag" onRemove={() => edits.tagItem(props.id, t, false)} removeLabel={`「# ${t}」を削除`}>
-                    # {t}
-                  </Chip>
-                )}
-              </For>
-              <span ref={add} class={styles.add}>
-                <Chip kind="candidate" onClick={() => setPicking(!picking())}>
-                  追加
-                </Chip>
-              </span>
-            </div>
-            <span class={styles.key}>メモ</span>
-            <MemoField value={it().memo} onChange={(memo) => edits.editItem(props.id, { memo }, { memo })} />
-          </div>
-          <div class={styles.foot}>
-            <span class={styles.facts}>{facts(it())}</span>
-            <button type="button" class={styles.open} onClick={() => props.onOpen(it())}>
-              開く
-            </button>
-          </div>
-          <TagPicker
-            open={picking()}
-            onClose={() => setPicking(false)}
-            anchor={add}
-            tags={edits.allTags()}
-            recent={edits.recentTags()}
-            state={(t) => (it().tags.includes(t) ? 'on' : 'off')}
-            onToggle={(t, on) => edits.tagItem(props.id, t, on)}
-          />
+          <FieldGrid>
+            <FieldKey>所属</FieldKey>
+            <PlaceField item={it()} />
+            <FieldKey>タグ</FieldKey>
+            <TagField item={it()} />
+            <FieldKey>メモ</FieldKey>
+            <MemoField item={it()} />
+          </FieldGrid>
+          <FactsRow facts={facts(it())}>
+            <TextButton onClick={() => props.onOpen(it())}>開く</TextButton>
+          </FactsRow>
         </>
       )}
     </Show>
-  )
-}
-
-/** Enter か離れたときに onChange を呼ぶ。空にしたときと Esc では元に戻す。 */
-function NameField(props: { value: string; onChange: (name: string) => void }) {
-  let el!: HTMLInputElement
-  createEffect(
-    () => props.value,
-    (v) => {
-      if (el.ownerDocument.activeElement !== el) el.value = v
-    },
-  )
-  const commit = () => {
-    const v = el.value.trim()
-    if (v && v !== props.value) props.onChange(v)
-    else el.value = props.value
-  }
-  return (
-    <input
-      ref={el}
-      class={styles.name}
-      type="text"
-      aria-label="名前"
-      spellcheck={false}
-      onKeyDown={(e) => {
-        if (e.isComposing) return
-        if (e.key === 'Enter') {
-          commit()
-          el.blur()
-        } else if (e.key === 'Escape') {
-          e.stopPropagation()
-          el.value = props.value
-          el.blur()
-        }
-      }}
-      onBlur={commit}
-    />
-  )
-}
-
-/** 書いている間は、保存した値で書き換えない。手が止まったとき、離れたとき、閉じたときに onChange を呼ぶ。 */
-function MemoField(props: { value: string; onChange: (memo: string) => void }) {
-  let el!: HTMLTextAreaElement
-  let timer = 0
-  let saved = props.value
-  const flush = () => {
-    clearTimeout(timer)
-    if (el.value === saved) return
-    saved = el.value
-    props.onChange(saved)
-  }
-  createEffect(
-    () => props.value,
-    (v) => {
-      if (el.ownerDocument.activeElement === el) return
-      el.value = saved = v
-    },
-  )
-  onCleanup(onFlush(flush))
-  onCleanup(flush)
-  return (
-    <textarea
-      ref={el}
-      class={styles.memo}
-      aria-label="メモ"
-      placeholder="メモを入力"
-      rows={2}
-      onInput={() => {
-        clearTimeout(timer)
-        timer = window.setTimeout(flush, 500)
-      }}
-      onBlur={flush}
-    />
   )
 }

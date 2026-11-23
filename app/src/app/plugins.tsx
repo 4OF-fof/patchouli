@@ -327,6 +327,7 @@ export function createPlugins(d: PluginsDeps) {
     answerReload: (a: 'wait' | 'stop') => answer?.(a),
     blockerOf,
     enablePlugin,
+    openPlugins: (p?: Blocker) => setBarRequest({ state: 'plugins', plugin: p && { id: p.id, dev: p.dev } }),
     viewHost,
     hoverHost,
     clashes,

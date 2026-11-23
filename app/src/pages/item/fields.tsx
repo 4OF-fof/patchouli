@@ -1,0 +1,211 @@
+import { For, createEffect, createSignal, onCleanup } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { useBackend, useEdits, useLibrary } from '../../app/services'
+import { type Item, NOTE_LABEL, type Library, placeOf } from '../../model/library'
+import { onFlush } from '../../model/persist'
+import type { ItemDetails } from '../../plugins/types'
+import { useOverlay } from '../../shell/overlay'
+import { placeMenu } from '../../shell/selection/places'
+import { Chip } from '../../ui/Chip/Chip'
+import { Icon } from '../../ui/Icon/Icon'
+import { TagPicker } from '../../ui/TagPicker/TagPicker'
+import styles from './fields.module.css'
+
+/** 「JPEG 画像」のように、拡張子と受け持つプラグインの名前を並べる。ノートは「ノート」 */
+export const kindOf = (lib: Library, it: Item) =>
+  it.note ? NOTE_LABEL : [it.ext.toUpperCase(), lib.formats.get(it.ext)?.name].filter(Boolean).join(' ')
+
+/** ファイルの大きさと、プラグインが足す詳細。取れない環境では undefined のまま */
+export function useDetails(id: () => string) {
+  const backend = useBackend()
+  const [details, setDetails] = createSignal<ItemDetails>()
+  createEffect(id, (i) => {
+    let live = true
+    setDetails(undefined)
+    void backend.itemDetails?.(i).then(
+      (d) => live && setDetails(d),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  })
+  return details
+}
+
+/** ラベルと欄を 2 列に並べる。子は FieldKey と欄を交互に置く */
+export function FieldGrid(props: { children: JSX.Element }) {
+  return <div class={styles.fields}>{props.children}</div>
+}
+
+export function FieldKey(props: { children: JSX.Element }) {
+  return <span class={styles.key}>{props.children}</span>
+}
+
+/** 下の区切り線の下に、ファイルの情報と操作を 1 行で並べる */
+export function FactsRow(props: { facts: string; children?: JSX.Element }) {
+  return (
+    <div class={styles.foot}>
+      <span class={styles.facts}>{props.facts}</span>
+      {props.children}
+    </div>
+  )
+}
+
+/** 文中のリンクのように見せるボタン */
+export function TextButton(props: {
+  onClick: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void
+  children: JSX.Element
+}) {
+  return (
+    <button type="button" class={styles.text} onClick={(e) => props.onClick(e)}>
+      {props.children}
+    </button>
+  )
+}
+
+/** Enter か離れたときに onChange を呼ぶ。空にしたときと Esc では元に戻す。 */
+export function NameField(props: {
+  value: string
+  onChange: (name: string) => void
+  ref?: (el: HTMLInputElement) => void
+  class?: string
+}) {
+  let el!: HTMLInputElement
+  createEffect(
+    () => props.value,
+    (v) => {
+      if (el.ownerDocument.activeElement !== el) el.value = v
+    },
+  )
+  const commit = () => {
+    const v = el.value.trim()
+    if (v && v !== props.value) props.onChange(v)
+    else el.value = props.value
+  }
+  return (
+    <input
+      ref={(e) => {
+        el = e
+        props.ref?.(e)
+      }}
+      class={[styles.name, props.class]}
+      type="text"
+      aria-label="名前"
+      spellcheck={false}
+      onKeyDown={(e) => {
+        if (e.isComposing) return
+        if (e.key === 'Enter') {
+          commit()
+          el.blur()
+        } else if (e.key === 'Escape') {
+          e.stopPropagation()
+          el.value = props.value
+          el.blur()
+        }
+      }}
+      onBlur={commit}
+    />
+  )
+}
+
+/** 所属。押すと所属を変更するメニューを出す */
+export function PlaceField(props: { item: Item }) {
+  const { lib } = useLibrary()
+  const edits = useEdits()
+  const overlay = useOverlay()
+  const name = () => lib().placeName(placeOf(props.item)) ?? '所属なし'
+  return (
+    <button
+      type="button"
+      class={styles.place}
+      aria-haspopup="menu"
+      aria-label={`所属：${name()}`}
+      onClick={(e) =>
+        overlay.menu({
+          label: '所属を変更',
+          anchor: e.currentTarget,
+          items: placeMenu(lib(), placeOf(props.item), (to) => edits.moveItem(props.item.id, to)),
+        })
+      }
+    >
+      <span class={styles.placeName}>{name()}</span>
+      <Icon name="chevronDown" size={12} class={styles.chevron} />
+    </button>
+  )
+}
+
+/** 付いているタグと、タグを付け外しする「追加」 */
+export function TagField(props: { item: Item }) {
+  const edits = useEdits()
+  const [picking, setPicking] = createSignal(false)
+  let add!: HTMLSpanElement
+  const id = () => props.item.id
+  return (
+    <div class={styles.tags}>
+      <For each={props.item.tags}>
+        {(t) => (
+          <Chip kind="tag" onRemove={() => edits.tagItem(id(), t, false)} removeLabel={`「# ${t}」を削除`}>
+            # {t}
+          </Chip>
+        )}
+      </For>
+      <span ref={add} class={styles.add}>
+        <Chip kind="candidate" onClick={() => setPicking(!picking())}>
+          追加
+        </Chip>
+      </span>
+      <TagPicker
+        open={picking()}
+        onClose={() => setPicking(false)}
+        anchor={add}
+        tags={edits.allTags()}
+        recent={edits.recentTags()}
+        state={(t) => (props.item.tags.includes(t) ? 'on' : 'off')}
+        onToggle={(t, on) => edits.tagItem(id(), t, on)}
+      />
+    </div>
+  )
+}
+
+/** 書いている間は、保存した値で書き換えない。手が止まったとき、離れたとき、閉じたときに保存する。 */
+export function MemoField(props: { item: Item }) {
+  const edits = useEdits()
+  let el!: HTMLTextAreaElement
+  let timer = 0
+  let saved = props.item.memo
+  // 書いている途中で別の項目に替わっても、書いた項目に保存する
+  let of = props.item.id
+  const flush = () => {
+    clearTimeout(timer)
+    if (el.value === saved) return
+    saved = el.value
+    edits.editItem(of, { memo: saved }, { memo: saved })
+  }
+  createEffect(
+    () => ({ id: props.item.id, memo: props.item.memo }),
+    (v) => {
+      if (v.id !== of) {
+        flush()
+        of = v.id
+      } else if (el.ownerDocument.activeElement === el) return
+      el.value = saved = v.memo
+    },
+  )
+  onCleanup(onFlush(flush))
+  onCleanup(flush)
+  return (
+    <textarea
+      ref={el}
+      class={styles.memo}
+      aria-label="メモ"
+      placeholder="メモを入力"
+      rows={2}
+      onInput={() => {
+        clearTimeout(timer)
+        timer = window.setTimeout(flush, 500)
+      }}
+      onBlur={flush}
+    />
+  )
+}

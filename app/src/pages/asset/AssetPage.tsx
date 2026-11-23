@@ -1,0 +1,87 @@
+import { Show, flush } from 'solid-js'
+import { useEdits, useLibrary } from '../../app/services'
+import { menuBelow, useItemMenu } from '../../components/media/Thumb/Thumb'
+import { prefs, setPrefs } from '../../model/prefs'
+import { useActions } from '../../shell/actions'
+import { PageBar } from '../../shell/band/PageBar'
+import { IconButton } from '../../ui/Button/IconButton'
+import { AssetInfo } from './AssetInfo'
+import { assetIndexOf } from './position'
+import { Stage } from './Stage'
+import type { AssetView } from '.'
+import styles from './AssetPage.module.css'
+
+const infoShown = () => prefs().assetInfo
+const toggleInfo = () => setPrefs({ assetInfo: !infoShown() })
+
+/** 素材の詳細。中央に素材を表示し、右の列で前後の項目へ移動しながら情報を編集する。 */
+export function AssetPage(props: { view: AssetView }) {
+  const { lib } = useLibrary()
+  const edits = useEdits()
+  const itemMenu = useItemMenu()
+  const [index, setIndex] = assetIndexOf(props.view)
+  const count = () => props.view.list.length
+  const it = () => lib().byId.get(props.view.list[index()] ?? '')
+  const pinned = () => {
+    const a = it()
+    return !!a && lib().pins.includes(a.id)
+  }
+  const step = (d: -1 | 1) => {
+    const n = index() + d
+    if (n >= 0 && n < count()) setIndex(n)
+  }
+  // 開いたときの素材だけ、指定の秒から再生する
+  const start = () => (index() === props.view.index ? props.view.at : undefined)
+
+  let name: HTMLInputElement | undefined
+  const rename = () => {
+    if (!infoShown()) {
+      setPrefs({ assetInfo: true })
+      flush()
+    }
+    name?.focus()
+    name?.select()
+  }
+  useActions(() => [
+    { id: 'prev', label: '前の項目', keys: '←', enabled: () => index() > 0, run: () => step(-1) },
+    { id: 'next', label: '次の項目', keys: '→', enabled: () => index() < count() - 1, run: () => step(1) },
+    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: toggleInfo },
+    { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!it(), run: rename },
+  ])
+
+  return (
+    <div class={styles.root}>
+      <PageBar>
+        <Show when={it()}>
+          {(a) => (
+            <>
+              <IconButton
+                icon="pin"
+                label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
+                pressed={pinned()}
+                onClick={() => edits.togglePin(a().id)}
+              />
+              <IconButton
+                icon="more"
+                label="その他"
+                aria-haspopup="menu"
+                onClick={(e) => itemMenu?.open(a().id, menuBelow(e))}
+              />
+            </>
+          )}
+        </Show>
+        <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
+      </PageBar>
+      <Show when={it()}>
+        {(a) => (
+          <>
+            <Stage item={a()} start={start()} />
+            <Show when={infoShown()}>
+              <AssetInfo item={a()} index={index()} count={count()} onStep={step} nameRef={(el) => (name = el)} />
+            </Show>
+          </>
+        )}
+      </Show>
+    </div>
+  )
+}

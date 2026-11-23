@@ -1,0 +1,32 @@
+.root {
+  width: var(--w-info);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16) var(--space-16);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  font-size: var(--fs-control);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pos {
+  min-width: var(--space-48);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.space {
+  flex: 1;
+}
+
+.none {
+  color: var(--muted);
+}
