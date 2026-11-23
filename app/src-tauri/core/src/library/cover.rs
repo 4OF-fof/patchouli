@@ -10,7 +10,7 @@ pub const LAYOUT: &str = "layout.json";
 const DESC: &str = "desc";
 
 /// 概要のカードを並びの順に読む。説明は `{id}.md`、ほかは `{id}.json` に 1 枚ずつあり、
-/// ファイルのないカード（タグの kids など）は、並びに書いた id をそのまま種類とする。
+/// ファイルのないカードは、並びに書いた id をそのまま種類とする。
 pub fn read(dir: &Path, problems: &mut Vec<String>) -> (Value, f64) {
     let layout = dir.join(LAYOUT);
     let ids: Vec<String> = match fs::read_to_string(&layout) {

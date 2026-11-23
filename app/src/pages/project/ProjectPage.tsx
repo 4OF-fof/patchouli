@@ -30,6 +30,7 @@ import { Cover } from './Cover'
 import { nextDue } from './due'
 import type { ProjectView } from '.'
 import shared from '../collection/Collection.module.css'
+import head from '../collection/Head.module.css'
 import styles from './ProjectPage.module.css'
 
 /** タブの値。all はプロジェクトのすべての項目、none はグループに入っていない項目、ほかはグループの id */
@@ -185,16 +186,18 @@ function Body(props: { project: Project; editing: boolean }) {
         <IconButton icon="more" label="その他" aria-haspopup="menu" onClick={openMenu} />
       </PageBar>
       <div ref={scroll} class={shared.main}>
-        <header class={styles.head}>
-          <NameField
-            class={styles.name}
-            value={name()}
-            onChange={(to) => edits.renameProject(name(), to)}
-            ref={(el) => (title = el)}
-          />
-          <Show when={editing()} fallback={<Show when={descText()}>{(t) => <p class={styles.desc}>{t()}</p>}</Show>}>
+        <header class={head.head}>
+          <h1 class={head.title}>
+            <NameField
+              class={head.name}
+              value={name()}
+              onChange={(to) => edits.renameProject(name(), to)}
+              ref={(el) => (title = el)}
+            />
+          </h1>
+          <Show when={editing()} fallback={<Show when={descText()}>{(t) => <p class={head.desc}>{t()}</p>}</Show>}>
             <textarea
-              class={styles.descEdit}
+              class={head.descEdit}
               aria-label="説明"
               placeholder="説明を入力"
               rows={2}
@@ -222,7 +225,7 @@ function Body(props: { project: Project; editing: boolean }) {
             cards={plugins.cardHost()}
             onSave={save}
           />
-          <Tabs class={styles.tabs} label="グループ" tabs={tabs()} value={shown()} onChange={setShown}>
+          <Tabs class={head.tabs} label="グループ" tabs={tabs()} value={shown()} onChange={setShown}>
             <Show when={backend.createGroup}>
               <IconButton icon="plus" label="グループを追加" onClick={() => void addGroup()} />
             </Show>

@@ -1,5 +1,5 @@
 import { type Page, definePage, str } from '../../shell/page'
-import { LegacyPage } from '../legacy'
+import { TagPage } from './TagPage'
 
 export interface TagView {
   s: 'tag'
@@ -14,5 +14,5 @@ export const tagPage: Page<TagView> = definePage({
     const tag = str(x.tag)
     return tag ? { s: 'tag', tag } : undefined
   },
-  component: LegacyPage,
+  component: TagPage,
 })

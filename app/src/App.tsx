@@ -66,7 +66,6 @@ import { commonPlace, placeMenu } from './shell/selection/places'
 import type { TagState } from './ui/TagPicker/TagPicker'
 import { Frame, type SidebarSlot } from './shell/frame/Frame'
 import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
-import { TagScreen } from './screens/Tag/TagScreen'
 import { TagListScreen } from './screens/TagList/TagListScreen'
 import { TidyScreen } from './screens/Tidy/TidyScreen'
 import { createBackground } from './app/background'
@@ -262,7 +261,6 @@ export function App(props: AppProps) {
     merging,
     setMerging,
     requestRenameTag,
-    saveTagCover,
     deleteTagCover,
     goneTags,
     nextGoneTag,
@@ -274,7 +272,6 @@ export function App(props: AppProps) {
     noteSynced,
     togglePin,
     pinItems,
-    toggleTagPin,
   } = edits
   const background = createBackground({
     backend,
@@ -828,19 +825,6 @@ export function App(props: AppProps) {
         )
       case 'tlist':
         return <TagListScreen lib={lib()} onOpenTag={(tag) => go({ s: 'tag', tag })} />
-      case 'tag':
-        return (
-          <TagScreen
-            lib={lib()}
-            tag={v.tag}
-            pinned={pinnedTags().includes(v.tag)}
-            onOpenItem={openItem}
-            onTogglePin={togglePin}
-            onToggleTagPin={() => toggleTagPin(v.tag)}
-            onRename={(to) => requestRenameTag(v.tag, to)}
-            onSaveCover={(cover) => saveTagCover(v.tag, cover)}
-          />
-        )
       case 'archive':
         return archiveScreen(v)
       case 'entry':
@@ -851,6 +835,7 @@ export function App(props: AppProps) {
         return pluginScreen(v)
       case 'all':
       case 'project':
+      case 'tag':
       case 'asset':
       case 'note':
         return undefined

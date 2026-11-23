@@ -84,7 +84,6 @@ export interface PluginCard {
   value?: Json
 }
 
-/** 概要のカード。中身を持たないカード（タグの kids など）は、種類をそのまま id にする。 */
 export type CoverPart = { id: string } & (
   | { type: 'desc'; text: string }
   | { type: 'todo'; items: { t: string; ref?: string; done: boolean; due?: string }[] }
@@ -92,10 +91,10 @@ export type CoverPart = { id: string } & (
   | PluginCard
 )
 
-export type TagCoverPart = { id: string } & ({ type: 'desc'; text: string } | { type: 'kids' })
+export type TagCoverPart = { id: string; type: 'desc'; text: string }
 
 export const COVER_TYPES: ReadonlySet<string> = new Set<CoverPart['type']>(['desc', 'todo', 'links', 'plugin'])
-export const TAG_COVER_TYPES: ReadonlySet<string> = new Set<TagCoverPart['type']>(['desc', 'kids'])
+export const TAG_COVER_TYPES: ReadonlySet<string> = new Set<TagCoverPart['type']>(['desc'])
 
 export interface Project {
   name: string
