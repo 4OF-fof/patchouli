@@ -3,6 +3,8 @@ import { toHex } from './color'
 import { applyScheme, colorOf, schemes } from './colorScheme'
 
 export type Sort = 'moved' | 'name' | 'kind'
+export type CardSize = 'S' | 'M' | 'L'
+const CARD_SIZES: readonly CardSize[] = ['S', 'M', 'L']
 /** プラグインが足す画面。プラグインの id と画面の id を / でつなぐ。 */
 export type ScreenStart = `screen:${string}`
 
@@ -17,7 +19,8 @@ export interface Prefs {
   scheme: string
   /** サイドバーを重ねずに左のペインとして出すか */
   sidebarPinned: boolean
-  cardSize: 'S' | 'M' | 'L'
+  /** page の種類ごとのカードのサイズ。ないものは M */
+  cardSizes: Partial<Record<string, CardSize>>
   sort: Sort
   /** 動画や音声のサムネイルにマウスを乗せたときに再生するか */
   hoverPreview: boolean
@@ -35,7 +38,7 @@ export const DEFAULT_PREFS: Prefs = {
   theme: 'dark',
   scheme: 'standard',
   sidebarPinned: false,
-  cardSize: 'M',
+  cardSizes: {},
   sort: 'moved',
   hoverPreview: true,
   hoverSound: false,
@@ -46,13 +49,14 @@ export const DEFAULT_PREFS: Prefs = {
 
 const KEY = 'patchouli.prefs'
 
-const CHOICES: { [K in keyof Prefs]: readonly Prefs[K][] } = {
+type Picked = Exclude<keyof Prefs, 'cardSizes'>
+
+const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
   start: ['last', 'home'],
   openLink: ['peek', 'here', 'tab'],
   theme: ['system', 'light', 'dark'],
   scheme: ['standard'],
   sidebarPinned: [true, false],
-  cardSize: ['S', 'M', 'L'],
   sort: ['moved', 'name', 'kind'],
   hoverPreview: [true, false],
   hoverSound: [true, false],
@@ -66,8 +70,18 @@ export const screenStart = (plugin: string, id: string): ScreenStart => `screen:
 const isScreenStart = (v: unknown): v is ScreenStart => typeof v === 'string' && v.startsWith('screen:')
 
 /** 保存してあったものから、いまの選択肢にある値だけを拾う。 */
-const pick = <K extends keyof Prefs>(saved: Record<string, unknown>, key: K): Prefs[K] =>
+const pick = <K extends Picked>(saved: Record<string, unknown>, key: K): Prefs[K] =>
   CHOICES[key].find((c) => c === saved[key]) ?? DEFAULT_PREFS[key]
+
+const sizesOf = (v: unknown): Prefs['cardSizes'] =>
+  typeof v === 'object' && v
+    ? Object.fromEntries(
+        Object.entries(v).flatMap(([k, s]) => {
+          const size = CARD_SIZES.find((c) => c === s)
+          return size ? [[k, size]] : []
+        }),
+      )
+    : {}
 
 const read = (): Prefs => {
   try {
@@ -79,7 +93,7 @@ const read = (): Prefs => {
       theme: pick(saved, 'theme'),
       scheme: typeof saved.scheme === 'string' ? saved.scheme : DEFAULT_PREFS.scheme,
       sidebarPinned: pick(saved, 'sidebarPinned'),
-      cardSize: pick(saved, 'cardSize'),
+      cardSizes: sizesOf(saved.cardSizes),
       sort: pick(saved, 'sort'),
       hoverPreview: pick(saved, 'hoverPreview'),
       hoverSound: pick(saved, 'hoverSound'),
@@ -113,9 +127,11 @@ const schemeOf = (p: Prefs) => schemes().find((s) => s.id === p.scheme)
 /** いまの本文の背景色。 */
 export const paperOf = (p: Prefs) => toHex(colorOf(schemeOf(p), themeOf(p), 'paper'))
 
+export const cardSizeOf = (kind: string): CardSize => prefs().cardSizes[kind] ?? 'M'
+export const setCardSize = (kind: string, size: CardSize) =>
+  setPrefs({ cardSizes: { ...prefs().cardSizes, [kind]: size } })
+
 const SCALE = { S: 0.85, M: 1, L: 1.2 } as const
-/** カードの大きさの倍率。CSS の --card-scale と同じ値。 */
-export const cardScale = () => SCALE[prefs().cardSize]
 const NOTE_WIDTH = { narrow: 640, normal: 880, wide: 1080 } as const
 
 /** 設定を、ページ全体のテーマと配色と CSS 変数に写す。設定や OS のテーマが変わるたびに呼ぶ。 */
@@ -124,7 +140,6 @@ export const applyPrefs = (p: Prefs, root = document.documentElement) => {
   if (theme === 'light') root.dataset.theme = 'light'
   else delete root.dataset.theme
   applyScheme(schemeOf(p), theme, root)
-  root.style.setProperty('--card-scale', String(SCALE[p.cardSize]))
   root.style.setProperty('--note-scale', String(SCALE[p.noteFont]))
   root.style.setProperty('--note-width', `${NOTE_WIDTH[p.noteWidth]}px`)
 }

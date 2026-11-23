@@ -1,6 +1,5 @@
 import { For, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { cardScale } from '../../../model/prefs'
 import styles from './JustifiedList.module.css'
 
 export interface JustifiedListProps<T> {
@@ -42,7 +41,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   const rows = createMemo((prev: Row<T>[] = []) => {
     const w = width()
     if (!w) return []
-    const hh = props.height * cardScale()
+    const hh = props.height
     const g = gap()
     const reuse = new Map(prev.map((r) => [r.items[0], r]))
     const out: Row<T>[] = []
@@ -174,7 +173,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       class={styles.root}
       style={{
         height: `${total()}px`,
-        '--hh': `calc(${props.height}px * var(--card-scale, 1))`,
+        '--hh': `${props.height}px`,
         '--gap': `${gap()}px`,
       }}
     >

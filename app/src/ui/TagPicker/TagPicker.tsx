@@ -1,0 +1,122 @@
+import { For, Show, createMemo, createSignal } from 'solid-js'
+import { fold } from '../../model/search'
+import { Icon } from '../Icon/Icon'
+import { Input } from '../Input/Input'
+import { Popover } from '../Popover/Popover'
+import type { Align, Side } from '../Popover/place'
+import styles from './TagPicker.module.css'
+
+/** 選んだ項目のすべてに付いているか、一部にだけ付いているか */
+export type TagState = 'on' | 'off' | 'mixed'
+
+export interface TagPickerProps {
+  open: boolean
+  onClose: () => void
+  anchor?: Element
+  side?: Side
+  align?: Align
+  /** すべてのタグ。名前順に並べておく */
+  tags: string[]
+  /** 検索欄が空のときに先に出す */
+  recent?: string[]
+  state: (tag: string) => TagState
+  onToggle: (tag: string, on: boolean) => void
+}
+
+const CHECKED = { on: 'true', off: 'false', mixed: 'mixed' } as const
+
+/** タグを付け外しするポップオーバー。欄に入力した名前のタグがなければ作成できる。 */
+export function TagPicker(props: TagPickerProps) {
+  const [query, setQuery] = createSignal('')
+  let list!: HTMLDivElement
+  const q = () => query().trim()
+  const shown = createMemo(() => {
+    const f = fold(q())
+    if (f) return props.tags.filter((t) => fold(t).includes(f))
+    const recent = (props.recent ?? []).filter((t) => props.tags.includes(t))
+    return [...recent, ...props.tags.filter((t) => !recent.includes(t))]
+  })
+  const creatable = () => !!q() && !props.tags.includes(q())
+  const toggle = (tag: string) => props.onToggle(tag, props.state(tag) !== 'on')
+  const create = () => {
+    props.onToggle(q(), true)
+    setQuery('')
+  }
+  const rows = () => [...list.querySelectorAll<HTMLElement>('button')]
+  const move = (e: KeyboardEvent, input?: HTMLInputElement) => {
+    const all = rows()
+    const now = e.target instanceof HTMLElement ? all.indexOf(e.target) : -1
+    if (now < 0) return
+    const next = e.key === 'ArrowDown' ? now + 1 : now - 1
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    e.preventDefault()
+    if (next < 0) input?.focus()
+    else all[Math.min(next, all.length - 1)]?.focus()
+  }
+  let input: HTMLInputElement | undefined
+  return (
+    <Popover
+      open={props.open}
+      onClose={() => {
+        setQuery('')
+        props.onClose()
+      }}
+      anchor={props.anchor}
+      side={props.side ?? 'bottom'}
+      align={props.align ?? 'start'}
+      class={styles.root}
+      onOpen={() => input?.focus()}
+      onKeyDown={(e) => move(e, input)}
+    >
+      <Input
+        ref={(el) => (input = el)}
+        icon="search"
+        aria-label="タグ"
+        placeholder="タグを検索または作成"
+        value={query()}
+        onInput={setQuery}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.isComposing && q()) {
+            e.preventDefault()
+            if (creatable()) create()
+            else toggle(q())
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            rows()[0]?.focus()
+          }
+        }}
+      />
+      <div ref={list} class={styles.list}>
+        <Show when={creatable()}>
+          <button type="button" class={styles.row} onClick={create}>
+            <Icon name="plus" size={14} class={styles.add} />
+            <span class={styles.name}>「{q()}」を作成</span>
+          </button>
+        </Show>
+        <For
+          each={shown()}
+          fallback={
+            <Show when={!creatable()}>
+              <p class={styles.none}>一致するタグがありません</p>
+            </Show>
+          }
+        >
+          {(tag) => (
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={CHECKED[props.state(tag)]}
+              class={styles.row}
+              onClick={() => toggle(tag)}
+            >
+              <span class={styles.box} aria-hidden="true">
+                <Icon name={props.state(tag) === 'mixed' ? 'minus' : 'check'} size={12} />
+              </span>
+              <span class={styles.name}># {tag}</span>
+            </button>
+          )}
+        </For>
+      </div>
+    </Popover>
+  )
+}

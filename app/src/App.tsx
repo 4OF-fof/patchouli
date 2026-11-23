@@ -46,7 +46,6 @@ import { flush as flushWrites } from './model/persist'
 import { createSelection } from './app/selection'
 import { SelectionProvider } from './components/media/Selection/Selection'
 import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './components/media/Thumb/Thumb'
-import { AllScreen } from './screens/All/AllScreen'
 import { AppBar, BarToolsProvider } from './screens/AppBar'
 import type { BarRequest } from './app/view'
 import { ArchiveScreen } from './screens/Archive/ArchiveScreen'
@@ -62,6 +61,10 @@ import { hostOf } from './plugins/links'
 import { ProjectScreen } from './screens/Project/ProjectScreen'
 import { ProjectListScreen } from './screens/ProjectList/ProjectListScreen'
 import { Band } from './shell/band/Band'
+import { BandSlotsProvider } from './shell/band/PageBar'
+import { SelectionBar } from './shell/selection/SelectionBar'
+import { commonPlace, placeMenu } from './shell/selection/places'
+import type { TagState } from './ui/TagPicker/TagPicker'
 import { Frame, type SidebarSlot } from './shell/frame/Frame'
 import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
 import { TagScreen } from './screens/Tag/TagScreen'
@@ -648,6 +651,13 @@ export function App(props: AppProps) {
     )
   }
 
+  const selectedItems = () => selection.ids().flatMap((id) => lib().byId.get(id) ?? [])
+  const tagState = (tag: string): TagState => {
+    const its = selectedItems()
+    const n = its.filter((it) => it.tags.includes(tag)).length
+    return n === 0 ? 'off' : n === its.length ? 'on' : 'mixed'
+  }
+
   /**
    * タブの画面は 1 度だけ作り、出す窓の面に動かす。別のウィンドウに出しても作り直さないので、スクロールや入力の途中が残る。
    * For の中に置くと、For が並べ直すときに元の場所に戻されるので、For には何も返さない。
@@ -663,6 +673,7 @@ export function App(props: AppProps) {
       return !!s && paneWith(s, t.id)?.active === t.id && s === shownSpace(k) && (k === MAIN_WIN || popStages().has(k))
     }
     const host = createMemo(() => hostOfTab(t), { equals: (a, b) => a.doc === b.doc })
+    const [meta, setMeta] = createSignal<HTMLElement>()
     const [tools, setTools] = createSignal<HTMLElement>()
     const page: PageContext = {
       tab: t,
@@ -699,7 +710,7 @@ export function App(props: AppProps) {
             onCrumb={(i) => t.setStack(t.stack().slice(0, i + 1))}
             siblings={() => siblingsOf(t, t.stack().length - 1)}
             onSibling={(id) => toSibling(t, t.stack().length - 1, id)}
-            selected={t === currentTab() ? selection.ids().length : 0}
+            metaRef={setMeta}
             toolsRef={setTools}
             onGrab={(e) =>
               liftTab(e, tabEntry(t), {
@@ -711,8 +722,35 @@ export function App(props: AppProps) {
         }
       >
         <PageProvider value={page}>
-          <BarToolsProvider value={tools}>{screenOf(t)}</BarToolsProvider>
+          <BandSlotsProvider value={{ meta, tools }}>
+            <BarToolsProvider value={tools}>{screenOf(t)}</BarToolsProvider>
+          </BandSlotsProvider>
         </PageProvider>
+        <Show when={t === currentTab() && selection.ids().length}>
+          {(n) => (
+            <SelectionBar
+              count={n()}
+              onMove={(anchor) =>
+                overlay.setMenu({
+                  req: {
+                    label: '所属を変更',
+                    anchor,
+                    items: placeMenu(lib(), commonPlace(selectedItems()), (to) => moveItems(selection.ids(), to)),
+                  },
+                  host,
+                })
+              }
+              tags={{
+                tags: allTags(),
+                recent: recentTags(),
+                state: tagState,
+                onToggle: (tag, on) => tagItems(selection.ids(), tag, on),
+              }}
+              onDelete={backend.deleteItem && (() => setDeleting(selection.ids()))}
+              onClear={() => selection.clear()}
+            />
+          )}
+        </Show>
       </TabPane>
     ))
     createEffect(
@@ -793,8 +831,6 @@ export function App(props: AppProps) {
             onTidy={openTidy}
           />
         )
-      case 'all':
-        return <AllScreen lib={lib()} onOpenItem={openItem} onOpenGroup={openGroup} onTogglePin={togglePin} />
       case 'project':
         return (
           <ProjectScreen
@@ -857,6 +893,8 @@ export function App(props: AppProps) {
         return webScreen(v.url)
       case 'screen':
         return pluginScreen(v)
+      case 'all':
+        return undefined
     }
     return (
       <TidyScreen

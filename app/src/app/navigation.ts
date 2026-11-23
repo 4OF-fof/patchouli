@@ -245,6 +245,7 @@ export function createNavigation(d: NavigationDeps) {
     go,
     openGroup,
     openItem,
+    itemView,
     siblingsOf,
     toSibling,
     peek,

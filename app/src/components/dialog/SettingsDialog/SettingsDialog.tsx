@@ -171,7 +171,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 
   const prefs = () => props.prefs ?? DEFAULT_PREFS
   /** 画面まわりの設定 1 つ。選んだ値は、choices にあるものだけを渡す。 */
-  const pref = <K extends keyof Prefs>(
+  const pref = <K extends Exclude<keyof Prefs, 'cardSizes'>>(
     page: SettingsPage,
     key: K,
     label: string,
@@ -362,7 +362,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
           },
         ]
       : []),
-    pref('view', 'cardSize', 'カードの大きさ', SIZES),
     pref('view', 'sort', '一覧の並び順', [
       { value: 'moved', label: '更新順' },
       { value: 'name', label: '名前順' },

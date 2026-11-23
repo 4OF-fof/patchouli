@@ -1,0 +1,68 @@
+import { Show, createSignal, onCleanup } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { useSelectArea } from '../../components/media/Selection/Selection'
+import { Thumb } from '../../components/media/Thumb/Thumb'
+import { type Item, thumbOf } from '../../model/library'
+import type { CardSize } from '../../model/prefs'
+import { middleClick } from '../../shell/tabs/newTab'
+import { Icon } from '../../ui/Icon/Icon'
+import styles from './Tile.module.css'
+
+export interface TileProps {
+  item: Item
+  size: CardSize
+  onOpen: () => void
+  /** カーソルを合わせて少し待つと重ねるもの（動画の再生など） */
+  preview?: () => JSX.Element
+}
+
+/** カーソルが通り過ぎただけのカードでは、重ねるものを作らない */
+const PREVIEW_DELAY = 200
+
+/** 一覧のカード。サムネイルだけを出し、名前は読み上げとツールチップで伝える。 */
+export function Tile(props: TileProps) {
+  const area = useSelectArea()
+  const id = () => props.item.id
+  const on = () => !!area?.sel.has(id())
+  const [hovered, setHovered] = createSignal(false)
+  let timer = 0
+  const enter = () => {
+    clearTimeout(timer)
+    if (props.preview) timer = window.setTimeout(() => setHovered(true), PREVIEW_DELAY)
+  }
+  const leave = () => {
+    clearTimeout(timer)
+    setHovered(false)
+  }
+  onCleanup(() => clearTimeout(timer))
+  const open = () => props.onOpen()
+  return (
+    <div class={styles.root} style={{ '--ar': props.item.ratio }} data-select={id()} data-selected={on() || undefined}>
+      <button
+        type="button"
+        class={styles.open}
+        aria-label={props.item.name}
+        onClick={(e) => (area ? area.click(e, id(), open) : open())}
+        {...middleClick(open)}
+        onPointerEnter={enter}
+        onPointerLeave={leave}
+      >
+        <Thumb {...thumbOf(props.item, props.size)} title={props.item.name} />
+        <Show when={hovered() && props.preview}>{(p) => p()()}</Show>
+      </button>
+      <Show when={area}>
+        <button
+          type="button"
+          class={styles.mark}
+          role="checkbox"
+          tabindex={-1}
+          aria-checked={on() ? 'true' : 'false'}
+          aria-label={`「${props.item.name}」を選択`}
+          onClick={(e) => area?.click(e, id(), () => area.sel.toggle(id()))}
+        >
+          <Icon name="check" size={12} />
+        </button>
+      </Show>
+    </div>
+  )
+}

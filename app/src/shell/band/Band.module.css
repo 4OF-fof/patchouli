@@ -10,14 +10,20 @@
   background: var(--paper);
   font-size: var(--fs-body);
 }
-/* 見出しは帯の中央に置く。左端は重ねたサイドバーに隠れるため */
-.crumbs {
+/* 見出しと件数は帯の中央に置く。左端は重ねたサイドバーに隠れるため */
+.center {
   position: absolute;
   left: 50%;
   top: 0;
   bottom: 0;
   max-width: 50%;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.crumbs {
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -52,18 +58,18 @@
 .sep {
   flex: none;
 }
-.selected {
-  margin-left: auto;
-  color: var(--accent-ink);
+.meta {
+  flex: none;
+  color: var(--muted);
   font-size: var(--fs-control);
   white-space: nowrap;
+}
+.meta:empty {
+  display: none;
 }
 .tools {
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-}
-.selected + .tools {
-  margin-left: var(--space-8);
+  gap: var(--space-4);
 }
