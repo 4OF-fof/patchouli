@@ -4,7 +4,7 @@ import styles from './Toast.module.css'
 import { Icon } from '../../../ui/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
 
-export type ToastLevel = 'info' | 'success' | 'warning' | 'error'
+import type { ToastLevel } from '../../../ui/Toast/toaster'
 
 const AUTO_CLOSE_MS = 4000
 

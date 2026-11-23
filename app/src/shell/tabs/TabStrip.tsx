@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js'
-import { Icon, type IconName } from '../../../ui/Icon/Icon'
-import { type TabAction, TabMenu } from '../TabMenu/TabMenu'
+import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { type TabAction, TabMenu } from './TabMenu'
 import { TabItem } from './TabItem'
 import { type TabSlots, createTabRow, useSlots } from './row'
 import styles from './TabStrip.module.css'

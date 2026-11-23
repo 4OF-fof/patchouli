@@ -1,5 +1,5 @@
 import { Show, createEffect } from 'solid-js'
-import { Icon } from '../../../ui/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import type { TabEntry, TabStripProps } from './TabStrip'
 import type { TabRow } from './row'
 

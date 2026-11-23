@@ -11,18 +11,12 @@ import { FloatingPill } from '../../components/controls/FloatingPill/FloatingPil
 import { PinToggle } from '../../components/controls/PinToggle/PinToggle'
 import { HeadingTree } from '../../components/nav/HeadingTree/HeadingTree'
 import { LinkCaption, LinkNone, LinkRow } from '../../components/nav/LinkRow/LinkRow'
-import { middleClick } from '../../components/nav/TabPane/newTab'
+import { middleClick } from '../../shell/tabs/newTab'
 import { TopBar } from '../../components/overlay/TopBar/TopBar'
 import { menuBelow, useItemMenu } from '../../components/media/Thumb/Thumb'
-import { useTabActive, useTabShown } from '../../components/nav/TabPane/TabPane'
+import { useTabActive, useTabShown } from '../../shell/tabs/TabPane'
 import { BarButton, useBarTools } from '../AppBar'
-import {
-  type Embed,
-  NoteEditor,
-  type NoteEditorApi,
-  type NoteSyntax,
-  type UrlPreview,
-} from '../../components/editor/NoteEditor/NoteEditor'
+import { type Embed, NoteEditor, type NoteEditorApi, type NoteSyntax, type UrlPreview } from '../../editor/NoteEditor'
 import {
   type Item,
   type Library,

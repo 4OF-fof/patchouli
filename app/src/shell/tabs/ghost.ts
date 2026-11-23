@@ -1,4 +1,4 @@
-import { floating } from '../../../window/floating'
+import { floating } from '../../window/floating'
 import styles from './ghost.module.css'
 
 /** 窓の外に出す小さな窓で、写しの影を描くために周りに空ける幅（px）。 */

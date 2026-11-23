@@ -1,14 +1,22 @@
 import { type Accessor, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { Backend } from '../backend'
-import type { Selection } from '../components/media/Selection/Selection'
-import type { NavMenuItem } from '../components/nav/NavMenu/NavMenu'
-import { asNewTab, inNewTab } from '../components/nav/TabPane/newTab'
+import type { Selection } from './selection'
+import type { IconName } from '../ui/Icon/Icon'
+import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { isInside } from '../model/archive'
 import { type Item, type Library, samePlace } from '../model/library'
 import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
-import type { Place, ScreenPlace } from '../screens/AppBar'
+import type { Place, ScreenPlace } from './view'
 import { type Tab, type View, screenIcon } from './view'
+
+/** パンくずの段から切り替えられる、同じ種類の仲間。 */
+export interface Sibling {
+  id: string
+  icon: IconName
+  label: string
+  current: boolean
+}
 
 export interface NavigationDeps {
   backend: Backend
@@ -67,7 +75,7 @@ export function createNavigation(d: NavigationDeps) {
     const n = v.s === 'note' ? lib().byId.get(v.id) : undefined
     return n && lib().items.filter((it) => samePlace(it, n))
   }
-  const siblingsOf = (t: Tab, i: number): NavMenuItem[] | undefined => {
+  const siblingsOf = (t: Tab, i: number): Sibling[] | undefined => {
     const v = t.stack()[i]
     if (!v) return undefined
     const here =
@@ -79,7 +87,7 @@ export function createNavigation(d: NavigationDeps) {
             ? v.items[assetIndex(v)]?.id
             : undefined
     const group = v.s === 'group' ? lib().groupBy.get(v.id) : undefined
-    const list: NavMenuItem[] | undefined =
+    const list: Sibling[] | undefined =
       v.s === 'project'
         ? lib().projects.map((pr) => ({ id: pr.name, icon: 'project', label: pr.name, current: v.name === pr.name }))
         : v.s === 'tag'
@@ -96,7 +104,7 @@ export function createNavigation(d: NavigationDeps) {
                 label: it.name,
                 current: it.id === here,
               }))
-    return list?.toSorted((a, b) => Number(!!b.current) - Number(!!a.current))
+    return list?.toSorted((a, b) => Number(b.current) - Number(a.current))
   }
   const toSibling = (t: Tab, i: number, id: string) => {
     const v = t.stack()[i]

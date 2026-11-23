@@ -1,7 +1,7 @@
 import { type Accessor, type Setter, createEffect, createSignal, onSettled } from 'solid-js'
 import type { Backend, ItemPatch, Orphan } from '../backend'
-import type { Selection } from '../components/media/Selection/Selection'
-import type { ToastLevel } from '../components/overlay/Toast/Toast'
+import type { Selection } from './selection'
+import type { ToastLevel } from '../ui/Toast/toaster'
 import {
   type CoverPart,
   type Item,
@@ -27,9 +27,16 @@ import {
   withToggledPin,
   withoutProject,
 } from '../model/library'
-import type { TidyDecision } from '../screens/Tidy/TidyScreen'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
+
+/** 分類の確認で 1 項目に下した判断。 */
+export interface TidyDecision {
+  tags: string[]
+  /** 選ばなかった候補 */
+  rejected: string[]
+  project: string | null
+}
 
 export interface EditsDeps {
   backend: Backend

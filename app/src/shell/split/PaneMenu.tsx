@@ -1,6 +1,5 @@
-import type { IconName } from '../../../ui/Icon/Icon'
-import { ContextMenu } from '../../overlay/ContextMenu/ContextMenu'
-import { NavMenu } from '../NavMenu/NavMenu'
+import type { IconName } from '../../ui/Icon/Icon'
+import { Menu } from '../../ui/Menu/Menu'
 import type { PaneDir, Rect } from './split'
 import styles from './PaneMenu.module.css'
 
@@ -21,7 +20,7 @@ export interface PaneMenuProps {
   x: number
   y: number
   moves: PaneMove[]
-  /** 項目に乗せているあいだ、入れ替える先のペイン。離れたら undefined。 */
+  /** 項目にフォーカスしているあいだ、入れ替える先のペイン。外れたら undefined。 */
   onPreview: (to: number | undefined) => void
   onMove: (to: number) => void
   onClose: () => void
@@ -29,23 +28,18 @@ export interface PaneMenuProps {
 
 /** 分割したペインの、何もないところを右クリックしたときのメニュー。動かせる向きだけを出す。 */
 export function PaneMenu(props: PaneMenuProps) {
-  const toOf = (id: string) => props.moves.find((m) => m.dir === id)?.to
   return (
-    <ContextMenu x={props.x} y={props.y} onClose={props.onClose}>
-      <div onPointerLeave={() => props.onPreview(undefined)}>
-        <NavMenu
-          items={props.moves.map((m) => ({ id: m.dir, ...ITEMS[m.dir] }))}
-          focusFirst
-          onHover={(id) => props.onPreview(toOf(id))}
-          onSelect={(id) => {
-            const to = toOf(id)
-            props.onClose()
-            if (to !== undefined) props.onMove(to)
-          }}
-          onClose={props.onClose}
-        />
-      </div>
-    </ContextMenu>
+    <Menu
+      open
+      at={{ x: props.x, y: props.y }}
+      label="ペイン"
+      items={props.moves.map((m) => ({
+        ...ITEMS[m.dir],
+        onSelect: () => props.onMove(m.to),
+        onPreview: (shown: boolean) => props.onPreview(shown ? m.to : undefined),
+      }))}
+      onClose={props.onClose}
+    />
   )
 }
 

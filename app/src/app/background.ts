@@ -1,10 +1,9 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js'
 import type { Backend, Dropped, Imported, Orphan } from '../backend'
 import type { IconName } from '../ui/Icon/Icon'
-import type { NoteEditorApi } from '../components/editor/NoteEditor/NoteEditor'
-import { watchSeen } from '../components/media/Thumb/Thumb'
-import type { Activity } from '../components/nav/ActivityButton/ActivityButton'
-import type { ToastLevel } from '../components/overlay/Toast/Toast'
+import type { NoteEditorApi } from '../editor/NoteEditor'
+import { watchSeen } from './seen'
+import type { ToastLevel } from '../ui/Toast/toaster'
 import {
   type Library,
   type Place as ItemPlace,
@@ -18,7 +17,7 @@ import {
   withSuggestions,
   withThumbs,
 } from '../model/library'
-import type { TidyDecision } from '../screens/Tidy/TidyScreen'
+import type { TidyDecision } from './edits'
 import type { Tab, View } from './view'
 
 const importedNotice = (r: Imported) => {
@@ -44,6 +43,16 @@ function progress() {
   return { ids, done: () => seen() - ids().size, total: seen, update }
 }
 type Progress = ReturnType<typeof progress>
+
+/** 裏で進めている処理。帯に進み具合を出す。 */
+export interface Activity {
+  key: string
+  icon: IconName
+  label: string
+  done?: number
+  total?: number
+  onStop?: () => void
+}
 
 export interface BackgroundDeps {
   backend: Backend

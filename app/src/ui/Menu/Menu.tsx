@@ -17,6 +17,8 @@ export interface MenuAction {
   /** オンとオフを持つ項目のとき */
   checked?: boolean
   onSelect: () => void
+  /** 項目にフォーカスしたときと外れたとき。選ぶ前に結果を見せる */
+  onPreview?: (shown: boolean) => void
 }
 
 export interface MenuGroup {
@@ -210,6 +212,8 @@ function MenuList(props: MenuListProps) {
                 entry.onSelect()
               }}
               onPointerEnter={(e) => onPointerEnter(e.currentTarget, undefined)}
+              onFocus={() => entry.onPreview?.(true)}
+              onBlur={() => entry.onPreview?.(false)}
             >
               <Show
                 when={entry.checked !== undefined}

@@ -511,20 +511,21 @@
 
 .menu {
   position: fixed;
-  z-index: var(--z-popover);
-  display: flex;
-  flex-direction: column;
+  inset: auto;
   min-width: 200px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--raised);
+  color: var(--ink);
   box-shadow: var(--shadow-popover);
 }
 .menuScroll {
   max-height: 320px;
-}
-.menuList {
   padding: var(--space-4);
+  overflow-y: auto;
 }
 .item {
   display: flex;
@@ -543,14 +544,19 @@
 }
 .linkMenu {
   position: fixed;
-  z-index: var(--z-popover);
-  display: flex;
+  inset: auto;
   gap: var(--space-2);
+  margin: 0;
   padding: var(--space-2);
+  overflow: visible;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--raised);
+  color: var(--ink);
   box-shadow: var(--shadow-popover);
+}
+.linkMenu:popover-open {
+  display: flex;
 }
 .linkMenu button {
   height: 26px;
@@ -579,24 +585,31 @@
 }
 .caret {
   position: fixed;
-  z-index: var(--z-popover);
+  inset: auto;
   width: 2px;
-  margin-left: -1px;
+  margin: 0 0 0 -1px;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-full);
   background: var(--accent);
   pointer-events: none;
 }
 .bar {
   position: fixed;
-  z-index: var(--z-popover);
-  display: flex;
+  inset: auto;
   gap: var(--space-2);
+  margin: 0;
   padding: var(--space-2);
+  overflow: visible;
   transform: translateY(-100%);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--raised);
+  color: var(--ink);
   box-shadow: var(--shadow-popover);
+}
+.bar:popover-open {
+  display: flex;
 }
 .bar button {
   display: grid;

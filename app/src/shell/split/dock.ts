@@ -1,5 +1,5 @@
 import { type Space, isSplit, panesOf } from './spaces'
-import { viewportOf } from '../../../window/viewport'
+import { viewportOf } from '../../window/viewport'
 import { type PaneDir, type Rect, rectsOf } from './split'
 
 /** ペインの端からこの割合までに落とすと、その側に並べる。内側なら、そのペインのタブに加える。 */

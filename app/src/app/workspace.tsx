@@ -1,11 +1,11 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
 import { Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
 import type { SavedTabs } from '../backend'
-import type { ToastLevel } from '../components/overlay/Toast/Toast'
+import type { ToastLevel } from '../ui/Toast/toaster'
 import type { IconName } from '../ui/Icon/Icon'
-import { type DockAt, dockOn, within } from '../components/nav/SplitView/dock'
-import { PaneHint, type PaneMove } from '../components/nav/SplitView/PaneMenu'
-import { Seams } from '../components/nav/SplitView/Seams'
+import { type DockAt, dockOn, within } from '../shell/split/dock'
+import { PaneHint, type PaneMove } from '../shell/split/PaneMenu'
+import { Seams } from '../shell/split/Seams'
 import {
   type PaneDir,
   type Rect,
@@ -15,7 +15,7 @@ import {
   parseSplit,
   rectsOf,
   savedSplit,
-} from '../components/nav/SplitView/split'
+} from '../shell/split/split'
 import {
   type Pane,
   type Space,
@@ -31,11 +31,11 @@ import {
   spread,
   tabsOf,
   withoutTab,
-} from '../components/nav/SplitView/spaces'
-import { asNewTab } from '../components/nav/TabPane/newTab'
-import type { TabAction } from '../components/nav/TabMenu/TabMenu'
-import type { TabEntry, TabStripProps } from '../components/nav/TabStrip/TabStrip'
-import type { TabSlots } from '../components/nav/TabStrip/row'
+} from '../shell/split/spaces'
+import { asNewTab } from '../shell/tabs/newTab'
+import type { TabAction } from '../shell/tabs/TabMenu'
+import type { TabEntry, TabStripProps } from '../shell/tabs/TabStrip'
+import type { TabSlots } from '../shell/tabs/row'
 import { prefs } from '../model/prefs'
 import { nextPopout } from '../window/controls'
 import { type Host, MAIN_HOST } from '../window/host'

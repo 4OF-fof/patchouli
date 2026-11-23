@@ -1,5 +1,5 @@
 import { createRoot } from 'solid-js'
-import { Icon } from '../../../ui/Icon/Icon'
+import { Icon } from '../../ui/Icon/Icon'
 import type { TabEntry } from './TabStrip'
 import { type DragHandlers, liftWith } from './row'
 import styles from './ghost.module.css'

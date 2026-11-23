@@ -1,7 +1,7 @@
 import { type Accessor, createContext, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { type Host, HostProvider, MAIN_HOST } from '../../../window/host'
-import type { Rect } from '../SplitView/split'
+import { type Host, HostProvider, MAIN_HOST } from '../../window/host'
+import type { Rect } from '../split/split'
 import styles from './TabPane.module.css'
 
 const ActiveContext = createContext<Accessor<boolean>>(() => true)

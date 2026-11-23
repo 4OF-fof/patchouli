@@ -1,4 +1,6 @@
 import { type Accessor, Show, createContext, createEffect, createSignal, useContext } from 'solid-js'
+import type { MenuAt } from '../../../app/plugins'
+import type { Watch } from '../../../app/seen'
 import { useFormats } from '../../../plugins/formats'
 import type { Fit } from '../../../plugins/types'
 import { Icon, type IconName } from '../../../ui/Icon/Icon'
@@ -9,46 +11,10 @@ const Making = createContext<(id: string) => boolean>(() => false)
 
 export const ThumbMakingProvider = Making
 
-type Watch = (id: string, el: Element) => () => void
-
 const Seen = createContext<Watch | null | undefined>(null)
 
 /** 作成待ちのサムネイルのうち、画面に見えているものを知らせる。 */
 export const ThumbSeenProvider = Seen
-
-/** 見えている作成待ちの ID が変わるたびに、onChange に渡す。ThumbSeenProvider の value にする。 */
-export function watchSeen(onChange: (ids: string[]) => void): Watch {
-  const ids = new Map<Element, string>()
-  const seen = new Set<Element>()
-  let timer = 0
-  const tell = () => {
-    clearTimeout(timer)
-    timer = window.setTimeout(() => onChange([...new Set([...seen].flatMap((el) => ids.get(el) ?? []))]), 100)
-  }
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (e.isIntersecting) seen.add(e.target)
-      else seen.delete(e.target)
-    }
-    tell()
-  })
-  return (id, el) => {
-    ids.set(el, id)
-    io.observe(el)
-    return () => {
-      io.unobserve(el)
-      ids.delete(el)
-      if (seen.delete(el)) tell()
-    }
-  }
-}
-
-/** anchor はメニューを開いたボタン。開いている間にもう一度押すと閉じる。 */
-export interface MenuAt {
-  x: number
-  y: number
-  anchor?: Element
-}
 
 export interface ItemMenuControl {
   open: (id: string, at: MenuAt) => void

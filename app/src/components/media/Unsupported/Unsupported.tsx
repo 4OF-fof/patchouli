@@ -1,11 +1,9 @@
 import { Show } from 'solid-js'
-import type { PluginStatus } from '../../../plugins/types'
+import type { Blocker } from '../../../plugins/types'
 import { Icon } from '../../../ui/Icon/Icon'
 import { Button } from '../../controls/Button/Button'
 import { createBusy } from '../../../model/busy'
 import styles from './Unsupported.module.css'
-
-export type Blocker = Pick<PluginStatus, 'id' | 'name' | 'dev' | 'state'>
 
 export interface UnsupportedProps {
   name: string

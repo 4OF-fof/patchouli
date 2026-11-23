@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js'
-import type { ToastLevel } from '../components/overlay/Toast/Toast'
+import type { ToastLevel } from '../ui/Toast/toaster'
 import type { Item } from '../model/library'
 import { persist as queueJob } from '../model/persist'
 

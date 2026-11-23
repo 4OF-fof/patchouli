@@ -3,18 +3,11 @@ import type { JSX } from '@solidjs/web'
 import type { Item } from '../../../model/library'
 import { prefs } from '../../../model/prefs'
 import { useFormats } from '../../../plugins/formats'
-import type { Fit, UiRef } from '../../../plugins/types'
-import { type UiApi, loadUi } from '../../../plugins/ui'
-import type { LinkApi } from '../../../../plugins/sdk'
+import type { Fit, HoverHost } from '../../../plugins/types'
+import { loadUi } from '../../../plugins/ui'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
 import styles from './HoverPreview.module.css'
-
-export interface HoverHost {
-  ui?: (item: Item, ui: UiRef) => { url: string; api: UiApi }
-  /** ショートカットが指す URL の hover を受け持つ links のスクリプト。 */
-  link?: (item: Item) => Promise<{ url: string; api: LinkApi } | undefined>
-}
 
 type Draw = (el: HTMLElement) => void | (() => void)
 

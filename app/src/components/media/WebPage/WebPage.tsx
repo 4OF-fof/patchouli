@@ -5,7 +5,7 @@ import { Icon } from '../../../ui/Icon/Icon'
 import { Button } from '../../controls/Button/Button'
 import { IconButton } from '../../controls/IconButton/IconButton'
 import { useHost } from '../../../window/host'
-import { useTabShown } from '../../nav/TabPane/TabPane'
+import { useTabShown } from '../../../shell/tabs/TabPane'
 import { coverPage, onLayout, setHole } from './layer'
 import styles from './WebPage.module.css'
 

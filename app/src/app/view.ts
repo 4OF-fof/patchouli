@@ -3,9 +3,34 @@ import { ICON_NAMES, type IconName } from '../ui/Icon/Icon'
 import type { EntryItem } from '../model/archive'
 import { sorter } from '../model/filter'
 import { type Item, type Library, samePlace } from '../model/library'
-import { prefs } from '../model/prefs'
+import { type ScreenStart, prefs } from '../model/prefs'
 import { hostOf } from '../plugins/links'
 import type { ScreenInfo } from '../plugins/types'
+
+export type Place = 'home' | 'all' | 'tags' | 'projects' | 'tidy' | ScreenStart
+
+/** プラグインが足す画面。 */
+export interface ScreenPlace {
+  place: ScreenStart
+  label: string
+  icon: IconName
+}
+
+export type BarState =
+  | 'closed'
+  | 'menu'
+  | 'search'
+  | 'command'
+  | 'prompt'
+  | 'help'
+  | 'plugins'
+  | 'libraries'
+  | 'settings'
+
+export interface BarRequest {
+  state: BarState
+  plugin?: { id: string; dev: boolean }
+}
 
 export type View =
   | { s: 'edition' }

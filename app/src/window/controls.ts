@@ -1,8 +1,14 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { Window as TauriWindow } from '@tauri-apps/api/window'
-import { createSignal, onCleanup } from 'solid-js'
-import type { WindowControls } from '../components/nav/TitleBar/TitleBar'
+import { type Accessor, createSignal, onCleanup } from 'solid-js'
+
+export interface WindowControls {
+  maximized: Accessor<boolean>
+  onMinimize: () => void
+  onToggleMaximize: () => void
+  onClose: () => void
+}
 
 /** 次の起動でページが描かれるまでウィンドウに塗る色を覚えてもらう。 */
 export function rememberBackground(color: string) {

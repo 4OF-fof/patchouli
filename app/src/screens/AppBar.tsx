@@ -28,20 +28,21 @@ import type {
   StartupActions,
   TidyActions,
 } from '../backend/types'
-import { Icon, type IconName } from '../ui/Icon/Icon'
+import { Icon } from '../ui/Icon/Icon'
 import { Spinner } from '../components/base/Spinner/Spinner'
 import { TitleBar } from '../components/nav/TitleBar/TitleBar'
 import { HelpDialog } from '../components/dialog/HelpDialog/HelpDialog'
 import { LibrariesDialog } from '../components/dialog/LibrariesDialog/LibrariesDialog'
 import { PluginsDialog } from '../components/dialog/PluginsDialog/PluginsDialog'
 import { SettingsDialog, type SettingsPage } from '../components/dialog/SettingsDialog/SettingsDialog'
-import { type Activity, ActivityButton } from '../components/nav/ActivityButton/ActivityButton'
+import type { Activity } from '../app/background'
+import { ActivityButton } from '../components/nav/ActivityButton/ActivityButton'
 import { NavMenu, type NavMenuEntry } from '../components/nav/NavMenu/NavMenu'
 import { SearchPalette } from '../components/nav/SearchPalette/SearchPalette'
-import { TabStrip, type TabStripProps } from '../components/nav/TabStrip/TabStrip'
+import { TabStrip, type TabStripProps } from '../shell/tabs/TabStrip'
 import type { Library } from '../model/library'
 import { schemes, setSchemes } from '../model/colorScheme'
-import { type ScreenStart, prefs, setPrefs, themeOf } from '../model/prefs'
+import { prefs, setPrefs, themeOf } from '../model/prefs'
 import { builtinReport } from '../plugins/builtin'
 import type { PluginActions, PluginReport } from '../plugins/types'
 import {
@@ -61,30 +62,7 @@ import type { Hint } from '../components/nav/SearchPalette/SearchPalette'
 import styles from './AppBar.module.css'
 import { type Row, SearchResults } from '../components/nav/SearchResults/SearchResults'
 import { ResultHeading } from '../components/nav/ResultRow/ResultRow'
-
-export type Place = 'home' | 'all' | 'tags' | 'projects' | 'tidy' | ScreenStart
-
-/** プラグインが足す画面。 */
-export interface ScreenPlace {
-  place: ScreenStart
-  label: string
-  icon: IconName
-}
-export type BarState =
-  | 'closed'
-  | 'menu'
-  | 'search'
-  | 'command'
-  | 'prompt'
-  | 'help'
-  | 'plugins'
-  | 'libraries'
-  | 'settings'
-
-export interface BarRequest {
-  state: BarState
-  plugin?: { id: string; dev: boolean }
-}
+import type { BarRequest, BarState, Place, ScreenPlace } from '../app/view'
 
 export interface AppBarProps {
   lib: Library

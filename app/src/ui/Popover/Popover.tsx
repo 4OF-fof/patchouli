@@ -8,7 +8,10 @@ import styles from './Popover.module.css'
 /** モーダルのダイアログの中では、ダイアログの外の要素を操作できない。中で開くポップオーバーはその場に置く。 */
 export const InLayer = createContext(false)
 
-export interface PopoverProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'popover' | 'ref' | 'children'> {
+export interface PopoverProps extends Omit<
+  JSX.HTMLAttributes<HTMLDivElement>,
+  'popover' | 'ref' | 'children' | 'onKeyDown'
+> {
   open: boolean
   onClose: () => void
   /** 横に出す要素。押すと開閉するボタンなら、そのボタンを押して閉じたときにすぐ開き直さない */
@@ -23,6 +26,7 @@ export interface PopoverProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, '
   /** 親のポップオーバーの中に置いて入れ子にする。入れ子のものは親と同時に開いていられる */
   inline?: boolean
   onOpen?: (el: HTMLDivElement) => void
+  onKeyDown?: (e: KeyboardEvent) => void
   ref?: (el: HTMLDivElement) => void
   children: JSX.Element
 }
@@ -44,6 +48,7 @@ export function Popover(props: PopoverProps) {
     'mode',
     'inline',
     'onOpen',
+    'onKeyDown',
     'ref',
     'children',
     'class',
@@ -81,6 +86,12 @@ export function Popover(props: PopoverProps) {
     } finally {
       selfClosing = false
     }
+  }
+
+  // 中のキー操作を、後ろの画面のショートカットに渡さない
+  const onKeyDown = (e: KeyboardEvent) => {
+    props.onKeyDown?.(e)
+    e.stopPropagation()
   }
 
   const onBeforeToggle = (e: ToggleEvent) => {
@@ -173,6 +184,8 @@ export function Popover(props: PopoverProps) {
   })
 
   const node = () => (
+    // role は使う側が rest で渡す
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       {...rest}
       ref={(e) => {
@@ -183,6 +196,7 @@ export function Popover(props: PopoverProps) {
       popover={props.mode ?? 'auto'}
       class={[styles.root, props.class]}
       onBeforeToggle={onBeforeToggle}
+      onKeyDown={onKeyDown}
     >
       {props.children}
     </div>

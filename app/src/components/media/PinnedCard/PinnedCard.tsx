@@ -1,5 +1,5 @@
 import { Mosaic, type MosaicTile } from '../Mosaic/Mosaic'
-import { middleClick } from '../../nav/TabPane/newTab'
+import { middleClick } from '../../../shell/tabs/newTab'
 import styles from './PinnedCard.module.css'
 
 export interface PinnedCardProps {

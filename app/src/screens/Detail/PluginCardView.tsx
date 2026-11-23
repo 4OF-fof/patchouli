@@ -3,10 +3,10 @@ import type { CoverApi, Json } from '../../../plugins/sdk'
 import { NoneText } from '../../components/base/NoneText/NoneText'
 import { PluginView } from '../../components/media/PluginView/PluginView'
 import type { Item, Library, PluginCard } from '../../model/library'
-import type { CoverInfo } from '../../plugins/types'
+import type { CardHost, CoverInfo } from '../../plugins/types'
 import { libraryItemOf } from '../Plugin/libraryItem'
 import { DetailPart } from './DetailPart'
-import { type CardHost, infoOf } from './pluginCards'
+import { infoOf } from './pluginCards'
 
 interface CardProps {
   lib: Library

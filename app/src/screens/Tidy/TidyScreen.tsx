@@ -2,19 +2,13 @@ import { For, Show, createEffect, createMemo, createSignal, createStore, onClean
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { FloatingPill } from '../../components/controls/FloatingPill/FloatingPill'
 import { Thumb } from '../../components/media/Thumb/Thumb'
-import { useTabActive } from '../../components/nav/TabPane/TabPane'
+import { useTabActive } from '../../shell/tabs/TabPane'
 import { type Item, type Library, type TagCandidate, thumbOf } from '../../model/library'
 import shared from '../screen.module.css'
 import styles from './TidyScreen.module.css'
 import { TidyPanel } from './TidyPanel'
 import { Icon } from '../../ui/Icon/Icon'
-
-export interface TidyDecision {
-  tags: string[]
-  /** 選ばなかった候補 */
-  rejected: string[]
-  project: string | null
-}
+import type { TidyDecision } from '../../app/edits'
 
 export interface TidyScreenProps {
   lib: Library

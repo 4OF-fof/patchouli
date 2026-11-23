@@ -2,7 +2,7 @@ import { onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon } from '../../../ui/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
-import type { SplitSide } from '../../nav/SplitView/split'
+import type { SplitSide } from '../../../shell/split/split'
 import styles from './Peek.module.css'
 
 export interface PeekProps {

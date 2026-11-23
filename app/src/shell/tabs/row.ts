@@ -1,5 +1,5 @@
 import { createSignal, onCleanup, onSettled } from 'solid-js'
-import type { TabAction } from '../TabMenu/TabMenu'
+import type { TabAction } from './TabMenu'
 import { ghostOf } from './ghost'
 import type { TabEntry, TabStripProps } from './TabStrip'
 

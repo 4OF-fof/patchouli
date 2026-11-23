@@ -12,7 +12,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { GFM, parser as markdownParser } from '@lezer/markdown'
-import { targetOf } from '../../../model/library'
+import { targetOf } from '../model/library'
 import { type CodeView, CodeWidget, fenceOf } from './code'
 import { MathSyntax, MathView, mathElement, mathSource } from './math'
 import { TableWidget, enterTable } from './table'

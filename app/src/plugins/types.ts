@@ -1,7 +1,9 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { Deps, Detail, On, Permission, SettingValue, Type } from '../../plugins/sdk'
-import type { ToastLevel } from '../components/overlay/Toast/Toast'
+import type { Deps, Detail, LinkApi, On, OpenOptions, OwnApi, Permission, SettingValue, Type } from '../../plugins/sdk'
+import type { Item } from '../model/library'
+import type { ToastLevel } from '../ui/Toast/toaster'
+import type { UiApi } from './ui'
 
 export type {
   Capability,
@@ -184,6 +186,25 @@ export interface PluginStatus {
   /** 調べて分かった、最新のリリースのタグ。 */
   latest?: string
   prerelease?: boolean
+}
+
+/** 素材を開けないときに、原因として出すプラグイン。 */
+export type Blocker = Pick<PluginStatus, 'id' | 'name' | 'dev' | 'state'>
+
+export interface HoverHost {
+  ui?: (item: Item, ui: UiRef) => { url: string; api: UiApi }
+  /** ショートカットが指す URL の hover を受け持つ links のスクリプト。 */
+  link?: (item: Item) => Promise<{ url: string; api: LinkApi } | undefined>
+}
+
+/** 概要にプラグインのカードを出すための窓口。 */
+export interface CardHost {
+  cards: CoverInfo[]
+  /** カードを描くスクリプトの URL。描けない環境では undefined。 */
+  url: (ui: UiRef) => string | undefined
+  own: (plugin: string) => OwnApi
+  open: (id: string, opts?: OpenOptions) => void
+  openTag: (tag: string, opts?: OpenOptions) => void
 }
 
 /** 入れる前に見せる、プラグインができること。 */

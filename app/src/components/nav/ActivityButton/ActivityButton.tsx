@@ -1,19 +1,12 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
-import { Icon, type IconName } from '../../../ui/Icon/Icon'
+import { Icon } from '../../../ui/Icon/Icon'
 import { ProgressBar } from '../../base/ProgressBar/ProgressBar'
 import { Spinner } from '../../base/Spinner/Spinner'
 import { coverPage } from '../../media/WebPage/layer'
 import styles from './ActivityButton.module.css'
 import { usePopover } from '../../overlay/usePopover'
 
-export interface Activity {
-  key: string
-  icon: IconName
-  label: string
-  done?: number
-  total?: number
-  onStop?: () => void
-}
+import type { Activity } from '../../../app/background'
 
 export interface ActivityButtonProps {
   activities: Activity[]

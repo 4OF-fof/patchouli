@@ -1,5 +1,5 @@
-import { fold } from '../../../model/search'
-import type { IconName } from '../../../ui/Icon/Icon'
+import { fold } from '../model/search'
+import type { IconName } from '../ui/Icon/Icon'
 
 export type SlashAction =
   | { type: 'heading'; level: number }

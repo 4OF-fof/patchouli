@@ -1,8 +1,9 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { Stage } from '../components/nav/SplitView/Stage'
+import { Stage } from '../shell/split/Stage'
 import { TitleBar } from '../components/nav/TitleBar/TitleBar'
+import { TooltipHost } from '../ui/Tooltip/Tooltip'
 import { createPopoutControls } from './controls'
 import { type Host, HostProvider } from './host'
 import { relayed, watchViewport } from './viewport'
@@ -166,6 +167,7 @@ export function Popout(props: PopoutProps) {
                   <Stage ref={(el) => props.onStage(el)}>{props.children}</Stage>
                 </div>
               </div>
+              <TooltipHost />
             </HostProvider>
           </Portal>
         )

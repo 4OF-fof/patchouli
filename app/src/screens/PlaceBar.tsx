@@ -3,7 +3,7 @@ import { GRACE, OPEN_DELAY, type Point, graceArea, inside } from '../components/
 import { NavMenu, type NavMenuEntry } from '../components/nav/NavMenu/NavMenu'
 import type { Library } from '../model/library'
 import { useHost } from '../window/host'
-import type { Place, ScreenPlace } from './AppBar'
+import type { Place, ScreenPlace } from '../app/view'
 import styles from './PlaceBar.module.css'
 
 /** いちばん上の段から切り替えられる場所。 */

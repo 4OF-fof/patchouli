@@ -1,17 +1,7 @@
-import type { Json, OpenOptions, OwnApi } from '../../../plugins/sdk'
+import type { Json } from '../../../plugins/sdk'
 import { type PluginCard, newCardId } from '../../model/library'
-import type { CoverInfo, UiRef } from '../../plugins/types'
+import type { CardHost } from '../../plugins/types'
 import { moved } from './parts'
-
-/** 概要にプラグインのカードを出すための窓口。 */
-export interface CardHost {
-  cards: CoverInfo[]
-  /** カードを描くスクリプトの URL。描けない環境では undefined。 */
-  url: (ui: UiRef) => string | undefined
-  own: (plugin: string) => OwnApi
-  open: (id: string, opts?: OpenOptions) => void
-  openTag: (tag: string, opts?: OpenOptions) => void
-}
 
 /** 「セクションを追加」で、プラグインのカードを本体のカードと見分ける値。本体のカードの種類には / がない。 */
 const keyOf = (c: { plugin: string; card: string }) => `${c.plugin}/${c.card}`

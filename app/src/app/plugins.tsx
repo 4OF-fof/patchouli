@@ -1,21 +1,18 @@
 import { type Accessor, createMemo, createSignal } from 'solid-js'
 import type { OpenOptions, OwnApi } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
-import type { UrlPreview } from '../components/editor/NoteEditor/NoteEditor'
-import type { HoverHost } from '../components/media/HoverPreview/HoverPreview'
-import type { Selection } from '../components/media/Selection/Selection'
-import type { MenuAt } from '../components/media/Thumb/Thumb'
-import type { Blocker } from '../components/media/Unsupported/Unsupported'
-import { asNewTab } from '../components/nav/TabPane/newTab'
-import { Toast, type ToastLevel } from '../components/overlay/Toast/Toast'
+import type { UrlPreview } from '../editor/NoteEditor'
+import type { Selection } from './selection'
+import { asNewTab } from '../shell/tabs/newTab'
+import { Toast } from '../components/overlay/Toast/Toast'
+import type { ToastLevel } from '../ui/Toast/toaster'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OPS } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
-import type { MenuGroup, ScreenInfo } from '../plugins/types'
-import type { BarRequest } from '../screens/AppBar'
-import type { CardHost } from '../screens/Detail/pluginCards'
+import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
+import type { BarRequest } from './view'
 import { noteSyntax as syntaxFor } from '../screens/Note/code'
 import { embedOf as embedFor } from '../screens/Note/embed'
 import { PluginScreen } from '../screens/Plugin/PluginScreen'
@@ -55,6 +52,13 @@ export interface PluginsDeps {
   setBarRequest: (r: BarRequest) => void
   notify: (message: string, level: ToastLevel) => void
   failOpen: (e: unknown) => void
+}
+
+/** anchor はメニューを開いたボタン。開いている間にもう一度押すと閉じる。 */
+export interface MenuAt {
+  x: number
+  y: number
+  anchor?: Element
 }
 
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */

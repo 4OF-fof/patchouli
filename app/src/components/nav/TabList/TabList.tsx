@@ -1,10 +1,10 @@
 import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js'
 import { Icon } from '../../../ui/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
-import { TabMenu } from '../TabMenu/TabMenu'
-import type { TabStripProps } from '../TabStrip/TabStrip'
-import { TabItem } from '../TabStrip/TabItem'
-import { createTabRow, useSlots } from '../TabStrip/row'
+import { TabMenu } from '../../../shell/tabs/TabMenu'
+import type { TabStripProps } from '../../../shell/tabs/TabStrip'
+import { TabItem } from '../../../shell/tabs/TabItem'
+import { createTabRow, useSlots } from '../../../shell/tabs/row'
 import styles from './TabList.module.css'
 
 /** カーソルが窓の左端に来たときに出す幅（px）。 */

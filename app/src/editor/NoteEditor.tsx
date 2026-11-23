@@ -16,26 +16,18 @@ import {
   onFlush as afterFlush,
   onSettled,
 } from 'solid-js'
-import { BUILTIN_NOTES } from '../../../plugins/builtin'
-import { hostOf } from '../../../plugins/links'
-import type { CodeInfo, NotesInfo } from '../../../plugins/types'
-import {
-  EMBED_SCALES,
-  type Item,
-  type Library,
-  type Place,
-  type TextChange,
-  hrefOf,
-  thumbOf,
-} from '../../../model/library'
-import { onFlush } from '../../../model/persist'
-import type { SearchFn } from '../../../model/search'
-import { ICON_NAMES, Icon, type IconName } from '../../../ui/Icon/Icon'
-import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
-import { LinkPicker } from '../../nav/LinkPicker/LinkPicker'
-import { QuickView } from '../../overlay/QuickView/QuickView'
+import { BUILTIN_NOTES } from '../plugins/builtin'
+import { hostOf } from '../plugins/links'
+import type { CodeInfo, NotesInfo } from '../plugins/types'
+import { EMBED_SCALES, type Item, type Library, type Place, type TextChange, hrefOf, thumbOf } from '../model/library'
+import { onFlush } from '../model/persist'
+import type { SearchFn } from '../model/search'
+import { ICON_NAMES, Icon, type IconName } from '../ui/Icon/Icon'
+import { raise } from '../ui/Popover/raise'
+import { LinkPicker } from '../components/nav/LinkPicker/LinkPicker'
+import { QuickView } from '../components/overlay/QuickView/QuickView'
 import { type SlashAction, type SlashItem, slashMatches } from './commands'
-import { asNewTab } from '../../nav/TabPane/newTab'
+import { asNewTab } from '../shell/tabs/newTab'
 import { runSlash, toggleWrap, unlinkAt } from './edit'
 import { codeHighlight } from './highlight'
 import {
@@ -783,6 +775,8 @@ export function NoteEditor(props: NoteEditorProps) {
       <Show when={caret()}>
         {(c) => (
           <div
+            ref={raise}
+            popover="manual"
             class={styles.caret}
             style={{ left: `${c().left}px`, top: `${c().top}px`, height: `${c().bottom - c().top}px` }}
           />
@@ -791,6 +785,8 @@ export function NoteEditor(props: NoteEditorProps) {
       <Show when={slash() && items().length ? slash() : undefined}>
         {(s) => (
           <div
+            ref={raise}
+            popover="manual"
             class={styles.menu}
             role="listbox"
             tabindex={-1}
@@ -798,7 +794,7 @@ export function NoteEditor(props: NoteEditorProps) {
             style={{ left: `${s().left}px`, top: `${s().bottom + 6}px` }}
             onMouseDown={(e) => e.preventDefault()}
           >
-            <ScrollArea class={styles.menuScroll} viewClass={styles.menuList}>
+            <div class={styles.menuScroll}>
               <For each={items()}>
                 {(it, i) => (
                   // キー操作は本文の ↑↓ Enter が受け持つので、行はマウスで押せるだけにする
@@ -816,7 +812,7 @@ export function NoteEditor(props: NoteEditorProps) {
                   </div>
                 )}
               </For>
-            </ScrollArea>
+            </div>
           </div>
         )}
       </Show>
@@ -828,6 +824,8 @@ export function NoteEditor(props: NoteEditorProps) {
           const above = () => embed() && r().top > 80
           return (
             <div
+              ref={raise}
+              popover="manual"
               class={styles.linkMenu}
               role="toolbar"
               tabindex={-1}
@@ -957,7 +955,11 @@ export function NoteEditor(props: NoteEditorProps) {
       <Show when={!picking() && selected()}>
         {(s) => (
           <div
-            ref={bar}
+            ref={(e) => {
+              bar = e
+              raise(e)
+            }}
+            popover="manual"
             class={styles.bar}
             role="toolbar"
             tabindex={-1}

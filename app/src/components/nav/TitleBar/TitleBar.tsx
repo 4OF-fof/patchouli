@@ -1,13 +1,7 @@
-import { type Accessor, Show, createContext, useContext } from 'solid-js'
+import { Show, createContext, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import type { WindowControls } from '../../../window/controls'
 import styles from './TitleBar.module.css'
-
-export interface WindowControls {
-  maximized: Accessor<boolean>
-  onMinimize: () => void
-  onToggleMaximize: () => void
-  onClose: () => void
-}
 
 const WindowContext = createContext<WindowControls | null>(null)
 export const WindowProvider = WindowContext
