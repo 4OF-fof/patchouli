@@ -58,7 +58,6 @@ import type { NoteEditorApi } from './editor/NoteEditor'
 import { urlEmbedOf as urlEmbedFor } from './screens/Note/embed'
 import { WebScreen } from './screens/Web/WebScreen'
 import { hostOf } from './plugins/links'
-import { ProjectScreen } from './screens/Project/ProjectScreen'
 import { ProjectListScreen } from './screens/ProjectList/ProjectListScreen'
 import { Band } from './shell/band/Band'
 import { BandSlotsProvider } from './shell/band/PageBar'
@@ -267,9 +266,6 @@ export function App(props: AppProps) {
     deleteTagCover,
     goneTags,
     nextGoneTag,
-    saveProjectCover,
-    renameProject,
-    deleteProject,
     orphans,
     setOrphans,
     orphansHeld,
@@ -278,7 +274,6 @@ export function App(props: AppProps) {
     noteSynced,
     togglePin,
     pinItems,
-    toggleProjectPin,
     toggleTagPin,
   } = edits
   const background = createBackground({
@@ -329,7 +324,6 @@ export function App(props: AppProps) {
     embedOf,
     urlPreviewOf,
     noteSyntax,
-    cardHost,
     plugged,
     reloading,
     reloadPlugins,
@@ -819,23 +813,6 @@ export function App(props: AppProps) {
             onTidy={openTidy}
           />
         )
-      case 'project':
-        return (
-          <ProjectScreen
-            lib={lib()}
-            name={v.name}
-            editing={v.editing}
-            pinned={pinnedProjects().includes(v.name)}
-            onTogglePin={togglePin}
-            onToggleProjectPin={() => toggleProjectPin(v.name)}
-            onSaveCover={(cover) => saveProjectCover(v.name, cover)}
-            onRename={backend.renameProject && ((to) => renameProject(v.name, to))}
-            onDelete={backend.deleteProject && (() => deleteProject(v.name))}
-            onOpenItem={openItem}
-            onOpenGroup={openGroup}
-            cards={cardHost()}
-          />
-        )
       case 'group':
         return (
           <GroupScreen lib={lib()} id={v.id} onTogglePin={togglePin} onOpenItem={openItem} onOpenGroup={openGroup} />
@@ -873,6 +850,7 @@ export function App(props: AppProps) {
       case 'screen':
         return pluginScreen(v)
       case 'all':
+      case 'project':
       case 'asset':
       case 'note':
         return undefined

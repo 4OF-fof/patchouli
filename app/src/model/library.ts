@@ -383,6 +383,9 @@ export const emptyProject = (name: string, now = new Date()): Project => ({
 export const withProject = (lib: Library, p: Project) =>
   buildLibrary(lib.items, [...lib.projects, p], lib.today, lib.tagCovers, lib.pins, lib.formats, lib.groups)
 
+export const withGroup = (lib: Library, g: Group) =>
+  buildLibrary(lib.items, lib.projects, lib.today, lib.tagCovers, lib.pins, lib.formats, [...lib.groups, g])
+
 export function withEmptyProject(lib: Library, now = new Date()): { lib: Library; name: string } {
   const name = newProjectName(lib)
   return { lib: withProject(lib, emptyProject(name, now)), name }

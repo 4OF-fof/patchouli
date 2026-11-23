@@ -50,8 +50,10 @@ export function Band(props: BandProps) {
   }
   return (
     <div class={styles.root} onPointerDown={grab}>
-      <IconButton icon="back" label="戻る" disabled={!props.canBack} onClick={() => props.onBack()} />
-      <IconButton icon="forward" label="進む" disabled={!props.canForward} onClick={() => props.onForward()} />
+      <span class={styles.nav}>
+        <IconButton icon="back" label="戻る" disabled={!props.canBack} onClick={() => props.onBack()} />
+        <IconButton icon="forward" label="進む" disabled={!props.canForward} onClick={() => props.onForward()} />
+      </span>
       <div class={styles.center}>
         <nav class={styles.crumbs} aria-label="現在の場所">
           <For each={props.crumbs}>

@@ -20,6 +20,7 @@ import {
   toggled,
   withChanged,
   withItem,
+  withGroup,
   withProject,
   withProjectCover,
   withRenamedProject,
@@ -229,6 +230,18 @@ export function createEdits(d: EditsDeps) {
       fail(e)
     }
   }
+  const createGroup = async (place: ItemPlace) => {
+    const create = backend.createGroup
+    if (!create) return undefined
+    try {
+      const g = await create('新しいグループ', place)
+      setLib(withGroup(lib(), g))
+      return g
+    } catch (e) {
+      fail(e)
+      return undefined
+    }
+  }
   const addNote = async (name: string | undefined, place: ItemPlace) => {
     try {
       const it = await backend.createNote(newNoteName(lib(), name), place)
@@ -375,6 +388,7 @@ export function createEdits(d: EditsDeps) {
     setDeleting,
     allTags,
     createProject,
+    createGroup,
     addNote,
     createNote,
     renameTag,

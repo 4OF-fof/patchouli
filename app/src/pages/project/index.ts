@@ -1,5 +1,5 @@
 import { type Page, definePage, str } from '../../shell/page'
-import { LegacyPage } from '../legacy'
+import { ProjectPage } from './ProjectPage'
 
 export interface ProjectView {
   s: 'project'
@@ -16,5 +16,5 @@ export const projectPage: Page<ProjectView> = definePage({
     const name = str(x.name)
     return name && lib().projectBy.has(name) ? { s: 'project', name } : undefined
   },
-  component: LegacyPage,
+  component: ProjectPage,
 })

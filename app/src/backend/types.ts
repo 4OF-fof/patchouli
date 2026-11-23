@@ -424,6 +424,8 @@ export interface Backend {
   saveTabs?: (tabs: SavedTabs) => Promise<void>
   createNote(name: string, place: Place): Promise<Item>
   createProject(name: string): Promise<Project>
+  /** place の中にグループのフォルダを作る。同じ名前があれば番号を付ける。 */
+  createGroup?: (name: string, place: Place) => Promise<Group>
   saveProject(name: string, cover: CoverPart[]): Promise<void>
   /** フォルダの名前を変える。中の項目は、あとで onChanged で届く。 */
   renameProject?: (from: string, to: string) => Promise<void>

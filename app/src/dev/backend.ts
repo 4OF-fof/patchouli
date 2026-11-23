@@ -143,6 +143,10 @@ export function sampleBackend(): Backend {
     async createProject(name) {
       return emptyProject(name)
     },
+    async createGroup(name, place) {
+      const id = `group-${++n}`
+      return { id, name, project: place.project, parent: place.group, touched: '今日', mtime: Date.now() }
+    },
     async saveProject() {},
     async renameProject() {},
     async deleteProject() {},

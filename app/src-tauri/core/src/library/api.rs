@@ -14,7 +14,7 @@ use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
 use crate::library::{
-    self, ItemPatch, Library, LibraryState, Opened, Place, StoredItem, StoredProject, import,
+    self, ItemPatch, Library, LibraryState, Opened, Place, StoredGroup, StoredItem, StoredProject, import,
 };
 use crate::plugin::api::{dev_places, plugin_dir, plugin_ids};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
@@ -553,6 +553,11 @@ pub fn create_note(core: &Core, name: String, place: Place) -> Result<StoredItem
 pub fn create_project(core: &Core, name: String) -> Result<StoredProject, String> {
     let cur = core.current();
     with(cur, |l| l.create_project(&name))
+}
+
+pub fn create_group(core: &Core, name: String, place: Place) -> Result<StoredGroup, String> {
+    let cur = core.current();
+    with(cur, |l| l.create_group(&name, &place))
 }
 
 pub fn save_project(core: &Core, name: String, cover: serde_json::Value) -> Result<(), String> {

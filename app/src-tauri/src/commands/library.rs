@@ -222,6 +222,16 @@ pub async fn create_project(
 }
 
 #[tauri::command]
+pub async fn create_group(
+    core: State<'_, Core>,
+    name: String,
+    place: patchouli_core::library::Place,
+) -> Result<patchouli_core::library::StoredGroup, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::create_group(&core, name, place)).await
+}
+
+#[tauri::command]
 pub async fn save_project(
     core: State<'_, Core>,
     name: String,

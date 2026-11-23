@@ -1,0 +1,43 @@
+.root {
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  outline: none;
+}
+
+.tab {
+  height: var(--h-row);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-bottom: -1px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-control);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--ink);
+}
+
+.count {
+  font-size: var(--fs-meta);
+  color: var(--faint);
+}
+
+.tab[aria-selected='true'] .count {
+  color: var(--muted);
+}

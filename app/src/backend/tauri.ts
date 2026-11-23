@@ -482,6 +482,9 @@ export function tauriBackend(): Backend {
     async createProject(name) {
       return toProject(await invoke<StoredProject>('create_project', { name }), new Date())
     },
+    async createGroup(name, place) {
+      return toGroup(await invoke<StoredGroup>('create_group', { name, place }), new Date())
+    },
     saveProject: (name, cover) => invoke('save_project', { name, cover }),
     renameProject: (from, to) => invoke('rename_project', { from, to }),
     deleteProject: (name) => invoke('delete_project', { name }),
