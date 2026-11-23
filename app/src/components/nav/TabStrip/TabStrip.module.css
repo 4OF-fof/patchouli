@@ -52,7 +52,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  padding: 0 var(--space-4) 0 var(--space-10);
+  padding: 0 var(--space-4) 0 var(--space-8);
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -136,7 +136,7 @@
 .list[data-dragging] .tab[data-dragged] {
   z-index: 3;
   background: var(--paper);
-  box-shadow: var(--shadow-pill);
+  box-shadow: var(--shadow-popover);
   transition: none;
   cursor: grabbing;
 }

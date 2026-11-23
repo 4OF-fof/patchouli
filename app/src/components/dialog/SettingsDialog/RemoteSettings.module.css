@@ -7,7 +7,7 @@
 }
 .row,
 .block {
-  padding: var(--space-10) 0;
+  padding: var(--space-8) 0;
 }
 .row,
 .blockHead,
@@ -58,7 +58,7 @@
   margin-top: var(--space-8);
 }
 .client {
-  padding: var(--space-10) 0;
+  padding: var(--space-8) 0;
 }
 .block > .what + .client,
 .block > .what + .none {
@@ -79,7 +79,7 @@
   margin: var(--space-8) 0 0;
   padding: 0;
   list-style: none;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .perms label {
   display: flex;
@@ -90,6 +90,6 @@
 .none {
   margin: 0;
   padding: var(--space-12) 0;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   color: var(--muted);
 }

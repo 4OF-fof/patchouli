@@ -15,7 +15,7 @@
   background: var(--overlay-hover) center / cover no-repeat;
 }
 .cover[data-empty] {
-  background-image: repeating-linear-gradient(90deg, var(--glyph) 0 3px, transparent 3px 7px);
+  background-image: repeating-linear-gradient(90deg, var(--overlay-ink) 0 3px, transparent 3px 7px);
   background-size: 68% 34%;
   background-position: center;
   opacity: 0.5;

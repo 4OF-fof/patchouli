@@ -6,13 +6,13 @@
   width: var(--select-width, 100%);
   min-width: var(--select-min-width, 0);
   height: 28px;
-  padding: 0 var(--space-8) 0 var(--space-10);
-  border: 1px solid var(--line-2);
+  padding: 0 var(--space-8) 0 var(--space-8);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--ink);
   font: inherit;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   text-align: left;
   cursor: pointer;
 }
@@ -45,10 +45,10 @@
   z-index: var(--z-menu);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
   outline: 0;
 }
 .scroll {
@@ -63,12 +63,12 @@
 .option {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-8);
   height: 28px;
-  padding: 0 var(--space-10);
+  padding: 0 var(--space-8);
   border-radius: var(--radius-sm);
   color: var(--ink-2);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   white-space: nowrap;
   cursor: pointer;
 }

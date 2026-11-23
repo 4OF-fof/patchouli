@@ -8,7 +8,7 @@
 .mount {
   flex: 1;
   min-height: 0;
-  font: var(--fs-list) var(--f-sans);
+  font: var(--fs-control) var(--f-sans);
 }
 .error {
   margin: auto;
@@ -16,14 +16,14 @@
   border-radius: var(--radius-md);
   background: var(--danger-soft);
   color: var(--danger);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 
 /* プラグインが描く素の要素の既定の見た目。:where で詳細度を 0 にして、プラグインの CSS で上書きできるようにする */
 :where(.mount) :where(button) {
   height: 28px;
-  padding: 0 var(--space-10);
-  border: 1px solid var(--line-2);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--card);
   color: var(--ink);
@@ -42,12 +42,12 @@
   min-width: 0;
   height: 28px;
   padding: 0 var(--space-8);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--ink);
   font: inherit;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 /* 一覧は本体の Select と同じものを出すので、閉じているときも Select と同じ形にし、山形は背景で描く */
 :where(.mount) :where(select:not([multiple])) {

@@ -42,11 +42,11 @@
 }
 .risks li[data-full],
 .risks li[data-full] small {
-  color: var(--warm-ink);
+  color: var(--project);
 }
 .script {
   margin: 0 0 var(--space-4);
-  color: var(--warm-ink);
+  color: var(--project);
   font-size: var(--fs-meta);
 }
 .none {

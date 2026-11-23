@@ -5,7 +5,7 @@
   gap: var(--space-8);
   height: 40px;
   box-sizing: border-box;
-  padding: 0 var(--space-10);
+  padding: 0 var(--space-8);
   border-radius: var(--radius-lg);
   background: var(--overlay);
   color: var(--overlay-ink);
@@ -116,13 +116,13 @@
 .root[data-layout='row'] {
   height: auto;
   gap: var(--space-12);
-  padding: var(--space-10) var(--space-12) var(--space-10) var(--space-10);
+  padding: var(--space-8) var(--space-12) var(--space-8) var(--space-8);
   border: 1px solid var(--card);
   border-radius: var(--radius-lg);
   background: var(--side);
   color: var(--muted);
   backdrop-filter: none;
-  --overlay-track: var(--line-2);
+  --overlay-track: var(--line-strong);
   --overlay-hover: var(--card);
 }
 .root[data-layout='row'] > .play {

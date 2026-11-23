@@ -5,7 +5,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: var(--space-40) var(--space-48);
+  padding: var(--space-32) var(--space-48);
   background: var(--scrim);
 }
 .root {
@@ -17,8 +17,8 @@
   overflow: hidden;
   border-radius: var(--radius-lg);
   background: var(--paper);
-  border: 1px solid var(--line-2);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-popover);
 }
 .root:focus {
   outline: none;
@@ -32,8 +32,8 @@
 }
 .side h2 {
   margin: 0;
-  padding: var(--space-24) var(--space-20) var(--space-12);
-  font-size: var(--fs-heading);
+  padding: var(--space-24) var(--space-16) var(--space-12);
+  font-size: var(--fs-display);
   font-weight: 600;
 }
 .list {
@@ -41,7 +41,7 @@
   min-height: 0;
 }
 .listView {
-  padding: var(--space-4) var(--space-10) var(--space-12);
+  padding: var(--space-4) var(--space-8) var(--space-12);
 }
 .search {
   display: flex;
@@ -54,7 +54,7 @@
   border-radius: var(--radius-lg);
   background: var(--card);
   color: var(--muted);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .search:focus-within {
   border-color: var(--accent);
@@ -110,12 +110,12 @@
   align-items: center;
   gap: var(--space-8);
   width: 100%;
-  padding: var(--space-6) var(--space-10);
+  padding: var(--space-6) var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
   background: none;
   color: var(--ink-2);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   text-align: left;
   cursor: pointer;
 }
@@ -140,8 +140,8 @@
   min-width: 18px;
   padding: 0 var(--space-4);
   border-radius: var(--radius-sm);
-  background: var(--warm);
-  color: var(--warm-ink);
+  background: var(--project-bg);
+  color: var(--project);
   font: normal 600 var(--fs-tiny)/16px var(--f-mono);
   text-align: center;
 }
@@ -160,14 +160,14 @@
   width: 100%;
 }
 .plus {
-  font-size: var(--fs-large);
+  font-size: var(--fs-title);
   line-height: 1;
 }
 .main {
   min-height: 0;
 }
 .mainView {
-  padding: var(--space-28) var(--space-40) var(--space-40);
+  padding: var(--space-24) var(--space-32) var(--space-32);
 }
 /* 説明が文節の途中や 1 字だけで折り返さないようにする */
 .page {
@@ -183,14 +183,14 @@
   border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .status[data-error] {
   background: var(--danger-soft);
   color: var(--danger);
 }
 .head {
-  margin-right: var(--space-20);
+  margin-right: var(--space-16);
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -200,11 +200,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-10);
+  gap: var(--space-8);
 }
 .head h3 {
   margin: 0;
-  font-size: var(--fs-heading);
+  font-size: var(--fs-display);
   font-weight: 600;
 }
 .actions {
@@ -233,8 +233,8 @@
   color: var(--muted);
 }
 .desc {
-  margin: var(--space-10) 0 0;
-  font-size: var(--fs-list);
+  margin: var(--space-8) 0 0;
+  font-size: var(--fs-control);
   color: var(--muted);
 }
 .problems {
@@ -247,16 +247,16 @@
 .problems li {
   padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-md);
-  background: var(--warm);
-  color: var(--warm-ink);
-  font-size: var(--fs-list);
+  background: var(--project-bg);
+  color: var(--project);
+  font-size: var(--fs-control);
 }
 .problems li[data-level='error'] {
   background: var(--danger-soft);
   color: var(--danger);
 }
 .mainView section {
-  margin-top: var(--space-28);
+  margin-top: var(--space-24);
 }
 .mainView h4 {
   margin: 0 0 var(--space-6);
@@ -267,7 +267,7 @@
 .row,
 .field {
   min-height: 56px;
-  padding: var(--space-10) 0;
+  padding: var(--space-8) 0;
   border-top: 1px solid var(--line);
 }
 .row {
@@ -303,7 +303,7 @@
 }
 .row[data-full] .name,
 .row[data-full] .hint {
-  color: var(--warm-ink);
+  color: var(--project);
 }
 .chips {
   display: flex;
@@ -314,7 +314,7 @@
 }
 .ext {
   padding: 1px var(--space-6);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   font: var(--fs-tiny) var(--f-mono);
   color: var(--ink-2);
@@ -368,7 +368,7 @@
 }
 .none {
   margin: 0;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   color: var(--muted);
 }
 .mainView .none {
@@ -385,9 +385,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  margin: var(--space-14) 0 0;
-  padding: var(--space-10) var(--space-12);
-  border: 1px solid var(--line-2);
+  margin: var(--space-12) 0 0;
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   font-size: var(--fs-body);
 }

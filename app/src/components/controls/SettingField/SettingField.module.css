@@ -3,7 +3,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-12);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .text {
   display: flex;
@@ -25,7 +25,7 @@
   height: 28px;
   min-width: 160px;
   padding: 0 var(--space-8);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--ink);
@@ -46,7 +46,7 @@
   height: 20px;
   margin: 0;
   border-radius: var(--radius-md);
-  background: var(--line-2);
+  background: var(--line-strong);
   cursor: pointer;
   transition: background 0.15s;
 }

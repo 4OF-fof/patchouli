@@ -13,7 +13,7 @@ const meta = {
   args: { lib, rows: [], selected: 0, terms: [], onRun: () => {} },
   decorators: [
     (Story) => (
-      <div role="listbox" style={{ width: '600px', padding: '6px', background: 'var(--float)' }}>
+      <div role="listbox" style={{ width: '600px', padding: '6px', background: 'var(--raised)' }}>
         <Story />
       </div>
     ),

@@ -26,7 +26,7 @@
 }
 .root[data-kind='note'] .ic {
   background: var(--card);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
 }
 .root[data-kind='project'] .ic {
   background: var(--accent-soft);

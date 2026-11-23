@@ -18,18 +18,18 @@
 .root {
   border-radius: var(--radius-lg);
   background: var(--paper);
-  border: 1px solid var(--line-2);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-popover);
 }
 .body {
-  padding: var(--space-20);
+  padding: var(--space-16);
 }
 .body:focus {
   outline: none;
 }
 .root h2 {
   margin: 0 var(--space-32) var(--space-12) 0;
-  font-size: var(--fs-heading);
+  font-size: var(--fs-display);
   font-weight: 600;
 }
 .root dl {
@@ -37,7 +37,7 @@
   flex-direction: column;
   gap: var(--space-4);
   margin: 0;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .row {
   display: grid;

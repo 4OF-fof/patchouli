@@ -2,13 +2,13 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: var(--title-bar);
+  height: var(--h-tab);
   flex: none;
   padding-left: var(--space-4);
   border-bottom: 1px solid var(--line);
   background: var(--side);
   color: var(--ink-2);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   user-select: none;
 }
 .start {
@@ -21,7 +21,7 @@
 /* タブが並んでも、窓をつかんで動かせる所を残す */
 .drag {
   flex: 1;
-  min-width: var(--space-40);
+  min-width: var(--space-32);
   align-self: stretch;
 }
 .buttons {
@@ -53,5 +53,5 @@
 }
 .buttons .close:hover {
   background: var(--danger);
-  color: var(--glyph);
+  color: var(--overlay-ink);
 }

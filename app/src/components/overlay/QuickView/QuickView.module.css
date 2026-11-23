@@ -5,12 +5,12 @@
   flex-direction: column;
   gap: var(--space-8);
   width: 320px;
-  padding: var(--space-10);
-  border: 1px solid var(--line-2);
+  padding: var(--space-8);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-list);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--fs-control);
   color: var(--ink);
 }
 .head {

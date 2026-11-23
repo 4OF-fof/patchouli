@@ -3,7 +3,7 @@
   align-items: center;
   width: 112px;
   height: 28px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--card);
 }
@@ -14,7 +14,7 @@
   border-color: var(--accent);
 }
 .root[data-disabled] {
-  border-color: var(--line-2);
+  border-color: var(--line-strong);
 }
 .input {
   flex: 1;

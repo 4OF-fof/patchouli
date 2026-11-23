@@ -3,13 +3,13 @@
   align-items: center;
   gap: var(--space-8);
   height: 28px;
-  padding: 0 var(--space-8) 0 var(--space-10);
-  border: 1px solid var(--line-2);
+  padding: 0 var(--space-8) 0 var(--space-8);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--ink);
   font: inherit;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   cursor: pointer;
 }
 .root:hover {
@@ -41,12 +41,12 @@
   position: fixed;
   z-index: var(--z-menu);
   width: 248px;
-  padding: var(--space-10);
-  border: 1px solid var(--line-2);
+  padding: var(--space-8);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
-  font-size: var(--fs-list);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--fs-control);
 }
 .pop[data-up] {
   transform: translateY(-100%);
@@ -114,7 +114,7 @@
 }
 .day[aria-pressed='true'] {
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--on-accent-strong);
   font-weight: 600;
 }
 .day:focus-visible {
@@ -126,7 +126,7 @@
   justify-content: space-between;
   margin-top: var(--space-8);
   padding-top: var(--space-8);
-  border-top: 1px solid var(--line-2);
+  border-top: 1px solid var(--line-strong);
 }
 .foot button {
   padding: var(--space-2) var(--space-6);

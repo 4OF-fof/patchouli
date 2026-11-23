@@ -148,7 +148,7 @@
   width: 0.85em;
   height: 0.85em;
   margin-right: 0.35em;
-  border: 1.5px solid var(--line-2);
+  border: 1.5px solid var(--line-strong);
   border-radius: var(--radius-sm);
   vertical-align: -0.08em;
   cursor: pointer;
@@ -162,23 +162,23 @@
   text-decoration: line-through;
 }
 .quote {
-  padding-left: var(--space-14) !important;
-  border-left: 3px solid var(--line-2);
+  padding-left: var(--space-12) !important;
+  border-left: 3px solid var(--line-strong);
   color: var(--muted);
 }
 .hr {
   display: inline-block;
   width: 100%;
   vertical-align: middle;
-  border-top: 1px solid var(--line-2);
+  border-top: 1px solid var(--line-strong);
 }
 
 .codeLine {
   position: relative;
-  padding: 0 var(--space-14) !important;
+  padding: 0 var(--space-12) !important;
   color: var(--base05);
   font-family: var(--f-mono);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   line-height: 1.6;
 }
 /* 選択の色は CodeMirror の層に本文より下（z-index が -1 から下）で描くので、行に地を塗ると隠れる。地はその層より下に敷く */
@@ -190,14 +190,14 @@
   background: var(--base00);
 }
 .codeTop {
-  padding-top: var(--space-10) !important;
+  padding-top: var(--space-8) !important;
 }
 .codeTop::before {
   border-top-left-radius: var(--radius-md);
   border-top-right-radius: var(--radius-md);
 }
 .codeBottom {
-  padding-bottom: var(--space-10) !important;
+  padding-bottom: var(--space-8) !important;
 }
 .codeBottom::before {
   border-bottom-left-radius: var(--radius-md);
@@ -269,7 +269,7 @@
   top: var(--space-4);
   right: 0;
   padding: var(--space-2) var(--space-8);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--side);
   font: inherit;
@@ -349,11 +349,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  padding: var(--space-4) var(--space-10) var(--space-4) var(--space-4);
+  padding: var(--space-4) var(--space-8) var(--space-4) var(--space-4);
   border: 1px solid var(--card);
   border-radius: var(--radius-md);
   background: var(--side);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   line-height: 1.6;
   color: var(--ink);
 }
@@ -399,18 +399,18 @@
   object-fit: cover;
 }
 .pageCover:not([data-image]) {
-  padding: var(--space-10) var(--space-10) 0;
+  padding: var(--space-8) var(--space-8) 0;
 }
 .pageTitle {
   display: block;
   width: fit-content;
   max-width: 100%;
-  padding: var(--space-4) var(--space-10);
+  padding: var(--space-4) var(--space-8);
   overflow: hidden;
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-pill);
-  font-size: var(--fs-list);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--fs-control);
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -418,9 +418,9 @@
 }
 .pageCover[data-image] > .pageTitle {
   position: absolute;
-  left: var(--space-10);
-  bottom: var(--space-10);
-  max-width: calc(100% - var(--space-10) * 2);
+  left: var(--space-8);
+  bottom: var(--space-8);
+  max-width: calc(100% - var(--space-8) * 2);
 }
 .pageSite {
   display: block;
@@ -449,8 +449,8 @@
 .cell {
   min-width: 80px;
   height: 34px;
-  padding: var(--space-6) var(--space-10);
-  border: 1px solid var(--line-2);
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--line-strong);
   vertical-align: top;
   cursor: text;
 }
@@ -470,7 +470,7 @@
   width: 100%;
   min-width: 80px;
   height: 34px;
-  padding: var(--space-6) var(--space-10);
+  padding: var(--space-6) var(--space-8);
   border: 0;
   background: none;
   color: inherit;
@@ -485,10 +485,10 @@
   display: flex;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
 }
 .tableTools[hidden] {
   display: none;
@@ -515,10 +515,10 @@
   display: flex;
   flex-direction: column;
   min-width: 200px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
 }
 .menuScroll {
   max-height: 320px;
@@ -529,9 +529,9 @@
 .item {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-8);
   height: 30px;
-  padding: 0 var(--space-10);
+  padding: 0 var(--space-8);
   border-radius: var(--radius-sm);
   font-size: var(--fs-body);
   color: var(--ink-2);
@@ -547,10 +547,10 @@
   display: flex;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
 }
 .linkMenu button {
   height: 26px;
@@ -559,7 +559,7 @@
   border-radius: var(--radius-sm);
   background: none;
   color: var(--ink);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -575,7 +575,7 @@
   align-self: stretch;
   width: 1px;
   margin: var(--space-2) var(--space-2);
-  background: var(--line-2);
+  background: var(--line-strong);
 }
 .caret {
   position: fixed;
@@ -593,10 +593,10 @@
   gap: var(--space-2);
   padding: var(--space-2);
   transform: translateY(-100%);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
 }
 .bar button {
   display: grid;

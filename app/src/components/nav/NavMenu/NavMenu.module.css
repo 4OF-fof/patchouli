@@ -1,9 +1,9 @@
 .root {
   width: 240px;
   border-radius: var(--radius-lg);
-  background: var(--float);
-  border: 1px solid var(--line-2);
-  box-shadow: var(--shadow);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-popover);
 }
 .scroll {
   max-height: var(--nav-menu-height, none);
@@ -16,21 +16,21 @@
 .root hr {
   border: 0;
   height: 1px;
-  background: var(--line-2);
+  background: var(--line-strong);
   margin: var(--space-4) var(--space-4);
 }
 .root button {
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-8);
   height: 36px;
-  padding: 0 var(--space-10);
+  padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink-2);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;

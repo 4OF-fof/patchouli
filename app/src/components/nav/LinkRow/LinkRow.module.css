@@ -9,7 +9,7 @@
   border-radius: var(--radius-sm);
   background: none;
   color: inherit;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   text-align: left;
   cursor: pointer;
 }
@@ -42,7 +42,7 @@
   color: var(--muted);
 }
 .root[data-missing] > span {
-  border-bottom: 1px dashed var(--line-2);
+  border-bottom: 1px dashed var(--line-strong);
   color: var(--muted);
 }
 .cap {

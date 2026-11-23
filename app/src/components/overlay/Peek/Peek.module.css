@@ -12,10 +12,10 @@
   left: calc(50% - var(--w) / 2);
   width: var(--w);
   overflow: hidden;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
   background: var(--paper);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-popover);
 }
 .panel:focus {
   outline: none;
@@ -36,8 +36,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--float);
-  box-shadow: var(--shadow-pill);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
   color: var(--muted);
   cursor: pointer;
 }

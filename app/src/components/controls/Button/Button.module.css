@@ -1,7 +1,7 @@
 .root {
   height: 32px;
-  padding: 0 var(--space-14);
-  border: 1px solid var(--line-2);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--card);
   cursor: pointer;
@@ -15,13 +15,13 @@
 }
 .root[data-size='sm'] {
   height: 28px;
-  padding: 0 var(--space-10);
+  padding: 0 var(--space-8);
   font-size: var(--fs-meta);
 }
 .root[data-variant='primary'] {
   border: 0;
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--on-accent-strong);
   font-weight: 600;
 }
 .root[data-variant='primary']:disabled {
@@ -47,7 +47,7 @@
   border-color: var(--danger);
 }
 .root[data-variant='danger']:disabled {
-  border-color: var(--line-2);
+  border-color: var(--line-strong);
   background: transparent;
   color: var(--muted);
   cursor: default;

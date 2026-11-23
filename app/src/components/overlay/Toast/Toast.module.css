@@ -1,24 +1,24 @@
 .root {
   --tone: var(--muted);
   --act: var(--accent);
-  --edge: var(--line-2);
+  --edge: var(--line-strong);
   display: inline-flex;
   align-items: center;
   min-height: 40px;
   max-width: 100%;
-  padding: 0 var(--space-16) 0 var(--space-14);
+  padding: 0 var(--space-16) 0 var(--space-12);
   border: 1px solid var(--edge);
   border-radius: var(--radius-lg);
   background: color-mix(in oklab, var(--tone) var(--tint, 0%), var(--card));
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-popover);
   color: color-mix(in oklab, var(--tone) var(--tint, 0%), var(--ink));
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .success {
   --tone: var(--ok);
 }
 .warning {
-  --tone: var(--warm-ink);
+  --tone: var(--project);
 }
 .error {
   --tone: var(--danger);
@@ -35,7 +35,7 @@
 }
 .icon {
   flex: none;
-  margin-right: var(--space-10);
+  margin-right: var(--space-8);
   color: var(--tone);
 }
 .msg {
@@ -50,27 +50,27 @@
   cursor: pointer;
 }
 .root .act {
-  margin-left: var(--space-14);
+  margin-left: var(--space-12);
   padding: 0 var(--space-6);
   color: var(--act);
   font-weight: 600;
 }
 .root .quiet {
-  padding: 0 var(--space-10) 0 var(--space-6);
+  padding: 0 var(--space-8) 0 var(--space-6);
   color: var(--muted);
 }
 .root .quiet:hover {
   color: var(--ink);
 }
 .msg + .quiet {
-  margin-left: var(--space-14);
+  margin-left: var(--space-12);
 }
 .x {
   flex: none;
   display: grid;
   place-items: center;
   width: 26px;
-  margin-left: var(--space-10);
+  margin-left: var(--space-8);
   color: var(--muted);
 }
 .act + .x {

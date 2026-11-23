@@ -31,9 +31,9 @@
   width: 26px;
   height: 26px;
   border-radius: var(--radius-md);
-  background: var(--float);
+  background: var(--raised);
   color: var(--muted);
-  box-shadow: var(--shadow-pill);
+  box-shadow: var(--shadow-popover);
 }
 .root[data-look='float'][aria-pressed='true'] {
   color: var(--accent);

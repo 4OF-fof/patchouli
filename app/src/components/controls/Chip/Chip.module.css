@@ -56,7 +56,7 @@
   padding: 0 var(--space-4) 0 var(--space-12);
 }
 .root[data-size='lg'] .remove {
-  padding: 0 var(--space-10) 0 var(--space-4);
+  padding: 0 var(--space-8) 0 var(--space-4);
 }
 .root[aria-pressed='false'] {
   background: var(--side);

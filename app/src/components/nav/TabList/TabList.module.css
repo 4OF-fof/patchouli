@@ -12,10 +12,10 @@
   padding: var(--space-6);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--float);
-  box-shadow: var(--shadow-float);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
   color: var(--ink-2);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   user-select: none;
   transition:
     transform 0.14s ease,
@@ -126,7 +126,7 @@
   visibility: visible;
 }
 .close:hover {
-  background: var(--line-2);
+  background: var(--line-strong);
   color: var(--ink);
 }
 .count {
@@ -150,7 +150,7 @@
 .list[data-dragging] .tab[data-dragged] {
   z-index: 3;
   background: var(--paper);
-  box-shadow: var(--shadow-pill);
+  box-shadow: var(--shadow-popover);
   transition: none;
   cursor: grabbing;
 }

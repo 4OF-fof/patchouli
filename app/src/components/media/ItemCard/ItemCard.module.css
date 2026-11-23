@@ -73,5 +73,5 @@
 .mark[aria-checked='true'] {
   border-color: var(--accent);
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--on-accent-strong);
 }
