@@ -220,14 +220,9 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   mount(el: HTMLElement, api: ScreenApi<T>): void | (() => void)
 }
 
-/** 概要カードを配置できる画面。tag はタグの概要、project はプロジェクトの概要。 */
-export type CoverOn = 'tag' | 'project'
-
-/** タグやプロジェクトの概要欄に配置されたカード 1 枚に対する API。 */
+/** プロジェクトの概要欄に配置されたカード 1 枚に対する API。 */
 export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
-  /** 配置先の画面種別（tag はタグの概要、project はプロジェクトの概要）。 */
-  on: CoverOn
-  /** タグ名またはプロジェクト名。 */
+  /** プロジェクト名。 */
   name: string
   /** カードの ID。同じ概要欄に同種のカードを複数配置した際の識別に使える。 */
   id: string
@@ -240,7 +235,7 @@ export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>
   /** 編集モードの開始・終了時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onEditing(fn: (editing: boolean) => void): () => void
   /**
-   * items() は画面に表示されている対象項目の一覧。タグ画面でサブタグ絞り込み中は絞り込み後の項目、プロジェクト画面ではサブフォルダ内を含む全項目。
+   * items() はプロジェクトの全項目（サブフォルダ内を含む）。
    * items.list などはライブラリの操作（Ops）。
    */
   items: Ops['items'] & (() => LibraryItem[])
@@ -250,14 +245,12 @@ export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>
   openTag(tag: string, opts?: OpenOptions): void
 }
 
-/** タグやプロジェクトの概要欄に追加するカード 1 種類。plugin.json の page の type が必要。 */
+/** プロジェクトの概要欄に追加するカード 1 種類。plugin.json の page の type が必要。 */
 export interface CoverModule<T extends PluginTypes = PluginTypes> {
   /** カードの見出しと「セクションを追加」メニューに表示する名前。 */
   label: string
   /** 「セクションを追加」メニューで名前の下に表示する補足説明。 */
   note?: string
-  /** 配置できる画面（省略時は両方）。 */
-  on?: CoverOn[]
   /** 1 つの概要欄に複数配置できるか（省略時は false）。 */
   multiple?: boolean
   /** el 内にカードを描画する。el の幅は概要欄の幅になり、高さは描画内容に合わせて決まる。戻り値の関数は破棄時に呼ばれる。 */

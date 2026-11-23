@@ -92,22 +92,10 @@ export type CoverPart = { id: string } & (
   | PluginCard
 )
 
-export type TagCoverPart = { id: string } & (
-  | { type: 'desc'; text: string }
-  | { type: 'kids' }
-  | { type: 'exts' }
-  | { type: 'together' }
-  | PluginCard
-)
+export type TagCoverPart = { id: string } & ({ type: 'desc'; text: string } | { type: 'kids' })
 
 export const COVER_TYPES: ReadonlySet<string> = new Set<CoverPart['type']>(['desc', 'todo', 'links', 'plugin'])
-export const TAG_COVER_TYPES: ReadonlySet<string> = new Set<TagCoverPart['type']>([
-  'desc',
-  'kids',
-  'exts',
-  'together',
-  'plugin',
-])
+export const TAG_COVER_TYPES: ReadonlySet<string> = new Set<TagCoverPart['type']>(['desc', 'kids'])
 
 export interface Project {
   name: string

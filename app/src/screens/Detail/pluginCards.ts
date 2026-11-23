@@ -1,4 +1,4 @@
-import type { CoverOn, Json, OpenOptions, OwnApi } from '../../../plugins/sdk'
+import type { Json, OpenOptions, OwnApi } from '../../../plugins/sdk'
 import { type PluginCard, newCardId } from '../../model/library'
 import type { CoverInfo, UiRef } from '../../plugins/types'
 import { moved } from './parts'
@@ -16,21 +16,20 @@ export interface CardHost {
 /** 「セクションを追加」で、プラグインのカードを本体のカードと見分ける値。本体のカードの種類には / がない。 */
 const keyOf = (c: { plugin: string; card: string }) => `${c.plugin}/${c.card}`
 
-/** on の画面に、いまのプラグインが出すカード。 */
-export const infoOf = (host: CardHost | undefined, on: CoverOn, c: { type: string }) =>
+/** いまのプラグインが出すカード。 */
+export const infoOf = (host: CardHost | undefined, c: { type: string }) =>
   c.type === 'plugin' && 'plugin' in c && 'card' in c
-    ? host?.cards.find((x) => x.on.includes(on) && x.plugin === c.plugin && x.card === c.card)
+    ? host?.cards.find((x) => x.plugin === c.plugin && x.card === c.card)
     : undefined
 
 /** 概要に出すカード。出せないプラグインのカードは、保存のために並びに残して隠す。 */
-export const shownCards = <C extends { type: string }>(host: CardHost | undefined, on: CoverOn, cover: C[]) =>
-  cover.filter((c) => c.type !== 'plugin' || infoOf(host, on, c))
+export const shownCards = <C extends { type: string }>(host: CardHost | undefined, cover: C[]) =>
+  cover.filter((c) => c.type !== 'plugin' || infoOf(host, c))
 
 /** 概要に足せるプラグインのカード。 */
-export const addableCards = (host: CardHost | undefined, on: CoverOn, cover: { type: string }[]) =>
+export const addableCards = (host: CardHost | undefined, cover: { type: string }[]) =>
   (host?.cards ?? [])
-    .filter((x) => x.on.includes(on))
-    .filter((x) => x.multiple || !cover.some((c) => infoOf(host, on, c) === x))
+    .filter((x) => x.multiple || !cover.some((c) => infoOf(host, c) === x))
     .map((x) => ({ type: keyOf(x), label: x.label, note: x.note }))
 
 /** 「セクションを追加」で選んだプラグインのカード。本体のカードなら undefined。 */

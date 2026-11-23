@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo } from 'solid-js'
-import type { CoverApi, CoverOn, Json } from '../../../plugins/sdk'
+import type { CoverApi, Json } from '../../../plugins/sdk'
 import { NoneText } from '../../components/base/NoneText/NoneText'
 import { PluginView } from '../../components/media/PluginView/PluginView'
 import type { Item, Library, PluginCard } from '../../model/library'
@@ -10,8 +10,7 @@ import { type CardHost, infoOf } from './pluginCards'
 
 interface CardProps {
   lib: Library
-  on: CoverOn
-  /** タグの名前か、プロジェクトの名前。 */
+  /** プロジェクトの名前。 */
   name: string
   items: Item[]
   editing?: boolean
@@ -64,7 +63,6 @@ function Card(props: CardProps & { host: CardHost; info: CoverInfo; part: Part }
   const own = props.host.own(props.part.plugin)
   const api: CoverApi = {
     ...own,
-    on: props.on,
     name: props.name,
     id: props.part.id,
     get value() {
@@ -104,12 +102,12 @@ function Card(props: CardProps & { host: CardHost; info: CoverInfo; part: Part }
   )
 }
 
-/** プラグインが足したカード。いまのプラグインがこの画面に出さないカードは、何も描かない。 */
+/** プラグインが足したカード。いまのプラグインが出さないカードは、何も描かない。 */
 export function PluginCardView(props: PluginCardViewProps) {
   const part = createMemo(() => props.cover.find((c): c is Part => c.id === props.id && c.type === 'plugin'))
   const info = createMemo(() => {
     const p = part()
-    return p && infoOf(props.host, props.on, p)
+    return p && infoOf(props.host, p)
   })
   return (
     <Show when={props.host}>

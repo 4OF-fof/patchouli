@@ -59,13 +59,8 @@ const MEDIA_OF: Record<string, Media> = {
 type RawCard<C> = C extends unknown ? Omit<C, 'id'> : never
 
 const TAG_COVERS: Record<string, RawCard<TagCoverPart>[]> = {
-  写真: [
-    { type: 'desc', text: 'カメラで撮った写真。旅行や街はサブタグに分ける。' },
-    { type: 'kids' },
-    { type: 'exts' },
-    { type: 'together' },
-  ],
-  UI: [{ type: 'kids' }, { type: 'exts' }],
+  写真: [{ type: 'desc', text: 'カメラで撮った写真。旅行や街はサブタグに分ける。' }, { type: 'kids' }],
+  UI: [{ type: 'kids' }],
 }
 
 type RawBlock = ['p' | 'h2' | 'li', string]

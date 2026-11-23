@@ -1,12 +1,11 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { CoverOn, Deps, Detail, On, Permission, SettingValue, Type } from '../../plugins/sdk'
+import type { Deps, Detail, On, Permission, SettingValue, Type } from '../../plugins/sdk'
 import type { ToastLevel } from '../components/overlay/Toast/Toast'
 
 export type {
   Capability,
   CommandDep,
-  CoverOn,
   Deps,
   Manifest,
   On,
@@ -104,12 +103,11 @@ export interface NotesInfo {
   slash: SlashInfo[]
 }
 
-/** プラグインが概要に足すカード。card はスクリプトの covers のキー。 */
+/** プラグインがプロジェクトの概要に足すカード。card はスクリプトの covers のキー。 */
 export interface CoverInfo extends UiRef {
   card: string
   label: string
   note: string
-  on: CoverOn[]
   multiple: boolean
 }
 

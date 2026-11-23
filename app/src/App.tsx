@@ -715,12 +715,10 @@ export function App(props: AppProps) {
                 tag={v.tag}
                 pinned={pinnedTags().includes(v.tag)}
                 onOpenItem={openItem}
-                onOpenTag={(tag) => go({ s: 'tag', tag })}
                 onTogglePin={togglePin}
                 onToggleTagPin={() => toggleTagPin(v.tag)}
                 onRename={(to) => requestRenameTag(v.tag, to)}
                 onSaveCover={(cover) => saveTagCover(v.tag, cover)}
-                cards={cardHost()}
               />
             )
           }

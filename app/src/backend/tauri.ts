@@ -140,7 +140,6 @@ async function fromScripts(scripts: ScriptInfo[]) {
       card,
       label: d.label,
       note: d.note ?? '',
-      on: d.on ?? ['tag', 'project'],
       multiple: d.multiple ?? false,
       plugin: s.plugin,
       module: s.module,

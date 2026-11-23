@@ -57,7 +57,7 @@ export function ProjectScreen(props: ProjectScreenProps) {
   const here = () => ({ project: props.name, group: null })
   const list = () => (flat() ? lib().inProject(props.name) : lib().inPlace(here()))
   const cover = () => p()?.cover ?? []
-  const shownCover = createMemo(() => shownCards(props.cards, 'project', cover()))
+  const shownCover = createMemo(() => shownCards(props.cards, cover()))
   const isShown = (c: CoverPart) => shownCover().includes(c)
   const save = (next: CoverPart[]) => props.onSaveCover?.(next)
   const pick = (type: string) => {
@@ -163,7 +163,6 @@ export function ProjectScreen(props: ProjectScreenProps) {
                         <PluginCardView
                           lib={lib()}
                           host={props.cards}
-                          on="project"
                           name={props.name}
                           id={id}
                           cover={cover()}
@@ -180,7 +179,7 @@ export function ProjectScreen(props: ProjectScreenProps) {
               </For>
               <Show when={editing()}>
                 <AddPart
-                  parts={[...addable(PARTS, PART_TYPES, cover()), ...addableCards(props.cards, 'project', cover())]}
+                  parts={[...addable(PARTS, PART_TYPES, cover()), ...addableCards(props.cards, cover())]}
                   open={addOpen()}
                   onToggle={() => setAddOpen(!addOpen())}
                   onPick={pick}
