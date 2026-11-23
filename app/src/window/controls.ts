@@ -1,7 +1,7 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { Window as TauriWindow } from '@tauri-apps/api/window'
-import { type Accessor, createSignal, onCleanup } from 'solid-js'
+import { type Accessor, createContext, createSignal, onCleanup, useContext } from 'solid-js'
 
 export interface WindowControls {
   maximized: Accessor<boolean>
@@ -9,6 +9,11 @@ export interface WindowControls {
   onToggleMaximize: () => void
   onClose: () => void
 }
+
+const WindowContext = createContext<WindowControls | null>(null)
+/** OS の枠を外した本体の窓のボタン。Web では渡さない。 */
+export const WindowProvider = WindowContext
+export const useWindowControls = () => useContext(WindowContext)
 
 /** 次の起動でページが描かれるまでウィンドウに塗る色を覚えてもらう。 */
 export function rememberBackground(color: string) {

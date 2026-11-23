@@ -98,7 +98,7 @@ export function ProjectScreen(props: ProjectScreenProps) {
           actions={
             <>
               <PinToggle
-                where="ホームに"
+                where="サイドバーの先頭に"
                 pressed={pinned()}
                 onClick={() => {
                   setPinned(!pinned())

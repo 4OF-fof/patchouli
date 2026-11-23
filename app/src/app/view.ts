@@ -15,16 +15,7 @@ export interface ScreenPlace {
   icon: IconName
 }
 
-export type BarState =
-  | 'closed'
-  | 'menu'
-  | 'search'
-  | 'command'
-  | 'prompt'
-  | 'help'
-  | 'plugins'
-  | 'libraries'
-  | 'settings'
+export type BarState = 'closed' | 'search' | 'command' | 'prompt' | 'help' | 'plugins' | 'libraries' | 'settings'
 
 export interface BarRequest {
   state: BarState
@@ -35,6 +26,10 @@ export interface Tab {
   id: number
   stack: Accessor<View[]>
   setStack: (s: View[]) => void
+  /** 戻って外れた段。近いものから並べる。 */
+  ahead: Accessor<View[]>
+  back: () => void
+  forward: () => void
   /** 裏に開いたタブの、開いたもとのタブ。 */
   from?: Tab
 }

@@ -1,36 +1,112 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
+import { createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { ThumbMakingProvider } from '../components/media/Thumb/Thumb'
 import type { Activity } from '../app/background'
-import { WindowProvider } from '../components/nav/TitleBar/TitleBar'
+import { WindowProvider } from '../window/controls'
 import { sampleBackend } from '../dev/backend'
 import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from '../dev/samples/library'
+import { Band } from '../shell/band/Band'
+import { Frame } from '../shell/frame/Frame'
+import { OverlayHost, OverlayProvider, createOverlay } from '../shell/overlay'
+import { Sidebar } from '../shell/sidebar/Sidebar'
+import { TabPane } from '../shell/tabs/TabPane'
+import { TabStrip } from '../shell/tabs/TabStrip'
+import { AllScreen } from './All/AllScreen'
 import { AppBar, type AppBarProps } from './AppBar'
-import type { Place } from '../app/view'
-import { PlaceBar, placeEntries } from './PlaceBar'
-import { EditionScreen } from './Edition/EditionScreen'
-import { ScreenFrame } from './ScreenFrame'
 
 const meta = {
-  title: '画面/タイトルバー',
+  title: '画面/ウィンドウ',
   parameters: { layout: 'fullscreen' },
 } satisfies Meta
 export default meta
 type Story = StoryObj
 
-const bar = (o: Partial<AppBarProps> = {}, place: { here?: Place; crumbs?: string[] } = {}) => {
+interface FrameOptions {
+  sidebar?: 'open' | 'pinned'
+  crumbs?: string[]
+  activities?: Activity[]
+}
+
+const frame = (o: Partial<AppBarProps> = {}, f: FrameOptions = {}) => {
   const lib = sampleLibrary()
+  const overlay = createOverlay()
+  const [open, setOpen] = createSignal(f.sidebar !== undefined)
+  const [pinned, setPinned] = createSignal(f.sidebar === 'pinned')
+  const crumbs = f.crumbs ?? ['すべて']
   return (
-    <ScreenFrame
-      bar={
-        <>
-          <AppBar lib={lib} search={sampleBackend().search} {...o} />
-          <PlaceBar crumbs={place.crumbs ?? ['ホーム']} places={() => placeEntries(lib, place.here ?? 'home')} />
-        </>
-      }
-    >
-      <EditionScreen lib={lib} pinnedProjects={PINNED_PROJECTS} pinnedTags={PINNED_TAGS} />
-    </ScreenFrame>
+    <OverlayProvider value={overlay}>
+      <Frame
+        tabs={
+          <TabStrip
+            tabs={[
+              { id: 1, label: crumbs.at(-1) ?? '', icon: 'grid' },
+              { id: 2, label: PINNED_PROJECTS[0] ?? '', icon: 'project' },
+            ]}
+            current={1}
+            onSelect={() => {}}
+            onClose={() => {}}
+            onNew={() => {}}
+          />
+        }
+        sidebar={(slot) => (
+          <Sidebar
+            ref={slot.ref}
+            class={slot.class}
+            pinned={slot.pinned}
+            library="dev-library"
+            places={[{ id: 'all', label: 'すべて', icon: 'grid', count: lib.items.length, current: true }]}
+            projects={lib.projects.map((p) => ({
+              id: p.name,
+              label: p.name,
+              icon: 'project',
+              count: lib.inProject(p.name).length,
+            }))}
+            tags={PINNED_TAGS.map((t) => ({
+              id: t,
+              label: t,
+              icon: 'hash',
+              count: lib.tagGroups().get(t)?.length ?? 0,
+            }))}
+            activities={f.activities ?? []}
+            onPlace={slot.done}
+            onProject={slot.done}
+            onCreateProject={() => {}}
+            onTag={slot.done}
+            onAllTags={slot.done}
+            onSettings={slot.done}
+            onPlugins={slot.done}
+            onPin={() => {
+              setPinned(!pinned())
+              setOpen(pinned())
+            }}
+            onClose={slot.onClose}
+          />
+        )}
+        sidebarOpen={open()}
+        pinned={pinned()}
+        onSidebar={setOpen}
+        onSearch={() => {}}
+      >
+        <TabPane
+          active
+          bar={
+            <Band
+              crumbs={crumbs}
+              canBack={crumbs.length > 1}
+              canForward={false}
+              onBack={() => {}}
+              onForward={() => {}}
+              onCrumb={() => {}}
+            />
+          }
+        >
+          <AllScreen lib={lib} />
+        </TabPane>
+        <AppBar lib={lib} search={sampleBackend().search} {...o} />
+      </Frame>
+      <OverlayHost state={overlay} />
+    </OverlayProvider>
   )
 }
 
@@ -42,25 +118,24 @@ const desktop = (Story: () => JSX.Element) => (
   </WindowProvider>
 )
 
-export const Default: Story = { name: 'Web（ウィンドウのボタンなし）', render: () => bar() }
-export const Desktop: Story = { name: 'デスクトップ', decorators: [desktop], render: () => bar() }
+export const Default: Story = { name: 'Web（ウィンドウのボタンなし）', render: () => frame() }
+export const Desktop: Story = { name: 'デスクトップ', decorators: [desktop], render: () => frame() }
 export const Crumbs: Story = {
-  name: '道のり',
-  render: () => bar({}, { here: 'projects', crumbs: ['プロジェクト一覧', '秋の企画'] }),
+  name: '現在の場所',
+  render: () => frame({}, { crumbs: ['すべて', PINNED_PROJECTS[0] ?? ''] }),
 }
-export const Places: Story = {
-  name: '現在の場所から画面を選択',
-  render: () => bar(),
-  play: ({ canvasElement }) => canvasElement.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.click(),
-}
-export const Menu: Story = { name: 'メニュー', render: () => bar({ initial: 'menu' }) }
+export const SidebarOpen: Story = { name: 'サイドバーを表示', render: () => frame({}, { sidebar: 'open' }) }
+export const SidebarPinned: Story = { name: 'サイドバーを固定', render: () => frame({}, { sidebar: 'pinned' }) }
 const recent = sampleLibrary()
   .items.slice(0, 5)
   .map((it) => it.id)
-export const Search: Story = { name: '検索を開く', render: () => bar({ initial: 'search', recent }) }
-export const Typing: Story = { name: '検索に入力中', render: () => bar({ initial: 'search', query: '配色' }) }
-export const TypingTag: Story = { name: '検索でタグを入力中', render: () => bar({ initial: 'search', query: '#配' }) }
-export const Command: Story = { name: '操作を検索', render: () => bar({ initial: 'command' }) }
+export const Search: Story = { name: '検索を開く', render: () => frame({ initial: 'search', recent }) }
+export const Typing: Story = { name: '検索に入力中', render: () => frame({ initial: 'search', query: '配色' }) }
+export const TypingTag: Story = {
+  name: '検索でタグを入力中',
+  render: () => frame({ initial: 'search', query: '#配' }),
+}
+export const Command: Story = { name: '操作を検索', render: () => frame({ initial: 'command' }) }
 const contentSearch: AppBarProps['contentSearch'] = {
   prepare: () => new Promise((r) => setTimeout(r, 1200)),
   search: async () =>
@@ -71,7 +146,7 @@ const contentSearch: AppBarProps['contentSearch'] = {
 }
 export const Prompt: Story = {
   name: '内容で検索',
-  render: () => bar({ initial: 'prompt', query: '夕焼けの海', contentSearch }),
+  render: () => frame({ initial: 'prompt', query: '夕焼けの海', contentSearch }),
 }
 const autoTag: AppBarProps['autoTag'] = {
   get: async () => ({
@@ -91,12 +166,12 @@ const autoTag: AppBarProps['autoTag'] = {
 }
 export const SearchAi: Story = {
   name: '検索を開く（AI 機能が有効）',
-  render: () => bar({ initial: 'search', contentSearch, autoTag }),
+  render: () => frame({ initial: 'search', contentSearch, autoTag }),
 }
 export const PromptPreparing: Story = {
   name: '内容で検索（準備中）',
   render: () =>
-    bar({
+    frame({
       initial: 'prompt',
       query: '夕焼けの海',
       contentSearch: { ...contentSearch, prepare: () => new Promise(() => {}) },
@@ -105,9 +180,13 @@ export const PromptPreparing: Story = {
 export const PromptNone: Story = {
   name: '内容で検索（一致なし）',
   render: () =>
-    bar({ initial: 'prompt', query: '夕焼けの海', contentSearch: { prepare: async () => {}, search: async () => [] } }),
+    frame({
+      initial: 'prompt',
+      query: '夕焼けの海',
+      contentSearch: { prepare: async () => {}, search: async () => [] },
+    }),
 }
-export const Help: Story = { name: 'ショートカット一覧', render: () => bar({ initial: 'help' }) }
+export const Help: Story = { name: 'ショートカット一覧', render: () => frame({ initial: 'help' }) }
 
 const working: Activity[] = [
   { key: 'check', icon: 'sync', label: 'ライブラリの整合性を確認中' },
@@ -123,7 +202,11 @@ export const Working: Story = {
         .slice(0, 6)
         .map((it) => it.id),
     )
-    return <ThumbMakingProvider value={(id) => making.has(id)}>{bar({ activities: working })}</ThumbMakingProvider>
+    return (
+      <ThumbMakingProvider value={(id) => making.has(id)}>
+        {frame({}, { sidebar: 'pinned', activities: working })}
+      </ThumbMakingProvider>
+    )
   },
 }
 
@@ -135,5 +218,5 @@ const developer: AppBarProps['developer'] = {
 export const Settings: Story = {
   name: '設定',
   decorators: [desktop],
-  render: () => bar({ initial: 'settings', developer }),
+  render: () => frame({ initial: 'settings', developer }),
 }

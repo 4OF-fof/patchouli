@@ -362,16 +362,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
           },
         ]
       : []),
-    pref(
-      'view',
-      'tabsAt',
-      'タブの位置',
-      [
-        { value: 'top', label: '上' },
-        { value: 'left', label: '左' },
-      ],
-      '左にすると、ウィンドウの左端にカーソルを合わせたときに表示されます',
-    ),
     pref('view', 'cardSize', 'カードの大きさ', SIZES),
     pref('view', 'sort', '一覧の並び順', [
       { value: 'moved', label: '更新順' },

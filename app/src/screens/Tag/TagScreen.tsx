@@ -131,7 +131,7 @@ export function TagScreen(props: TagScreenProps) {
       actions={
         <>
           <PinToggle
-            where="ホームに"
+            where="サイドバーに"
             pressed={pinned()}
             onClick={() => {
               setPinned(!pinned())

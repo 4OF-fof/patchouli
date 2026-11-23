@@ -15,7 +15,6 @@ import {
 } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { version } from '../../package.json'
-import appIcon from '../../src-tauri/icons/32x32.png'
 import type {
   AppSettingsActions,
   AutoTagActions,
@@ -28,18 +27,12 @@ import type {
   StartupActions,
   TidyActions,
 } from '../backend/types'
-import { Icon } from '../ui/Icon/Icon'
 import { Spinner } from '../components/base/Spinner/Spinner'
-import { TitleBar } from '../components/nav/TitleBar/TitleBar'
 import { HelpDialog } from '../components/dialog/HelpDialog/HelpDialog'
 import { LibrariesDialog } from '../components/dialog/LibrariesDialog/LibrariesDialog'
 import { PluginsDialog } from '../components/dialog/PluginsDialog/PluginsDialog'
 import { SettingsDialog, type SettingsPage } from '../components/dialog/SettingsDialog/SettingsDialog'
-import type { Activity } from '../app/background'
-import { ActivityButton } from '../components/nav/ActivityButton/ActivityButton'
-import { NavMenu, type NavMenuEntry } from '../components/nav/NavMenu/NavMenu'
 import { SearchPalette } from '../components/nav/SearchPalette/SearchPalette'
-import { TabStrip, type TabStripProps } from '../shell/tabs/TabStrip'
 import type { Library } from '../model/library'
 import { schemes, setSchemes } from '../model/colorScheme'
 import { prefs, setPrefs, themeOf } from '../model/prefs'
@@ -70,7 +63,6 @@ export interface AppBarProps {
   search?: SearchFn
   initial?: BarState
   query?: string
-  activities?: Activity[]
   onGo?: (to: Place) => void
   onOpenProject?: (name: string) => void
   onOpenGroup?: (id: string) => void
@@ -92,9 +84,7 @@ export interface AppBarProps {
   pluginActions?: PluginActions
   onPluginsChanged?: (quiet?: boolean) => void | Promise<void>
   request?: BarRequest
-  /** あれば、タイトルバーにワークスペースを並べる。 */
-  tabs?: TabStripProps
-  /** あれば、メニューから新しいウィンドウを開ける。 */
+  /** あれば、コマンドから新しいウィンドウを開ける。 */
   onNewWindow?: () => void
   appSettings?: AppSettingsActions
   startup?: StartupActions
@@ -164,7 +154,11 @@ export function AppBar(props: AppBarProps) {
   const lib = () => props.lib
   const [chips, setChips] = createSignal<Chip[]>([])
   const searching = () => state() === 'search' || state() === 'command' || state() === 'prompt'
-  const menuOpen = () => state() === 'menu'
+  const chooseLibrary = () => {
+    if (props.libraries) return setState('libraries')
+    close()
+    return props.onChooseLibrary?.()
+  }
   const close = () => {
     setState('closed')
     setQuery('')
@@ -194,7 +188,18 @@ export function AppBar(props: AppBarProps) {
             icon: 'library' as const,
             label: 'ライブラリを切り替え',
             key: '',
-            run: () => void onMenu('library'),
+            run: () => void chooseLibrary(),
+          },
+        ]
+      : []),
+    ...(props.onNewWindow
+      ? [
+          {
+            type: 'cmd' as const,
+            icon: 'external' as const,
+            label: '新しいウィンドウを開く',
+            key: '',
+            run: () => props.onNewWindow?.(),
           },
         ]
       : []),
@@ -406,16 +411,6 @@ export function AppBar(props: AppBarProps) {
   onSettled(() => window.addEventListener('keydown', onKey))
   onCleanup(() => window.removeEventListener('keydown', onKey))
 
-  let menuEl!: HTMLDivElement
-  const away = (e: PointerEvent) => {
-    if (e.target instanceof Node && !menuEl.contains(e.target)) close()
-  }
-  createEffect(menuOpen, (open) => {
-    if (!open) return undefined
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
-  })
-
   // 開くたびに読み直す（コマンドを入れたあとなど）
   const plugins = loadOn(
     () => state() === 'plugins',
@@ -463,39 +458,6 @@ export function AppBar(props: AppBarProps) {
     () => props.autoTag,
     (a) => a?.onProgress(setAutoTagProgress),
   )
-
-  const menuItems = (): NavMenuEntry[] => [
-    ...(props.onChooseLibrary
-      ? [
-          {
-            id: 'library',
-            icon: 'library' as const,
-            label: 'ライブラリを切り替え',
-            hint: props.library?.split(/[\\/]/).at(-1) ?? '未選択',
-            title: props.library,
-          },
-        ]
-      : []),
-    ...(props.onNewWindow ? [{ id: 'window', icon: 'external' as const, label: '新しいウィンドウ' }] : []),
-    { id: 'plugins', icon: 'plugin', label: 'プラグイン' },
-    'separator',
-    { id: 'theme', icon: 'theme', label: 'テーマを切り替え' },
-    { id: 'keys', icon: 'keyboard', label: 'ショートカット一覧' },
-    { id: 'settings', icon: 'settings', label: '設定' },
-  ]
-  const onMenu = (id: string) => {
-    if (id === 'settings') return openSettings()
-    if (id === 'theme') return toggleTheme()
-    if (id === 'keys') return setState('help')
-    if (id === 'plugins') return setState('plugins')
-    if (id === 'library' && props.libraries) return setState('libraries')
-    if (id === 'library') {
-      close()
-      return props.onChooseLibrary?.()
-    }
-    close()
-    if (id === 'window') props.onNewWindow?.()
-  }
 
   const pluginsDialog = (read: Read) => (
     <PluginsDialog
@@ -557,7 +519,7 @@ export function AppBar(props: AppBarProps) {
       onExportFile={props.exportFile}
       library={props.library}
       onOpenLibraries={
-        props.libraries ? () => setState('libraries') : props.onChooseLibrary && (() => void onMenu('library'))
+        props.libraries ? () => setState('libraries') : props.onChooseLibrary && (() => void chooseLibrary())
       }
       app={read(app)}
       onAppChange={
@@ -642,52 +604,6 @@ export function AppBar(props: AppBarProps) {
 
   return (
     <>
-      <TitleBar
-        end={
-          <span class={styles.end}>
-            <ActivityButton activities={props.activities ?? []} />
-            <button
-              type="button"
-              class={styles.ib}
-              aria-label="新しいノートを作成"
-              data-tip="新しいノートを作成（Ctrl N）"
-              onClick={() => props.onCreate?.()}
-            >
-              <Icon name="newNote" />
-            </button>
-            <button
-              type="button"
-              class={styles.ib}
-              aria-label="検索"
-              data-tip="検索（Ctrl P）"
-              aria-expanded={searching() ? 'true' : 'false'}
-              onClick={() => (searching() ? close() : setState('search'))}
-            >
-              <Icon name="search" />
-            </button>
-          </span>
-        }
-      >
-        <div class={styles.menuAt} ref={menuEl}>
-          <button
-            type="button"
-            class={styles.ib}
-            aria-label="メニュー"
-            data-tip="メニュー"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen() ? 'true' : 'false'}
-            onClick={() => (menuOpen() ? close() : setState('menu'))}
-          >
-            <img class={styles.appIcon} src={appIcon} alt="" />
-          </button>
-          <Show when={menuOpen()}>
-            <div class={styles.menu}>
-              <NavMenu focusFirst={init === 'closed'} items={menuItems()} onSelect={onMenu} onClose={close} />
-            </div>
-          </Show>
-        </div>
-        <Show when={props.tabs}>{(t) => <TabStrip {...t()} />}</Show>
-      </TitleBar>
       <Show when={searching()}>
         <Loading>
           <SearchPalette

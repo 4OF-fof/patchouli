@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { WindowProvider } from './components/nav/TitleBar/TitleBar'
+import { WindowProvider } from './window/controls'
 import { flush } from './model/persist'
 
 /** WebView の標準のメニューは出さない。サムネイルの上では、アプリのメニューを出す。 */

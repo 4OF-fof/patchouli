@@ -3,7 +3,6 @@ import { DropZone } from '../../components/overlay/DropZone/DropZone'
 import { withEmptyProject } from '../../model/library'
 import { sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
-import { PlaceBar, placeEntries } from '../PlaceBar'
 import { ScreenFrame } from '../ScreenFrame'
 import type { JSX } from '@solidjs/web'
 import type { Library } from '../../model/library'
@@ -16,22 +15,15 @@ const meta = {
 export default meta
 type Story = StoryObj
 
-const frame = (lib: Library, name: string, screen: JSX.Element, extra?: JSX.Element) => (
-  <ScreenFrame
-    bar={
-      <>
-        <AppBar lib={lib} />
-        <PlaceBar crumbs={['ホーム', name]} places={() => placeEntries(lib, undefined)} />
-      </>
-    }
-  >
+const frame = (lib: Library, screen: JSX.Element, extra?: JSX.Element) => (
+  <ScreenFrame bar={<AppBar lib={lib} />}>
     {screen}
     {extra}
   </ScreenFrame>
 )
 const project = (o: Partial<ProjectScreenProps> = {}, name = '秋の企画', extra?: JSX.Element) => {
   const lib = sampleLibrary()
-  return frame(lib, name, <ProjectScreen lib={lib} name={name} {...o} />, extra)
+  return frame(lib, <ProjectScreen lib={lib} name={name} {...o} />, extra)
 }
 
 export const Default: Story = { render: () => project() }
@@ -55,6 +47,6 @@ export const Created: Story = {
   name: '新規作成',
   render: () => {
     const { lib, name } = withEmptyProject(sampleLibrary())
-    return frame(lib, name, <ProjectScreen lib={lib} name={name} editing />)
+    return frame(lib, <ProjectScreen lib={lib} name={name} editing />)
   },
 }

@@ -1,0 +1,69 @@
+.root {
+  position: relative;
+  height: var(--h-band);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-12);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font-size: var(--fs-body);
+}
+/* 見出しは帯の中央に置く。左端は重ねたサイドバーに隠れるため */
+.crumbs {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  max-width: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  color: var(--muted);
+}
+.crumb {
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.crumb:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.crumb[aria-current='page'] {
+  flex: 0 1 auto;
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+.crumb:disabled {
+  cursor: default;
+}
+.sep {
+  flex: none;
+}
+.selected {
+  margin-left: auto;
+  color: var(--accent-ink);
+  font-size: var(--fs-control);
+  white-space: nowrap;
+}
+.tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.selected + .tools {
+  margin-left: var(--space-8);
+}

@@ -1,0 +1,127 @@
+.root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--side);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+/* タブは下に寄せ、表のタブを下の線にかぶせて page とつなげる */
+.top {
+  height: calc(var(--h-tab) + var(--space-8));
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding-left: var(--space-8);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+.sideButton {
+  align-self: center;
+}
+.tabs {
+  align-self: stretch;
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+}
+/* タブが並んでも、窓をつかんで動かせる所を残す */
+.drag {
+  flex: 1;
+  min-width: var(--space-32);
+  align-self: stretch;
+}
+.search {
+  align-self: center;
+  flex: 0 1 260px;
+  min-width: 0;
+  height: var(--h-control);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-right: var(--space-8);
+  padding: 0 var(--space-8) 0 var(--space-12);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-control);
+  cursor: pointer;
+}
+.search:hover {
+  border-color: var(--line-strong);
+  color: var(--ink-2);
+}
+.searchLabel {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.pane {
+  width: calc(var(--w-sidebar) - var(--space-24));
+  flex: none;
+  border-right: 1px solid var(--line);
+}
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-sidebar);
+  background: var(--scrim);
+}
+.float {
+  position: absolute;
+  z-index: var(--z-sidebar);
+  left: var(--space-8);
+  top: var(--space-4);
+  bottom: var(--space-8);
+  width: var(--w-sidebar);
+  display: flex;
+}
+.overlay {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+.edge {
+  position: absolute;
+  z-index: var(--z-sidebar);
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--space-6);
+}
+.toast {
+  position: absolute;
+  z-index: var(--z-sidebar);
+  left: 50%;
+  top: calc(var(--h-band) + var(--space-8));
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  width: max-content;
+  max-width: calc(100% - var(--space-32));
+}

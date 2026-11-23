@@ -1,13 +1,12 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
+import { Frame, type SidebarSlot } from '../shell/frame/Frame'
 import { Stage } from '../shell/split/Stage'
-import { TitleBar } from '../components/nav/TitleBar/TitleBar'
 import { TooltipHost } from '../ui/Tooltip/Tooltip'
 import { createPopoutControls } from './controls'
 import { type Host, HostProvider } from './host'
 import { relayed, watchViewport } from './viewport'
-import styles from './Popout.module.css'
 
 /** 窓が閉じられたか、中身が作り直されたかを見る間隔（ms）。 */
 const POLL = 250
@@ -85,8 +84,13 @@ export interface PopoutProps {
   /** デスクトップでの、その窓。窓のボタンとタイトルバーでのドラッグに使う。 */
   frame?: Promise<TauriWindow | null>
   title: string
-  /** タイトルバーに並べるもの。 */
-  bar?: JSX.Element
+  /** 上の列に並べるタブ。 */
+  tabs: JSX.Element
+  sidebar: (slot: SidebarSlot) => JSX.Element
+  sidebarOpen: boolean
+  pinned: boolean
+  onSidebar: (open: boolean) => void
+  onSearch: () => void
   /** タブの画面を置く面ができたとき。窓の中身が作り直されたら、また呼ぶ。 */
   onStage: (el: HTMLElement | undefined) => void
   onFocus: () => void
@@ -159,14 +163,17 @@ export function Popout(props: PopoutProps) {
         return (
           <Portal mount={h.doc.body}>
             <HostProvider value={() => h}>
-              <div class={styles.root}>
-                <div class={styles.bar}>
-                  <TitleBar window={frame?.controls}>{props.bar}</TitleBar>
-                </div>
-                <div class={styles.body}>
-                  <Stage ref={(el) => props.onStage(el)}>{props.children}</Stage>
-                </div>
-              </div>
+              <Frame
+                window={frame?.controls}
+                tabs={props.tabs}
+                sidebar={props.sidebar}
+                sidebarOpen={props.sidebarOpen}
+                pinned={props.pinned}
+                onSidebar={props.onSidebar}
+                onSearch={props.onSearch}
+              >
+                <Stage ref={(el) => props.onStage(el)}>{props.children}</Stage>
+              </Frame>
               <TooltipHost />
             </HostProvider>
           </Portal>

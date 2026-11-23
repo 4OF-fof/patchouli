@@ -74,8 +74,32 @@ export function createWorkspace(d: WorkspaceDeps) {
   // タブは、ワークスペースのペインから id で引く
   const pool = new Map<number, Tab>()
   const makeTab = (views: View[] = [{ s: 'edition' }], from?: Tab): Tab => {
-    const [stack, setStack] = createSignal(views)
-    const t: Tab = { id: tabSeq++, stack, setStack: (s) => setStack(s), from }
+    const [stack, setRawStack] = createSignal(views)
+    const [ahead, setAhead] = createSignal<View[]>([])
+    // 段を戻っただけなら、外れた段を進む先に取っておく。ほかの画面を開いたら捨てる
+    const setStack = (s: View[]) => {
+      const now = stack()
+      if (s === now) return
+      const kept = s.length <= now.length && s.every((v, i) => v === now[i])
+      setAhead(kept ? [...now.slice(s.length), ...ahead()] : [])
+      setRawStack(s)
+    }
+    const t: Tab = {
+      id: tabSeq++,
+      stack,
+      setStack,
+      ahead,
+      back: () => {
+        if (stack().length > 1) setStack(stack().slice(0, -1))
+      },
+      forward: () => {
+        const [next, ...rest] = ahead()
+        if (!next) return
+        setRawStack([...stack(), next])
+        setAhead(rest)
+      },
+      from,
+    }
     pool.set(t.id, t)
     return t
   }

@@ -2,7 +2,6 @@ import { createSignal } from 'solid-js'
 import { toHex } from './color'
 import { applyScheme, colorOf, schemes } from './colorScheme'
 
-export type TabsAt = 'top' | 'left'
 export type Sort = 'moved' | 'name' | 'kind'
 /** プラグインが足す画面。プラグインの id と画面の id を / でつなぐ。 */
 export type ScreenStart = `screen:${string}`
@@ -16,7 +15,8 @@ export interface Prefs {
   theme: 'system' | 'light' | 'dark'
   /** 使う配色の id。standard なら標準。 */
   scheme: string
-  tabsAt: TabsAt
+  /** サイドバーを重ねずに左のペインとして出すか */
+  sidebarPinned: boolean
   cardSize: 'S' | 'M' | 'L'
   sort: Sort
   /** 動画や音声のサムネイルにマウスを乗せたときに再生するか */
@@ -34,7 +34,7 @@ export const DEFAULT_PREFS: Prefs = {
   openLink: 'peek',
   theme: 'dark',
   scheme: 'standard',
-  tabsAt: 'top',
+  sidebarPinned: false,
   cardSize: 'M',
   sort: 'moved',
   hoverPreview: true,
@@ -45,14 +45,13 @@ export const DEFAULT_PREFS: Prefs = {
 }
 
 const KEY = 'patchouli.prefs'
-const OLD_TABS_AT = 'patchouli.tabsAt'
 
 const CHOICES: { [K in keyof Prefs]: readonly Prefs[K][] } = {
   start: ['last', 'home'],
   openLink: ['peek', 'here', 'tab'],
   theme: ['system', 'light', 'dark'],
   scheme: ['standard'],
-  tabsAt: ['top', 'left'],
+  sidebarPinned: [true, false],
   cardSize: ['S', 'M', 'L'],
   sort: ['moved', 'name', 'kind'],
   hoverPreview: [true, false],
@@ -74,13 +73,12 @@ const read = (): Prefs => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     const saved: Record<string, unknown> = typeof raw === 'object' && raw ? { ...raw } : {}
-    if (!('tabsAt' in saved) && localStorage.getItem(OLD_TABS_AT) === 'left') saved.tabsAt = 'left'
     return {
       start: isScreenStart(saved.start) ? saved.start : pick(saved, 'start'),
       openLink: pick(saved, 'openLink'),
       theme: pick(saved, 'theme'),
       scheme: typeof saved.scheme === 'string' ? saved.scheme : DEFAULT_PREFS.scheme,
-      tabsAt: pick(saved, 'tabsAt'),
+      sidebarPinned: pick(saved, 'sidebarPinned'),
       cardSize: pick(saved, 'cardSize'),
       sort: pick(saved, 'sort'),
       hoverPreview: pick(saved, 'hoverPreview'),
@@ -102,7 +100,6 @@ export const setPrefs = (patch: Partial<Prefs>) => {
   const next = setAll((p) => ({ ...p, ...patch }))
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
-    localStorage.removeItem(OLD_TABS_AT)
   } catch {}
 }
 

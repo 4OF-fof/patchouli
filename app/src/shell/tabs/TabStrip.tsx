@@ -65,7 +65,7 @@ export function TabStrip(props: TabStripProps) {
         type="button"
         class={styles.add}
         aria-label="新しいタブを開く"
-        data-tip="新しいタブを開く"
+        data-tip="新しいタブを開く（Ctrl T）"
         onClick={() => props.onNew()}
       >
         <Icon name="plus" />

@@ -35,14 +35,13 @@ import { PaneHead } from './components/nav/PaneHead/PaneHead'
 import { liftTab } from './shell/tabs/liftTab'
 import { paneWith, swappedIn } from './shell/split/spaces'
 import { Stage } from './shell/split/Stage'
-import { TabList } from './components/nav/TabList/TabList'
 import { TabStrip } from './shell/tabs/TabStrip'
 import { HostProvider } from './window/host'
 import { Popout } from './window/Popout'
 import { rememberBackground, watchPopouts } from './window/controls'
 import { watchViewport } from './window/viewport'
 import { schemes } from './model/colorScheme'
-import { applyPrefs, paperOf, prefs, screenStart } from './model/prefs'
+import { applyPrefs, paperOf, prefs, screenStart, setPrefs } from './model/prefs'
 import { flush as flushWrites } from './model/persist'
 import { createSelection } from './app/selection'
 import { SelectionProvider } from './components/media/Selection/Selection'
@@ -50,7 +49,6 @@ import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './comp
 import { AllScreen } from './screens/All/AllScreen'
 import { AppBar, BarToolsProvider } from './screens/AppBar'
 import type { BarRequest } from './app/view'
-import { PlaceBar, placeEntries } from './screens/PlaceBar'
 import { ArchiveScreen } from './screens/Archive/ArchiveScreen'
 import { EntryScreen } from './screens/Archive/EntryScreen'
 import { AssetScreen } from './screens/Asset/AssetScreen'
@@ -63,7 +61,9 @@ import { WebScreen } from './screens/Web/WebScreen'
 import { hostOf } from './plugins/links'
 import { ProjectScreen } from './screens/Project/ProjectScreen'
 import { ProjectListScreen } from './screens/ProjectList/ProjectListScreen'
-import { ScreenFrame } from './screens/ScreenFrame'
+import { Band } from './shell/band/Band'
+import { Frame, type SidebarSlot } from './shell/frame/Frame'
+import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
 import { TagScreen } from './screens/Tag/TagScreen'
 import { TagListScreen } from './screens/TagList/TagListScreen'
 import { TidyScreen } from './screens/Tidy/TidyScreen'
@@ -82,8 +82,6 @@ import { assetIndex, assetIndexOf } from './pages/asset/position'
 import { LegacyProvider } from './pages/legacy'
 import { type PageContext, PageProvider } from './shell/page'
 import { MAIN_WIN, createWorkspace, splitSpace } from './app/workspace'
-
-const tabsAt = () => prefs().tabsAt
 
 export interface AppProps {
   lib: Library
@@ -357,6 +355,89 @@ export function App(props: AppProps) {
         notify(`ライブラリの切り替えに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
       }
     })
+
+  // 開いているかは窓ごとに持ち、まだ開け閉めしていない窓は固定しているかに従う
+  const [sidebars, setSidebars] = createSignal<ReadonlyMap<number, boolean>>(new Map())
+  const sidebarOpen = (k: number) => sidebars().get(k) ?? prefs().sidebarPinned
+  const setSidebarOpen = (k: number, open: boolean) => setSidebars((m) => new Map(m).set(k, open))
+  const currentWin = () => winOf(spaceOf(currentTab()))
+  const sidebarFor = (k: number, slot: SidebarSlot) => {
+    const here = () => tabIn(k)?.stack().at(-1)
+    const place = () => {
+      const v = here()
+      return v && placeOfView(v)
+    }
+    const places = (): SidebarEntry[] => {
+      const pending = lib().pending().length
+      return [
+        { id: 'all', label: 'すべて', icon: 'grid', count: lib().items.length, current: place() === 'all' },
+        ...(pending
+          ? [{ id: 'tidy', label: '分類の確認', icon: 'tag' as const, count: pending, current: place() === 'tidy' }]
+          : []),
+        ...screenPlaces().map((s) => ({ id: s.place, label: s.label, icon: s.icon, current: place() === s.place })),
+      ]
+    }
+    const projects = (): SidebarEntry[] => {
+      const pinned = pinnedProjects().filter((name) => lib().projects.some((p) => p.name === name))
+      const rest = lib()
+        .projects.map((p) => p.name)
+        .filter((name) => !pinned.includes(name))
+      const v = here()
+      return [...pinned, ...rest].map((name) => ({
+        id: name,
+        label: name,
+        icon: 'project',
+        count: lib().inProject(name).length,
+        current: v?.s === 'project' && v.name === name,
+      }))
+    }
+    const tags = (): SidebarEntry[] => {
+      const v = here()
+      return pinnedTags().map((tag) => ({
+        id: tag,
+        label: tag,
+        icon: 'hash',
+        count: lib().tagGroups().get(tag)?.length ?? 0,
+        current: v?.s === 'tag' && v.tag === tag,
+      }))
+    }
+    const then =
+      <A extends unknown[]>(f: (...a: A) => void) =>
+      (...a: A) => {
+        slot.done()
+        f(...a)
+      }
+    return (
+      <Sidebar
+        ref={slot.ref}
+        class={slot.class}
+        pinned={slot.pinned}
+        library={props.location?.split(/[\\/]/).at(-1) ?? 'ライブラリ'}
+        onLibrary={
+          backend.libraries
+            ? then(() => setBarRequest({ state: 'libraries' }))
+            : chooseLibrary && then(() => void chooseLibrary())
+        }
+        places={places()}
+        projects={projects()}
+        tags={tags()}
+        activities={activities()}
+        onPlace={then(goPlace)}
+        onProject={then((name: string) => go({ s: 'project', name }))}
+        onCreateProject={then(createProject)}
+        onTag={then((tag: string) => go({ s: 'tag', tag }))}
+        onAllTags={then(() => onGo('tags'))}
+        onSettings={then(() => setBarRequest({ state: 'settings' }))}
+        onPlugins={then(() => setBarRequest({ state: 'plugins' }))}
+        onPin={() => {
+          const pin = !prefs().sidebarPinned
+          setPrefs({ sidebarPinned: pin })
+          setSidebarOpen(k, pin)
+        }}
+        onClose={slot.onClose}
+      />
+    )
+  }
   // 前に開いていたタブを戻してから、変わるたびに書き出す
   const [tabsRead, setTabsRead] = createSignal(!backend.tabs)
   onSettled(
@@ -381,6 +462,20 @@ export function App(props: AppProps) {
       list: () => [
         { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => onGo('tidy') },
         { id: 'newNote', label: '新しいノートを作成', icon: 'newNote', keys: 'Ctrl N', run: () => void createNote() },
+        {
+          id: 'newTab',
+          label: '新しいタブを開く',
+          icon: 'plus',
+          keys: 'Ctrl T',
+          run: () => tabStrip(currentWin()).onNew(),
+        },
+        {
+          id: 'sidebar',
+          label: 'サイドバーを開く / 閉じる',
+          icon: 'sidebar',
+          keys: 'Ctrl \\',
+          run: () => setSidebarOpen(currentWin(), !sidebarOpen(currentWin())),
+        },
       ],
     }),
   )
@@ -578,9 +673,7 @@ export function App(props: AppProps) {
         if (o?.newTab || inNewTab()) openTab(to)
         else t.setStack(to)
       },
-      back: () => {
-        if (t.stack().length > 1) t.setStack(t.stack().slice(0, -1))
-      },
+      back: () => t.back(),
     }
     const el = children(() => (
       <TabPane
@@ -597,14 +690,16 @@ export function App(props: AppProps) {
           </Show>
         }
         bar={
-          <PlaceBar
+          <Band
             crumbs={t.stack().map(labelOf)}
-            places={() => placeEntries(lib(), placeOfView(t.stack().at(-1) ?? { s: 'edition' }), screenPlaces())}
-            selected={t === currentTab() ? selection.ids().length : 0}
+            canBack={t.stack().length > 1}
+            canForward={t.ahead().length > 0}
+            onBack={() => t.back()}
+            onForward={() => t.forward()}
             onCrumb={(i) => t.setStack(t.stack().slice(0, i + 1))}
-            siblingsOf={(i) => siblingsOf(t, i)}
-            onSibling={(i, id) => toSibling(t, i, id)}
-            onPlace={goPlace}
+            siblings={() => siblingsOf(t, t.stack().length - 1)}
+            onSibling={(id) => toSibling(t, t.stack().length - 1, id)}
+            selected={t === currentTab() ? selection.ids().length : 0}
             toolsRef={setTools}
             onGrab={(e) =>
               liftTab(e, tabEntry(t), {
@@ -644,7 +739,12 @@ export function App(props: AppProps) {
           win={p.win}
           frame={p.frame}
           title={title()}
-          bar={<TabStrip {...tabStrip(k)} />}
+          tabs={<TabStrip {...tabStrip(k)} />}
+          sidebar={(slot) => sidebarFor(k, slot)}
+          sidebarOpen={sidebarOpen(k)}
+          pinned={prefs().sidebarPinned}
+          onSidebar={(open) => setSidebarOpen(k, open)}
+          onSearch={() => setBarRequest({ state: 'search' })}
           onStage={(el) =>
             setPopStages((m) => {
               const n = new Map(m)
@@ -780,41 +880,13 @@ export function App(props: AppProps) {
                 <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
                   <SelectionProvider value={selection}>
                     <HoverHostProvider value={hoverHost}>
-                      <ScreenFrame
-                        bar={
-                          <AppBar
-                            lib={lib()}
-                            search={backend.search}
-                            onGo={onGo}
-                            onOpenProject={(name) => go({ s: 'project', name })}
-                            onOpenGroup={openGroup}
-                            onOpenTag={(tag) => go({ s: 'tag', tag })}
-                            onOpenItem={(id, at) => openItem(id, undefined, at)}
-                            recent={opened()}
-                            onCreate={createNote}
-                            library={props.location}
-                            onChooseLibrary={chooseLibrary}
-                            libraries={backend.libraries}
-                            tidy={backend.tidy}
-                            developer={backend.developer}
-                            appSettings={backend.appSettings}
-                            startup={backend.startup}
-                            remote={backend.remote}
-                            exportFile={backend.exportFile}
-                            autoTag={backend.autoTag}
-                            contentSearch={backend.contentSearch}
-                            onReopen={reload}
-                            loadPlugins={() => backend.plugins()}
-                            pluginActions={backend.pluginActions}
-                            onPluginsChanged={reloadPlugins}
-                            request={barRequest()}
-                            activities={activities()}
-                            tabs={tabsAt() === 'top' ? tabStrip(MAIN_WIN) : undefined}
-                            onNewWindow={openNewWindow}
-                            screens={screenPlaces()}
-                          />
-                        }
-                        side={tabsAt() === 'left' ? <TabList {...tabStrip(MAIN_WIN)} /> : undefined}
+                      <Frame
+                        tabs={<TabStrip {...tabStrip(MAIN_WIN)} />}
+                        sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
+                        sidebarOpen={sidebarOpen(MAIN_WIN)}
+                        pinned={prefs().sidebarPinned}
+                        onSidebar={(open) => setSidebarOpen(MAIN_WIN, open)}
+                        onSearch={() => setBarRequest({ state: 'search' })}
                         toast={
                           <>
                             {brokenNotice()}
@@ -1071,7 +1143,36 @@ export function App(props: AppProps) {
                             )
                           }}
                         </Show>
-                      </ScreenFrame>
+                        <AppBar
+                          lib={lib()}
+                          search={backend.search}
+                          onGo={onGo}
+                          onOpenProject={(name) => go({ s: 'project', name })}
+                          onOpenGroup={openGroup}
+                          onOpenTag={(tag) => go({ s: 'tag', tag })}
+                          onOpenItem={(id, at) => openItem(id, undefined, at)}
+                          recent={opened()}
+                          onCreate={createNote}
+                          library={props.location}
+                          onChooseLibrary={chooseLibrary}
+                          libraries={backend.libraries}
+                          tidy={backend.tidy}
+                          developer={backend.developer}
+                          appSettings={backend.appSettings}
+                          startup={backend.startup}
+                          remote={backend.remote}
+                          exportFile={backend.exportFile}
+                          autoTag={backend.autoTag}
+                          contentSearch={backend.contentSearch}
+                          onReopen={reload}
+                          loadPlugins={() => backend.plugins()}
+                          pluginActions={backend.pluginActions}
+                          onPluginsChanged={reloadPlugins}
+                          request={barRequest()}
+                          onNewWindow={openNewWindow}
+                          screens={screenPlaces()}
+                        />
+                      </Frame>
                     </HoverHostProvider>
                   </SelectionProvider>
                 </ItemMenuProvider>
