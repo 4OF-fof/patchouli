@@ -143,6 +143,7 @@ const contentSearch: AppBarProps['contentSearch'] = {
       .items.filter((it) => !it.note)
       .slice(0, 6)
       .map((it, i) => ({ id: it.id, score: 0.62 - i * 0.04, at: i % 2 ? i * 95 : undefined })),
+  near: async () => [],
 }
 export const Prompt: Story = {
   name: '内容で検索',
@@ -174,7 +175,7 @@ export const PromptPreparing: Story = {
     frame({
       initial: 'prompt',
       query: '夕焼けの海',
-      contentSearch: { ...contentSearch, prepare: () => new Promise(() => {}) },
+      contentSearch: { search: async () => [], near: async () => [], prepare: () => new Promise(() => {}) },
     }),
 }
 export const PromptNone: Story = {
@@ -183,7 +184,7 @@ export const PromptNone: Story = {
     frame({
       initial: 'prompt',
       query: '夕焼けの海',
-      contentSearch: { prepare: async () => {}, search: async () => [] },
+      contentSearch: { prepare: async () => {}, search: async () => [], near: async () => [] },
     }),
 }
 export const Help: Story = { name: 'ショートカット一覧', render: () => frame({ initial: 'help' }) }

@@ -100,6 +100,7 @@ pub fn run() {
             commands::ai::set_content_search,
             commands::ai::prepare_content_search,
             commands::ai::search_content,
+            commands::ai::near_items,
             commands::ai::record_tags,
             commands::ai::undo_tags,
             commands::ai::suggest_tags,

@@ -330,6 +330,8 @@ export interface ContentSearch {
   /** AI の子プロセスが起動し終えるまで待つ。 */
   prepare(): Promise<void>
   search(query: string): Promise<ContentHit[]>
+  /** 項目に内容が近い項目。score は、ほかの項目すべての点数の平均から標準偏差いくつ分離れているか。AI 検索を使わない設定のときは空 */
+  near(id: string): Promise<ContentHit[]>
 }
 
 export interface Suggestions {

@@ -546,6 +546,7 @@ export function tauriBackend(): Backend {
     contentSearch: {
       prepare: () => invoke('prepare_content_search'),
       search: (query) => invoke<ContentHit[]>('search_content', { query }),
+      near: (id) => invoke<ContentHit[]>('near_items', { id }),
     },
     tagDecisions: {
       record: (item, chosen, rejected) => invoke('record_tags', { item, chosen, rejected }),

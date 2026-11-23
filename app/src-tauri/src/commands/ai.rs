@@ -52,6 +52,15 @@ pub async fn search_content(
 }
 
 #[tauri::command]
+pub async fn near_items(
+    core: State<'_, Core>,
+    id: String,
+) -> Result<Vec<patchouli_core::ai::search::Hit>, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::ai::api::near_items(&core, id)).await
+}
+
+#[tauri::command]
 pub async fn record_tags(
     core: State<'_, Core>,
     item: String,

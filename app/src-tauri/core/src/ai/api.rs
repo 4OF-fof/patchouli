@@ -122,6 +122,16 @@ pub fn search_content(core: &Core, query: String) -> Result<Vec<search::Hit>, St
     search::search(&thumbs, &query)
 }
 
+/// 項目に内容が近い項目。AI 検索を使わない設定のときは空にする。
+pub fn near_items(core: &Core, id: String) -> Result<Vec<search::Hit>, String> {
+    if !settings::auto_tag(core)? || !settings::content_search(core)? {
+        return Ok(Vec::new());
+    }
+    let cur = core.current();
+    let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
+    search::near(&thumbs, &id)
+}
+
 #[derive(Clone, Serialize)]
 struct Suggestions {
     /// 画面で、選択済みの候補をそのまま付ける
