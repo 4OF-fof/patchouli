@@ -3,7 +3,7 @@
  * 元ファイルは app/plugins/sdk/ にあり、テンプレートの patchouli/ は scripts/plugin-template.ts でコピーされる。
  * スクリプトからは `@patchouli/plugin` として import する（ビルド時は cli.ts、型チェック時は tsconfig の paths で解決される）。
  *
- * スクリプトはアプリ本体と同じドキュメント上で描画されるため、本体の CSS 変数（--ink・--card・--accent・--space-* など）を使用できる。
+ * スクリプトはアプリ本体と同じドキュメント上で描画されるため、Token に挙げた本体の CSS 変数を使用できる。ほかの変数は予告なく変わる。
  * mount・embed・screens・code・covers の描画領域内では標準の HTML 要素にアプリ本体のスタイルが適用される。
  * - button・input・select・textarea などにアプリ本体と同じスタイルが付く（プラグイン側の CSS で上書き可能）
  * - select をクリックするとアプリ本体のカスタムドロップダウンが開き、選択時は標準の select と同様に value の更新と input・change イベントの発火が行われる
@@ -14,6 +14,35 @@ export type SettingValue = boolean | number | string
 
 /** JSON として扱える値。 */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
+
+/** スクリプトと WASM の SVG から使用できる本体の CSS 変数。`var(${token})` のように使う。 */
+export type Token =
+  | '--paper'
+  | '--card'
+  | '--side'
+  | '--ink'
+  | '--ink-2'
+  | '--ink-3'
+  | '--muted'
+  | '--faint'
+  | '--disabled'
+  | '--line'
+  | '--line-strong'
+  | '--accent'
+  | '--accent-soft'
+  | '--accent-ink'
+  | '--danger'
+  | '--ok'
+  | '--hover'
+  | '--radius-sm'
+  | '--radius-md'
+  | '--radius-lg'
+  | '--radius-full'
+  | `--space-${2 | 4 | 6 | 8 | 12 | 16 | 24 | 32 | 48}`
+  | `--fs-${'tiny' | 'meta' | 'control' | 'body' | 'title' | 'name' | 'display'}`
+  | '--f-sans'
+  | '--f-mono'
+  | `--base0${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 'a' | 'b' | 'c' | 'd' | 'e' | 'f'}`
 
 export type * from './manifest.ts'
 export type * from './ops.ts'

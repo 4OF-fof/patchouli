@@ -4,19 +4,19 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
-  padding: var(--space-10) var(--space-12);
+  padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-md);
   background: var(--card);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   line-height: 1.6;
 }
 .root[data-editing] {
-  padding: var(--space-4) var(--space-10) var(--space-12);
+  padding: var(--space-4) var(--space-8) var(--space-12);
   border: 1px solid var(--line);
   background: var(--side);
 }
 .root[data-editing]:hover {
-  border-color: var(--line-2);
+  border-color: var(--line-strong);
 }
 .root[data-sorting]:not([data-dragging]) {
   transition: translate 0.15s;
@@ -65,18 +65,18 @@
   cursor: pointer;
 }
 .del:hover {
-  background: var(--warm);
+  background: var(--project-bg);
   color: var(--danger);
 }
 /* プラグインのカードの中では、プラグインの CSS で上書きできるよう :where で弱める */
 .root :where(textarea, input[type='text'], input[type='url']) {
   width: 100%;
   padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--ink);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .root :where(textarea, input[type='text'], input[type='url']):focus-visible {
   border-color: var(--accent);

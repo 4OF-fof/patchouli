@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js'
-import { type Oklch, formatOklch, parseColor } from './color'
+import { type Oklch, parseColor } from './color'
 
 export type Mode = 'light' | 'dark'
 
@@ -8,14 +8,12 @@ export type ColorKey =
   | 'paper'
   | 'side'
   | 'card'
-  | 'line-2'
+  | 'line'
   | 'stage'
   | 'ink'
-  | 'ink-2'
   | 'muted'
-  | 'disabled'
   | 'accent'
-  | 'warm-ink'
+  | 'project'
   | 'danger'
   | 'ok'
   | 'base08'
@@ -50,8 +48,8 @@ export const COLOR_GROUPS: { label: string; entries: ColorEntry[] }[] = [
     entries: [
       { key: 'paper', label: '背景' },
       { key: 'side', label: 'サイドバー' },
-      { key: 'card', label: 'カード・線' },
-      { key: 'line-2', label: '枠線' },
+      { key: 'card', label: 'カード' },
+      { key: 'line', label: '線' },
       { key: 'stage', label: '画像や動画の背景' },
     ],
   },
@@ -59,16 +57,14 @@ export const COLOR_GROUPS: { label: string; entries: ColorEntry[] }[] = [
     label: '文字',
     entries: [
       { key: 'ink', label: '文字', against: 'paper' },
-      { key: 'ink-2', label: 'やや薄い文字', against: 'paper' },
       { key: 'muted', label: '薄い文字', against: 'paper' },
-      { key: 'disabled', label: '無効な項目' },
     ],
   },
   {
     label: '色',
     entries: [
       { key: 'accent', label: 'アクセント', against: 'paper' },
-      { key: 'warm-ink', label: '注目', against: 'paper' },
+      { key: 'project', label: 'プロジェクト', against: 'paper' },
       { key: 'danger', label: '危険', against: 'paper' },
       { key: 'ok', label: '成功', against: 'paper' },
     ],
@@ -92,20 +88,18 @@ const KEYS = COLOR_GROUPS.flatMap((g) => g.entries.map((e) => e.key))
 
 const isKey = (k: string): k is ColorKey => (KEYS as string[]).includes(k)
 
-/** 標準の色。tokens.css と同じ値にしておく。 */
+/** 標準の色。tokens.css と同じ値にしておく。ほかの色は tokens.css がここから color-mix で作る。 */
 export const STANDARD: Record<Mode, Record<ColorKey, string>> = {
   dark: {
-    paper: 'oklch(0.24 0 0)',
-    side: 'oklch(0.215 0 0)',
-    card: 'oklch(0.31 0 0)',
-    'line-2': 'oklch(0.36 0 0)',
-    stage: 'oklch(0.19 0 0)',
-    ink: 'oklch(0.853 0 0)',
-    'ink-2': 'oklch(0.752 0 0)',
-    muted: 'oklch(0.675 0 0)',
-    disabled: 'oklch(0.44 0 0)',
-    accent: 'oklch(0.674 0.035 235)',
-    'warm-ink': 'oklch(0.681 0.075 55)',
+    paper: 'oklch(0.239 0 0)',
+    side: 'oklch(0.218 0 0)',
+    card: 'oklch(0.269 0 0)',
+    line: 'oklch(0.285 0 0)',
+    stage: 'oklch(0.191 0 0)',
+    ink: 'oklch(0.925 0 0)',
+    muted: 'oklch(0.676 0 0)',
+    accent: 'oklch(0.673 0.035 235)',
+    project: 'oklch(0.68 0.075 54)',
     danger: 'oklch(0.69 0.13 25)',
     ok: 'oklch(0.665 0.09 155)',
     base08: 'oklch(0.729 0.1 25)',
@@ -121,14 +115,12 @@ export const STANDARD: Record<Mode, Record<ColorKey, string>> = {
     paper: 'oklch(0.99 0 0)',
     side: 'oklch(0.965 0 0)',
     card: 'oklch(0.935 0 0)',
-    'line-2': 'oklch(0.89 0 0)',
+    line: 'oklch(0.92 0 0)',
     stage: 'oklch(0.945 0 0)',
     ink: 'oklch(0.307 0 0)',
-    'ink-2': 'oklch(0.4 0 0)',
     muted: 'oklch(0.523 0 0)',
-    disabled: 'oklch(0.8 0 0)',
     accent: 'oklch(0.52 0.045 235)',
-    'warm-ink': 'oklch(0.529 0.09 55)',
+    project: 'oklch(0.529 0.09 55)',
     danger: 'oklch(0.54 0.15 25)',
     ok: 'oklch(0.508 0.11 155)',
     base08: 'oklch(0.455 0.12 25)',
@@ -142,36 +134,18 @@ export const STANDARD: Record<Mode, Record<ColorKey, string>> = {
   },
 }
 
-/** 元の色から透かして作る色。値は tokens.css の透明度。 */
-const DERIVED: { name: string; from: Record<Mode, ColorKey>; alpha: Record<Mode, number> }[] = [
-  { name: 'accent-soft', from: { dark: 'accent', light: 'accent' }, alpha: { dark: 0.18, light: 0.12 } },
-  { name: 'mark', from: { dark: 'accent', light: 'accent' }, alpha: { dark: 0.35, light: 0.22 } },
-  { name: 'warm', from: { dark: 'warm-ink', light: 'warm-ink' }, alpha: { dark: 0.12, light: 0.08 } },
-  { name: 'danger-line', from: { dark: 'danger', light: 'danger' }, alpha: { dark: 0.45, light: 0.35 } },
-  { name: 'danger-soft', from: { dark: 'danger', light: 'danger' }, alpha: { dark: 0.12, light: 0.12 } },
-  // ライトの重ね表示は、画像の背景ではなく本文の背景を透かす
-  { name: 'overlay', from: { dark: 'stage', light: 'paper' }, alpha: { dark: 0.72, light: 0.8 } },
-]
-
 /** いまの配色での色。変えていなければ標準の色。 */
 export const colorOf = (s: ColorScheme | undefined, mode: Mode, key: ColorKey): Oklch =>
   parseColor(s?.[mode][key] ?? '') ?? parseColor(STANDARD[mode][key])!
 
-const OWNED = [...KEYS, ...DERIVED.map((d) => d.name)]
-
 /** 配色を、ページの CSS 変数に写す。変えていない色は tokens.css のままにする。 */
 export const applyScheme = (s: ColorScheme | undefined, mode: Mode, root: HTMLElement) => {
-  for (const name of OWNED) root.style.removeProperty(`--${name}`)
+  for (const key of KEYS) root.style.removeProperty(`--${key}`)
   if (!s) return
   for (const key of KEYS) {
     const v = s[mode][key]
     if (v === undefined || !parseColor(v)) continue
     root.style.setProperty(`--${key}`, v)
-  }
-  for (const d of DERIVED) {
-    const from = d.from[mode]
-    if (s[mode][from] === undefined) continue
-    root.style.setProperty(`--${d.name}`, formatOklch(colorOf(s, mode, from), d.alpha[mode]))
   }
 }
 
@@ -223,7 +197,7 @@ export const uniqueName = (name: string, list: ColorScheme[]) => {
 }
 
 const FILE_TYPE = 'patchouli-color-scheme'
-const FILE_VERSION = 1
+const FILE_VERSION = 2
 
 /** 書き出す JSON。変えた色だけを並べる。 */
 export const schemeJson = (s: ColorScheme) =>

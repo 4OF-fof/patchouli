@@ -55,7 +55,7 @@
 .noteDoc {
   max-width: var(--note-width, 880px);
   margin: 0 auto;
-  padding: 96px var(--space-40) 140px;
+  padding: 96px var(--space-32) 140px;
 }
 /* すぐ取り出せるファイルでは出さない */
 .extracting {
@@ -87,13 +87,13 @@
   color: var(--jacket-ink, inherit);
 }
 .title b {
-  font-size: var(--fs-title);
+  font-size: var(--fs-display);
   font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 .title span {
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   color: var(--jacket-muted, var(--muted));
 }
 
@@ -215,11 +215,11 @@
   max-height: calc(100% - 16px);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-lg);
-  background: var(--float);
+  background: var(--raised);
   color: var(--ink);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   transform-origin: top right;
   animation: open 0.18s ease;
 }
@@ -266,11 +266,11 @@
 .fl textarea {
   width: 100%;
   padding: var(--space-4) var(--space-8);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--ink);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .fl input:focus-visible,
 .fl textarea:focus-visible {
@@ -283,11 +283,11 @@
   width: calc(100% + 12px);
   border-color: transparent;
   background: none;
-  font-size: var(--fs-large);
+  font-size: var(--fs-title);
   font-weight: 600;
 }
 .fl .name:hover {
-  border-color: var(--line-2);
+  border-color: var(--line-strong);
 }
 .sum {
   display: flex;

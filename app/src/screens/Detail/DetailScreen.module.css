@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: start;
-  gap: var(--space-20) var(--space-28);
+  gap: var(--space-16) var(--space-24);
   padding-top: var(--space-16);
 }
 .body[data-wide] {
@@ -13,7 +13,7 @@
 }
 .side {
   display: grid;
-  gap: var(--space-10);
+  gap: var(--space-8);
 }
 @media (max-width: 760px) {
   .body {

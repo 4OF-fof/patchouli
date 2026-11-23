@@ -1,0 +1,59 @@
+import fs from 'node:fs'
+import path from 'node:path'
+
+const root = path.resolve(import.meta.dirname, '..')
+const src = path.join(root, 'app', 'src')
+const tokens = fs.readFileSync(path.join(src, 'styles', 'tokens.css'), 'utf8')
+const defined = new Set([...tokens.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]))
+
+const TOKEN_PREFIX = /^--(fs|fw|lh|space|radius|shadow|z|h|w|dur|delay)-/
+const COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(|(?<![\w-])(?:white|black)(?![\w-])/i
+
+const rules: { test: (prop: string, value: string) => string | undefined }[] = [
+  { test: (prop, value) => (COLOR.test(value) ? '色はトークンを使ってください' : undefined) },
+  {
+    test: (prop, value) =>
+      prop === 'z-index' && /^-?\d+$/.test(value) && !['-1', '0', '1'].includes(value)
+        ? 'z-index は --z-peek・--z-sidebar を使ってください'
+        : undefined,
+  },
+  {
+    test: (prop, value) =>
+      (prop === 'font-size' || prop === 'font') && /\d(px|rem)\b/.test(value.split('/')[0])
+        ? '文字サイズは --fs-* を使ってください'
+        : undefined,
+  },
+  {
+    test: (_, value) => {
+      const missing = [...value.matchAll(/var\((--[\w-]+)/g)]
+        .map((m) => m[1])
+        .filter((name) => TOKEN_PREFIX.test(name) && !defined.has(name))
+      return missing.length ? `${missing.join('・')} は tokens.css にありません` : undefined
+    },
+  },
+]
+
+const files = fs
+  .readdirSync(src, { recursive: true, encoding: 'utf8' })
+  .filter((f) => f.endsWith('.module.css'))
+  .sort()
+
+let count = 0
+for (const file of files) {
+  const lines = fs.readFileSync(path.join(src, file), 'utf8').split('\n')
+  lines.forEach((line, i) => {
+    const m = /^\s*([\w-]+)\s*:\s*(.+?);?\s*$/.exec(line.replace(/\/\*.*?\*\//g, ''))
+    if (!m || m[1].startsWith('--')) return
+    for (const rule of rules) {
+      const message = rule.test(m[1], m[2])
+      if (!message) continue
+      console.log(`${path.join('app', 'src', file)}:${i + 1}: ${message}`)
+      count++
+    }
+  })
+}
+
+if (count) {
+  console.log(`${count} 件`)
+  process.exitCode = 1
+}

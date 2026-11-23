@@ -9,11 +9,11 @@
 .doc {
   max-width: var(--note-width, 880px);
   margin: 0 auto;
-  padding: 96px var(--space-40) 140px;
-  padding-left: max(var(--space-40), min(66px, 66px - (100cqw - var(--note-width, 880px)) / 2));
+  padding: 96px var(--space-32) 140px;
+  padding-left: max(var(--space-32), min(66px, 66px - (100cqw - var(--note-width, 880px)) / 2));
   display: flex;
   flex-direction: column;
-  gap: var(--space-14);
+  gap: var(--space-12);
 }
 /* 見出しのカードを横に置くときは、画面の幅に合わせてカードを細くし、本文をカードの右へ寄せる */
 [data-heads] .doc {
@@ -29,7 +29,7 @@
   background: none;
   color: var(--ink);
   font: inherit;
-  font-size: var(--fs-title);
+  font-size: var(--fs-display);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -48,10 +48,10 @@
   grid-template-columns: 90px 1fr;
   gap: var(--space-6) var(--space-12);
   margin: 0;
-  padding: var(--space-12) var(--space-14);
+  padding: var(--space-12) var(--space-12);
   border-radius: var(--radius-md);
   background: var(--side);
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
 }
 .panel dt {
   font-family: var(--f-mono);
@@ -175,7 +175,7 @@
 /* 横に置けないときは、本文の上に重ねる */
 .card.l[data-float] {
   width: min(300px, 100cqw - 40px);
-  box-shadow: var(--shadow-float);
+  box-shadow: var(--shadow-popover);
   border-radius: var(--radius-lg);
 }
 @container (max-width: 860px) {

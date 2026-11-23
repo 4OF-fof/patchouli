@@ -1,7 +1,7 @@
 .title {
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-8);
 }
 .title input {
   width: 440px;

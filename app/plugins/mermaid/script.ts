@@ -9,7 +9,7 @@ const STYLE = `
   --pele-line: var(--ink-2);
   --pele-surface: var(--side);
   --pele-surface-alt: var(--card);
-  --pele-border: var(--line-2);
+  --pele-border: var(--line-strong);
   --pele-accent: var(--accent);
   --pele-font: inherit;
   --pele-radius: var(--radius-sm);

@@ -166,7 +166,18 @@ export default definePlugin<Csv>({
 
 ## スタイルと UI 要素
 
-- アプリ本体の CSS 変数（`--ink`・`--muted`・`--card`・`--accent`・`--space-*`・`--fs-*` など）をそのまま利用できる。独自スタイルは `<style>` 要素を `el` 内に追加し、他の要素と衝突しないクラス名を付ける
+- 下の表のアプリ本体の CSS 変数を利用できる。SDK の `Token` 型も同じ一覧で、表にない変数は予告なく変わる。独自スタイルは `<style>` 要素を `el` 内に追加し、他の要素と衝突しないクラス名を付ける
 - `mount`・`embed`・`screens`・`code`・`covers` の描画領域内では、標準の `button`・`input`・`select`・`textarea` にアプリ本体と統一されたスタイルが適用される（プラグイン側の CSS で上書き可能）
 - `select` 要素をクリックするとアプリ本体のカスタムドロップダウンが開く。選択時は標準の `select` と同様に `value` が更新され、`input` イベントと `change` イベントが発火する
 - `data-tip` 属性を付けた要素にはアプリ本体のツールチップが表示される
+
+| 種類     | CSS 変数                                                                          |
+| -------- | --------------------------------------------------------------------------------- |
+| 面       | `--paper`（背景）・`--card`（カード・入力欄）・`--side`（サイドバー・コードの面） |
+| 文字     | 濃い順に `--ink`・`--ink-2`・`--ink-3`・`--muted`・`--faint`・`--disabled`         |
+| 線       | `--line`（区切り）・`--line-strong`（枠）                                         |
+| 色       | `--accent`・`--accent-soft`・`--accent-ink`・`--danger`・`--ok`・`--hover`         |
+| 角丸     | `--radius-sm`・`--radius-md`・`--radius-lg`・`--radius-full`                      |
+| 間隔     | `--space-2`・`-4`・`-6`・`-8`・`-12`・`-16`・`-24`・`-32`・`-48`                  |
+| フォント | `--fs-tiny`・`-meta`・`-control`・`-body`・`-title`・`-name`・`-display`・`--f-sans`・`--f-mono` |
+| コード   | `--base00`〜`--base0f`                                                            |

@@ -1,24 +1,24 @@
 /* 一番下までスクロールしたとき、最後の段が検索バー（下から 64px）の 12px 上で終わる。段の下の 14px を引く */
 .ed {
-  padding: var(--space-16) var(--space-28) var(--space-28);
+  padding: var(--space-16) var(--space-24) var(--space-24);
 }
 .ed > section {
-  margin-bottom: var(--space-14);
+  margin-bottom: var(--space-12);
 }
 .ed > .recent {
-  margin-bottom: var(--space-20);
+  margin-bottom: var(--space-16);
 }
 .recent {
   display: grid;
-  gap: var(--space-10);
-  padding: var(--space-12) var(--space-14) var(--space-14);
+  gap: var(--space-8);
+  padding: var(--space-12) var(--space-12) var(--space-12);
   border-radius: var(--radius-md);
   background: var(--card);
 }
 .recentHead {
   display: flex;
   align-items: baseline;
-  gap: var(--space-10);
+  gap: var(--space-8);
   font-size: var(--fs-meta);
   color: var(--muted);
 }
@@ -60,11 +60,11 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
   background: none;
   color: var(--ink-2);
-  font-size: var(--fs-large);
+  font-size: var(--fs-title);
   cursor: pointer;
 }
 .pinsMore[aria-expanded='true'] {
@@ -83,7 +83,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-10);
+  gap: var(--space-8);
   padding: 0 var(--space-16) 80px;
   text-align: center;
   container-type: inline-size;
@@ -95,13 +95,13 @@
   color: var(--muted);
 }
 .emptyTitle {
-  font-size: var(--fs-large);
+  font-size: var(--fs-title);
   font-weight: 600;
   color: var(--ink-2);
 }
 .emptyText {
   margin: 0;
-  font-size: var(--fs-list);
+  font-size: var(--fs-control);
   line-height: 1.7;
   color: var(--muted);
 }

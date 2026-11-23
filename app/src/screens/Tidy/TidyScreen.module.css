@@ -6,15 +6,15 @@
   height: 34px;
   display: flex;
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-8);
   white-space: nowrap;
 }
 .body {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: var(--space-28);
-  padding: var(--space-16) var(--space-28);
+  gap: var(--space-24);
+  padding: var(--space-16) var(--space-24);
 }
 
 .view {
@@ -23,7 +23,7 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-14);
+  gap: var(--space-12);
 }
 .big {
   --thumb-h: 100%;
@@ -75,7 +75,7 @@
   justify-content: center;
   border-radius: var(--radius-md);
   background: var(--ok);
-  color: var(--on-accent);
+  color: var(--on-accent-strong);
   font-size: var(--fs-tiny);
   font-style: normal;
 }
@@ -85,12 +85,12 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-10);
-  padding: var(--space-20);
+  gap: var(--space-8);
+  padding: var(--space-16);
   color: var(--muted);
   text-align: center;
 }
 .done b {
-  font-size: var(--fs-heading);
+  font-size: var(--fs-display);
   color: var(--ink);
 }

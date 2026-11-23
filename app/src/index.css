@@ -2,3 +2,46 @@
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/600.css';
 @import './styles/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+/* ScrollArea を使えない所（エディタの表や図など）も、つまみの色をそろえる */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--fw-regular) var(--fs-body) / var(--lh-body) var(--f-sans);
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+textarea {
+  height: calc(6 * 1.5em + 12px);
+  line-height: 1.5;
+  resize: none;
+}
+mark {
+  background: var(--mark);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
