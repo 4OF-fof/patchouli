@@ -1,5 +1,4 @@
-import { createSignal } from 'solid-js'
-import type { ToastLevel } from '../ui/Toast/toaster'
+import type { ToastInit, ToastLevel } from '../ui/Toast/toaster'
 import type { Item } from '../model/library'
 import { persist as queueJob } from '../model/persist'
 
@@ -12,10 +11,9 @@ export const namesOf = (its: Item[]) =>
     .map((it) => `「${it.name}」`)
     .join('') + (its.length > NAMED ? `ほか ${its.length - NAMED} 件` : '')
 
-/** 画面の下に出す通知と、失敗したときの知らせ方。persist は書き込みを順に並べ、失敗したら知らせる。 */
-export function createNotice() {
-  const [notice, setNotice] = createSignal<{ message: string; level: ToastLevel }>()
-  const notify = (message: string, level: ToastLevel) => setNotice({ message, level })
+/** 通知と、失敗したときの知らせ方。persist は書き込みを順に並べ、失敗したら知らせる。 */
+export function createNotice(toast: (t: ToastInit) => void) {
+  const notify = (message: string, level: ToastLevel, action?: ToastInit['action']) => toast({ message, level, action })
 
   const fail = (e: unknown) => {
     notify(`保存に失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
@@ -27,5 +25,5 @@ export function createNotice() {
     notify(`開けませんでした：${e instanceof Error ? e.message : String(e)}`, 'error')
   }
   const persist = (job: () => Promise<void>) => queueJob(job, fail)
-  return { notice, setNotice, notify, fail, failLoad, failOpen, persist }
+  return { notify, fail, failLoad, failOpen, persist }
 }

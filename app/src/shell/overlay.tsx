@@ -1,0 +1,111 @@
+import { type Accessor, Show, createContext, createSignal, useContext } from 'solid-js'
+import { ConfirmDialog } from '../ui/Dialog/Dialog'
+import { Menu, type MenuEntry } from '../ui/Menu/Menu'
+import { ToastArea } from '../ui/Toast/Toast'
+import { type ToastInit, createToaster } from '../ui/Toast/toaster'
+import { type Host, HostProvider, useHost } from '../window/host'
+
+export interface MenuRequest {
+  label: string
+  items: MenuEntry[]
+  /** 右クリックした位置など、要素のない場所に出すとき */
+  at?: { x: number; y: number }
+  /** 開いたボタン。押し直すと閉じる */
+  anchor?: Element
+}
+
+export interface ConfirmRequest {
+  title: string
+  description: string
+  confirmLabel: string
+  danger?: boolean
+}
+
+/** 呼んだ page の窓に出すため、窓も一緒に持つ。 */
+interface Shown<T> {
+  req: T
+  host: Accessor<Host>
+}
+
+export function createOverlay() {
+  const [menu, setMenu] = createSignal<Shown<MenuRequest>>()
+  const [confirm, setConfirm] = createSignal<Shown<ConfirmRequest> & { resolve: (ok: boolean) => void }>()
+  const toaster = createToaster()
+  return { menu, setMenu, confirm, setConfirm, toaster }
+}
+
+export type OverlayState = ReturnType<typeof createOverlay>
+
+const Context = createContext<OverlayState | undefined>(undefined)
+
+export const OverlayProvider = Context
+
+/** メニュー・確認・通知を出す。描くのは骨組みの OverlayHost。 */
+export function useOverlay() {
+  const s = useContext(Context)
+  if (!s) throw new Error('OverlayProvider が置かれていません')
+  const host = useHost()
+  return {
+    menu: (req: MenuRequest) => s.setMenu({ req, host }),
+    /** 確定したら true。キャンセルしたときと、ほかの確認に置き換わったときは false */
+    confirm: (req: ConfirmRequest) =>
+      new Promise<boolean>((resolve) => {
+        s.confirm()?.resolve(false)
+        s.setConfirm({ req, host, resolve })
+      }),
+    toast: (t: ToastInit) => s.toaster.show(t),
+  }
+}
+
+export interface OverlayHostProps {
+  state: OverlayState
+  /** 通知を上端の中央に出す本体。省くと窓の上端の中央 */
+  toastAnchor?: Element
+}
+
+export function OverlayHost(props: OverlayHostProps) {
+  return (
+    <>
+      <Show when={props.state.menu()} keyed>
+        {(m) => (
+          <HostProvider value={m.host}>
+            <Menu
+              open
+              label={m.req.label}
+              items={m.req.items}
+              at={m.req.at}
+              anchor={m.req.anchor}
+              onClose={() => {
+                if (props.state.menu() === m) props.state.setMenu(undefined)
+              }}
+            />
+          </HostProvider>
+        )}
+      </Show>
+      <Show when={props.state.confirm()} keyed>
+        {(c) => (
+          <HostProvider value={c.host}>
+            <ConfirmDialog
+              open
+              title={c.req.title}
+              description={c.req.description}
+              confirmLabel={c.req.confirmLabel}
+              danger={c.req.danger}
+              onConfirm={() => c.resolve(true)}
+              onClose={() => {
+                // 確定したときも onConfirm より先に呼ばれるので、取り消しは確定のあとに回す
+                queueMicrotask(() => c.resolve(false))
+                if (props.state.confirm() === c) props.state.setConfirm(undefined)
+              }}
+            />
+          </HostProvider>
+        )}
+      </Show>
+      <ToastArea
+        toasts={props.state.toaster.items()}
+        onDismiss={(id) => props.state.toaster.dismiss(id)}
+        anchor={props.toastAnchor}
+      />
+    </>
+  )
+}

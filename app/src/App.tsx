@@ -73,6 +73,9 @@ import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
 import { createNavigation, placeOfView } from './app/navigation'
 import { createNotice, messageOf } from './app/notice'
+import { type Services, ServicesProvider } from './app/services'
+import { ActionsProvider, createActions } from './shell/actions'
+import { OverlayHost, OverlayProvider, createOverlay } from './shell/overlay'
 import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, viewOf } from './app/view'
@@ -104,23 +107,28 @@ const showPrefs = () => {
 
 export function App(props: AppProps) {
   const backend = props.backend
-  const { notice, setNotice, notify, fail, failLoad, failOpen, persist } = createNotice()
+  const overlay = createOverlay()
+  const actions = createActions()
+  const notice = createNotice((t) => overlay.toaster.show(t))
+  const { notify, fail, failLoad, failOpen, persist } = notice
   const changeThumb = (done: Promise<ThumbApplied | null>) =>
     void done.then(
       (applied) =>
         applied && notify(applied === 'jacket' ? 'ジャケットを変更しました' : 'サムネイルを変更しました', 'success'),
       (e: unknown) => notify(`サムネイルの変更に失敗しました：${messageOf(e)}`, 'error'),
     )
+  const library = createLibraryState({
+    lib: props.lib,
+    screens: props.screens,
+    pinnedProjects: props.pinnedProjects,
+    pinnedTags: props.pinnedTags,
+    backend,
+    persist,
+  })
   const { lib, setLib, screens, setScreens, pinnedProjects, setPinnedProjects, pinnedTags, setPinnedTags, saveState } =
-    createLibraryState({
-      lib: props.lib,
-      screens: props.screens,
-      pinnedProjects: props.pinnedProjects,
-      pinnedTags: props.pinnedTags,
-      backend,
-      persist,
-    })
-  const { screenOfView, assetIndexOf, assetIndex, labelOf, iconOf, savedView } = createViews({ lib, screens })
+    library
+  const views = createViews({ lib, screens })
+  const { screenOfView, assetIndexOf, assetIndex, labelOf, iconOf, savedView } = views
   const startView = (): View => {
     const s = untrack(screens).find((x) => x.place && screenStart(x.plugin, x.id) === prefs().start)
     return s ? { s: 'screen', plugin: s.plugin, id: s.id } : { s: 'edition' }
@@ -179,6 +187,19 @@ export function App(props: AppProps) {
   onSettled(() => {
     if (props.notice) notify(props.notice, 'error')
   })
+  const nav = createNavigation({
+    backend,
+    lib,
+    screens,
+    selection,
+    stack,
+    setStack,
+    eachStack,
+    openTab,
+    assetIndex,
+    persist,
+    failLoad,
+  })
   const {
     view,
     go,
@@ -198,17 +219,24 @@ export function App(props: AppProps) {
     forget,
     screenPlaces,
     goPlace,
-  } = createNavigation({
+  } = nav
+  const edits = createEdits({
     backend,
     lib,
-    screens,
+    setLib,
+    pinnedProjects,
+    setPinnedProjects,
+    pinnedTags,
+    setPinnedTags,
+    saveState,
     selection,
-    stack,
-    setStack,
     eachStack,
-    openTab,
-    assetIndex,
+    go,
+    forget,
+    orphans: props.orphans,
     persist,
+    notify,
+    fail,
     failLoad,
   })
   const {
@@ -249,44 +277,42 @@ export function App(props: AppProps) {
     pinItems,
     toggleProjectPin,
     toggleTagPin,
-  } = createEdits({
+  } = edits
+  const background = createBackground({
     backend,
     lib,
     setLib,
-    pinnedProjects,
     setPinnedProjects,
-    pinnedTags,
     setPinnedTags,
-    saveState,
-    selection,
-    eachStack,
-    go,
+    setOrphans,
+    setOrphansHeld,
+    currentTab,
+    view,
+    peek,
+    editors,
+    approveTags,
     forget,
-    orphans: props.orphans,
-    persist,
     notify,
-    fail,
-    failLoad,
   })
-  const { suggestions, drag, importFiles, making, waves, seenThumbs, activities, flatSub, intoNote } = createBackground(
-    {
-      backend,
-      lib,
-      setLib,
-      setPinnedProjects,
-      setPinnedTags,
-      setOrphans,
-      setOrphansHeld,
-      currentTab,
-      view,
-      peek,
-      editors,
-      approveTags,
-      forget,
-      notify,
-    },
-  )
+  const { suggestions, drag, importFiles, making, waves, seenThumbs, activities, flatSub, intoNote } = background
   const [barRequest, setBarRequest] = createSignal<BarRequest>()
+  const plugins = createPlugins({
+    backend,
+    lib,
+    setLib,
+    screens,
+    setScreens,
+    setPinnedProjects,
+    setPinnedTags,
+    selection,
+    screenOfView,
+    go,
+    openItem,
+    suggestions,
+    setBarRequest,
+    notify,
+    failOpen,
+  })
   const {
     copy,
     menu,
@@ -311,23 +337,8 @@ export function App(props: AppProps) {
     viewHost,
     hoverHost,
     clashNotice,
-  } = createPlugins({
-    backend,
-    lib,
-    setLib,
-    screens,
-    setScreens,
-    setPinnedProjects,
-    setPinnedTags,
-    selection,
-    screenOfView,
-    go,
-    openItem,
-    suggestions,
-    setBarRequest,
-    notify,
-    failOpen,
-  })
+  } = plugins
+  const services: Services = { backend, library, views, nav, edits, notice, plugins, background }
   const webScreen = (url: string) => (
     <WebScreen
       url={url}
@@ -363,25 +374,18 @@ export function App(props: AppProps) {
     },
   )
 
-  const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented) return
-    if (
-      e.target instanceof HTMLElement &&
-      (e.target.isContentEditable || e.target.closest('input, textarea, select, [role="dialog"], [role="menu"]'))
-    )
-      return
-    if (!(e.ctrlKey || e.metaKey)) return
-    const k = e.key.toLowerCase()
-    if (k === 'u') {
-      e.preventDefault()
-      onGo('tidy')
-    } else if (k === 'n' && !e.shiftKey && !e.altKey) {
-      e.preventDefault()
-      void createNote()
-    }
-  }
-  onSettled(() => window.addEventListener('keydown', onKey))
-  onCleanup(() => window.removeEventListener('keydown', onKey))
+  onSettled(() =>
+    actions.add({
+      page: false,
+      active: () => true,
+      list: () => [
+        { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => onGo('tidy') },
+        { id: 'newNote', label: '新しいノートを作成', icon: 'newNote', keys: 'Ctrl N', run: () => void createNote() },
+      ],
+    }),
+  )
+  onSettled(() => window.addEventListener('keydown', actions.onKey))
+  onCleanup(() => window.removeEventListener('keydown', actions.onKey))
 
   const [asks, setAsks] = createSignal<RemoteAsk[]>([])
   const addAsks = (list: RemoteAsk[]) =>
@@ -770,311 +774,314 @@ export function App(props: AppProps) {
   }
 
   return (
-    <FormatsProvider value={() => lib().formats}>
-      <ThumbMakingProvider value={(id) => making.ids().has(id) || waves.ids().has(id)}>
-        <ThumbSeenProvider value={seenThumbs ?? (() => () => {})}>
-          <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
-            <SelectionProvider value={selection}>
-              <HoverHostProvider value={hoverHost}>
-                <ScreenFrame
-                  bar={
-                    <AppBar
-                      lib={lib()}
-                      search={backend.search}
-                      onGo={onGo}
-                      onOpenProject={(name) => go({ s: 'project', name })}
-                      onOpenGroup={openGroup}
-                      onOpenTag={(tag) => go({ s: 'tag', tag })}
-                      onOpenItem={(id, at) => openItem(id, undefined, at)}
-                      recent={opened()}
-                      onCreate={createNote}
-                      library={props.location}
-                      onChooseLibrary={chooseLibrary}
-                      libraries={backend.libraries}
-                      tidy={backend.tidy}
-                      developer={backend.developer}
-                      appSettings={backend.appSettings}
-                      startup={backend.startup}
-                      remote={backend.remote}
-                      exportFile={backend.exportFile}
-                      autoTag={backend.autoTag}
-                      contentSearch={backend.contentSearch}
-                      onReopen={reload}
-                      loadPlugins={() => backend.plugins()}
-                      pluginActions={backend.pluginActions}
-                      onPluginsChanged={reloadPlugins}
-                      request={barRequest()}
-                      activities={activities()}
-                      tabs={tabsAt() === 'top' ? tabStrip(MAIN_WIN) : undefined}
-                      onNewWindow={openNewWindow}
-                      screens={screenPlaces()}
-                    />
-                  }
-                  side={tabsAt() === 'left' ? <TabList {...tabStrip(MAIN_WIN)} /> : undefined}
-                  toast={
-                    <>
-                      <Show when={notice()} keyed>
-                        {(n) => (
-                          <Toast
-                            message={n.message}
-                            level={n.level}
-                            onClose={() => setNotice(undefined)}
-                            autoClose={n.level === 'info' || n.level === 'success'}
+    <ServicesProvider value={services}>
+      <OverlayProvider value={overlay}>
+        <ActionsProvider value={actions}>
+          <FormatsProvider value={() => lib().formats}>
+            <ThumbMakingProvider value={(id) => making.ids().has(id) || waves.ids().has(id)}>
+              <ThumbSeenProvider value={seenThumbs ?? (() => () => {})}>
+                <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
+                  <SelectionProvider value={selection}>
+                    <HoverHostProvider value={hoverHost}>
+                      <ScreenFrame
+                        bar={
+                          <AppBar
+                            lib={lib()}
+                            search={backend.search}
+                            onGo={onGo}
+                            onOpenProject={(name) => go({ s: 'project', name })}
+                            onOpenGroup={openGroup}
+                            onOpenTag={(tag) => go({ s: 'tag', tag })}
+                            onOpenItem={(id, at) => openItem(id, undefined, at)}
+                            recent={opened()}
+                            onCreate={createNote}
+                            library={props.location}
+                            onChooseLibrary={chooseLibrary}
+                            libraries={backend.libraries}
+                            tidy={backend.tidy}
+                            developer={backend.developer}
+                            appSettings={backend.appSettings}
+                            startup={backend.startup}
+                            remote={backend.remote}
+                            exportFile={backend.exportFile}
+                            autoTag={backend.autoTag}
+                            contentSearch={backend.contentSearch}
+                            onReopen={reload}
+                            loadPlugins={() => backend.plugins()}
+                            pluginActions={backend.pluginActions}
+                            onPluginsChanged={reloadPlugins}
+                            request={barRequest()}
+                            activities={activities()}
+                            tabs={tabsAt() === 'top' ? tabStrip(MAIN_WIN) : undefined}
+                            onNewWindow={openNewWindow}
+                            screens={screenPlaces()}
                           />
-                        )}
-                      </Show>
-                      {brokenNotice()}
-                      <Loading>{clashNotice()}</Loading>
-                    </>
-                  }
-                >
-                  <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
-                  {/* プラグインを読み直したら、組み込み UI を描き直すため、いまの画面を作り直す */}
-                  <For each={[plugged()]}>{() => <For each={tabs()}>{pane}</For>}</For>
-                  <For each={[...popped().keys()]}>{popout}</For>
-                  <Show when={paneMenu()} keyed>
-                    {(m) => (
-                      <HostProvider value={() => hostOfTab(m.tab)}>
-                        <PaneMenu
-                          x={m.x}
-                          y={m.y}
-                          moves={m.moves}
-                          onPreview={(to) => setPaneHint(to === undefined ? undefined : hintOfPane(m.space, to))}
-                          onMove={(to) => setSpaces(swappedIn(spaces(), m.pane, to))}
-                          onClose={() => {
-                            setPaneMenu(undefined)
-                            setPaneHint(undefined)
-                          }}
-                        />
-                      </HostProvider>
-                    )}
-                  </Show>
-                  <Show when={peek()}>
-                    {(id) => (
-                      <Peek
-                        label={lib().byId.get(id())?.name ?? ''}
-                        onExpand={() => {
-                          const to = id()
-                          setPeek(undefined)
-                          const before = new Set(tabs())
-                          asNewTab(() => openItem(to))
-                          flush()
-                          const t = tabs().find((x) => !before.has(x))
-                          if (t) setCurrentTab(t)
-                        }}
-                        onSplit={(side) => {
-                          const to = id()
-                          setPeek(undefined)
-                          openBeside(side, () => openItem(to))
-                        }}
-                        onClose={() => setPeek(undefined)}
-                      >
-                        <Show when={id()} keyed>
-                          {(to) => (lib().byId.get(to)?.note ? noteScreen(to) : assetScreen([to], 0))}
-                        </Show>
-                      </Peek>
-                    )}
-                  </Show>
-                  <Show when={peekUrl()} keyed>
-                    {(url) => (
-                      <Peek
-                        label={hostOf(url) ?? url}
-                        onExpand={() => {
-                          setPeekUrl(undefined)
-                          const before = new Set(tabs())
-                          asNewTab(() => go({ s: 'web', url }))
-                          flush()
-                          const t = tabs().find((x) => !before.has(x))
-                          if (t) setCurrentTab(t)
-                        }}
-                        onSplit={(side) => {
-                          setPeekUrl(undefined)
-                          openBeside(side, () => go({ s: 'web', url }))
-                        }}
-                        onOpenDefault={backend.openUrl && (() => void backend.openUrl?.(url).catch(failOpen))}
-                        onClose={() => setPeekUrl(undefined)}
-                      >
-                        {webScreen(url)}
-                      </Peek>
-                    )}
-                  </Show>
-                  <Show when={reloading()?.step !== 'load' || !reloading()?.quiet ? reloading() : undefined}>
-                    {(r) => (
-                      <ReloadOverlay
-                        step={r().step}
-                        work={r().work}
-                        onWait={() => answerReload('wait')}
-                        onStop={() => (r().step === 'ask' ? answerReload('stop') : void backend.stopPluginWork?.())}
-                      />
-                    )}
-                  </Show>
-                  <Show when={!intoNote() && drag()}>
-                    {(d) => (
-                      <DropZone
-                        title={d().files ? `${d().files} 件のファイルを取り込む` : '取り込めるファイルがありません'}
-                        sub={
-                          !d().files
-                            ? 'ライブラリ内のファイルと空のフォルダは取り込めません'
-                            : d().folders.length
-                              ? 'ドロップ後にフォルダごとの取り込み方法を選択できます'
-                              : flatSub()
                         }
-                      />
-                    )}
-                  </Show>
-                  <Show when={merging()}>
-                    {(m) => (
-                      <TagMergeDialog
-                        from={m().from}
-                        to={m().to}
-                        count={lib().items.filter((i) => hasTag(i, m().from)).length}
-                        covers={tagClash(lib(), m().from, m().to).covers}
-                        onMerge={(keepFrom) => {
-                          renameTag(m().from, m().to, keepFrom)
-                          setMerging(undefined)
-                        }}
-                        onRename={(to) => requestRenameTag(m().from, to)}
-                        onClose={() => setMerging(undefined)}
-                      />
-                    )}
-                  </Show>
-                  <Show when={goneTags()[0]}>
-                    {(t) => (
-                      <TagGoneDialog
-                        tag={t()}
-                        onDelete={() => {
-                          deleteTagCover(t())
-                          nextGoneTag()
-                        }}
-                        onClose={nextGoneTag}
-                      />
-                    )}
-                  </Show>
-                  <Show when={!orphansHeld() && orphans().length > 0}>
-                    <OrphanDialog
-                      orphans={orphans()}
-                      onRelink={(meta, to) =>
-                        settleOrphan(meta, backend.relinkMeta && (() => backend.relinkMeta!(meta, to)))
-                      }
-                      onDiscard={(meta) =>
-                        settleOrphan(meta, backend.discardMeta && (() => backend.discardMeta!(meta)))
-                      }
-                      onClose={() => setOrphansHeld(true)}
-                    />
-                  </Show>
-                  <Show when={asks()[0]} keyed>
-                    {(a) => <RemoteAskDialog ask={a} onAnswer={(p) => answerAsk(a, p)} />}
-                  </Show>
-                  <Show when={deleting()} keyed>
-                    {(ids) => {
-                      const its = createMemo(() => ids.flatMap((id) => lib().byId.get(id) ?? []))
-                      return (
-                        <Show when={its().length}>
-                          <DeleteDialog
-                            items={its()}
-                            onDelete={() => {
-                              deleteItems(its().map((it) => it.id))
-                              setDeleting(undefined)
-                            }}
-                            onClose={() => setDeleting(undefined)}
+                        side={tabsAt() === 'left' ? <TabList {...tabStrip(MAIN_WIN)} /> : undefined}
+                        toast={
+                          <>
+                            {brokenNotice()}
+                            <Loading>{clashNotice()}</Loading>
+                          </>
+                        }
+                      >
+                        <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
+                        {/* プラグインを読み直したら、組み込み UI を描き直すため、いまの画面を作り直す */}
+                        <For each={[plugged()]}>{() => <For each={tabs()}>{pane}</For>}</For>
+                        <For each={[...popped().keys()]}>{popout}</For>
+                        <Show when={paneMenu()} keyed>
+                          {(m) => (
+                            <HostProvider value={() => hostOfTab(m.tab)}>
+                              <PaneMenu
+                                x={m.x}
+                                y={m.y}
+                                moves={m.moves}
+                                onPreview={(to) => setPaneHint(to === undefined ? undefined : hintOfPane(m.space, to))}
+                                onMove={(to) => setSpaces(swappedIn(spaces(), m.pane, to))}
+                                onClose={() => {
+                                  setPaneMenu(undefined)
+                                  setPaneHint(undefined)
+                                }}
+                              />
+                            </HostProvider>
+                          )}
+                        </Show>
+                        <Show when={peek()}>
+                          {(id) => (
+                            <Peek
+                              label={lib().byId.get(id())?.name ?? ''}
+                              onExpand={() => {
+                                const to = id()
+                                setPeek(undefined)
+                                const before = new Set(tabs())
+                                asNewTab(() => openItem(to))
+                                flush()
+                                const t = tabs().find((x) => !before.has(x))
+                                if (t) setCurrentTab(t)
+                              }}
+                              onSplit={(side) => {
+                                const to = id()
+                                setPeek(undefined)
+                                openBeside(side, () => openItem(to))
+                              }}
+                              onClose={() => setPeek(undefined)}
+                            >
+                              <Show when={id()} keyed>
+                                {(to) => (lib().byId.get(to)?.note ? noteScreen(to) : assetScreen([to], 0))}
+                              </Show>
+                            </Peek>
+                          )}
+                        </Show>
+                        <Show when={peekUrl()} keyed>
+                          {(url) => (
+                            <Peek
+                              label={hostOf(url) ?? url}
+                              onExpand={() => {
+                                setPeekUrl(undefined)
+                                const before = new Set(tabs())
+                                asNewTab(() => go({ s: 'web', url }))
+                                flush()
+                                const t = tabs().find((x) => !before.has(x))
+                                if (t) setCurrentTab(t)
+                              }}
+                              onSplit={(side) => {
+                                setPeekUrl(undefined)
+                                openBeside(side, () => go({ s: 'web', url }))
+                              }}
+                              onOpenDefault={backend.openUrl && (() => void backend.openUrl?.(url).catch(failOpen))}
+                              onClose={() => setPeekUrl(undefined)}
+                            >
+                              {webScreen(url)}
+                            </Peek>
+                          )}
+                        </Show>
+                        <Show when={reloading()?.step !== 'load' || !reloading()?.quiet ? reloading() : undefined}>
+                          {(r) => (
+                            <ReloadOverlay
+                              step={r().step}
+                              work={r().work}
+                              onWait={() => answerReload('wait')}
+                              onStop={() =>
+                                r().step === 'ask' ? answerReload('stop') : void backend.stopPluginWork?.()
+                              }
+                            />
+                          )}
+                        </Show>
+                        <Show when={!intoNote() && drag()}>
+                          {(d) => (
+                            <DropZone
+                              title={
+                                d().files ? `${d().files} 件のファイルを取り込む` : '取り込めるファイルがありません'
+                              }
+                              sub={
+                                !d().files
+                                  ? 'ライブラリ内のファイルと空のフォルダは取り込めません'
+                                  : d().folders.length
+                                    ? 'ドロップ後にフォルダごとの取り込み方法を選択できます'
+                                    : flatSub()
+                              }
+                            />
+                          )}
+                        </Show>
+                        <Show when={merging()}>
+                          {(m) => (
+                            <TagMergeDialog
+                              from={m().from}
+                              to={m().to}
+                              count={lib().items.filter((i) => hasTag(i, m().from)).length}
+                              covers={tagClash(lib(), m().from, m().to).covers}
+                              onMerge={(keepFrom) => {
+                                renameTag(m().from, m().to, keepFrom)
+                                setMerging(undefined)
+                              }}
+                              onRename={(to) => requestRenameTag(m().from, to)}
+                              onClose={() => setMerging(undefined)}
+                            />
+                          )}
+                        </Show>
+                        <Show when={goneTags()[0]}>
+                          {(t) => (
+                            <TagGoneDialog
+                              tag={t()}
+                              onDelete={() => {
+                                deleteTagCover(t())
+                                nextGoneTag()
+                              }}
+                              onClose={nextGoneTag}
+                            />
+                          )}
+                        </Show>
+                        <Show when={!orphansHeld() && orphans().length > 0}>
+                          <OrphanDialog
+                            orphans={orphans()}
+                            onRelink={(meta, to) =>
+                              settleOrphan(meta, backend.relinkMeta && (() => backend.relinkMeta!(meta, to)))
+                            }
+                            onDiscard={(meta) =>
+                              settleOrphan(meta, backend.discardMeta && (() => backend.discardMeta!(meta)))
+                            }
+                            onClose={() => setOrphansHeld(true)}
                           />
                         </Show>
-                      )
-                    }}
-                  </Show>
-                  <Show when={menuResult()} keyed>
-                    {(r) => (
-                      <MenuResultDialog
-                        title={r.title}
-                        rows={r.rows}
-                        onCopy={(v) => void copy(v, 'コピーしました')}
-                        onClose={() => setMenuResult(undefined)}
-                      />
-                    )}
-                  </Show>
-                  <Show when={menu()} keyed>
-                    {(m) => {
-                      const its = () => m.ids.flatMap((id) => lib().byId.get(id) ?? [])
-                      const ids = () => its().map((it) => it.id)
-                      const one = () => (its().length === 1 ? its()[0]?.id : undefined)
-                      const { revealItem: reveal, openItemDefault: openDefault, itemPath } = backend
-                      // 右クリックしたタブの窓に出す
-                      const host = untrack(() => hostOfTab(currentTab()))
-                      return (
-                        <Show when={its().length}>
-                          <HostProvider value={() => host}>
-                            <ItemMenu
-                              items={its()}
-                              x={m.x}
-                              y={m.y}
-                              anchor={m.anchor}
-                              onScreen={!!m.anchor}
-                              pinned={ids().filter((id) => lib().pins.includes(id)).length}
-                              lib={lib()}
-                              tags={allTags()}
-                              recentTags={recentTags()}
-                              plugins={menuPlugins()}
-                              revealLabel={REVEAL_LABEL}
-                              onOpen={() => one() && openItem(one()!)}
-                              onOpenInTab={() => one() && asNewTab(() => openItem(one()!))}
-                              onOpenDefault={openDefault && (() => one() && void openDefault(one()!).catch(failOpen))}
-                              onReveal={reveal && (() => one() && void reveal(one()!).catch(failOpen))}
-                              onMove={(to) => moveItems(ids(), to)}
-                              onTag={(tag, on) => tagItems(ids(), tag, on)}
-                              onPin={(on) => pinItems(ids(), on)}
-                              onCopyPath={
-                                itemPath &&
-                                (() =>
-                                  void Promise.all(ids().map(itemPath)).then(
-                                    (ps) =>
-                                      copy(
-                                        ps.join('\n'),
-                                        ps.length > 1
-                                          ? `${ps.length} 件のパスをコピーしました`
-                                          : 'パスをコピーしました',
-                                      ),
-                                    (e: unknown) => notify(`コピーに失敗しました：${messageOf(e)}`, 'error'),
-                                  ))
-                              }
-                              onCopyName={() =>
-                                void copy(
-                                  its()
-                                    .map((it) => it.name)
-                                    .join('\n'),
-                                  its().length > 1
-                                    ? `${its().length} 件の名前をコピーしました`
-                                    : '名前をコピーしました',
-                                )
-                              }
-                              onThumbPick={
-                                backend.pickThumb && (() => one() && changeThumb(backend.pickThumb!(one()!)))
-                              }
-                              onThumbPaste={
-                                backend.pasteThumb && (() => one() && changeThumb(backend.pasteThumb!(one()!)))
-                              }
-                              onThumbClear={
-                                backend.clearThumb &&
-                                (() =>
-                                  one() &&
-                                  void backend.clearThumb!(one()!).catch((e: unknown) =>
-                                    notify(`サムネイルの変更に失敗しました：${messageOf(e)}`, 'error'),
-                                  ))
-                              }
-                              onPlugin={(plugin, entry) => void runPlugin(ids(), plugin, entry)}
-                              onDelete={backend.deleteItem && (() => setDeleting(ids()))}
-                              onClose={() => menu() === m && setMenu(undefined)}
-                            />
-                          </HostProvider>
+                        <Show when={asks()[0]} keyed>
+                          {(a) => <RemoteAskDialog ask={a} onAnswer={(p) => answerAsk(a, p)} />}
                         </Show>
-                      )
-                    }}
-                  </Show>
-                </ScreenFrame>
-              </HoverHostProvider>
-            </SelectionProvider>
-          </ItemMenuProvider>
-        </ThumbSeenProvider>
-      </ThumbMakingProvider>
-    </FormatsProvider>
+                        <Show when={deleting()} keyed>
+                          {(ids) => {
+                            const its = createMemo(() => ids.flatMap((id) => lib().byId.get(id) ?? []))
+                            return (
+                              <Show when={its().length}>
+                                <DeleteDialog
+                                  items={its()}
+                                  onDelete={() => {
+                                    deleteItems(its().map((it) => it.id))
+                                    setDeleting(undefined)
+                                  }}
+                                  onClose={() => setDeleting(undefined)}
+                                />
+                              </Show>
+                            )
+                          }}
+                        </Show>
+                        <Show when={menuResult()} keyed>
+                          {(r) => (
+                            <MenuResultDialog
+                              title={r.title}
+                              rows={r.rows}
+                              onCopy={(v) => void copy(v, 'コピーしました')}
+                              onClose={() => setMenuResult(undefined)}
+                            />
+                          )}
+                        </Show>
+                        <Show when={menu()} keyed>
+                          {(m) => {
+                            const its = () => m.ids.flatMap((id) => lib().byId.get(id) ?? [])
+                            const ids = () => its().map((it) => it.id)
+                            const one = () => (its().length === 1 ? its()[0]?.id : undefined)
+                            const { revealItem: reveal, openItemDefault: openDefault, itemPath } = backend
+                            // 右クリックしたタブの窓に出す
+                            const host = untrack(() => hostOfTab(currentTab()))
+                            return (
+                              <Show when={its().length}>
+                                <HostProvider value={() => host}>
+                                  <ItemMenu
+                                    items={its()}
+                                    x={m.x}
+                                    y={m.y}
+                                    anchor={m.anchor}
+                                    onScreen={!!m.anchor}
+                                    pinned={ids().filter((id) => lib().pins.includes(id)).length}
+                                    lib={lib()}
+                                    tags={allTags()}
+                                    recentTags={recentTags()}
+                                    plugins={menuPlugins()}
+                                    revealLabel={REVEAL_LABEL}
+                                    onOpen={() => one() && openItem(one()!)}
+                                    onOpenInTab={() => one() && asNewTab(() => openItem(one()!))}
+                                    onOpenDefault={
+                                      openDefault && (() => one() && void openDefault(one()!).catch(failOpen))
+                                    }
+                                    onReveal={reveal && (() => one() && void reveal(one()!).catch(failOpen))}
+                                    onMove={(to) => moveItems(ids(), to)}
+                                    onTag={(tag, on) => tagItems(ids(), tag, on)}
+                                    onPin={(on) => pinItems(ids(), on)}
+                                    onCopyPath={
+                                      itemPath &&
+                                      (() =>
+                                        void Promise.all(ids().map(itemPath)).then(
+                                          (ps) =>
+                                            copy(
+                                              ps.join('\n'),
+                                              ps.length > 1
+                                                ? `${ps.length} 件のパスをコピーしました`
+                                                : 'パスをコピーしました',
+                                            ),
+                                          (e: unknown) => notify(`コピーに失敗しました：${messageOf(e)}`, 'error'),
+                                        ))
+                                    }
+                                    onCopyName={() =>
+                                      void copy(
+                                        its()
+                                          .map((it) => it.name)
+                                          .join('\n'),
+                                        its().length > 1
+                                          ? `${its().length} 件の名前をコピーしました`
+                                          : '名前をコピーしました',
+                                      )
+                                    }
+                                    onThumbPick={
+                                      backend.pickThumb && (() => one() && changeThumb(backend.pickThumb!(one()!)))
+                                    }
+                                    onThumbPaste={
+                                      backend.pasteThumb && (() => one() && changeThumb(backend.pasteThumb!(one()!)))
+                                    }
+                                    onThumbClear={
+                                      backend.clearThumb &&
+                                      (() =>
+                                        one() &&
+                                        void backend.clearThumb!(one()!).catch((e: unknown) =>
+                                          notify(`サムネイルの変更に失敗しました：${messageOf(e)}`, 'error'),
+                                        ))
+                                    }
+                                    onPlugin={(plugin, entry) => void runPlugin(ids(), plugin, entry)}
+                                    onDelete={backend.deleteItem && (() => setDeleting(ids()))}
+                                    onClose={() => menu() === m && setMenu(undefined)}
+                                  />
+                                </HostProvider>
+                              </Show>
+                            )
+                          }}
+                        </Show>
+                      </ScreenFrame>
+                    </HoverHostProvider>
+                  </SelectionProvider>
+                </ItemMenuProvider>
+              </ThumbSeenProvider>
+            </ThumbMakingProvider>
+          </FormatsProvider>
+          <OverlayHost state={overlay} />
+        </ActionsProvider>
+      </OverlayProvider>
+    </ServicesProvider>
   )
 }
