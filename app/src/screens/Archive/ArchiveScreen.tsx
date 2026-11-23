@@ -14,7 +14,7 @@ import {
   withThumb,
 } from '../../model/archive'
 import { type Group, type Library, thumbOf } from '../../model/library'
-import { bytes } from '../Asset/AssetScreen'
+import { bytes } from '../../model/units'
 import { DetailScreen } from '../Detail/DetailScreen'
 
 export interface ArchiveScreenProps {

@@ -42,6 +42,7 @@ import {
 } from '../../model/library'
 import { UrlField } from '../../components/controls/UrlField/UrlField'
 import { onFlush } from '../../model/persist'
+import { bytes } from '../../model/units'
 import { WebPage } from '../../components/media/WebPage/WebPage'
 import type { BrowserActions, LinkShown } from '../../backend/types'
 import type { Blocker, ItemDetails, ItemView, Part } from '../../plugins/types'
@@ -185,17 +186,6 @@ const sameLook = (x: Look | undefined, y: Look | undefined) =>
     x.kind === y.kind &&
     x.src === y.src &&
     (x.kind !== 'ui' || (y.kind === 'ui' && x.item.name === y.item.name && x.item.url === y.item.url)))
-
-const UNITS = ['B', 'KB', 'MB', 'GB', 'TB']
-
-export function bytes(n: number) {
-  let i = 0
-  while (n >= 1024 && i < UNITS.length - 1) {
-    n /= 1024
-    i++
-  }
-  return `${i === 0 || n >= 10 ? Math.round(n) : n.toFixed(1)} ${UNITS[i]}`
-}
 
 const revokeView = (v: ItemView | null | undefined) => {
   if (v?.kind === 'image' && v.url?.startsWith('blob:')) URL.revokeObjectURL(v.url)

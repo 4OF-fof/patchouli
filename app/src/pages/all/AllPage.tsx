@@ -7,6 +7,7 @@ import { sorter } from '../../model/filter'
 import { type Item, NOTE_LABEL, facesOf, thumbOf } from '../../model/library'
 import { type CardSize, type Sort, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
+import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { Button } from '../../ui/Button/Button'
@@ -17,6 +18,7 @@ import { Select } from '../../ui/Choice/Select'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { FilterColumn } from '../collection/FilterColumn'
 import { FolderCard } from '../collection/FolderCard'
+import { InfoPopover } from '../collection/InfoPopover'
 import { Tile } from '../collection/Tile'
 import {
   type CollectionFilter,
@@ -27,6 +29,7 @@ import {
   filtering,
   matcher,
 } from '../collection/filter'
+import { createInfo } from '../collection/info'
 import styles from '../collection/Collection.module.css'
 
 /** 段の高さ（px） */
@@ -115,8 +118,21 @@ export function AllPage() {
     const v = nav.itemView(it.id, order())
     if (v) page.open(v)
   }
+  const info = createInfo()
+  const focused = () => {
+    const el = scroll.ownerDocument.activeElement?.closest<HTMLElement>('[data-select]')
+    const id = el?.dataset.select
+    return el && id && scroll.contains(el) ? { id, anchor: el } : undefined
+  }
+  useActions(() => [{ id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: () => info.toggle(focused()) }])
   const tile = (it: Item) => (
-    <Tile item={it} size={size()} onOpen={() => open(it)} preview={preview(it, { clock: true })} />
+    <Tile
+      item={it}
+      size={size()}
+      onOpen={() => open(it)}
+      preview={preview(it, { clock: true })}
+      onHover={(anchor, on) => (on ? info.enter({ id: it.id, anchor }) : info.exit(it.id, anchor))}
+    />
   )
   const grid = (items: () => Item[]) => (
     <JustifiedList scroll={() => scroll} items={items()} ratio={(it) => it.ratio} height={HEIGHTS[size()]}>
@@ -202,6 +218,7 @@ export function AllPage() {
       <Show when={filterOpen()}>
         <FilterColumn filter={filter()} onFilter={setFilter} facets={facets()} />
       </Show>
+      <InfoPopover info={info} scope={() => scroll} onOpen={open} />
     </div>
   )
 }

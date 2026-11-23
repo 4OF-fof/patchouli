@@ -14,6 +14,8 @@ export interface TileProps {
   onOpen: () => void
   /** カーソルを合わせて少し待つと重ねるもの（動画の再生など） */
   preview?: () => JSX.Element
+  /** カーソルを合わせたとき・離れたとき。情報のポップオーバーを出す */
+  onHover?: (el: HTMLElement, on: boolean) => void
 }
 
 /** カーソルが通り過ぎただけのカードでは、重ねるものを作らない */
@@ -26,26 +28,33 @@ export function Tile(props: TileProps) {
   const on = () => !!area?.sel.has(id())
   const [hovered, setHovered] = createSignal(false)
   let timer = 0
-  const enter = () => {
+  const enter = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
     clearTimeout(timer)
     if (props.preview) timer = window.setTimeout(() => setHovered(true), PREVIEW_DELAY)
+    props.onHover?.(e.currentTarget, true)
   }
-  const leave = () => {
+  const leave = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
     clearTimeout(timer)
     setHovered(false)
+    props.onHover?.(e.currentTarget, false)
   }
   onCleanup(() => clearTimeout(timer))
   const open = () => props.onOpen()
   return (
-    <div class={styles.root} style={{ '--ar': props.item.ratio }} data-select={id()} data-selected={on() || undefined}>
+    <div
+      class={styles.root}
+      style={{ '--ar': props.item.ratio }}
+      data-select={id()}
+      data-selected={on() || undefined}
+      onPointerEnter={enter}
+      onPointerLeave={leave}
+    >
       <button
         type="button"
         class={styles.open}
         aria-label={props.item.name}
         onClick={(e) => (area ? area.click(e, id(), open) : open())}
         {...middleClick(open)}
-        onPointerEnter={enter}
-        onPointerLeave={leave}
       >
         <Thumb {...thumbOf(props.item, props.size)} title={props.item.name} />
         <Show when={hovered() && props.preview}>{(p) => p()()}</Show>
