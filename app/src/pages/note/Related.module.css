@@ -1,0 +1,217 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin-top: var(--space-24);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-control);
+  line-height: var(--lh-tight);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+}
+
+.count {
+  margin-left: var(--space-8);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.captionRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.caption {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+
+.why {
+  color: var(--faint);
+  font-size: var(--fs-tiny);
+}
+
+.none {
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+}
+
+.link {
+  cursor: pointer;
+}
+
+.link:hover,
+.chip:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--card);
+  color: var(--ink);
+}
+
+.card[data-near] {
+  padding-right: var(--space-4);
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--accent) 40%, transparent);
+  background: transparent;
+}
+
+.card[data-broken] .name,
+.card[data-broken] .sub {
+  color: var(--project);
+}
+
+.open {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.open:hover .name {
+  color: var(--ink);
+}
+
+.mark {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--side);
+  color: var(--muted);
+}
+
+.mark[data-small] {
+  width: 22px;
+  height: 22px;
+}
+
+.thumb {
+  height: 100%;
+}
+
+.text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-tiny);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dir {
+  flex: none;
+  display: flex;
+  color: var(--muted);
+}
+
+.hop {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.via {
+  width: 132px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.viaName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hopItems {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.chip {
+  max-width: 100%;
+  height: var(--h-control);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12) 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}

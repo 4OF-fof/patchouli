@@ -22,13 +22,13 @@ import {
   type Library,
   type Place,
   type Synced,
+  fileSafe,
   headingsOf,
   placeOf,
   refsOf,
   relDay,
 } from '../../model/library'
 import { persist } from '../../model/persist'
-import { prefs } from '../../model/prefs'
 import type { SearchFn } from '../../model/search'
 import { useTagPicker } from '../useTagPicker'
 import shared from '../screen.module.css'
@@ -80,15 +80,6 @@ const HEADS_SIDE = 820
 const HEADS_LABEL = 1140
 const narrow = () => typeof matchMedia === 'function' && matchMedia(NARROW).matches
 
-/** ファイル名に使えない文字と、末尾の . を消す。 */
-export const fileSafe = (name: string) =>
-  name
-    // oxlint-disable-next-line no-control-regex
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
-    .trim()
-    .replace(/\.+$/, '')
-    .trim()
-
 /** 開いたノートの本文の、ファイルとの合わせ方。 */
 interface Doc {
   id: string
@@ -107,7 +98,7 @@ export function NoteScreen(props: NoteScreenProps) {
   const note = () => lib().byId.get(props.noteId)
   // 項目が作り直されるたびに名前の欄を書き直すと、打っている途中の名前が消える
   const noteName = createMemo(() => note()?.name ?? '')
-  const [heads, setHeads] = createSignal(props.headsOpen ?? (prefs().headsOpen && !narrow()))
+  const [heads, setHeads] = createSignal(props.headsOpen ?? !narrow())
   const [links, setLinks] = createSignal(!!props.linksOpen)
   const [propsOpen, setPropsOpen] = createSignal(!!props.propsOpen)
   const active = useTabActive()

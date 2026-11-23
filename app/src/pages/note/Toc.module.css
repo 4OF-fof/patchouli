@@ -1,0 +1,85 @@
+.root {
+  position: absolute;
+  top: var(--space-48);
+  right: var(--space-16);
+  outline: none;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-8);
+  padding: var(--space-4) 0 var(--space-4) var(--space-12);
+}
+
+.line {
+  width: var(--space-8);
+  height: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--ink-3);
+}
+
+.line[data-level='1'] {
+  width: calc(var(--space-16) + var(--space-4));
+}
+
+.line[data-level='2'] {
+  width: calc(var(--space-12) + var(--space-2));
+}
+
+.line[data-current] {
+  background: var(--accent);
+}
+
+/* 線の上に重ね、カーソルが線から一覧へ移っても閉じない */
+.list {
+  position: absolute;
+  top: calc(var(--space-8) * -1);
+  right: 0;
+  width: 240px;
+  max-height: 60vh;
+  display: none;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--space-4);
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  list-style: none;
+}
+
+.root:hover .list,
+.root:focus-within .list {
+  display: flex;
+}
+
+.item {
+  width: 100%;
+  min-height: var(--h-control);
+  display: flex;
+  align-items: center;
+  padding: var(--space-4) var(--space-8);
+  padding-left: calc(var(--space-8) + var(--level) * var(--space-12));
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.item:hover,
+.item:focus-visible {
+  outline: none;
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.item[aria-current] {
+  color: var(--accent-ink);
+}

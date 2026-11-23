@@ -24,7 +24,7 @@ import { TagMergeDialog } from './components/dialog/TagMergeDialog/TagMergeDialo
 import { Toast } from './components/overlay/Toast/Toast'
 import { Peek } from './components/overlay/Peek/Peek'
 import { ItemMenu } from './components/overlay/ItemMenu/ItemMenu'
-import { type Library, type Synced, hasTag, tagClash, withChanged } from './model/library'
+import { type Library, hasTag, tagClash } from './model/library'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './components/media/HoverPreview/HoverPreview'
@@ -275,6 +275,7 @@ export function App(props: AppProps) {
     orphansHeld,
     setOrphansHeld,
     settleOrphan,
+    noteSynced,
     togglePin,
     pinItems,
     toggleProjectPin,
@@ -515,29 +516,17 @@ export function App(props: AppProps) {
   }
 
   const editUrl = (id: string, url: string) => editItem(id, { url: url || undefined }, { url })
-  const synced = (r: Synced) => {
-    const done = [r.item, r.copy].filter((it) => it !== undefined)
-    if (done.length) setLib(withChanged(lib(), done, []))
-    const name = r.item?.name ?? ''
-    if (r.copy)
-      notify(`「${name}」の本文が外部での変更と重なったため、外部の内容を「${r.copy.name}」として保存しました`, 'info')
-    if (r.dropped)
-      notify(
-        `「${name}」の本文が編集中の内容と重なったため、プラグイン「${r.dropped}」による変更を破棄しました`,
-        'info',
-      )
-  }
-  const noteScreen = (noteId: string, tab?: Tab) => (
+  const noteScreen = (noteId: string) => (
     <NoteScreen
       lib={lib()}
       noteId={noteId}
-      headsOpen={tab ? undefined : false}
+      headsOpen={false}
       onOpenRef={openRef}
       onOpenTag={(tag) => go({ s: 'tag', tag })}
       onTogglePin={togglePin}
       readBody={backend.noteBody}
       syncBody={backend.syncNote}
-      onSynced={synced}
+      onSynced={noteSynced}
       search={backend.search}
       onError={fail}
       onLeave={(id) => void flushWrites().then(() => backend.noteLeft?.(id))}
@@ -555,7 +544,6 @@ export function App(props: AppProps) {
       syntax={noteSyntax()}
       onOpenPage={openPage}
       onImport={backend.importData && importFiles}
-      editorRef={tab ? (api) => (api ? editors.set(tab.id, api) : editors.delete(tab.id)) : undefined}
     />
   )
   const assetScreen = (list: string[], index: number, onIndex?: (i: number) => void, at?: number) => (
@@ -816,7 +804,7 @@ export function App(props: AppProps) {
     )
   }
 
-  const legacyPage = (v: View, tab: Tab | undefined) => {
+  const legacyPage = (v: View) => {
     switch (v.s) {
       case 'edition':
         return (
@@ -876,8 +864,6 @@ export function App(props: AppProps) {
             onSaveCover={(cover) => saveTagCover(v.tag, cover)}
           />
         )
-      case 'note':
-        return noteScreen(v.id, tab)
       case 'archive':
         return archiveScreen(v)
       case 'entry':
@@ -888,6 +874,7 @@ export function App(props: AppProps) {
         return pluginScreen(v)
       case 'all':
       case 'asset':
+      case 'note':
         return undefined
     }
     return (

@@ -68,20 +68,30 @@ export function TextButton(props: {
 export function NameField(props: {
   value: string
   onChange: (name: string) => void
+  /** 確定する前に名前を整える */
+  clean?: (name: string) => string
+  /** Enter で確定したあと。なければフォーカスを外す */
+  onEnter?: () => void
   ref?: (el: HTMLInputElement) => void
   class?: string
 }) {
   let el!: HTMLInputElement
+  // Enter で確定したあとに離れても、名前が届くまでは同じ名前を送り直さない
+  let sent: string | undefined
   createEffect(
     () => props.value,
     (v) => {
+      sent = undefined
       if (el.ownerDocument.activeElement !== el) el.value = v
     },
   )
   const commit = () => {
-    const v = el.value.trim()
-    if (v && v !== props.value) props.onChange(v)
-    else el.value = props.value
+    const raw = el.value.trim()
+    const v = props.clean ? props.clean(raw) : raw
+    el.value = v || props.value
+    if (!v || v === props.value || v === sent) return
+    sent = v
+    props.onChange(v)
   }
   return (
     <input
@@ -96,8 +106,10 @@ export function NameField(props: {
       onKeyDown={(e) => {
         if (e.isComposing) return
         if (e.key === 'Enter') {
+          e.preventDefault()
           commit()
-          el.blur()
+          if (props.onEnter) props.onEnter()
+          else el.blur()
         } else if (e.key === 'Escape') {
           e.stopPropagation()
           el.value = props.value

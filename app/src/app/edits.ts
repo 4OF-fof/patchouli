@@ -8,6 +8,7 @@ import {
   type Library,
   type Place as ItemPlace,
   ROOT,
+  type Synced,
   type TagCoverPart,
   newNoteName,
   newProjectName,
@@ -326,6 +327,20 @@ export function createEdits(d: EditsDeps) {
     persist(job)
   }
 
+  /** ノートの本文を合わせた結果を一覧に入れ、外部やプラグインの変更と重なったときは知らせる */
+  const noteSynced = (r: Synced) => {
+    const done = [r.item, r.copy].filter((it) => it !== undefined)
+    if (done.length) setLib(withChanged(lib(), done, []))
+    const name = r.item?.name ?? ''
+    if (r.copy)
+      notify(`「${name}」の本文が外部での変更と重なったため、外部の内容を「${r.copy.name}」として保存しました`, 'info')
+    if (r.dropped)
+      notify(
+        `「${name}」の本文が編集中の内容と重なったため、プラグイン「${r.dropped}」による変更を破棄しました`,
+        'info',
+      )
+  }
+
   const togglePin = (id: string) => {
     setLib(withToggledPin(lib(), id))
     saveState()
@@ -378,6 +393,7 @@ export function createEdits(d: EditsDeps) {
     orphansHeld,
     setOrphansHeld,
     settleOrphan,
+    noteSynced,
     togglePin,
     pinItems,
     toggleProjectPin,

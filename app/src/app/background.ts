@@ -242,5 +242,7 @@ export function createBackground(d: BackgroundDeps) {
     activities,
     flatSub,
     intoNote,
+    /** タブごとに開いているノートのエディタ。ファイルのドロップと取り込みの入れ先 */
+    editors,
   }
 }

@@ -28,8 +28,8 @@ export interface Prefs {
   hoverSound: boolean
   noteFont: 'S' | 'M' | 'L'
   noteWidth: 'narrow' | 'normal' | 'wide'
-  /** ノートを開いたときに、見出しのカードを開いておくか */
-  headsOpen: boolean
+  /** ノートで、右に情報の列を出すか */
+  noteInfo: boolean
   /** 素材の詳細で、右に情報の列を出すか */
   assetInfo: boolean
 }
@@ -46,7 +46,7 @@ export const DEFAULT_PREFS: Prefs = {
   hoverSound: false,
   noteFont: 'M',
   noteWidth: 'normal',
-  headsOpen: true,
+  noteInfo: false,
   assetInfo: true,
 }
 
@@ -65,7 +65,7 @@ const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
   hoverSound: [true, false],
   noteFont: ['S', 'M', 'L'],
   noteWidth: ['narrow', 'normal', 'wide'],
-  headsOpen: [true, false],
+  noteInfo: [true, false],
   assetInfo: [true, false],
 }
 
@@ -103,7 +103,7 @@ const read = (): Prefs => {
       hoverSound: pick(saved, 'hoverSound'),
       noteFont: pick(saved, 'noteFont'),
       noteWidth: pick(saved, 'noteWidth'),
-      headsOpen: pick(saved, 'headsOpen'),
+      noteInfo: pick(saved, 'noteInfo'),
       assetInfo: pick(saved, 'assetInfo'),
     }
   } catch {

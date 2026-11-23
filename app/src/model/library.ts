@@ -151,6 +151,23 @@ export function refsOf(body: string): string[] {
   return [...out]
 }
 
+/** ファイル名に使えない文字と、末尾の . を消す。 */
+export const fileSafe = (name: string) =>
+  name
+    // oxlint-disable-next-line no-control-regex
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
+    .trim()
+    .replace(/\.+$/, '')
+    .trim()
+
+/** リンク先ごとの、本文に最初に書いた表示名。リンク切れの名前に使う */
+export function refLabelsOf(body: string): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const m of body.matchAll(LINK_RE))
+    if (m[2] && !out.has(m[2])) out.set(m[2], (m[1] ?? '').replace(/\\([\\[\]])/g, '$1'))
+  return out
+}
+
 export const inlineText = (s: string) =>
   s
     .replace(/!\[(?:\\.|[^\]\\])*\]\([^)]*\)/g, '')

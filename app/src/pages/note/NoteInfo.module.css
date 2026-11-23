@@ -1,0 +1,15 @@
+.root {
+  width: var(--w-info);
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  font-size: var(--fs-control);
+}
+
+.space {
+  flex: 1;
+}

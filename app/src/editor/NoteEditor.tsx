@@ -108,6 +108,10 @@ export interface NoteEditorApi {
   focus: () => void
   /** 見出しの番号の位置まで送る。-1 ならノートの頭。 */
   scrollToHeading: (index: number) => void
+  /** 表示している範囲の上端にかかる見出しの番号。最初の見出しより上なら -1 */
+  headingAt: () => number
+  /** 本文の末尾に、段落を分けて項目へのリンクを足す */
+  appendLink: (it: Item) => void
   /** ファイルを落とす先を示す。undefined で消す。 */
   dropAt: (p: Point | undefined) => void
   /** 素材を入れる。動画・音声・画像は埋め込み、ほかはリンクにする。p がなければカーソルの位置に入れる。 */
@@ -553,6 +557,25 @@ export function NoteEditor(props: NoteEditorProps) {
           if (tries > 0 && el.scrollTop !== before) requestAnimationFrame(() => go(tries - 1))
         }
         go(6)
+      },
+      headingAt: () => {
+        const v = view
+        const el = v && scrollerOf(v)
+        if (!v || !el) return -1
+        const top = el.getBoundingClientRect().top + SECTION_TOP
+        let at = -1
+        for (const [i, pos] of headingLines(v.state).entries()) {
+          if (v.lineBlockAt(pos).top + v.documentTop > top) break
+          at = i
+        }
+        return at
+      },
+      appendLink: (it) => {
+        const v = view
+        if (!v) return
+        const doc = v.state.doc
+        const sep = !doc.length ? '' : doc.line(doc.lines).text.trim() ? '\n\n' : '\n'
+        v.dispatch({ changes: { from: doc.length, insert: sep + refText(it, false) } })
       },
       dropAt: (p) => {
         const v = view

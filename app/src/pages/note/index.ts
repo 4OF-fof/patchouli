@@ -1,5 +1,5 @@
 import { type Page, definePage, str } from '../../shell/page'
-import { LegacyPage } from '../legacy'
+import { NotePage } from './NotePage'
 
 export interface NoteView {
   s: 'note'
@@ -14,5 +14,5 @@ export const notePage: Page<NoteView> = definePage({
     const id = str(x.id)
     return id && lib().byId.get(id)?.note ? { s: 'note', id } : undefined
   },
-  component: LegacyPage,
+  component: NotePage,
 })

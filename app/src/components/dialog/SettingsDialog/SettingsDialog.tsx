@@ -375,7 +375,6 @@ export function SettingsDialog(props: SettingsDialogProps) {
       { value: 'normal', label: '標準' },
       { value: 'wide', label: '広い' },
     ]),
-    pref('note', 'headsOpen', '見出しを常に表示', 'toggle', '画面幅が狭いときは、閉じた状態で開きます'),
     ...grouped('ライブラリ', [
       ...(props.library !== undefined || props.onOpenLibraries
         ? [
