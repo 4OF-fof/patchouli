@@ -1,0 +1,39 @@
+import type { Page } from '../shell/page'
+import { allPage } from './all'
+import { archivePage } from './archive'
+import { assetPage } from './asset'
+import { editionPage } from './edition'
+import { entryPage } from './entry'
+import { groupPage } from './group'
+import { notePage } from './note'
+import { projectPage } from './project'
+import { projectsPage } from './projects'
+import { screenPage } from './screen'
+import { tagPage } from './tag'
+import { tagsPage } from './tags'
+import { tidyPage } from './tidy'
+import { webPage } from './web'
+
+/** 登録した page。キーは各 page の kind にそろえる */
+export const PAGES = {
+  edition: editionPage,
+  all: allPage,
+  project: projectPage,
+  group: groupPage,
+  plist: projectsPage,
+  tlist: tagsPage,
+  tag: tagPage,
+  note: notePage,
+  asset: assetPage,
+  archive: archivePage,
+  entry: entryPage,
+  tidy: tidyPage,
+  web: webPage,
+  screen: screenPage,
+}
+
+type ViewOf<P> = P extends Page<infer V> ? V : never
+
+export type View = ViewOf<(typeof PAGES)[keyof typeof PAGES]>
+
+export const pageOf = (v: View) => PAGES[v.s]

@@ -12,12 +12,12 @@ import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OPS } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
-import type { BarRequest } from './view'
+import type { BarRequest, View } from './view'
+import { type ScreenView, screenOfView, screenPage } from '../pages/screen'
 import { noteSyntax as syntaxFor } from '../screens/Note/code'
 import { embedOf as embedFor } from '../screens/Note/embed'
 import { PluginScreen } from '../screens/Plugin/PluginScreen'
 import { messageOf } from './notice'
-import { LABEL, type View } from './view'
 
 /** 設定と残した値を持てないときに、プラグインの画面に渡す窓口。 */
 const NO_OWN: OwnApi = {
@@ -44,7 +44,6 @@ export interface PluginsDeps {
   setPinnedProjects: (n: string[]) => void
   setPinnedTags: (t: string[]) => void
   selection: Selection
-  screenOfView: (v: View & { s: 'screen' }) => ScreenInfo | undefined
   go: (v: View) => void
   openItem: (id: string) => void
   /** 読み込み直したライブラリに重ねる自動分類の提案。 */
@@ -63,7 +62,7 @@ export interface MenuAt {
 
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
-  const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, selection, screenOfView } = d
+  const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, selection } = d
   const { go, openItem, setBarRequest, notify, failOpen } = d
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
@@ -119,15 +118,15 @@ export function createPlugins(d: PluginsDeps) {
     )
   }
 
-  const pluginScreen = (v: View & { s: 'screen' }) => {
-    const s = screenOfView(v)
+  const pluginScreen = (v: ScreenView) => {
+    const s = screenOfView(screens(), v)
     return (
       <PluginScreen
         lib={lib()}
         url={s && backend.uiUrl?.(s)}
         screen={v.id}
         targets={v.targets ?? []}
-        label={s?.label ?? LABEL.screen}
+        label={screenPage.label(v, { lib, screens })}
         own={backend.ownApi?.(v.plugin) ?? NO_OWN}
         onOpen={(id, o) => openWith(o, () => openItem(id))}
         onOpenTag={(tag, o) => openWith(o, () => go({ s: 'tag', tag }))}

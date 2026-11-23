@@ -1,9 +1,7 @@
 import {
   For,
   Loading,
-  Match,
   Show,
-  Switch,
   children,
   createEffect,
   createMemo,
@@ -30,7 +28,7 @@ import { type Library, type Synced, hasTag, tagClash, withChanged } from './mode
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './components/media/HoverPreview/HoverPreview'
-import { asNewTab } from './shell/tabs/newTab'
+import { asNewTab, inNewTab } from './shell/tabs/newTab'
 import { TabPane } from './shell/tabs/TabPane'
 import { PaneMenu } from './shell/split/PaneMenu'
 import { PaneHead } from './components/nav/PaneHead/PaneHead'
@@ -78,7 +76,11 @@ import { ActionsProvider, createActions } from './shell/actions'
 import { OverlayHost, OverlayProvider, createOverlay } from './shell/overlay'
 import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
-import { type Tab, type View, createViews, viewOf } from './app/view'
+import { type Tab, type View, createViews, savedView } from './app/view'
+import { pageOf } from './pages'
+import { assetIndex, assetIndexOf } from './pages/asset/position'
+import { LegacyProvider } from './pages/legacy'
+import { type PageContext, PageProvider } from './shell/page'
 import { MAIN_WIN, createWorkspace, splitSpace } from './app/workspace'
 
 const tabsAt = () => prefs().tabsAt
@@ -128,7 +130,7 @@ export function App(props: AppProps) {
   const { lib, setLib, screens, setScreens, pinnedProjects, setPinnedProjects, pinnedTags, setPinnedTags, saveState } =
     library
   const views = createViews({ lib, screens })
-  const { screenOfView, assetIndexOf, assetIndex, labelOf, iconOf, savedView } = views
+  const { labelOf, iconOf, viewOf } = views
   const startView = (): View => {
     const s = untrack(screens).find((x) => x.place && screenStart(x.plugin, x.id) === prefs().start)
     return s ? { s: 'screen', plugin: s.plugin, id: s.id } : { s: 'edition' }
@@ -196,7 +198,6 @@ export function App(props: AppProps) {
     setStack,
     eachStack,
     openTab,
-    assetIndex,
     persist,
     failLoad,
   })
@@ -305,7 +306,6 @@ export function App(props: AppProps) {
     setPinnedProjects,
     setPinnedTags,
     selection,
-    screenOfView,
     go,
     openItem,
     suggestions,
@@ -363,7 +363,7 @@ export function App(props: AppProps) {
     () =>
       void backend
         .tabs?.()
-        .then((s) => restoreTabs(s, (v, from) => viewOf(lib(), screens(), v, from)), failLoad)
+        .then((s) => restoreTabs(s, viewOf), failLoad)
         .finally(() => setTabsRead(true)),
   )
   createEffect(
@@ -569,6 +569,19 @@ export function App(props: AppProps) {
     }
     const host = createMemo(() => hostOfTab(t), { equals: (a, b) => a.doc === b.doc })
     const [tools, setTools] = createSignal<HTMLElement>()
+    const page: PageContext = {
+      tab: t,
+      view: () => t.stack().at(-1) ?? { s: 'edition' },
+      active: () => t === currentTab(),
+      open: (v, o) => {
+        const to = [...t.stack(), v]
+        if (o?.newTab || inNewTab()) openTab(to)
+        else t.setStack(to)
+      },
+      back: () => {
+        if (t.stack().length > 1) t.setStack(t.stack().slice(0, -1))
+      },
+    }
     const el = children(() => (
       <TabPane
         active={t === currentTab()}
@@ -602,7 +615,9 @@ export function App(props: AppProps) {
           />
         }
       >
-        <BarToolsProvider value={tools}>{screenOf(t)}</BarToolsProvider>
+        <PageProvider value={page}>
+          <BarToolsProvider value={tools}>{screenOf(t)}</BarToolsProvider>
+        </PageProvider>
       </TabPane>
     ))
     createEffect(
@@ -650,11 +665,23 @@ export function App(props: AppProps) {
     )
   }
 
+  /** 引数のない種類は、同じ種類の段を重ねても page を作り直さない */
+  const NO_ARGS = new Set<string>(['edition', 'all', 'plist', 'tlist'])
   const screenOf = (tab: Tab) => {
-    const shown = (): View => tab.stack().at(-1) ?? { s: 'edition' }
+    const top = createMemo((): View => tab.stack().at(-1) ?? { s: 'edition' }, {
+      equals: (a, b) => a === b || (a.s === b.s && NO_ARGS.has(a.s)),
+    })
     return (
-      <Switch>
-        <Match when={shown().s === 'edition'}>
+      <Show when={top()} keyed>
+        {(v) => pageOf(v).render(v)}
+      </Show>
+    )
+  }
+
+  const legacyPage = (v: View, tab: Tab | undefined) => {
+    switch (v.s) {
+      case 'edition':
+        return (
           <EditionScreen
             lib={lib()}
             location={props.location}
@@ -665,111 +692,81 @@ export function App(props: AppProps) {
             onOpenTag={(tag) => go({ s: 'tag', tag })}
             onTidy={openTidy}
           />
-        </Match>
-        <Match when={shown().s === 'all'}>
-          <AllScreen lib={lib()} onOpenItem={openItem} onOpenGroup={openGroup} onTogglePin={togglePin} />
-        </Match>
-        <Match when={shown().s === 'project' && shown()} keyed>
-          {(v) =>
-            v.s === 'project' && (
-              <ProjectScreen
-                lib={lib()}
-                name={v.name}
-                editing={v.editing}
-                pinned={pinnedProjects().includes(v.name)}
-                onTogglePin={togglePin}
-                onToggleProjectPin={() => toggleProjectPin(v.name)}
-                onSaveCover={(cover) => saveProjectCover(v.name, cover)}
-                onRename={backend.renameProject && ((to) => renameProject(v.name, to))}
-                onDelete={backend.deleteProject && (() => deleteProject(v.name))}
-                onOpenItem={openItem}
-                onOpenGroup={openGroup}
-                cards={cardHost()}
-              />
-            )
-          }
-        </Match>
-        <Match when={shown().s === 'group' && shown()} keyed>
-          {(v) =>
-            v.s === 'group' && (
-              <GroupScreen
-                lib={lib()}
-                id={v.id}
-                onTogglePin={togglePin}
-                onOpenItem={openItem}
-                onOpenGroup={openGroup}
-              />
-            )
-          }
-        </Match>
-        <Match when={shown().s === 'plist'}>
+        )
+      case 'all':
+        return <AllScreen lib={lib()} onOpenItem={openItem} onOpenGroup={openGroup} onTogglePin={togglePin} />
+      case 'project':
+        return (
+          <ProjectScreen
+            lib={lib()}
+            name={v.name}
+            editing={v.editing}
+            pinned={pinnedProjects().includes(v.name)}
+            onTogglePin={togglePin}
+            onToggleProjectPin={() => toggleProjectPin(v.name)}
+            onSaveCover={(cover) => saveProjectCover(v.name, cover)}
+            onRename={backend.renameProject && ((to) => renameProject(v.name, to))}
+            onDelete={backend.deleteProject && (() => deleteProject(v.name))}
+            onOpenItem={openItem}
+            onOpenGroup={openGroup}
+            cards={cardHost()}
+          />
+        )
+      case 'group':
+        return (
+          <GroupScreen lib={lib()} id={v.id} onTogglePin={togglePin} onOpenItem={openItem} onOpenGroup={openGroup} />
+        )
+      case 'plist':
+        return (
           <ProjectListScreen
             lib={lib()}
             pinned={pinnedProjects()}
             onOpenProject={(name) => go({ s: 'project', name })}
             onCreate={createProject}
           />
-        </Match>
-        <Match when={shown().s === 'tlist'}>
-          <TagListScreen lib={lib()} onOpenTag={(tag) => go({ s: 'tag', tag })} />
-        </Match>
-        <Match when={shown().s === 'tag' && shown()} keyed>
-          {(v) =>
-            v.s === 'tag' && (
-              <TagScreen
-                lib={lib()}
-                tag={v.tag}
-                pinned={pinnedTags().includes(v.tag)}
-                onOpenItem={openItem}
-                onTogglePin={togglePin}
-                onToggleTagPin={() => toggleTagPin(v.tag)}
-                onRename={(to) => requestRenameTag(v.tag, to)}
-                onSaveCover={(cover) => saveTagCover(v.tag, cover)}
-              />
-            )
-          }
-        </Match>
-        <Match when={shown().s === 'note' && shown()} keyed>
-          {(v) => v.s === 'note' && noteScreen(v.id, tab)}
-        </Match>
-        <Match when={shown().s === 'asset' && shown()} keyed>
-          {(v) =>
-            v.s === 'asset' &&
-            assetScreen(
-              v.list,
-              untrack(() => assetIndex(v)),
-              (i) => assetIndexOf(v)[1](i),
-              v.at,
-            )
-          }
-        </Match>
-        <Match when={shown().s === 'archive' && shown()} keyed>
-          {(v) => v.s === 'archive' && archiveScreen(v)}
-        </Match>
-        <Match when={shown().s === 'entry' && shown()} keyed>
-          {(v) => v.s === 'entry' && entryScreen(v)}
-        </Match>
-        <Match when={shown().s === 'web' && shown()} keyed>
-          {(v) => v.s === 'web' && webScreen(v.url)}
-        </Match>
-        <Match when={shown().s === 'screen' && shown()} keyed>
-          {(v) => v.s === 'screen' && pluginScreen(v)}
-        </Match>
-        <Match when={shown().s === 'tidy' && shown()} keyed>
-          {(v) =>
-            v.s === 'tidy' && (
-              <TidyScreen
-                lib={lib()}
-                currentId={v.id}
-                recentTags={recentTags()}
-                onOpenItem={(id) => openItem(id)}
-                onApprove={(it, d) => approveTags(it.id, d)}
-                onUndo={undoTags}
-              />
-            )
-          }
-        </Match>
-      </Switch>
+        )
+      case 'tlist':
+        return <TagListScreen lib={lib()} onOpenTag={(tag) => go({ s: 'tag', tag })} />
+      case 'tag':
+        return (
+          <TagScreen
+            lib={lib()}
+            tag={v.tag}
+            pinned={pinnedTags().includes(v.tag)}
+            onOpenItem={openItem}
+            onTogglePin={togglePin}
+            onToggleTagPin={() => toggleTagPin(v.tag)}
+            onRename={(to) => requestRenameTag(v.tag, to)}
+            onSaveCover={(cover) => saveTagCover(v.tag, cover)}
+          />
+        )
+      case 'note':
+        return noteScreen(v.id, tab)
+      case 'asset':
+        return assetScreen(
+          v.list,
+          untrack(() => assetIndex(v)),
+          (i) => assetIndexOf(v)[1](i),
+          v.at,
+        )
+      case 'archive':
+        return archiveScreen(v)
+      case 'entry':
+        return entryScreen(v)
+      case 'web':
+        return webScreen(v.url)
+      case 'screen':
+        return pluginScreen(v)
+    }
+    return (
+      <TidyScreen
+        lib={lib()}
+        currentId={v.id}
+        recentTags={recentTags()}
+        onOpenItem={(id) => openItem(id)}
+        onApprove={(it, d) => approveTags(it.id, d)}
+        onUndo={undoTags}
+      />
     )
   }
 
@@ -827,7 +824,9 @@ export function App(props: AppProps) {
                       >
                         <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
                         {/* プラグインを読み直したら、組み込み UI を描き直すため、いまの画面を作り直す */}
-                        <For each={[plugged()]}>{() => <For each={tabs()}>{pane}</For>}</For>
+                        <LegacyProvider value={legacyPage}>
+                          <For each={[plugged()]}>{() => <For each={tabs()}>{pane}</For>}</For>
+                        </LegacyProvider>
                         <For each={[...popped().keys()]}>{popout}</For>
                         <Show when={paneMenu()} keyed>
                           {(m) => (

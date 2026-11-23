@@ -7,8 +7,9 @@ import { isInside } from '../model/archive'
 import { type Item, type Library, samePlace } from '../model/library'
 import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
-import type { Place, ScreenPlace } from './view'
-import { type Tab, type View, screenIcon } from './view'
+import { assetIndex } from '../pages/asset/position'
+import { screenIcon } from '../pages/screen'
+import type { Place, ScreenPlace, Tab, View } from './view'
 
 /** パンくずの段から切り替えられる、同じ種類の仲間。 */
 export interface Sibling {
@@ -27,7 +28,6 @@ export interface NavigationDeps {
   setStack: (s: View[]) => void
   eachStack: (f: (s: View[]) => View[]) => void
   openTab: (views: View[]) => void
-  assetIndex: (v: View & { s: 'asset' | 'entry' }) => number
   persist: (job: () => Promise<void>) => void
   failLoad: (e: unknown) => void
 }
@@ -46,9 +46,22 @@ export const placeOfView = (v: View): Place | undefined =>
             ? 'tidy'
             : screenPlace(v)
 
+const withoutItem = (vs: View[], id: string) =>
+  vs.flatMap((v): View[] => {
+    if (v.s === 'note') return v.id === id ? [] : [v]
+    if (v.s === 'archive') return isInside(v.id, id) ? [] : [v]
+    if (v.s === 'entry') return v.items.some((it) => isInside(it.archive, id)) ? [] : [v]
+    if (v.s !== 'asset' || !v.list.includes(id)) return [v]
+    const at = assetIndex(v)
+    const list = v.list.filter((x) => x !== id)
+    if (!list.length) return []
+    const cur = v.list[at]
+    return [{ ...v, list, index: cur === id ? Math.min(at, list.length - 1) : list.indexOf(cur ?? '') }]
+  })
+
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
-  const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, assetIndex, persist, failLoad } = d
+  const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, persist, failLoad } = d
   const view = () => stack().at(-1) ?? { s: 'edition' }
 
   const go = (v: View) => (inNewTab() ? openTab([...stack(), v]) : setStack([...stack(), v]))
@@ -199,18 +212,6 @@ export function createNavigation(d: NavigationDeps) {
   )
   onCleanup(() => clearTimeout(saveOpened))
 
-  const withoutItem = (vs: View[], id: string) =>
-    vs.flatMap((v): View[] => {
-      if (v.s === 'note') return v.id === id ? [] : [v]
-      if (v.s === 'archive') return isInside(v.id, id) ? [] : [v]
-      if (v.s === 'entry') return v.items.some((it) => isInside(it.archive, id)) ? [] : [v]
-      if (v.s !== 'asset' || !v.list.includes(id)) return [v]
-      const at = assetIndex(v)
-      const list = v.list.filter((x) => x !== id)
-      if (!list.length) return []
-      const cur = v.list[at]
-      return [{ ...v, list, index: cur === id ? Math.min(at, list.length - 1) : list.indexOf(cur ?? '') }]
-    })
   // 先に頼んだ保存が、ごみ箱に移動したあとでメタ情報を書き直さないよう、保存と同じ順番に並べる
   /** 消えた項目を、タブ・Peek・選択から外す。 */
   const forget = (ids: string[]) => {
