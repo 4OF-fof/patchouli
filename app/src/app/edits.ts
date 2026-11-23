@@ -266,7 +266,7 @@ export function createEdits(d: EditsDeps) {
     saveState()
   }
   const [merging, setMerging] = createSignal<{ from: string; to: string }>()
-  // すでにあるタグの名前に変えるときは、マージするか別の名前にするかを聞く
+  // すでにあるタグの名前に変えるときは、統合するか別の名前にするかを聞く
   const requestRenameTag = (from: string, to: string) => {
     if (tagClash(lib(), from, to).clash) {
       setMerging({ from, to })

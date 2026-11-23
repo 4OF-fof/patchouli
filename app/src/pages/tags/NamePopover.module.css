@@ -1,0 +1,43 @@
+.root {
+  width: 260px;
+  padding: var(--space-8);
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.root:popover-open {
+  display: flex;
+}
+
+.options {
+  max-height: 240px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.option {
+  height: var(--h-row);
+  flex: none;
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.option:hover,
+.option:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+
+.none {
+  padding: var(--space-6) var(--space-8);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}

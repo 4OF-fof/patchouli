@@ -34,15 +34,15 @@ export function TagMergeDialog(props: TagMergeDialogProps) {
             キャンセル <Kbd>Esc</Kbd>
           </Button>
           <Button variant="primary" onClick={() => props.onMerge?.(keepFrom())}>
-            マージ <Kbd>Enter</Kbd>
+            統合 <Kbd>Enter</Kbd>
           </Button>
         </>
       }
     >
-      <p>{`「# ${props.from}」が付いた ${props.count} 件を「# ${props.to}」にマージするか、別の名前に変更します。`}</p>
+      <p>{`「# ${props.from}」が付いた ${props.count} 件を「# ${props.to}」に統合するか、別の名前に変更します。`}</p>
       <Show when={props.covers}>
         <fieldset class={styles.keep}>
-          <legend>マージ後に残す概要</legend>
+          <legend>統合後に残す概要</legend>
           <label>
             <input type="radio" name="keep" checked={!keepFrom()} onChange={() => setKeepFrom(false)} />
             {`「# ${props.to}」の概要`}

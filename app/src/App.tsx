@@ -58,7 +58,6 @@ import type { NoteEditorApi } from './editor/NoteEditor'
 import { urlEmbedOf as urlEmbedFor } from './screens/Note/embed'
 import { WebScreen } from './screens/Web/WebScreen'
 import { hostOf } from './plugins/links'
-import { ProjectListScreen } from './screens/ProjectList/ProjectListScreen'
 import { Band } from './shell/band/Band'
 import { BandSlotsProvider } from './shell/band/PageBar'
 import { SelectionBar } from './shell/selection/SelectionBar'
@@ -66,7 +65,6 @@ import { commonPlace, placeMenu } from './shell/selection/places'
 import type { TagState } from './ui/TagPicker/TagPicker'
 import { Frame, type SidebarSlot } from './shell/frame/Frame'
 import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
-import { TagListScreen } from './screens/TagList/TagListScreen'
 import { TidyScreen } from './screens/Tidy/TidyScreen'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
@@ -814,17 +812,6 @@ export function App(props: AppProps) {
         return (
           <GroupScreen lib={lib()} id={v.id} onTogglePin={togglePin} onOpenItem={openItem} onOpenGroup={openGroup} />
         )
-      case 'plist':
-        return (
-          <ProjectListScreen
-            lib={lib()}
-            pinned={pinnedProjects()}
-            onOpenProject={(name) => go({ s: 'project', name })}
-            onCreate={createProject}
-          />
-        )
-      case 'tlist':
-        return <TagListScreen lib={lib()} onOpenTag={(tag) => go({ s: 'tag', tag })} />
       case 'archive':
         return archiveScreen(v)
       case 'entry':
@@ -836,6 +823,8 @@ export function App(props: AppProps) {
       case 'all':
       case 'project':
       case 'tag':
+      case 'plist':
+      case 'tlist':
       case 'asset':
       case 'note':
         return undefined

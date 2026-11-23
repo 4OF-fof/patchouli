@@ -149,7 +149,7 @@ function TodoCount(props: { part: Todo }) {
   )
 }
 
-function Check(props: { checked: boolean; label: string; onChange: (on: boolean) => void }) {
+export function Check(props: { checked: boolean; label: string; onChange: (on: boolean) => void }) {
   return (
     <span class={styles.check}>
       <input
