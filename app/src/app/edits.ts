@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal, onMount } from 'solid-js'
+import { type Accessor, type Setter, createEffect, createSignal, onSettled } from 'solid-js'
 import type { Backend, ItemPatch, Orphan } from '../backend'
 import type { Selection } from '../components/media/Selection/Selection'
 import type { ToastLevel } from '../components/overlay/Toast/Toast'
@@ -34,7 +34,7 @@ import type { View } from './view'
 export interface EditsDeps {
   backend: Backend
   lib: Accessor<Library>
-  setLib: (l: Library) => void
+  setLib: Setter<Library>
   pinnedProjects: Accessor<string[]>
   setPinnedProjects: (n: string[]) => void
   pinnedTags: Accessor<string[]>
@@ -68,7 +68,7 @@ export function createEdits(d: EditsDeps) {
     })
   }
   const [recentTags, setRecentTags] = createSignal<string[]>([])
-  onMount(() => void backend.tagHistory?.().then(setRecentTags, failLoad))
+  onSettled(() => void backend.tagHistory?.().then(setRecentTags, failLoad))
 
   const tagItem = (id: string, tag: string, on: boolean) => {
     const tags = lib().byId.get(id)?.tags ?? []
@@ -93,10 +93,12 @@ export function createEdits(d: EditsDeps) {
   }
   // 先に画面を変えておき、ファイルを変えられなかったら元に戻す
   const changeFile = (id: string, change: Partial<Item>, undo: Partial<Item>, run: () => Promise<Item | undefined>) => {
-    const put = (c: Partial<Item>) => {
-      const now = lib().byId.get(id)
-      if (now) setLib(withChanged(lib(), [{ ...now, ...c }], []))
-    }
+    // 同じ操作の中で先に変えたものを消さないよう、まだ反映されていない変更に重ねる
+    const put = (c: Partial<Item>) =>
+      setLib((l) => {
+        const now = l.byId.get(id)
+        return now ? withChanged(l, [{ ...now, ...c }], []) : l
+      })
     put(change)
     persist(async () => {
       try {
@@ -264,15 +266,17 @@ export function createEdits(d: EditsDeps) {
   const [goneTags, setGoneTags] = createSignal<string[]>([])
   const nextGoneTag = () => setGoneTags(goneTags().slice(1))
   let tagsBefore = lib()
-  createEffect(() => {
-    const now = lib()
-    const before = tagsBefore
-    tagsBefore = now
-    const had = tagsUsed(before)
-    const has = tagsUsed(now)
-    const gone = [...now.tagCovers.keys()].filter((t) => !has.has(t) && had.has(t))
-    if (gone.length) setGoneTags((g) => [...new Set([...g, ...gone])])
-  })
+  createEffect(
+    () => lib(),
+    (now) => {
+      const before = tagsBefore
+      tagsBefore = now
+      const had = tagsUsed(before)
+      const has = tagsUsed(now)
+      const gone = [...now.tagCovers.keys()].filter((t) => !has.has(t) && had.has(t))
+      if (gone.length) setGoneTags((g) => [...new Set([...g, ...gone])])
+    },
+  )
   const saveProjectCover = (name: string, cover: CoverPart[]) => {
     setLib(withProjectCover(lib(), name, cover))
     persist(() => backend.saveProject(name, cover))

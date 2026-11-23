@@ -1,6 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, createStore, onCleanup, onSettled } from 'solid-js'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
-import { createStore } from 'solid-js/store'
 import { FloatingPill } from '../../components/controls/FloatingPill/FloatingPill'
 import { Thumb } from '../../components/media/Thumb/Thumb'
 import { useTabActive } from '../../components/nav/TabPane/TabPane'
@@ -56,17 +55,18 @@ export function TidyScreen(props: TidyScreenProps) {
   const decidedIds = createMemo(() => new Set(decided().map((d) => d.id)))
   // 候補は作り直すたびに届く。並びは変えず、新しく候補の出たものを後ろに足す
   createEffect(
-    on(
-      lib,
-      (l) => {
-        const kept = order().filter((id) => decidedIds().has(id) || l.byId.get(id)?.tags.length === 0)
-        const have = new Set(kept)
-        const added = l.pending().filter((i) => !have.has(i.id))
-        for (const i of added) if (!draft[i.id]) setDraft(i.id, fresh(i))
-        if (added.length || kept.length !== order().length) setOrder([...kept, ...added.map((i) => i.id)])
-      },
-      { defer: true },
-    ),
+    lib,
+    (l) => {
+      const kept = order().filter((id) => decidedIds().has(id) || l.byId.get(id)?.tags.length === 0)
+      const have = new Set(kept)
+      const added = l.pending().filter((i) => !have.has(i.id))
+      if (added.length)
+        setDraft((d) => {
+          for (const i of added) if (!d[i.id]) d[i.id] = fresh(i)
+        })
+      if (added.length || kept.length !== order().length) setOrder([...kept, ...added.map((i) => i.id)])
+    },
+    { defer: true },
   )
   const later = createMemo(() => steps().flatMap((s) => (s.later ? [s.id] : [])))
   const [cur, setCur] = createSignal<string | undefined>(props.currentId)
@@ -118,9 +118,19 @@ export function TidyScreen(props: TidyScreenProps) {
   const toggleTag = (it: Item, tag: string, checked: boolean) => {
     const k = draft[it.id]?.tags.findIndex((t) => t.tag === tag) ?? -1
     if (k < 0) {
-      if (checked) setDraft(it.id, 'tags', (ts) => [...ts, { tag, conf: '', on: true }])
-    } else if (checked || draft[it.id]?.tags[k]?.conf) setDraft(it.id, 'tags', k, 'on', checked)
-    else setDraft(it.id, 'tags', (ts) => ts.filter((_, i) => i !== k))
+      if (checked)
+        setDraft((d) => {
+          d[it.id]?.tags.push({ tag, conf: '', on: true })
+        })
+    } else if (checked || draft[it.id]?.tags[k]?.conf)
+      setDraft((d) => {
+        const t = d[it.id]?.tags[k]
+        if (t) t.on = checked
+      })
+    else
+      setDraft((d) => {
+        d[it.id]?.tags.splice(k, 1)
+      })
   }
 
   const active = useTabActive()
@@ -134,7 +144,7 @@ export function TidyScreen(props: TidyScreenProps) {
     } else if (e.key === 'ArrowRight') putOff(it)
     else if (e.key === 'ArrowLeft' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z')) undo()
   }
-  onMount(() => window.addEventListener('keydown', onKey))
+  onSettled(() => window.addEventListener('keydown', onKey))
   onCleanup(() => window.removeEventListener('keydown', onKey))
 
   const strip = () => (
@@ -150,35 +160,39 @@ export function TidyScreen(props: TidyScreenProps) {
       }}
     >
       <For each={queue()}>
-        {(x) => (
-          <button
-            ref={(el) =>
-              // 大きな絵の差し替えで止まらないよう、描き終えてから寄せる
-              createEffect(
-                () =>
-                  x.id === current()?.id &&
-                  requestAnimationFrame(() =>
-                    el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }),
-                  ),
-              )
-            }
-            type="button"
-            class={styles.q}
-            data-later={later().includes(x.id) && !decidedIds().has(x.id)}
-            aria-current={x.id === current()?.id}
-            data-tip={x.name}
-            aria-label={x.name}
-            style={{ '--ar': x.ratio }}
-            onClick={() => (decidedIds().has(x.id) ? props.onOpenItem?.(x.id) : setCur(x.id))}
-          >
-            <Thumb {...thumbOf(x)} />
-            <Show when={decidedIds().has(x.id)}>
-              <i class={styles.ok}>
-                <Icon name="check" size={12} />
-              </i>
-            </Show>
-          </button>
-        )}
+        {(x) => {
+          let el!: HTMLButtonElement
+          // 大きな絵の差し替えで止まらないよう、描き終えてから寄せる
+          createEffect(
+            () => x.id === current()?.id,
+            (on) => {
+              if (on)
+                requestAnimationFrame(() =>
+                  el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }),
+                )
+            },
+          )
+          return (
+            <button
+              ref={el}
+              type="button"
+              class={styles.q}
+              data-later={later().includes(x.id) && !decidedIds().has(x.id)}
+              aria-current={x.id === current()?.id ? 'true' : 'false'}
+              data-tip={x.name}
+              aria-label={x.name}
+              style={{ '--ar': x.ratio }}
+              onClick={() => (decidedIds().has(x.id) ? props.onOpenItem?.(x.id) : setCur(x.id))}
+            >
+              <Thumb {...thumbOf(x)} />
+              <Show when={decidedIds().has(x.id)}>
+                <i class={styles.ok}>
+                  <Icon name="check" size={12} />
+                </i>
+              </Show>
+            </button>
+          )
+        }}
       </For>
     </ScrollArea>
   )
@@ -243,7 +257,12 @@ export function TidyScreen(props: TidyScreenProps) {
                 recentTags={props.recentTags}
                 aside={back()}
                 onTag={(tag, checked) => toggleTag(it(), tag, checked)}
-                onProject={(name) => setDraft(it().id, 'project', name)}
+                onProject={(name) =>
+                  setDraft((d) => {
+                    const x = d[it().id]
+                    if (x) x.project = name
+                  })
+                }
                 onPutOff={() => putOff(it())}
                 onApprove={() => approve(it())}
               />

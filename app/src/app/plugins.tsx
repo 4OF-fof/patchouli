@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, createResource, createSignal } from 'solid-js'
+import { type Accessor, createMemo, createSignal } from 'solid-js'
 import type { OpenOptions, OwnApi } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../components/editor/NoteEditor/NoteEditor'
@@ -267,7 +267,11 @@ export function createPlugins(d: PluginsDeps) {
       }),
   }
 
-  const [report] = createResource(plugged, () => backend.plugins().catch(() => undefined))
+  // 読み込むまで clashes() と clashNotice() は保留になるので、読むところを <Loading> で囲む
+  const report = createMemo(() => {
+    plugged()
+    return backend.plugins().catch(() => undefined)
+  })
   const [ignoredClash, setIgnoredClash] = createSignal<ReadonlySet<string>>(new Set())
   const clashes = createMemo(() => {
     const r = report()

@@ -1,4 +1,4 @@
-import { For, createEffect, on } from 'solid-js'
+import { For, createEffect } from 'solid-js'
 import { Icon, type IconName } from '../../base/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
@@ -39,12 +39,10 @@ export function NavMenu(props: NavMenuProps) {
   const buttons = () => [...el.querySelectorAll<HTMLButtonElement>('button')]
   // 項目が差し替わる（設定を開く）とフォーカスが外れるので、先頭に戻す
   createEffect(
-    on(
-      () => props.items,
-      () => {
-        if (props.focusFirst) queueMicrotask(() => buttons()[0]?.focus())
-      },
-    ),
+    () => props.items,
+    () => {
+      if (props.focusFirst) queueMicrotask(() => buttons()[0]?.focus())
+    },
   )
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -72,7 +70,7 @@ export function NavMenu(props: NavMenuProps) {
     <div
       class={styles.root}
       role="menu"
-      tabIndex={-1}
+      tabindex={-1}
       ref={(e) => {
         el = e
         coverPage(e)
@@ -90,7 +88,7 @@ export function NavMenu(props: NavMenuProps) {
                 role="menuitem"
                 aria-current={it.current ? 'page' : undefined}
                 aria-haspopup={it.sub ? 'menu' : undefined}
-                aria-expanded={it.sub ? props.open === it.id : undefined}
+                aria-expanded={it.sub ? (props.open === it.id ? 'true' : 'false') : undefined}
                 data-heading={it.heading}
                 data-danger={it.danger}
                 data-tip={it.title}

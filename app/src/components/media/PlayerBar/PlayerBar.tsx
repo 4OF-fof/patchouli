@@ -1,4 +1,5 @@
-import { type JSX, Show, onCleanup, onMount } from 'solid-js'
+import { Show, onCleanup, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { useTabActive } from '../../nav/TabPane/TabPane'
 import { clock } from './clock'
@@ -72,7 +73,7 @@ export function PlayerBar(props: PlayerBarProps) {
       seekTo((props.media()?.currentTime ?? 0) + (e.key === 'ArrowLeft' ? -SKIP : SKIP))
     } else if (!e.shiftKey && e.key.toLowerCase() === 'm') toggleMute()
   }
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKey)
   })

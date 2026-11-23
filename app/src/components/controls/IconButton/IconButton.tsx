@@ -1,4 +1,5 @@
-import { type JSX, splitProps } from 'solid-js'
+import { omit } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import styles from './IconButton.module.css'
 
 export interface IconButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -7,17 +8,17 @@ export interface IconButtonProps extends JSX.ButtonHTMLAttributes<HTMLButtonElem
 }
 
 export function IconButton(props: IconButtonProps) {
-  const [local, rest] = splitProps(props, ['label', 'look', 'class', 'children'])
+  const rest = omit(props, 'label', 'look', 'class', 'children')
   return (
     <button
       type="button"
-      class={`${styles.root} ${local.class ?? ''}`}
-      data-look={local.look ?? 'plain'}
-      aria-label={local.label}
-      data-tip={local.label}
+      class={[styles.root, props.class]}
+      data-look={props.look ?? 'plain'}
+      aria-label={props.label}
+      data-tip={props.label}
       {...rest}
     >
-      {local.children}
+      {props.children}
     </button>
   )
 }

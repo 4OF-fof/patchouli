@@ -1,4 +1,4 @@
-import { Index, Show, createSignal } from 'solid-js'
+import { For, Show, createEffect, createSignal, flush } from 'solid-js'
 import { Icon } from '../../base/Icon/Icon'
 import { Button } from '../Button/Button'
 import { IconButton } from '../IconButton/IconButton'
@@ -17,7 +17,14 @@ export interface TextListProps {
 /** 文字を 1 行に 1 つずつ並べ、書き換え・追加・削除ができる一覧。Enter か離れたときに確定する。 */
 export function TextList(props: TextListProps) {
   let root!: HTMLDivElement
+  let adder: HTMLInputElement | undefined
   const [adding, setAdding] = createSignal(false)
+  createEffect(
+    () => adding(),
+    (on) => {
+      if (on) adder?.focus()
+    },
+  )
   const ok = (v: string, except?: number) =>
     !!v && !props.values.some((x, i) => x === v && i !== except) && !props.reject?.(v)
 
@@ -43,6 +50,7 @@ export function TextList(props: TextListProps) {
     if (e.key === 'Enter') {
       e.preventDefault()
       commit(i, e.currentTarget)
+      flush()
       if (i + 1 < props.values.length) focusRow(i + 1)
       else setAdding(true)
     } else if (e.key === 'Escape') {
@@ -71,7 +79,7 @@ export function TextList(props: TextListProps) {
 
   return (
     <div ref={root} class={`${styles.root} ${props.class ?? ''}`}>
-      <Index each={props.values}>
+      <For keyed={false} each={props.values}>
         {(v, i) => (
           <div class={styles.row}>
             <input
@@ -91,7 +99,7 @@ export function TextList(props: TextListProps) {
             </IconButton>
           </div>
         )}
-      </Index>
+      </For>
       <Show
         when={adding()}
         fallback={
@@ -103,7 +111,7 @@ export function TextList(props: TextListProps) {
       >
         <div class={styles.row}>
           <input
-            ref={(el) => queueMicrotask(() => el.focus())}
+            ref={adder}
             type="text"
             class={styles.input}
             placeholder={`${props.name}を入力`}

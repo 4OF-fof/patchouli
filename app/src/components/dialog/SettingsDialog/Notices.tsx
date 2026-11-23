@@ -61,7 +61,12 @@ function List(props: { notices: Notices }) {
       <For each={Object.keys(props.notices.texts)}>
         {(id) => (
           <>
-            <button type="button" class={styles.row} aria-expanded={open().includes(id)} onClick={() => toggle(id)}>
+            <button
+              type="button"
+              class={styles.row}
+              aria-expanded={open().includes(id) ? 'true' : 'false'}
+              onClick={() => toggle(id)}
+            >
               <span class={styles.name}>{id}</span>
               <Icon name="chevronDown" class={styles.chev} />
             </button>

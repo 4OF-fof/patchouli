@@ -11,5 +11,5 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
-export const Pressed: Story = { args: { 'aria-pressed': true } }
+export const Pressed: Story = { args: { 'aria-pressed': 'true' } }
 export const Float: Story = { args: { look: 'float' } }

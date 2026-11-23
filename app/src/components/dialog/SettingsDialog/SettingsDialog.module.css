@@ -144,7 +144,7 @@
   color: var(--accent);
   font-size: var(--fs-list);
 }
-.status[data-error='true'] {
+.status[data-error] {
   background: var(--danger-soft);
   color: var(--danger);
 }

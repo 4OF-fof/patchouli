@@ -1,4 +1,5 @@
-import { For, type JSX, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { NoneText } from '../../base/NoneText/NoneText'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
@@ -54,7 +55,7 @@ export function TagPicker(props: TagPickerProps) {
     setQ('')
   }
   usePopover({ pop: () => el, anchor: () => props.anchor, onClose: () => props.onClose() })
-  onMount(() => {
+  onSettled(() => {
     input.focus()
     window.addEventListener('keydown', onKey, true)
   })

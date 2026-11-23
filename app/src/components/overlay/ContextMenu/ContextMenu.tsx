@@ -1,5 +1,5 @@
-import { type JSX, createSignal, onCleanup, onMount } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { createSignal, onSettled } from 'solid-js'
+import { type JSX, Portal } from '@solidjs/web'
 import { useHost } from '../../../window/host'
 import { coverPage } from '../../media/WebPage/layer'
 import styles from './ContextMenu.module.css'
@@ -35,19 +35,19 @@ export function ContextMenu(props: ContextMenuProps) {
     e.stopPropagation()
     close()
   }
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(place)
     ro.observe(el)
     const w = host.win
     w.addEventListener('keydown', onKey, true)
     w.addEventListener('resize', close)
     w.addEventListener('blur', close)
-    onCleanup(() => {
+    return () => {
       ro.disconnect()
       w.removeEventListener('keydown', onKey, true)
       w.removeEventListener('resize', close)
       w.removeEventListener('blur', close)
-    })
+    }
   })
   return (
     <Portal mount={host.doc.body}>

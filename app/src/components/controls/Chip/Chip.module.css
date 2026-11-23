@@ -62,7 +62,7 @@
   background: var(--side);
   color: var(--ink-2);
 }
-.root[data-dashed='true'] {
+.root[data-dashed] {
   background: transparent;
   border: 1px dashed var(--accent);
   color: var(--accent);

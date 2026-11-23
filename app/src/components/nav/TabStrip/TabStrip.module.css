@@ -40,7 +40,7 @@
 .seg:hover {
   color: var(--ink);
 }
-.tab[data-current='true'] {
+.tab[data-current] {
   z-index: 1;
   background: var(--paper);
   color: var(--ink);

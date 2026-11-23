@@ -1,4 +1,4 @@
-import { Index, Show, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js'
 import { Icon } from '../../base/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
 import { TabMenu } from '../TabMenu/TabMenu'
@@ -39,7 +39,7 @@ export function TabList(props: TabStripProps) {
     if (e.clientX <= EDGE && e.clientY >= r.top && e.clientY <= r.bottom) show()
     else if (open() && e.clientX > r.right) hide()
   }
-  onMount(() => document.addEventListener('pointermove', onMove, { passive: true }))
+  onSettled(() => document.addEventListener('pointermove', onMove, { passive: true }))
   onCleanup(() => {
     document.removeEventListener('pointermove', onMove)
     clearTimeout(timer)
@@ -73,9 +73,9 @@ export function TabList(props: TabStripProps) {
         aria-orientation="vertical"
         data-dragging={row.dragging() !== undefined || undefined}
       >
-        <Index each={props.tabs}>
+        <For keyed={false} each={props.tabs}>
           {(t, i) => <TabItem tab={t} index={i} row={row} tabs={props} classes={styles} axis="y" />}
-        </Index>
+        </For>
       </div>
       <Show when={row.menu()} keyed>
         {(m) => (

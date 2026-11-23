@@ -1,4 +1,5 @@
-import { type JSX, Show, createSignal, onCleanup, splitProps } from 'solid-js'
+import { Show, createSignal, omit, onCleanup } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { PinToggle } from '../../controls/PinToggle/PinToggle'
 import { middleClick } from '../../nav/TabPane/newTab'
@@ -21,22 +22,13 @@ export interface ItemCardProps extends Omit<ThumbProps, 'title' | 'class'> {
 const HOVER_DELAY = 200
 
 export function ItemCard(props: ItemCardProps) {
-  const [local, thumb] = splitProps(props, [
-    'name',
-    'why',
-    'showName',
-    'ratio',
-    'pinned',
-    'onPin',
-    'onClick',
-    'preview',
-  ])
-  const showName = () => local.showName ?? true
+  const thumb = omit(props, 'name', 'why', 'showName', 'ratio', 'pinned', 'onPin', 'onClick', 'preview')
+  const showName = () => props.showName ?? true
   const [hovered, setHovered] = createSignal(false)
   let timer = 0
   const enter = () => {
     clearTimeout(timer)
-    if (local.preview) timer = window.setTimeout(() => setHovered(true), HOVER_DELAY)
+    if (props.preview) timer = window.setTimeout(() => setHovered(true), HOVER_DELAY)
   }
   const leave = () => {
     clearTimeout(timer)
@@ -46,33 +38,33 @@ export function ItemCard(props: ItemCardProps) {
   const area = useSelectArea()
   const selectable = () => !!area && !!thumb.id
   const on = () => !!area && !!thumb.id && area.sel.has(thumb.id)
-  const open = () => local.onClick?.()
+  const open = () => props.onClick?.()
   const onClick = (e: MouseEvent) => (area && thumb.id ? area.click(e, thumb.id, open) : open())
   const card = () => (
     <button
       type="button"
       class={styles.root}
-      aria-label={showName() ? undefined : local.name}
-      style={{ '--ar': local.ratio }}
+      aria-label={showName() ? undefined : props.name}
+      style={{ '--ar': props.ratio }}
       onClick={onClick}
       {...middleClick(open)}
       onPointerEnter={enter}
       onPointerLeave={leave}
     >
       <span class={styles.thumb}>
-        <Thumb {...thumb} title={local.name} selected={thumb.selected || on()} />
-        <Show when={hovered() && local.preview}>{(p) => p()()}</Show>
+        <Thumb {...thumb} title={props.name} selected={thumb.selected || on()} />
+        <Show when={hovered() && props.preview}>{(p) => p()()}</Show>
       </span>
-      {showName() && <span class={styles.nm}>{local.name}</span>}
-      {local.why && <span class={styles.why}>{local.why}</span>}
+      {showName() && <span class={styles.nm}>{props.name}</span>}
+      {props.why && <span class={styles.why}>{props.why}</span>}
     </button>
   )
   return (
-    <Show when={local.onPin || selectable()} fallback={card()}>
-      <div class={styles.wrap} style={{ '--ar': local.ratio }} data-select={selectable() ? thumb.id : undefined}>
+    <Show when={props.onPin || selectable()} fallback={card()}>
+      <div class={styles.wrap} style={{ '--ar': props.ratio }} data-select={selectable() ? thumb.id : undefined}>
         {card()}
-        <Show when={local.onPin}>
-          <PinToggle class={styles.pin} look="float" reveal pressed={local.pinned} onClick={() => local.onPin?.()} />
+        <Show when={props.onPin}>
+          <PinToggle class={styles.pin} look="float" reveal pressed={props.pinned} onClick={() => props.onPin?.()} />
         </Show>
         <Show when={area && thumb.id}>
           {(id) => (
@@ -80,8 +72,8 @@ export function ItemCard(props: ItemCardProps) {
               type="button"
               class={styles.mark}
               role="checkbox"
-              aria-checked={on()}
-              aria-label={`「${local.name}」を選択`}
+              aria-checked={on() ? 'true' : 'false'}
+              aria-label={`「${props.name}」を選択`}
               onClick={(e) => {
                 e.stopPropagation()
                 area?.click(e, id(), () => area.sel.toggle(id()))

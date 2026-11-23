@@ -1,5 +1,5 @@
-import { Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { Show, createEffect, createSignal, onSettled } from 'solid-js'
+import { Portal } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
 import styles from './Tooltip.module.css'
 
@@ -53,7 +53,7 @@ export function TooltipHost() {
     if (!MODIFIERS.has(e.key)) mute()
   }
 
-  onMount(() => {
+  onSettled(() => {
     document.addEventListener('pointerover', onOver)
     document.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('pointerout', onOut)
@@ -61,7 +61,7 @@ export function TooltipHost() {
     document.addEventListener('keydown', onKey, true)
     document.addEventListener('wheel', mute, { capture: true, passive: true })
     window.addEventListener('blur', mute)
-    onCleanup(() => {
+    return () => {
       clearTimeout(timer)
       document.removeEventListener('pointerover', onOver)
       document.removeEventListener('pointermove', onMove)
@@ -70,11 +70,10 @@ export function TooltipHost() {
       document.removeEventListener('keydown', onKey, true)
       document.removeEventListener('wheel', mute, true)
       window.removeEventListener('blur', mute)
-    })
+    }
   })
 
-  createEffect(() => {
-    const t = tip()
+  createEffect(tip, (t) => {
     if (!t || !el) return
     const r = el.getBoundingClientRect()
     const below = t.y + 20

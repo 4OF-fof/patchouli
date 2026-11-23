@@ -45,7 +45,7 @@
   font-size: var(--fs-meta);
   font-weight: 600;
 }
-.md[data-ai='true'] {
+.md[data-ai] {
   background: var(--accent-soft);
   color: var(--accent);
 }

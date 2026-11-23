@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import styles from './NoneText.module.css'
 
 export function NoneText(props: { children: JSX.Element }) {

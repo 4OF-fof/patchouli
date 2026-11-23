@@ -2,7 +2,7 @@ import path from 'node:path'
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import { playwright } from 'vite-plus/test/browser-playwright'
-import solid from 'vite-plugin-solid'
+import solid from '@solidjs/vite-plugin'
 
 export default defineConfig({
   staged: {
@@ -45,8 +45,6 @@ export default defineConfig({
     watch: { ignored: ['**/src-tauri/**'] },
   },
   test: {
-    // vite-plugin-solid は既定で jsdom を使おうとするので、明示しておく
-    environment: 'node',
     projects: [
       {
         extends: true,

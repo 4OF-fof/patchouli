@@ -1,4 +1,5 @@
-import { type JSX, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js'
+import { Loading, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { PlayerBar } from '../PlayerBar/PlayerBar'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
@@ -70,43 +71,55 @@ export function AudioPlayer(props: AudioPlayerProps) {
     const { w, h } = box()
     return w && h ? wavePath(props.wave, w, h, BARS[look()]) : ''
   })
-  const [art] = createResource(
-    () => (look() === 'stage' ? props.jacket : undefined),
-    (src) => loadArt(src).catch(() => null),
-  )
-  const shownArt = () => (look() === 'stage' && props.jacket ? (art.latest ?? undefined) : undefined)
+  const art = createMemo(() => {
+    const src = look() === 'stage' ? props.jacket : undefined
+    return src ? loadArt(src).catch(() => null) : undefined
+  })
+  const shownArt = () => art() ?? undefined
   const [backdrop, setBackdrop] = createSignal<HTMLCanvasElement>()
   const [baseCv, setBaseCv] = createSignal<HTMLCanvasElement>()
   const [doneCv, setDoneCv] = createSignal<HTMLCanvasElement>()
   const [stage, setStage] = createSignal({ w: 0, h: 0 })
   const [theme, setTheme] = createSignal(0)
   const [ink, setInk] = createSignal<{ ink: string; muted: string }>()
-  createEffect(() => {
-    const r = root()
-    if (!r || !shownArt()) return
-    const ro = new ResizeObserver(() => setStage({ w: r.clientWidth, h: r.clientHeight }))
-    ro.observe(r)
-    const mo = new MutationObserver(() => setTheme((n) => n + 1))
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    onCleanup(() => {
-      ro.disconnect()
-      mo.disconnect()
-    })
-  })
-  createEffect(() => {
-    const a = shownArt()
-    const [r, bg, base, done] = [root(), backdrop(), baseCv(), doneCv()]
-    const s = stage()
-    const { w, h } = box()
-    const d = path()
-    theme()
-    if (!a || !r || !bg || !base || !done || !s.w || !s.h || !w || !h) return
-    const tone = toneOf(a, getComputedStyle(r).getPropertyValue('--stage').trim())
-    setInk(inkOf(tone))
-    const [R, A] = [r.getBoundingClientRect(), area.getBoundingClientRect()]
-    paintStage(bg, a, tone, s.w, s.h)
-    paintWave({ base, done }, a, tone, s, { x: A.left - R.left, y: A.top - R.top, w, h }, d)
-  })
+  createEffect(
+    () => {
+      const r = root()
+      return r && shownArt() ? r : undefined
+    },
+    (r) => {
+      if (!r) return undefined
+      const ro = new ResizeObserver(() => setStage({ w: r.clientWidth, h: r.clientHeight }))
+      ro.observe(r)
+      const mo = new MutationObserver(() => setTheme((n) => n + 1))
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+      return () => {
+        ro.disconnect()
+        mo.disconnect()
+      }
+    },
+  )
+  createEffect(
+    () => {
+      const a = shownArt()
+      const [r, bg, base, done] = [root(), backdrop(), baseCv(), doneCv()]
+      const s = stage()
+      const { w, h } = box()
+      const d = path()
+      theme()
+      return { a, r, bg, base, done, s, w, h, d }
+    },
+    ({ a, r, bg, base, done, s, w, h, d }) => {
+      // 読み込み中の絵は root の style から読めないので、絵がないときは ink を外して style を出し分ける
+      if (!a) setInk(undefined)
+      if (!a || !r || !bg || !base || !done || !s.w || !s.h || !w || !h) return
+      const tone = toneOf(a, getComputedStyle(r).getPropertyValue('--stage').trim())
+      setInk(inkOf(tone))
+      const [R, A] = [r.getBoundingClientRect(), area.getBoundingClientRect()]
+      paintStage(bg, a, tone, s.w, s.h)
+      paintWave({ base, done }, a, tone, s, { x: A.left - R.left, y: A.top - R.top, w, h }, d)
+    },
+  )
   const view = () => `0 0 ${box().w || 1} ${box().h || 1}`
   const seekAt = (clientX: number) => {
     const m = audio()
@@ -128,12 +141,12 @@ export function AudioPlayer(props: AudioPlayerProps) {
     area.addEventListener('pointerup', up)
     area.addEventListener('pointercancel', up)
   }
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(([e]) => {
       if (e) setBox({ w: e.contentRect.width, h: e.contentRect.height })
     })
     ro.observe(area)
-    onCleanup(() => ro.disconnect())
+    return () => ro.disconnect()
   })
   const played = () => (length() > 0 ? Math.min(100, (at() / length()) * 100) : 0)
   const clip = () => `inset(0 ${100 - played()}% 0 0)`
@@ -149,12 +162,22 @@ export function AudioPlayer(props: AudioPlayerProps) {
     e.preventDefault()
     m.currentTime = Math.min(m.duration || 0, Math.max(0, m.currentTime + (e.key === 'ArrowLeft' ? -5 : 5)))
   }
+  const bars = () => (
+    <>
+      <svg class={styles.base} viewBox={view()} aria-hidden="true">
+        <path d={path()} />
+      </svg>
+      <svg class={styles.done} viewBox={view()} aria-hidden="true" style={{ 'clip-path': clip() }}>
+        <path d={path()} />
+      </svg>
+    </>
+  )
   const wave = (
     <div
       ref={area}
       class={styles.wave}
       role="slider"
-      tabIndex={0}
+      tabindex={0}
       aria-label={`${props.name} の再生位置`}
       aria-valuemin={0}
       aria-valuemax={Math.floor(length())}
@@ -165,22 +188,12 @@ export function AudioPlayer(props: AudioPlayerProps) {
       onPointerLeave={() => setHover(undefined)}
       onKeyDown={onKeyDown}
     >
-      <Show
-        when={shownArt()}
-        fallback={
-          <>
-            <svg class={styles.base} viewBox={view()} aria-hidden="true">
-              <path d={path()} />
-            </svg>
-            <svg class={styles.done} viewBox={view()} aria-hidden="true" style={{ 'clip-path': clip() }}>
-              <path d={path()} />
-            </svg>
-          </>
-        }
-      >
-        <canvas ref={setBaseCv} class={styles.base} aria-hidden="true" />
-        <canvas ref={setDoneCv} class={styles.done} aria-hidden="true" style={{ 'clip-path': clip() }} />
-      </Show>
+      <Loading fallback={bars()}>
+        <Show when={shownArt()} fallback={bars()}>
+          <canvas ref={setBaseCv} class={styles.base} aria-hidden="true" />
+          <canvas ref={setDoneCv} class={styles.done} aria-hidden="true" style={{ 'clip-path': clip() }} />
+        </Show>
+      </Loading>
       <Show when={look() === 'stage'}>
         <Show when={hover() !== undefined && length() > 0}>
           <span class={styles.hover} style={{ left: `${(hover() ?? 0) * 100}%` }}>
@@ -220,11 +233,13 @@ export function AudioPlayer(props: AudioPlayerProps) {
           ref={setRoot}
           class={`${styles.root} ${props.class ?? ''}`}
           data-look="stage"
-          style={shownArt() && ink() ? { '--jacket-ink': ink()?.ink, '--jacket-muted': ink()?.muted } : undefined}
+          style={ink() ? { '--jacket-ink': ink()?.ink, '--jacket-muted': ink()?.muted } : undefined}
         >
-          <Show when={shownArt()}>
-            <canvas ref={setBackdrop} class={styles.backdrop} aria-hidden="true" />
-          </Show>
+          <Loading>
+            <Show when={shownArt()}>
+              <canvas ref={setBackdrop} class={styles.backdrop} aria-hidden="true" />
+            </Show>
+          </Loading>
           {props.children}
           <div class={styles.body}>
             <div class={styles.box}>{wave}</div>

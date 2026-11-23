@@ -28,7 +28,7 @@
   font-family: var(--f-mono);
   white-space: nowrap;
 }
-.value[data-empty='true'] {
+.value[data-empty] {
   color: var(--muted);
   font-family: inherit;
 }
@@ -48,7 +48,7 @@
   box-shadow: var(--shadow-float);
   font-size: var(--fs-list);
 }
-.pop[data-up='true'] {
+.pop[data-up] {
   transform: translateY(-100%);
 }
 .head {
@@ -106,10 +106,10 @@
   background: var(--card);
   color: var(--ink);
 }
-.day[data-out='true'] {
+.day[data-out] {
   color: var(--disabled);
 }
-.day[data-today='true'] {
+.day[data-today] {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .day[aria-pressed='true'] {

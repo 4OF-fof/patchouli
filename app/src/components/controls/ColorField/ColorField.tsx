@@ -1,4 +1,4 @@
-import { For, Show, createSignal, onMount } from 'solid-js'
+import { For, Show, createSignal, onSettled } from 'solid-js'
 import { type Oklch, formatOklch, inSrgb, parseColor, toHex } from '../../../model/color'
 import { usePopover } from '../../overlay/usePopover'
 import styles from './ColorField.module.css'
@@ -23,7 +23,7 @@ export function ColorField(props: ColorFieldProps) {
         class={styles.swatch}
         style={{ background: formatOklch(props.value) }}
         aria-label={`${props.label}の色を選択`}
-        aria-expanded={open()}
+        aria-expanded={open() ? 'true' : 'false'}
         disabled={props.disabled}
         onClick={() => setOpen(!open())}
       />
@@ -64,7 +64,7 @@ function ColorPopover(props: ColorFieldProps & { anchor: HTMLElement; onClose: (
   const [bad, setBad] = createSignal(false)
   const [want, setWant] = createSignal(props.value.c)
   usePopover({ pop: () => el, anchor: () => props.anchor, onClose: () => props.onClose(false), move: true })
-  onMount(() => el.querySelector('input')?.focus())
+  onSettled(() => el.querySelector('input')?.focus())
 
   const setPart = (key: 'l' | 'c' | 'h', v: number) => {
     if (key === 'c') setWant(v)
@@ -111,8 +111,8 @@ function ColorPopover(props: ColorFieldProps & { anchor: HTMLElement; onClose: (
             class={styles.hex}
             value={hex()}
             aria-label="カラーコード"
-            aria-invalid={bad()}
-            spellcheck={false}
+            aria-invalid={bad() ? 'true' : 'false'}
+            spellcheck="false"
             onInput={(e) => setHex(e.currentTarget.value)}
             onChange={commitHex}
             onKeyDown={(e) => {

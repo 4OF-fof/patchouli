@@ -1,4 +1,5 @@
-import { children, type JSX } from 'solid-js'
+import { children } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import styles from './ScreenFrame.module.css'
 
 export interface ScreenFrameProps {

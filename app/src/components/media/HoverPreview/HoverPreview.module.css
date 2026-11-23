@@ -8,7 +8,7 @@
   transition: opacity 0.15s ease;
   pointer-events: none;
 }
-.root[data-ready='true'] {
+.root[data-ready] {
   opacity: 1;
 }
 .video {

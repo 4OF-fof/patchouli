@@ -1,4 +1,5 @@
-import { For, type JSX, Show, children, createEffect, createMemo, createSignal, on } from 'solid-js'
+import { For, Show, children, createEffect, createMemo, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { useHoverPreview } from '../../components/media/HoverPreview/HoverPreview'
 import { Button } from '../../components/controls/Button/Button'
@@ -55,11 +56,11 @@ export function DetailScreen(props: DetailScreenProps) {
   const hasSide = () => side.toArray().some((x) => x != null)
   const [pins, setPins] = createSignal(props.pins ?? [])
   createEffect(
-    on(
-      () => props.pins,
-      (p) => setPins(p ?? []),
-      { defer: true },
-    ),
+    () => props.pins,
+    (p) => {
+      setPins(p ?? [])
+    },
+    { defer: true },
   )
   const pinned = createMemo(() => {
     const here = new Map((props.pinFrom ?? props.items).map((i) => [i.id, i]))

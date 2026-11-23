@@ -1,4 +1,4 @@
-import { Index, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Show, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { useHoverPreview } from '../../components/media/HoverPreview/HoverPreview'
 import { ItemCard } from '../../components/media/ItemCard/ItemCard'
@@ -100,10 +100,13 @@ export function EditionScreen(props: EditionScreenProps) {
   const pinLimit = () => cols() * 2 - (large() ? 3 : 0)
   const pinsOver = () => pins().length > pinLimit()
   const shownPins = () => (pinsOpen() || !pinsOver() ? pins() : pins().slice(0, pinLimit() - 1))
-  const watchCols = (el: HTMLDivElement) => {
-    const ro = new ResizeObserver(() => setCols(getComputedStyle(el).gridTemplateColumns.split(' ').length))
-    ro.observe(el)
-    onCleanup(() => ro.disconnect())
+  const watchCols = () => {
+    let ro: ResizeObserver | undefined
+    onCleanup(() => ro?.disconnect())
+    return (el: HTMLDivElement) => {
+      ro = new ResizeObserver(() => setCols(getComputedStyle(el).gridTemplateColumns.split(' ').length))
+      ro.observe(el)
+    }
   }
 
   const tiers = createMemo(() => {
@@ -116,7 +119,7 @@ export function EditionScreen(props: EditionScreenProps) {
     return out
   })
 
-  onMount(() => {
+  onSettled(() => {
     // 一覧は中で幅を測ってから高さが決まるので、それを待ってから戻す
     if (props.scrollTop) queueMicrotask(() => (scroll.scrollTop = props.scrollTop ?? 0))
   })
@@ -165,8 +168,8 @@ export function EditionScreen(props: EditionScreenProps) {
             <Show when={pins().length}>
               <section>
                 <SectionLabel label="ピン留め" count={pins().length} />
-                <div class={styles.pins} ref={watchCols}>
-                  <Index each={shownPins()}>
+                <div class={styles.pins} ref={watchCols()}>
+                  <For keyed={false} each={shownPins()}>
                     {(p, k) => (
                       <PinnedCard
                         large={large() && k === 0}
@@ -177,12 +180,12 @@ export function EditionScreen(props: EditionScreenProps) {
                         onClick={() => p().open()}
                       />
                     )}
-                  </Index>
+                  </For>
                   <Show when={pinsOver()}>
                     <button
                       type="button"
                       class={styles.pinsMore}
-                      aria-expanded={pinsOpen()}
+                      aria-expanded={pinsOpen() ? 'true' : 'false'}
                       aria-label={pinsOpen() ? undefined : `すべて表示（${pins().length} 件）`}
                       onClick={() => setPinsOpen(!pinsOpen())}
                     >
@@ -192,7 +195,7 @@ export function EditionScreen(props: EditionScreenProps) {
                 </div>
               </section>
             </Show>
-            <Index each={tiers()}>
+            <For keyed={false} each={tiers()}>
               {(t) => (
                 <section>
                   <SectionLabel label={t().tier.name} count={t().n} />
@@ -216,7 +219,7 @@ export function EditionScreen(props: EditionScreenProps) {
                   </JustifiedList>
                 </section>
               )}
-            </Index>
+            </For>
           </SelectArea>
         </Show>
       </ScrollArea>

@@ -1,4 +1,4 @@
-import { createEffect, onCleanup } from 'solid-js'
+import { createEffect } from 'solid-js'
 import { useHost } from '../../window/host'
 
 /**
@@ -22,18 +22,21 @@ export function usePopover(o: {
     if (e.type === 'scroll' && e.target instanceof Node && o.pop()?.contains(e.target)) return
     o.onClose()
   }
-  createEffect(() => {
-    if (o.open && !o.open()) return
-    const { doc, win } = host()
-    doc.addEventListener('pointerdown', onOutside, true)
-    if (o.move) {
-      win.addEventListener('resize', onMove)
-      win.addEventListener('scroll', onMove, true)
-    }
-    onCleanup(() => {
-      doc.removeEventListener('pointerdown', onOutside, true)
-      win.removeEventListener('resize', onMove)
-      win.removeEventListener('scroll', onMove, true)
-    })
-  })
+  createEffect(
+    () => (o.open && !o.open() ? undefined : host()),
+    (h) => {
+      if (!h) return undefined
+      const { doc, win } = h
+      doc.addEventListener('pointerdown', onOutside, true)
+      if (o.move) {
+        win.addEventListener('resize', onMove)
+        win.addEventListener('scroll', onMove, true)
+      }
+      return () => {
+        doc.removeEventListener('pointerdown', onOutside, true)
+        win.removeEventListener('resize', onMove)
+        win.removeEventListener('scroll', onMove, true)
+      }
+    },
+  )
 }

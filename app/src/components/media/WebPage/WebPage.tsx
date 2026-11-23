@@ -1,5 +1,5 @@
-import { type JSX, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
+import { type JSX, Portal } from '@solidjs/web'
 import type { BrowserActions } from '../../../backend/types'
 import { Icon } from '../../base/Icon/Icon'
 import { Button } from '../../controls/Button/Button'
@@ -42,10 +42,9 @@ function Page(props: WebPageProps) {
   let frame!: HTMLDivElement
   let iframe: HTMLIFrameElement | undefined
   let last = ''
-  const [at, setAt] = createSignal(props.url)
+  const [at, setAt] = createSignal(() => props.url)
   const [can, setCan] = createSignal({ back: false, forward: false })
   const [popup, setPopup] = createSignal<string>()
-  createEffect(() => setAt(props.url))
   const sync = () => {
     const b = props.browser
     if (!b) return
@@ -63,8 +62,8 @@ function Page(props: WebPageProps) {
     const done = shown ? b.show(key, props.url, { x: r.left, y: r.top, width: r.width, height: r.height }) : b.hide(key)
     done.catch((e: unknown) => console.warn('外のページを出せない', e))
   }
-  onMount(() => {
-    if (!props.browser) return
+  onSettled(() => {
+    if (!props.browser) return undefined
     const offLayout = onLayout(sync)
     const off = props.browser.onMoved((k, p) => {
       if (k !== key) return
@@ -73,18 +72,20 @@ function Page(props: WebPageProps) {
     })
     const offPopup = props.browser.onPopup((k, url) => k === key && props.onOpenDefault && setPopup(url))
     sync()
-    onCleanup(() => {
+    return () => {
       offLayout()
       off()
       offPopup()
       setHole(key, undefined)
       props.browser?.close(key).catch((e: unknown) => console.warn('外のページを閉じられない', e))
-    })
+    }
   })
-  createEffect(() => {
-    active()
-    if (props.url) sync()
-  })
+  createEffect(
+    () => [props.url, props.browser, active()] as const,
+    ([url]) => {
+      if (url) sync()
+    },
+  )
   const parts = () => {
     try {
       const u = new URL(at())
@@ -149,8 +150,8 @@ function Page(props: WebPageProps) {
     <div class={`${styles.root} ${props.class ?? ''}`}>
       <Show when={props.barAt} keyed fallback={bar()}>
         {(el) => (
-          <Portal mount={el} ref={(d) => (d.dataset.fill = '')}>
-            {bar()}
+          <Portal mount={el}>
+            <div data-fill="">{bar()}</div>
           </Portal>
         )}
       </Show>

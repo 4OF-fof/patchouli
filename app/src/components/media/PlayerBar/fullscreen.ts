@@ -1,10 +1,10 @@
-import { createSignal, onCleanup, onMount } from 'solid-js'
+import { createSignal, onCleanup, onSettled } from 'solid-js'
 
 /** target を全画面にする切り替えと、いま全画面かどうか。 */
 export function useFullscreen(target: () => HTMLElement | undefined) {
   const [full, setFull] = createSignal(!!document.fullscreenElement)
   const sync = () => setFull(!!document.fullscreenElement)
-  onMount(() => document.addEventListener('fullscreenchange', sync))
+  onSettled(() => document.addEventListener('fullscreenchange', sync))
   onCleanup(() => document.removeEventListener('fullscreenchange', sync))
   const toggle = () => {
     const el = target()

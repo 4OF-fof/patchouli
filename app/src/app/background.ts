@@ -88,10 +88,11 @@ export function createBackground(d: BackgroundDeps) {
   let suggestions: Record<string, Suggestion> | undefined
   const stopSuggestions = backend.tagDecisions?.onSuggestions((s) => {
     suggestions = s.items
-    setLib(withSuggestions(lib(), s.items))
+    const next = withSuggestions(lib(), s.items)
+    setLib(next)
     // 選択済みの候補がないものは、分類の確認に残す
     if (s.apply)
-      for (const it of lib().pending()) {
+      for (const it of next.pending()) {
         const tags = it.suggestion?.tags ?? []
         const chosen = tags.filter((t) => t.on).map((t) => t.tag)
         if (chosen.length)
@@ -132,7 +133,7 @@ export function createBackground(d: BackgroundDeps) {
   const [importing, setImporting] = createSignal(0)
   const importDropped = async (place = dropPlace()) => {
     if (!backend.importDropped) return []
-    setImporting(importing() + 1)
+    setImporting((n) => n + 1)
     try {
       const r = await backend.importDropped(place)
       if (r.failed.length) console.warn('取り込めなかったもの', r.failed)
@@ -143,13 +144,13 @@ export function createBackground(d: BackgroundDeps) {
       notify(`取り込みに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
       return []
     } finally {
-      setImporting(importing() - 1)
+      setImporting((n) => n - 1)
     }
   }
   const importFiles = async (files: File[], place: ItemPlace) => {
     const take = backend.importData
     if (!take) return []
-    setImporting(importing() + 1)
+    setImporting((n) => n + 1)
     try {
       const done = await Promise.allSettled(files.map((f) => take(f, place)))
       const items = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
@@ -159,7 +160,7 @@ export function createBackground(d: BackgroundDeps) {
       if (failed.length) notify(`${failed.length} 件の取り込みに失敗しました`, 'error')
       return items
     } finally {
-      setImporting(importing() - 1)
+      setImporting((n) => n - 1)
     }
   }
 

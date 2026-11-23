@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { Portal } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
 import styles from './DateField.module.css'
@@ -104,7 +104,7 @@ export function DateField(props: DateFieldProps) {
         class={`${styles.root} ${props.class ?? ''}`}
         aria-label={props['aria-label']}
         aria-haspopup="dialog"
-        aria-expanded={open()}
+        aria-expanded={open() ? 'true' : 'false'}
         disabled={props.disabled}
         onClick={() => (open() ? close() : show())}
       >
@@ -162,8 +162,8 @@ export function DateField(props: DateFieldProps) {
                     data-day={iso(d)}
                     data-out={d.getMonth() !== at().getMonth()}
                     data-today={iso(d) === iso(today())}
-                    aria-pressed={iso(d) === props.value}
-                    tabIndex={iso(d) === iso(at()) ? 0 : -1}
+                    aria-pressed={iso(d) === props.value ? 'true' : 'false'}
+                    tabindex={iso(d) === iso(at()) ? 0 : -1}
                     onClick={() => choose(d)}
                   >
                     {d.getDate()}

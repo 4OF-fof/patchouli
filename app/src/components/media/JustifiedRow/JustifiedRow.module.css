@@ -10,11 +10,11 @@
   content: '';
   flex: 999 1 0;
 }
-.root[data-one='true'] {
+.root[data-one] {
   flex-wrap: nowrap;
   overflow: hidden;
 }
-.root[data-one='true']::after {
+.root[data-one]::after {
   display: none;
 }
 .root > * {

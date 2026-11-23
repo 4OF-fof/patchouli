@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, on } from 'solid-js'
+import { Show, createEffect, createMemo } from 'solid-js'
 import type { LibraryItem, OpenOptions, OwnApi, ScreenApi } from '../../../plugins/sdk'
 import { NoneText } from '../../components/base/NoneText/NoneText'
 import { PluginView } from '../../components/media/PluginView/PluginView'
@@ -28,13 +28,11 @@ export function PluginScreen(props: PluginScreenProps) {
   const items = createMemo(() => props.lib.items.map(itemOf))
   const subs = new Set<() => void>()
   createEffect(
-    on(
-      () => props.lib,
-      () => {
-        for (const fn of subs) fn()
-      },
-      { defer: true },
-    ),
+    () => props.lib,
+    () => {
+      for (const fn of subs) fn()
+    },
+    { defer: true },
   )
   const need = (id: string) => {
     const it = props.lib.byId.get(id)

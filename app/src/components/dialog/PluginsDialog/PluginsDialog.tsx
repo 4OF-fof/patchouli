@@ -1,4 +1,5 @@
-import { For, Index, type JSX, Show, createMemo, createSignal } from 'solid-js'
+import { For, Show, createMemo, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type {
   CommandStatus,
   Deps,
@@ -130,7 +131,7 @@ const perms = (p: PluginStatus) => {
   ]
 }
 
-const latest = <T,>(f: () => T | undefined) => createMemo<T>((prev) => f() ?? prev, f()!)
+const latest = <T,>(f: () => T | undefined) => createMemo<T>((prev) => f() ?? prev!)
 
 export function PluginsDialog(props: PluginsDialogProps) {
   const { busy, error, setError, run: start } = createBusy()
@@ -272,7 +273,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
         <button
           type="button"
           class={styles.groupHead}
-          aria-expanded={open()}
+          aria-expanded={open() ? 'true' : 'false'}
           onClick={() => setClosed(open() ? [...closed(), label] : closed().filter((k) => k !== label))}
         >
           <Icon name="chevron" class={styles.chev} withText />
@@ -441,7 +442,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
                         </Show>
                         <span class={styles.hint}>{need(d)}</span>
                       </div>
-                      <span class={styles.state} data-ok={ok()}>
+                      <span class={styles.state} data-ok={ok() ? 'true' : 'false'}>
                         {ok() ? '有効' : ((q() && STATE_LABEL[q()!.state]) ?? '未導入')}
                       </span>
                     </div>
@@ -477,7 +478,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
                         </Show>
                       </div>
                       <Show when={props.report?.commands} fallback={<span class={styles.state}>未確認</span>}>
-                        <span class={styles.state} data-ok={!!c()?.path}>
+                        <span class={styles.state} data-ok={c()?.path ? 'true' : 'false'}>
                           {c()?.path ? (c()?.version ?? '検出') : '未検出'}
                         </span>
                       </Show>
@@ -539,7 +540,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
         <Show when={conflictsOf(p()).length}>
           <section>
             <h4>競合</h4>
-            <Index each={conflictsOf(p())}>
+            <For keyed={false} each={conflictsOf(p())}>
               {(c) => (
                 <div class={styles.field}>
                   <SettingField
@@ -562,19 +563,19 @@ export function PluginsDialog(props: PluginsDialogProps) {
                   />
                 </div>
               )}
-            </Index>
+            </For>
           </section>
         </Show>
         <Show when={p().state === 'active' && p().settings.length}>
           <section>
             <h4>設定</h4>
-            <Index each={p().settings}>
+            <For keyed={false} each={p().settings}>
               {(s) => (
                 <div class={styles.field}>
                   <SettingField setting={s()} disabled={!a().setSetting} onChange={(v) => save(p().id, s().key, v)} />
                 </div>
               )}
-            </Index>
+            </For>
           </section>
         </Show>
       </>
@@ -607,7 +608,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
         <div class={`${styles.row} ${styles.where}`}>
           <div class={styles.what}>
             <span class={styles.name}>場所</span>
-            <span class={styles.path} data-ok={!!c().path} data-tip={c().path ?? fixed()}>
+            <span class={styles.path} data-ok={c().path ? 'true' : 'false'} data-tip={c().path ?? fixed()}>
               {c().path
                 ? `${fixed() ? '指定' : '自動'}：${c().path}`
                 : fixed()
@@ -707,7 +708,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
                           <button
                             type="button"
                             class={styles.item}
-                            aria-current={current() === p}
+                            aria-current={current() === p ? 'true' : 'false'}
                             data-missing={p.state !== 'active'}
                             onClick={() => setPicked(keyOf(p))}
                           >
@@ -730,7 +731,7 @@ export function PluginsDialog(props: PluginsDialogProps) {
                     <button
                       type="button"
                       class={styles.item}
-                      aria-current={current() === c}
+                      aria-current={current() === c ? 'true' : 'false'}
                       data-missing={!c.path}
                       onClick={() => setPicked(CMD + c.name)}
                     >

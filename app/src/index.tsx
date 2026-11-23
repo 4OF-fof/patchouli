@@ -1,7 +1,6 @@
 /* @refresh reload */
 import { isTauri } from '@tauri-apps/api/core'
-import type { JSX } from 'solid-js'
-import { render } from 'solid-js/web'
+import { type JSX, render } from '@solidjs/web'
 import { App } from './App'
 import { DesktopFrame } from './DesktopFrame'
 import { TooltipHost } from './components/overlay/Tooltip/Tooltip'

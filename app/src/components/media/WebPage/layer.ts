@@ -1,4 +1,4 @@
-import { getOwner, onCleanup } from 'solid-js'
+import { getOwner, isDisposed, onCleanup, runWithOwner } from 'solid-js'
 import type { BrowserActions, PageLayer } from '../../../backend/types'
 
 /**
@@ -110,10 +110,16 @@ export function coverPage(el: HTMLElement) {
   covers.add(el)
   sized.observe(el)
   kick()
-  if (getOwner())
-    onCleanup(() => {
-      covers.delete(el)
-      sized.unobserve(el)
-      kick()
-    })
+  const owner = getOwner()
+  if (!owner) return
+  const uncover = () => {
+    covers.delete(el)
+    sized.unobserve(el)
+    kick()
+  }
+  // ref の中では onCleanup を呼べないので、抜けてから作った側に付ける
+  queueMicrotask(() => {
+    if (isDisposed(owner)) uncover()
+    else runWithOwner(owner, () => onCleanup(uncover))
+  })
 }

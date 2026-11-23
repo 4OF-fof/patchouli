@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { ThumbMakingProvider } from '../components/media/Thumb/Thumb'
 import type { Activity } from '../components/nav/ActivityButton/ActivityButton'
 import { WindowProvider } from '../components/nav/TitleBar/TitleBar'

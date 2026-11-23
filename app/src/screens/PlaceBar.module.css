@@ -34,7 +34,7 @@
   cursor: pointer;
 }
 .crumb:hover,
-.crumb[data-open='true'] {
+.crumb[data-open] {
   background: var(--card);
   color: var(--ink);
 }

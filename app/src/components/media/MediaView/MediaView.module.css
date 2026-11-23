@@ -14,7 +14,7 @@
   border-radius: var(--radius-md);
   background: var(--overlay-hover) center / cover no-repeat;
 }
-.cover[data-empty='true'] {
+.cover[data-empty] {
   background-image: repeating-linear-gradient(90deg, var(--glyph) 0 3px, transparent 3px 7px);
   background-size: 68% 34%;
   background-position: center;

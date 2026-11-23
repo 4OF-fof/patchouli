@@ -1,4 +1,5 @@
-import { For, type JSX, Show } from 'solid-js'
+import { For, Show } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type { IconName } from '../../base/Icon/Icon'
 import { ResultHeading, ResultRow } from '../ResultRow/ResultRow'
 import { type Item, type Library, type Project, thumbOf } from '../../../model/library'

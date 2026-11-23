@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js'
+import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { CodeApi, CodeModule, CoverApi, LinkApi, Mounted, ScreenApi } from '../../../../plugins/sdk'
 import { type UiApi, loadUi } from '../../../plugins/ui'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
@@ -65,7 +65,7 @@ export function PluginView(props: PluginViewProps) {
     s.dispatchEvent(new Event('input', { bubbles: true }))
     s.dispatchEvent(new Event('change', { bubbles: true }))
   }
-  onMount(() => {
+  onSettled(() => {
     root.addEventListener('mousedown', onSelectDown, true)
     root.addEventListener('keydown', onSelectKey, true)
   })
@@ -74,25 +74,23 @@ export function PluginView(props: PluginViewProps) {
   const [code, setCode] = createSignal<CodeModule>()
   const codeApi = () => (props.code !== undefined ? props.api : undefined)
   createEffect(
-    on(
-      () => codeApi()?.source,
-      () => {
-        const c = code()
-        const api = codeApi()
-        if (!c || !api) return
-        try {
-          if (c.update) c.update(el, api)
-          else {
-            unmount?.()
-            el.replaceChildren()
-            unmount = c.render(el, api) ?? undefined
-          }
-        } catch (e) {
-          setError(`プラグインの表示に失敗しました：${message(e)}`)
+    () => codeApi()?.source,
+    () => {
+      const c = code()
+      const api = codeApi()
+      if (!c || !api) return
+      try {
+        if (c.update) c.update(el, api)
+        else {
+          unmount?.()
+          el.replaceChildren()
+          unmount = c.render(el, api) ?? undefined
         }
-      },
-      { defer: true },
-    ),
+      } catch (e) {
+        setError(`プラグインの表示に失敗しました：${message(e)}`)
+      }
+    },
+    { defer: true },
   )
   /** mount の戻り値を待ち、閉じる関数を持つか、false なら onDecline を呼ぶ。 */
   const settle = async (r: Mounted | Promise<Mounted>) => {
@@ -107,7 +105,7 @@ export function PluginView(props: PluginViewProps) {
     if (closed) done?.()
     else unmount = done ?? undefined
   }
-  onMount(() => {
+  onSettled(() => {
     const draw = props.draw ?? 'mount'
     const what = draw === 'mount' ? '詳細表示' : '埋め込み表示'
     loadUi(props.url)

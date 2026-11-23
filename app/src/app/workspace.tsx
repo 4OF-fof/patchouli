@@ -1,5 +1,5 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { Show, batch, createEffect, createMemo, createSignal, untrack } from 'solid-js'
+import { Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
 import type { SavedTabs } from '../backend'
 import type { ToastLevel } from '../components/overlay/Toast/Toast'
 import type { IconName } from '../components/base/Icon/Icon'
@@ -105,13 +105,13 @@ export function createWorkspace(d: WorkspaceDeps) {
   // いま操作しているタブ。別のウィンドウにあるタブのこともある
   const [currentTab, setCurrentTab] = createSignal(startTab)
   // 操作するタブは、そのペインで出す
-  createEffect(() => {
-    const t = currentTab()
-    untrack(() => {
+  createEffect(
+    () => currentTab(),
+    (t) => {
       const p = paneOf(t)
       if (p && p.active !== t.id) setSpaces(activated(spaces(), t.id))
-    })
-  })
+    },
+  )
   // 別のウィンドウ。本体の窓と同じくタイトルバーにタブを並べ、ワークスペースの win でどの窓に出すかを決める。
   // 面は、窓の中身ができてから入る
   const [popped, setPopped] = createSignal<ReadonlyMap<number, Popped>>(new Map())
@@ -124,10 +124,12 @@ export function createWorkspace(d: WorkspaceDeps) {
   const spacesIn = (k: number) => spaces().filter((s) => winOf(s) === k)
   // 窓ごとに出しているワークスペース。操作しているタブがほかの窓にあるあいだは、前のものを出しておく
   const [shownIds, setShownIds] = createSignal<ReadonlyMap<number, number>>(new Map())
-  createEffect(() => {
-    const s = spaceOf(currentTab())
-    if (s) untrack(() => setShownIds((m) => new Map(m).set(winOf(s), s.id)))
-  })
+  createEffect(
+    () => spaceOf(currentTab()),
+    (s) => {
+      if (s) setShownIds((m) => new Map(m).set(winOf(s), s.id))
+    },
+  )
   const shownSpace = (k: number) => {
     const here = spacesIn(k)
     return here.find((s) => s.id === shownIds().get(k)) ?? here[0]
@@ -136,10 +138,12 @@ export function createWorkspace(d: WorkspaceDeps) {
   // ワークスペースの名前と、選び直したときに操作するタブに、最後に操作したタブを使うため、操作した順を覚えておく
   const [seen, setSeen] = createSignal<ReadonlyMap<number, number>>(new Map())
   let seenSeq = 0
-  createEffect(() => {
-    const id = currentTab().id
-    setSeen((m) => new Map(m).set(id, ++seenSeq))
-  })
+  createEffect(
+    () => currentTab().id,
+    (id) => {
+      setSeen((m) => new Map(m).set(id, ++seenSeq))
+    },
+  )
   const faceIn = (s: Space) => tabsOf(s).reduce((a, b) => ((seen().get(b) ?? 0) > (seen().get(a) ?? 0) ? b : a))
   const faceTab = (s: Space | undefined) => (s ? pool.get(faceIn(s)) : undefined)
   const rectsBySpace = createMemo(
@@ -157,10 +161,9 @@ export function createWorkspace(d: WorkspaceDeps) {
   const eachStack = (f: (s: View[]) => View[]) => {
     for (const t of tabs()) t.setStack(f(t.stack()))
   }
-  /** 本体の窓に出すワークスペースがなくなったら、新しいタブを 1 つ作る。 */
-  const keepMain = () => {
-    if (spaces().every(isAway)) setSpaces([...spaces(), spaceFor(makeTab())])
-  }
+  /** list に本体の窓に出すワークスペースがなければ、新しいタブを 1 つ作って足す。opened は、いま開いた別のウィンドウ。 */
+  const keepMain = (list: Space[], opened?: number) =>
+    list.every((s) => isAway(s) || (opened !== undefined && s.win === opened)) ? [...list, spaceFor(makeTab())] : list
   // 新しいタブは、分割したワークスペースなら操作しているペインの裏に、分割していないものならタイトルバーのすぐ後ろに開く。
   // 同じタブから続けて開いたものは、開いた順に並べる
   const openTab = (views: View[]) => {
@@ -189,20 +192,16 @@ export function createWorkspace(d: WorkspaceDeps) {
   /** k の窓のタイトルバーの末尾に、新しいタブを開く。 */
   const addSpace = (k: number) => {
     const t = makeTab()
-    batch(() => {
-      setSpaces([...spaces(), spaceFor(t, k)])
-      setCurrentTab(t)
-    })
+    setSpaces([...spaces(), spaceFor(t, k)])
+    setCurrentTab(t)
   }
   const addInPane = (pane: number) => {
     const t = makeTab()
     const p = spaces()
       .flatMap((s) => s.panes)
       .find((x) => x.id === pane)
-    batch(() => {
-      setSpaces(intoPane(spaces(), pane, t.id, p?.active))
-      setCurrentTab(t)
-    })
+    setSpaces(intoPane(spaces(), pane, t.id, p?.active))
+    setCurrentTab(t)
   }
   const closeTab = (id: number) => {
     const t = pool.get(id)
@@ -228,11 +227,9 @@ export function createWorkspace(d: WorkspaceDeps) {
       faceTab(left) ??
       faceTab(near[Math.min(at, near.length - 1)]) ??
       faceTab(here.find((x) => x.id === shownIds().get(MAIN_WIN)) ?? here[0])
-    batch(() => {
-      setSpaces(next)
-      if (currentTab() === t && after) setCurrentTab(after)
-      pool.delete(id)
-    })
+    setSpaces(next)
+    if (currentTab() === t && after) setCurrentTab(after)
+    pool.delete(id)
   }
   /** ワークスペースを before の前に動かす。 */
   const moveSpace = (id: number, before: number | undefined) => {
@@ -249,15 +246,14 @@ export function createWorkspace(d: WorkspaceDeps) {
   const dock = (id: number, target: number, side?: PaneDir, whole = false) => {
     const t = pool.get(id)
     if (!t || (!side && paneOf(t)?.id === target)) return
-    batch(() => {
-      setSpaces(
+    setSpaces(
+      keepMain(
         side
           ? (whole ? besideAll : besidePane)(spaces(), target, id, side, nextPane())
           : intoPane(spaces(), target, id),
-      )
-      setCurrentTab(t)
-      keepMain()
-    })
+      ),
+    )
+    setCurrentTab(t)
   }
   /** 落としても何も変わらないところ。もとのペインの中か、タブが 1 つだけのもとのペインの横。 */
   const useless = (id: number, at: DockAt) => {
@@ -287,13 +283,16 @@ export function createWorkspace(d: WorkspaceDeps) {
     const p = openPopup(at)
     if (!p) return
     const k = winSeq++
-    batch(() => {
-      setPopped((m) => new Map(m).set(k, p))
-      if (whole && s) setSpaces([...spaces().filter((x) => x !== s), { ...s, win: k }])
-      else setSpaces([...withoutTab(spaces(), id), spaceFor(t, k)])
-      setCurrentTab(t)
-      keepMain()
-    })
+    setPopped((m) => new Map(m).set(k, p))
+    setSpaces(
+      keepMain(
+        whole && s
+          ? [...spaces().filter((x) => x !== s), { ...s, win: k }]
+          : [...withoutTab(spaces(), id), spaceFor(t, k)],
+        k,
+      ),
+    )
+    setCurrentTab(t)
   }
   /** 新しいタブを開いた別のウィンドウを開く。 */
   const openNewWindow = () => {
@@ -313,23 +312,23 @@ export function createWorkspace(d: WorkspaceDeps) {
     const after = ids.has(currentTab().id)
       ? faceTab(here.find((s) => s.id === shownIds().get(MAIN_WIN)) ?? here[0])
       : undefined
-    batch(() => {
-      if (ids.size) setRawSpaces(rest)
-      if (after) setCurrentTab(after)
-      for (const id of ids) {
-        onTabGone(id)
-        pool.delete(id)
-      }
-      setPopped((m) => new Map([...m].filter(([x]) => x !== k)))
-      setPopStages((m) => new Map([...m].filter(([x]) => x !== k)))
-    })
+    if (ids.size) setRawSpaces(rest)
+    if (after) setCurrentTab(after)
+    for (const id of ids) {
+      onTabGone(id)
+      pool.delete(id)
+    }
+    setPopped((m) => new Map([...m].filter(([x]) => x !== k)))
+    setPopStages((m) => new Map([...m].filter(([x]) => x !== k)))
   }
   // ワークスペースがすべてなくなった窓は閉じる
-  createEffect(() => {
-    const used = new Set(spaces().map(winOf))
-    const gone = [...popped().keys()].filter((k) => !used.has(k))
-    if (gone.length) untrack(() => gone.forEach(dropPopped))
-  })
+  createEffect(
+    () => {
+      const used = new Set(spaces().map(winOf))
+      return [...popped().keys()].filter((k) => !used.has(k))
+    },
+    (gone) => gone.forEach(dropPopped),
+  )
   const hostOfTab = (t: Tab): Host => {
     const k = winOf(spaceOf(t))
     const w = popStages().has(k) ? popped().get(k)?.win : undefined
@@ -394,11 +393,8 @@ export function createWorkspace(d: WorkspaceDeps) {
     const own = lone ? { ...s, win: k === MAIN_WIN ? undefined : k } : spaceFor(t, k)
     const last = rest.findLastIndex((x) => winOf(x) === k)
     const i = before ? rest.findIndex((x) => x.id === before.id) : last < 0 ? rest.length : last + 1
-    batch(() => {
-      setSpaces(rest.toSpliced(i < 0 ? rest.length : i, 0, own))
-      setCurrentTab(t)
-      keepMain()
-    })
+    setSpaces(keepMain(rest.toSpliced(i < 0 ? rest.length : i, 0, own)))
+    setCurrentTab(t)
   }
   let marked: TabSlots | undefined
   /** id のタブを運んでいるあいだの、落とす先の印。ペインに落とせないときは undefined を渡す。 */
@@ -458,6 +454,8 @@ export function createWorkspace(d: WorkspaceDeps) {
     const before = new Set(tabs())
     const from = currentTab()
     asNewTab(open)
+    // 開いたタブを tabs() に反映させてから探す
+    flush()
     const t = tabs().find((x) => !before.has(x))
     const p = paneOf(from)
     if (!t) return
@@ -513,7 +511,12 @@ export function createWorkspace(d: WorkspaceDeps) {
     onClose: (id) => {
       const t = pool.get(id)
       const s = t && spaceOf(t)
-      if (s) for (const x of tabsOf(s)) closeTab(x)
+      if (!s) return
+      // 閉じたタブを外した並びを、次のタブを閉じる前に反映させる
+      for (const x of tabsOf(s)) {
+        closeTab(x)
+        flush()
+      }
     },
     onNew: () => addSpace(k),
     onAction: tabAction,
@@ -604,18 +607,16 @@ export function createWorkspace(d: WorkspaceDeps) {
     ]
     // 読み終える前にタブを操作していたら、そのタブは後ろに残して、表に出したままにする
     const touched = tabs().length > 1 || currentTab() !== firstTab || firstTab?.stack() !== firstStack
-    batch(() => {
-      if (touched) {
-        setSpaces([...read, ...spaces()])
-        return
-      }
-      const old = tabs()
-      setSpaces(read)
-      setCurrentTab(shown)
-      for (const t of old) pool.delete(t.id)
-      const home = startView()
-      if (prefs().start !== 'last' && !sameView(shown.stack().at(-1), home)) shown.setStack([...shown.stack(), home])
-    })
+    if (touched) {
+      setSpaces([...read, ...spaces()])
+      return
+    }
+    const old = tabs()
+    setSpaces(read)
+    setCurrentTab(shown)
+    for (const t of old) pool.delete(t.id)
+    const home = startView()
+    if (prefs().start !== 'last' && !sameView(shown.stack().at(-1), home)) shown.setStack([...shown.stack(), home])
   }
 
   /** 書き出すタブ。savedView は画面の 1 段を書き出せる形にする。 */

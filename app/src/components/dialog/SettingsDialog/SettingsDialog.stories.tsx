@@ -204,19 +204,16 @@ export const Schemes: Story = {
     const theme = root.dataset.theme === 'light' ? 'light' : 'dark'
     const [prefs, setPrefs] = createSignal<Prefs>({ ...DEFAULT_PREFS, theme, scheme: FOREST.id })
     const [schemes, setSchemes] = createSignal([FOREST])
-    createEffect(() =>
-      applyScheme(
-        schemes().find((x) => x.id === prefs().scheme),
-        themeOf(prefs()),
-        root,
-      ),
+    createEffect(
+      () => [schemes().find((x) => x.id === prefs().scheme), themeOf(prefs())] as const,
+      ([scheme, mode]) => applyScheme(scheme, mode, root),
     )
     onCleanup(() => applyScheme(undefined, 'dark', root))
     return (
       <SettingsDialog
         {...args}
         prefs={prefs()}
-        onPrefsChange={(p) => setPrefs({ ...prefs(), ...p })}
+        onPrefsChange={(p) => setPrefs((prev) => ({ ...prev, ...p }))}
         schemes={schemes()}
         onSchemesChange={setSchemes}
       />

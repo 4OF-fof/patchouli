@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal } from 'solid-js'
+import { Show, createEffect, createSignal, flush } from 'solid-js'
 import { Icon } from '../../base/Icon/Icon'
 import { IconButton } from '../IconButton/IconButton'
 import styles from './UrlField.module.css'
@@ -20,13 +20,15 @@ const isWeb = (s: string) => /^https?:\/\//i.test(s)
 export function UrlField(props: UrlFieldProps) {
   let el!: HTMLInputElement
   const [text, setText] = createSignal(props.value ?? '')
-  createEffect(() => {
-    const v = props.value ?? ''
-    if (document.activeElement !== el) {
-      el.value = v
-      setText(v)
-    }
-  })
+  createEffect(
+    () => props.value ?? '',
+    (v) => {
+      if (document.activeElement !== el) {
+        el.value = v
+        setText(v)
+      }
+    },
+  )
   const commit = () => {
     const v = el.value.trim()
     const now = props.value ?? ''
@@ -45,7 +47,7 @@ export function UrlField(props: UrlFieldProps) {
         class={styles.input}
         type="text"
         inputmode="url"
-        spellcheck={false}
+        spellcheck="false"
         placeholder="URL を入力"
         aria-label={props['aria-label'] ?? 'URL'}
         onInput={(e) => setText(e.currentTarget.value.trim())}
@@ -54,6 +56,7 @@ export function UrlField(props: UrlFieldProps) {
           if (e.key === 'Enter') {
             e.preventDefault()
             commit()
+            flush()
             el.blur()
           } else if (e.key === 'Escape') {
             e.preventDefault()

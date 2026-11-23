@@ -18,8 +18,8 @@ export function TabItem(props: {
   const t = () => props.tab()
   const selected = () => t().id === props.tabs.current
   const folded = () => (t().count ?? 0) > 1
-  createEffect(() => {
-    if (selected()) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  createEffect(selected, (s) => {
+    if (s) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   })
   return (
     <div
@@ -38,8 +38,8 @@ export function TabItem(props: {
           type="button"
           role="tab"
           class={c().main}
-          aria-selected={selected()}
-          tabIndex={selected() ? 0 : -1}
+          aria-selected={selected() ? 'true' : 'false'}
+          tabindex={selected() ? 0 : -1}
           data-tip={t().label}
           onClick={() => props.tabs.onSelect(t().id)}
           onMouseDown={(e) => e.button === 1 && e.preventDefault()}
@@ -55,7 +55,7 @@ export function TabItem(props: {
         <button
           type="button"
           class={c().close}
-          tabIndex={selected() ? 0 : -1}
+          tabindex={selected() ? 0 : -1}
           aria-label={folded() ? `「${t().label}」など ${t().count} 件のタブを閉じる` : `「${t().label}」を閉じる`}
           onClick={() => props.tabs.onClose(t().id)}
         >

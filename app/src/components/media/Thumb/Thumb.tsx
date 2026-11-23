@@ -1,4 +1,4 @@
-import { type Accessor, Show, createContext, createEffect, createSignal, onCleanup, useContext } from 'solid-js'
+import { type Accessor, Show, createContext, createEffect, createSignal, useContext } from 'solid-js'
 import { useFormats } from '../../../plugins/formats'
 import type { Fit } from '../../../plugins/types'
 import { Icon, type IconName } from '../../base/Icon/Icon'
@@ -7,14 +7,14 @@ import styles from './Thumb.module.css'
 
 const Making = createContext<(id: string) => boolean>(() => false)
 
-export const ThumbMakingProvider = Making.Provider
+export const ThumbMakingProvider = Making
 
 type Watch = (id: string, el: Element) => () => void
 
-const Seen = createContext<Watch>()
+const Seen = createContext<Watch | null | undefined>(null)
 
 /** 作成待ちのサムネイルのうち、画面に見えているものを知らせる。 */
-export const ThumbSeenProvider = Seen.Provider
+export const ThumbSeenProvider = Seen
 
 /** 見えている作成待ちの ID が変わるたびに、onChange に渡す。ThumbSeenProvider の value にする。 */
 export function watchSeen(onChange: (ids: string[]) => void): Watch {
@@ -56,10 +56,10 @@ export interface ItemMenuControl {
   anchor: Accessor<Element | undefined>
 }
 
-const Menu = createContext<ItemMenuControl>()
+const Menu = createContext<ItemMenuControl | null>(null)
 
 /** サムネイルを右クリックしたときに、素材のメニューを出す。 */
-export const ItemMenuProvider = Menu.Provider
+export const ItemMenuProvider = Menu
 /** 素材のメニュー。画面の「その他」のボタンからも、右クリックと同じメニューを出す。 */
 export const useItemMenu = () => useContext(Menu)
 
@@ -125,11 +125,14 @@ export function Thumb(props: ThumbProps) {
   const waiting = () => !props.src && !props.note && !face() && isMaking()
   const watch = useContext(Seen)
   const [el, setEl] = createSignal<HTMLElement>()
-  createEffect(() => {
-    const e = el()
-    const id = props.id
-    if (watch && e && id && waiting()) onCleanup(watch(id, e))
-  })
+  createEffect(
+    () => {
+      const e = el()
+      const id = props.id
+      return watch && e && id && waiting() ? { id, e } : undefined
+    },
+    (v) => (watch && v ? watch(v.id, v.e) : undefined),
+  )
   return (
     <span
       ref={setEl}
@@ -143,7 +146,7 @@ export function Thumb(props: ThumbProps) {
       }}
     >
       {props.src && !props.note && !props.icon && (
-        <img class={styles.img} src={props.src} alt="" loading="lazy" decoding="async" draggable={false} />
+        <img class={styles.img} src={props.src} alt="" loading="lazy" decoding="async" draggable="false" />
       )}
       {props.note && (
         <>
@@ -155,7 +158,7 @@ export function Thumb(props: ThumbProps) {
         {(f) => (
           <span class={styles.face}>
             {f().image ? (
-              <img class={styles.mark} src={f().image} alt="" loading="lazy" decoding="async" draggable={false} />
+              <img class={styles.mark} src={f().image} alt="" loading="lazy" decoding="async" draggable="false" />
             ) : (
               <Icon name={f().icon!} size={32} class={styles.mark} />
             )}

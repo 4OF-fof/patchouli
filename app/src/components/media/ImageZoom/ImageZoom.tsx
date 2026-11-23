@@ -1,4 +1,4 @@
-import { Show, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js'
+import { Show, createEffect, createSignal, onSettled } from 'solid-js'
 import styles from './ImageZoom.module.css'
 import { Icon } from '../../base/Icon/Icon'
 import { useFullscreen } from '../PlayerBar/fullscreen'
@@ -54,7 +54,7 @@ export function ImageZoom(props: ImageZoomProps) {
     setZoom(null)
     setPos({ x: 0, y: 0 })
   }
-  createEffect(on(() => props.src, reset, { defer: true }))
+  createEffect(() => props.src, reset, { defer: true })
   const { full, toggle: toggleFull } = useFullscreen(() => props.fullscreen?.())
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
@@ -84,17 +84,17 @@ export function ImageZoom(props: ImageZoomProps) {
     view.addEventListener('pointerup', up)
     view.addEventListener('pointercancel', up)
   }
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(([e]) => {
       if (e) setBox({ w: e.contentRect.width, h: e.contentRect.height })
     })
     ro.observe(view)
     // ホイールで画面ごと動かないよう、passive にしない
     view.addEventListener('wheel', onWheel, { passive: false })
-    onCleanup(() => {
+    return () => {
       ro.disconnect()
       view.removeEventListener('wheel', onWheel)
-    })
+    }
   })
   return (
     <div class={`${styles.root} ${props.class ?? ''}`}>
@@ -109,7 +109,7 @@ export function ImageZoom(props: ImageZoomProps) {
           class={styles.img}
           src={props.src}
           alt={props.name}
-          draggable={false}
+          draggable="false"
           data-ready={natural().w > 0 || undefined}
           style={{
             width: `${natural().w}px`,

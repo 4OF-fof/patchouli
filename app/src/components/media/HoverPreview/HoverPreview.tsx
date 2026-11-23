@@ -1,4 +1,5 @@
-import { type JSX, Show, createContext, createSignal, onCleanup, onMount, useContext } from 'solid-js'
+import { Show, createContext, createSignal, onCleanup, onSettled, useContext } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type { Item } from '../../../model/library'
 import { prefs } from '../../../model/prefs'
 import { useFormats } from '../../../plugins/formats'
@@ -19,7 +20,7 @@ type Draw = (el: HTMLElement) => void | (() => void)
 
 const Host = createContext<HoverHost>({})
 
-export const HoverHostProvider = Host.Provider
+export const HoverHostProvider = Host
 
 export interface HoverOptions {
   clock?: boolean
@@ -158,7 +159,7 @@ function PluginHover(props: { draw: () => Promise<Draw | undefined>; fallback?: 
   let off: (() => void) | undefined
   let closed = false
   const [fallen, setFallen] = createSignal(false)
-  onMount(() => {
+  onSettled(() => {
     props
       .draw()
       .then((draw) => {

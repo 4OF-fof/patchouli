@@ -1,4 +1,4 @@
-import { Match, Switch, onMount } from 'solid-js'
+import { Match, Switch, onSettled } from 'solid-js'
 import { type Item, type Library, type Place, placeOf, samePlace } from '../../../model/library'
 import { TagPicker } from '../../controls/TagPicker/TagPicker'
 import { CascadeMenu } from '../../nav/CascadeMenu/CascadeMenu'
@@ -50,7 +50,7 @@ const group = (xs: (NavMenuEntry | false | undefined)[]): NavMenuEntry[] => xs.f
 
 export function ItemMenu(props: ItemMenuProps) {
   let box!: HTMLDivElement
-  onMount(() => queueMicrotask(() => box.querySelector<HTMLElement>('[role="menu"]')?.focus()))
+  onSettled(() => queueMicrotask(() => box.querySelector<HTMLElement>('[role="menu"]')?.focus()))
   const n = () => props.items.length
   const one = () => (n() === 1 ? props.items[0] : undefined)
   const allPinned = () => props.pinned === n()

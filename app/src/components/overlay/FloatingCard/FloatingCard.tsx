@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import styles from './FloatingCard.module.css'
 import { Icon } from '../../base/Icon/Icon'
 
@@ -15,7 +15,7 @@ export function FloatingCard(props: FloatingCardProps) {
         <header>
           <b>{props.title}</b>
           {props.onClose && (
-            <button type="button" aria-label="閉じる" onClick={props.onClose}>
+            <button type="button" aria-label="閉じる" onClick={() => props.onClose?.()}>
               <Icon name="close" size={14} />
             </button>
           )}

@@ -99,8 +99,7 @@ const [prefs, setAll] = createSignal<Prefs>(read())
 export { prefs }
 
 export const setPrefs = (patch: Partial<Prefs>) => {
-  const next = { ...prefs(), ...patch }
-  setAll(next)
+  const next = setAll((p) => ({ ...p, ...patch }))
   try {
     localStorage.setItem(KEY, JSON.stringify(next))
     localStorage.removeItem(OLD_TABS_AT)

@@ -42,7 +42,7 @@ export function HelpDialog(props: HelpDialogProps) {
           <Icon name="close" />
         </IconButton>
       </Show>
-      <ScrollArea class={styles.root} viewClass={styles.body} tabIndex={-1} ref={el}>
+      <ScrollArea class={styles.root} viewClass={styles.body} tabindex={-1} ref={el}>
         <h2>ショートカット</h2>
         <dl>
           <For each={SHORTCUTS}>

@@ -121,7 +121,7 @@
   font: 400 var(--fs-meta) var(--f-mono);
   color: var(--muted);
 }
-.ratio[data-low='true'] {
+.ratio[data-low] {
   color: var(--danger);
 }
 .reset {

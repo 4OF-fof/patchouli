@@ -1,4 +1,5 @@
-import { type JSX, onCleanup, onMount } from 'solid-js'
+import { onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
 
 const FOCUSABLE =
@@ -72,22 +73,22 @@ export function DialogFrame(props: DialogFrameProps) {
       props.onClose()
     }
   }
-  onMount(() => {
+  onSettled(() => {
     open.push(el)
     // 幕はどれも同じ重なりの順なので、あとから開いたものを上に描き、キーを受けるものと見た目をそろえる
     if (open.length > 1) overlay.style.zIndex = `calc(var(--z-dialog) + ${open.length - 1})`
     document.addEventListener('keydown', onKey)
     const first = props.focus?.() ?? el
     first.focus()
-  })
-  onCleanup(() => {
-    open.splice(open.indexOf(el), 1)
-    document.removeEventListener('keydown', onKey)
-    // 下にまだダイアログがあるときは、その外へは戻さない
-    queueMicrotask(() => {
-      const under = open.at(-1)
-      ;(before.findLast((x) => x.isConnected && (!under || under.contains(x))) ?? under)?.focus()
-    })
+    return () => {
+      open.splice(open.indexOf(el), 1)
+      document.removeEventListener('keydown', onKey)
+      // 下にまだダイアログがあるときは、その外へは戻さない
+      queueMicrotask(() => {
+        const under = open.at(-1)
+        ;(before.findLast((x) => x.isConnected && (!under || under.contains(x))) ?? under)?.focus()
+      })
+    }
   })
   return (
     <div
@@ -105,7 +106,7 @@ export function DialogFrame(props: DialogFrameProps) {
         role={props.role ?? 'dialog'}
         aria-modal="true"
         aria-label={props.label}
-        tabIndex={-1}
+        tabindex={-1}
       >
         {props.children}
       </div>

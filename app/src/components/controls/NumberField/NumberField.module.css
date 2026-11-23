@@ -13,7 +13,7 @@
 .root:focus-within {
   border-color: var(--accent);
 }
-.root[data-disabled='true'] {
+.root[data-disabled] {
   border-color: var(--line-2);
 }
 .input {

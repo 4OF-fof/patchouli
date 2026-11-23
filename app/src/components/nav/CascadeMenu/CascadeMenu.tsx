@@ -1,4 +1,5 @@
-import { type JSX, Show, createContext, createEffect, createSignal, on, onCleanup, onMount, useContext } from 'solid-js'
+import { Show, createContext, createEffect, createSignal, onCleanup, onSettled, useContext } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { NavMenu, type NavMenuEntry } from '../NavMenu/NavMenu'
 import styles from './CascadeMenu.module.css'
 import { GRACE, OPEN_DELAY, type Point, type Side, graceArea, inside } from './grace'
@@ -19,7 +20,7 @@ type Across = Exclude<Side, 'down'>
 type Hold = (p: Point) => boolean
 
 /** 奥の段は、手前の段に、向かっている途中かを答える関数を渡す */
-const ParentContext = createContext<{ side: () => Across; attach: (hold: Hold) => () => void }>()
+const ParentContext = createContext<{ side: () => Across; attach: (hold: Hold) => () => void } | null>(null)
 
 const MARGIN = 8
 const GAP = 2
@@ -87,12 +88,14 @@ export function CascadeMenu(props: CascadeMenuProps) {
     setSide(next)
     setPos({ left: left - base.left, top: top - base.top })
   }
-  createEffect(on(open, place))
-  createEffect(() => {
-    if (!open()) return
+  createEffect(open, () => {
+    place()
+  })
+  createEffect(open, (o) => {
+    if (!o) return undefined
     const ro = new ResizeObserver(place)
     if (sub) ro.observe(sub)
-    onCleanup(() => ro.disconnect())
+    return () => ro.disconnect()
   })
   const startGrace = (p: Point) => {
     if (!sub) return
@@ -121,8 +124,9 @@ export function CascadeMenu(props: CascadeMenuProps) {
     const t = lastTarget
     const p = last
     if (!t || !p) return
-    if (open() && !row?.contains(t) && !sub?.contains(t) && !holds(p)) show()
-    if (hovered?.el.contains(t) && !holds(p)) enter(hovered.id, hovered.el)
+    const held = holds(p)
+    if (open() && !row?.contains(t) && !sub?.contains(t) && !held) show()
+    if (hovered?.el.contains(t) && !held) enter(hovered.id, hovered.el)
   }
   const onMove = (e: PointerEvent) => {
     if (!(e.target instanceof Node)) return
@@ -134,10 +138,9 @@ export function CascadeMenu(props: CascadeMenuProps) {
     else if (open() && was && !onRow) startGrace(last)
     decide()
   }
-  onMount(() => {
+  onSettled(() => {
     document.addEventListener('pointermove', onMove)
-    const detach = parent?.attach(holds)
-    if (detach) onCleanup(detach)
+    return parent?.attach(holds)
   })
   onCleanup(() => {
     clearTimeout(timer)
@@ -172,7 +175,7 @@ export function CascadeMenu(props: CascadeMenuProps) {
       <Show when={open()?.id} keyed>
         {(id) => (
           <div ref={sub} class={styles.sub} style={{ left: `${pos().left}px`, top: `${pos().top}px` }}>
-            <ParentContext.Provider value={{ side, attach }}>{props.submenu(id)}</ParentContext.Provider>
+            <ParentContext value={{ side, attach }}>{props.submenu(id)}</ParentContext>
           </div>
         )}
       </Show>

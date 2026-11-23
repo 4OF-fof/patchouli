@@ -11,11 +11,11 @@
   width: min(100cqw, 100cqh * var(--ratio));
 }
 /* 置き場所の側で、--player-screen-max で高さの上限を決められる */
-.root[data-flow='true'] {
+.root[data-flow] {
   display: block;
   container-type: normal;
 }
-.root[data-flow='true'] .frame {
+.root[data-flow] .frame {
   width: 100%;
   max-height: var(--player-screen-max, none);
   overflow: hidden;
@@ -35,7 +35,7 @@
   width: min(600px, 100% - 24px);
   transform: translateX(-50%);
 }
-.root[data-flow='true'] .bar {
+.root[data-flow] .bar {
   left: 10px;
   right: 10px;
   bottom: 10px;

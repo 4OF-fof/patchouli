@@ -1,4 +1,5 @@
-import { For, type JSX, batch, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { cardScale } from '../../../model/prefs'
 import styles from './JustifiedList.module.css'
 
@@ -95,7 +96,6 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       while (b < rows().length && (o[b] ?? 0) < bottom) b++
       return [a, b] as const
     },
-    undefined,
     { equals: (x, y) => x[0] === y[0] && x[1] === y[1] },
   )
   const shown = createMemo(() => rows().slice(range()[0], range()[1]))
@@ -115,20 +115,23 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       nextExtra = Math.max(0, h - r.h)
       remeasure ||= requestAnimationFrame(() => {
         remeasure = 0
-        batch(() => {
-          setExtra(nextExtra)
-          setMeasured(measured() + 1)
-        })
+        setExtra(nextExtra)
+        setMeasured((n) => n + 1)
       })
     }
   })
-  const watch = (el: HTMLDivElement, r: Row<T>) => {
-    elRows.set(el, r)
-    ro.observe(el)
+  const watch = (r: Row<T>) => {
+    let el: HTMLDivElement | undefined
     onCleanup(() => {
+      if (!el) return
       ro.unobserve(el)
       elRows.delete(el)
     })
+    return (e: HTMLDivElement) => {
+      el = e
+      elRows.set(e, r)
+      ro.observe(e)
+    }
   }
 
   const update = () => {
@@ -139,10 +142,10 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     const h = s.clientHeight
     setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
   }
-  onMount(() => {
+  onSettled(() => {
     update()
     const s = props.scroll()
-    if (!s) return
+    if (!s) return undefined
     // 上にあるものの大きさが変わると、スクロールしなくても位置がずれるので、中身の大きさの変化でも確かめる
     const size = new ResizeObserver(() => {
       resized ||= requestAnimationFrame(() => {
@@ -154,10 +157,10 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     size.observe(s)
     if (s.firstElementChild) size.observe(s.firstElementChild)
     s.addEventListener('scroll', update, { passive: true })
-    onCleanup(() => {
+    return () => {
       size.disconnect()
       s.removeEventListener('scroll', update)
-    })
+    }
   })
   onCleanup(() => {
     ro.disconnect()
@@ -178,7 +181,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       <div class={styles.rows} style={{ top: `${offsets()[range()[0]] ?? 0}px` }}>
         <For each={shown()}>
           {(r) => (
-            <div ref={(el) => watch(el, r)} class={styles.row} data-last={r.last || undefined}>
+            <div ref={watch(r)} class={styles.row} data-last={r.last || undefined}>
               <For each={r.items}>{(it) => props.children(it)}</For>
             </div>
           )}

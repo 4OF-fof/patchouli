@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { type JSX, createSignal, onCleanup, onMount } from 'solid-js'
+import { createSignal, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { WindowProvider } from './components/nav/TitleBar/TitleBar'
 import { flush } from './model/persist'
 
@@ -13,7 +14,7 @@ export function DesktopFrame(props: { children: JSX.Element }) {
   const win = getCurrentWindow()
   const [maximized, setMaximized] = createSignal(false)
   const check = () => void win.isMaximized().then(setMaximized)
-  onMount(() => {
+  onSettled(() => {
     check()
     const stop = win.onResized(check)
     // 待っている書き込みを終えてから閉じる。ハンドラが終わると、窓が閉じる
@@ -23,12 +24,12 @@ export function DesktopFrame(props: { children: JSX.Element }) {
       await invoke('quit_app')
     })
     document.addEventListener('contextmenu', noMenu)
-    onCleanup(() => {
+    return () => {
       void stop.then((f) => f())
       void closing.then((f) => f())
       void quitting.then((f) => f())
       document.removeEventListener('contextmenu', noMenu)
-    })
+    }
   })
   return (
     <WindowProvider

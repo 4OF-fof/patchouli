@@ -1,5 +1,5 @@
-import { Show, createResource, createSignal } from 'solid-js'
-import type { LibraryActions } from '../../backend/types'
+import { Loading, Show, createMemo, createSignal, refresh } from 'solid-js'
+import type { KnownLibrary, LibraryActions } from '../../backend/types'
 import { Icon } from '../../components/base/Icon/Icon'
 import { Button } from '../../components/controls/Button/Button'
 import { LibrariesDialog } from '../../components/dialog/LibrariesDialog/LibrariesDialog'
@@ -20,10 +20,10 @@ export interface LibraryErrorScreenProps {
 /** ライブラリを開けなかったときに、アプリの代わりに出す画面。 */
 export function LibraryErrorScreen(props: LibraryErrorScreenProps) {
   const [picking, setPicking] = createSignal(false)
-  const [known, { refetch }] = createResource(
-    () => (picking() && props.libraries) || undefined,
-    (l) => l.list(),
-  )
+  const known = createMemo<KnownLibrary[] | undefined>(() => {
+    const l = (picking() && props.libraries) || undefined
+    return l ? l.list() : undefined
+  })
   const choose = async () => {
     if (await props.onChoose?.()) props.onReopen?.()
   }
@@ -38,21 +38,24 @@ export function LibraryErrorScreen(props: LibraryErrorScreenProps) {
         </Show>
       </section>
       <Show when={picking() && props.libraries}>
-        {(l) => (
-          <LibrariesDialog
-            libraries={known.latest}
-            onOpen={async (path) => {
-              await l().switch(path)
-              props.onReopen?.()
-            }}
-            onForget={async (path) => {
-              await l().forget(path)
-              await refetch()
-            }}
-            onChoose={props.onChoose && choose}
-            onClose={() => setPicking(false)}
-          />
-        )}
+        {(l) => {
+          const dialog = (libraries: () => KnownLibrary[] | undefined) => (
+            <LibrariesDialog
+              libraries={libraries()}
+              onOpen={async (path) => {
+                await l().switch(path)
+                props.onReopen?.()
+              }}
+              onForget={async (path) => {
+                await l().forget(path)
+                await refresh(known)
+              }}
+              onChoose={props.onChoose && choose}
+              onClose={() => setPicking(false)}
+            />
+          )
+          return <Loading fallback={dialog(() => undefined)}>{dialog(known)}</Loading>
+        }}
       </Show>
     </ScreenFrame>
   )

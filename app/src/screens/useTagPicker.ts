@@ -1,4 +1,4 @@
-import { createEffect, createSignal, on } from 'solid-js'
+import { createEffect, createSignal, onSettled } from 'solid-js'
 import type { Library } from '../model/library'
 
 /**
@@ -24,13 +24,21 @@ export function useTagPicker(o: {
     setRecent(o.recentTags() ?? [])
     o.onOpen?.()
     setPicking(true)
-    o.place?.()
+    onSettled(() => {
+      o.place?.()
+    })
   }
   const close = () => {
     setPicking(false)
     button?.focus()
   }
-  createEffect(on(o.reset, () => setPicking(false), { defer: true }))
+  createEffect(
+    () => o.reset(),
+    () => {
+      setPicking(false)
+    },
+    { defer: true },
+  )
   const allTags = () => [...o.lib().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
   return {
     picking,

@@ -24,12 +24,14 @@ export function ActivityButton(props: ActivityButtonProps) {
   const [open, setOpen] = createSignal(!!props.open)
   const [stopping, setStopping] = createSignal<ReadonlySet<string>>(new Set())
   const busy = () => props.activities.length > 0
-  createEffect(() => {
-    const keys = new Set(props.activities.map((a) => a.key))
-    const left = [...stopping()].filter((k) => keys.has(k))
-    if (left.length !== stopping().size) setStopping(new Set(left))
-    if (!keys.size) setOpen(false)
-  })
+  createEffect(
+    () => ({ keys: new Set(props.activities.map((a) => a.key)), now: stopping() }),
+    ({ keys, now }) => {
+      const left = [...now].filter((k) => keys.has(k))
+      if (left.length !== now.size) setStopping(new Set(left))
+      if (!keys.size) setOpen(false)
+    },
+  )
   const stop = (a: Activity) => {
     setStopping(new Set([...stopping(), a.key]))
     a.onStop?.()
@@ -47,7 +49,7 @@ export function ActivityButton(props: ActivityButtonProps) {
           aria-label="処理中"
           data-tip="処理中"
           aria-haspopup="dialog"
-          aria-expanded={open()}
+          aria-expanded={open() ? 'true' : 'false'}
           onClick={() => setOpen(!open())}
         >
           <Spinner />

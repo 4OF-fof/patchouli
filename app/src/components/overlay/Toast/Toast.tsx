@@ -1,4 +1,5 @@
-import { onCleanup, onMount, type JSX } from 'solid-js'
+import { onCleanup, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import styles from './Toast.module.css'
 import { Icon } from '../../base/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
@@ -28,7 +29,7 @@ export function Toast(props: ToastProps) {
     stop()
     if (props.autoClose && props.onClose) timer = setTimeout(() => props.onClose?.(), AUTO_CLOSE_MS)
   }
-  onMount(start)
+  onSettled(start)
   onCleanup(stop)
   return (
     <div

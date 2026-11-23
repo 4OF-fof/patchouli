@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { FloatingPill } from '../../controls/FloatingPill/FloatingPill'
 import styles from './TopBar.module.css'

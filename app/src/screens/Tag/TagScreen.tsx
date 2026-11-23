@@ -1,4 +1,5 @@
-import { For, Index, type JSX, Show, createEffect, createMemo, createSignal, on } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { NoneText } from '../../components/base/NoneText/NoneText'
 import { Chip } from '../../components/controls/Chip/Chip'
 import { middleClick } from '../../components/nav/TabPane/newTab'
@@ -56,11 +57,11 @@ export function TagScreen(props: TagScreenProps) {
   const lib = () => props.lib
   const [pinned, setPinned] = createSignal(!!props.pinned)
   createEffect(
-    on(
-      () => props.pinned,
-      (p) => setPinned(!!p),
-      { defer: true },
-    ),
+    () => props.pinned,
+    (p) => {
+      setPinned(!!p)
+    },
+    { defer: true },
   )
   const [editing, setEditing] = createSignal(!!props.editing)
   const [addOpen, setAddOpen] = createSignal(!!props.addOpen)
@@ -113,12 +114,12 @@ export function TagScreen(props: TagScreenProps) {
       return (
         <Show when={kids().length} fallback={<NoneText>サブタグはありません</NoneText>}>
           <div class={styles.chips}>
-            <Chip aria-pressed={!sub()} onClick={() => setSub('')}>
+            <Chip aria-pressed={!sub() ? 'true' : 'false'} onClick={() => setSub('')}>
               すべて {all().length}
             </Chip>
             <For each={kids()}>
               {(k) => (
-                <Chip aria-pressed={sub() === k.tag} onClick={() => setSub(k.tag)}>
+                <Chip aria-pressed={sub() === k.tag ? 'true' : 'false'} onClick={() => setSub(k.tag)}>
                   {k.tag.slice(props.tag.length + 1)} {k.n}
                 </Chip>
               )}
@@ -196,7 +197,7 @@ export function TagScreen(props: TagScreenProps) {
       sideLabel="概要"
       side={
         <>
-          <Index each={shownCover()}>
+          <For keyed={false} each={shownCover()}>
             {(c, i) => {
               const move = (by: number) => save(movedShown(cover(), isShown, i, by))
               const remove = () => save(cover().filter((y) => y.id !== c().id))
@@ -228,7 +229,7 @@ export function TagScreen(props: TagScreenProps) {
                 </Show>
               )
             }}
-          </Index>
+          </For>
           <Show when={editing()}>
             <AddPart
               parts={[...addable(TAG_PARTS, TAG_PART_TYPES, cover()), ...addableCards(props.cards, 'tag', cover())]}

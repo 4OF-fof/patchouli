@@ -12,7 +12,7 @@ export const MAIN_HOST: Host = { win: window, doc: document, main: true }
 
 const HostContext = createContext<Accessor<Host>>(() => MAIN_HOST)
 
-export const HostProvider = HostContext.Provider
+export const HostProvider = HostContext
 
 /** タブの画面は窓のあいだを動くので、いまの窓を返す関数で受け取る。 */
 export const useHost = () => useContext(HostContext)

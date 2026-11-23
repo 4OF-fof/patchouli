@@ -1,5 +1,6 @@
 import {
   For,
+  Loading,
   Match,
   Show,
   Switch,
@@ -7,8 +8,9 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  flush,
   onCleanup,
-  onMount,
+  onSettled,
   untrack,
 } from 'solid-js'
 import type { Backend, Orphan, ThumbApplied } from './backend'
@@ -37,10 +39,11 @@ import { paneWith, swappedIn } from './components/nav/SplitView/spaces'
 import { Stage } from './components/nav/SplitView/Stage'
 import { TabList } from './components/nav/TabList/TabList'
 import { TabStrip } from './components/nav/TabStrip/TabStrip'
-import { MAIN_HOST, HostProvider } from './window/host'
+import { HostProvider } from './window/host'
 import { Popout } from './window/Popout'
 import { rememberBackground, watchPopouts } from './window/controls'
 import { watchViewport } from './window/viewport'
+import { schemes } from './model/colorScheme'
 import { applyPrefs, paperOf, prefs, screenStart } from './model/prefs'
 import { flush as flushWrites } from './model/persist'
 import { SelectionProvider, createSelection } from './components/media/Selection/Selection'
@@ -161,17 +164,19 @@ export function App(props: AppProps) {
     savedTabs,
     paneLayers,
   } = createWorkspace({ startView, labelOf, iconOf, notify, onTabGone: (id) => editors.delete(id) })
-  createEffect(showPrefs)
-  onMount(() => onCleanup(watchViewport(window)))
-  onMount(() => onCleanup(watchPopouts()))
-  onMount(() => {
-    if (typeof matchMedia !== 'function') return
+  createEffect(() => [prefs(), schemes()], showPrefs)
+  onSettled(() => watchViewport(window))
+  onSettled(() => watchPopouts())
+  onSettled(() => {
+    if (typeof matchMedia !== 'function') return undefined
     const mq = matchMedia('(prefers-color-scheme: dark)')
     mq.addEventListener('change', showPrefs)
-    onCleanup(() => mq.removeEventListener('change', showPrefs))
+    return () => mq.removeEventListener('change', showPrefs)
   })
   const selection = createSelection((ids) => setDeleting(ids))
-  if (props.notice) notify(props.notice, 'error')
+  onSettled(() => {
+    if (props.notice) notify(props.notice, 'error')
+  })
   const {
     view,
     go,
@@ -303,7 +308,6 @@ export function App(props: AppProps) {
     enablePlugin,
     viewHost,
     hoverHost,
-    clashes,
     clashNotice,
   } = createPlugins({
     backend,
@@ -342,18 +346,20 @@ export function App(props: AppProps) {
     })
   // 前に開いていたタブを戻してから、変わるたびに書き出す
   const [tabsRead, setTabsRead] = createSignal(!backend.tabs)
-  onMount(
+  onSettled(
     () =>
       void backend
         .tabs?.()
         .then((s) => restoreTabs(s, (v, from) => viewOf(lib(), screens(), v, from)), failLoad)
         .finally(() => setTabsRead(true)),
   )
-  createEffect(() => {
-    const s = savedTabs(savedView)
-    const save = backend.saveTabs
-    if (tabsRead() && save) persist(() => save(s))
-  })
+  createEffect(
+    () => ({ s: savedTabs(savedView), read: tabsRead() }),
+    ({ s, read }) => {
+      const save = backend.saveTabs
+      if (read && save) persist(() => save(s))
+    },
+  )
 
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return
@@ -372,24 +378,31 @@ export function App(props: AppProps) {
       void createNote()
     }
   }
-  onMount(() => window.addEventListener('keydown', onKey))
+  onSettled(() => window.addEventListener('keydown', onKey))
   onCleanup(() => window.removeEventListener('keydown', onKey))
 
   const [asks, setAsks] = createSignal<RemoteAsk[]>([])
   const addAsks = (list: RemoteAsk[]) =>
     setAsks((now) => [...now, ...list.filter((a) => !now.some((b) => b.id === a.id))])
-  onMount(() => {
+  onSettled(() => {
     const r = backend.remote
-    if (!r) return
-    onCleanup(r.onAsk((a) => addAsks([a])))
-    onCleanup(r.onAskClosed((id) => setAsks((now) => now.filter((a) => a.id !== id))))
+    if (!r) return undefined
+    const stopAsk = r.onAsk((a) => addAsks([a]))
+    const stopClosed = r.onAskClosed((id) => setAsks((now) => now.filter((a) => a.id !== id)))
     void r.asks().then(addAsks, failLoad)
+    return () => {
+      stopClosed()
+      stopAsk()
+    }
   })
   // 前のタブを戻したあとで開く。先に開くと、戻したタブで消えてしまう
-  createEffect(() => {
-    const r = backend.remote
-    if (r && tabsRead()) onCleanup(r.onOpen((id) => asNewTab(() => openItem(id))))
-  })
+  createEffect(
+    () => !!backend.remote && tabsRead(),
+    (ready) => {
+      const r = backend.remote
+      return r && ready ? r.onOpen((id) => asNewTab(() => openItem(id))) : undefined
+    },
+  )
   const answerAsk = (a: RemoteAsk, permissions: RemotePermission[] | undefined) => {
     setAsks((now) => now.filter((b) => b.id !== a.id))
     void backend.remote
@@ -548,7 +561,7 @@ export function App(props: AppProps) {
       const k = winOf(s)
       return !!s && paneWith(s, t.id)?.active === t.id && s === shownSpace(k) && (k === MAIN_WIN || popStages().has(k))
     }
-    const host = createMemo(() => hostOfTab(t), MAIN_HOST, { equals: (a, b) => a.doc === b.doc })
+    const host = createMemo(() => hostOfTab(t), { equals: (a, b) => a.doc === b.doc })
     const [tools, setTools] = createSignal<HTMLElement>()
     const el = children(() => (
       <TabPane
@@ -586,10 +599,12 @@ export function App(props: AppProps) {
         <BarToolsProvider value={tools}>{screenOf(t)}</BarToolsProvider>
       </TabPane>
     ))
-    createEffect(() => {
-      const to = stageOfTab(t)
-      for (const n of el.toArray()) if (to && n instanceof Node && n.parentNode !== to) to.append(n)
-    })
+    createEffect(
+      () => ({ to: stageOfTab(t), nodes: el.toArray() }),
+      ({ to, nodes }) => {
+        for (const n of nodes) if (to && n instanceof Node && n.parentNode !== to) to.append(n)
+      },
+    )
     onCleanup(() => {
       for (const n of el.toArray()) if (n instanceof Element) n.remove()
     })
@@ -757,7 +772,7 @@ export function App(props: AppProps) {
   return (
     <FormatsProvider value={() => lib().formats}>
       <ThumbMakingProvider value={(id) => making.ids().has(id) || waves.ids().has(id)}>
-        <ThumbSeenProvider value={seenThumbs}>
+        <ThumbSeenProvider value={seenThumbs ?? (() => () => {})}>
           <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
             <SelectionProvider value={selection}>
               <HoverHostProvider value={hoverHost}>
@@ -797,22 +812,20 @@ export function App(props: AppProps) {
                   }
                   side={tabsAt() === 'left' ? <TabList {...tabStrip(MAIN_WIN)} /> : undefined}
                   toast={
-                    (notice() || broken().length > 0 || clashes().length > 0) && (
-                      <>
-                        <Show when={notice()} keyed>
-                          {(n) => (
-                            <Toast
-                              message={n.message}
-                              level={n.level}
-                              onClose={() => setNotice(undefined)}
-                              autoClose={n.level === 'info' || n.level === 'success'}
-                            />
-                          )}
-                        </Show>
-                        {brokenNotice()}
-                        {clashNotice()}
-                      </>
-                    )
+                    <>
+                      <Show when={notice()} keyed>
+                        {(n) => (
+                          <Toast
+                            message={n.message}
+                            level={n.level}
+                            onClose={() => setNotice(undefined)}
+                            autoClose={n.level === 'info' || n.level === 'success'}
+                          />
+                        )}
+                      </Show>
+                      {brokenNotice()}
+                      <Loading>{clashNotice()}</Loading>
+                    </>
                   }
                 >
                   <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
@@ -845,6 +858,7 @@ export function App(props: AppProps) {
                           setPeek(undefined)
                           const before = new Set(tabs())
                           asNewTab(() => openItem(to))
+                          flush()
                           const t = tabs().find((x) => !before.has(x))
                           if (t) setCurrentTab(t)
                         }}
@@ -869,6 +883,7 @@ export function App(props: AppProps) {
                           setPeekUrl(undefined)
                           const before = new Set(tabs())
                           asNewTab(() => go({ s: 'web', url }))
+                          flush()
                           const t = tabs().find((x) => !before.has(x))
                           if (t) setCurrentTab(t)
                         }}

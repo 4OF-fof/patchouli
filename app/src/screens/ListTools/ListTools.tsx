@@ -1,5 +1,5 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { For, Show, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import { Portal } from '@solidjs/web'
 import { Icon } from '../../components/base/Icon/Icon'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { Button } from '../../components/controls/Button/Button'
@@ -50,6 +50,13 @@ export function ListTools(props: ListToolsProps) {
   const bar = () => (active() ? barTools() : undefined)
   const [open, setOpen] = createSignal<'filter' | 'sort'>()
   let root: HTMLDivElement | undefined
+  let nameInput: HTMLInputElement | undefined
+  createEffect(
+    () => open(),
+    (o) => {
+      if (o === 'filter') nameInput?.focus()
+    },
+  )
   const close = () => setOpen(undefined)
   const onOutside = (e: PointerEvent) => {
     if (open() && !(e.target instanceof Node && root?.contains(e.target))) close()
@@ -59,7 +66,7 @@ export function ListTools(props: ListToolsProps) {
     e.stopPropagation()
     close()
   }
-  onMount(() => {
+  onSettled(() => {
     document.addEventListener('pointerdown', onOutside, true)
     window.addEventListener('keydown', onKey, true)
   })
@@ -108,8 +115,8 @@ export function ListTools(props: ListToolsProps) {
       <BarButton
         label="絞り込み"
         aria-haspopup="dialog"
-        aria-expanded={open() === 'filter'}
-        aria-pressed={filtering(props.filter)}
+        aria-expanded={open() === 'filter' ? 'true' : 'false'}
+        aria-pressed={filtering(props.filter) ? 'true' : 'false'}
         onClick={() => setOpen(open() === 'filter' ? undefined : 'filter')}
       >
         <Icon name="filter" size={15} />
@@ -118,7 +125,7 @@ export function ListTools(props: ListToolsProps) {
         label="並び替え"
         tip={`並び替え（${sortLabel()}）`}
         aria-haspopup="menu"
-        aria-expanded={open() === 'sort'}
+        aria-expanded={open() === 'sort' ? 'true' : 'false'}
         onClick={() => setOpen(open() === 'sort' ? undefined : 'sort')}
       >
         <Icon name="sort" size={15} />
@@ -147,7 +154,7 @@ export function ListTools(props: ListToolsProps) {
           <div ref={coverPage} class={styles.panel} role="dialog" aria-label="絞り込み">
             <ScrollArea class={styles.scroll} viewClass={styles.body}>
               <input
-                ref={(el) => queueMicrotask(() => el.focus())}
+                ref={nameInput}
                 class={styles.name}
                 type="search"
                 placeholder="名前で絞り込み"
@@ -163,7 +170,7 @@ export function ListTools(props: ListToolsProps) {
                       <For each={f.options}>
                         {(o) => (
                           <Chip
-                            aria-pressed={props.filter[f.key].includes(o.value)}
+                            aria-pressed={props.filter[f.key].includes(o.value) ? 'true' : 'false'}
                             onClick={() =>
                               props.onFilter({ ...props.filter, [f.key]: toggled(props.filter[f.key], o.value) })
                             }
@@ -183,7 +190,7 @@ export function ListTools(props: ListToolsProps) {
                   <For each={WITHIN}>
                     {(w) => (
                       <Chip
-                        aria-pressed={props.filter.within === w.days}
+                        aria-pressed={props.filter.within === w.days ? 'true' : 'false'}
                         onClick={() => props.onFilter({ ...props.filter, within: w.days })}
                       >
                         {w.label}

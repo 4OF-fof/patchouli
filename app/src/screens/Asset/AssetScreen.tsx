@@ -1,18 +1,18 @@
 import {
   For,
-  type JSX,
+  Loading,
   Match,
   Show,
   Switch,
   createEffect,
   createMemo,
-  createResource,
   createSignal,
+  isPending,
+  latest,
   onCleanup,
-  onMount,
-  untrack,
+  onSettled,
 } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { type JSX, Portal } from '@solidjs/web'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { Button } from '../../components/controls/Button/Button'
 import { Chip } from '../../components/controls/Chip/Chip'
@@ -108,11 +108,13 @@ function MemoField(props: { value: string; onChange: (memo: string) => void }) {
     saved = el.value
     props.onChange(saved)
   }
-  createEffect(() => {
-    const v = props.value
-    if (document.activeElement === el) return
-    el.value = saved = v
-  })
+  createEffect(
+    () => props.value,
+    (v) => {
+      if (document.activeElement === el) return
+      el.value = saved = v
+    },
+  )
   onCleanup(onFlush(flush))
   onCleanup(flush)
   return (
@@ -131,10 +133,12 @@ function MemoField(props: { value: string; onChange: (memo: string) => void }) {
 /** Enter か離れたときに onChange を呼ぶ。空にしたときと Esc では元に戻す。 */
 function NameField(props: { value: string; class?: string; onChange: (name: string) => void }) {
   let el!: HTMLInputElement
-  createEffect(() => {
-    const v = props.value
-    if (document.activeElement !== el) el.value = v
-  })
+  createEffect(
+    () => props.value,
+    (v) => {
+      if (document.activeElement !== el) el.value = v
+    },
+  )
   const commit = () => {
     const v = el.value.trim()
     if (v && v !== props.value) props.onChange(v)
@@ -146,7 +150,7 @@ function NameField(props: { value: string; class?: string; onChange: (name: stri
       class={props.class}
       type="text"
       aria-label="名前"
-      spellcheck={false}
+      spellcheck="false"
       onKeyDown={(e) => {
         if (e.isComposing) return
         if (e.key === 'Enter') {
@@ -211,35 +215,59 @@ export function AssetScreen(props: AssetScreenProps) {
     return open && !(isEntry(a) && a.executable) ? () => open(a.id) : undefined
   }
   const step = (d: number) => setI((i() + d + props.list.length) % props.list.length)
-  createEffect(() => props.onIndex?.(i()))
+  createEffect(
+    () => [i(), props.onIndex] as const,
+    ([n, onIndex]) => {
+      onIndex?.(n)
+    },
+  )
   const unsupported = () => {
     const a = it()
     return !!a && !a.note && !lib().formats.has(a.ext) && !isNoteEntry(a)
   }
-  const [blocker] = createResource(
-    () => (unsupported() && props.blocker ? it()?.ext : undefined),
-    async (ext) => (await props.blocker?.(ext).catch(() => undefined)) ?? null,
-  )
-  const [view] = createResource(
-    () => (props.host && !unsupported() ? it()?.id : undefined),
-    async (id) => (await props.host?.view(id).catch(() => null)) ?? null,
-  )
-  createEffect<ItemView | null | undefined>((prev) => {
-    const v = view.latest
-    if (prev !== v) revokeView(prev)
-    return v
+  const blockerOf = createMemo(() => (unsupported() && props.blocker ? it()?.ext : undefined))
+  const blocker = createMemo<Blocker | null | undefined>((prev) => {
+    const ext = blockerOf()
+    const of = props.blocker
+    return ext && of
+      ? of(ext).then(
+          (b) => b ?? null,
+          () => null,
+        )
+      : prev
   })
-  onCleanup(() => revokeView(view.latest))
+  const viewOf = createMemo(() => (props.host && !unsupported() ? it()?.id : undefined))
+  const view = createMemo<ItemView | null | undefined>((prev) => {
+    const id = viewOf()
+    const host = props.host
+    return id && host
+      ? host.view(id).then(
+          (v) => v ?? null,
+          () => null,
+        )
+      : prev
+  })
+  const viewReady = createMemo(() => (isPending(() => view()) ? undefined : latest(view)))
+  let viewShown: ItemView | null | undefined
+  createEffect(
+    () => latest(view),
+    (v) => {
+      if (viewShown !== v) revokeView(viewShown)
+      viewShown = v
+    },
+  )
+  onCleanup(() => revokeView(viewShown))
   /** スクリプトの mount が扱わなかった素材と、代わりに出すもの。 */
   const [declined, setDeclined] = createSignal<{ id: string; view: ItemView | null }>()
-  createEffect<ItemView | null | undefined>((prev) => {
-    const v = declined()?.view
-    if (prev !== v) revokeView(prev)
-    return v
-  })
+  createEffect(
+    () => declined()?.view,
+    (v, prev) => {
+      if (prev !== v) revokeView(prev)
+    },
+  )
   onCleanup(() => revokeView(declined()?.view))
   const decline = (id: string) => {
-    const v = view.state === 'ready' ? view() : undefined
+    const v = viewReady()
     if (v?.kind !== 'ui' || !v.fallback) return
     v.fallback().then(
       (x) => setDeclined({ id, view: x }),
@@ -252,23 +280,34 @@ export function AssetScreen(props: AssetScreenProps) {
       const a = it()
       return props.host?.waveform && a ? { id: a.id, thumb: a.thumb } : undefined
     },
-    undefined,
     { equals: (x, y) => x?.id === y?.id && x?.thumb === y?.thumb },
   )
-  const [wave] = createResource(waveOf, async ({ id }) => (await props.host?.waveform?.(id).catch(() => null)) ?? null)
-  const shownWave = createMemo<{ id: string; wave: Uint8Array | null } | undefined>((prev) => {
-    const id = it()?.id
-    if (!id) return undefined
-    if (wave.loading && prev?.id === id) return prev
-    return { id, wave: wave.state === 'ready' ? wave() : null }
+  // 波形は作るのに時間がかかる。Loading で待つとプレーヤーが作り直されて再生が止まるので、届いたら差し替える
+  const [shownWave, setShownWave] = createSignal<{ id: string; wave: Uint8Array | null }>()
+  createEffect(waveOf, (w) => {
+    const of = props.host?.waveform
+    if (!w || !of) return undefined
+    let live = true
+    setShownWave((prev) => (prev?.id === w.id ? prev : { id: w.id, wave: null }))
+    void of(w.id)
+      .then(
+        (x) => x ?? null,
+        () => null,
+      )
+      .then((x) => {
+        if (live) setShownWave({ id: w.id, wave: x })
+      })
+    return () => {
+      live = false
+    }
   })
   /** いまの素材について決まったもの。決まるまでは、前の素材のものもサムネイルも出さない。 */
-  const settled = () => !props.host || view.state === 'ready'
+  const settled = () => !props.host || viewReady() !== undefined
   const look = createMemo<Look | undefined>(
     () => {
       const a = it()
       const d = declined()
-      const v = d && d.id === a?.id ? d.view : view.state === 'ready' ? view() : undefined
+      const v = d && d.id === a?.id ? d.view : viewReady()
       if (!v || !a) return undefined
       if (v.kind === 'ui') {
         const make = props.host?.ui
@@ -280,14 +319,12 @@ export function AssetScreen(props: AssetScreenProps) {
       const src = (v.kind === 'image' && v.url) || a.src
       return src ? { id: a.id, kind: v.kind, src } : undefined
     },
-    undefined,
     { equals: sameLook },
   )
   /** 先頭が出しているもの、2 つ目が裏で読んでいるもの。同じ素材のまま変わったときは、読めるまで前のものを出しておく。 */
   const [looks, setLooks] = createSignal<Look[]>([])
-  createEffect(() => {
-    const next = look()
-    const [now] = untrack(looks)
+  createEffect(look, (next) => {
+    const [now] = looks()
     setLooks(!next ? [] : now?.id !== next.id || sameLook(now, next) ? [next] : [now, next])
   })
   const ready = (l: Look) => {
@@ -394,7 +431,7 @@ export function AssetScreen(props: AssetScreenProps) {
     else if (e.key.toLowerCase() === 'i') setInfo(!info())
     else if (e.key === 'Escape' && info()) setInfo(false)
   }
-  onMount(() => window.addEventListener('keydown', onKey))
+  onSettled(() => window.addEventListener('keydown', onKey))
   onCleanup(() => window.removeEventListener('keydown', onKey))
   let root!: HTMLElement
   const [at, setAt] = createSignal<JSX.CSSProperties>({})
@@ -428,14 +465,24 @@ export function AssetScreen(props: AssetScreenProps) {
     button,
     setButton,
   } = useTagPicker({ lib, recentTags: () => props.recentTags, reset: info, place })
-  const [suggested] = createResource(
-    () => (picking() ? it()?.id : undefined),
-    async (id) => (await props.suggestTags?.(id).catch(() => [])) ?? [],
-  )
-  const [details] = createResource(
-    () => (props.host?.details ? it()?.id : undefined),
-    async (id) => (await props.host?.details?.(id).catch(() => null)) ?? null,
-  )
+  const suggestedOf = createMemo(() => (picking() ? it()?.id : undefined))
+  const suggested = createMemo<string[] | undefined>((prev) => {
+    const id = suggestedOf()
+    const of = props.suggestTags
+    return id ? (of ? of(id).catch(() => []) : []) : prev
+  })
+  const detailsOf = createMemo(() => (props.host?.details ? it()?.id : undefined))
+  const details = createMemo<ItemDetails | null | undefined>((prev) => {
+    const id = detailsOf()
+    const of = props.host?.details
+    return id && of
+      ? of(id).then(
+          (d) => d ?? null,
+          () => null,
+        )
+      : prev
+  })
+  const detailsReady = () => (isPending(() => details()) ? undefined : latest(details))
   const [fileOpen, setFileOpen] = createSignal(false)
   /** 手が止まってしばらくしたら、上の帯や操作を隠す。操作の上にポインタがある間は隠さない */
   const [still, setStill] = createSignal(false)
@@ -448,7 +495,7 @@ export function AssetScreen(props: AssetScreenProps) {
       else setStill(true)
     }, after)
   }
-  onMount(() => wake())
+  onSettled(() => wake())
   onCleanup(() => clearTimeout(stillTimer))
   const idle = () => !!props.idle || still()
   const barTools = useBarTools()
@@ -462,7 +509,7 @@ export function AssetScreen(props: AssetScreenProps) {
           <button
             type="button"
             class={bar ? styles.barBtn : `${styles.btn} ${styles.pin} ${styles.fade}`}
-            aria-pressed={lib().pins.includes(a().id)}
+            aria-pressed={lib().pins.includes(a().id) ? 'true' : 'false'}
             aria-label={lib().pins.includes(a().id) ? 'ピン留めを解除' : 'ピン留め'}
             data-tip={lib().pins.includes(a().id) ? 'ピン留めを解除' : 'ピン留め'}
             onClick={() => props.onTogglePin?.(a().id)}
@@ -473,7 +520,7 @@ export function AssetScreen(props: AssetScreenProps) {
             type="button"
             class={bar ? styles.barBtn : `${styles.btn} ${styles.more} ${styles.fade}`}
             ref={more}
-            aria-expanded={itemMenu?.anchor() === more}
+            aria-expanded={itemMenu?.anchor() === more ? 'true' : 'false'}
             aria-label="その他"
             data-tip="その他"
             onClick={(e) => {
@@ -487,7 +534,7 @@ export function AssetScreen(props: AssetScreenProps) {
         <button
           type="button"
           class={bar ? styles.barBtn : `${styles.btn} ${styles.infoBtn} ${styles.fade}`}
-          aria-expanded={info()}
+          aria-expanded={info() ? 'true' : 'false'}
           aria-label={info() ? '情報を閉じる' : '情報'}
           data-tip={info() ? '情報を閉じる（I）' : '情報（I）'}
           onClick={() => setInfo(!info())}
@@ -516,36 +563,46 @@ export function AssetScreen(props: AssetScreenProps) {
             <div class={styles.stage}>
               <Switch
                 fallback={
-                  <Show
-                    when={settled()}
+                  <Loading
                     fallback={
                       <Show when={props.entries}>
                         <Spinner size={28} class={styles.extracting} />
                       </Show>
                     }
                   >
-                    <Thumb {...thumbOf(a(), 'L')} class={styles.box} menu={editable()} />
-                    <Show when={props.onOpenArchive && lib().formats.get(a().ext)?.archive}>
-                      <Button class={styles.openArchive} onClick={() => props.onOpenArchive?.(a().id)}>
-                        内容を表示
-                      </Button>
+                    <Show
+                      when={settled()}
+                      fallback={
+                        <Show when={props.entries}>
+                          <Spinner size={28} class={styles.extracting} />
+                        </Show>
+                      }
+                    >
+                      <Thumb {...thumbOf(a(), 'L')} class={styles.box} menu={editable()} />
+                      <Show when={props.onOpenArchive && lib().formats.get(a().ext)?.archive}>
+                        <Button class={styles.openArchive} onClick={() => props.onOpenArchive?.(a().id)}>
+                          内容を表示
+                        </Button>
+                      </Show>
                     </Show>
-                  </Show>
+                  </Loading>
                 }
               >
                 <Match when={unsupported()}>
-                  <Show when={!blocker.loading}>
-                    <Unsupported
-                      name={a().name}
-                      ext={a().ext}
-                      label={lib().formatLabel(a())}
-                      blocker={blocker() ?? undefined}
-                      onEnable={props.onEnablePlugin}
-                      onOpenPlugins={props.onOpenPlugins}
-                      onReveal={props.onReveal && (() => props.onReveal!(a().id))}
-                      onOpenDefault={openDefault(a())}
-                    />
-                  </Show>
+                  <Loading>
+                    <Show when={!isPending(() => blocker())}>
+                      <Unsupported
+                        name={a().name}
+                        ext={a().ext}
+                        label={lib().formatLabel(a())}
+                        blocker={latest(blocker) ?? undefined}
+                        onEnable={props.onEnablePlugin}
+                        onOpenPlugins={props.onOpenPlugins}
+                        onReveal={props.onReveal && (() => props.onReveal!(a().id))}
+                        onOpenDefault={openDefault(a())}
+                      />
+                    </Show>
+                  </Loading>
                 </Match>
                 <Match when={undecoded()}>
                   <Unsupported
@@ -626,7 +683,7 @@ export function AssetScreen(props: AssetScreenProps) {
                         <Chip
                           ref={setButton}
                           dashed
-                          aria-expanded={picking()}
+                          aria-expanded={picking() ? 'true' : 'false'}
                           aria-haspopup="dialog"
                           onClick={togglePicker}
                         >
@@ -667,47 +724,56 @@ export function AssetScreen(props: AssetScreenProps) {
                     <div class={styles.fi}>
                       <span>種類</span>
                       <span>{a().ext}</span>
-                      <Show when={details.loading}>
-                        <span />
-                        <Spinner size={12} />
-                      </Show>
-                      <For each={details.state === 'ready' ? details()?.rows : undefined}>
-                        {(r) => (
+                      <Loading
+                        fallback={
                           <>
-                            <span>{r.label}</span>
-                            <span class={details()?.url ? styles.line : undefined} title={r.value}>
-                              {r.value}
-                            </span>
+                            <span />
+                            <Spinner size={12} />
                           </>
-                        )}
-                      </For>
-                      <Show when={details.state === 'ready' && details()}>
-                        {(d) => (
-                          <Show
-                            when={d().url}
-                            fallback={
-                              <>
-                                <span>サイズ</span>
-                                <span>{bytes(d().size)}</span>
-                              </>
-                            }
-                          >
-                            {(url) => (
-                              <>
-                                <span>URL</span>
-                                <button
-                                  type="button"
-                                  class={`${styles.line} ${styles.url}`}
-                                  title={url()}
-                                  onClick={() => props.host?.openLink?.(url())}
-                                >
-                                  {url()}
-                                </button>
-                              </>
-                            )}
-                          </Show>
-                        )}
-                      </Show>
+                        }
+                      >
+                        <Show when={isPending(() => details())}>
+                          <span />
+                          <Spinner size={12} />
+                        </Show>
+                        <For each={detailsReady()?.rows}>
+                          {(r) => (
+                            <>
+                              <span>{r.label}</span>
+                              <span class={detailsReady()?.url ? styles.line : undefined} title={r.value}>
+                                {r.value}
+                              </span>
+                            </>
+                          )}
+                        </For>
+                        <Show when={detailsReady()}>
+                          {(d) => (
+                            <Show
+                              when={d().url}
+                              fallback={
+                                <>
+                                  <span>サイズ</span>
+                                  <span>{bytes(d().size)}</span>
+                                </>
+                              }
+                            >
+                              {(url) => (
+                                <>
+                                  <span>URL</span>
+                                  <button
+                                    type="button"
+                                    class={`${styles.line} ${styles.url}`}
+                                    title={url()}
+                                    onClick={() => props.host?.openLink?.(url())}
+                                  >
+                                    {url()}
+                                  </button>
+                                </>
+                              )}
+                            </Show>
+                          )}
+                        </Show>
+                      </Loading>
                       <Show when={editable()}>
                         <span>更新日</span>
                         <span>{relDay(lib(), a().moved)}</span>
@@ -724,7 +790,7 @@ export function AssetScreen(props: AssetScreenProps) {
                   tags={a().tags}
                   all={allTags()}
                   recent={recent()}
-                  suggested={suggested.state === 'ready' ? suggested() : undefined}
+                  suggested={isPending(() => suggested()) ? undefined : latest(suggested)}
                   anchor={button()}
                   onToggle={(t, on) => props.onTag?.(a().id, t, on)}
                   onClose={closePicker}

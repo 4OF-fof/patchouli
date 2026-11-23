@@ -58,7 +58,7 @@ export function TagListScreen(props: TagListScreenProps) {
             <button
               type="button"
               class={styles.tw}
-              aria-expanded={isOpen()}
+              aria-expanded={isOpen() ? 'true' : 'false'}
               aria-label={isOpen() ? 'サブタグを折りたたむ' : 'サブタグを展開'}
               data-tip={isOpen() ? 'サブタグを折りたたむ' : 'サブタグを展開'}
               onClick={() => setOpen(toggled(open(), r.tag))}

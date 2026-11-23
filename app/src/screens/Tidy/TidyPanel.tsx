@@ -1,5 +1,5 @@
-import { For, type JSX, Show, createSignal } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { For, Show, createSignal } from 'solid-js'
+import { type JSX, Portal } from '@solidjs/web'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { Kbd } from '../../components/base/Kbd/Kbd'
 import { Chip } from '../../components/controls/Chip/Chip'
@@ -117,7 +117,7 @@ export function TidyPanel(props: TidyPanelProps) {
               ref={setButton}
               size="lg"
               dashed
-              aria-expanded={picking()}
+              aria-expanded={picking() ? 'true' : 'false'}
               aria-haspopup="dialog"
               onClick={togglePicker}
             >

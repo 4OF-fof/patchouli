@@ -16,7 +16,7 @@ export function Tabs<K extends string>(props: TabsProps<K>) {
           <button
             type="button"
             role="tab"
-            aria-selected={it.key === props.value}
+            aria-selected={it.key === props.value ? 'true' : 'false'}
             onClick={() => props.onChange?.(it.key)}
           >
             {it.label}

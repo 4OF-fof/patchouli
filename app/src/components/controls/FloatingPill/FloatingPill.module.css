@@ -13,7 +13,7 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.root[data-icon='true'] {
+.root[data-icon] {
   width: 34px;
   justify-content: center;
   padding: 0;

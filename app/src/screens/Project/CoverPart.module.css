@@ -6,7 +6,7 @@
 .check {
   margin-top: var(--space-2);
 }
-.todo[data-done='true'] > span {
+.todo[data-done] > span {
   color: var(--muted);
   text-decoration: line-through;
 }
@@ -21,7 +21,7 @@
   font: var(--fs-meta) var(--f-mono);
   color: var(--muted);
 }
-.due[data-late='true'] {
+.due[data-late] {
   color: var(--danger);
 }
 .row {

@@ -1,5 +1,5 @@
-import { For, Show, createSignal } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { For, Show, createSignal, onSettled } from 'solid-js'
+import { Portal } from '@solidjs/web'
 import { ENOUGH_CONTRAST, contrast, parseColor, toHex } from '../../../model/color'
 import {
   COLOR_GROUPS,
@@ -134,7 +134,10 @@ export function SchemeEditor(props: SchemeEditorProps) {
       ),
     })
   }
-  const focusSelect = () => queueMicrotask(() => row.querySelector<HTMLElement>('[aria-label="配色"]')?.focus())
+  const focusSelect = () =>
+    onSettled(() => {
+      row.querySelector<HTMLElement>('[aria-label="配色"]')?.focus()
+    })
   const toggleGroup = (label: string) => {
     const next = new Set(openGroups())
     if (next.has(label)) next.delete(label)
@@ -162,23 +165,27 @@ export function SchemeEditor(props: SchemeEditorProps) {
               />
             }
           >
-            {(c) => (
-              <input
-                class={styles.rename}
-                aria-label="配色の名前"
-                value={c().name}
-                ref={(el) => queueMicrotask(() => el.select())}
-                onBlur={(e) => commitName(e.currentTarget.value)}
-                onKeyDown={(e) => {
-                  if (e.isComposing) return
-                  if (e.key !== 'Enter' && e.key !== 'Escape') return
-                  e.preventDefault()
-                  if (e.key === 'Enter') commitName(e.currentTarget.value)
-                  else setRenaming(false)
-                  focusSelect()
-                }}
-              />
-            )}
+            {(c) => {
+              let input!: HTMLInputElement
+              onSettled(() => input.select())
+              return (
+                <input
+                  ref={input}
+                  class={styles.rename}
+                  aria-label="配色の名前"
+                  value={c().name}
+                  onBlur={(e) => commitName(e.currentTarget.value)}
+                  onKeyDown={(e) => {
+                    if (e.isComposing) return
+                    if (e.key !== 'Enter' && e.key !== 'Escape') return
+                    e.preventDefault()
+                    if (e.key === 'Enter') commitName(e.currentTarget.value)
+                    else setRenaming(false)
+                    focusSelect()
+                  }}
+                />
+              )
+            }}
           </Show>
           <Button size="sm" variant="ghost" onClick={create}>
             新規作成
@@ -247,7 +254,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
                     <button
                       type="button"
                       class={`${styles.label} ${styles.fold}`}
-                      aria-expanded={!folded()}
+                      aria-expanded={folded() ? 'false' : 'true'}
                       onClick={() => toggleGroup(g.label)}
                     >
                       {g.label}（{g.entries.length} 色）
@@ -283,8 +290,11 @@ export function SchemeEditor(props: SchemeEditorProps) {
                       const commitHex = (el: HTMLInputElement) => {
                         const t = el.value.trim().toLowerCase()
                         const hex = t.startsWith('#') ? t : `#${t}`
-                        if (parseColor(hex) && hex !== toHex(value())) setColor(e.key, hex)
-                        el.value = toHex(value())
+                        const parsed = parseColor(hex)
+                        if (parsed && hex !== toHex(value())) {
+                          setColor(e.key, hex)
+                          el.value = toHex(parsed)
+                        } else el.value = toHex(value())
                       }
                       return (
                         <div class={styles.color}>
@@ -299,7 +309,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
                             class={styles.hex}
                             value={toHex(value())}
                             aria-label={`${e.label}のカラーコード`}
-                            spellcheck={false}
+                            spellcheck="false"
                             disabled={!current()}
                             onChange={(ev) => commitHex(ev.currentTarget)}
                             onKeyDown={(ev) => ev.key === 'Enter' && commitHex(ev.currentTarget)}

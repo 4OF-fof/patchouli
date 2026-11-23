@@ -26,9 +26,7 @@ export function createLibraryState(d: StateDeps) {
     pinnedProjects: pinnedProjects(),
     pinnedTags: pinnedTags(),
   })
-  const saveState = () => {
-    const s = state()
-    persist(() => backend.saveState(s))
-  }
+  // 書いた値は次の更新まで読めないので、書き込みの順番が来てから読む
+  const saveState = () => persist(() => backend.saveState(state()))
   return { lib, setLib, screens, setScreens, pinnedProjects, setPinnedProjects, pinnedTags, setPinnedTags, saveState }
 }

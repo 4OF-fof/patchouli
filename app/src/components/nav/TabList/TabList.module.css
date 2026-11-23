@@ -22,7 +22,7 @@
     opacity 0.14s ease,
     visibility 0.14s;
 }
-.root[data-open='false'] {
+.root:not([data-open]) {
   visibility: hidden;
   opacity: 0;
   transform: translateX(-12px);
@@ -72,7 +72,7 @@
   background: color-mix(in oklch, var(--card) 50%, var(--side));
   color: var(--ink);
 }
-.seg[data-current='true'] {
+.seg[data-current] {
   background: var(--card);
   color: var(--ink);
 }

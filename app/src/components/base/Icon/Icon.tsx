@@ -82,8 +82,8 @@ import {
   VolumeX,
   Workflow,
   X,
-} from 'lucide-solid'
-import { Dynamic } from 'solid-js/web'
+} from '@lucide/solid'
+import { Dynamic } from '@solidjs/web'
 import styles from './Icon.module.css'
 
 const ICONS = {

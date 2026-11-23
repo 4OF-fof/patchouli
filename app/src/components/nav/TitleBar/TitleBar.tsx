@@ -1,4 +1,5 @@
-import { type Accessor, type JSX, Show, createContext, useContext } from 'solid-js'
+import { type Accessor, Show, createContext, useContext } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import styles from './TitleBar.module.css'
 
 export interface WindowControls {
@@ -8,8 +9,8 @@ export interface WindowControls {
   onClose: () => void
 }
 
-const WindowContext = createContext<WindowControls>()
-export const WindowProvider = WindowContext.Provider
+const WindowContext = createContext<WindowControls | null>(null)
+export const WindowProvider = WindowContext
 export const useWindowControls = () => useContext(WindowContext)
 
 export interface TitleBarProps {

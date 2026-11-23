@@ -57,7 +57,7 @@
 .options {
   padding: var(--space-4);
 }
-.list[data-up='true'] {
+.list[data-up] {
   transform: translateY(-100%);
 }
 .option {
@@ -75,7 +75,7 @@
 .option > span {
   flex: 1;
 }
-.option[data-active='true'] {
+.option[data-active] {
   background: var(--accent-soft);
   color: var(--ink);
 }

@@ -1,4 +1,4 @@
-import { Index } from 'solid-js'
+import { For } from 'solid-js'
 import { type Seam, type SplitNode, seamsOf, sizesAt } from './split'
 import styles from './Seams.module.css'
 
@@ -45,7 +45,7 @@ export function Seams(props: SeamsProps) {
     el.addEventListener('pointercancel', up)
   }
   return (
-    <Index each={seamsOf(props.node)}>
+    <For keyed={false} each={seamsOf(props.node)}>
       {(s) => (
         <div
           class={styles.seam}
@@ -61,6 +61,6 @@ export function Seams(props: SeamsProps) {
           onPointerDown={(e) => drag(s(), e)}
         />
       )}
-    </Index>
+    </For>
   )
 }

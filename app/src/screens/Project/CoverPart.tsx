@@ -1,4 +1,4 @@
-import { For, Index, Match, Show, Switch, createSignal } from 'solid-js'
+import { For, Match, Show, Switch, createSignal } from 'solid-js'
 import { NoneText } from '../../components/base/NoneText/NoneText'
 import { IconButton } from '../../components/controls/IconButton/IconButton'
 import { Checkbox } from '../../components/controls/Checkbox/Checkbox'
@@ -53,7 +53,7 @@ function TodoBody(props: { lib: Library; part: Todo; editing?: boolean; onChange
       <Show when={items().length}>
         <ProgressBar value={items().filter((x) => x.done).length / items().length} />
       </Show>
-      <Index each={items()} fallback={!props.editing && <NoneText>タスクはまだありません</NoneText>}>
+      <For keyed={false} each={items()} fallback={!props.editing && <NoneText>タスクはまだありません</NoneText>}>
         {(x, i) => {
           const due = () => (x().due ? dueLabel(props.lib, x().due ?? '') : null)
           const ref = () => (x().ref ? props.lib.byId.get(x().ref ?? '')?.name : undefined)
@@ -122,7 +122,7 @@ function TodoBody(props: { lib: Library; part: Todo; editing?: boolean; onChange
             </Show>
           )
         }}
-      </Index>
+      </For>
       <Show when={props.editing}>
         <label class={styles.adder}>
           <Icon name="plus" size={14} />

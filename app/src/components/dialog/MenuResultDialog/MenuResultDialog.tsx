@@ -37,7 +37,7 @@ export function MenuResultDialog(props: MenuResultDialogProps) {
       <IconButton class={styles.x} label="閉じる" onClick={() => props.onClose()}>
         <Icon name="close" />
       </IconButton>
-      <ScrollArea class={styles.root} viewClass={styles.body} tabIndex={-1} ref={el}>
+      <ScrollArea class={styles.root} viewClass={styles.body} tabindex={-1} ref={el}>
         <h2>{props.title}</h2>
         <dl>
           <For each={props.rows}>

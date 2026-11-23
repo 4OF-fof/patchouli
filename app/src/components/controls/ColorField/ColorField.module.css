@@ -25,7 +25,7 @@
   background: var(--float);
   box-shadow: var(--shadow-float);
 }
-.pop[data-up='true'] {
+.pop[data-up] {
   transform: translateY(-100%);
 }
 .head {

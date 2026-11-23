@@ -16,7 +16,7 @@
   gap: var(--space-14);
 }
 /* 見出しのカードを横に置くときは、画面の幅に合わせてカードを細くし、本文をカードの右へ寄せる */
-[data-heads='true'] .doc {
+[data-heads] .doc {
   margin-left: max(calc(clamp(180px, 100cqw - 640px, 300px) + 24px), (100% - var(--note-width, 880px)) / 2);
   margin-right: auto;
 }
@@ -100,15 +100,15 @@
   z-index: 5;
   transition: opacity 0.18s ease;
 }
-[data-idle='true'] .bar,
-[data-idle='true'] .pill {
+[data-idle] .bar,
+[data-idle] .pill {
   opacity: 0;
   pointer-events: none;
 }
-[data-idle='true'] .bar {
+[data-idle] .bar {
   transform: translateY(-8px);
 }
-[data-idle='true'] .pill:focus-visible {
+[data-idle] .pill:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }

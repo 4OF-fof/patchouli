@@ -18,6 +18,6 @@
   flex: 1;
   min-height: 0;
 }
-.root[data-active='false'] {
+.root:not([data-active]) {
   visibility: hidden;
 }

@@ -1,4 +1,4 @@
-import { Index, Show } from 'solid-js'
+import { For, Show } from 'solid-js'
 import { Icon } from '../../base/Icon/Icon'
 import { middleClick } from '../../nav/TabPane/newTab'
 import { Thumb, type ThumbProps } from '../Thumb/Thumb'
@@ -30,7 +30,7 @@ export function GroupCard(props: GroupCardProps) {
       {...middleClick(() => props.onClick?.())}
     >
       <span class={styles.stack}>
-        <Index each={DEPTHS}>
+        <For keyed={false} each={DEPTHS}>
           {(d) => {
             const face = () => props.faces[d()]
             return (
@@ -39,7 +39,7 @@ export function GroupCard(props: GroupCardProps) {
               </Show>
             )
           }}
-        </Index>
+        </For>
       </span>
       <span class={styles.nm}>
         <Icon name="group" size={13} withText />

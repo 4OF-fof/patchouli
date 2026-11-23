@@ -111,11 +111,13 @@ export function PlaceBar(props: PlaceBarProps) {
     decide()
   }
   // タブの画面は窓のあいだを動くので、いまの窓で受ける
-  createEffect(() => {
-    const doc = host().doc
-    doc.addEventListener('pointermove', onMove)
-    onCleanup(() => doc.removeEventListener('pointermove', onMove))
-  })
+  createEffect(
+    () => host().doc,
+    (doc) => {
+      doc.addEventListener('pointermove', onMove)
+      return () => doc.removeEventListener('pointermove', onMove)
+    },
+  )
   onCleanup(() => {
     clearTimeout(timer)
     clearTimeout(graceTimer)
@@ -155,7 +157,7 @@ export function PlaceBar(props: PlaceBarProps) {
                     class={styles.crumb}
                     aria-current={last() ? 'page' : undefined}
                     aria-haspopup={menu() ? 'menu' : undefined}
-                    aria-expanded={menu() ? drop() === i() : undefined}
+                    aria-expanded={menu() ? (drop() === i() ? 'true' : 'false') : undefined}
                     data-open={!!items()?.length}
                     onClick={() => {
                       if (menu()) {

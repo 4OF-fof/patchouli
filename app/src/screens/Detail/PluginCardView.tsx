@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, on } from 'solid-js'
+import { Show, createEffect, createMemo } from 'solid-js'
 import type { CoverApi, CoverOn, Json } from '../../../plugins/sdk'
 import { NoneText } from '../../components/base/NoneText/NoneText'
 import { PluginView } from '../../components/media/PluginView/PluginView'
@@ -38,34 +38,28 @@ function Card(props: CardProps & { host: CardHost; info: CoverInfo; part: Part }
   const editSubs = new Set<(editing: boolean) => void>()
   let value = props.part.value
   createEffect(
-    on(
-      items,
-      () => {
-        for (const fn of changeSubs) fn()
-      },
-      { defer: true },
-    ),
+    items,
+    () => {
+      for (const fn of changeSubs) fn()
+    },
+    { defer: true },
   )
   // 自分で残した値が戻ってきたときは知らせない
   createEffect(
-    on(
-      () => props.part.value,
-      (v) => {
-        if (same(v, value)) return
-        value = v
-        for (const fn of changeSubs) fn()
-      },
-      { defer: true },
-    ),
+    () => props.part.value,
+    (v) => {
+      if (same(v, value)) return
+      value = v
+      for (const fn of changeSubs) fn()
+    },
+    { defer: true },
   )
   createEffect(
-    on(
-      () => !!props.editing,
-      (e) => {
-        for (const fn of editSubs) fn(e)
-      },
-      { defer: true },
-    ),
+    () => !!props.editing,
+    (e) => {
+      for (const fn of editSubs) fn(e)
+    },
+    { defer: true },
   )
   const own = props.host.own(props.part.plugin)
   const api: CoverApi = {

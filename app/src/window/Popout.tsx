@@ -1,5 +1,5 @@
-import { type JSX, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
-import { DelegatedEvents, Portal, delegateEvents } from 'solid-js/web'
+import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
+import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
 import { Stage } from '../components/nav/SplitView/Stage'
 import { TitleBar } from '../components/nav/TitleBar/TitleBar'
@@ -114,43 +114,47 @@ export function Popout(props: PopoutProps) {
     else props.win.close()
   }
   const focus = () => props.onFocus()
-  onMount(() => {
+  onSettled(() => {
     const t = setInterval(check, POLL)
     window.addEventListener('pagehide', close)
     check()
-    onCleanup(() => {
+    return () => {
       clearInterval(t)
       window.removeEventListener('pagehide', close)
       if (!props.win.closed) close()
-    })
+    }
   })
-  createEffect(() => {
-    const h = host()
-    if (!h) return
-    const stopMirror = mirror(h.doc)
-    const stopForward = forward(h.win)
-    const stopViewport = watchViewport(h.win)
-    delegateEvents([...DelegatedEvents], h.doc)
-    h.win.addEventListener('focus', focus)
-    // Tauri が窓に入れる仕組みがあれば、タイトルバーでのドラッグはそれに任せる
-    const drag = frame && !('__TAURI_INTERNALS__' in h.win) ? frame.onDragRegion : undefined
-    if (drag) h.doc.addEventListener('mousedown', drag)
-    onCleanup(() => {
-      if (drag) h.doc.removeEventListener('mousedown', drag)
-      stopMirror()
-      stopForward()
-      stopViewport()
-      h.win.removeEventListener('focus', focus)
-    })
-  })
-  createEffect(() => {
-    const h = host()
-    if (h) h.doc.title = props.title
-  })
+  createEffect(
+    () => host(),
+    (h) => {
+      if (!h) return undefined
+      const stopMirror = mirror(h.doc)
+      const stopForward = forward(h.win)
+      const stopViewport = watchViewport(h.win)
+      h.win.addEventListener('focus', focus)
+      // Tauri が窓に入れる仕組みがあれば、タイトルバーでのドラッグはそれに任せる
+      const drag = frame && !('__TAURI_INTERNALS__' in h.win) ? frame.onDragRegion : undefined
+      if (drag) h.doc.addEventListener('mousedown', drag)
+      return () => {
+        if (drag) h.doc.removeEventListener('mousedown', drag)
+        stopMirror()
+        stopForward()
+        stopViewport()
+        h.win.removeEventListener('focus', focus)
+      }
+    },
+  )
+  createEffect(
+    () => ({ h: host(), title: props.title }),
+    ({ h, title }) => {
+      if (h) h.doc.title = title
+    },
+  )
   return (
     <Show when={host()} keyed>
       {(h) => {
         onCleanup(() => props.onStage(undefined))
+        // 窓の body に置いた部品のイベントも、Portal が受け持つ
         return (
           <Portal mount={h.doc.body}>
             <HostProvider value={() => h}>

@@ -5,7 +5,7 @@ import { sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
 import { PlaceBar, placeEntries } from '../PlaceBar'
 import { ScreenFrame } from '../ScreenFrame'
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type { Library } from '../../model/library'
 import { ProjectScreen, type ProjectScreenProps } from './ProjectScreen'
 

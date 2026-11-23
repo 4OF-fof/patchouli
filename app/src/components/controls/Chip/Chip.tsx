@@ -1,4 +1,5 @@
-import { type JSX, Show, splitProps } from 'solid-js'
+import { Show, omit } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import styles from './Chip.module.css'
 
@@ -10,32 +11,32 @@ export interface ChipProps extends JSX.ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Chip(props: ChipProps) {
-  const [local, rest] = splitProps(props, ['dashed', 'size', 'class', 'children', 'removeLabel', 'onRemove'])
+  const rest = omit(props, 'dashed', 'size', 'class', 'children', 'removeLabel', 'onRemove')
   return (
     <Show
-      when={local.onRemove}
+      when={props.onRemove}
       fallback={
         <button
           type="button"
-          class={`${styles.root} ${local.class ?? ''}`}
-          data-dashed={local.dashed}
-          data-size={local.size}
+          class={[styles.root, props.class]}
+          data-dashed={props.dashed}
+          data-size={props.size}
           {...rest}
         >
-          {local.children}
+          {props.children}
         </button>
       }
     >
       {(remove) => (
-        <span class={`${styles.root} ${styles.split} ${local.class ?? ''}`} data-size={local.size}>
+        <span class={[styles.root, styles.split, props.class]} data-size={props.size}>
           <button type="button" class={styles.main} {...rest}>
-            {local.children}
+            {props.children}
           </button>
           <button
             type="button"
             class={styles.remove}
-            aria-label={local.removeLabel}
-            data-tip={local.removeLabel}
+            aria-label={props.removeLabel}
+            data-tip={props.removeLabel}
             onClick={() => remove()()}
           >
             <Icon name="close" size={12} />

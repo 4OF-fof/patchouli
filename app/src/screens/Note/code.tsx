@@ -1,5 +1,5 @@
 import { createSignal } from 'solid-js'
-import { render } from 'solid-js/web'
+import { render } from '@solidjs/web'
 import type { CodeApi, CodeImage, FetchInit, Fetched, OwnApi } from '../../../plugins/sdk'
 import { type CodeView, type NoteSyntax, syntaxOf } from '../../components/editor/NoteEditor/NoteEditor'
 import { PluginView } from '../../components/media/PluginView/PluginView'

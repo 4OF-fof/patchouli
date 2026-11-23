@@ -1,4 +1,5 @@
-import { type JSX, onCleanup, onMount } from 'solid-js'
+import { onCleanup, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
 import type { SplitSide } from '../../nav/SplitView/split'
@@ -23,7 +24,7 @@ export function Peek(props: PeekProps) {
     e.preventDefault()
     props.onClose()
   }
-  onMount(() => {
+  onSettled(() => {
     panel.focus()
     window.addEventListener('keydown', onKey)
   })
@@ -35,7 +36,7 @@ export function Peek(props: PeekProps) {
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
     >
-      <div ref={panel} class={styles.panel} role="dialog" aria-label={props.label} tabIndex={-1}>
+      <div ref={panel} class={styles.panel} role="dialog" aria-label={props.label} tabindex={-1}>
         {props.children}
       </div>
       <div class={styles.tools}>

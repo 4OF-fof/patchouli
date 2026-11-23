@@ -1,4 +1,4 @@
-import { Index, Show } from 'solid-js'
+import { For, Show } from 'solid-js'
 import { Icon } from '../../base/Icon/Icon'
 import { TabMenu } from '../TabMenu/TabMenu'
 import type { TabStripProps } from '../TabStrip/TabStrip'
@@ -20,9 +20,9 @@ export function PaneHead(props: TabStripProps) {
           aria-label="ペインのタブ"
           data-dragging={row.dragging() !== undefined || undefined}
         >
-          <Index each={props.tabs}>
+          <For keyed={false} each={props.tabs}>
             {(t, i) => <TabItem tab={t} index={i} row={row} tabs={props} classes={styles} axis="x" />}
-          </Index>
+          </For>
         </div>
         <button
           type="button"

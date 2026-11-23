@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal, onCleanup, onMount, untrack } from 'solid-js'
+import { type Accessor, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { Backend } from '../backend'
 import type { Selection } from '../components/media/Selection/Selection'
 import type { NavMenuItem } from '../components/nav/NavMenu/NavMenu'
@@ -138,12 +138,14 @@ export function createNavigation(d: NavigationDeps) {
     }
   }
 
-  createEffect(() => {
-    stack()
-    setPeek(undefined)
-    setPeekUrl(undefined)
-    selection.clear()
-  })
+  createEffect(
+    () => stack(),
+    () => {
+      setPeek(undefined)
+      setPeekUrl(undefined)
+      selection.clear()
+    },
+  )
   const openTidy = (id?: string) => {
     if (inNewTab()) openTab([{ s: 'tidy', id }])
     // 開き直すと承認の履歴が消えて戻れなくなる
@@ -159,7 +161,7 @@ export function createNavigation(d: NavigationDeps) {
   const OPENED = 20
   const [opened, setOpened] = createSignal<string[]>([])
   // 読み終える前に開いたものは、先頭に残す
-  onMount(
+  onSettled(
     () =>
       void backend
         .openHistory?.()
@@ -167,23 +169,26 @@ export function createNavigation(d: NavigationDeps) {
   )
   let saveOpened: ReturnType<typeof setTimeout> | undefined
   // 素材を送って見るたびに書かないよう、少し待ってから残す
-  createEffect(() => {
-    const v = stack().at(-1)
-    const id =
-      v?.s === 'note'
+  createEffect(
+    () => {
+      const v = stack().at(-1)
+      return v?.s === 'note'
         ? v.id
         : v?.s === 'asset'
           ? v.list[assetIndex(v)]
           : v?.s === 'archive' && lib().byId.has(v.id)
             ? v.id
             : undefined
-    const list = untrack(opened)
-    if (!id || list[0] === id) return
-    const next = [id, ...list.filter((x) => x !== id)].slice(0, OPENED)
-    setOpened(next)
-    clearTimeout(saveOpened)
-    saveOpened = setTimeout(() => persist(async () => backend.saveOpenHistory?.(next)), 1000)
-  })
+    },
+    (id) => {
+      const list = opened()
+      if (!id || list[0] === id) return
+      const next = [id, ...list.filter((x) => x !== id)].slice(0, OPENED)
+      setOpened(next)
+      clearTimeout(saveOpened)
+      saveOpened = setTimeout(() => persist(async () => backend.saveOpenHistory?.(next)), 1000)
+    },
+  )
   onCleanup(() => clearTimeout(saveOpened))
 
   const withoutItem = (vs: View[], id: string) =>
@@ -201,16 +206,19 @@ export function createNavigation(d: NavigationDeps) {
   // 先に頼んだ保存が、ごみ箱に移動したあとでメタ情報を書き直さないよう、保存と同じ順番に並べる
   /** 消えた項目を、タブ・Peek・選択から外す。 */
   const forget = (ids: string[]) => {
-    for (const id of ids) {
-      eachStack((s) => {
-        const rest = withoutItem(s, id)
+    // 書いた並びは次の更新まで読めないので、すべての項目を 1 度に外す
+    eachStack((s) =>
+      ids.reduce((vs, id) => {
+        const rest = withoutItem(vs, id)
         // 変わらないタブはそのままにする。タブを戻す前に呼ばれても、操作されたと見なさないように
-        if (rest.length === s.length && rest.every((v, i) => v === s[i])) return s
+        if (rest.length === vs.length && rest.every((v, i) => v === vs[i])) return vs
         return rest.length ? rest : [{ s: 'edition' }]
-      })
-      if (peek() === id) setPeek(undefined)
-    }
-    selection.set(selection.ids().filter((id) => lib().byId.has(id)))
+      }, s),
+    )
+    const p = peek()
+    if (p && ids.includes(p)) setPeek(undefined)
+    // 呼ぶ前にライブラリから消した項目は、まだ lib() に反映されていないことがある
+    selection.set(selection.ids().filter((id) => !ids.includes(id) && lib().byId.has(id)))
   }
 
   const screenPlaces = (): ScreenPlace[] =>

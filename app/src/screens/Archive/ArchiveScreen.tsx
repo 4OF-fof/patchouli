@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createResource, createSignal, onCleanup, untrack } from 'solid-js'
+import { Loading, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
 import { messageOf } from '../../app/notice'
 import { Spinner } from '../../components/base/Spinner/Spinner'
 import { Button } from '../../components/controls/Button/Button'
@@ -37,10 +37,19 @@ const FACES = 3
 export function ArchiveScreen(props: ArchiveScreenProps) {
   const leaving = new AbortController()
   onCleanup(() => leaving.abort())
-  const [entries] = createResource(async () => (await props.actions?.entries(props.id, leaving.signal)) ?? [])
+  const entries = createMemo(async () => {
+    try {
+      return { list: (await props.actions?.entries(props.id, leaving.signal)) ?? [] }
+    } catch (error) {
+      return { error }
+    }
+  })
   // lib は項目が変わるたびに作り直される。形式はそのたびに読み直さない
   const formats = () => untrack(() => props.lib.formats)
-  const tree = createMemo(() => (entries.state === 'ready' ? archiveTree(props.id, entries(), formats()) : undefined))
+  const tree = createMemo(() => {
+    const list = entries().list
+    return list && archiveTree(props.id, list, formats())
+  })
   const here = () => tree()?.folders.get(props.path)
   const [flat, setFlat] = createSignal(false)
 
@@ -85,21 +94,23 @@ export function ArchiveScreen(props: ArchiveScreenProps) {
     return flat() ? filesUnder(d) : [...d.files, ...d.folders.flatMap(facesOf)]
   })
   const [thumbing, setThumbing] = createSignal(false)
-  createEffect(() => {
-    const paths = wanted().map((it) => it.path)
-    if (!paths.length || !props.actions) return
-    const stop = new AbortController()
-    onCleanup(() => stop.abort())
-    setThumbing(true)
-    props.actions
-      .thumbs(props.id, paths, onThumb, stop.signal)
-      .catch((e: unknown) => {
-        if (!stop.signal.aborted) console.warn(`サムネイルを生成できない: ${props.name}`, e)
-      })
-      .finally(() => {
-        if (!stop.signal.aborted) setThumbing(false)
-      })
-  })
+  createEffect(
+    () => ({ paths: wanted().map((it) => it.path), actions: props.actions, id: props.id }),
+    ({ paths, actions, id }) => {
+      if (!paths.length || !actions) return undefined
+      const stop = new AbortController()
+      setThumbing(true)
+      actions
+        .thumbs(id, paths, onThumb, stop.signal)
+        .catch((e: unknown) => {
+          if (!stop.signal.aborted) console.warn(`サムネイルを生成できない: ${props.name}`, e)
+        })
+        .finally(() => {
+          if (!stop.signal.aborted) setThumbing(false)
+        })
+      return () => stop.abort()
+    },
+  )
   const making = (id: string) => {
     version()
     if (!thumbing() || answered.has(id)) return false
@@ -155,8 +166,8 @@ export function ArchiveScreen(props: ArchiveScreenProps) {
   }
 
   const empty = () => {
-    if (entries.loading) return <Spinner size={24} />
-    if (entries.error) return `内容の読み込みに失敗しました：${messageOf(entries.error)}`
+    const { error } = entries()
+    if (error) return `内容の読み込みに失敗しました：${messageOf(error)}`
     return '項目がありません'
   }
   const title = () => props.path.slice(props.path.lastIndexOf('/') + 1) || props.name
@@ -165,29 +176,32 @@ export function ArchiveScreen(props: ArchiveScreenProps) {
     const d = here()
     return d ? `${d.count} 件 | ${bytes(d.size)}` : ''
   }
+  const screen = (ready: boolean) => (
+    <DetailScreen
+      label="アーカイブ"
+      title={<h1>{title()}</h1>}
+      meta={ready ? meta() : ''}
+      actions={
+        <Show when={props.onInfo}>
+          <Button size="sm" variant="ghost" onClick={() => props.onInfo?.()}>
+            情報
+          </Button>
+        </Show>
+      }
+      items={ready ? items() : []}
+      groups={ready ? folders() : []}
+      groupInfo={groupInfo}
+      plain
+      flat={flat()}
+      onFlat={ready && here()?.folders.length ? setFlat : undefined}
+      onOpenGroup={props.onOpenFolder}
+      onOpenItem={open}
+      empty={ready ? empty() : <Spinner size={24} />}
+    />
+  )
   return (
     <ThumbMakingProvider value={making}>
-      <DetailScreen
-        label="アーカイブ"
-        title={<h1>{title()}</h1>}
-        meta={meta()}
-        actions={
-          <Show when={props.onInfo}>
-            <Button size="sm" variant="ghost" onClick={() => props.onInfo?.()}>
-              情報
-            </Button>
-          </Show>
-        }
-        items={items()}
-        groups={folders()}
-        groupInfo={groupInfo}
-        plain
-        flat={flat()}
-        onFlat={here()?.folders.length ? setFlat : undefined}
-        onOpenGroup={props.onOpenFolder}
-        onOpenItem={open}
-        empty={empty()}
-      />
+      <Loading fallback={screen(false)}>{screen(true)}</Loading>
     </ThumbMakingProvider>
   )
 }

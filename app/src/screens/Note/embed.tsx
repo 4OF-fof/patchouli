@@ -1,5 +1,5 @@
-import { createResource } from 'solid-js'
-import { render } from 'solid-js/web'
+import { createSignal, onSettled } from 'solid-js'
+import { render } from '@solidjs/web'
 import type { Embed } from '../../components/editor/NoteEditor/NoteEditor'
 import { Icon, type IconName } from '../../components/base/Icon/Icon'
 import { AudioPlayer } from '../../components/media/AudioPlayer/AudioPlayer'
@@ -47,11 +47,24 @@ export async function urlEmbedOf(url: string, host: EmbedHost, image: boolean): 
 }
 
 function AudioEmbed(props: { it: Item; waveform?: (id: string) => Promise<Uint8Array | null> }) {
-  const [wave] = createResource(async () => (await props.waveform?.(props.it.id).catch(() => null)) ?? null)
+  // Loading で待つとプレーヤーが作り直されて再生が止まるので、波形は届いたら差し替える
+  const [wave, setWave] = createSignal<Uint8Array | null>(null)
+  onSettled(() => {
+    let live = true
+    void props.waveform?.(props.it.id).then(
+      (w) => {
+        if (live) setWave(w ?? null)
+      },
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  })
   return (
     <AudioPlayer
       src={props.it.src ?? ''}
-      wave={wave.state === 'ready' ? wave() : null}
+      wave={wave()}
       name={props.it.name}
       look="row"
       jacket={jacketOf(props.it)}

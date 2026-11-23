@@ -21,11 +21,11 @@
 }
 .root:hover,
 .root:focus-visible,
-.root[data-current='true'] {
+.root[data-current] {
   background: var(--card);
   color: var(--ink);
 }
-.root[data-current='true'] {
+.root[data-current] {
   font-weight: 600;
 }
 .root em {
@@ -41,7 +41,7 @@
   font-size: var(--fs-meta);
   color: var(--muted);
 }
-.root[data-missing='true'] > span {
+.root[data-missing] > span {
   border-bottom: 1px dashed var(--line-2);
   color: var(--muted);
 }

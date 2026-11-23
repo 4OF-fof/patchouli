@@ -79,11 +79,11 @@
 .root button[aria-current='page'] {
   font-weight: 600;
 }
-.root button[data-heading='true'] {
+.root button[data-heading] {
   color: var(--muted);
   font-size: var(--fs-meta);
 }
-.root button[data-danger='true'],
-.root button[data-danger='true'] i {
+.root button[data-danger],
+.root button[data-danger] i {
   color: var(--danger);
 }

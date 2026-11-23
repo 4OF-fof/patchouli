@@ -1,4 +1,4 @@
-import { Index, Show } from 'solid-js'
+import { For, Show } from 'solid-js'
 import { Icon, type IconName } from '../../base/Icon/Icon'
 import { type TabAction, TabMenu } from '../TabMenu/TabMenu'
 import { TabItem } from './TabItem'
@@ -46,9 +46,9 @@ export function TabStrip(props: TabStripProps) {
         aria-label="タブ"
         data-dragging={row.dragging() !== undefined || undefined}
       >
-        <Index each={props.tabs}>
+        <For keyed={false} each={props.tabs}>
           {(t, i) => <TabItem tab={t} index={i} row={row} tabs={props} classes={styles} axis="x" />}
-        </Index>
+        </For>
       </div>
       <Show when={row.menu()} keyed>
         {(m) => (

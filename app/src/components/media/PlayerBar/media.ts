@@ -1,4 +1,4 @@
-import { type Accessor, type Setter, createEffect, createSignal, onCleanup } from 'solid-js'
+import { type Accessor, type Setter, createEffect, createSignal } from 'solid-js'
 
 type Values = { playing: boolean; at: number; length: number; muted: boolean; volume: number; rate: number }
 type Entry = { [K in keyof Values]: [Accessor<Values[K]>, Setter<Values[K]>] } & { users: number; off: () => void }
@@ -63,15 +63,17 @@ const release = (m: HTMLMediaElement) => {
 /** 音声や動画の再生の様子。同じ要素を見るものどうしで、読み取りを分け合う。 */
 export function createMediaState(media: Accessor<HTMLMediaElement | undefined>) {
   const [entry, setEntry] = createSignal<Entry>()
-  createEffect(() => {
-    const m = media()
-    if (!m) {
-      setEntry(undefined)
-      return
-    }
-    setEntry(acquire(m))
-    onCleanup(() => release(m))
-  })
+  createEffect(
+    () => media(),
+    (m) => {
+      if (!m) {
+        setEntry(undefined)
+        return undefined
+      }
+      setEntry(acquire(m))
+      return () => release(m)
+    },
+  )
   return {
     playing: () => entry()?.playing[0]() ?? initial.playing,
     at: () => entry()?.at[0]() ?? initial.at,

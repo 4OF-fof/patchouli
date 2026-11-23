@@ -1,17 +1,19 @@
 import {
   type Accessor,
-  type JSX,
+  Loading,
   Show,
   createContext,
   createEffect,
   createMemo,
-  createResource,
   createSignal,
+  latest,
+  omit,
   onCleanup,
-  onMount,
-  splitProps,
+  onSettled,
+  refresh,
   useContext,
 } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { version } from '../../package.json'
 import appIcon from '../../src-tauri/icons/32x32.png'
 import type {
@@ -19,6 +21,7 @@ import type {
   AutoTagActions,
   AutoTagProgress,
   ContentSearch,
+  Developer,
   DeveloperActions,
   LibraryActions,
   RemoteActions,
@@ -124,21 +127,41 @@ export interface AppBarProps {
 }
 
 const BarToolsContext = createContext<Accessor<HTMLElement | undefined>>(() => undefined)
-export const BarToolsProvider = BarToolsContext.Provider
+export const BarToolsProvider = BarToolsContext
 /** 画面のボタンを、いまの場所の行に出すときの置き場。タブの外（Peek など）では undefined。 */
 export const useBarTools = () => useContext(BarToolsContext)
 
 /** バーのボタン。画面がバーに足すボタンも、これで見た目をそろえる。 */
 export function BarButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tip?: string }) {
-  const [local, rest] = splitProps(props, ['label', 'tip', 'children'])
+  const rest = omit(props, 'label', 'tip', 'children')
   return (
-    <button type="button" class={styles.ib} aria-label={local.label} data-tip={local.tip ?? local.label} {...rest}>
-      {local.children}
+    <button type="button" class={styles.ib} aria-label={props.label} data-tip={props.tip ?? props.label} {...rest}>
+      {props.children}
     </button>
   )
 }
 
 const toggleTheme = () => setPrefs({ theme: themeOf(prefs()) === 'light' ? 'dark' : 'light' })
+
+/** key が変わったときに読み直す。key がないあいだは、前に読んだものを残す。 */
+function loadOn<K, T>(key: () => K | false | null | undefined, load: (k: K) => Promise<T>) {
+  const k = createMemo(key)
+  return createMemo<T | undefined>((prev) => {
+    const v = k()
+    return v ? load(v) : prev
+  })
+}
+
+/** 読み終えていなければ undefined。ハンドラーから読むときに使う。 */
+const peek = <T,>(r: () => T) => {
+  try {
+    return latest(r)
+  } catch {
+    return undefined
+  }
+}
+
+type Read = <T>(r: () => T) => T | undefined
 
 export function AppBar(props: AppBarProps) {
   const init = props.initial ?? 'closed'
@@ -152,12 +175,14 @@ export function AppBar(props: AppBarProps) {
     setSettingsPage(page)
     setState('settings')
   }
-  createEffect(() => {
-    const r = props.request
-    if (!r) return
-    setPick(r.plugin)
-    setState(r.state)
-  })
+  createEffect(
+    () => props.request,
+    (r) => {
+      if (!r) return
+      setPick(r.plugin)
+      setState(r.state)
+    },
+  )
   const lib = () => props.lib
   const [chips, setChips] = createSignal<Chip[]>([])
   const searching = () => state() === 'search' || state() === 'command' || state() === 'prompt'
@@ -207,25 +232,25 @@ export function AppBar(props: AppBarProps) {
   // 項目は、終わり近くまでスクロールするたびに PAGE 件ずつ足して出す
   const PAGE = 30
   const [shown, setShown] = createSignal(PAGE)
-  createEffect(() => {
-    void [state(), query(), chips()]
-    setShown(PAGE)
-  })
+  createEffect(
+    () => [state(), query(), chips()],
+    () => {
+      setShown(PAGE)
+    },
+  )
   const asking = () => state() === 'search' && !!(query().trim() || chips().length)
-  const [itemHits] = createResource(
+  const itemHits = loadOn(
     () => asking() && { q: query(), chips: filters() },
-    async (k) => (await props.search?.(k.q, k.chips)) ?? [],
+    async (k) => (await props.search?.(k.q, k.chips).catch(() => [])) ?? [],
   )
-  const found = createMemo(() =>
-    asking() ? rankHits(lib(), itemHits.error ? [] : (itemHits.latest ?? []), props.recent) : [],
-  )
+  const found = createMemo(() => (asking() ? rankHits(lib(), latest(itemHits) ?? [], props.recent) : []))
   // 「-」の語の候補に出す、その語を含む項目の数
-  const [containing] = createResource(
+  const containing = loadOn(
     () => {
       const t = parsed().typing
       return state() === 'search' && t?.kind === 'not' && t.text ? `"${t.raw}"` : undefined
     },
-    async (q) => (await props.search?.(q, []))?.length ?? 0,
+    async (q) => (await props.search?.(q, []).catch(() => []))?.length ?? 0,
   )
   const more = () => {
     if (shown() < found().length) setShown(shown() + PAGE)
@@ -247,7 +272,7 @@ export function AppBar(props: AppBarProps) {
     const out: Row[] = []
     if (q.typing)
       out.push(
-        ...candidates(lib(), q.typing, fs, containing.error ? 0 : (containing.latest ?? 0)).map((c): Row => ({
+        ...candidates(lib(), q.typing, fs, latest(containing) ?? 0).map((c): Row => ({
           type: 'filter',
           c,
         })),
@@ -307,7 +332,7 @@ export function AppBar(props: AppBarProps) {
       ['.', '種類'],
       ['-', '除外'],
       ['>', '操作'],
-      ...(aiOn.latest ? [['?', 'AI で検索'] satisfies Hint] : []),
+      ...(latest(aiOn) ? [['?', 'AI で検索'] satisfies Hint] : []),
       ['Esc', '閉じる'],
     ]
   }
@@ -315,13 +340,13 @@ export function AppBar(props: AppBarProps) {
   const onQueryInput = (q: string, composing: boolean) => {
     setIdx(0)
     const head = composing || state() !== 'search' || chips().length ? undefined : fold(q.trimStart())[0]
-    const to = head === '>' ? 'command' : head === '?' && aiOn.latest ? 'prompt' : undefined
+    const to = head === '>' ? 'command' : head === '?' && peek(aiOn) ? 'prompt' : undefined
     if (to) setState(to)
     setQuery(to ? q.trimStart().slice(1) : q)
   }
 
   // AI 検索が有効でなければ、Tab で内容での検索に入れない
-  const [aiOn] = createResource(
+  const aiOn = loadOn(
     () => (searching() && props.contentSearch && props.autoTag) || undefined,
     async (a) => {
       const s = await a.get()
@@ -330,32 +355,39 @@ export function AppBar(props: AppBarProps) {
   )
   const [prepared, setPrepared] = createSignal<'preparing' | 'ready' | { error: string }>()
   // 入るたびに起動を確かめる。止まっていれば、起動し終えるまで「モデルを起動しています」と出す
-  createEffect(() => {
-    if (state() !== 'prompt' || !props.contentSearch) {
-      setPrepared(undefined)
-      return
-    }
-    let live = true
-    onCleanup(() => (live = false))
-    setPrepared('preparing')
-    props.contentSearch.prepare().then(
-      () => live && setPrepared('ready'),
-      (e: unknown) => live && setPrepared({ error: e instanceof Error ? e.message : String(e) }),
-    )
-  })
+  createEffect(
+    () => (state() === 'prompt' && props.contentSearch) || undefined,
+    (cs) => {
+      if (!cs) {
+        setPrepared(undefined)
+        return undefined
+      }
+      let live = true
+      setPrepared('preparing')
+      cs.prepare().then(
+        () => live && setPrepared('ready'),
+        (e: unknown) => live && setPrepared({ error: e instanceof Error ? e.message : String(e) }),
+      )
+      return () => {
+        live = false
+      }
+    },
+  )
   const [settled, setSettled] = createSignal('')
-  createEffect(() => {
-    const q = state() === 'prompt' ? query().trim() : ''
-    const t = window.setTimeout(() => setSettled(q), 250)
-    onCleanup(() => clearTimeout(t))
-  })
-  const [hits] = createResource(
+  createEffect(
+    () => (state() === 'prompt' ? query().trim() : ''),
+    (q) => {
+      const t = window.setTimeout(() => setSettled(q), 250)
+      return () => clearTimeout(t)
+    },
+  )
+  const hits = loadOn(
     () => (state() === 'prompt' && prepared() === 'ready' && settled()) || undefined,
     async (q) => (await props.contentSearch?.search(q).catch(() => undefined)) ?? [],
   )
   const hitRows = createMemo<Row[]>(() => {
     if (state() !== 'prompt' || !settled()) return []
-    return (hits.latest ?? []).flatMap((h) => {
+    return (latest(hits) ?? []).flatMap((h) => {
       const it = lib().byId.get(h.id)
       if (!it) return []
       return [{ type: 'hit' as const, it, at: h.at }]
@@ -393,65 +425,66 @@ export function AppBar(props: AppBarProps) {
       setState('search')
     }
   }
-  onMount(() => window.addEventListener('keydown', onKey))
+  onSettled(() => window.addEventListener('keydown', onKey))
   onCleanup(() => window.removeEventListener('keydown', onKey))
 
   let menuEl!: HTMLDivElement
   const away = (e: PointerEvent) => {
     if (e.target instanceof Node && !menuEl.contains(e.target)) close()
   }
-  createEffect(() => {
-    if (!menuOpen()) return
+  createEffect(menuOpen, (open) => {
+    if (!open) return undefined
     document.addEventListener('pointerdown', away)
-    onCleanup(() => document.removeEventListener('pointerdown', away))
+    return () => document.removeEventListener('pointerdown', away)
   })
 
   // 開くたびに読み直す（コマンドを入れたあとなど）
-  const [plugins, { refetch: reloadPlugins }] = createResource(
-    () => state() === 'plugins' || undefined,
+  const plugins = loadOn(
+    () => state() === 'plugins',
     () => (props.loadPlugins ?? (async () => builtinReport()))(),
   )
-  const [known, { refetch: reloadKnown }] = createResource(
-    () => (state() === 'libraries' && props.libraries) || undefined,
+  const known = loadOn(
+    () => state() === 'libraries' && props.libraries,
     (l) => l.list(),
   )
-  const [usage, { refetch: reloadUsage }] = createResource(
-    () => (state() === 'settings' && props.tidy) || undefined,
+  const usage = loadOn(
+    () => state() === 'settings' && props.tidy,
     (t) => t.usage(),
   )
-  const [unused, { refetch: reloadUnused }] = createResource(
-    () => (state() === 'settings' && props.tidy) || undefined,
+  const unused = loadOn(
+    () => state() === 'settings' && props.tidy,
     (t) => t.unusedPlugins(),
   )
-  const [dev, { mutate: setDev }] = createResource(
-    () => (state() === 'settings' && props.developer) || undefined,
-    (d) => d.get(),
-  )
-  const [app, { refetch: reloadApp }] = createResource(
-    () => ((state() === 'settings' || state() === 'plugins') && props.appSettings) || undefined,
+  const devOf = createMemo(() => (state() === 'settings' && props.developer) || undefined)
+  const [dev, setDev] = createSignal<Developer | undefined>((prev) => {
+    const d = devOf()
+    return d ? d.get() : prev
+  })
+  const app = loadOn(
+    () => (state() === 'settings' || state() === 'plugins') && props.appSettings,
     (a) => a.get(),
   )
-  const [startup, { refetch: reloadStartup }] = createResource(
-    () => (state() === 'settings' && props.startup) || undefined,
+  const startup = loadOn(
+    () => state() === 'settings' && props.startup,
     (s) => s.get(),
   )
-  const [autoTag, { refetch: reloadAutoTag }] = createResource(
-    () => (state() === 'settings' && props.autoTag) || undefined,
+  const autoTag = loadOn(
+    () => state() === 'settings' && props.autoTag,
     (a) => a.get(),
   )
-  const [remote, { refetch: reloadRemote }] = createResource(
-    () => (state() === 'settings' && props.remote) || undefined,
+  const remote = loadOn(
+    () => state() === 'settings' && props.remote,
     (r) => r.status(),
   )
-  createEffect(() => {
-    const r = props.remote
-    if (r) onCleanup(r.onAskClosed(() => state() === 'settings' && void reloadRemote()))
-  })
+  createEffect(
+    () => props.remote,
+    (r) => r?.onAskClosed(() => state() === 'settings' && void refresh(remote)),
+  )
   const [autoTagProgress, setAutoTagProgress] = createSignal<AutoTagProgress>()
-  createEffect(() => {
-    const a = props.autoTag
-    if (a) onCleanup(a.onProgress(setAutoTagProgress))
-  })
+  createEffect(
+    () => props.autoTag,
+    (a) => a?.onProgress(setAutoTagProgress),
+  )
 
   const menuItems = (): NavMenuEntry[] => [
     ...(props.onChooseLibrary
@@ -486,6 +519,149 @@ export function AppBar(props: AppBarProps) {
     if (id === 'window') props.onNewWindow?.()
   }
 
+  const pluginsDialog = (read: Read) => (
+    <PluginsDialog
+      report={read(plugins)}
+      pick={pick()}
+      actions={props.pluginActions}
+      onChanged={
+        props.onPluginsChanged &&
+        (async (quiet) => {
+          await props.onPluginsChanged!(quiet)
+          await refresh(plugins)
+        })
+      }
+      onRefresh={() => refresh(plugins)}
+      commandPaths={read(app)?.commandPaths}
+      onPickCommand={props.appSettings && ((name) => props.appSettings!.pickCommand(name))}
+      onCommandPathChange={
+        props.appSettings &&
+        (async (name, path) => {
+          const a = peek(app) ?? (await props.appSettings!.get())
+          const { [name]: _, ...rest } = a.commandPaths
+          await props.appSettings!.set({ ...a, commandPaths: path ? { ...rest, [name]: path } : rest })
+          await refresh(app)
+        })
+      }
+      onClose={close}
+    />
+  )
+  const librariesDialog = (read: Read) => (
+    <LibrariesDialog
+      libraries={read(known)}
+      onOpen={
+        props.libraries &&
+        (async (path) => {
+          await props.libraries!.switch(path)
+          props.onReopen?.()
+        })
+      }
+      onForget={
+        props.libraries &&
+        (async (path) => {
+          await props.libraries!.forget(path)
+          await refresh(known)
+        })
+      }
+      onChoose={props.onChooseLibrary && (async () => props.onChooseLibrary!())}
+      onClose={close}
+    />
+  )
+  const settingsDialog = (read: Read) => (
+    <SettingsDialog
+      page={settingsPage()}
+      version={version}
+      prefs={prefs()}
+      onPrefsChange={setPrefs}
+      screens={props.screens?.map((s) => ({ value: s.place, label: s.label }))}
+      schemes={schemes()}
+      onSchemesChange={setSchemes}
+      onExportFile={props.exportFile}
+      library={props.library}
+      onOpenLibraries={
+        props.libraries ? () => setState('libraries') : props.onChooseLibrary && (() => void onMenu('library'))
+      }
+      app={read(app)}
+      onAppChange={
+        props.appSettings &&
+        (async (next) => {
+          const before = peek(app)
+          await props.appSettings!.set(next)
+          await refresh(app)
+          if (before && before.thumbSize !== next.thumbSize) props.onReopen?.()
+        })
+      }
+      startup={read(startup)}
+      onStartupChange={
+        props.startup &&
+        (async (on) => {
+          await props.startup!.set(on)
+          await refresh(startup)
+        })
+      }
+      loadNotices={async () => (await import('../notices/third-party.json')).default}
+      usage={read(usage)}
+      unused={read(unused)}
+      onClear={
+        props.tidy &&
+        (async (kind) => {
+          await props.tidy!.clear(kind)
+          props.onReopen?.()
+        })
+      }
+      onRemoveUnused={
+        props.tidy &&
+        (async () => {
+          await props.tidy!.removeUnusedPlugins()
+          await Promise.all([refresh(unused), refresh(usage)])
+        })
+      }
+      autoTag={read(autoTag)}
+      autoTagProgress={autoTagProgress()}
+      onAutoTagChange={
+        props.autoTag &&
+        (async (on) => {
+          try {
+            await props.autoTag!.set(on)
+          } finally {
+            setAutoTagProgress(undefined)
+            await refresh(autoTag)
+          }
+        })
+      }
+      onCancelDownload={props.autoTag && (() => props.autoTag!.cancelDownload())}
+      onSuggestChange={
+        props.autoTag &&
+        (async (mode) => {
+          await props.autoTag!.setSuggest(mode)
+          await refresh(autoTag)
+        })
+      }
+      onSearchChange={
+        props.autoTag &&
+        (async (on) => {
+          await props.autoTag!.setSearch(on)
+          await refresh(autoTag)
+        })
+      }
+      developer={read(dev)}
+      onDeveloperChange={
+        props.developer &&
+        (async (d) => {
+          await props.developer!.set(d)
+          setDev(d)
+          await props.onPluginsChanged?.()
+        })
+      }
+      onPickDevPath={props.developer && ((kind) => props.developer!.pick(kind))}
+      onReload={props.onPluginsChanged && (() => void props.onPluginsChanged!())}
+      remote={read(remote)}
+      remoteActions={props.remote}
+      onRemoteChanged={async () => void (await refresh(remote))}
+      onClose={close}
+    />
+  )
+
   return (
     <>
       <TitleBar
@@ -506,7 +682,7 @@ export function AppBar(props: AppBarProps) {
               class={styles.ib}
               aria-label="検索"
               data-tip="検索（Ctrl P）"
-              aria-expanded={searching()}
+              aria-expanded={searching() ? 'true' : 'false'}
               onClick={() => (searching() ? close() : setState('search'))}
             >
               <Icon name="search" />
@@ -521,7 +697,7 @@ export function AppBar(props: AppBarProps) {
             aria-label="メニュー"
             data-tip="メニュー"
             aria-haspopup="menu"
-            aria-expanded={menuOpen()}
+            aria-expanded={menuOpen() ? 'true' : 'false'}
             onClick={() => (menuOpen() ? close() : setState('menu'))}
           >
             <img class={styles.appIcon} src={appIcon} alt="" />
@@ -535,201 +711,71 @@ export function AppBar(props: AppBarProps) {
         <Show when={props.tabs}>{(t) => <TabStrip {...t()} />}</Show>
       </TitleBar>
       <Show when={searching()}>
-        <SearchPalette
-          mode={state() === 'prompt' ? 'prompt' : state() === 'command' ? 'command' : 'search'}
-          chips={chips().map((c) => c.label)}
-          onRemoveChip={(i) => {
-            setChips(chips().filter((_, j) => j !== i))
-            setIdx(0)
-          }}
-          hints={hints()}
-          query={query()}
-          results={
-            state() === 'prompt' ? (
-              promptResults()
-            ) : rows().length || query().trim() || chips().length ? (
-              <SearchResults lib={lib()} rows={rows()} selected={idx()} terms={terms()} onRun={run} />
-            ) : undefined
-          }
-          onClose={close}
-          onMore={more}
-          onQueryInput={onQueryInput}
-          onInputKeyDown={(e) => {
-            if (e.isComposing) return
-            const sel = shownRows()[idx()]
-            if (e.key === 'Escape') close()
-            else if (e.key === 'Backspace' && !query()) {
-              if (state() === 'search' && chips().length) setChips(chips().slice(0, -1))
-              else if (state() !== 'search') setState('search')
-              else return
-              e.preventDefault()
+        <Loading>
+          <SearchPalette
+            mode={state() === 'prompt' ? 'prompt' : state() === 'command' ? 'command' : 'search'}
+            chips={chips().map((c) => c.label)}
+            onRemoveChip={(i) => {
+              setChips(chips().filter((_, j) => j !== i))
               setIdx(0)
-            } else if (e.key === 'Tab') {
-              const c = sel?.type === 'filter' ? sel : rows().find((r) => r.type === 'filter')
-              if (state() !== 'search' || !parsed().typing || c?.type !== 'filter') return
-              e.preventDefault()
-              commit(c.c)
-            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-              e.preventDefault()
-              const n = shownRows().length
-              setIdx(Math.max(0, Math.min(n - 1, idx() + (e.key === 'ArrowDown' ? 1 : -1))))
-              if (idx() >= n - 5) more()
-            } else if (e.key === 'Enter') {
-              e.preventDefault()
-              if (state() === 'search' && (e.ctrlKey || e.metaKey)) {
-                if (sel?.type === 'filter') return openPage(sel.c)
-                const q = query().trim()
-                close()
-                props.onCreate?.(q || undefined)
-              } else run(sel)
+            }}
+            hints={hints()}
+            query={query()}
+            results={
+              state() === 'prompt' ? (
+                promptResults()
+              ) : rows().length || query().trim() || chips().length ? (
+                <SearchResults lib={lib()} rows={rows()} selected={idx()} terms={terms()} onRun={run} />
+              ) : undefined
             }
-          }}
-        />
+            onClose={close}
+            onMore={more}
+            onQueryInput={onQueryInput}
+            onInputKeyDown={(e) => {
+              if (e.isComposing) return
+              const sel = shownRows()[idx()]
+              if (e.key === 'Escape') close()
+              else if (e.key === 'Backspace' && !query()) {
+                if (state() === 'search' && chips().length) setChips(chips().slice(0, -1))
+                else if (state() !== 'search') setState('search')
+                else return
+                e.preventDefault()
+                setIdx(0)
+              } else if (e.key === 'Tab') {
+                const c = sel?.type === 'filter' ? sel : rows().find((r) => r.type === 'filter')
+                if (state() !== 'search' || !parsed().typing || c?.type !== 'filter') return
+                e.preventDefault()
+                commit(c.c)
+              } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                const n = shownRows().length
+                const next = Math.max(0, Math.min(n - 1, idx() + (e.key === 'ArrowDown' ? 1 : -1)))
+                setIdx(next)
+                if (next >= n - 5) more()
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                if (state() === 'search' && (e.ctrlKey || e.metaKey)) {
+                  if (sel?.type === 'filter') return openPage(sel.c)
+                  const q = query().trim()
+                  close()
+                  props.onCreate?.(q || undefined)
+                } else run(sel)
+              }
+            }}
+          />
+        </Loading>
       </Show>
       <Show when={state() === 'help'}>
         <HelpDialog onClose={close} />
       </Show>
       <Show when={state() === 'plugins'}>
-        <PluginsDialog
-          report={plugins.latest}
-          pick={pick()}
-          actions={props.pluginActions}
-          onChanged={
-            props.onPluginsChanged &&
-            (async (quiet) => {
-              await props.onPluginsChanged!(quiet)
-              await reloadPlugins()
-            })
-          }
-          onRefresh={reloadPlugins}
-          commandPaths={app.latest?.commandPaths}
-          onPickCommand={props.appSettings && ((name) => props.appSettings!.pickCommand(name))}
-          onCommandPathChange={
-            props.appSettings &&
-            (async (name, path) => {
-              const a = app.latest ?? (await props.appSettings!.get())
-              const { [name]: _, ...rest } = a.commandPaths
-              await props.appSettings!.set({ ...a, commandPaths: path ? { ...rest, [name]: path } : rest })
-              await reloadApp()
-            })
-          }
-          onClose={close}
-        />
+        <Loading fallback={pluginsDialog(() => undefined)}>{pluginsDialog(latest)}</Loading>
       </Show>
       <Show when={state() === 'libraries'}>
-        <LibrariesDialog
-          libraries={known.latest}
-          onOpen={
-            props.libraries &&
-            (async (path) => {
-              await props.libraries!.switch(path)
-              props.onReopen?.()
-            })
-          }
-          onForget={
-            props.libraries &&
-            (async (path) => {
-              await props.libraries!.forget(path)
-              await reloadKnown()
-            })
-          }
-          onChoose={props.onChooseLibrary && (async () => props.onChooseLibrary!())}
-          onClose={close}
-        />
+        <Loading fallback={librariesDialog(() => undefined)}>{librariesDialog(latest)}</Loading>
       </Show>
       <Show when={state() === 'settings'}>
-        <SettingsDialog
-          page={settingsPage()}
-          version={version}
-          prefs={prefs()}
-          onPrefsChange={setPrefs}
-          screens={props.screens?.map((s) => ({ value: s.place, label: s.label }))}
-          schemes={schemes()}
-          onSchemesChange={setSchemes}
-          onExportFile={props.exportFile}
-          library={props.library}
-          onOpenLibraries={
-            props.libraries ? () => setState('libraries') : props.onChooseLibrary && (() => void onMenu('library'))
-          }
-          app={app.latest}
-          onAppChange={
-            props.appSettings &&
-            (async (next) => {
-              const before = app.latest
-              await props.appSettings!.set(next)
-              await reloadApp()
-              if (before && before.thumbSize !== next.thumbSize) props.onReopen?.()
-            })
-          }
-          startup={startup.latest}
-          onStartupChange={
-            props.startup &&
-            (async (on) => {
-              await props.startup!.set(on)
-              await reloadStartup()
-            })
-          }
-          loadNotices={async () => (await import('../notices/third-party.json')).default}
-          usage={usage.latest}
-          unused={unused.latest}
-          onClear={
-            props.tidy &&
-            (async (kind) => {
-              await props.tidy!.clear(kind)
-              props.onReopen?.()
-            })
-          }
-          onRemoveUnused={
-            props.tidy &&
-            (async () => {
-              await props.tidy!.removeUnusedPlugins()
-              await Promise.all([reloadUnused(), reloadUsage()])
-            })
-          }
-          autoTag={autoTag.latest}
-          autoTagProgress={autoTagProgress()}
-          onAutoTagChange={
-            props.autoTag &&
-            (async (on) => {
-              try {
-                await props.autoTag!.set(on)
-              } finally {
-                setAutoTagProgress(undefined)
-                await reloadAutoTag()
-              }
-            })
-          }
-          onCancelDownload={props.autoTag && (() => props.autoTag!.cancelDownload())}
-          onSuggestChange={
-            props.autoTag &&
-            (async (mode) => {
-              await props.autoTag!.setSuggest(mode)
-              await reloadAutoTag()
-            })
-          }
-          onSearchChange={
-            props.autoTag &&
-            (async (on) => {
-              await props.autoTag!.setSearch(on)
-              await reloadAutoTag()
-            })
-          }
-          developer={dev.latest}
-          onDeveloperChange={
-            props.developer &&
-            (async (d) => {
-              await props.developer!.set(d)
-              setDev(d)
-              await props.onPluginsChanged?.()
-            })
-          }
-          onPickDevPath={props.developer && ((kind) => props.developer!.pick(kind))}
-          onReload={props.onPluginsChanged && (() => void props.onPluginsChanged!())}
-          remote={remote.latest}
-          remoteActions={props.remote}
-          onRemoteChanged={async () => void (await reloadRemote())}
-          onClose={close}
-        />
+        <Loading fallback={settingsDialog(() => undefined)}>{settingsDialog(latest)}</Loading>
       </Show>
     </>
   )

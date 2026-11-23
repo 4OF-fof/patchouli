@@ -38,7 +38,7 @@ export function NumberField(props: NumberFieldProps) {
       <button
         type="button"
         class={styles.step}
-        tabIndex={-1}
+        tabindex={-1}
         aria-label="減らす"
         data-tip="減らす"
         disabled={props.disabled || props.value <= (props.min ?? -Infinity)}
@@ -51,7 +51,7 @@ export function NumberField(props: NumberFieldProps) {
         id={props.id}
         class={styles.input}
         type="text"
-        inputMode="decimal"
+        inputmode="decimal"
         role="spinbutton"
         aria-label={props['aria-label']}
         aria-valuenow={props.value}
@@ -70,7 +70,7 @@ export function NumberField(props: NumberFieldProps) {
       <button
         type="button"
         class={styles.step}
-        tabIndex={-1}
+        tabindex={-1}
         aria-label="増やす"
         data-tip="増やす"
         disabled={props.disabled || props.value >= (props.max ?? Infinity)}

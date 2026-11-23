@@ -1,4 +1,5 @@
-import { type JSX, Show, createContext, createSignal, onCleanup, onMount, useContext } from 'solid-js'
+import { Show, createContext, createSignal, onCleanup, onSettled, useContext } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { useTabActive } from '../../nav/TabPane/TabPane'
 import styles from './Selection.module.css'
 
@@ -44,10 +45,10 @@ export function createSelection(onDelete?: (ids: string[]) => void): Selection {
   }
 }
 
-const Global = createContext<Selection>()
+const Global = createContext<Selection | null>(null)
 
 /** アプリ全体で 1 つの選択を配る。なければ、選べる範囲ごとに持つ。 */
-export const SelectionProvider = Global.Provider
+export const SelectionProvider = Global
 export const useSelection = () => useContext(Global)
 
 interface Area {
@@ -56,7 +57,7 @@ interface Area {
   click: (e: MouseEvent, id: string, open: () => void) => void
 }
 
-const AreaContext = createContext<Area>()
+const AreaContext = createContext<Area | null>(null)
 
 /** 中のカード（ItemCard）が、選べるかどうかと押したときの動きを知るのに使う。 */
 export const useSelectArea = () => useContext(AreaContext)
@@ -112,7 +113,7 @@ export function SelectArea(props: SelectAreaProps) {
     }
   }
   const offMod = () => setMod(false)
-  onMount(() => {
+  onSettled(() => {
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKey)
     window.addEventListener('blur', offMod)
@@ -164,7 +165,7 @@ export function SelectArea(props: SelectAreaProps) {
   }
 
   return (
-    <AreaContext.Provider value={{ sel, click }}>
+    <AreaContext value={{ sel, click }}>
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 空いた所を押して選択を外す。キーボードでは Esc で外す */}
       <div
         ref={el}
@@ -181,6 +182,6 @@ export function SelectArea(props: SelectAreaProps) {
         {props.children}
         <Show when={box()}>{(s) => <div class={styles.rect} style={s()} />}</Show>
       </div>
-    </AreaContext.Provider>
+    </AreaContext>
   )
 }

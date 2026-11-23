@@ -5,7 +5,7 @@ import { buildLibrary } from '../../model/library'
 import { PINNED_PROJECTS, PINNED_TAGS, TODAY, sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
 import { ScreenFrame } from '../ScreenFrame'
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { EditionScreen } from './EditionScreen'
 
 const meta = {

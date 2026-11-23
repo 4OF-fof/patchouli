@@ -1,4 +1,4 @@
-import { createSignal, onCleanup, onMount } from 'solid-js'
+import { createSignal, onCleanup, onSettled } from 'solid-js'
 import type { TabAction } from '../TabMenu/TabMenu'
 import { ghostOf } from './ghost'
 import type { TabEntry, TabStripProps } from './TabStrip'
@@ -265,6 +265,8 @@ export type TabRow = ReturnType<typeof createTabRow>
 
 /** 置いているあいだ、運んできたタブの受け口を渡しておく。 */
 export function useSlots(props: TabStripProps, row: TabRow) {
-  onMount(() => props.slots?.(row.slots))
+  onSettled(() => {
+    props.slots?.(row.slots)
+  })
   onCleanup(() => props.slots?.(undefined))
 }

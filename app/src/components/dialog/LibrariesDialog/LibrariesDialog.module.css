@@ -37,7 +37,7 @@
   color: var(--accent);
   font-size: var(--fs-list);
 }
-.status[data-error='true'] {
+.status[data-error] {
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -65,7 +65,7 @@
 .listView li:hover {
   background: var(--card);
 }
-.listView li[data-missing='true'] {
+.listView li[data-missing] {
   opacity: 0.5;
 }
 .open {
@@ -87,7 +87,7 @@
   font-size: var(--fs-body);
   font-weight: 600;
 }
-.listView li[data-current='true'] .open b {
+.listView li[data-current] .open b {
   color: var(--accent);
 }
 .path {

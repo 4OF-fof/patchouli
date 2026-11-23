@@ -1,4 +1,4 @@
-import type { JSX } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { middleClick } from '../TabPane/newTab'
 import styles from './LinkRow.module.css'
 

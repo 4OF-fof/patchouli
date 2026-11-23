@@ -1,5 +1,5 @@
-import { For, Show, createSignal, createUniqueId, onMount } from 'solid-js'
-import { Portal } from 'solid-js/web'
+import { For, Show, createSignal, createUniqueId, onSettled } from 'solid-js'
+import { Portal } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
 import { coverPage } from '../../media/WebPage/layer'
@@ -46,7 +46,7 @@ export function Select(props: SelectProps) {
         class={`${styles.root} ${props.class ?? ''}`}
         aria-label={props['aria-label']}
         aria-haspopup="listbox"
-        aria-expanded={open()}
+        aria-expanded={open() ? 'true' : 'false'}
         aria-controls={open() ? listId : undefined}
         disabled={props.disabled}
         onClick={() => (open() ? close(true) : setOpen(true))}
@@ -97,7 +97,7 @@ export function SelectList(props: SelectListProps) {
   const pos = { left: r.left, top: up ? r.top - 4 : r.bottom + 4, width: r.width, up }
 
   usePopover({ pop: () => list, anchor: () => props.anchor, onClose: () => props.onClose(false), move: true })
-  onMount(() => {
+  onSettled(() => {
     list.focus()
     list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   })
@@ -110,8 +110,9 @@ export function SelectList(props: SelectListProps) {
   const move = (i: number) => {
     const n = props.options.length
     if (!n) return
-    setAt(Math.min(n - 1, Math.max(0, i)))
-    list.querySelector(`[data-index="${at()}"]`)?.scrollIntoView({ block: 'nearest' })
+    const next = Math.min(n - 1, Math.max(0, i))
+    setAt(next)
+    list.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: 'nearest' })
   }
   const onListKey = (e: KeyboardEvent) => {
     const keys: Record<string, () => void> = {
@@ -142,7 +143,7 @@ export function SelectList(props: SelectListProps) {
         id={listId()}
         class={styles.list}
         role="listbox"
-        tabIndex={-1}
+        tabindex={-1}
         aria-label={props['aria-label']}
         aria-activedescendant={`${listId()}-${at()}`}
         data-up={pos.up}
@@ -158,10 +159,10 @@ export function SelectList(props: SelectListProps) {
                 id={`${listId()}-${i()}`}
                 class={styles.option}
                 role="option"
-                tabIndex={-1}
+                tabindex={-1}
                 data-index={i()}
                 data-active={i() === at()}
-                aria-selected={o.value === props.value}
+                aria-selected={o.value === props.value ? 'true' : 'false'}
                 onPointerEnter={() => setAt(i())}
                 onClick={() => choose(i())}
               >

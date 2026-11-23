@@ -1,16 +1,5 @@
-import { Portal } from 'solid-js/web'
-import {
-  For,
-  Show,
-  batch,
-  createEffect,
-  createMemo,
-  createResource,
-  createSignal,
-  on,
-  onCleanup,
-  onMount,
-} from 'solid-js'
+import { Portal } from '@solidjs/web'
+import { For, Show, createEffect, createMemo, createSignal, isPending, latest, onCleanup, onSettled } from 'solid-js'
 import { ScrollArea } from '../../components/base/ScrollArea/ScrollArea'
 import { Chip } from '../../components/controls/Chip/Chip'
 import { PlaceSelect } from '../../components/controls/PlaceSelect/PlaceSelect'
@@ -122,6 +111,8 @@ interface Doc {
 export function NoteScreen(props: NoteScreenProps) {
   const lib = () => props.lib
   const note = () => lib().byId.get(props.noteId)
+  // 項目が作り直されるたびに名前の欄を書き直すと、打っている途中の名前が消える
+  const noteName = createMemo(() => note()?.name ?? '')
   const [heads, setHeads] = createSignal(props.headsOpen ?? (prefs().headsOpen && !narrow()))
   const [links, setLinks] = createSignal(!!props.linksOpen)
   const [propsOpen, setPropsOpen] = createSignal(!!props.propsOpen)
@@ -136,23 +127,22 @@ export function NoteScreen(props: NoteScreenProps) {
   const [doc, setDoc] = createSignal<Doc>()
   const [text, setText] = createSignal('')
   createEffect(
-    on(
-      () => props.noteId,
-      (id) => {
-        let live = true
-        onCleanup(() => (live = false))
-        const mtime = note()?.mtime
-        void props.readBody(id).then(
-          (t) =>
-            live &&
-            batch(() => {
-              setText(t)
-              setDoc({ id, base: t, text: t, mtime, queued: false })
-            }),
-          (e: unknown) => props.onError?.(e),
-        )
-      },
-    ),
+    () => props.noteId,
+    (id) => {
+      let live = true
+      const mtime = note()?.mtime
+      void props.readBody(id).then(
+        (t) => {
+          if (!live) return
+          setText(t)
+          setDoc({ id, base: t, text: t, mtime, queued: false })
+        },
+        (e: unknown) => props.onError?.(e),
+      )
+      return () => {
+        live = false
+      }
+    },
   )
   const current = () => {
     const d = doc()
@@ -179,14 +169,12 @@ export function NoteScreen(props: NoteScreenProps) {
   }
   // アプリの外で書き換わったら、編集中の内容と合わせる
   createEffect(
-    on(
-      () => note()?.mtime,
-      (m) => {
-        const d = current()
-        if (d && m !== d.mtime) sync(d)
-      },
-      { defer: true },
-    ),
+    () => note()?.mtime,
+    (m) => {
+      const d = current()
+      if (d && m !== d.mtime) sync(d)
+    },
+    { defer: true },
   )
   const read = () => (current() ? text() : undefined)
   const body = createMemo(() => read() ?? '')
@@ -203,11 +191,11 @@ export function NoteScreen(props: NoteScreenProps) {
   const roomy = () => width() >= HEADS_SIDE
   const sideHeads = () => heads() && roomy()
   let section: HTMLElement | undefined
-  onMount(() => {
-    if (!section || typeof ResizeObserver !== 'function') return
+  onSettled(() => {
+    if (!section || typeof ResizeObserver !== 'function') return undefined
     const ro = new ResizeObserver(([e]) => e && setWidth(e.contentRect.width))
     ro.observe(section)
-    onCleanup(() => ro.disconnect())
+    return () => ro.disconnect()
   })
   const closeHeads = () => {
     setHeads(false)
@@ -220,15 +208,13 @@ export function NoteScreen(props: NoteScreenProps) {
     edited = undefined
   }
   const shown = useTabShown()
-  createEffect(on(() => props.noteId, leave, { defer: true }))
+  createEffect(() => props.noteId, leave, { defer: true })
   createEffect(
-    on(
-      shown,
-      (s) => {
-        if (!s) leave()
-      },
-      { defer: true },
-    ),
+    shown,
+    (s) => {
+      if (!s) leave()
+    },
+    { defer: true },
   )
   onCleanup(leave)
 
@@ -241,10 +227,12 @@ export function NoteScreen(props: NoteScreenProps) {
     button,
     setButton,
   } = useTagPicker({ lib, recentTags: () => props.recentTags, reset: () => [props.noteId, propsOpen()] })
-  const [suggested] = createResource(
-    () => (picking() ? props.noteId : undefined),
-    async (id) => (await props.suggestTags?.(id).catch(() => [])) ?? [],
-  )
+  const suggestedOf = createMemo(() => (picking() ? props.noteId : undefined))
+  const suggested = createMemo<string[] | undefined>((prev) => {
+    const id = suggestedOf()
+    const of = props.suggestTags
+    return id ? (of ? of(id).catch(() => []) : []) : prev
+  })
 
   const rename = (el: HTMLInputElement) => {
     const n = note()
@@ -271,7 +259,7 @@ export function NoteScreen(props: NoteScreenProps) {
                 class={styles.name}
                 type="text"
                 aria-label="ノートの名前"
-                value={n().name}
+                value={noteName()}
                 onKeyDown={(e) => {
                   if (e.isComposing) return
                   if (e.key === 'Enter') {
@@ -326,7 +314,7 @@ export function NoteScreen(props: NoteScreenProps) {
                     <Chip
                       ref={setButton}
                       dashed
-                      aria-expanded={picking()}
+                      aria-expanded={picking() ? 'true' : 'false'}
                       aria-haspopup="dialog"
                       onClick={togglePicker}
                     >
@@ -339,7 +327,7 @@ export function NoteScreen(props: NoteScreenProps) {
                         tags={n().tags}
                         all={allTags()}
                         recent={recent()}
-                        suggested={suggested.state === 'ready' ? suggested() : undefined}
+                        suggested={isPending(() => suggested()) ? undefined : latest(suggested)}
                         anchor={button()}
                         onToggle={(t, add) => props.onTag?.(n().id, t, add)}
                         onClose={closePicker}
@@ -420,7 +408,7 @@ export function NoteScreen(props: NoteScreenProps) {
                 <span class={styles.barTools}>
                   <BarButton
                     label={lib().pins.includes(n().id) ? 'ピン留めを解除' : 'ピン留め'}
-                    aria-pressed={lib().pins.includes(n().id)}
+                    aria-pressed={lib().pins.includes(n().id) ? 'true' : 'false'}
                     onClick={() => props.onTogglePin?.(n().id)}
                   >
                     <Icon name="pin" size={15} class={styles.pinGlyph} />
@@ -428,7 +416,7 @@ export function NoteScreen(props: NoteScreenProps) {
                   <BarButton
                     ref={moreBtn}
                     label="その他"
-                    aria-expanded={!!moreBtn && itemMenu?.anchor() === moreBtn}
+                    aria-expanded={!!moreBtn && itemMenu?.anchor() === moreBtn ? 'true' : 'false'}
                     onClick={more}
                   >
                     <Icon name="more" size={15} />

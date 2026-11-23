@@ -1,4 +1,5 @@
-import { type JSX, type Ref, createSignal, onCleanup, onMount, splitProps } from 'solid-js'
+import { type Ref, createSignal, omit, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import styles from './ScrollArea.module.css'
 
 export interface ScrollAreaProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 'ref' | 'class'> {
@@ -9,10 +10,10 @@ export interface ScrollAreaProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>
 }
 
 export function ScrollArea(props: ScrollAreaProps) {
-  const [local, rest] = splitProps(props, ['class', 'viewClass', 'ref', 'axis', 'children'])
+  const rest = omit(props, 'class', 'viewClass', 'ref', 'axis', 'children')
   let view!: HTMLDivElement
   let track!: HTMLDivElement
-  const x = () => local.axis === 'x'
+  const x = () => props.axis === 'x'
   const [thumb, setThumb] = createSignal({ size: 0, at: 0 })
   const [scrolling, setScrolling] = createSignal(false)
   const [near, setNear] = createSignal(false)
@@ -78,7 +79,7 @@ export function ScrollArea(props: ScrollAreaProps) {
     view.scrollBy(x() ? { left: by, behavior: 'smooth' } : { top: by, behavior: 'smooth' })
   }
 
-  onMount(() => {
+  onSettled(() => {
     const ro = new ResizeObserver(measure)
     const watch = () => {
       ro.disconnect()
@@ -92,30 +93,30 @@ export function ScrollArea(props: ScrollAreaProps) {
     watch()
     mo.observe(view, { childList: true })
     measure()
-    onCleanup(() => {
+    return () => {
       ro.disconnect()
       mo.disconnect()
       clearTimeout(idle)
-    })
+    }
   })
 
   return (
     <div
-      class={`${styles.root} ${local.class ?? ''}`}
+      class={`${styles.root} ${props.class ?? ''}`}
       data-axis={x() ? 'x' : 'y'}
       onPointerMove={onMove}
       onPointerLeave={() => setNear(false)}
     >
       <div
         {...rest}
-        class={`${styles.view} ${local.viewClass ?? ''}`}
+        class={`${styles.view} ${props.viewClass ?? ''}`}
         ref={(el) => {
           view = el
-          if (typeof local.ref === 'function') local.ref(el)
+          if (typeof props.ref === 'function') props.ref(el)
         }}
         onScroll={onScroll}
       >
-        {local.children}
+        {props.children}
       </div>
       <div
         class={styles.track}

@@ -37,7 +37,7 @@
   width: auto;
   height: 10px;
 }
-.track[data-shown='true'] {
+.track[data-shown] {
   opacity: 1;
   pointer-events: auto;
 }
@@ -63,11 +63,11 @@
     height 0.15s,
     background 0.15s;
 }
-.track[data-active='true'] .thumb {
+.track[data-active] .thumb {
   width: 7px;
   background: var(--muted);
 }
-.root[data-axis='x'] .track[data-active='true'] .thumb {
+.root[data-axis='x'] .track[data-active] .thumb {
   width: auto;
   height: 7px;
 }

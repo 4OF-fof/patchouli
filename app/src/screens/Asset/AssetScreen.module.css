@@ -100,11 +100,11 @@
 .fade {
   transition: opacity 0.2s ease;
 }
-.root[data-idle='true'] {
+.root[data-idle] {
   --player-controls: 0;
   --player-events: none;
 }
-.root[data-idle='true'] .fade {
+.root[data-idle] .fade {
   opacity: 0;
   pointer-events: none;
 }
@@ -184,13 +184,13 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-.root[data-info='true'] .more {
+.root[data-info] .more {
   right: min(340px, 100% - 84px);
 }
-.root[data-info='true'] .pin {
+.root[data-info] .pin {
   right: min(378px, 100% - 46px);
 }
-.root[data-info='true'] .infoBtn,
+.root[data-info] .infoBtn,
 .more[aria-expanded='true'] {
   background: var(--accent-soft);
   color: var(--accent);
@@ -200,9 +200,9 @@
   opacity: 1;
   pointer-events: auto;
 }
-.root[data-info='true'] .pin,
-.root[data-info='true'] .more,
-.root[data-info='true'] .infoBtn {
+.root[data-info] .pin,
+.root[data-info] .more,
+.root[data-info] .infoBtn {
   opacity: 1;
   pointer-events: auto;
 }
@@ -360,10 +360,10 @@ details[open] > .sum > .sumIcon {
     top: 52px;
     max-height: calc(100% - 60px);
   }
-  .root[data-info='true'] .more {
+  .root[data-info] .more {
     right: 54px;
   }
-  .root[data-info='true'] .pin {
+  .root[data-info] .pin {
     right: 92px;
   }
 }

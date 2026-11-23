@@ -126,7 +126,7 @@
   background: var(--accent-soft);
   color: var(--ink);
 }
-.item[data-missing='true'] > span {
+.item[data-missing] > span {
   color: var(--muted);
 }
 .item > span {
@@ -185,7 +185,7 @@
   color: var(--accent);
   font-size: var(--fs-list);
 }
-.status[data-error='true'] {
+.status[data-error] {
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -301,8 +301,8 @@
 .use {
   color: var(--ink-2);
 }
-.row[data-full='true'] .name,
-.row[data-full='true'] .hint {
+.row[data-full] .name,
+.row[data-full] .hint {
   color: var(--warm-ink);
 }
 .chips {

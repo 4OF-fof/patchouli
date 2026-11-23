@@ -1,4 +1,5 @@
-import { type Accessor, type JSX, createContext, useContext } from 'solid-js'
+import { type Accessor, createContext, onCleanup, useContext } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { type Host, HostProvider, MAIN_HOST } from '../../../window/host'
 import type { Rect } from '../SplitView/split'
 import styles from './TabPane.module.css'
@@ -33,11 +34,18 @@ const pct = (v: number) => `${v * 100}%`
 /** 1 つのタブの画面。裏に回っても消さずに隠しておき、スクロールや再生の位置を残す。 */
 export function TabPane(props: TabPaneProps) {
   const shown = () => props.shown ?? props.active
+  const focus = () => props.onFocus?.()
+  let root: HTMLDivElement | undefined
+  onCleanup(() => root?.removeEventListener('pointerdown', focus, true))
   return (
     <HostProvider value={() => props.host?.() ?? MAIN_HOST}>
-      <ActiveContext.Provider value={() => props.active}>
-        <ShownContext.Provider value={shown}>
+      <ActiveContext value={() => props.active}>
+        <ShownContext value={shown}>
           <div
+            ref={(el) => {
+              root = el
+              el.addEventListener('pointerdown', focus, true)
+            }}
             class={styles.root}
             data-active={shown()}
             inert={!shown() || undefined}
@@ -49,7 +57,6 @@ export function TabPane(props: TabPaneProps) {
                 height: pct(props.rect.h),
               }
             }
-            on:pointerdown={{ handleEvent: () => props.onFocus?.(), capture: true }}
             onContextMenu={(e) => props.onContextMenu?.(e)}
           >
             <div class={styles.top}>
@@ -58,8 +65,8 @@ export function TabPane(props: TabPaneProps) {
             </div>
             <div class={styles.body}>{props.children}</div>
           </div>
-        </ShownContext.Provider>
-      </ActiveContext.Provider>
+        </ShownContext>
+      </ActiveContext>
     </HostProvider>
   )
 }

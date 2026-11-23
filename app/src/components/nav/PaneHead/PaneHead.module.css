@@ -35,7 +35,7 @@
   color: var(--muted);
   cursor: grab;
 }
-.tab[data-current='true'] {
+.tab[data-current] {
   z-index: 1;
   background: var(--paper);
   color: var(--ink);

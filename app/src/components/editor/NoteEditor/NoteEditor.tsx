@@ -4,7 +4,18 @@ import { languages } from '@codemirror/language-data'
 import { ChangeSet, EditorState, Prec, type Text, Transaction } from '@codemirror/state'
 import { EditorView, type ViewUpdate, keymap } from '@codemirror/view'
 import { GFM } from '@lezer/markdown'
-import { For, Show, createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount } from 'solid-js'
+import {
+  For,
+  Loading,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  latest,
+  onCleanup,
+  onFlush as afterFlush,
+  onSettled,
+} from 'solid-js'
 import { BUILTIN_NOTES } from '../../../plugins/builtin'
 import { hostOf } from '../../../plugins/links'
 import type { CodeInfo, NotesInfo } from '../../../plugins/types'
@@ -442,7 +453,7 @@ export function NoteEditor(props: NoteEditorProps) {
     return true
   }
 
-  onMount(() => {
+  const createView = () => {
     view = new EditorView({
       parent: root,
       state: EditorState.create({
@@ -580,10 +591,18 @@ export function NoteEditor(props: NoteEditorProps) {
       },
       text: () => view?.state.doc.toString() ?? last,
     })
+  }
+  let disposed = false
+  // 埋め込みとコードブロックは CodeMirror が描くときに中身を render するので、CodeMirror は Solid の更新が済んでから動かす
+  onSettled(() => {
+    afterFlush(() => {
+      if (!disposed) createView()
+    })
   })
 
   const unflush = onFlush(flush)
   onCleanup(() => {
+    disposed = true
     unflush()
     flush()
     if (hoverTimer) clearTimeout(hoverTimer)
@@ -592,9 +611,9 @@ export function NoteEditor(props: NoteEditorProps) {
   })
 
   createEffect(
-    on(
-      () => props.value,
-      (val) => {
+    () => props.value,
+    (val) => {
+      afterFlush(() => {
         const v = view
         if (!v || val === last || val === v.state.doc.toString()) return
         last = val
@@ -604,20 +623,26 @@ export function NoteEditor(props: NoteEditorProps) {
         })
         setSlash(undefined)
         setPicking(undefined)
-      },
-      { defer: true },
-    ),
+      })
+    },
+    { defer: true },
   )
 
   createEffect(
-    on(
-      () => props.lib,
-      () => view?.dispatch({ effects: refresh.of(null) }),
-      { defer: true },
-    ),
+    () => props.lib,
+    () => {
+      afterFlush(() => view?.dispatch({ effects: refresh.of(null) }))
+    },
+    { defer: true },
   )
 
-  createEffect(on(syntax, () => view?.dispatch({ effects: refresh.of(null) }), { defer: true }))
+  createEffect(
+    syntax,
+    () => {
+      afterFlush(() => view?.dispatch({ effects: refresh.of(null) }))
+    },
+    { defer: true },
+  )
 
   let frame = 0
   // 送ってリンクが動いたら、浮かべた表示は元の位置に残さず消す
@@ -631,7 +656,7 @@ export function NoteEditor(props: NoteEditorProps) {
       place(v, false)
     })
   }
-  onMount(() => document.addEventListener('scroll', onScroll, true))
+  onSettled(() => document.addEventListener('scroll', onScroll, true))
   onCleanup(() => {
     document.removeEventListener('scroll', onScroll, true)
     cancelAnimationFrame(frame)
@@ -708,13 +733,15 @@ export function NoteEditor(props: NoteEditorProps) {
 
   const [sizing, setSizing] = createSignal(false)
   const activeAt = createMemo(() => active()?.from)
-  createEffect(on(activeAt, () => setSizing(false)))
+  createEffect(activeAt, () => {
+    setSizing(false)
+  })
   // 画像の大きさは読み込んでから分かるので、読み込むたびに数え直す
   const [loads, setLoads] = createSignal(0)
   const loaded = (e: Event) => {
-    if (e.target instanceof HTMLImageElement) setLoads(loads() + 1)
+    if (e.target instanceof HTMLImageElement) setLoads((n) => n + 1)
   }
-  onMount(() => root.addEventListener('load', loaded, true))
+  onSettled(() => root.addEventListener('load', loaded, true))
   onCleanup(() => root.removeEventListener('load', loaded, true))
   const scales = (r: Ref) => {
     loads()
@@ -736,18 +763,19 @@ export function NoteEditor(props: NoteEditorProps) {
     const same = h?.id ? h.id === a?.id : h?.url === a?.href
     return h && !same ? { id: h.id, url: h.url, left: h.left, top: h.bottom + 6 } : undefined
   }
-  const [preview] = createResource(
-    () => shown()?.url,
-    (url) => props.urlPreviewOf?.(url).catch(() => undefined),
-  )
+  const shownUrl = createMemo(() => shown()?.url)
+  const preview = createMemo(() => {
+    const url = shownUrl()
+    return url ? props.urlPreviewOf?.(url).catch(() => undefined) : undefined
+  })
   createEffect(
-    on(
-      () => preview.latest,
-      (_, prev) => revokeThumb(prev),
-      { defer: true },
-    ),
+    () => latest(preview),
+    (p, prev) => {
+      if (p !== prev) revokeThumb(prev)
+    },
+    { defer: true },
   )
-  onCleanup(() => revokeThumb(preview.latest))
+  onCleanup(() => revokeThumb(latest(preview)))
 
   return (
     <>
@@ -765,7 +793,7 @@ export function NoteEditor(props: NoteEditorProps) {
           <div
             class={styles.menu}
             role="listbox"
-            tabIndex={-1}
+            tabindex={-1}
             aria-label="書式"
             style={{ left: `${s().left}px`, top: `${s().bottom + 6}px` }}
             onMouseDown={(e) => e.preventDefault()}
@@ -778,8 +806,8 @@ export function NoteEditor(props: NoteEditorProps) {
                   <div
                     class={styles.item}
                     role="option"
-                    tabIndex={-1}
-                    aria-selected={i() === slashIdx()}
+                    tabindex={-1}
+                    aria-selected={i() === slashIdx() ? 'true' : 'false'}
                     onMouseEnter={() => setSlashIdx(i())}
                     onClick={() => chooseSlash(it.action)}
                   >
@@ -802,7 +830,7 @@ export function NoteEditor(props: NoteEditorProps) {
             <div
               class={styles.linkMenu}
               role="toolbar"
-              tabIndex={-1}
+              tabindex={-1}
               aria-label={embed() ? '埋め込み' : 'リンク'}
               style={{
                 left: `${r().left}px`,
@@ -846,14 +874,18 @@ export function NoteEditor(props: NoteEditorProps) {
                 </button>
               </Show>
               <Show when={embed() && scales(r()).length > 1}>
-                <button type="button" aria-expanded={sizing()} onClick={() => setSizing(!sizing())}>
+                <button type="button" aria-expanded={sizing() ? 'true' : 'false'} onClick={() => setSizing(!sizing())}>
                   サイズを変更
                 </button>
                 <Show when={sizing()}>
                   <span class={styles.menuSep} />
                   <For each={scales(r())}>
                     {(s) => (
-                      <button type="button" aria-pressed={r().scale === s} onClick={() => resize(r(), s)}>
+                      <button
+                        type="button"
+                        aria-pressed={r().scale === s ? 'true' : 'false'}
+                        onClick={() => resize(r(), s)}
+                      >
                         {s}%
                       </button>
                     )}
@@ -879,15 +911,28 @@ export function NoteEditor(props: NoteEditorProps) {
       </Show>
       <Show when={!selected() && shown()?.url}>
         {(url) => (
-          <QuickView
-            id={url()}
-            name={preview()?.title ?? hostOf(url()) ?? url()}
-            kind="URL"
-            text={url()}
-            image={preview()?.thumb}
-            left={shown()?.left ?? 0}
-            top={shown()?.top ?? 0}
-          />
+          <Loading
+            fallback={
+              <QuickView
+                id={url()}
+                name={hostOf(url()) ?? url()}
+                kind="URL"
+                text={url()}
+                left={shown()?.left ?? 0}
+                top={shown()?.top ?? 0}
+              />
+            }
+          >
+            <QuickView
+              id={url()}
+              name={latest(preview)?.title ?? hostOf(url()) ?? url()}
+              kind="URL"
+              text={url()}
+              image={latest(preview)?.thumb}
+              left={shown()?.left ?? 0}
+              top={shown()?.top ?? 0}
+            />
+          </Loading>
         )}
       </Show>
       <Show when={!selected() && shown()?.id ? shown() : undefined}>
@@ -915,7 +960,7 @@ export function NoteEditor(props: NoteEditorProps) {
             ref={bar}
             class={styles.bar}
             role="toolbar"
-            tabIndex={-1}
+            tabindex={-1}
             aria-label="書式"
             style={{ left: `${s().left}px`, top: `${s().top - 8}px` }}
             onMouseDown={(e) => e.preventDefault()}
@@ -935,7 +980,7 @@ export function NoteEditor(props: NoteEditorProps) {
                   type="button"
                   data-tip={b.label}
                   aria-label={b.label}
-                  aria-pressed={s().marks.includes(b.mark)}
+                  aria-pressed={s().marks.includes(b.mark) ? 'true' : 'false'}
                   onClick={() => view && toggleWrap(view, b.wrap)}
                 >
                   <Icon name={b.icon} />
@@ -946,7 +991,7 @@ export function NoteEditor(props: NoteEditorProps) {
               type="button"
               data-tip="リンク"
               aria-label="リンク"
-              aria-pressed={s().marks.includes('link')}
+              aria-pressed={s().marks.includes('link') ? 'true' : 'false'}
               onClick={linkSelection}
             >
               <Icon name="link" />

@@ -61,7 +61,7 @@
     0 0 0 2px var(--paper),
     0 0 0 4px var(--accent);
 }
-.q[data-later='true'] {
+.q[data-later] {
   opacity: 0.45;
 }
 .ok {

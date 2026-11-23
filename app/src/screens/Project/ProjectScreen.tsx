@@ -1,4 +1,4 @@
-import { Index, Show, createEffect, createMemo, createSignal, on } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { Icon } from '../../components/base/Icon/Icon'
 import { Kbd } from '../../components/base/Kbd/Kbd'
 import { Button } from '../../components/controls/Button/Button'
@@ -36,13 +36,20 @@ export function ProjectScreen(props: ProjectScreenProps) {
   const p = () => lib().projectBy.get(props.name)
   const [pinned, setPinned] = createSignal(!!props.pinned)
   createEffect(
-    on(
-      () => props.pinned,
-      (v) => setPinned(!!v),
-      { defer: true },
-    ),
+    () => props.pinned,
+    (v) => {
+      setPinned(!!v)
+    },
+    { defer: true },
   )
   const [editing, setEditing] = createSignal(!!props.editing)
+  let nameInput: HTMLInputElement | undefined
+  createEffect(
+    () => editing(),
+    (on) => {
+      if (on && props.editing) nameInput?.select()
+    },
+  )
   const [addOpen, setAddOpen] = createSignal(!!props.addOpen)
   const [draft, setDraft] = createSignal(props.name)
   const [flat, setFlat] = createSignal(false)
@@ -75,7 +82,7 @@ export function ProjectScreen(props: ProjectScreenProps) {
             <Show when={editing()} fallback={<h1>{pr().name}</h1>}>
               <h1>
                 <input
-                  ref={(el) => props.editing && queueMicrotask(() => el.select())}
+                  ref={nameInput}
                   class={shared.nameEdit}
                   type="text"
                   aria-label="プロジェクト名"
@@ -133,7 +140,7 @@ export function ProjectScreen(props: ProjectScreenProps) {
           sideLabel="概要"
           side={
             <>
-              <Index each={shownCover()}>
+              <For keyed={false} each={shownCover()}>
                 {(c, i) => {
                   const move = (by: number) => save(movedShown(cover(), isShown, i, by))
                   const remove = () => save(cover().filter((y) => y.id !== c().id))
@@ -170,7 +177,7 @@ export function ProjectScreen(props: ProjectScreenProps) {
                     </Show>
                   )
                 }}
-              </Index>
+              </For>
               <Show when={editing()}>
                 <AddPart
                   parts={[...addable(PARTS, PART_TYPES, cover()), ...addableCards(props.cards, 'project', cover())]}

@@ -1,4 +1,5 @@
-import { type JSX, createEffect } from 'solid-js'
+import { createEffect } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon, type IconName } from '../../base/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
@@ -33,9 +34,12 @@ const ICON: Record<Exclude<ResultKind, 'asset'>, IconName> = {
 
 export function ResultRow(props: ResultRowProps) {
   let el!: HTMLDivElement
-  createEffect(() => {
-    if (props.selected) el.scrollIntoView({ block: 'nearest' })
-  })
+  createEffect(
+    () => props.selected,
+    (selected) => {
+      if (selected) el.scrollIntoView({ block: 'nearest' })
+    },
+  )
   return (
     // キー操作は検索欄の ↑↓ Enter が受け持つ（combobox）ので、行はマウスで押せるだけにする
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events
@@ -43,9 +47,9 @@ export function ResultRow(props: ResultRowProps) {
       ref={el}
       class={styles.root}
       role="option"
-      tabIndex={-1}
+      tabindex={-1}
       data-kind={props.kind}
-      aria-selected={!!props.selected}
+      aria-selected={props.selected ? 'true' : 'false'}
       onClick={() => props.onClick?.()}
       {...middleClick(() => {
         if (props.kind === 'note' || props.kind === 'asset' || props.kind === 'project') props.onClick?.()

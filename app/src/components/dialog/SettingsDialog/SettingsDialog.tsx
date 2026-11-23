@@ -1,4 +1,5 @@
-import { type Component, For, type JSX, Show, createMemo, createResource, createSignal } from 'solid-js'
+import { type Component, For, Loading, Show, createMemo, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type {
   AppSettings,
   AutoTag,
@@ -657,7 +658,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
             {
               page: 'about' as const,
               words: '権利表示 ライセンス 使用しているソフトウェア',
-              body: () => <NoticesView notices={notices()} />,
+              body: () => (
+                <Loading fallback={<NoticesView />}>
+                  <NoticesView notices={notices()} />
+                </Loading>
+              ),
             },
           ]
         : []),
@@ -691,10 +696,11 @@ export function SettingsDialog(props: SettingsDialogProps) {
   const current = () => pages().find((p) => p.id === picked()) ?? pages()[0]
   const searching = () => words().length > 0
   const shown = () => (searching() ? pages() : current() ? [current()] : [])
-  const [notices] = createResource(
-    () => (shown().some((p) => p.id === 'about') && props.loadNotices) || undefined,
-    (load) => load(),
-  )
+  const noticesSource = createMemo(() => (shown().some((p) => p.id === 'about') && props.loadNotices) || undefined)
+  const notices = createMemo(() => {
+    const load = noticesSource()
+    return load ? load() : undefined
+  })
   const groupsOf = (page: SettingsPage) => {
     const out: { name?: string; entries: Entry[] }[] = []
     for (const e of hits()) {
@@ -923,7 +929,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
               <button
                 type="button"
                 class={styles.item}
-                aria-current={!searching() && current()?.id === p.id}
+                aria-current={!searching() && current()?.id === p.id ? 'true' : 'false'}
                 onClick={() => {
                   setQuery('')
                   setPicked(p.id)

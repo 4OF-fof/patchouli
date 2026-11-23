@@ -40,8 +40,8 @@
   color: var(--muted);
   font-size: var(--fs-meta);
 }
-.risks li[data-full='true'],
-.risks li[data-full='true'] small {
+.risks li[data-full],
+.risks li[data-full] small {
   color: var(--warm-ink);
 }
 .script {

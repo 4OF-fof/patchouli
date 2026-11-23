@@ -33,7 +33,7 @@ export function PlaceSelect(props: PlaceSelectProps) {
         class={`${styles.root} ${props.class ?? ''}`}
         aria-label={props['aria-label']}
         aria-haspopup="menu"
-        aria-expanded={!!at()}
+        aria-expanded={at() ? 'true' : 'false'}
         onClick={() => (at() ? close() : open())}
       >
         <span class={styles.value}>{props.lib.placeName(props.value) ?? '所属なし'}</span>

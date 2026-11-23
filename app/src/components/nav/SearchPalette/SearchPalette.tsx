@@ -1,4 +1,5 @@
-import { type JSX, For, Show, createEffect } from 'solid-js'
+import { For, Show, createEffect } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon } from '../../base/Icon/Icon'
 import { Kbd } from '../../base/Kbd/Kbd'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
@@ -77,10 +78,12 @@ export interface SearchPaletteProps {
 export function SearchPalette(props: SearchPaletteProps) {
   let input: HTMLInputElement | undefined
   const mode = () => MODES[props.mode ?? 'search']
-  createEffect(() => {
-    void props.mode
-    queueMicrotask(() => input?.focus())
-  })
+  createEffect(
+    () => props.mode,
+    () => {
+      queueMicrotask(() => input?.focus())
+    },
+  )
   return (
     <div
       ref={coverPage}
@@ -98,7 +101,7 @@ export function SearchPalette(props: SearchPaletteProps) {
             {(c, i) => (
               <Chip
                 class={styles.chip}
-                tabIndex={-1}
+                tabindex={-1}
                 removeLabel="絞り込みを外す"
                 onRemove={() => {
                   props.onRemoveChip?.(i())
