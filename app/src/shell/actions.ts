@@ -8,8 +8,6 @@ export interface Action {
   icon?: IconName
   /** 「Ctrl Shift P」のように半角スペースで区切る。矢印は ← → ↑ ↓ と書く */
   keys?: string
-  /** 帯にボタンとして出す */
-  bar?: boolean
   /** キーでだけ実行する。検索パレットでは実行せず、「キーだけの操作」の段に並べる */
   keyOnly?: boolean
   enabled?: () => boolean
@@ -47,7 +45,7 @@ const ignored = (t: EventTarget | null) =>
   t instanceof HTMLElement &&
   (t.isContentEditable || !!t.closest('input, textarea, select, [role="dialog"], [role="menu"]'))
 
-/** 帯のボタン・検索パレット・ショートカットに出す操作。 */
+/** 検索パレットとショートカットに出す操作。 */
 export function createActions() {
   const [entries, setEntries] = createSignal<Entry[]>([])
   const add = (e: Entry) => {
