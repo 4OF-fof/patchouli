@@ -15,11 +15,12 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
-  ItemGrid,
   NoMatch,
+  PinnedGrids,
   ViewTools,
   createCollection,
   focusedIn,
+  splitPinned,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import { InfoPopover } from '../collection/InfoPopover'
@@ -95,7 +96,8 @@ function Body(props: { project: Project; editing: boolean }) {
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja'))
       : []
   })
-  const order = createMemo(() => items().map((it) => it.id))
+  const split = createMemo(() => splitPinned(items(), lib().pins))
+  const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
   const meta = () => `${c.narrowed() ? `${all().filter(c.match()).length} / ${all().length}` : all().length} 件`
 
   const cover = () => props.project.cover
@@ -254,7 +256,14 @@ function Body(props: { project: Project; editing: boolean }) {
                 </section>
               </Show>
               <Show when={items().length}>
-                <ItemGrid c={c} items={items()} scroll={() => scroll} info={info} onOpen={open} />
+                <PinnedGrids
+                  c={c}
+                  pinned={split().pinned}
+                  rest={split().rest}
+                  scroll={() => scroll}
+                  info={info}
+                  onOpen={open}
+                />
               </Show>
             </Show>
           </Show>

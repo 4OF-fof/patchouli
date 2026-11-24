@@ -14,11 +14,12 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
-  ItemGrid,
   NoMatch,
+  PinnedGrids,
   ViewTools,
   createCollection,
   focusedIn,
+  splitPinned,
 } from '../collection/collection'
 import { InfoPopover } from '../collection/InfoPopover'
 import { createInfo } from '../collection/info'
@@ -69,7 +70,8 @@ export function TagPage(props: { view: TagView }) {
     const s = shown()
     return c.arrange(s === ALL ? all() : all().filter((i) => hasTag(i, s)))
   })
-  const order = createMemo(() => items().map((it) => it.id))
+  const split = createMemo(() => splitPinned(items(), lib().pins))
+  const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
   const meta = () => `${c.narrowed() ? `${all().filter(c.match()).length} / ${all().length}` : all().length} 件`
 
   const desc = () => {
@@ -169,7 +171,14 @@ export function TagPage(props: { view: TagView }) {
             fallback={<EmptyState class={shared.empty} icon="hash" text="このタグが付いた項目はありません" />}
           >
             <Show when={items().length} fallback={<NoMatch c={c} />}>
-              <ItemGrid c={c} items={items()} scroll={() => scroll} info={info} onOpen={open} />
+              <PinnedGrids
+                c={c}
+                pinned={split().pinned}
+                rest={split().rest}
+                scroll={() => scroll}
+                info={info}
+                onOpen={open}
+              />
             </Show>
           </Show>
         </SelectArea>

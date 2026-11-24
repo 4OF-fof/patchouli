@@ -183,6 +183,41 @@ export function ItemGrid(props: ItemGridProps) {
   )
 }
 
+/** ピン留めした項目をピン留めした順に先へ分ける。 */
+export const splitPinned = (items: Item[], pins: readonly string[]) => {
+  const byId = new Map(items.map((it) => [it.id, it]))
+  const pinned = pins.flatMap((id) => byId.get(id) ?? [])
+  const on = new Set(pinned.map((it) => it.id))
+  return { pinned, rest: items.filter((it) => !on.has(it.id)) }
+}
+
+export interface PinnedGridsProps extends Omit<ItemGridProps, 'items'> {
+  pinned: Item[]
+  rest: Item[]
+}
+
+/** 「ピン留め」と「その他」の段。ピン留めがなければ見出しを付けずに並べる。 */
+export function PinnedGrids(props: PinnedGridsProps) {
+  const grid = (items: () => Item[]) => (
+    <ItemGrid c={props.c} items={items()} scroll={props.scroll} info={props.info} onOpen={props.onOpen} />
+  )
+  const section = (label: string, items: () => Item[]) => (
+    <section class={styles.section} aria-label={label}>
+      <h2 class={styles.heading}>
+        {label}
+        <span class={styles.count}>{items().length}</span>
+      </h2>
+      {grid(items)}
+    </section>
+  )
+  return (
+    <Show when={props.pinned.length} fallback={<Show when={props.rest.length}>{grid(() => props.rest)}</Show>}>
+      {section('ピン留め', () => props.pinned)}
+      <Show when={props.rest.length}>{section('その他', () => props.rest)}</Show>
+    </Show>
+  )
+}
+
 /** I キーで情報を開く項目。フォーカスしたカード */
 export const focusedIn = (scroll: HTMLElement) => {
   const el = scroll.ownerDocument.activeElement?.closest<HTMLElement>('[data-select]')

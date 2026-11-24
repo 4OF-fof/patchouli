@@ -11,8 +11,8 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
-  ItemGrid,
   NoMatch,
+  PinnedGrids,
   ViewTools,
   createCollection,
   focusedIn,
@@ -22,7 +22,7 @@ import { InfoPopover } from '../collection/InfoPopover'
 import { createInfo } from '../collection/info'
 import styles from '../collection/Collection.module.css'
 
-/** すべての項目の一覧。フォルダに入っていない項目とフォルダを並べ、ピン留めした項目は先頭の段に分ける。 */
+/** すべての項目の一覧。フォルダ・ピン留めした項目・フォルダに入っていない項目の順に並べる。 */
 export function AllPage() {
   const page = usePage()
   const { lib } = useLibrary()
@@ -60,9 +60,6 @@ export function AllPage() {
   }
   const info = createInfo()
   useActions(() => [{ id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: () => info.toggle(focusedIn(scroll)) }])
-  const grid = (items: () => Item[]) => (
-    <ItemGrid c={c} items={items()} scroll={() => scroll} info={info} onOpen={open} />
-  )
 
   return (
     <div class={styles.root}>
@@ -81,14 +78,6 @@ export function AllPage() {
           <FilterChips c={c} />
           <Show when={total()} fallback={<EmptyState class={styles.empty} icon="grid" text="まだ項目がありません" />}>
             <Show when={pinned().length || folders().length || rest().length} fallback={<NoMatch c={c} />}>
-              <Show when={pinned().length}>
-                <section class={styles.section} aria-label="ピン留め">
-                  <h2 class={styles.heading}>
-                    ピン留め<span class={styles.count}>{pinned().length}</span>
-                  </h2>
-                  {grid(pinned)}
-                </section>
-              </Show>
               <Show when={folders().length}>
                 <section class={styles.folders} aria-label="フォルダ">
                   <For each={folders()}>
@@ -104,7 +93,7 @@ export function AllPage() {
                   </For>
                 </section>
               </Show>
-              <Show when={rest().length}>{grid(rest)}</Show>
+              <PinnedGrids c={c} pinned={pinned()} rest={rest()} scroll={() => scroll} info={info} onOpen={open} />
             </Show>
           </Show>
         </SelectArea>
