@@ -2,44 +2,11 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: var(--space-8) var(--space-8) var(--space-12);
+  padding: var(--space-8);
   background: var(--side);
   color: var(--ink-2);
   font-size: var(--fs-body);
   outline: none;
-}
-.head {
-  height: var(--h-md);
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
-}
-.library {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  padding: 0 var(--space-8);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: var(--fs-control);
-  font-weight: var(--fw-bold);
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}
-.library:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--ink);
-}
-.library:disabled {
-  cursor: default;
 }
 .scroll {
   flex: 1;
@@ -128,6 +95,26 @@
   margin-top: var(--space-8);
   padding-top: var(--space-8);
   border-top: 1px solid var(--line);
+}
+.library {
+  width: 100%;
+  height: var(--h-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--fw-bold);
+  text-align: left;
+  cursor: pointer;
+}
+.library:hover,
+.library[aria-expanded='true'] {
+  background: var(--hover);
 }
 .activity {
   min-height: var(--h-sm);

@@ -13,8 +13,6 @@ import styles from './Frame.module.css'
 /** サイドバーの置き方に合わせて、Frame が中身に渡すもの。 */
 export interface SidebarSlot {
   class: string
-  /** 重ねているときだけ渡す */
-  onClose?: () => void
 }
 
 /** 操作しているタブの戻る・進む */
@@ -97,10 +95,6 @@ export function Frame(props: FrameProps) {
       }
     },
   )
-  const slot = (cls: string): SidebarSlot => ({
-    class: cls,
-    onClose: mode() === 'pane' ? undefined : close,
-  })
   return (
     <div class={styles.root}>
       <header class={styles.top} data-tauri-drag-region>
@@ -131,12 +125,12 @@ export function Frame(props: FrameProps) {
         <WindowButtons window={props.window} />
       </header>
       <div class={styles.main}>
-        <Show when={mode() === 'pane'}>{props.sidebar(slot(styles.pane))}</Show>
+        <Show when={mode() === 'pane'}>{props.sidebar({ class: styles.pane })}</Show>
         <div class={styles.body}>
           {props.children}
           <Show when={floating()}>
             <div ref={float} class={styles.float}>
-              {props.sidebar(slot(styles.overlay))}
+              {props.sidebar({ class: styles.overlay })}
             </div>
           </Show>
           <Show when={!mode()}>

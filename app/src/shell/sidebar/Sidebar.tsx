@@ -2,6 +2,7 @@ import { For, Show } from 'solid-js'
 import type { Activity } from '../../app/background'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { useOverlay } from '../overlay'
 import styles from './Sidebar.module.css'
 
 export interface SidebarEntry {
@@ -27,7 +28,6 @@ export interface SidebarProps {
   onAllTags: () => void
   onSettings: () => void
   onPlugins: () => void
-  onClose?: () => void
   class?: string
 }
 
@@ -48,20 +48,27 @@ function Entry(props: { entry: SidebarEntry; onSelect: () => void }) {
   )
 }
 
-/** 場所・プロジェクト・タグに移るサイドバー。 */
+/** 場所・プロジェクト・タグに移るサイドバー。下端のライブラリ名から、ライブラリの切り替え・プラグイン・設定を開く。 */
 export function Sidebar(props: SidebarProps) {
+  const overlay = useOverlay()
+  const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
+    overlay.menu({
+      label: 'ライブラリ',
+      anchor: e.currentTarget,
+      items: [
+        {
+          label: 'ライブラリを切り替え',
+          icon: 'library',
+          disabled: !props.onLibrary,
+          onSelect: () => props.onLibrary?.(),
+        },
+        'separator',
+        { label: 'プラグイン', icon: 'plugin', onSelect: () => props.onPlugins() },
+        { label: '設定', icon: 'settings', onSelect: () => props.onSettings() },
+      ],
+    })
   return (
     <nav class={[styles.root, props.class]} aria-label="サイドバー">
-      <div class={styles.head}>
-        <button type="button" class={styles.library} disabled={!props.onLibrary} onClick={() => props.onLibrary?.()}>
-          {props.library}
-        </button>
-        <Show when={props.onClose}>
-          {(close) => (
-            <IconButton icon="close" size="sm" label="サイドバーを閉じる" keys="Esc" onClick={() => close()()} />
-          )}
-        </Show>
-      </div>
       <div class={styles.scroll}>
         <div class={styles.list}>
           <For each={props.places}>{(p) => <Entry entry={p} onSelect={() => props.onPlace(p.id)} />}</For>
@@ -108,13 +115,10 @@ export function Sidebar(props: SidebarProps) {
             </div>
           )}
         </For>
-        <button type="button" class={styles.entry} onClick={() => props.onSettings()}>
-          <Icon name="settings" size={14} class={styles.icon} />
-          <span class={styles.label}>設定</span>
-        </button>
-        <button type="button" class={styles.entry} onClick={() => props.onPlugins()}>
-          <Icon name="plugin" size={14} class={styles.icon} />
-          <span class={styles.label}>プラグイン</span>
+        <button type="button" class={styles.library} aria-haspopup="menu" onClick={openMenu}>
+          <Icon name="library" size={14} class={styles.icon} />
+          <span class={styles.label}>{props.library}</span>
+          <Icon name="more" size={14} class={styles.icon} />
         </button>
       </div>
     </nav>

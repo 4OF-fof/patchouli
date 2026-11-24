@@ -359,7 +359,6 @@ export function App(props: AppProps) {
         onAllTags={() => onGo('tags')}
         onSettings={() => go({ s: 'settings' })}
         onPlugins={() => go({ s: 'plugins' })}
-        onClose={slot.onClose}
       />
     )
   }
