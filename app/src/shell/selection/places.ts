@@ -10,12 +10,12 @@ export const commonPlace = (items: Item[]): Place | undefined => {
   return a && rest.every((b) => b.project === a.project && b.group === a.group) ? placeOf(a) : undefined
 }
 
-/** 所属を変更するメニューの項目。中にフォルダがあれば、サブメニューの先頭でその場所自体を選べるようにする。 */
+/** 所属を変更するメニューの項目。中にフォルダがある項目も、クリックするとその場所自体に移す。 */
 export function placeMenu(lib: Library, current: Place | undefined, onPick: (to: Place) => void): MenuEntry[] {
   const same = (p: Place) => !!current && current.project === p.project && current.group === p.group
   const entry = (label: string, icon: IconName, to: Place, kids: MenuEntry[]): MenuEntry => {
     const here = { label, icon, checked: same(to) || undefined, onSelect: () => onPick(to) }
-    return kids.length ? { label, icon, items: [{ ...here, label: `「${label}」に移動` }, 'separator', ...kids] } : here
+    return kids.length ? { ...here, items: kids } : here
   }
   const folders = (project: string | null, parent: string | null): MenuEntry[] =>
     lib.groups

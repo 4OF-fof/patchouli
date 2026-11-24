@@ -27,6 +27,9 @@ export interface MenuGroup {
   icon?: IconName
   disabled?: boolean
   items: MenuEntry[]
+  /** あれば、この項目自体も選べる。サブメニューはカーソルを合わせるか → キーで開く */
+  onSelect?: () => void
+  checked?: boolean
 }
 
 export type MenuEntry = MenuAction | MenuGroup | 'separator'
@@ -55,8 +58,23 @@ interface MenuListProps extends MenuProps {
   done: () => void
   /** サブメニューを開いた親の項目 */
   parent?: HTMLElement
+  /** 親の項目自体も選べるか */
+  selectable?: boolean
   focusFirst?: () => boolean
 }
+
+const mark = (entry: MenuAction | MenuGroup) => (
+  <Show
+    when={entry.checked !== undefined}
+    fallback={<Show when={entry.icon}>{(name) => <Icon name={name()} class={styles.icon} />}</Show>}
+  >
+    <span class={styles.check}>
+      <Show when={entry.checked}>
+        <Icon name="check" />
+      </Show>
+    </span>
+  </Show>
+)
 
 function MenuList(props: MenuListProps) {
   let el!: HTMLDivElement
@@ -145,6 +163,7 @@ function MenuList(props: MenuListProps) {
       open={props.open}
       onClose={props.onClose}
       anchor={props.anchor}
+      passAnchorClick={props.selectable}
       at={props.at}
       side={props.side}
       align={props.align}
@@ -185,10 +204,15 @@ function MenuList(props: MenuListProps) {
                   aria-disabled={ariaBool(entry.disabled || undefined)}
                   data-sub={i()}
                   class={styles.item}
-                  onClick={(e) => !entry.disabled && openSub(i(), e.detail === 0)}
+                  onClick={(e) => {
+                    if (entry.disabled) return
+                    if (!entry.onSelect) return openSub(i(), e.detail === 0)
+                    props.done()
+                    entry.onSelect()
+                  }}
                   onPointerEnter={(e) => !entry.disabled && onPointerEnter(e.currentTarget, i())}
                 >
-                  <Show when={entry.icon}>{(name) => <Icon name={name()} class={styles.icon} />}</Show>
+                  {mark(entry)}
                   <span class={styles.label}>{entry.label}</span>
                   <Icon name="chevron" class={styles.more} />
                 </button>
@@ -202,6 +226,7 @@ function MenuList(props: MenuListProps) {
                   align="start"
                   done={props.done}
                   parent={item}
+                  selectable={!!entry.onSelect}
                   focusFirst={() => byKey}
                 />
               </>
@@ -224,16 +249,7 @@ function MenuList(props: MenuListProps) {
               onFocus={() => entry.onPreview?.(true)}
               onBlur={() => entry.onPreview?.(false)}
             >
-              <Show
-                when={entry.checked !== undefined}
-                fallback={<Show when={entry.icon}>{(name) => <Icon name={name()} class={styles.icon} />}</Show>}
-              >
-                <span class={styles.check}>
-                  <Show when={entry.checked}>
-                    <Icon name="check" />
-                  </Show>
-                </span>
-              </Show>
+              {mark(entry)}
               <span class={styles.label}>{entry.label}</span>
               <Show when={entry.keys}>{(keys) => <Kbd keys={keys()} />}</Show>
             </button>

@@ -16,6 +16,8 @@ export interface PopoverProps extends Omit<
   onClose: () => void
   /** 横に出す要素。押すと開閉するボタンなら、そのボタンを押して閉じたときにすぐ開き直さない */
   anchor?: Element
+  /** anchor を押して閉じたときも、その click を anchor に届ける。anchor が開閉でなく別の操作をするとき */
+  passAnchorClick?: boolean
   /** 右クリックした位置など、要素のない場所に出すとき */
   at?: { x: number; y: number }
   side?: Side
@@ -41,6 +43,7 @@ export function Popover(props: PopoverProps) {
     'open',
     'onClose',
     'anchor',
+    'passAnchorClick',
     'at',
     'side',
     'align',
@@ -103,7 +106,7 @@ export function Popover(props: PopoverProps) {
     if (e.newState !== 'closed') return
     returnFocus()
     if (selfClosing) return
-    swallow = downOnAnchor
+    swallow = downOnAnchor && !props.passAnchorClick
     props.onClose()
   }
 
