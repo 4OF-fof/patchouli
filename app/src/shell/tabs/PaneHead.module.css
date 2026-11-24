@@ -6,7 +6,7 @@
   display: flex;
   align-items: stretch;
   height: var(--h-lg);
-  padding: var(--space-8) var(--space-4) 0;
+  padding: var(--space-8) calc(var(--space-4) + var(--edge-end, 0px)) 0 calc(var(--space-4) + var(--edge-start, 0px));
   color: var(--ink-2);
   font-size: var(--fs-control);
   user-select: none;

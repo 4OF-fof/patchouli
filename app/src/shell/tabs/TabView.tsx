@@ -8,7 +8,6 @@ import { BandSlotsProvider } from '../band/PageBar'
 import { type PageContext, PageProvider } from '../page'
 import { TabSelectionBar } from '../selection/TabSelectionBar'
 import { paneWith } from '../split/spaces'
-import { liftTab } from './liftTab'
 import { inNewTab } from './newTab'
 import { PaneHead } from './PaneHead'
 import { TabPane } from './TabPane'
@@ -63,7 +62,7 @@ export function TabView(props: TabViewProps) {
       onFocus={() => ws.currentTab() !== t && ws.setCurrentTab(t)}
       onContextMenu={(e) => ws.openPaneMenu(t, e)}
       head={
-        // 分割していないワークスペースではタイトルバーにだけ出し、タブが 1 つだけのペインでは出さない
+        // 分割していないワークスペースではサイドバーにだけ出し、タブが 1 つだけのペインでは出さない
         <Show when={splitSpace(ws.spaceOf(t)) && (ws.paneOf(t)?.tabs.length ?? 0) > 1 && ws.paneOf(t)}>
           {(p) => <PaneHead {...ws.paneStrip(p())} />}
         </Show>
@@ -77,14 +76,14 @@ export function TabView(props: TabViewProps) {
           }}
           siblings={() => siblingsOf(t, t.stack().length - 1)}
           onSibling={(id) => toSibling(t, t.stack().length - 1, id)}
+          history={{
+            canBack: t.stack().length > 1,
+            canForward: t.ahead().length > 0,
+            onBack: () => t.back(),
+            onForward: () => t.forward(),
+          }}
           metaRef={setMeta}
           toolsRef={setTools}
-          onGrab={(e) =>
-            liftTab(e, ws.tabEntry(t), {
-              onAway: (at) => ws.dragAway(t.id, at),
-              onDropAway: (x, y) => ws.dropTab(t.id, x, y),
-            })
-          }
         />
       }
     >

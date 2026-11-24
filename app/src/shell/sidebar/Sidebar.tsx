@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import type { Activity } from '../../app/background'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Icon, type IconName } from '../../ui/Icon/Icon'
@@ -11,33 +12,33 @@ export interface SidebarEntry {
   icon: IconName
   count?: number
   current?: boolean
+  onSelect: () => void
 }
 
 export interface SidebarProps {
+  /** 上端の行に置くもの（サイドバーの開閉のボタン）。 */
+  head: JSX.Element
   library: string
   onLibrary?: () => void
+  /** アイコンだけで並べる場所。名前はツールチップで出す。 */
   places: SidebarEntry[]
-  projects: SidebarEntry[]
-  tags: SidebarEntry[]
+  /** ピン留めした場所。 */
+  pinned: SidebarEntry[]
+  /** この窓のタブの列。 */
+  tabs: JSX.Element
   activities: Activity[]
-  onPlace: (id: string) => void
-  onProject: (name: string) => void
-  onAllProjects: () => void
-  onCreateProject?: () => void
-  onTag: (tag: string) => void
-  onAllTags: () => void
   onSettings: () => void
   onPlugins: () => void
   class?: string
 }
 
-function Entry(props: { entry: SidebarEntry; onSelect: () => void }) {
+function Entry(props: { entry: SidebarEntry }) {
   return (
     <button
       type="button"
       class={styles.entry}
       aria-current={props.entry.current ? 'page' : undefined}
-      onClick={() => props.onSelect()}
+      onClick={() => props.entry.onSelect()}
     >
       <Icon name={props.entry.icon} size={14} class={styles.icon} />
       <span class={styles.label}>{props.entry.label}</span>
@@ -48,7 +49,10 @@ function Entry(props: { entry: SidebarEntry; onSelect: () => void }) {
   )
 }
 
-/** 場所・プロジェクト・タグに移るサイドバー。下端のライブラリ名から、ライブラリの切り替え・プラグイン・設定を開く。 */
+/**
+ * 窓の左のサイドバー。上から場所のアイコン、ピン留めした場所、この窓のタブを並べる。
+ * 上端の行は窓をつかんで動かす所を兼ねる。下端のライブラリ名から、ライブラリの切り替え・プラグイン・設定を開く。
+ */
 export function Sidebar(props: SidebarProps) {
   const overlay = useOverlay()
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
@@ -69,36 +73,32 @@ export function Sidebar(props: SidebarProps) {
     })
   return (
     <nav class={[styles.root, props.class]} aria-label="サイドバー">
+      <div class={styles.head} data-tauri-drag-region>
+        {props.head}
+      </div>
+      <div class={styles.places}>
+        <For each={props.places}>
+          {(p) => (
+            <button
+              type="button"
+              class={styles.place}
+              aria-label={p.label}
+              aria-current={p.current ? 'page' : undefined}
+              data-tip={p.label}
+              onClick={() => p.onSelect()}
+            >
+              <Icon name={p.icon} />
+            </button>
+          )}
+        </For>
+      </div>
       <div class={styles.scroll}>
-        <div class={styles.list}>
-          <For each={props.places}>{(p) => <Entry entry={p} onSelect={() => props.onPlace(p.id)} />}</For>
-        </div>
-        <div class={styles.section}>
-          <span class={styles.heading}>プロジェクト</span>
-          <button type="button" class={styles.more} onClick={() => props.onAllProjects()}>
-            すべて表示
-          </button>
-        </div>
-        <div class={styles.list}>
-          <For each={props.projects}>{(p) => <Entry entry={p} onSelect={() => props.onProject(p.id)} />}</For>
-          <Show when={props.onCreateProject}>
-            {(create) => (
-              <button type="button" class={[styles.entry, styles.add]} onClick={() => create()()}>
-                <Icon name="plus" size={14} class={styles.icon} />
-                <span class={styles.label}>プロジェクトを作成</span>
-              </button>
-            )}
-          </Show>
-        </div>
-        <div class={styles.section}>
-          <span class={styles.heading}>タグ</span>
-          <button type="button" class={styles.more} onClick={() => props.onAllTags()}>
-            すべて表示
-          </button>
-        </div>
-        <div class={styles.list}>
-          <For each={props.tags}>{(t) => <Entry entry={t} onSelect={() => props.onTag(t.id)} />}</For>
-        </div>
+        <Show when={props.pinned.length > 0}>
+          <div class={styles.list} role="group" aria-label="ピン留め">
+            <For each={props.pinned}>{(p) => <Entry entry={p} />}</For>
+          </div>
+        </Show>
+        {props.tabs}
       </div>
       <div class={styles.foot}>
         <For each={props.activities}>

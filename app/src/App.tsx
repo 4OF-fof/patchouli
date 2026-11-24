@@ -146,7 +146,6 @@ export function App(props: AppProps) {
     setPaneMenu,
     openBeside,
     tabIn,
-    historyIn,
     tabStrip,
     popped,
     setMainStage,
@@ -222,7 +221,6 @@ export function App(props: AppProps) {
     deleteItems,
     renameItem,
     allTags,
-    createProject,
     createNote,
     renameTag,
     merging,
@@ -309,54 +307,60 @@ export function App(props: AppProps) {
       return v && placeOfView(v)
     }
     const places = (): SidebarEntry[] => {
+      const all: Pick<SidebarEntry, 'id' | 'label' | 'icon'>[] = [
+        { id: 'all', label: 'すべて', icon: 'grid' },
+        { id: 'projects', label: 'プロジェクト', icon: 'project' },
+        { id: 'tags', label: 'タグ', icon: 'hash' },
+        ...screenPlaces().map((s) => ({ id: s.place, label: s.label, icon: s.icon })),
+      ]
+      return all.map((p) => ({ ...p, current: place() === p.id, onSelect: () => goPlace(p.id) }))
+    }
+    const pinned = (): SidebarEntry[] => {
+      const v = here()
       const pending = lib().pending().length
       return [
-        { id: 'all', label: 'すべて', icon: 'grid', count: lib().items.length, current: place() === 'all' },
         ...(pending
-          ? [{ id: 'tidy', label: '分類の確認', icon: 'tag' as const, count: pending, current: place() === 'tidy' }]
+          ? [
+              {
+                id: 'tidy',
+                label: '分類の確認',
+                icon: 'tag' as const,
+                count: pending,
+                current: place() === 'tidy',
+                onSelect: () => goPlace('tidy'),
+              },
+            ]
           : []),
-        ...screenPlaces().map((s) => ({ id: s.place, label: s.label, icon: s.icon, current: place() === s.place })),
+        ...pinnedProjects()
+          .filter((name) => lib().projects.some((p) => p.name === name))
+          .map((name) => ({
+            id: `project:${name}`,
+            label: name,
+            icon: 'project' as const,
+            count: lib().inProject(name).length,
+            current: v?.s === 'project' && v.name === name,
+            onSelect: () => go({ s: 'project', name }),
+          })),
+        ...pinnedTags().map((tag) => ({
+          id: `tag:${tag}`,
+          label: tag,
+          icon: 'hash' as const,
+          count: lib().tagGroups().get(tag)?.length ?? 0,
+          current: v?.s === 'tag' && v.tag === tag,
+          onSelect: () => go({ s: 'tag', tag }),
+        })),
       ]
-    }
-    const projects = (): SidebarEntry[] => {
-      const pinned = pinnedProjects().filter((name) => lib().projects.some((p) => p.name === name))
-      const rest = lib()
-        .projects.map((p) => p.name)
-        .filter((name) => !pinned.includes(name))
-      const v = here()
-      return [...pinned, ...rest].map((name) => ({
-        id: name,
-        label: name,
-        icon: 'project',
-        count: lib().inProject(name).length,
-        current: v?.s === 'project' && v.name === name,
-      }))
-    }
-    const tags = (): SidebarEntry[] => {
-      const v = here()
-      return pinnedTags().map((tag) => ({
-        id: tag,
-        label: tag,
-        icon: 'hash',
-        count: lib().tagGroups().get(tag)?.length ?? 0,
-        current: v?.s === 'tag' && v.tag === tag,
-      }))
     }
     return (
       <Sidebar
         class={slot.class}
+        head={slot.head}
         library={props.location?.split(/[\\/]/).at(-1) ?? 'ライブラリ'}
         onLibrary={switchLibrary}
         places={places()}
-        projects={projects()}
-        tags={tags()}
+        pinned={pinned()}
+        tabs={<TabStrip {...tabStrip(k)} />}
         activities={activities()}
-        onPlace={goPlace}
-        onProject={(name) => go({ s: 'project', name })}
-        onAllProjects={() => onGo('projects')}
-        onCreateProject={createProject}
-        onTag={(tag) => go({ s: 'tag', tag })}
-        onAllTags={() => onGo('tags')}
         onSettings={() => go({ s: 'settings' })}
         onPlugins={() => go({ s: 'plugins' })}
       />
@@ -532,8 +536,6 @@ export function App(props: AppProps) {
                   <SelectionProvider value={selection}>
                     <HoverHostProvider value={hoverHost}>
                       <Frame
-                        tabs={<TabStrip {...tabStrip(MAIN_WIN)} />}
-                        history={historyIn(MAIN_WIN)}
                         sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
                         sidebarOpen={sidebarOpen()}
                         onSidebar={setSidebarOpen}

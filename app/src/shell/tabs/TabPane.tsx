@@ -30,6 +30,16 @@ export interface TabPaneProps {
 }
 
 const pct = (v: number) => `${v * 100}%`
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+
+/** 窓の左上・右上の角に来るペインの帯に、角に置いたボタンの幅を渡す。 */
+const edgesOf = (r: Rect | undefined) => {
+  const top = !r || near(r.y, 0)
+  return {
+    '--edge-start': top && (!r || near(r.x, 0)) ? 'var(--frame-start, 0px)' : '0px',
+    '--edge-end': top && (!r || near(r.x + r.w, 1)) ? 'var(--frame-end, 0px)' : '0px',
+  }
+}
 
 /** 1 つのタブの画面。裏に回っても消さずに隠しておき、スクロールや再生の位置を残す。 */
 export function TabPane(props: TabPaneProps) {
@@ -59,7 +69,7 @@ export function TabPane(props: TabPaneProps) {
             }
             onContextMenu={(e) => props.onContextMenu?.(e)}
           >
-            <div class={styles.top}>
+            <div class={styles.top} style={edgesOf(props.rect)}>
               {props.head}
               {props.bar}
             </div>

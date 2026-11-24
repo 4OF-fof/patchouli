@@ -9,7 +9,7 @@ import { flush } from './model/persist'
 /** WebView の標準のメニューは出さない。サムネイルの上では、アプリのメニューを出す。 */
 const noMenu = (e: MouseEvent) => e.preventDefault()
 
-/** デスクトップの窓。OS の枠を外しているので、アプリのタイトルバーに窓のボタンを渡す。 */
+/** デスクトップの窓。OS の枠を外しているので、アプリの画面の右上に窓のボタンを置く。 */
 export function DesktopFrame(props: { children: JSX.Element }) {
   const win = getCurrentWindow()
   const [maximized, setMaximized] = createSignal(false)

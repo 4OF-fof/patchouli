@@ -12,21 +12,3 @@ body > .ghost {
   pointer-events: none;
   cursor: grabbing;
 }
-/* タブの列の外からつかんだときの写し */
-.tab {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-  padding: 0 var(--space-8);
-  border: 1px solid var(--line);
-  color: var(--ink);
-  font-size: var(--fs-control);
-}
-/* かなは字面の中心が高く見えるので、アイコンの中心より 1px 下げる */
-.tab > span {
-  min-width: 0;
-  padding-top: var(--space-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}

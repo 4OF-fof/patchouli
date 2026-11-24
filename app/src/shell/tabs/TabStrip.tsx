@@ -10,8 +10,12 @@ export interface TabEntry {
   id: number
   label: string
   icon: IconName
-  /** 同じワークスペースに並べているタブの数。2 つ以上なら、1 つにたたんで数を出す。 */
+  /** 同じワークスペースに並べているタブの数。 */
   count?: number
+  /** 分割したワークスペースの、ペインごとに出しているタブ。左上のペインから順に並べる。 */
+  panes?: TabEntry[]
+  /** 並びの中での目印。出すタブが変わっても同じ行として動かすときに付ける。なければ id。 */
+  key?: number
 }
 
 export interface TabStripProps {
@@ -33,15 +37,16 @@ export interface TabStripProps {
   slots?: (s: TabSlots | undefined) => void
 }
 
-/** タイトルバーに並べるタブ。中クリックでも閉じる。 */
+/** サイドバーに縦に並べるタブ。中クリックでも閉じる。 */
 export function TabStrip(props: TabStripProps) {
   let list!: HTMLDivElement
-  const row = createTabRow(props, 'x', () => list)
+  const row = createTabRow(props, 'y', () => list)
   useSlots(props, row)
   animateTabs(
     () => list,
     () => props.tabs,
     () => props.current,
+    'y',
   )
   return (
     <div class={styles.root}>
@@ -50,10 +55,11 @@ export function TabStrip(props: TabStripProps) {
         class={styles.list}
         role="tablist"
         aria-label="タブ"
+        aria-orientation="vertical"
         data-dragging={row.dragging() !== undefined || undefined}
       >
         <For keyed={false} each={props.tabs}>
-          {(t, i) => <TabItem tab={t} index={i} row={row} tabs={props} classes={styles} axis="x" />}
+          {(t, i) => <TabItem tab={t} index={i} row={row} tabs={props} classes={styles} axis="y" tip={false} />}
         </For>
       </div>
       <Show when={row.menu()} keyed>
@@ -67,14 +73,9 @@ export function TabStrip(props: TabStripProps) {
           />
         )}
       </Show>
-      <button
-        type="button"
-        class={styles.add}
-        aria-label="新しいタブを開く"
-        data-tip="新しいタブを開く（Ctrl T）"
-        onClick={() => props.onNew()}
-      >
-        <Icon name="plus" />
+      <button type="button" class={styles.add} data-tip="新しいタブを開く（Ctrl T）" onClick={() => props.onNew()}>
+        <Icon name="plus" size={14} />
+        <span class={styles.label}>新しいタブを開く</span>
       </button>
     </div>
   )

@@ -1,12 +1,22 @@
 import { For, Show } from 'solid-js'
 import type { Sibling } from '../../app/navigation'
+import { IconButton } from '../../ui/Button/IconButton'
 import { useOverlay } from '../overlay'
 import styles from './Band.module.css'
+
+/** タブの戻る・進む */
+export interface BandHistory {
+  canBack: boolean
+  canForward: boolean
+  onBack: () => void
+  onForward: () => void
+}
 
 export interface BandProps {
   /** 段の名前。最後がいまの page */
   crumbs: string[]
   onCrumb: (i: number) => void
+  history?: BandHistory
   /** 最後の段を押したときに出す、同じ場所の項目 */
   siblings?: () => Sibling[] | undefined
   onSibling?: (id: string) => void
@@ -14,13 +24,12 @@ export interface BandProps {
   metaRef?: (el: HTMLElement) => void
   /** 右端に、page が操作を置く所 */
   toolsRef?: (el: HTMLElement) => void
-  /** 何もないところを押したとき。タブと同じく、つかんで運べるようにする */
-  onGrab?: (e: PointerEvent) => void
 }
 
-const CONTROLS = 'button, a, input, select, textarea'
-
-/** page の上の帯。左にいまの場所、右に page の操作を置く。戻る・進むは窓の上の列に置く。 */
+/**
+ * page の上の帯。左に戻る・進むといまの場所、右に page の操作を置く。何もないところはタイトルバーとして窓を動かす。
+ * 窓の角に来たときは、窓のボタンとサイドバーのボタンの分を --edge-start・--edge-end で空ける。
+ */
 export function Band(props: BandProps) {
   const overlay = useOverlay()
   const openSiblings = (anchor: HTMLElement) => {
@@ -37,16 +46,18 @@ export function Band(props: BandProps) {
       })),
     })
   }
-  let tools: HTMLElement | undefined
-  const grab = (e: PointerEvent) => {
-    const t = e.target
-    if (!props.onGrab || !(t instanceof Element) || t.closest(CONTROLS) || tools?.contains(t)) return
-    props.onGrab(e)
-  }
   return (
-    <div class={styles.root} onPointerDown={grab}>
-      <div class={styles.place}>
-        <nav class={styles.crumbs} aria-label="現在の場所">
+    <div class={styles.root} data-tauri-drag-region>
+      <div class={styles.place} data-tauri-drag-region>
+        <Show when={props.history}>
+          {(h) => (
+            <span class={styles.history}>
+              <IconButton icon="back" label="戻る" disabled={!h().canBack} onClick={() => h().onBack()} />
+              <IconButton icon="forward" label="進む" disabled={!h().canForward} onClick={() => h().onForward()} />
+            </span>
+          )}
+        </Show>
+        <nav class={styles.crumbs} aria-label="現在の場所" data-tauri-drag-region>
           <For each={props.crumbs}>
             {(c, i) => {
               const last = () => i() === props.crumbs.length - 1
@@ -73,15 +84,9 @@ export function Band(props: BandProps) {
             }}
           </For>
         </nav>
-        <span class={styles.meta} ref={(el) => props.metaRef?.(el)} />
+        <span class={styles.meta} ref={(el) => props.metaRef?.(el)} data-tauri-drag-region />
       </div>
-      <span
-        class={styles.tools}
-        ref={(el) => {
-          tools = el
-          props.toolsRef?.(el)
-        }}
-      />
+      <span class={styles.tools} ref={(el) => props.toolsRef?.(el)} data-tauri-drag-region />
     </div>
   )
 }

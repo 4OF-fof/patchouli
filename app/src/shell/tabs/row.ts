@@ -131,61 +131,6 @@ export function dragTab(e: PointerEvent, from: number, list: HTMLElement, axis: 
   win.addEventListener('pointercancel', cancel)
 }
 
-/** タブの列の外からつかんだときの写しの大きさ（px）と、つかんだところの写しの中の位置。 */
-const LIFT = { w: 150, h: 26, x: 20 }
-
-/**
- * タブの列の外にあるもの（パンくずの段など）を押して、タブを運ぶ。列の中の並び替えはなく、動かしたらすぐ写しをカーソルに付ける。
- * ghost は写しの元で、押したものの窓の文書に移してから写す。動かさずに離したときは、ふつうの押下のままにする。
- */
-export function liftWith(
-  e: PointerEvent,
-  ghost: () => HTMLElement | undefined,
-  h: Required<Pick<DragHandlers, 'onAway' | 'onDropAway'>>,
-) {
-  const el = e.currentTarget
-  const win = el instanceof HTMLElement ? el.ownerDocument.defaultView : undefined
-  if (e.button !== 0 || !(el instanceof HTMLElement) || !win) return
-  let g: ReturnType<typeof ghostOf> | undefined
-  let moved = false
-  const move = (m: PointerEvent) => {
-    if (!moved && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < SLOP) return
-    if (!moved) {
-      moved = true
-      el.setPointerCapture(e.pointerId)
-      const src = ghost()
-      const r = new DOMRect(e.clientX - LIFT.x, e.clientY - LIFT.h / 2, LIFT.w, LIFT.h)
-      g = src && ghostOf(el.ownerDocument.adoptNode(src), r, e.clientX, e.clientY)
-    }
-    g?.move({ x: m.clientX, y: m.clientY }, { x: m.screenX, y: m.screenY }, offWindow(win, m))
-    h.onAway({ x: m.screenX, y: m.screenY })
-  }
-  const stop = () => {
-    win.removeEventListener('pointermove', move)
-    win.removeEventListener('pointerup', up)
-    win.removeEventListener('pointercancel', cancel)
-  }
-  const land = () => {
-    g?.remove()
-    h.onAway(undefined)
-  }
-  const cancel = () => {
-    stop()
-    if (moved) land()
-  }
-  const up = (u: PointerEvent) => {
-    stop()
-    if (!moved) return
-    land()
-    h.onDropAway(u.screenX, u.screenY)
-    win.addEventListener('click', swallow, { capture: true, once: true })
-    setTimeout(() => win.removeEventListener('click', swallow, { capture: true }))
-  }
-  win.addEventListener('pointermove', move)
-  win.addEventListener('pointerup', up)
-  win.addEventListener('pointercancel', cancel)
-}
-
 /** ドラッグ中に、i 番目のタブをずらす量（px）。 */
 export function shiftOf(d: Drag, i: number) {
   if (i === d.from) return d.by
@@ -198,13 +143,13 @@ export type TabMenuAt = { id: number; x: number; y: number; actions: TabAction[]
 
 /** ほかの列から運んできたタブを受ける、タブの列。 */
 export interface TabSlots {
-  /** 窓の中の位置で離したら入る番号。列の帯（タイトルバーなら窓の幅いっぱい）の上でなければ undefined */
+  /** 窓の中の位置で離したら入る番号。列の帯の上でなければ undefined */
   slotAt: (x: number, y: number) => number | undefined
   /** 入る番号に印を出す。undefined で消す */
   mark: (i: number | undefined) => void
 }
 
-/** タブの列の、右クリック・ドラッグでの並べ替え・運んできたタブの受け入れの受け持ち。上と左のタブの列で使う。 */
+/** タブの列の、右クリック・ドラッグでの並べ替え・運んできたタブの受け入れの受け持ち。サイドバーとペインのタブの列で使う。 */
 export function createTabRow(props: TabStripProps, axis: 'x' | 'y', list: () => HTMLElement) {
   const [menu, setMenu] = createSignal<TabMenuAt>()
   const [drag, setDrag] = createSignal<Drag>()

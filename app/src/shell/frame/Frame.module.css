@@ -1,54 +1,20 @@
+/* 角に置いた開閉のボタンと窓のボタンの幅。角に来るペインは、帯をこの分だけ空ける */
 .root {
+  --frame-start: calc(var(--space-6) + var(--h-md));
+  --frame-end: 0px;
   height: 100vh;
   display: flex;
-  flex-direction: column;
   overflow: hidden;
   background: var(--side);
   color: var(--ink);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
 }
-/* タブは上を空けて下の線にかぶせ、page とつなげる。窓のボタンのほかは、タブと同じく上を空けて下の線までの中央にそろえる */
-.top {
-  height: var(--h-lg);
-  flex: none;
-  display: flex;
-  gap: var(--space-4);
-  padding-left: var(--space-8);
-  border-bottom: 1px solid var(--line);
-  user-select: none;
+.root[data-pinned] {
+  --frame-start: 0px;
 }
-/* サイドバーを固定していても重ねていても、その上にはタブを置かず、サイドバーの右端からタブを並べる */
-.lead {
-  width: calc(var(--w-sidebar) - var(--space-8) - var(--space-4));
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: -1px;
-  padding-top: var(--space-8);
-}
-/* 戻る・進むはタブの手前に寄せる */
-.history {
-  display: flex;
-  gap: var(--space-2);
-  margin-left: auto;
-}
-.tabs {
-  display: flex;
-  min-width: 0;
-  padding-top: var(--space-8);
-}
-/* タブが並んでも、窓をつかんで動かせる所を残す */
-.drag {
-  flex: 1;
-  min-width: var(--space-32);
-}
-.main {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
+.root[data-buttons] {
+  --frame-end: calc(46px * 3);
 }
 .body {
   position: relative;
@@ -56,6 +22,24 @@
   min-width: 0;
   overflow: hidden;
   background: var(--paper);
+}
+.start,
+.end {
+  position: absolute;
+  z-index: var(--z-sidebar);
+  top: 0;
+  height: var(--h-lg);
+  display: flex;
+  align-items: center;
+  user-select: none;
+}
+.start {
+  left: 0;
+  padding-left: var(--space-6);
+}
+.end {
+  right: 0;
+  align-items: stretch;
 }
 .pane {
   width: var(--w-sidebar);
@@ -66,7 +50,7 @@
   position: absolute;
   z-index: var(--z-sidebar);
   left: var(--space-8);
-  top: var(--space-4);
+  top: var(--space-8);
   bottom: var(--space-8);
   width: calc(var(--w-sidebar) - var(--space-8));
   display: flex;

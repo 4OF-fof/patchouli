@@ -2,46 +2,65 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: var(--space-8);
+  padding: 0 var(--space-8) var(--space-8);
   background: var(--side);
   color: var(--ink-2);
   font-size: var(--fs-body);
   outline: none;
 }
+/* 開閉のボタンは、閉じたときに page の角に置くものと同じ位置にそろえる */
+.head {
+  height: var(--h-lg);
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-left: calc(-1 * var(--space-2));
+  user-select: none;
+}
+.places {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--space-48), 1fr));
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid var(--line);
+}
+.place {
+  height: var(--h-lg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--hover);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.place:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--hover);
+  color: var(--ink);
+}
+.place[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
 .scroll {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-top: var(--space-6);
   overflow-y: auto;
 }
 .list {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 1px;
-}
-.section {
-  height: var(--h-sm);
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  margin-top: var(--space-16);
-  padding: 0 var(--space-2) 0 var(--space-8);
-  color: var(--muted);
-  font-size: var(--fs-meta);
-}
-.heading {
-  flex: 1;
-}
-.more {
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-.more:hover {
-  color: var(--ink);
+  padding-bottom: var(--space-6);
+  border-bottom: 1px solid var(--line);
 }
 .entry {
   width: 100%;
@@ -62,9 +81,6 @@
 .entry:hover {
   background: var(--hover);
   color: var(--ink);
-}
-.add {
-  color: var(--muted);
 }
 .entry[aria-current='page'] {
   background: var(--accent-soft);

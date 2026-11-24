@@ -102,7 +102,7 @@ function Body(props: { project: Project; editing: boolean }) {
       anchor: e.currentTarget,
       items: [
         {
-          label: 'サイドバーの先頭にピン留め',
+          label: 'サイドバーにピン留め',
           icon: 'pin',
           checked: pinned(),
           onSelect: () => edits.toggleProjectPin(name()),

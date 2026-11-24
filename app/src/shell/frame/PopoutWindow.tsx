@@ -3,7 +3,6 @@ import type { JSX } from '@solidjs/web'
 import { useViews } from '../../app/services'
 import type { Workspace } from '../../app/workspace'
 import { Popout } from '../../window/Popout'
-import { TabStrip } from '../tabs/TabStrip'
 import type { SidebarSlot } from './Frame'
 
 export interface PopoutWindowProps {
@@ -15,7 +14,7 @@ export interface PopoutWindowProps {
   onSidebar: (open: boolean) => void
 }
 
-/** タブを出した別のウィンドウ。上の列とタブの画面を置く面を作り、操作したらこの窓のタブを操作中にする。 */
+/** タブを出した別のウィンドウ。タブの画面を置く面を作り、操作したらこの窓のタブを操作中にする。 */
 export function PopoutWindow(props: PopoutWindowProps) {
   const { win: k, ws } = untrack(() => ({ win: props.win, ws: props.ws }))
   const { labelOf } = useViews()
@@ -31,8 +30,6 @@ export function PopoutWindow(props: PopoutWindowProps) {
         win={p.win}
         frame={p.frame}
         title={title()}
-        tabs={<TabStrip {...ws.tabStrip(k)} />}
-        history={ws.historyIn(k)}
         sidebar={props.sidebar}
         sidebarOpen={props.sidebarOpen}
         onSidebar={props.onSidebar}

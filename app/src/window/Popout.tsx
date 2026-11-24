@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { Frame, type FrameHistory, type SidebarSlot } from '../shell/frame/Frame'
+import { Frame, type SidebarSlot } from '../shell/frame/Frame'
 import { Stage } from '../shell/split/Stage'
 import { ScrollbarHost } from '../ui/Scrollbar/Scrollbar'
 import { TooltipHost } from '../ui/Tooltip/Tooltip'
@@ -82,12 +82,9 @@ export function forward(win: Window) {
 export interface PopoutProps {
   /** window.open で開いた窓。中身は本体の窓の JS が描く。 */
   win: Window
-  /** デスクトップでの、その窓。窓のボタンとタイトルバーでのドラッグに使う。 */
+  /** デスクトップでの、その窓。窓のボタンと、帯の空きでのドラッグに使う。 */
   frame?: Promise<TauriWindow | null>
   title: string
-  /** 上の列に並べるタブ。 */
-  tabs: JSX.Element
-  history?: FrameHistory
   sidebar: (slot: SidebarSlot) => JSX.Element
   sidebarOpen: boolean
   onSidebar: (open: boolean) => void
@@ -137,7 +134,7 @@ export function Popout(props: PopoutProps) {
       const stopForward = forward(h.win)
       const stopViewport = watchViewport(h.win)
       h.win.addEventListener('focus', focus)
-      // Tauri が窓に入れる仕組みがあれば、タイトルバーでのドラッグはそれに任せる
+      // Tauri が窓に入れる仕組みがあれば、ドラッグで窓を動かすのはそれに任せる
       const drag = frame && !('__TAURI_INTERNALS__' in h.win) ? frame.onDragRegion : undefined
       if (drag) h.doc.addEventListener('mousedown', drag)
       return () => {
@@ -165,8 +162,6 @@ export function Popout(props: PopoutProps) {
             <HostProvider value={() => h}>
               <Frame
                 window={frame?.controls}
-                tabs={props.tabs}
-                history={props.history}
                 sidebar={props.sidebar}
                 sidebarOpen={props.sidebarOpen}
                 onSidebar={props.onSidebar}

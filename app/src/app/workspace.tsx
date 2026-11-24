@@ -25,6 +25,7 @@ import {
   intoPane,
   isSplit,
   movedInPane,
+  panesOf,
   paneWith,
   resizedIn,
   soleSpace,
@@ -32,7 +33,6 @@ import {
   tabsOf,
   withoutTab,
 } from '../shell/split/spaces'
-import type { FrameHistory } from '../shell/frame/Frame'
 import { asNewTab } from '../shell/tabs/newTab'
 import type { TabAction } from '../shell/tabs/TabMenu'
 import type { TabEntry, TabStripProps } from '../shell/tabs/TabStrip'
@@ -115,7 +115,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     return win === MAIN_WIN ? s : { ...s, win }
   }
   const startTab = makeTab([startView()])
-  // ワークスペースの並び。窓ごとのタイトルバーには、その窓に出すものをこの順に並べる
+  // ワークスペースの並び。窓ごとのタブの列には、その窓に出すものをこの順に並べる
   const [spaces, setRawSpaces] = createSignal<Space[]>([spaceFor(startTab)])
   const setSpaces = (list: Space[]) =>
     setRawSpaces(spread(list, (tab, from) => ({ ...soleSpace(nextSpace(), nextPane(), [tab]), win: from.win })))
@@ -137,7 +137,7 @@ export function createWorkspace(d: WorkspaceDeps) {
       if (p && p.active !== t.id) setSpaces(activated(spaces(), t.id))
     },
   )
-  // 別のウィンドウ。本体の窓と同じくタイトルバーにタブを並べ、ワークスペースの win でどの窓に出すかを決める。
+  // 別のウィンドウ。本体の窓と同じくサイドバーにタブを並べ、ワークスペースの win でどの窓に出すかを決める。
   // 面は、窓の中身ができてから入る
   const [popped, setPopped] = createSignal<ReadonlyMap<number, Popped>>(new Map())
   const [popStages, setPopStages] = createSignal<ReadonlyMap<number, HTMLElement>>(new Map())
@@ -189,7 +189,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   /** list に本体の窓に出すワークスペースがなければ、新しいタブを 1 つ作って足す。opened は、いま開いた別のウィンドウ。 */
   const keepMain = (list: Space[], opened?: number) =>
     list.every((s) => isAway(s) || (opened !== undefined && s.win === opened)) ? [...list, spaceFor(makeTab())] : list
-  // 新しいタブは、分割したワークスペースなら操作しているペインの裏に、分割していないものならタイトルバーのすぐ後ろに開く。
+  // 新しいタブは、分割したワークスペースなら操作しているペインの裏に、分割していないものならタブの列のすぐ後ろに開く。
   // 同じタブから続けて開いたものは、開いた順に並べる
   const openTab = (views: View[]) => {
     const cur = currentTab()
@@ -214,7 +214,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     setSpaces(intoPane(spaces(), p.id, t.id, after, false))
   }
-  /** k の窓のタイトルバーの末尾に、新しいタブを開く。 */
+  /** k の窓のタブの列の末尾に、新しいタブを開く。 */
   const addSpace = (k: number) => {
     const t = makeTab()
     setSpaces([...spaces(), spaceFor(t, k)])
@@ -385,7 +385,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     return at && !useless(id, at) ? at : undefined
   }
   const outside = (x: number, y: number) => !winAt(x, y)
-  // 窓ごとのタイトルバーのタブの列。ペインのタブを運んでくると、独立したタブとして入れる
+  // 窓ごとのサイドバーのタブの列。ペインのタブを運んでくると、独立したタブとして入れる
   const [slotsOf, setSlotsOf] = createSignal<ReadonlyMap<number, TabSlots>>(new Map())
   const slotsIn = (k: number) => (s: TabSlots | undefined) =>
     setSlotsOf((m) => {
@@ -404,7 +404,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     return i === undefined ? undefined : { win: w[0], at: i, slots: s }
   }
   /**
-   * id のタブを、同じワークスペースのほかのタブから分けて、k の窓のタイトルバーの at 番目に独立したタブとして入れる。
+   * id のタブを、同じワークスペースのほかのタブから分けて、k の窓のタブの列の at 番目に独立したタブとして入れる。
    * タブが 1 つだけのワークスペースと whole のときは、そのワークスペースごと動かす
    */
   const apart = (id: number, k: number, at: number, whole = false) => {
@@ -440,7 +440,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     if (at) hintDrag(id, at.x, at.y)
     else clearHint()
   }
-  /** タブの列から引き出した id のタブを、画面の上の位置で離したとき。ペインの横か中、タイトルバー、または窓の外へ動かす。 */
+  /** タブの列から引き出した id のタブを、画面の上の位置で離したとき。ペインの横か中、タブの列、または窓の外へ動かす。 */
   const dropTab = (id: number, x: number, y: number) => {
     clearHint()
     const slot = slotAt(x, y)
@@ -513,16 +513,6 @@ export function createWorkspace(d: WorkspaceDeps) {
     const s = shownSpace(k)
     return spaceOf(t) === s ? t : faceTab(s)
   }
-  /** k の窓の上の列に置く、操作しているタブの戻る・進む */
-  const historyIn = (k: number): FrameHistory => {
-    const t = tabIn(k)
-    return {
-      canBack: (t?.stack().length ?? 0) > 1,
-      canForward: (t?.ahead().length ?? 0) > 0,
-      onBack: () => t?.back(),
-      onForward: () => t?.forward(),
-    }
-  }
   /** タブが 1 つだけのワークスペースの、そのタブ。 */
   const loneTab = (id: number) => {
     const t = pool.get(id)
@@ -530,13 +520,20 @@ export function createWorkspace(d: WorkspaceDeps) {
     return s && tabsOf(s).length === 1 ? t : undefined
   }
   /**
-   * k の窓のタイトルバーに並べる、ワークスペースごとのタブ。タブが 2 つ以上あるものは、最後に操作したタブの名前で 1 つにたたむ。
-   * タブが 1 つだけのものはペインに落とせる。たたんだものは、ほかの窓のタイトルバーか窓の外へ、ワークスペースごと動かす
+   * k の窓のサイドバーに並べる、ワークスペースごとのタブ。分割したものは、ペインごとに出しているタブを 1 行に並べる。
+   * タブが 1 つだけのものはペインに落とせる。2 つ以上あるものは、ほかの窓のタブの列か窓の外へ、ワークスペースごと動かす
    */
   const tabStrip = (k: number): TabStripProps => ({
     tabs: spacesIn(k).flatMap((s) => {
       const f = faceTab(s)
-      return f ? [{ ...tabEntry(f), count: tabsOf(s).length }] : []
+      if (!f) return []
+      const panes = isSplit(s)
+        ? panesOf(s).flatMap((p) => {
+            const t = pool.get(p.active)
+            return t ? [tabEntry(t)] : []
+          })
+        : undefined
+      return [{ ...tabEntry(f), count: tabsOf(s).length, panes, key: s.id }]
     }),
     current: tabIn(k)?.id ?? -1,
     onSelect: (id) => {
@@ -711,9 +708,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     setPaneMenu,
     openPaneMenu,
     openBeside,
-    tabEntry,
     tabIn,
-    historyIn,
     tabStrip,
     paneStrip,
     popped,

@@ -1,68 +1,87 @@
-/* 表のタブは、タイトルバーの下の線にかぶせて、下の本文とつなげる */
 .root {
   display: flex;
-  min-width: 0;
-  margin-bottom: -1px;
+  flex-direction: column;
+  gap: 1px;
 }
 .list {
   display: flex;
-  gap: var(--space-2);
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-direction: column;
+  gap: 1px;
 }
-/* 表のタブだけ page と同じ面にし、下の線にかぶせてつなげる */
 .tab {
   position: relative;
-  flex: 0 1 auto;
-  width: 180px;
-  min-width: 72px;
+  height: var(--h-md);
+  flex: none;
   display: flex;
-  align-items: center;
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  color: var(--muted);
+  border-radius: var(--radius-md);
+  color: var(--ink-2);
 }
 .seg {
   position: relative;
   flex: 1;
   min-width: 0;
-  align-self: stretch;
   display: flex;
   align-items: center;
   border-radius: inherit;
 }
 .seg:hover {
+  background: var(--hover);
   color: var(--ink);
 }
 .tab[data-current] {
-  z-index: 1;
-  background: var(--paper);
+  background: var(--hover);
   color: var(--ink);
 }
-.main {
+.main,
+.part {
   flex: 1;
   min-width: 0;
   align-self: stretch;
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
   padding: 0 var(--space-4) 0 var(--space-8);
   border: 0;
   border-radius: inherit;
   background: transparent;
   color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
-.main:focus-visible {
+.main:focus-visible,
+.part:focus-visible {
   outline-offset: -2px;
 }
-.main svg {
+.main svg,
+.part svg {
   flex: none;
+  color: var(--ink-3);
 }
-/* かなは字面の中心が高く見えるので、アイコンの中心より 1px 下げる */
-.label {
+/* 分割したワークスペースは、ペインの数だけ均等に分ける。操作していないペインは薄くする */
+.parts {
+  flex: 1;
   min-width: 0;
-  padding-top: var(--space-2);
+  align-self: stretch;
+  display: flex;
+}
+.part {
+  flex: 1 1 0;
+  gap: var(--space-6);
+  border-radius: 0;
+}
+.part:first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+.part + .part {
+  box-shadow: inset 1px 0 var(--line-strong);
+}
+.tab[data-current] .part[aria-selected='false'] {
+  color: var(--ink-3);
+}
+.label {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -78,11 +97,12 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--muted);
+  color: var(--ink-3);
   cursor: pointer;
   visibility: hidden;
 }
 .seg:hover .close,
+.seg[data-current] .close,
 .close:focus-visible {
   visibility: visible;
 }
@@ -91,37 +111,24 @@
   color: var(--ink);
 }
 .add {
-  width: var(--h-md);
+  width: 100%;
   height: var(--h-md);
   flex: none;
-  align-self: center;
-  margin-left: var(--space-4);
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
-  color: var(--ink-2);
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
   cursor: pointer;
 }
 .add:hover {
-  background: var(--card);
+  background: var(--hover);
   color: var(--ink);
-}
-.count {
-  flex: none;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 var(--space-4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-full);
-  background: var(--card);
-  color: var(--ink-2);
-  font-size: var(--fs-meta);
-  font-variant-numeric: tabular-nums;
 }
 /* ドラッグ中は、ほかのタブがよけて入る場所を空ける。つかんだタブはカーソルに付けて動かす */
 .list[data-dragging] .tab {
@@ -129,7 +136,7 @@
 }
 .list[data-dragging] .tab[data-dragged] {
   z-index: 3;
-  background: var(--paper);
+  background: var(--side);
   box-shadow: var(--shadow-popover);
   transition: none;
   cursor: grabbing;
@@ -144,14 +151,14 @@
   content: '';
   position: absolute;
   z-index: 4;
-  top: 4px;
-  bottom: 4px;
-  left: -2px;
-  width: 2px;
+  left: var(--space-4);
+  right: var(--space-4);
+  top: -1px;
+  height: 2px;
   border-radius: var(--radius-full);
   background: var(--accent);
 }
 .tab[data-drop='after']::before {
-  left: auto;
-  right: -2px;
+  top: auto;
+  bottom: -1px;
 }

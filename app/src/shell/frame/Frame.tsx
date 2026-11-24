@@ -3,29 +3,19 @@ import type { JSX } from '@solidjs/web'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Slide } from '../../ui/Slide/Slide'
 import { delayOf } from '../../ui/tokens'
-import type { WindowControls } from '../../window/controls'
+import { type WindowControls, useWindowControls } from '../../window/controls'
 import { useHost } from '../../window/host'
 import { relayed } from '../../window/viewport'
 import { WindowButtons } from './WindowButtons'
 import styles from './Frame.module.css'
 
-/** サイドバーの置き方に合わせて、Frame が中身に渡すもの。 */
+/** サイドバーの置き方に合わせて、Frame が中身に渡すもの。head はサイドバーの上端に置く開閉のボタン。 */
 export interface SidebarSlot {
   class: string
-}
-
-/** 操作しているタブの戻る・進む */
-export interface FrameHistory {
-  canBack: boolean
-  canForward: boolean
-  onBack: () => void
-  onForward: () => void
+  head: JSX.Element
 }
 
 export interface FrameProps {
-  /** 上の列に並べるタブ */
-  tabs: JSX.Element
-  history?: FrameHistory
   sidebar: (slot: SidebarSlot) => JSX.Element
   /** 固定して左のペインに出しているか */
   sidebarOpen: boolean
@@ -38,9 +28,13 @@ export interface FrameProps {
 /** pane は左上のボタンで固定したとき、hover は閉じているときに左端にカーソルを合わせたとき */
 type Mode = 'pane' | 'hover'
 
-/** 窓の骨組み。上の列にタブ、その下にサイドバーと page を置く。 */
+/**
+ * 窓の骨組み。左にサイドバー、右に page を置く。サイドバーを閉じているときは、開閉のボタンを page の左上の角に置く。
+ * 窓のボタンは page の右上の角に置き、角に来るペインには --frame-start・--frame-end でその幅を渡す。
+ */
 export function Frame(props: FrameProps) {
   const host = useHost()
+  const fromFrame = useWindowControls()
   const toast = children(() => props.toast)
   const [hover, setHover] = createSignal(false)
   const [closing, setClosing] = createSignal(false)
@@ -103,60 +97,56 @@ export function Frame(props: FrameProps) {
       }
     },
   )
+  const toggle = () => (
+    <IconButton
+      icon="sidebar"
+      label="サイドバー"
+      keys="Ctrl \"
+      pressed={props.sidebarOpen}
+      onClick={() => props.onSidebar(!props.sidebarOpen)}
+    />
+  )
+  const buttons = () => !!(props.window ?? fromFrame)
   return (
-    <div class={styles.root}>
-      <header class={styles.top} data-tauri-drag-region>
-        <div class={styles.lead} data-tauri-drag-region>
-          <IconButton
-            icon="sidebar"
-            label="サイドバー"
-            keys="Ctrl \"
-            pressed={props.sidebarOpen}
-            onClick={() => props.onSidebar(!props.sidebarOpen)}
+    <div class={styles.root} data-pinned={mode() === 'pane' || undefined} data-buttons={buttons() || undefined}>
+      <Slide open={mode() === 'pane'} from="left">
+        {props.sidebar({ class: styles.pane, head: toggle() })}
+      </Slide>
+      <div class={styles.body}>
+        {props.children}
+        <Show when={mode() !== 'pane'}>
+          <div class={styles.start} data-tauri-drag-region>
+            {toggle()}
+          </div>
+        </Show>
+        <Show when={buttons()}>
+          <div class={styles.end}>
+            <WindowButtons window={props.window} />
+          </div>
+        </Show>
+        <Show when={floating()}>
+          <div
+            ref={float}
+            class={styles.float}
+            data-closing={closing() || undefined}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget && closing()) finish()
+            }}
+          >
+            {props.sidebar({ class: styles.overlay, head: toggle() })}
+          </div>
+        </Show>
+        <Show when={!mode()}>
+          <div
+            class={styles.edge}
+            aria-hidden="true"
+            onPointerEnter={() => later('--delay-sidebar-open', () => setHover(true))}
+            onPointerLeave={() => clearTimeout(timer)}
           />
-          <Show when={props.history}>
-            {(h) => (
-              <span class={styles.history}>
-                <IconButton icon="back" label="戻る" disabled={!h().canBack} onClick={() => h().onBack()} />
-                <IconButton icon="forward" label="進む" disabled={!h().canForward} onClick={() => h().onForward()} />
-              </span>
-            )}
-          </Show>
-        </div>
-        <div class={styles.tabs}>{props.tabs}</div>
-        <span class={styles.drag} data-tauri-drag-region />
-        <WindowButtons window={props.window} />
-      </header>
-      <div class={styles.main}>
-        <Slide open={mode() === 'pane'} from="left">
-          {props.sidebar({ class: styles.pane })}
-        </Slide>
-        <div class={styles.body}>
-          {props.children}
-          <Show when={floating()}>
-            <div
-              ref={float}
-              class={styles.float}
-              data-closing={closing() || undefined}
-              onAnimationEnd={(e) => {
-                if (e.target === e.currentTarget && closing()) finish()
-              }}
-            >
-              {props.sidebar({ class: styles.overlay })}
-            </div>
-          </Show>
-          <Show when={!mode()}>
-            <div
-              class={styles.edge}
-              aria-hidden="true"
-              onPointerEnter={() => later('--delay-sidebar-open', () => setHover(true))}
-              onPointerLeave={() => clearTimeout(timer)}
-            />
-          </Show>
-          <Show when={toast.toArray().some(Boolean)}>
-            <div class={styles.toast}>{toast()}</div>
-          </Show>
-        </div>
+        </Show>
+        <Show when={toast.toArray().some(Boolean)}>
+          <div class={styles.toast}>{toast()}</div>
+        </Show>
       </div>
     </div>
   )

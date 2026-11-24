@@ -36,7 +36,7 @@ export function nextPopout(): Promise<TauriWindow | null> | undefined {
   return new Promise<string>((r) => waiting.push(r)).then((label) => TauriWindow.getByLabel(label))
 }
 
-/** 別のウィンドウの、タイトルバーに出す窓のボタンと、タイトルバーでのドラッグ。 */
+/** 別のウィンドウの、窓のボタンと、帯などの空きでのドラッグ。 */
 export function createPopoutControls(of: Promise<TauriWindow | null>) {
   const [maximized, setMaximized] = createSignal(false)
   let w: TauriWindow | null = null
@@ -61,7 +61,7 @@ export function createPopoutControls(of: Promise<TauriWindow | null>) {
     onToggleMaximize: () => void w?.toggleMaximize(),
     onClose: () => void w?.close(),
   }
-  /** タイトルバーの何もないところを押したら窓を動かし、2 度押したら最大化を切り替える。 */
+  /** data-tauri-drag-region を付けた所を押したら窓を動かし、2 度押したら最大化を切り替える。 */
   const onDragRegion = (e: MouseEvent) => {
     if (e.button !== 0 || !(e.target instanceof Element) || !e.target.hasAttribute('data-tauri-drag-region')) return
     if (e.detail === 2) void w?.toggleMaximize()

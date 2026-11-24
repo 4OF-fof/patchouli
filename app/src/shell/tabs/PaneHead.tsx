@@ -15,10 +15,11 @@ export function PaneHead(props: TabStripProps) {
     () => list,
     () => props.tabs,
     () => props.current,
+    'x',
   )
   return (
-    <div class={styles.root}>
-      <div class={styles.bar}>
+    <div class={styles.root} data-tauri-drag-region>
+      <div class={styles.bar} data-tauri-drag-region>
         <div
           ref={list}
           class={styles.list}

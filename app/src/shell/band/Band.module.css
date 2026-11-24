@@ -1,4 +1,4 @@
-/* 右端の操作が広いときは、重ならないよう見出しを詰める。パンくずは文字の左端を page の余白にそろえる */
+/* 右端の操作が広いときは、重ならないよう見出しを詰める。窓のボタンの手前は、page の余白より詰めない */
 .root {
   height: var(--h-lg);
   flex: none;
@@ -6,10 +6,17 @@
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
   gap: var(--space-12);
-  padding: 0 var(--pad-page) 0 calc(var(--pad-page) - var(--space-4));
+  padding: 0 max(var(--pad-page), calc(var(--edge-end, 0px) + var(--space-8))) 0
+    calc(var(--space-6) + var(--edge-start, 0px));
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   font-size: var(--fs-body);
+  user-select: none;
+}
+.history {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
 }
 /* 狭いときは件数まで右の操作の下にもぐらせず切る。フォーカスの枠は切らない */
 .place {
