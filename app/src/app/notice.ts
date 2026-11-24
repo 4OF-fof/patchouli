@@ -13,7 +13,8 @@ export const namesOf = (its: Item[]) =>
 
 /** 通知と、失敗したときの知らせ方。persist は書き込みを順に並べ、失敗したら知らせる。 */
 export function createNotice(toast: (t: ToastInit) => void) {
-  const notify = (message: string, level: ToastLevel, action?: ToastInit['action']) => toast({ message, level, action })
+  const notify = (message: string, level: ToastLevel, more?: Pick<ToastInit, 'icon' | 'action' | 'onExpire'>) =>
+    toast({ message, level, ...more })
 
   const fail = (e: unknown) => {
     notify(`保存に失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')

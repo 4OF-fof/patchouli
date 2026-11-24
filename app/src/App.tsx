@@ -16,7 +16,6 @@ import type { RemoteAsk, RemotePermission } from './backend/types'
 import { RemoteAskDialog } from './shell/dialogs/RemoteAskDialog'
 import { DropZone } from './shell/overlays/DropZone'
 import { ReloadDialog } from './shell/dialogs/ReloadDialog'
-import { DeleteDialog } from './shell/dialogs/DeleteDialog'
 import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
 import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
@@ -172,7 +171,7 @@ export function App(props: AppProps) {
     mq.addEventListener('change', showPrefs)
     return () => mq.removeEventListener('change', showPrefs)
   })
-  const selection = createSelection((ids) => setDeleting(ids))
+  const selection = createSelection((ids) => deleteItems(ids))
   onSettled(() => {
     if (props.notice) notify(props.notice, 'error')
   })
@@ -232,8 +231,6 @@ export function App(props: AppProps) {
     tagItems,
     deleteItems,
     renameItem,
-    deleting,
-    setDeleting,
     allTags,
     createProject,
     createNote,
@@ -612,7 +609,7 @@ export function App(props: AppProps) {
                 state: tagState,
                 onToggle: (tag, on) => tagItems(selection.ids(), tag, on),
               }}
-              onDelete={backend.deleteItem && (() => setDeleting(selection.ids()))}
+              onDelete={backend.deleteItem && (() => deleteItems(selection.ids()))}
               onClear={() => selection.clear()}
             />
           )}
@@ -865,20 +862,6 @@ export function App(props: AppProps) {
                         <Show when={asks()[0]} keyed>
                           {(a) => <RemoteAskDialog ask={a} onAnswer={(p) => answerAsk(a, p)} />}
                         </Show>
-                        <Show when={deleting()} keyed>
-                          {(ids) => {
-                            const its = createMemo(() => ids.flatMap((id) => lib().byId.get(id) ?? []))
-                            return (
-                              <Show when={its().length}>
-                                <DeleteDialog
-                                  items={its()}
-                                  onDelete={() => deleteItems(ids.filter((id) => lib().byId.has(id)))}
-                                  onClose={() => setDeleting(undefined)}
-                                />
-                              </Show>
-                            )
-                          }}
-                        </Show>
                         <Show when={menuResult()} keyed>
                           {(r) => (
                             <MenuResultDialog
@@ -965,7 +948,7 @@ export function App(props: AppProps) {
                                         ))
                                     }
                                     onPlugin={(plugin, entry) => void runPlugin(ids(), plugin, entry)}
-                                    onDelete={backend.deleteItem && (() => setDeleting(ids()))}
+                                    onDelete={backend.deleteItem && (() => deleteItems(ids()))}
                                     onClose={() => menu() === m && setMenu(undefined)}
                                   />
                                 </HostProvider>

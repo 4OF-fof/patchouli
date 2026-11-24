@@ -103,7 +103,7 @@ export function OverlayHost(props: OverlayHostProps) {
       </Show>
       <ToastArea
         toasts={props.state.toaster.items()}
-        onDismiss={(id) => props.state.toaster.dismiss(id)}
+        onDismiss={(id, acted) => props.state.toaster.dismiss(id, acted)}
         anchor={props.toastAnchor}
       />
     </>

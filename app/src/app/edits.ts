@@ -1,7 +1,8 @@
 import { type Accessor, type Setter, createEffect, createSignal, onSettled } from 'solid-js'
 import type { Backend, ItemPatch, Orphan } from '../backend'
 import type { Selection } from './selection'
-import type { ToastLevel } from '../ui/Toast/toaster'
+import type { ToastInit, ToastLevel } from '../ui/Toast/toaster'
+import { onFlush } from '../model/persist'
 import {
   type CoverPart,
   type Item,
@@ -56,7 +57,7 @@ export interface EditsDeps {
   forget: (ids: string[]) => void
   orphans?: Orphan[]
   persist: (job: () => Promise<void>) => void
-  notify: (message: string, level: ToastLevel) => void
+  notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'icon' | 'action' | 'onExpire'>) => void
   fail: (e: unknown) => void
   failLoad: (e: unknown) => void
 }
@@ -187,38 +188,63 @@ export function createEdits(d: EditsDeps) {
     if (it && it.name !== name) changeFile(id, { name }, { name: it.name }, () => backend.renameItem(id, name))
   }
 
+  // 画面からはすぐに消し、ごみ箱へは「元に戻す」の通知が消えてから移す。窓を閉じるときは待たずに移す
   const deleteItems = (ids: string[]) => {
     const del = backend.deleteItem
     const its = ids.flatMap((id) => lib().byId.get(id) ?? [])
     if (!del || !its.length) return
-    persist(async () => {
-      const failed: { it: Item; e: unknown }[] = []
-      let pinned = false
-      for (const it of its) {
-        try {
-          await del(it.id)
-        } catch (e) {
-          failed.push({ it, e })
-          continue
-        }
-        pinned ||= lib().pins.includes(it.id)
-        setLib(withChanged(lib(), [], [it.id]))
-        forget([it.id])
-      }
-      if (pinned) saveState()
-      const done = its.length - failed.length
-      const one = its.length === 1 ? its[0] : undefined
-      if (one && failed[0]) notify(`削除に失敗しました：${messageOf(failed[0].e)}`, 'error')
-      else if (one) notify(`「${one.name}」をごみ箱に移動しました`, 'success')
-      else if (failed.length)
-        notify(
-          `${done ? `${done} 件をごみ箱に移動しました。` : ''}${namesOf(failed.map((f) => f.it))}は削除できませんでした`,
-          'error',
-        )
-      else notify(`${done} 件をごみ箱に移動しました`, 'success')
+    const pins = lib().pins
+    const pinned = its.some((it) => pins.includes(it.id))
+    const restore = (back: Item[]) => {
+      const now = lib().pins
+      const want = new Set(back.map((it) => it.id))
+      const order = [
+        ...pins.filter((id) => now.includes(id) || want.has(id)),
+        ...now.filter((id) => !pins.includes(id)),
+      ]
+      setLib(withChanged(lib(), back, [], lib().projects, lib().tagCovers, order))
+      if (back.some((it) => pins.includes(it.id))) saveState()
+    }
+    setLib(
+      withChanged(
+        lib(),
+        [],
+        its.map((it) => it.id),
+      ),
+    )
+    forget(its.map((it) => it.id))
+
+    let settled = false
+    const commit = () => {
+      if (settled) return
+      settled = true
+      off()
+      persist(async () => {
+        const failed: { it: Item; e: unknown }[] = []
+        for (const it of its)
+          await del(it.id).catch((e: unknown) => {
+            failed.push({ it, e })
+          })
+        if (failed.length) restore(failed.map((f) => f.it))
+        if (pinned) saveState()
+        if (its.length === 1 && failed[0]) notify(`削除に失敗しました：${messageOf(failed[0].e)}`, 'error')
+        else if (failed.length) notify(`${namesOf(failed.map((f) => f.it))}の削除に失敗しました`, 'error')
+      })
+    }
+    const undo = () => {
+      if (settled) return
+      settled = true
+      off()
+      restore(its)
+    }
+    const off = onFlush(commit)
+    const one = its.length === 1 ? its[0] : undefined
+    notify(one ? `「${one.name}」をごみ箱に移動しました` : `${its.length} 件をごみ箱に移動しました`, 'success', {
+      icon: 'trash',
+      action: { label: '元に戻す', run: undo },
+      onExpire: commit,
     })
   }
-  const [deleting, setDeleting] = createSignal<string[]>()
 
   const allTags = () => [...lib().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
 
@@ -385,8 +411,6 @@ export function createEdits(d: EditsDeps) {
     tagItems,
     renameItem,
     deleteItems,
-    deleting,
-    setDeleting,
     allTags,
     createProject,
     createGroup,

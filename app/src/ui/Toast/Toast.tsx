@@ -17,7 +17,8 @@ const LEVEL_ICON: Record<ToastLevel, IconName> = {
 
 export interface ToastProps {
   toast: ToastInit
-  onDismiss: () => void
+  /** acted は action を押して消したとき */
+  onDismiss: (acted?: boolean) => void
 }
 
 export function Toast(props: ToastProps) {
@@ -32,7 +33,7 @@ export function Toast(props: ToastProps) {
             type="button"
             class={styles.action}
             onClick={() => {
-              props.onDismiss()
+              props.onDismiss(true)
               action().run()
             }}
           >
@@ -49,7 +50,7 @@ export function Toast(props: ToastProps) {
 
 export interface ToastAreaProps {
   toasts: ToastItem[]
-  onDismiss: (id: number) => void
+  onDismiss: (id: number, acted?: boolean) => void
   /** 帯の下の本体。上端の中央に出す。省くと窓の上端の中央 */
   anchor?: Element
 }
@@ -133,7 +134,7 @@ export function ToastArea(props: ToastAreaProps) {
           if (!(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) queueMicrotask(release)
         }}
       >
-        <For each={props.toasts}>{(t) => <Toast toast={t} onDismiss={() => props.onDismiss(t.id)} />}</For>
+        <For each={props.toasts}>{(t) => <Toast toast={t} onDismiss={(acted) => props.onDismiss(t.id, acted)} />}</For>
       </div>
     </Portal>
   )
