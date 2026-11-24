@@ -26,9 +26,9 @@ export function AssetPage(props: { view: AssetView }) {
     const a = it()
     return !!a && lib().pins.includes(a.id)
   }
+  const canStep = (d: -1 | 1) => (prefs().wrap ? count() > 1 : index() + d >= 0 && index() + d < count())
   const step = (d: -1 | 1) => {
-    const n = index() + d
-    if (n >= 0 && n < count()) setIndex(n)
+    if (canStep(d)) setIndex((index() + d + count()) % count())
   }
   // 開いたときの素材だけ、指定の秒から再生する
   const start = () => (index() === props.view.index ? props.view.at : undefined)
@@ -43,8 +43,8 @@ export function AssetPage(props: { view: AssetView }) {
     name?.select()
   }
   useActions(() => [
-    { id: 'prev', label: '前の項目', keys: '←', enabled: () => index() > 0, run: () => step(-1) },
-    { id: 'next', label: '次の項目', keys: '→', enabled: () => index() < count() - 1, run: () => step(1) },
+    { id: 'prev', label: '前の項目', keys: '←', enabled: () => canStep(-1), run: () => step(-1) },
+    { id: 'next', label: '次の項目', keys: '→', enabled: () => canStep(1), run: () => step(1) },
     { id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: toggleInfo },
     { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!it(), run: rename },
   ])
@@ -77,7 +77,14 @@ export function AssetPage(props: { view: AssetView }) {
           <>
             <Stage item={a()} start={start()} />
             <Show when={infoShown()}>
-              <AssetInfo item={a()} index={index()} count={count()} onStep={step} nameRef={(el) => (name = el)} />
+              <AssetInfo
+                item={a()}
+                index={index()}
+                count={count()}
+                canStep={canStep}
+                onStep={step}
+                nameRef={(el) => (name = el)}
+              />
             </Show>
           </>
         )}

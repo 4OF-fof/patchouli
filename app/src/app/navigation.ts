@@ -34,17 +34,15 @@ export interface NavigationDeps {
 
 const screenPlace = (v: View) => (v.s === 'screen' ? screenStart(v.plugin, v.id) : undefined)
 export const placeOfView = (v: View): Place | undefined =>
-  v.s === 'edition'
-    ? 'home'
-    : v.s === 'all'
-      ? 'all'
-      : v.s === 'tlist'
-        ? 'tags'
-        : v.s === 'plist'
-          ? 'projects'
-          : v.s === 'tidy'
-            ? 'tidy'
-            : screenPlace(v)
+  v.s === 'all'
+    ? 'all'
+    : v.s === 'tlist'
+      ? 'tags'
+      : v.s === 'plist'
+        ? 'projects'
+        : v.s === 'tidy'
+          ? 'tidy'
+          : screenPlace(v)
 
 const withoutItem = (vs: View[], id: string) =>
   vs.flatMap((v): View[] => {
@@ -62,7 +60,7 @@ const withoutItem = (vs: View[], id: string) =>
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
   const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, persist, failLoad } = d
-  const view = () => stack().at(-1) ?? { s: 'edition' }
+  const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View) => (inNewTab() ? openTab([...stack(), v]) : setStack([...stack(), v]))
   const itemView = (id: string, list?: string[], at?: number): View | undefined => {
@@ -176,7 +174,7 @@ export function createNavigation(d: NavigationDeps) {
     const screen = screens().find((s) => screenStart(s.plugin, s.id) === to)
     if (screen) setStack([{ s: 'screen', plugin: screen.plugin, id: screen.id }])
     else if (to === 'tidy') openTidy()
-    else setStack([{ s: to === 'all' ? 'all' : to === 'tags' ? 'tlist' : to === 'projects' ? 'plist' : 'edition' }])
+    else setStack([{ s: to === 'tags' ? 'tlist' : to === 'projects' ? 'plist' : 'all' }])
   }
 
   const OPENED = 20
@@ -221,7 +219,7 @@ export function createNavigation(d: NavigationDeps) {
         const rest = withoutItem(vs, id)
         // 変わらないタブはそのままにする。タブを戻す前に呼ばれても、操作されたと見なさないように
         if (rest.length === vs.length && rest.every((v, i) => v === vs[i])) return vs
-        return rest.length ? rest : [{ s: 'edition' }]
+        return rest.length ? rest : [{ s: 'all' }]
       }, s),
     )
     const p = peek()
@@ -236,7 +234,7 @@ export function createNavigation(d: NavigationDeps) {
       .map((s) => ({ place: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
 
   const goPlace = (id: string) => {
-    if (id === 'home' || id === 'all' || id === 'tags' || id === 'projects' || id === 'tidy') onGo(id)
+    if (id === 'all' || id === 'tags' || id === 'projects' || id === 'tidy') onGo(id)
     const s = screenPlaces().find((x) => x.place === id)
     if (s) onGo(s.place)
   }

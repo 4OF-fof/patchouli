@@ -51,7 +51,6 @@ import { AppBar, BarToolsProvider } from './screens/AppBar'
 import type { BarRequest } from './app/view'
 import { EntryScreen } from './screens/Archive/EntryScreen'
 import { AssetScreen } from './screens/Asset/AssetScreen'
-import { EditionScreen } from './screens/Edition/EditionScreen'
 import { NoteScreen } from './screens/Note/NoteScreen'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { urlEmbedOf as urlEmbedFor } from './screens/Note/embed'
@@ -211,7 +210,6 @@ export function App(props: AppProps) {
     setPeekUrl,
     openRef,
     openPage,
-    openTidy,
     onGo,
     opened,
     forget,
@@ -464,7 +462,6 @@ export function App(props: AppProps) {
           icon: s.icon,
           run: () => onGo(s.place),
         })),
-        { id: 'home', label: 'ホームに戻る', icon: 'home', run: () => onGo('home') },
         { id: 'newNote', label: '新しいノートを作成', icon: 'newNote', keys: 'Ctrl N', run: () => void createNote() },
         {
           id: 'newTab',
@@ -658,7 +655,7 @@ export function App(props: AppProps) {
     const [tools, setTools] = createSignal<HTMLElement>()
     const page: PageContext = {
       tab: t,
-      view: () => t.stack().at(-1) ?? { s: 'edition' },
+      view: () => t.stack().at(-1) ?? { s: 'all' },
       active: () => t === currentTab(),
       open: (v, o) => {
         const to = [...t.stack(), v]
@@ -750,7 +747,7 @@ export function App(props: AppProps) {
     const p = popped().get(k)
     const title = () => {
       const f = tabIn(k)
-      return f ? labelOf(f.stack().at(-1) ?? { s: 'edition' }) : 'Patchouli'
+      return f ? labelOf(f.stack().at(-1) ?? { s: 'all' }) : 'Patchouli'
     }
     return (
       p && (
@@ -785,9 +782,9 @@ export function App(props: AppProps) {
   }
 
   /** 引数のない種類は、同じ種類の段を重ねても page を作り直さない */
-  const NO_ARGS = new Set<string>(['edition', 'all', 'plist', 'tlist'])
+  const NO_ARGS = new Set<string>(['all', 'plist', 'tlist', 'settings', 'plugins'])
   const screenOf = (tab: Tab) => {
-    const top = createMemo((): View => tab.stack().at(-1) ?? { s: 'edition' }, {
+    const top = createMemo((): View => tab.stack().at(-1) ?? { s: 'all' }, {
       equals: (a, b) => a === b || (a.s === b.s && NO_ARGS.has(a.s)),
     })
     return (
@@ -799,19 +796,6 @@ export function App(props: AppProps) {
 
   const legacyPage = (v: View) => {
     switch (v.s) {
-      case 'edition':
-        return (
-          <EditionScreen
-            lib={lib()}
-            location={props.location}
-            pinnedProjects={pinnedProjects()}
-            pinnedTags={pinnedTags()}
-            onOpenItem={(id) => openItem(id)}
-            onOpenProject={(name) => go({ s: 'project', name })}
-            onOpenTag={(tag) => go({ s: 'tag', tag })}
-            onTidy={openTidy}
-          />
-        )
       case 'entry':
         return entryScreen(v)
       case 'web':

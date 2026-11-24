@@ -327,7 +327,7 @@ export function createEdits(d: EditsDeps) {
       setPinnedProjects(pinnedProjects().filter((n) => n !== name))
       eachStack((s) => {
         const rest = s.filter((v) => !(v.s === 'project' && v.name === name))
-        return rest.length ? rest : [{ s: 'edition' }]
+        return rest.length ? rest : [{ s: 'all' }]
       })
       saveState()
       notify(`プロジェクト「${name}」を削除し、中の項目を所属なしに移動しました`, 'success')

@@ -503,7 +503,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     return aloneInWindow(s) ? [] : ['window']
   }
   const tabEntry = (t: Tab): TabEntry => {
-    const v = t.stack().at(-1) ?? { s: 'edition' }
+    const v = t.stack().at(-1) ?? { s: 'all' }
     return { id: t.id, label: labelOf(v), icon: iconOf(v) }
   }
   /** k の窓で操作しているタブ。操作しているタブがほかの窓にあるときは、その窓に出しているワークスペースで最後に操作したもの。 */

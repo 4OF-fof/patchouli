@@ -24,6 +24,8 @@ export interface AssetInfoProps {
   item: Item
   index: number
   count: number
+  /** 一覧の端で止めるかどうかは設定で決まる */
+  canStep: (d: -1 | 1) => boolean
   onStep: (d: -1 | 1) => void
   nameRef?: (el: HTMLInputElement) => void
 }
@@ -53,7 +55,7 @@ export function AssetInfo(props: AssetInfoProps) {
           size="sm"
           label="前の項目"
           keys="←"
-          disabled={props.index <= 0}
+          disabled={!props.canStep(-1)}
           onClick={() => props.onStep(-1)}
         />
         <span class={styles.pos}>
@@ -64,7 +66,7 @@ export function AssetInfo(props: AssetInfoProps) {
           size="sm"
           label="次の項目"
           keys="→"
-          disabled={props.index >= props.count - 1}
+          disabled={!props.canStep(1)}
           onClick={() => props.onStep(1)}
         />
       </div>

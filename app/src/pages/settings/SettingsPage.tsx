@@ -589,9 +589,9 @@ export function SettingsPage() {
     ...grouped('操作', [
       {
         tab: 'general',
-        words: '前後の項目への移動 端で停止 ループ 素材の詳細 ノート',
+        words: '前後の項目への移動 端で停止 ループ 素材の詳細',
         body: () => (
-          <Row name="前後の項目への移動" help="素材の詳細やノートで前後の項目に移動するときの、一覧の端での動作です">
+          <Row name="前後の項目への移動" help="素材の詳細で前後の項目に移動するときの、一覧の端での動作です">
             <Segmented
               label="前後の項目への移動"
               options={[
