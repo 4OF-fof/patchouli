@@ -10,7 +10,6 @@ import {
   isPending,
   latest,
   onCleanup,
-  onSettled,
 } from 'solid-js'
 import { type Services, useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { LinkShown } from '../../backend/types'
@@ -183,8 +182,7 @@ export function Stage(props: StageProps) {
     return !!l && l.kind !== 'ui' && broken() === l.src
   }
 
-  // 再生の操作は、カーソルを動かしたときに出し、止まって 2 秒で隠す。止めている間は出したままにする
-  const [playing, setPlaying] = createSignal(false)
+  // 再生の操作は、カーソルを動かしたときに出し、止まって 2 秒で隠す。再生中も止めている間も同じ
   const [near, setNear] = createSignal(false)
   let timer = 0
   const wake = () => {
@@ -195,36 +193,13 @@ export function Stage(props: StageProps) {
       else setNear(false)
     }, HIDE_AFTER)
   }
-  const media = () => {
-    const k = looks()[0]?.kind
-    return k === 'video' || k === 'audio'
-  }
-  const controls = () => near() || (media() && !playing())
-  createEffect(
-    () => it().id,
-    () => {
-      setPlaying(false)
-    },
-  )
-  const onPlay = (e: Event) => {
-    if (e.target instanceof HTMLMediaElement) setPlaying(true)
-  }
-  const onPause = (e: Event) => {
-    if (e.target instanceof HTMLMediaElement) setPlaying(false)
-  }
-  onSettled(() => {
-    root.addEventListener('play', onPlay, true)
-    root.addEventListener('pause', onPause, true)
-  })
-  onCleanup(() => {
-    clearTimeout(timer)
-    root.removeEventListener('play', onPlay, true)
-    root.removeEventListener('pause', onPause, true)
-  })
+  onCleanup(() => clearTimeout(timer))
 
   const lookView = (l: Look, a: () => Item) => {
     const onReady = () => ready(l)
     const onUnsupported = () => setBroken(l.src)
+    // 裏で読み直しているものは、出しているものと重ねて鳴らさない
+    const autoplay = looks()[0] === l
     if (l.kind === 'ui')
       return (
         <PluginView url={l.src} api={l.api()} class={styles.fill} onReady={onReady} onDecline={() => decline(l.id)} />
@@ -262,6 +237,7 @@ export function Stage(props: StageProps) {
           name={a().name}
           class={styles.fill}
           start={props.start}
+          autoplay={autoplay}
           autoHide={false}
           dock
           fullscreen={() => root}
@@ -278,6 +254,7 @@ export function Stage(props: StageProps) {
         jacket={jacketOf(a())}
         class={styles.audio}
         start={props.start}
+        autoplay={autoplay}
         fullscreen={() => root}
         onReady={onReady}
         onUnsupported={onUnsupported}
@@ -296,7 +273,7 @@ export function Stage(props: StageProps) {
     <div
       ref={root}
       class={styles.root}
-      data-controls={controls() || undefined}
+      data-controls={near() || undefined}
       onPointerMove={wake}
       onPointerDown={wake}
       onPointerLeave={wake}

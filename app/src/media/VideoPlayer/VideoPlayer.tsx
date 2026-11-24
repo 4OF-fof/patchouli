@@ -13,7 +13,7 @@ export interface VideoPlayerProps {
   local?: boolean
   /** 再生速度のボタンを出すか。既定は出す */
   rate?: boolean
-  /** 再生中にカーソルが離れたら操作を隠す。既定は隠す。置き場所の側で隠すときは false */
+  /** カーソルが離れたら操作を隠す。既定は隠す。置き場所の側で隠すときは false */
   autoHide?: boolean
   /** 操作の帯を、映像の上でなく置き場所の下端に貼り付ける */
   dock?: boolean
@@ -22,6 +22,8 @@ export interface VideoPlayerProps {
   class?: string
   /** あれば、読み込めたときにこの秒から再生する */
   start?: number
+  /** 読み込めたら先頭から再生する */
+  autoplay?: boolean
   /** 読み込めたとき。読めなかったときも呼ぶ */
   onReady?: () => void
   /** WebView のデコーダーが、入れ物か映像の形式に対応していなかったとき */
@@ -32,7 +34,6 @@ export function VideoPlayer(props: VideoPlayerProps) {
   const [root, setRoot] = createSignal<HTMLDivElement>()
   const [video, setVideo] = createSignal<HTMLVideoElement>()
   const [natural, setNatural] = createSignal<number>()
-  const [playing, setPlaying] = createSignal(false)
   const toggle = () => {
     const v = video()
     if (!v) return
@@ -54,7 +55,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
       ref={setRoot}
       class={`${styles.root} ${props.class ?? ''}`}
       data-flow={!!props.ratio}
-      data-playing={(props.autoHide !== false && playing()) || undefined}
+      data-autohide={props.autoHide !== false || undefined}
     >
       <div class={styles.frame} style={{ '--ratio': props.ratio ?? natural() ?? 16 / 9 }}>
         {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- 素材に字幕はない */}
@@ -66,15 +67,11 @@ export function VideoPlayer(props: VideoPlayerProps) {
           preload="metadata"
           aria-label={props.name}
           onClick={toggle}
-          onPlay={() => setPlaying(true)}
-          onPause={() => setPlaying(false)}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget
             if (v.videoWidth && v.videoHeight) setNatural(v.videoWidth / v.videoHeight)
-            if (props.start !== undefined) {
-              v.currentTime = props.start
-              void v.play().catch(() => undefined)
-            }
+            if (props.start !== undefined) v.currentTime = props.start
+            if (props.start !== undefined || props.autoplay) void v.play().catch(() => undefined)
           }}
           onLoadedData={(e) => {
             // 映像を読めず音だけ流れるときは、エラーにならず大きさが 0 になる

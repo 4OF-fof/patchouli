@@ -52,8 +52,8 @@
   border-radius: var(--radius-md);
   transform: none;
 }
-/* 再生中は、ポインタが離れたら操作を隠す */
-.root[data-playing]:not(:hover):not(:focus-within) .bar {
+/* ポインタが離れたら、再生中も止めている間も操作を隠す */
+.root[data-autohide]:not(:hover):not(:focus-within) .bar {
   --player-controls: 0;
   --player-events: none;
 }
