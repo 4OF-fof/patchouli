@@ -2,7 +2,6 @@ import {
   For,
   Loading,
   Show,
-  children,
   createEffect,
   createMemo,
   createSignal,
@@ -27,16 +26,13 @@ import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './media/HoverPreview/HoverPreview'
 import { asNewTab, inNewTab } from './shell/tabs/newTab'
-import { TabPane } from './shell/tabs/TabPane'
 import { PaneMenu } from './shell/split/PaneMenu'
-import { PaneHead } from './shell/tabs/PaneHead'
-import { liftTab } from './shell/tabs/liftTab'
-import { paneWith, swappedIn } from './shell/split/spaces'
+import { swappedIn } from './shell/split/spaces'
 import { Stage } from './shell/split/Stage'
 import { TabStrip } from './shell/tabs/TabStrip'
 import { type Host, HostProvider } from './window/host'
 import { Search, type SearchMode } from './shell/search/Search'
-import { Popout } from './window/Popout'
+import { PopoutWindow } from './shell/frame/PopoutWindow'
 import { rememberBackground, watchPopouts } from './window/controls'
 import { watchViewport } from './window/viewport'
 import { schemes } from './model/colorScheme'
@@ -48,11 +44,7 @@ import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './medi
 import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { hostOf } from './plugins/links'
-import { Band } from './shell/band/Band'
-import { BandSlotsProvider } from './shell/band/PageBar'
-import { SelectionBar } from './shell/selection/SelectionBar'
-import { commonPlace, placeMenu } from './shell/selection/places'
-import type { TagState } from './ui/TagPicker/TagPicker'
+import { TabView } from './shell/tabs/TabView'
 import { Frame, type SidebarSlot } from './shell/frame/Frame'
 import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
 import { createBackground } from './app/background'
@@ -66,8 +58,8 @@ import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
-import { type PageContext, PageProvider } from './shell/page'
-import { MAIN_WIN, createWorkspace, splitSpace } from './app/workspace'
+import { PageProvider } from './shell/page'
+import { MAIN_WIN, createWorkspace } from './app/workspace'
 
 export interface AppProps {
   lib: Library
@@ -122,6 +114,13 @@ export function App(props: AppProps) {
     return untrack(() => viewOf(p.start === 'last' ? p.newTab : p.start)) ?? { s: 'all' }
   }
   const editors = new Map<number, NoteEditorApi>()
+  const workspace = createWorkspace({
+    startView,
+    labelOf,
+    iconOf,
+    notify,
+    onTabGone: (id) => editors.delete(id),
+  })
   const {
     tabs,
     currentTab,
@@ -129,39 +128,27 @@ export function App(props: AppProps) {
     spaces,
     setSpaces,
     spaceOf,
-    paneOf,
     winOf,
-    shownSpace,
     mainSpace,
-    rectOfPane,
     stack,
     setStack,
     eachStack,
     openTab,
     openNewWindow,
-    dropPopped,
     hostOfTab,
-    stageOfTab,
     setPaneHint,
     hintOfPane,
-    dragAway,
-    dropTab,
     paneMenu,
     setPaneMenu,
-    openPaneMenu,
     openBeside,
-    tabEntry,
     tabIn,
     tabStrip,
-    paneStrip,
     popped,
-    popStages,
-    setPopStages,
     setMainStage,
     restoreTabs,
     savedTabs,
     paneLayers,
-  } = createWorkspace({ startView, labelOf, iconOf, notify, onTabGone: (id) => editors.delete(id) })
+  } = workspace
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchViewport(window))
   onSettled(() => watchPopouts())
@@ -192,8 +179,6 @@ export function App(props: AppProps) {
     go,
     openGroup,
     openItem,
-    siblingsOf,
-    toSibling,
     peek,
     setPeek,
     peekUrl,
@@ -516,161 +501,6 @@ export function App(props: AppProps) {
     )
   }
 
-  const selectedItems = () => selection.ids().flatMap((id) => lib().byId.get(id) ?? [])
-  const tagState = (tag: string): TagState => {
-    const its = selectedItems()
-    const n = its.filter((it) => it.tags.includes(tag)).length
-    return n === 0 ? 'off' : n === its.length ? 'on' : 'mixed'
-  }
-
-  /**
-   * タブの画面は 1 度だけ作り、出す窓の面に動かす。別のウィンドウに出しても作り直さないので、スクロールや入力の途中が残る。
-   * For の中に置くと、For が並べ直すときに元の場所に戻されるので、For には何も返さない。
-   */
-  const pane = (t: Tab) => {
-    const rect = () => {
-      const s = spaceOf(t)
-      return rectOfPane(s, s && paneWith(s, t.id)?.id)
-    }
-    const shown = () => {
-      const s = spaceOf(t)
-      const k = winOf(s)
-      return !!s && paneWith(s, t.id)?.active === t.id && s === shownSpace(k) && (k === MAIN_WIN || popStages().has(k))
-    }
-    const host = createMemo(() => hostOfTab(t), { equals: (a, b) => a.doc === b.doc })
-    const [meta, setMeta] = createSignal<HTMLElement>()
-    const [tools, setTools] = createSignal<HTMLElement>()
-    const page: PageContext = {
-      tab: t,
-      view: () => t.stack().at(-1) ?? { s: 'all' },
-      active: () => t === currentTab(),
-      open: (v, o) => {
-        const to = [...t.stack(), v]
-        if (o?.newTab || inNewTab()) openTab(to)
-        else t.setStack(to)
-      },
-      back: () => t.back(),
-    }
-    const el = children(() => (
-      <TabPane
-        active={t === currentTab()}
-        shown={shown()}
-        rect={rect()}
-        host={host}
-        onFocus={() => currentTab() !== t && setCurrentTab(t)}
-        onContextMenu={(e) => openPaneMenu(t, e)}
-        head={
-          // 分割していないワークスペースではタイトルバーにだけ出し、タブが 1 つだけのペインでは出さない
-          <Show when={splitSpace(spaceOf(t)) && (paneOf(t)?.tabs.length ?? 0) > 1 && paneOf(t)}>
-            {(p) => <PaneHead {...paneStrip(p())} />}
-          </Show>
-        }
-        bar={
-          <Band
-            crumbs={t.stack().map(labelOf)}
-            canBack={t.stack().length > 1}
-            canForward={t.ahead().length > 0}
-            onBack={() => t.back()}
-            onForward={() => t.forward()}
-            onCrumb={(i) => t.setStack(t.stack().slice(0, i + 1))}
-            siblings={() => siblingsOf(t, t.stack().length - 1)}
-            onSibling={(id) => toSibling(t, t.stack().length - 1, id)}
-            metaRef={setMeta}
-            toolsRef={setTools}
-            onGrab={(e) =>
-              liftTab(e, tabEntry(t), {
-                onAway: (at) => dragAway(t.id, at),
-                onDropAway: (x, y) => dropTab(t.id, x, y),
-              })
-            }
-          />
-        }
-      >
-        <PageProvider value={page}>
-          <BandSlotsProvider value={{ meta, tools }}>{screenOf(t)}</BandSlotsProvider>
-        </PageProvider>
-        <Show when={t === currentTab() && selection.ids().length}>
-          {(n) => (
-            <SelectionBar
-              count={n()}
-              onMove={(anchor) =>
-                overlay.setMenu({
-                  req: {
-                    label: '所属を変更',
-                    anchor,
-                    items: placeMenu(lib(), commonPlace(selectedItems()), (to) => moveItems(selection.ids(), to)),
-                  },
-                  host,
-                })
-              }
-              tags={{
-                tags: allTags(),
-                recent: recentTags(),
-                state: tagState,
-                onToggle: (tag, on) => tagItems(selection.ids(), tag, on),
-              }}
-              onDelete={backend.deleteItem && (() => deleteItems(selection.ids()))}
-              onClear={() => selection.clear()}
-            />
-          )}
-        </Show>
-      </TabPane>
-    ))
-    createEffect(
-      () => ({ to: stageOfTab(t), nodes: el.toArray() }),
-      ({ to, nodes }) => {
-        for (const n of nodes) if (to && n instanceof Node && n.parentNode !== to) to.append(n)
-      },
-    )
-    onCleanup(() => {
-      for (const n of el.toArray()) if (n instanceof Element) n.remove()
-    })
-    return undefined
-  }
-  const popout = (k: number) => {
-    const s = () => shownSpace(k)
-    const p = popped().get(k)
-    const title = () => {
-      const f = tabIn(k)
-      return f ? labelOf(f.stack().at(-1) ?? { s: 'all' }) : 'Patchouli'
-    }
-    return (
-      p && (
-        <Popout
-          win={p.win}
-          frame={p.frame}
-          title={title()}
-          tabs={<TabStrip {...tabStrip(k)} />}
-          sidebar={(slot) => sidebarFor(k, slot)}
-          sidebarOpen={sidebarOpen(k)}
-          pinned={prefs().sidebarPinned}
-          onSidebar={(open) => setSidebarOpen(k, open)}
-          onSearch={() => {
-            // 結果はこの窓のタブで開くので、先にこの窓を操作中にする
-            const f = tabIn(k)
-            if (f) setCurrentTab(f)
-            openSearch('search', { win: p.win, doc: p.win.document, main: false })
-          }}
-          onStage={(el) =>
-            setPopStages((m) => {
-              const n = new Map(m)
-              if (el) n.set(k, el)
-              else n.delete(k)
-              return n
-            })
-          }
-          onFocus={() => {
-            const f = tabIn(k)
-            if (f && spaceOf(currentTab()) !== s()) setCurrentTab(f)
-          }}
-          onClosed={() => dropPopped(k)}
-        >
-          {paneLayers(s)}
-        </Popout>
-      )
-    )
-  }
-
   /** 引数のない種類は、同じ種類の段を重ねても page を作り直さない */
   const NO_ARGS = new Set<string>(['all', 'plist', 'tlist', 'settings', 'plugins'])
   const screenOf = (tab: Tab) => {
@@ -729,8 +559,22 @@ export function App(props: AppProps) {
                       >
                         <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
                         {/* プラグインを読み直したら、組み込み UI を描き直すため、いまの画面を作り直す */}
-                        <For each={[plugged()]}>{() => <For each={tabs()}>{pane}</For>}</For>
-                        <For each={[...popped().keys()]}>{popout}</For>
+                        <For each={[plugged()]}>
+                          {() => <For each={tabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>}
+                        </For>
+                        <For each={[...popped().keys()]}>
+                          {(k) => (
+                            <PopoutWindow
+                              win={k}
+                              ws={workspace}
+                              sidebar={(slot) => sidebarFor(k, slot)}
+                              sidebarOpen={sidebarOpen(k)}
+                              pinned={prefs().sidebarPinned}
+                              onSidebar={(open) => setSidebarOpen(k, open)}
+                              onSearch={(host) => openSearch('search', host)}
+                            />
+                          )}
+                        </For>
                         <Show when={paneMenu()} keyed>
                           {(m) => (
                             <HostProvider value={() => hostOfTab(m.tab)}>

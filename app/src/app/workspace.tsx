@@ -46,6 +46,8 @@ const PANE_DIRS: PaneDir[] = ['left', 'right', 'up', 'down']
 export const splitSpace = (s: Space | undefined) => (s && isSplit(s) ? s : undefined)
 /** 本体の窓の番号。別のウィンドウは、これより大きい番号にする。 */
 export const MAIN_WIN = 0
+
+export type Workspace = ReturnType<typeof createWorkspace>
 /** 別のウィンドウ。frame はデスクトップでの、その窓。 */
 interface Popped {
   win: Window
