@@ -112,11 +112,12 @@ export function toneOf(art: Art, stage: string): Tone {
   return { dark, veil: `rgb(${r} ${g} ${b} / ${a})`, bg: L * (1 - a) + base * a, lum: L }
 }
 
-/** 背景の上に置く文字の色。背景とのコントラストが大きいほうを、黒か白から選ぶ。 */
+/** 背景の上に置く文字の色。背景とのコントラストが大きいほうを、黒か白から選ぶ。on は ink で塗った上に置く色。 */
 export function inkOf(tone: Tone) {
   const lin = ((tone.bg + 0.055) / 1.055) ** 2.4
-  const c = (lin + 0.05) / 0.05 > 1.05 / (lin + 0.05) ? '20 20 20' : '255 255 255'
-  return { ink: `rgb(${c})`, muted: `rgb(${c} / 0.78)` }
+  const dark = (lin + 0.05) / 0.05 > 1.05 / (lin + 0.05)
+  const [c, o] = dark ? ['20 20 20', '255 255 255'] : ['255 255 255', '20 20 20']
+  return { ink: `rgb(${c})`, muted: `rgb(${c} / 0.78)`, on: `rgb(${o})` }
 }
 
 const blurs = new WeakMap<HTMLCanvasElement, { key: string; out: HTMLCanvasElement }>()

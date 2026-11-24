@@ -1,6 +1,7 @@
-import { Match, Show, Switch, onCleanup, onSettled } from 'solid-js'
+import { Match, Show, Switch, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon } from '../../ui/Icon/Icon'
+import { ariaBool } from '../../ui/aria'
 import { useTabActive } from '../../shell/tabs/TabPane'
 import { clock } from './clock'
 import { useFullscreen } from './fullscreen'
@@ -15,11 +16,12 @@ export interface PlayerBarProps {
   scope?: () => HTMLElement | undefined
   /**
    * row は、再生のボタン・track・時間・音量を 1 行に並べる。再生位置は track の側で操る。
-   * dock は置き場所の下端に貼り付け、上の段に再生位置、下の段に時間・再生のボタン・ほかの操作を並べる
+   * stack は上の段に再生位置、下の段に時間・再生のボタン・ほかの操作を並べる。
+   * panel は地を敷かずに、繰り返しと速度・再生のボタン・音量を並べる。再生位置は置き場所の側で操る
    */
-  layout?: 'bar' | 'row' | 'dock'
-  /** dock で、再生位置の段を出すか。波形など、再生位置をほかで操るときは false */
-  seek?: boolean
+  layout?: 'bar' | 'row' | 'stack' | 'panel'
+  /** stack で、再生位置にカーソルを合わせたとき、その位置のコマを出す動画の src */
+  preview?: string
   /** 再生のボタンの前に出すもの */
   lead?: JSX.Element
   track?: JSX.Element
@@ -31,6 +33,9 @@ export interface PlayerBarProps {
 const RATES = [1, 1.5, 2, 0.5]
 
 const SKIP = 5
+
+/** コマのプレビューの幅の半分（CSS px）。帯の端からはみ出さないよう、中心をこの分だけ内側に寄せる */
+const PEEK_HALF = 86
 
 const pct = (v: number, max: number) => `${max > 0 ? Math.min(100, (v / max) * 100) : 0}%`
 
@@ -54,6 +59,7 @@ export function PlayerBar(props: PlayerBarProps) {
     const m = props.media()
     if (m) m.currentTime = Math.min(Math.max(0, t), m.duration || 0)
   }
+  const skip = (d: number) => seekTo((props.media()?.currentTime ?? 0) + d)
   const toggleMute = () => {
     const m = props.media()
     if (m) m.muted = !m.muted
@@ -61,6 +67,17 @@ export function PlayerBar(props: PlayerBarProps) {
   const nextRate = () => {
     const m = props.media()
     if (m) m.playbackRate = RATES[(RATES.indexOf(m.playbackRate) + 1) % RATES.length] ?? 1
+  }
+  // loop は変えても知らせが来ないので、ここで持つ
+  const [loop, setLoop] = createSignal(false)
+  createEffect(props.media, (m) => {
+    setLoop(!!m?.loop)
+  })
+  const toggleLoop = () => {
+    const m = props.media()
+    if (!m) return
+    m.loop = !m.loop
+    setLoop(m.loop)
   }
   const active = useTabActive()
   const onKey = (e: KeyboardEvent) => {
@@ -75,7 +92,7 @@ export function PlayerBar(props: PlayerBarProps) {
     } else if (e.type !== 'keydown') return
     else if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault()
-      seekTo((props.media()?.currentTime ?? 0) + (e.key === 'ArrowLeft' ? -SKIP : SKIP))
+      skip(e.key === 'ArrowLeft' ? -SKIP : SKIP)
     } else if (!e.shiftKey && e.key.toLowerCase() === 'm') toggleMute()
   }
   onSettled(() => {
@@ -95,6 +112,39 @@ export function PlayerBar(props: PlayerBarProps) {
       onClick={toggle}
     >
       <Icon name={playing() ? 'pause' : 'play'} />
+    </button>
+  )
+  const skipButton = (d: -1 | 1) => (
+    <button
+      type="button"
+      class={`${styles.btn} ${styles.skip}`}
+      aria-label={d < 0 ? `${SKIP} 秒戻る` : `${SKIP} 秒進む`}
+      data-tip={d < 0 ? `${SKIP} 秒戻る（Shift ←）` : `${SKIP} 秒進む（Shift →）`}
+      onClick={() => skip(d * SKIP)}
+    >
+      <Icon name={d < 0 ? 'skipBack' : 'skipForward'} size={20} />
+      <span class={styles.skipBy} aria-hidden="true">
+        {SKIP}
+      </span>
+    </button>
+  )
+  const center = () => (
+    <span class={styles.center}>
+      {skipButton(-1)}
+      {playButton}
+      {skipButton(1)}
+    </span>
+  )
+  const loopButton = () => (
+    <button
+      type="button"
+      class={`${styles.btn} ${styles.loop}`}
+      aria-label="繰り返し再生"
+      aria-pressed={ariaBool(loop())}
+      data-tip="繰り返し再生"
+      onClick={toggleLoop}
+    >
+      <Icon name="repeat" />
     </button>
   )
   const volumeControl = (
@@ -126,6 +176,16 @@ export function PlayerBar(props: PlayerBarProps) {
       />
     </span>
   )
+  /** カーソルを合わせた位置（0〜1）と、プレビューの中心（帯の左端からの px） */
+  const [hover, setHover] = createSignal<{ r: number; x: number }>()
+  const hoverAt = (e: PointerEvent & { currentTarget: HTMLElement }) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    if (!b.width) return
+    const r = Math.min(1, Math.max(0, (e.clientX - b.left) / b.width))
+    const half = Math.min(PEEK_HALF, b.width / 2)
+    setHover({ r, x: Math.min(b.width - half, Math.max(half, r * b.width)) })
+    if (props.preview) peekTo(r * length())
+  }
   const seekBar = () => (
     <input
       type="range"
@@ -135,9 +195,55 @@ export function PlayerBar(props: PlayerBarProps) {
       max={length() || 0}
       step="any"
       value={at()}
-      style={{ '--p': pct(at(), length()) }}
+      style={{
+        '--p': pct(at(), length()),
+        '--h': hover() && `${Math.max((hover()?.r ?? 0) * 100, length() > 0 ? (at() / length()) * 100 : 0)}%`,
+      }}
       onInput={(e) => seekTo(e.currentTarget.valueAsNumber)}
     />
+  )
+  // コマは隠したもう 1 つの動画で取る。最初にカーソルを合わせたときに読み、移すのは前の移動が済んでからにする
+  const [peekVideo, setPeekVideo] = createSignal<HTMLVideoElement>()
+  const [peeked, setPeeked] = createSignal(false)
+  let seeking = false
+  let want: number | undefined
+  const peekTo = (t: number) => {
+    want = t
+    setPeeked(true)
+    const v = peekVideo()
+    if (!v || seeking || v.readyState < 1) return
+    seeking = true
+    want = undefined
+    v.currentTime = t
+  }
+  const peekNext = () => {
+    seeking = false
+    if (want !== undefined) peekTo(want)
+  }
+  const seekRow = () => (
+    <div class={styles.seek} onPointerMove={hoverAt} onPointerLeave={() => setHover(undefined)}>
+      {seekBar()}
+      <span class={styles.peek} data-shown={!!hover() || undefined} style={{ left: `${hover()?.x ?? 0}px` }}>
+        <Show when={props.preview && peeked() && props.preview}>
+          {(src) => (
+            // oxlint-disable-next-line jsx-a11y/media-has-caption -- 映像のコマを見せるだけで、音は出さない
+            <video
+              ref={setPeekVideo}
+              class={styles.peekFrame}
+              src={src()}
+              muted
+              preload="auto"
+              aria-hidden="true"
+              tabindex={-1}
+              onLoadedMetadata={peekNext}
+              onSeeked={peekNext}
+              onError={peekNext}
+            />
+          )}
+        </Show>
+        <span class={styles.peekTime}>{clock((hover()?.r ?? 0) * length())}</span>
+      </span>
+    </div>
   )
   const rateButton = () => (
     <Show when={props.rate !== false}>
@@ -183,15 +289,29 @@ export function PlayerBar(props: PlayerBarProps) {
           </span>
           {volumeControl}
         </Match>
-        <Match when={props.layout === 'dock'}>
-          <Show when={props.seek !== false}>{seekBar()}</Show>
+        <Match when={props.layout === 'stack'}>
+          {seekRow()}
           <div class={styles.controls}>
             <span class={styles.time}>
-              {clock(at())} / {clock(length())}
+              {clock(at())}
+              <span class={styles.total}> / {clock(length())}</span>
             </span>
-            {playButton}
+            {center()}
             <span class={styles.end}>
               {rateButton()}
+              {volumeControl}
+              {fullButton()}
+            </span>
+          </div>
+        </Match>
+        <Match when={props.layout === 'panel'}>
+          <div class={styles.controls}>
+            <span class={styles.start}>
+              {loopButton()}
+              {rateButton()}
+            </span>
+            {center()}
+            <span class={styles.end}>
               {volumeControl}
               {fullButton()}
             </span>

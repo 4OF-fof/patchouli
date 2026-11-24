@@ -15,8 +15,8 @@ export interface VideoPlayerProps {
   rate?: boolean
   /** カーソルが離れたら操作を隠す。既定は隠す。置き場所の側で隠すときは false */
   autoHide?: boolean
-  /** 操作の帯を、映像の上でなく置き場所の下端に貼り付ける */
-  dock?: boolean
+  /** 素材の詳細のように大きく出す。映像の角を丸めて背後に映像の色をぼかして敷き、操作を 2 段にして映像の下端に重ねる */
+  stage?: boolean
   /** 全画面にする要素。既定はこの部品 */
   fullscreen?: () => HTMLElement | undefined
   class?: string
@@ -46,8 +46,9 @@ export function VideoPlayer(props: VideoPlayerProps) {
       fullscreen={props.fullscreen ?? root}
       scope={props.local ? root : undefined}
       rate={props.rate}
-      layout={props.dock ? 'dock' : 'bar'}
-      class={props.dock ? styles.dock : styles.bar}
+      layout={props.stage ? 'stack' : 'bar'}
+      preview={props.stage ? props.src : undefined}
+      class={props.stage ? styles.stack : styles.bar}
     />
   )
   return (
@@ -56,8 +57,12 @@ export function VideoPlayer(props: VideoPlayerProps) {
       class={`${styles.root} ${props.class ?? ''}`}
       data-flow={!!props.ratio}
       data-autohide={props.autoHide !== false || undefined}
+      data-stage={props.stage || undefined}
     >
       <div class={styles.frame} style={{ '--ratio': props.ratio ?? natural() ?? 16 / 9 }}>
+        <Show when={props.stage && props.poster}>
+          {(p) => <img class={styles.glow} src={p()} alt="" aria-hidden="true" />}
+        </Show>
         {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- 素材に字幕はない */}
         <video
           ref={setVideo}
@@ -83,9 +88,8 @@ export function VideoPlayer(props: VideoPlayerProps) {
             props.onReady?.()
           }}
         />
-        <Show when={!props.dock}>{bar()}</Show>
+        {bar()}
       </div>
-      <Show when={props.dock}>{bar()}</Show>
     </div>
   )
 }

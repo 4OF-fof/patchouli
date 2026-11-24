@@ -2,9 +2,10 @@
   position: relative;
   isolation: isolate;
   display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
+  color: var(--jacket-ink, var(--overlay-ink));
+  container-type: size;
 }
 .backdrop {
   position: absolute;
@@ -13,23 +14,40 @@
   width: 100%;
   height: 100%;
 }
-/* 下は、下端に貼り付ける操作の帯の分を空ける */
 .body {
   flex: 1;
-  min-height: 0;
+  min-width: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: var(--space-48) var(--space-48) calc(var(--space-48) + var(--space-24));
-  container-type: size;
+  justify-content: center;
+  gap: var(--space-48);
+  padding: var(--space-32) var(--space-48);
 }
-.box {
+.cover {
+  flex: none;
+  width: min(260px, 32cqw, 64cqh);
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--muted);
+  box-shadow: var(--shadow-dialog);
+}
+.art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.side {
   flex: 1;
-  min-height: 0;
-  align-self: stretch;
+  min-width: 0;
+  max-width: 640px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  gap: var(--space-12);
 }
 .wave {
   position: relative;
@@ -37,7 +55,8 @@
   touch-action: none;
 }
 .root[data-look='stage'] .wave {
-  height: clamp(110px, 40cqh, 320px);
+  height: calc(var(--h-lg) + var(--space-12));
+  margin-top: var(--space-12);
 }
 .wave:focus-visible {
   outline: 2px solid var(--accent);
@@ -58,51 +77,46 @@
 .done {
   color: var(--overlay-ink);
 }
-.head {
-  position: absolute;
-  top: -8px;
-  bottom: -8px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--accent);
-  pointer-events: none;
-}
-.bubble {
-  position: absolute;
-  top: -26px;
-  left: 50%;
-  padding: 1px var(--space-6);
-  border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--stage);
-  font: var(--fs-meta) var(--f-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  transform: translateX(-50%);
-}
 .hover {
   position: absolute;
   top: 0;
   bottom: 0;
   width: 1px;
-  background: var(--overlay-ink);
-  opacity: 0.35;
+  background: currentColor;
+  opacity: 0.5;
   pointer-events: none;
 }
 .hoverTime {
   position: absolute;
-  bottom: -24px;
+  bottom: calc(100% + var(--space-4));
   left: 50%;
   font: var(--fs-tiny) var(--f-mono);
-  color: var(--muted);
   white-space: nowrap;
   transform: translateX(-50%);
 }
-.dock {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+.times {
+  display: flex;
+  justify-content: space-between;
+  color: var(--jacket-muted, var(--muted));
+  font-family: var(--f-mono);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.now {
+  color: var(--jacket-ink, var(--ink-2));
+}
+/* 狭いときは、ジャケットを上に小さく出す */
+@container (max-width: 600px) {
+  .body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-24);
+    padding: var(--space-24);
+  }
+  .cover {
+    width: min(160px, 28cqh);
+    align-self: center;
+  }
 }
 
 .root[data-look='row'] .wave {

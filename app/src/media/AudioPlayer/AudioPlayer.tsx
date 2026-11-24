@@ -1,5 +1,6 @@
 import { Loading, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { Icon } from '../../ui/Icon/Icon'
 import { PlayerBar } from '../PlayerBar/PlayerBar'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
@@ -11,16 +12,14 @@ export interface AudioPlayerProps {
   src: string
   wave?: Uint8Array | null
   name: string
-  /** stage は置き場所いっぱいに波形を描き、下に操作の帯を出す。row は再生のボタン・波形・時間・音量を 1 行に並べる */
+  /** stage は左にジャケット、右に children・波形・時間・操作を並べる。row は再生のボタン・波形・時間・音量を 1 行に並べる */
   look?: 'stage' | 'row'
-  /** stage では、ぼかして背景に敷き、波形の棒をその絵で切り抜く。row では左端に出す */
+  /** stage では左に出し、ぼかして背景に敷き、波形の棒をその絵で切り抜く。row では左端に出す */
   jacket?: string
   /** stage で、波形の上に出すもの。ジャケットを敷いたときは、背景に合う文字の色を --jacket-ink と --jacket-muted で渡す */
   children?: JSX.Element
   /** キーを、この中にフォーカスがあるときだけ受ける */
   local?: boolean
-  /** stage で、全画面にする要素。なければ全画面のボタンを出さない */
-  fullscreen?: () => HTMLElement | undefined
   class?: string
   /** あれば、読み込めたときにこの秒から再生する */
   start?: number
@@ -83,7 +82,7 @@ export function AudioPlayer(props: AudioPlayerProps) {
   const [doneCv, setDoneCv] = createSignal<HTMLCanvasElement>()
   const [stage, setStage] = createSignal({ w: 0, h: 0 })
   const [theme, setTheme] = createSignal(0)
-  const [ink, setInk] = createSignal<{ ink: string; muted: string }>()
+  const [ink, setInk] = createSignal<{ ink: string; muted: string; on: string }>()
   createEffect(
     () => {
       const r = root()
@@ -196,14 +195,9 @@ export function AudioPlayer(props: AudioPlayerProps) {
           <canvas ref={setDoneCv} class={styles.done} aria-hidden="true" style={{ 'clip-path': clip() }} />
         </Show>
       </Loading>
-      <Show when={look() === 'stage'}>
-        <Show when={hover() !== undefined && length() > 0}>
-          <span class={styles.hover} style={{ left: `${(hover() ?? 0) * 100}%` }}>
-            <span class={styles.hoverTime}>{clock((hover() ?? 0) * length())}</span>
-          </span>
-        </Show>
-        <span class={styles.head} style={{ left: `${played()}%` }}>
-          <span class={styles.bubble}>{clock(at())}</span>
+      <Show when={look() === 'stage' && hover() !== undefined && length() > 0}>
+        <span class={styles.hover} style={{ left: `${(hover() ?? 0) * 100}%` }}>
+          <span class={styles.hoverTime}>{clock((hover() ?? 0) * length())}</span>
         </span>
       </Show>
     </div>
@@ -233,26 +227,32 @@ export function AudioPlayer(props: AudioPlayerProps) {
           ref={setRoot}
           class={`${styles.root} ${props.class ?? ''}`}
           data-look="stage"
-          style={ink() ? { '--jacket-ink': ink()?.ink, '--jacket-muted': ink()?.muted } : undefined}
+          style={
+            ink() ? { '--jacket-ink': ink()?.ink, '--jacket-muted': ink()?.muted, '--player-on': ink()?.on } : undefined
+          }
         >
           <Loading>
             <Show when={shownArt()}>
               <canvas ref={setBackdrop} class={styles.backdrop} aria-hidden="true" />
             </Show>
           </Loading>
-          {props.children}
           <div class={styles.body}>
-            <div class={styles.box}>{wave}</div>
-            {media}
+            <div class={styles.cover}>
+              <Show when={props.jacket !== brokenJacket() && props.jacket} fallback={<Icon name="audio" size={48} />}>
+                {(src) => <img class={styles.art} src={src()} alt="" onError={() => setBrokenJacket(src())} />}
+              </Show>
+            </div>
+            <div class={styles.side}>
+              {props.children}
+              {wave}
+              <div class={styles.times}>
+                <span class={styles.now}>{clock(at())}</span>
+                <span>{clock(length())}</span>
+              </div>
+              <PlayerBar media={audio} scope={props.local ? root : undefined} layout="panel" />
+              {media}
+            </div>
           </div>
-          <PlayerBar
-            media={audio}
-            fullscreen={props.fullscreen}
-            scope={props.local ? root : undefined}
-            layout="dock"
-            seek={false}
-            class={styles.dock}
-          />
         </div>
       }
     >

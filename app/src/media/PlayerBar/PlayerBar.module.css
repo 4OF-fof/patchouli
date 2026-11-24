@@ -32,8 +32,8 @@
   width: var(--h-md);
 }
 .btn svg {
-  width: 15px;
-  height: 15px;
+  width: var(--icon, 15px);
+  height: var(--icon, 15px);
 }
 .rate {
   padding: 0 var(--space-6);
@@ -140,18 +140,78 @@
   opacity: 1;
 }
 
-/* 置き場所の下端に貼り付けるとき（素材の詳細）。位置は置き場所の側で決める */
-.root[data-layout='dock'] {
+/* 2 段にするとき（素材の詳細の動画）。位置は置き場所の側で決める */
+.root[data-layout='stack'] {
   height: auto;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--space-8);
-  padding: var(--space-8) var(--space-48) var(--space-12);
-  border-top: 1px solid var(--line);
-  border-radius: 0;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--space-16) var(--space-6);
 }
-.root[data-layout='dock'] > .range {
-  flex: none;
+.seek {
+  position: relative;
+  display: flex;
+}
+/* カーソルを合わせた位置までを --h で薄く塗る */
+.seek > .range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    currentColor var(--p, 0%),
+    var(--track-hover) var(--p, 0%),
+    var(--track-hover) var(--h, var(--p, 0%)),
+    var(--overlay-track) var(--h, var(--p, 0%))
+  );
+}
+.seek > .range::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(
+    to right,
+    currentColor var(--p, 0%),
+    var(--track-hover) var(--p, 0%),
+    var(--track-hover) var(--h, var(--p, 0%)),
+    var(--overlay-track) var(--h, var(--p, 0%))
+  );
+}
+.seek > .range::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+}
+.seek {
+  --track-hover: color-mix(in srgb, currentColor 40%, transparent);
+}
+.peek {
+  position: absolute;
+  bottom: calc(100% + var(--space-4));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  translate: -50% 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.peek[data-shown] {
+  visibility: visible;
+}
+.peekFrame {
+  display: block;
+  width: 168px;
+  height: 94px;
+  object-fit: cover;
+  border: 2px solid var(--overlay-ink);
+  border-radius: var(--radius-md);
+  background: var(--stage);
+  box-shadow: var(--shadow-popover);
+}
+.peekTime {
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--radius-sm);
+  background: var(--overlay);
+  font-family: var(--f-mono);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .controls {
   display: grid;
@@ -160,28 +220,92 @@
   column-gap: var(--space-16);
 }
 .controls > .time {
-  justify-self: end;
+  justify-self: start;
+  opacity: 1;
 }
+.total {
+  opacity: 0.6;
+}
+.start,
 .end {
-  justify-self: end;
   display: flex;
   align-items: center;
   gap: var(--space-4);
 }
-.controls > .play {
+.end {
+  justify-self: end;
+}
+.center {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.center > .play {
   width: var(--h-lg);
   height: var(--h-lg);
   border-radius: var(--radius-full);
-  background: var(--overlay-ink);
-  color: var(--stage);
+  background: currentColor;
 }
-.controls > .play:hover {
-  background: var(--overlay-ink);
+.center > .play:hover {
+  background: currentColor;
   box-shadow: inset 0 0 0 999px var(--overlay-hover);
 }
-.controls > .play svg {
-  width: 16px;
-  height: 16px;
+.center > .play {
+  --icon: 16px;
+}
+.center > .play svg {
+  color: var(--player-on, var(--stage));
+  fill: currentColor;
+}
+.btn.skip {
+  position: relative;
+  width: calc(var(--h-md) + var(--space-6));
+  height: calc(var(--h-md) + var(--space-6));
+  --icon: 20px;
+}
+/* 矢印の輪の内側に収まるよう、いちばん小さい文字をさらに縮める */
+.skipBy {
+  position: absolute;
+  font-size: var(--fs-tiny);
+  font-weight: var(--fw-bold);
+  line-height: 1;
+  scale: 0.75;
+}
+/* 繰り返しが入っているときは、下に点を付ける */
+.loop[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: currentColor;
+}
+.loop {
+  position: relative;
+}
+
+/* 地を敷かないとき（素材の詳細の音声）。置き場所の文字の色をそのまま使う */
+.root[data-layout='panel'] {
+  height: auto;
+  display: block;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  backdrop-filter: none;
+  opacity: 1;
+  pointer-events: auto;
+  --overlay-track: color-mix(in srgb, currentColor 24%, transparent);
+  --overlay-hover: color-mix(in srgb, currentColor 12%, transparent);
+}
+.root[data-layout='panel'] .center {
+  gap: var(--space-16);
+}
+.root[data-layout='panel'] .center > .play {
+  width: calc(var(--h-lg) + var(--space-12));
+  height: calc(var(--h-lg) + var(--space-12));
+  --icon: 20px;
 }
 
 @media (max-width: 520px) {

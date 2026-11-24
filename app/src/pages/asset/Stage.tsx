@@ -28,6 +28,8 @@ import type { Blocker, ItemView } from '../../plugins/types'
 import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
 import { Button } from '../../ui/Button/Button'
+import { Chip } from '../../ui/Chip/Chip'
+import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
 
 export type ViewHost = NonNullable<Services['plugins']['viewHost']>
@@ -239,7 +241,7 @@ export function Stage(props: StageProps) {
           start={props.start}
           autoplay={autoplay}
           autoHide={false}
-          dock
+          stage
           fullscreen={() => root}
           onReady={onReady}
           onUnsupported={onUnsupported}
@@ -255,10 +257,11 @@ export function Stage(props: StageProps) {
         class={styles.audio}
         start={props.start}
         autoplay={autoplay}
-        fullscreen={() => root}
         onReady={onReady}
         onUnsupported={onUnsupported}
-      />
+      >
+        <AudioHead item={a()} outside={!!props.outside} />
+      </AudioPlayer>
     )
   }
   const reveal = () => (props.outside ? undefined : backend.revealItem && (() => backend.revealItem!(it().id)))
@@ -333,6 +336,25 @@ export function Stage(props: StageProps) {
           </Show>
         </Match>
       </Switch>
+    </div>
+  )
+}
+
+/** 音声の右の列の上に出す、種類と更新日・名前・所属とタグ */
+function AudioHead(props: { item: Item; outside: boolean }) {
+  const { lib } = useLibrary()
+  const meta = () =>
+    [kindOf(lib(), props.item), !props.outside && updatedOf(lib(), props.item)].filter(Boolean).join('・')
+  return (
+    <div class={styles.audioHead}>
+      <span class={styles.audioMeta}>{meta()}</span>
+      <span class={styles.audioName}>{props.item.name}</span>
+      <Show when={!props.outside && (lib().placeName(placeOf(props.item)) || props.item.tags.length)}>
+        <span class={styles.audioChips}>
+          <Show when={lib().placeName(placeOf(props.item))}>{(p) => <Chip kind="project">{p()}</Chip>}</Show>
+          <For each={props.item.tags}>{(t) => <Chip kind="tag"># {t}</Chip>}</For>
+        </span>
+      </Show>
     </div>
   )
 }

@@ -120,9 +120,13 @@ export function itemFileRows(lib: Library, it: Item, d: ItemDetails | undefined,
     ...(d?.rows ?? []),
     ...(url ? [{ label: 'URL', value: url, open: openLink && (() => openLink(url)) }] : []),
     ...(d && !url ? [{ label: 'サイズ', value: bytes(d.size) }] : []),
-    { label: '更新日', value: it.mtime ? touchedLabel(lib.today, new Date(it.mtime)) : relDay(lib, it.moved) },
+    { label: '更新日', value: updatedOf(lib, it) },
   ] satisfies FileRow[]
 }
+
+/** 更新日。ファイルの更新日時が取れないときは、ライブラリで動かした日 */
+export const updatedOf = (lib: Library, it: Item) =>
+  it.mtime ? touchedLabel(lib.today, new Date(it.mtime)) : relDay(lib, it.moved)
 
 export function FileRows(props: { rows: FileRow[] }) {
   return (
