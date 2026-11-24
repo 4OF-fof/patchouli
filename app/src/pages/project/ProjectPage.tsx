@@ -24,18 +24,13 @@ import {
 import { FolderCard } from '../collection/FolderCard'
 import { InfoPopover } from '../collection/InfoPopover'
 import { createInfo } from '../collection/info'
-import { Tabs } from '../collection/Tabs'
 import { NameField } from '../item/fields'
 import { Cover } from './Cover'
 import type { ProjectView } from '.'
 import shared from '../collection/Collection.module.css'
 import head from '../collection/Head.module.css'
 
-/** タブの値。all はプロジェクトのすべての項目、none はグループに入っていない項目、ほかはグループの id */
-const ALL = 'all'
-const NONE = 'none'
-
-/** プロジェクト。見出しの下に概要のカードを並べ、グループのタブで項目を切り替える。 */
+/** プロジェクト。見出しの下に概要のカードを並べ、その下にグループのカードと直下の項目を並べる。 */
 export function ProjectPage(props: { view: ProjectView }) {
   const { lib } = useLibrary()
   const p = () => lib().projectBy.get(props.view.name)
@@ -53,46 +48,23 @@ function Body(props: { project: Project; editing: boolean }) {
   const name = () => props.project.name
   const all = () => lib().inProject(name())
   const c = createCollection({ kind: 'project', items: all, facets: ['kinds', 'tags', 'ages'] })
-  const [shown, setShown] = createSignal(ALL)
+  const [flat, setFlat] = createSignal(false)
   const [editing, setEditing] = createSignal(props.editing)
 
   let scroll!: HTMLDivElement
   let title: HTMLInputElement | undefined
 
   const here = () => ({ project: name(), group: null })
-  const groups = createMemo(() =>
-    lib()
-      .groupsIn(here())
-      .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
+  // 絞り込んでいるときは、グループの中まで探す
+  const deep = () => flat() || c.narrowed()
+  const items = createMemo(() => c.arrange(deep() ? all() : lib().inPlace(here())))
+  const folders = createMemo(() =>
+    deep()
+      ? []
+      : lib()
+          .groupsIn(here())
+          .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
-  const group = () => lib().groupBy.get(shown())
-  // グループを消したときなど、選んだタブがなくなったら「すべて」に戻す
-  createEffect(group, (g) => {
-    if (shown() !== ALL && shown() !== NONE && !g) setShown(ALL)
-  })
-  const loose = () => lib().inPlace(here())
-  const tabs = () => [
-    { key: ALL, label: 'すべて', count: all().length },
-    ...groups().map((g) => ({ key: g.id, label: g.name, count: lib().inGroup(g.id).length })),
-    // グループがなければ「すべて」と同じになるため出さない
-    ...(groups().length ? [{ key: NONE, label: '未分類', count: loose().length }] : []),
-  ]
-  const items = createMemo(() => {
-    const s = shown()
-    const g = group()
-    if (s === ALL) return c.arrange(all())
-    if (s === NONE) return c.arrange(loose())
-    if (!g) return []
-    return c.arrange(c.narrowed() ? lib().inGroup(g.id) : lib().inPlace({ project: name(), group: g.id }))
-  })
-  const folders = createMemo(() => {
-    const g = group()
-    return g && !c.narrowed()
-      ? lib()
-          .groupsIn({ project: name(), group: g.id })
-          .toSorted((a, b) => a.name.localeCompare(b.name, 'ja'))
-      : []
-  })
   const split = createMemo(() => splitPinned(items(), lib().pins))
   const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
   const meta = () => `${c.narrowed() ? `${all().filter(c.match()).length} / ${all().length}` : all().length} 件`
@@ -138,15 +110,16 @@ function Body(props: { project: Project; editing: boolean }) {
           onSelect: () => edits.toggleProjectPin(name()),
         },
         { label: '名前を変更', icon: 'rename', keys: 'F2', disabled: !backend.renameProject, onSelect: rename },
+        {
+          label: 'グループを作成',
+          icon: 'plus',
+          disabled: !backend.createGroup,
+          onSelect: () => void edits.createGroup(here()),
+        },
         'separator',
         { label: '削除', icon: 'trash', danger: true, disabled: !backend.deleteProject, onSelect: () => void remove() },
       ],
     })
-  const addGroup = async () => {
-    const g = await edits.createGroup(here())
-    if (g) setShown(g.id)
-  }
-
   const open = (it: Item) => {
     const v = nav.itemView(it.id, order())
     if (v) page.open(v)
@@ -180,6 +153,12 @@ function Body(props: { project: Project; editing: boolean }) {
           {editing() ? '編集を完了' : '概要を編集'}
         </Button>
         <ViewTools c={c} />
+        <IconButton
+          icon="subfolders"
+          label="サブフォルダの項目も表示"
+          pressed={flat()}
+          onClick={() => setFlat(!flat())}
+        />
         <FilterToggle c={c} />
         <IconButton icon="more" label="その他" aria-haspopup="menu" onClick={openMenu} />
       </PageBar>
@@ -211,16 +190,11 @@ function Body(props: { project: Project; editing: boolean }) {
             cards={plugins.cardHost()}
             onSave={save}
           />
-          <Tabs class={head.tabs} label="グループ" tabs={tabs()} value={shown()} onChange={setShown}>
-            <Show when={backend.createGroup}>
-              <IconButton icon="plus" label="グループを追加" onClick={() => void addGroup()} />
-            </Show>
-          </Tabs>
         </header>
         <SelectArea class={shared.content} order={order}>
           <FilterChips c={c} />
           <Show
-            when={all().length}
+            when={all().length || folders().length}
             fallback={<EmptyState class={shared.empty} icon="project" text="まだ項目がありません" />}
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
