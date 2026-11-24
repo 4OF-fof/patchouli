@@ -174,15 +174,16 @@ export function NotePage(props: { view: NoteView }) {
           icon="pin"
           label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
           pressed={pinned()}
+          fill
           onClick={() => edits.togglePin(id())}
         />
+        <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
         <IconButton
           icon="more"
           label="その他"
           aria-haspopup="menu"
           onClick={(e) => itemMenu?.open(id(), menuBelow(e))}
         />
-        <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
       </PageBar>
       <Show when={note()}>
         {(n) => (

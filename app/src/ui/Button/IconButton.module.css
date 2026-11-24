@@ -26,6 +26,19 @@
   color: var(--accent-ink);
 }
 
+.fill[aria-pressed='true'] {
+  background: transparent;
+  color: var(--accent);
+}
+
+.fill[aria-pressed='true']:hover {
+  background: var(--hover);
+}
+
+.fill[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
 .root:disabled {
   background: transparent;
   color: var(--disabled);

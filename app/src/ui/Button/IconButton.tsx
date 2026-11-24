@@ -12,11 +12,13 @@ export interface IconButtonProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButto
   keys?: string
   /** 押した状態を持つボタンのとき */
   pressed?: boolean
+  /** 押した状態を、背景でなくアイコンの塗りで示す。ピン留めのように、表示の切り替えでなく項目の状態を表すとき */
+  fill?: boolean
   size?: 'md' | 'sm'
 }
 
 export function IconButton(props: IconButtonProps) {
-  const rest = omit(props, 'icon', 'label', 'keys', 'pressed', 'size', 'class', 'type')
+  const rest = omit(props, 'icon', 'label', 'keys', 'pressed', 'fill', 'size', 'class', 'type')
   return (
     <button
       type={props.type ?? 'button'}
@@ -24,7 +26,7 @@ export function IconButton(props: IconButtonProps) {
       aria-label={props.label}
       aria-pressed={ariaBool(props.pressed)}
       data-tip={props.keys ? `${props.label}（${props.keys}）` : props.label}
-      class={[styles.root, { [styles.sm]: props.size === 'sm' }, props.class]}
+      class={[styles.root, { [styles.sm]: props.size === 'sm', [styles.fill]: props.fill }, props.class]}
     >
       <Icon name={props.icon} size={props.size === 'sm' ? 16 : 18} />
     </button>

@@ -62,23 +62,26 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
       <PageBar>
         <Show when={!outside && it()}>
           {(a) => (
-            <>
-              <IconButton
-                icon="pin"
-                label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
-                pressed={pinned()}
-                onClick={() => edits.togglePin(a().id)}
-              />
-              <IconButton
-                icon="more"
-                label="その他"
-                aria-haspopup="menu"
-                onClick={(e) => itemMenu?.open(a().id, menuBelow(e))}
-              />
-            </>
+            <IconButton
+              icon="pin"
+              label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
+              pressed={pinned()}
+              fill
+              onClick={() => edits.togglePin(a().id)}
+            />
           )}
         </Show>
         <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
+        <Show when={!outside && it()}>
+          {(a) => (
+            <IconButton
+              icon="more"
+              label="その他"
+              aria-haspopup="menu"
+              onClick={(e) => itemMenu?.open(a().id, menuBelow(e))}
+            />
+          )}
+        </Show>
       </PageBar>
       <Show when={it()}>
         {(a) => (

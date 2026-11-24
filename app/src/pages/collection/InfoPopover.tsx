@@ -153,6 +153,7 @@ function Body(props: { id: string; onOpen: (it: Item) => void }) {
               size="sm"
               label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
               pressed={pinned()}
+              fill
               onClick={() => edits.togglePin(props.id)}
             />
           </div>
