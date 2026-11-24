@@ -53,6 +53,7 @@ export function Tile(props: TileProps) {
       <button
         type="button"
         class={styles.open}
+        data-card
         aria-label={props.item.name}
         onClick={(e) => (area ? area.click(e, id(), open) : open())}
         {...middleClick(open)}

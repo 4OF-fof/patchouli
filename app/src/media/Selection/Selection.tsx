@@ -1,6 +1,7 @@
 import { Show, createContext, createSignal, onCleanup, onSettled, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type Selection, createSelection } from '../../app/selection'
+import { useActions } from '../../shell/actions'
 import { useTabActive } from '../../shell/tabs/TabPane'
 import styles from './Selection.module.css'
 
@@ -39,7 +40,8 @@ const typing = (t: EventTarget | null) =>
 /**
  * カードを選べる範囲。Ctrl か Shift を押しているあいだはホバーしているカードに、選んでいるものがあればすべてのカードに選ぶ印を出す。
  * 空いた所からのドラッグで囲んで選ぶ。
- * 空いた所を押すか Esc で選択を外し、Ctrl A ですべて選ぶ。
+ * 空いた所を押すか Esc で選択を外し、Ctrl A ですべて選ぶ。← → で前後のカードに移り、Delete で選んだ項目を削除する。
+ * カードは data-card を付けた要素で、並んだ順に移る。
  */
 export function SelectArea(props: SelectAreaProps) {
   const sel = useSelection() ?? createSelection()
@@ -63,14 +65,33 @@ export function SelectArea(props: SelectAreaProps) {
     if (e.key === 'Escape' && sel.ids().length) {
       e.preventDefault()
       sel.clear()
-    } else if (e.key === 'a' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-      e.preventDefault()
-      sel.set(props.order())
-    } else if (e.key === 'Delete' && sel.ids().length && sel.onDelete) {
-      e.preventDefault()
-      sel.onDelete(sel.ids())
     }
   }
+  // 帯のボタンなど、カードの外にフォーカスがあるときは矢印で移らない
+  const canStep = () => {
+    const now = el.ownerDocument.activeElement
+    return !now || now === el.ownerDocument.body || el.contains(now)
+  }
+  const step = (d: -1 | 1) => {
+    const cards = [...el.querySelectorAll<HTMLElement>('[data-card]')]
+    const now = cards.findIndex((c) => c === el.ownerDocument.activeElement)
+    const next = cards[now < 0 ? (d > 0 ? 0 : cards.length - 1) : Math.min(Math.max(now + d, 0), cards.length - 1)]
+    next?.focus({ preventScroll: true })
+    next?.scrollIntoView({ block: 'nearest' })
+  }
+  useActions(() => [
+    { id: 'select-all', label: 'すべて選択', keys: 'Ctrl A', run: () => sel.set(props.order()) },
+    { id: 'prev-card', label: '前の項目へ移動', keys: '←', keyOnly: true, enabled: canStep, run: () => step(-1) },
+    { id: 'next-card', label: '次の項目へ移動', keys: '→', keyOnly: true, enabled: canStep, run: () => step(1) },
+    {
+      id: 'delete-selected',
+      label: '選択中の項目を削除',
+      keys: 'Delete',
+      keyOnly: true,
+      enabled: () => !!sel.ids().length && !!sel.onDelete,
+      run: () => sel.onDelete?.(sel.ids()),
+    },
+  ])
   const offMod = () => setMod(false)
   onSettled(() => {
     window.addEventListener('keydown', onKey)

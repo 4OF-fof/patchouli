@@ -10,6 +10,8 @@ export interface Action {
   keys?: string
   /** 帯にボタンとして出す */
   bar?: boolean
+  /** キーでだけ実行する。検索パレットでは実行せず、「キーだけの操作」の段に並べる */
+  keyOnly?: boolean
   enabled?: () => boolean
   run: () => void
 }

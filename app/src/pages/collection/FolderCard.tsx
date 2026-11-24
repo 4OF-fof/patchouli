@@ -22,7 +22,7 @@ export interface FolderCardProps {
 export function FolderCard(props: FolderCardProps) {
   const open = () => props.onOpen()
   return (
-    <button type="button" class={styles.root} data-size={props.size} onClick={open} {...middleClick(open)}>
+    <button type="button" class={styles.root} data-card data-size={props.size} onClick={open} {...middleClick(open)}>
       <span class={styles.faces} aria-hidden="true">
         <For each={[0, 1, 2]}>
           {(i) => <span class={styles.face}>{props.faces[i] && <Thumb {...props.faces[i]} menu={false} />}</span>}

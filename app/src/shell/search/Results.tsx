@@ -347,3 +347,22 @@ export function Tiles(props: TilesProps) {
     </div>
   )
 }
+
+/** キーでだけ実行する操作。選べる行にはせず、キーを添えて並べる */
+export function KeyOnly(props: { actions: Action[] }) {
+  return (
+    <div class={styles.keys}>
+      <div class={styles.heading}>キーだけの操作</div>
+      <ul class={styles.keyList}>
+        <For each={props.actions}>
+          {(a) => (
+            <li class={styles.keyRow}>
+              <span class={styles.title}>{a.label}</span>
+              <Kbd keys={a.keys ?? ''} />
+            </li>
+          )}
+        </For>
+      </ul>
+    </div>
+  )
+}

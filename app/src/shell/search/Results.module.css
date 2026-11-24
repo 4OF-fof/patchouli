@@ -214,3 +214,28 @@
   color: var(--muted);
   font-size: var(--fs-tiny);
 }
+
+.keys {
+  padding: 0 var(--space-6) var(--space-6);
+}
+
+.keyList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keyRow {
+  min-height: 28px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.keyRow > .title {
+  flex: 1;
+  color: inherit;
+}

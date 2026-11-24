@@ -6,7 +6,7 @@ import { type Candidate, type Chip, type SearchFn, commandScore, fold, recentIte
 import type { Action } from '../actions'
 import { type Hint, Palette, type PaletteChip } from './Palette'
 import { createItemQuery, loadOn, peek } from './query'
-import { type Row, Results, optionId } from './Results'
+import { KeyOnly, type Row, Results, optionId } from './Results'
 import styles from './Search.module.css'
 
 export type SearchMode = 'search' | 'command' | 'prompt'
@@ -65,7 +65,8 @@ export function Search(props: SearchProps) {
       setIdx(0)
     },
   )
-  const actions = () => props.actions().filter(enabled)
+  const actions = () => props.actions().filter((a) => enabled(a) && !a.keyOnly)
+  const keyOnly = () => props.actions().filter((a) => a.keyOnly && a.keys)
 
   // AI 検索が有効でなければ、「?」で内容での検索に入れない
   const aiOn = loadOn(
@@ -250,7 +251,7 @@ export function Search(props: SearchProps) {
       return <Results id={listId} lib={lib()} rows={hitRows()} selected={idx()} terms={[]} onRun={run} />
     }
     if (!rows().length && !q.query().trim() && !q.chips().length) return undefined
-    return (
+    const list = (
       <Results
         id={listId}
         lib={lib()}
@@ -259,6 +260,13 @@ export function Search(props: SearchProps) {
         terms={mode() === 'command' ? q.parsed().terms : q.terms()}
         onRun={run}
       />
+    )
+    if (mode() !== 'command' || q.query().trim() || !keyOnly().length) return list
+    return (
+      <>
+        {list}
+        <KeyOnly actions={keyOnly()} />
+      </>
     )
   }
 
