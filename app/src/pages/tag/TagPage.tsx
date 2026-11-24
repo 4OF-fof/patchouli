@@ -155,7 +155,6 @@ export function TagPage(props: { view: TagView }) {
               class={head.descEdit}
               aria-label="説明"
               placeholder="説明を入力"
-              rows={2}
               value={desc()}
               onChange={(e) => setDesc(e.currentTarget.value)}
             />

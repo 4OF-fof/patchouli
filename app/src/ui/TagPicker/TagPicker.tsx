@@ -4,6 +4,7 @@ import { Icon } from '../Icon/Icon'
 import { Input } from '../Input/Input'
 import { Popover } from '../Popover/Popover'
 import type { Align, Side } from '../Popover/place'
+import { Spinner } from '../Spinner/Spinner'
 import styles from './TagPicker.module.css'
 
 /** 選んだ項目のすべてに付いているか、一部にだけ付いているか */
@@ -21,6 +22,8 @@ export interface TagPickerProps {
   tags: string[]
   /** 検索欄が空のときに先に出す */
   recent?: string[]
+  /** AI が提案するタグ。まだないタグも含む。取得中は null で、省くと「おすすめ」の段を出さない */
+  suggested?: string[] | null
   state: (tag: string) => TagState
   onToggle: (tag: string, on: boolean) => void
 }
@@ -38,6 +41,13 @@ export function TagPicker(props: TagPickerProps) {
     const recent = (props.recent ?? []).filter((t) => props.tags.includes(t))
     return [...recent, ...props.tags.filter((t) => !recent.includes(t))]
   })
+  const suggested = createMemo(() => {
+    const s = props.suggested
+    const f = fold(q())
+    return s && f ? s.filter((t) => fold(t).includes(f)) : s
+  })
+  // 検索しているときは、当たる提案があるときだけ段を出す
+  const suggesting = () => suggested() === null || (!!suggested() && (!q() || !!suggested()?.length))
   const creatable = () => !!q() && !props.tags.includes(q())
   const toggle = (tag: string) => props.onToggle(tag, props.state(tag) !== 'on')
   const create = () => {
@@ -56,6 +66,23 @@ export function TagPicker(props: TagPickerProps) {
     else all[Math.min(next, all.length - 1)]?.focus()
   }
   let input: HTMLInputElement | undefined
+  const row = (tag: string) => (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={CHECKED[props.state(tag)]}
+      class={styles.row}
+      onClick={() => toggle(tag)}
+    >
+      <span class={styles.box} aria-hidden="true">
+        <Icon name={props.state(tag) === 'mixed' ? 'minus' : 'check'} size={12} />
+      </span>
+      <span class={styles.name}># {tag}</span>
+      <Show when={!props.tags.includes(tag)}>
+        <span class={styles.fresh}>新規</span>
+      </Show>
+    </button>
+  )
   return (
     <Popover
       open={props.open}
@@ -96,6 +123,17 @@ export function TagPicker(props: TagPickerProps) {
             <span class={styles.name}>「{q()}」を作成</span>
           </button>
         </Show>
+        <Show when={suggesting()}>
+          <p class={styles.group}>おすすめ</p>
+          <Show when={suggested()} fallback={<Spinner class={styles.wait} />}>
+            {(s) => (
+              <For each={s()} fallback={<p class={styles.none}>候補はありません</p>}>
+                {row}
+              </For>
+            )}
+          </Show>
+          <p class={styles.group}>すべて</p>
+        </Show>
         <For
           each={shown()}
           fallback={
@@ -104,20 +142,7 @@ export function TagPicker(props: TagPickerProps) {
             </Show>
           }
         >
-          {(tag) => (
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={CHECKED[props.state(tag)]}
-              class={styles.row}
-              onClick={() => toggle(tag)}
-            >
-              <span class={styles.box} aria-hidden="true">
-                <Icon name={props.state(tag) === 'mixed' ? 'minus' : 'check'} size={12} />
-              </span>
-              <span class={styles.name}># {tag}</span>
-            </button>
-          )}
+          {row}
         </For>
       </div>
     </Popover>

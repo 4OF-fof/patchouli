@@ -22,10 +22,16 @@ export function Chip(props: ChipProps) {
   const cls = () => [styles.chip, styles[props.kind], props.class]
   return (
     <Show
-      when={props.onClick}
+      when={!props.onRemove && props.onClick}
       fallback={
         <span class={cls()}>
-          {props.children}
+          <Show when={props.onClick} fallback={props.children}>
+            {(click) => (
+              <button type="button" class={styles.label} onClick={() => click()()}>
+                {props.children}
+              </button>
+            )}
+          </Show>
           <Show when={props.onRemove}>
             {(remove) => (
               <button type="button" class={styles.remove} aria-label={props.removeLabel} onClick={() => remove()()}>

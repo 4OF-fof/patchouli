@@ -5,7 +5,9 @@ import { type Item, NOTE_LABEL, type Library, placeOf } from '../../model/librar
 import { onFlush } from '../../model/persist'
 import type { ItemDetails } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
+import { usePage } from '../../shell/page'
 import { placeMenu } from '../../shell/selection/places'
+import { middleClick } from '../../shell/tabs/newTab'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Chip } from '../../ui/Chip/Chip'
 import { Icon } from '../../ui/Icon/Icon'
@@ -214,23 +216,46 @@ export function PlaceField(props: { item: Item }) {
   )
 }
 
-/** 付いているタグと、タグを付け外しする「追加」 */
+/** 付いているタグと、タグを付け外しする「追加」。タグを押すとタグの page を開く */
 export function TagField(props: { item: Item }) {
+  const backend = useBackend()
   const edits = useEdits()
+  const page = usePage()
   const [picking, setPicking] = createSignal(false)
+  const [suggested, setSuggested] = createSignal<string[] | null>()
   let add!: HTMLSpanElement
   const id = () => props.item.id
+  const open = (tag: string) => page.open({ s: 'tag', tag })
+  const pick = () => {
+    const on = !picking()
+    setPicking(on)
+    const suggest = backend.tagDecisions?.suggestTags
+    if (!on || !suggest) return
+    const of = id()
+    setSuggested(null)
+    void suggest(of).then(
+      (s) => id() === of && setSuggested(s),
+      () => id() === of && setSuggested([]),
+    )
+  }
   return (
     <div class={styles.tags}>
       <For each={props.item.tags}>
         {(t) => (
-          <Chip kind="tag" onRemove={() => edits.tagItem(id(), t, false)} removeLabel={`「# ${t}」を削除`}>
-            # {t}
-          </Chip>
+          <span class={styles.chip} {...middleClick(() => open(t))}>
+            <Chip
+              kind="tag"
+              onClick={() => open(t)}
+              onRemove={() => edits.tagItem(id(), t, false)}
+              removeLabel={`「# ${t}」を削除`}
+            >
+              # {t}
+            </Chip>
+          </span>
         )}
       </For>
       <span ref={add} class={styles.add}>
-        <Chip kind="candidate" onClick={() => setPicking(!picking())}>
+        <Chip kind="candidate" onClick={pick}>
           追加
         </Chip>
       </span>
@@ -240,6 +265,7 @@ export function TagField(props: { item: Item }) {
         anchor={add}
         tags={edits.allTags()}
         recent={edits.recentTags()}
+        suggested={suggested()}
         state={(t) => (props.item.tags.includes(t) ? 'on' : 'off')}
         onToggle={(t, on) => edits.tagItem(id(), t, on)}
       />
@@ -279,7 +305,6 @@ export function MemoField(props: { item: Item }) {
       class={styles.memo}
       aria-label="メモ"
       placeholder="メモを入力"
-      rows={2}
       onInput={() => {
         clearTimeout(timer)
         timer = window.setTimeout(save, 500)

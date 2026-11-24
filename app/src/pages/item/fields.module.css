@@ -115,7 +115,10 @@
   gap: var(--space-4);
 }
 
+.chip,
 .add {
+  min-width: 0;
+  max-width: 100%;
   display: inline-flex;
 }
 
@@ -149,15 +152,13 @@
 }
 
 .memo {
-  height: auto;
   padding: var(--space-4) var(--space-8);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--ink);
   font: inherit;
-  line-height: var(--lh-body);
-  resize: vertical;
+  line-height: 1.5;
   transition: border-color var(--dur-fast) var(--ease);
 }
 

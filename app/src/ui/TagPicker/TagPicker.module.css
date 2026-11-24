@@ -64,6 +64,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.fresh {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.group {
+  margin: 0;
+  padding: var(--space-6) var(--space-8) var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.wait {
+  margin: var(--space-6) var(--space-8);
+}
 .none {
   margin: 0;
   padding: var(--space-8);

@@ -202,7 +202,6 @@ function Body(props: { project: Project; editing: boolean }) {
               class={head.descEdit}
               aria-label="説明"
               placeholder="説明を入力"
-              rows={2}
               value={descText()}
               onChange={(e) => setDesc(e.currentTarget.value)}
             />

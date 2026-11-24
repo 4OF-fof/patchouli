@@ -52,6 +52,22 @@
   background: var(--hover);
 }
 
+.label {
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.label:hover {
+  text-decoration: underline;
+}
+
 .remove {
   display: inline-flex;
   margin-right: calc(var(--space-2) * -1);
