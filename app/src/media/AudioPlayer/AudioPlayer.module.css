@@ -13,12 +13,14 @@
   width: 100%;
   height: 100%;
 }
+/* 下は、下端に貼り付ける操作の帯の分を空ける */
 .body {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding: var(--space-48) var(--space-48) 72px;
   container-type: size;
 }
 .box {
@@ -96,10 +98,11 @@
   white-space: nowrap;
   transform: translateX(-50%);
 }
-.bar {
-  flex: none;
-  width: min(600px, 100%);
-  margin-bottom: var(--space-16);
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
 }
 
 .root[data-look='row'] .wave {

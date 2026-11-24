@@ -1,4 +1,4 @@
-import { Show, onCleanup, onSettled } from 'solid-js'
+import { Match, Show, Switch, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon } from '../../ui/Icon/Icon'
 import { useTabActive } from '../../shell/tabs/TabPane'
@@ -13,8 +13,13 @@ export interface PlayerBarProps {
   fullscreen?: () => HTMLElement | undefined
   /** あれば、キーはこの中にフォーカスがあるときだけ受ける。なければ画面のどこにあっても受ける */
   scope?: () => HTMLElement | undefined
-  /** row は、再生のボタン・track・時間・音量を 1 行に並べる。再生位置は track の側で操る */
-  layout?: 'bar' | 'row'
+  /**
+   * row は、再生のボタン・track・時間・音量を 1 行に並べる。再生位置は track の側で操る。
+   * dock は置き場所の下端に貼り付け、上の段に再生位置、下の段に時間・再生のボタン・ほかの操作を並べる
+   */
+  layout?: 'bar' | 'row' | 'dock'
+  /** dock で、再生位置の段を出すか。波形など、再生位置をほかで操るときは false */
+  seek?: boolean
   /** 再生のボタンの前に出すもの */
   lead?: JSX.Element
   track?: JSX.Element
@@ -121,57 +126,78 @@ export function PlayerBar(props: PlayerBarProps) {
       />
     </span>
   )
+  const seekBar = () => (
+    <input
+      type="range"
+      class={styles.range}
+      aria-label="再生位置"
+      min={0}
+      max={length() || 0}
+      step="any"
+      value={at()}
+      style={{ '--p': pct(at(), length()) }}
+      onInput={(e) => seekTo(e.currentTarget.valueAsNumber)}
+    />
+  )
+  const rateButton = () => (
+    <Show when={props.rate !== false}>
+      <button type="button" class={styles.rate} aria-label="再生速度" data-tip="再生速度" onClick={nextRate}>
+        {rate()}×
+      </button>
+    </Show>
+  )
+  const fullButton = () => (
+    <Show when={props.fullscreen}>
+      <button
+        type="button"
+        class={styles.btn}
+        aria-label={full() ? '全画面を終了' : '全画面'}
+        data-tip={full() ? '全画面を終了' : '全画面'}
+        onClick={toggleFull}
+      >
+        <Icon name={full() ? 'unfullscreen' : 'fullscreen'} />
+      </button>
+    </Show>
+  )
   return (
-    <div
-      class={`${styles.root} ${props.class ?? ''}`}
-      data-layout={props.layout ?? 'bar'}
-      role="group"
-      aria-label="再生の操作"
-    >
-      {props.lead}
-      {playButton}
-      <Show
-        when={props.layout === 'row'}
+    <div class={[styles.root, props.class]} data-layout={props.layout ?? 'bar'} role="group" aria-label="再生の操作">
+      <Switch
         fallback={
           <>
+            {playButton}
             <span class={styles.time}>{clock(at())}</span>
-            <input
-              type="range"
-              class={styles.range}
-              aria-label="再生位置"
-              min={0}
-              max={length() || 0}
-              step="any"
-              value={at()}
-              style={{ '--p': pct(at(), length()) }}
-              onInput={(e) => seekTo(e.currentTarget.valueAsNumber)}
-            />
+            {seekBar()}
             <span class={styles.time}>{clock(length())}</span>
-            <Show when={props.rate !== false}>
-              <button type="button" class={styles.rate} aria-label="再生速度" data-tip="再生速度" onClick={nextRate}>
-                {rate()}×
-              </button>
-            </Show>
+            {rateButton()}
+            {volumeControl}
+            {fullButton()}
           </>
         }
       >
-        {props.track}
-        <span class={styles.time}>
-          {clock(at())} / {clock(length())}
-        </span>
-      </Show>
-      {volumeControl}
-      <Show when={props.fullscreen && props.layout !== 'row'}>
-        <button
-          type="button"
-          class={styles.btn}
-          aria-label={full() ? '全画面を終了' : '全画面'}
-          data-tip={full() ? '全画面を終了' : '全画面'}
-          onClick={toggleFull}
-        >
-          <Icon name={full() ? 'unfullscreen' : 'fullscreen'} />
-        </button>
-      </Show>
+        <Match when={props.layout === 'row'}>
+          {props.lead}
+          {playButton}
+          {props.track}
+          <span class={styles.time}>
+            {clock(at())} / {clock(length())}
+          </span>
+          {volumeControl}
+        </Match>
+        <Match when={props.layout === 'dock'}>
+          <Show when={props.seek !== false}>{seekBar()}</Show>
+          <div class={styles.controls}>
+            <span class={styles.time}>
+              {clock(at())} / {clock(length())}
+            </span>
+            {playButton}
+            <span class={styles.end}>
+              {rateButton()}
+              {volumeControl}
+              {fullButton()}
+            </span>
+          </div>
+        </Match>
+      </Switch>
     </div>
   )
 }

@@ -49,7 +49,6 @@
   align-self: stretch;
   display: flex;
   flex-direction: column;
-  padding: var(--space-48) var(--space-48) 0;
 }
 
 .box {

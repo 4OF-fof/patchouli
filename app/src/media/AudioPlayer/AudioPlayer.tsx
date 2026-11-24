@@ -244,13 +244,15 @@ export function AudioPlayer(props: AudioPlayerProps) {
           <div class={styles.body}>
             <div class={styles.box}>{wave}</div>
             {media}
-            <PlayerBar
-              media={audio}
-              fullscreen={props.fullscreen}
-              scope={props.local ? root : undefined}
-              class={styles.bar}
-            />
           </div>
+          <PlayerBar
+            media={audio}
+            fullscreen={props.fullscreen}
+            scope={props.local ? root : undefined}
+            layout="dock"
+            seek={false}
+            class={styles.dock}
+          />
         </div>
       }
     >

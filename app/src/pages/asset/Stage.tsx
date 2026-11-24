@@ -263,6 +263,7 @@ export function Stage(props: StageProps) {
           class={styles.fill}
           start={props.start}
           autoHide={false}
+          dock
           fullscreen={() => root}
           onReady={onReady}
           onUnsupported={onUnsupported}

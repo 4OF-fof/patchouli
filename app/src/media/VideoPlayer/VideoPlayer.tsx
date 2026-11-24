@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { Show, createSignal } from 'solid-js'
 import { PlayerBar } from '../PlayerBar/PlayerBar'
 import { undecodable } from '../PlayerBar/undecodable'
 import styles from './VideoPlayer.module.css'
@@ -15,6 +15,8 @@ export interface VideoPlayerProps {
   rate?: boolean
   /** 再生中にカーソルが離れたら操作を隠す。既定は隠す。置き場所の側で隠すときは false */
   autoHide?: boolean
+  /** 操作の帯を、映像の上でなく置き場所の下端に貼り付ける */
+  dock?: boolean
   /** 全画面にする要素。既定はこの部品 */
   fullscreen?: () => HTMLElement | undefined
   class?: string
@@ -37,6 +39,16 @@ export function VideoPlayer(props: VideoPlayerProps) {
     if (v.paused) void v.play().catch(() => undefined)
     else v.pause()
   }
+  const bar = () => (
+    <PlayerBar
+      media={video}
+      fullscreen={props.fullscreen ?? root}
+      scope={props.local ? root : undefined}
+      rate={props.rate}
+      layout={props.dock ? 'dock' : 'bar'}
+      class={props.dock ? styles.dock : styles.bar}
+    />
+  )
   return (
     <div
       ref={setRoot}
@@ -74,14 +86,9 @@ export function VideoPlayer(props: VideoPlayerProps) {
             props.onReady?.()
           }}
         />
-        <PlayerBar
-          media={video}
-          fullscreen={props.fullscreen ?? root}
-          scope={props.local ? root : undefined}
-          rate={props.rate}
-          class={styles.bar}
-        />
+        <Show when={!props.dock}>{bar()}</Show>
       </div>
+      <Show when={props.dock}>{bar()}</Show>
     </div>
   )
 }

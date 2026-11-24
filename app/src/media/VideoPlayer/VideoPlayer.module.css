@@ -1,9 +1,16 @@
 .root {
+  position: relative;
   display: grid;
   place-items: center;
   min-width: 0;
   min-height: 0;
   container-type: size;
+}
+.dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
 }
 .frame {
   position: relative;

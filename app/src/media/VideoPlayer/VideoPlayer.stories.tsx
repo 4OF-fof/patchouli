@@ -17,3 +17,4 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
+export const Dock: Story = { name: '下端に貼り付け', args: { dock: true } }
