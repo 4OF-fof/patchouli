@@ -358,6 +358,7 @@ export function App(props: AppProps) {
         activities={activities()}
         onPlace={then(goPlace)}
         onProject={then((name: string) => go({ s: 'project', name }))}
+        onAllProjects={then(() => onGo('projects'))}
         onCreateProject={then(createProject)}
         onTag={then((tag: string) => go({ s: 'tag', tag }))}
         onAllTags={then(() => onGo('tags'))}

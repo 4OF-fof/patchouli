@@ -21,6 +21,7 @@ export interface SidebarProps {
   activities: Activity[]
   onPlace: (id: string) => void
   onProject: (name: string) => void
+  onAllProjects: () => void
   onCreateProject?: () => void
   onTag: (tag: string) => void
   onAllTags: () => void
@@ -67,6 +68,9 @@ export function Sidebar(props: SidebarProps) {
         </div>
         <div class={styles.section}>
           <span class={styles.heading}>プロジェクト</span>
+          <button type="button" class={styles.more} onClick={() => props.onAllProjects()}>
+            すべて表示
+          </button>
           <Show when={props.onCreateProject}>
             {(create) => <IconButton icon="plus" size="sm" label="プロジェクトを作成" onClick={() => create()()} />}
           </Show>
