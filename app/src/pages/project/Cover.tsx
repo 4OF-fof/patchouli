@@ -2,14 +2,7 @@ import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type CoverPart, type Item, type Library, dueLabel, newCardId } from '../../model/library'
 import type { CardHost } from '../../plugins/types'
-import {
-  addableCards,
-  infoOf,
-  movedShown,
-  newPluginCard,
-  shownCards,
-  withValue,
-} from '../../screens/Detail/pluginCards'
+import { addableCards, infoOf, movedShown, newPluginCard, shownCards, withValue } from './pluginCards'
 import { useOverlay } from '../../shell/overlay'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Icon } from '../../ui/Icon/Icon'

@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
-import { SelectArea } from '../../components/media/Selection/Selection'
+import { SelectArea } from '../../media/Selection/Selection'
 import { type CoverPart, type Item, type Project, facesOf, newCardId, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'

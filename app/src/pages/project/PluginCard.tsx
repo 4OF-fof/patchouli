@@ -1,9 +1,9 @@
 import { Show, createEffect, createMemo } from 'solid-js'
 import type { CoverApi, Json } from '../../../plugins/sdk'
-import { PluginView } from '../../components/media/PluginView/PluginView'
+import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item, Library, PluginCard as Part } from '../../model/library'
 import type { CardHost, CoverInfo } from '../../plugins/types'
-import { libraryItemOf } from '../../screens/Plugin/libraryItem'
+import { libraryItemOf } from '../../plugins/libraryItem'
 import styles from './Cover.module.css'
 
 export interface PluginCardProps {

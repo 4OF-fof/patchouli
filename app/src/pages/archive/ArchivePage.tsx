@@ -1,7 +1,7 @@
 import { For, Loading, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
 import { useBackend, useLibrary, useNotify } from '../../app/services'
 import { messageOf } from '../../app/notice'
-import { ThumbMakingProvider } from '../../components/media/Thumb/Thumb'
+import { ThumbMakingProvider } from '../../media/Thumb/Thumb'
 import type { ArchiveThumb } from '../../backend/types'
 import {
   type ArchiveFolder,

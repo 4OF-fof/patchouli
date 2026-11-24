@@ -14,9 +14,9 @@ import { clashTarget } from '../plugins/labels'
 import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
 import type { View } from './view'
 import { type ScreenView, screenOfView, screenPage } from '../pages/screen'
-import { noteSyntax as syntaxFor } from '../screens/Note/code'
-import { embedOf as embedFor } from '../screens/Note/embed'
-import { PluginScreen } from '../screens/Plugin/PluginScreen'
+import { noteSyntax as syntaxFor } from '../editor/codeView'
+import { embedOf as embedFor } from '../editor/embed'
+import { PluginScreen } from '../pages/screen/PluginScreen'
 import { messageOf } from './notice'
 
 /** 設定と残した値を持てないときに、プラグインの画面に渡す窓口。 */

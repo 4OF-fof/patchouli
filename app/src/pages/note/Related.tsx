@@ -1,7 +1,7 @@
 import { For, Match, Show, Switch, createEffect, createMemo, createSignal } from 'solid-js'
 import { useBackend, useLibrary } from '../../app/services'
 import type { ContentHit } from '../../backend/types'
-import { Thumb } from '../../components/media/Thumb/Thumb'
+import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, thumbOf } from '../../model/library'
 import { middleClick } from '../../shell/tabs/newTab'
 import { IconButton } from '../../ui/Button/IconButton'

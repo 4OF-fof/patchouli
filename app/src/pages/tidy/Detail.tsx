@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
-import { Thumb } from '../../components/media/Thumb/Thumb'
+import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, placeOf, samePlace, thumbOf } from '../../model/library'
 import { bytes } from '../../model/units'
 import { Button } from '../../ui/Button/Button'

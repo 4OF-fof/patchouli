@@ -1,6 +1,6 @@
 import { Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary, useNav } from '../../app/services'
-import { SelectArea } from '../../components/media/Selection/Selection'
+import { SelectArea } from '../../media/Selection/Selection'
 import { type Item, hasTag, tagsUsed } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'

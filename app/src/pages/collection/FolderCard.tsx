@@ -1,5 +1,5 @@
 import { For } from 'solid-js'
-import { Thumb, type ThumbProps } from '../../components/media/Thumb/Thumb'
+import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
 import type { CardSize } from '../../model/prefs'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Icon, type IconName } from '../../ui/Icon/Icon'

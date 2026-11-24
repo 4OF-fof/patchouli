@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
-import { Thumb } from '../../components/media/Thumb/Thumb'
+import { Thumb } from '../../media/Thumb/Thumb'
 import { type Project, coverOf, coverTile, newestMoved } from '../../model/library'
 import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'

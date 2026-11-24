@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal, createStore } from 'solid-js'
 import type { TidyDecision } from '../../app/edits'
 import { useEdits, useLibrary } from '../../app/services'
-import { Thumb } from '../../components/media/Thumb/Thumb'
+import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, type Place, type TagCandidate, placeOf, samePlace, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'

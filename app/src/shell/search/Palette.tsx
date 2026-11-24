@@ -1,6 +1,6 @@
 import { For, Show, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { coverPage } from '../../components/media/WebPage/layer'
+import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import { Chip } from '../../ui/Chip/Chip'
 import { Icon } from '../../ui/Icon/Icon'

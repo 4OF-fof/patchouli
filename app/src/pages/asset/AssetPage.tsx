@@ -1,6 +1,6 @@
 import { Show, flush } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
-import { menuBelow, useItemMenu } from '../../components/media/Thumb/Thumb'
+import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import { prefs, setPrefs } from '../../model/prefs'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'
