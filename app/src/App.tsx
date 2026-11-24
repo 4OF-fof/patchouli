@@ -410,8 +410,8 @@ export function App(props: AppProps) {
   )
 
   const [searching, setSearching] = createSignal<{ mode: SearchMode; host: Host }>()
-  const openSearch = (mode: SearchMode = 'search') =>
-    setSearching({ mode, host: untrack(() => hostOfTab(currentTab())) })
+  const openSearch = (mode: SearchMode = 'search', host?: Host) =>
+    setSearching({ mode, host: host ?? untrack(() => hostOfTab(currentTab())) })
   onSettled(() =>
     actions.add({
       page: false,
@@ -648,7 +648,12 @@ export function App(props: AppProps) {
           sidebarOpen={sidebarOpen(k)}
           pinned={prefs().sidebarPinned}
           onSidebar={(open) => setSidebarOpen(k, open)}
-          onSearch={() => openSearch()}
+          onSearch={() => {
+            // 結果はこの窓のタブで開くので、先にこの窓を操作中にする
+            const f = tabIn(k)
+            if (f) setCurrentTab(f)
+            openSearch('search', { win: p.win, doc: p.win.document, main: false })
+          }}
           onStage={(el) =>
             setPopStages((m) => {
               const n = new Map(m)
