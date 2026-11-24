@@ -5,16 +5,32 @@
 }
 
 .frame {
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--side);
 }
 
+/* ドラッグで動かし、ホイールで広げる */
 .svg {
   display: block;
   width: 100%;
   height: auto;
   font-family: inherit;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.svg[data-grabbing] {
+  cursor: grabbing;
+}
+
+.reset {
+  position: absolute;
+  top: var(--space-6);
+  right: var(--space-6);
 }
 
 .edge {
