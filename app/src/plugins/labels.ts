@@ -1,17 +1,17 @@
 import type { ConflictType, On, Permission, PluginSource } from './types'
 
 export const PERMISSION: Record<Permission, string> = {
-  'read.metadata': '名前やタグなどを読み取り',
-  'read.note': 'ノートの本文を読み取り',
-  'read.asset': '素材のファイルを読み取り',
-  'search.similar': 'ライブラリ全体から AI で検索',
-  'create.note': 'ノートを作成',
-  'write.note': 'ノートの本文を書き換え',
-  'write.metadata': '名前とタグを変更',
-  'create.asset': '素材を登録',
-  'write.asset': '素材のファイルを置き換え',
-  'export.clipboard': 'クリップボードにコピー',
-  'export.file': 'ファイルを書き出し',
+  'read.metadata': '情報の読み取り',
+  'read.note': 'ノートの読み取り',
+  'read.asset': 'ファイルの読み取り',
+  'search.similar': '類似検索',
+  'create.note': 'ノートの作成',
+  'write.note': 'ノートの編集',
+  'write.metadata': '名前とタグの変更',
+  'create.asset': '素材の追加',
+  'write.asset': 'ファイルの置き換え',
+  'export.clipboard': 'クリップボードへのコピー',
+  'export.file': 'ファイルの書き出し',
 }
 
 export const SCRIPT_ACCESS = {

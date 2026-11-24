@@ -15,11 +15,9 @@ export interface ScreenPlace {
   icon: IconName
 }
 
-export type BarState = 'closed' | 'plugins' | 'libraries' | 'settings'
-
+/** ライブラリのダイアログを開く求め。開くたびに新しく作る */
 export interface BarRequest {
-  state: BarState
-  plugin?: { id: string; dev: boolean }
+  state: 'libraries'
 }
 
 export interface Tab {
@@ -51,5 +49,5 @@ export function createViews(env: PageEnv) {
       .find((p) => p.kind === x.s)
       ?.restore(x, { ...env, from })
   }
-  return { labelOf, iconOf, viewOf }
+  return { labelOf, iconOf, viewOf, saveOf: savedView }
 }

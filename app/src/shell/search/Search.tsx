@@ -171,6 +171,7 @@ export function Search(props: SearchProps) {
     else if (r.type === 'proj') props.onOpenProject(r.p.name)
     else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id)
     else if (r.type === 'hit') props.onOpenItem(r.it.id, r.at)
+    else if (r.type === 'tag') props.onOpenTag(r.tag)
     else props.onCreate(r.q)
   }
 

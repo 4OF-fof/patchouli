@@ -12,7 +12,7 @@ import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OPS } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
-import type { BarRequest, View } from './view'
+import type { View } from './view'
 import { type ScreenView, screenOfView, screenPage } from '../pages/screen'
 import { noteSyntax as syntaxFor } from '../screens/Note/code'
 import { embedOf as embedFor } from '../screens/Note/embed'
@@ -48,7 +48,6 @@ export interface PluginsDeps {
   openItem: (id: string) => void
   /** 読み込み直したライブラリに重ねる自動分類の提案。 */
   suggestions: () => Record<string, Suggestion> | undefined
-  setBarRequest: (r: BarRequest) => void
   notify: (message: string, level: ToastLevel) => void
   failOpen: (e: unknown) => void
 }
@@ -63,7 +62,7 @@ export interface MenuAt {
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
   const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, selection } = d
-  const { go, openItem, setBarRequest, notify, failOpen } = d
+  const { go, openItem, notify, failOpen } = d
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
       () => notify(done, 'success'),
@@ -226,6 +225,7 @@ export function createPlugins(d: PluginsDeps) {
     }
   }
 
+  const openPlugin = (p: Blocker) => go({ s: 'plugin', id: p.id, dev: p.dev, name: p.name })
   const blockerOf = async (ext: string): Promise<Blocker | undefined> => {
     const report = await backend.plugins()
     const of = report.plugins.filter((p) => p.formats.includes(ext))
@@ -299,7 +299,7 @@ export function createPlugins(d: PluginsDeps) {
         actionLabel="修正"
         onAction={() => {
           skip()
-          setBarRequest({ state: 'plugins', plugin: { id: c.chosen.id, dev: c.chosen.dev } })
+          openPlugin(c.chosen)
         }}
         onClose={skip}
         closeLabel="無視"
@@ -327,7 +327,7 @@ export function createPlugins(d: PluginsDeps) {
     answerReload: (a: 'wait' | 'stop') => answer?.(a),
     blockerOf,
     enablePlugin,
-    openPlugins: (p?: Blocker) => setBarRequest({ state: 'plugins', plugin: p && { id: p.id, dev: p.dev } }),
+    openPlugins: (p?: Blocker) => (p ? openPlugin(p) : go({ s: 'plugins' })),
     viewHost,
     hoverHost,
     clashes,

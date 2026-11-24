@@ -1,10 +1,10 @@
 import { For, Show } from 'solid-js'
-import type { RemoteActions, RemoteClient, RemotePermission, RemoteStatus } from '../../../backend/types'
-import { REMOTE_PERMISSIONS } from '../../../model/remote'
-import { Icon } from '../../../ui/Icon/Icon'
-import { Button } from '../../controls/Button/Button'
-import { Checkbox } from '../../controls/Checkbox/Checkbox'
-import { TextList } from '../../controls/TextList/TextList'
+import type { RemoteActions, RemoteClient, RemotePermission, RemoteStatus } from '../../backend/types'
+import { REMOTE_PERMISSIONS } from '../../model/remote'
+import { Icon } from '../../ui/Icon/Icon'
+import { Button } from '../../components/controls/Button/Button'
+import { Checkbox } from '../../components/controls/Checkbox/Checkbox'
+import { TextList } from '../../components/controls/TextList/TextList'
 import styles from './RemoteSettings.module.css'
 
 export interface RemoteSettingsProps {

@@ -7,11 +7,17 @@ export type CardSize = 'S' | 'M' | 'L'
 const CARD_SIZES: readonly CardSize[] = ['S', 'M', 'L']
 /** プラグインが足す画面。プラグインの id と画面の id を / でつなぐ。 */
 export type ScreenStart = `screen:${string}`
+/** 起動したときや新しいタブで開く page。各 page が書き出した形で持つ */
+export type StartPage = Record<string, unknown> & { s: string }
 
 /** この端末の画面まわりの設定。 */
 export interface Prefs {
-  /** 起動したときに、前に開いていたタブを戻すか、ホームかプラグインの画面だけを開くか */
-  start: 'last' | 'home' | ScreenStart
+  /** 起動したときに開く page。last なら前に開いていたタブを戻す */
+  start: 'last' | StartPage
+  /** start が last のときに、新しいタブで開く page */
+  newTab: StartPage
+  /** 前後の項目への移動で、端まで来たら反対の端に回るか */
+  wrap: boolean
   /** ノートのリンクを押したときの開き方 */
   openLink: 'peek' | 'here' | 'tab'
   theme: 'system' | 'light' | 'dark'
@@ -35,7 +41,9 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  start: 'last',
+  start: { s: 'all' },
+  newTab: { s: 'all' },
+  wrap: false,
   openLink: 'peek',
   theme: 'dark',
   scheme: 'standard',
@@ -52,10 +60,10 @@ export const DEFAULT_PREFS: Prefs = {
 
 const KEY = 'patchouli.prefs'
 
-type Picked = Exclude<keyof Prefs, 'cardSizes'>
+type Picked = Exclude<keyof Prefs, 'cardSizes' | 'start' | 'newTab'>
 
 const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
-  start: ['last', 'home'],
+  wrap: [true, false],
   openLink: ['peek', 'here', 'tab'],
   theme: ['system', 'light', 'dark'],
   scheme: ['standard'],
@@ -71,7 +79,8 @@ const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
 
 export const screenStart = (plugin: string, id: string): ScreenStart => `screen:${plugin}/${id}`
 
-const isScreenStart = (v: unknown): v is ScreenStart => typeof v === 'string' && v.startsWith('screen:')
+const pageOf = (v: unknown): StartPage | undefined =>
+  typeof v === 'object' && v && 's' in v && typeof v.s === 'string' ? { ...v, s: v.s } : undefined
 
 /** 保存してあったものから、いまの選択肢にある値だけを拾う。 */
 const pick = <K extends Picked>(saved: Record<string, unknown>, key: K): Prefs[K] =>
@@ -92,7 +101,9 @@ const read = (): Prefs => {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
     const saved: Record<string, unknown> = typeof raw === 'object' && raw ? { ...raw } : {}
     return {
-      start: isScreenStart(saved.start) ? saved.start : pick(saved, 'start'),
+      start: saved.start === 'last' ? 'last' : (pageOf(saved.start) ?? DEFAULT_PREFS.start),
+      newTab: pageOf(saved.newTab) ?? DEFAULT_PREFS.newTab,
+      wrap: pick(saved, 'wrap'),
       openLink: pick(saved, 'openLink'),
       theme: pick(saved, 'theme'),
       scheme: typeof saved.scheme === 'string' ? saved.scheme : DEFAULT_PREFS.scheme,

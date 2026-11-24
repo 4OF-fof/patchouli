@@ -13,6 +13,7 @@ import styles from './Results.module.css'
 export type Row =
   | { type: 'action'; a: Action }
   | { type: 'proj'; p: Project }
+  | { type: 'tag'; tag: string; n: number }
   /** 打っている途中の「#」「@」「.」「-」に合う、絞り込みの候補 */
   | { type: 'filter'; c: Candidate }
   /** hit は、検索で当たったときの所属・当たりの説明・印を付ける範囲 */
@@ -26,6 +27,7 @@ export type Row =
 const SECTION: Record<Row['type'], string> = {
   action: '操作',
   proj: 'プロジェクト',
+  tag: 'タグ',
   filter: '絞り込み',
   item: '項目',
   recent: '最近開いた項目',
@@ -245,28 +247,37 @@ export function Results(props: ResultsProps) {
                           </>,
                           true,
                         )
-                      : r.type === 'create'
+                      : r.type === 'tag'
                         ? option(
                             <>
-                              {lead('plus')}
-                              {text(`ノート「${r.q}」を作成`)}
-                              <Kbd keys="Ctrl Enter" />
-                            </>,
-                          )
-                        : option(
-                            <>
-                              {thumb(r.it)}
-                              {text(
-                                r.type === 'item' && r.hit ? ranged(r.it.name, r.hit.marks.name) : r.it.name,
-                                <Where lib={props.lib} it={r.it} hit={r.type === 'item' ? r.hit : undefined} />,
-                              )}
-                              <Show when={r.type === 'hit' && r.at !== undefined}>
-                                <span class={styles.aside}>{clock(r.type === 'hit' ? (r.at ?? 0) : 0)} から</span>
-                              </Show>
+                              {lead('hash')}
+                              {text(marked(r.tag, props.terms), `${r.n} 件`)}
                               {enter()}
                             </>,
                             true,
-                          )}
+                          )
+                        : r.type === 'create'
+                          ? option(
+                              <>
+                                {lead('plus')}
+                                {text(`ノート「${r.q}」を作成`)}
+                                <Kbd keys="Ctrl Enter" />
+                              </>,
+                            )
+                          : option(
+                              <>
+                                {thumb(r.it)}
+                                {text(
+                                  r.type === 'item' && r.hit ? ranged(r.it.name, r.hit.marks.name) : r.it.name,
+                                  <Where lib={props.lib} it={r.it} hit={r.type === 'item' ? r.hit : undefined} />,
+                                )}
+                                <Show when={r.type === 'hit' && r.at !== undefined}>
+                                  <span class={styles.aside}>{clock(r.type === 'hit' ? (r.at ?? 0) : 0)} から</span>
+                                </Show>
+                                {enter()}
+                              </>,
+                              true,
+                            )}
               </>
             )
           }}

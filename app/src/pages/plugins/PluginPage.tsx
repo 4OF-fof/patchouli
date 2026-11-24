@@ -1,0 +1,467 @@
+import { type Accessor, For, Show, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { CONFLICT_TYPE, ON, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../../plugins/labels'
+import type { Conflict, PluginStatus, Setting } from '../../plugins/types'
+import { useOverlay } from '../../shell/overlay'
+import { usePage } from '../../shell/page'
+import { Button } from '../../ui/Button/Button'
+import { Chip } from '../../ui/Chip/Chip'
+import { Segmented } from '../../ui/Choice/Segmented'
+import { Select } from '../../ui/Choice/Select'
+import { Switch } from '../../ui/Choice/Switch'
+import { Input } from '../../ui/Input/Input'
+import { Heading, Row } from '../settings/Row'
+import type { PluginView, ToolView } from '.'
+import {
+  PART,
+  STATE_LABEL,
+  TOOLS,
+  absent,
+  badges,
+  fromGithub,
+  markColor,
+  markOf,
+  needLabel,
+  needs,
+  targets,
+} from './format'
+import { type PluginsState, createPluginsState } from './state'
+import styles from './PluginPage.module.css'
+
+function Frame(props: { s: PluginsState; children: JSX.Element }) {
+  return (
+    <div class={styles.root}>
+      <div class={styles.content}>
+        <Show when={props.s.busy() || props.s.error() || props.s.info()}>
+          <p class={styles.status} data-error={!!props.s.error()} role="status">
+            {props.s.error() ?? (props.s.busy() ? `${props.s.busy()}…` : props.s.info())}
+          </p>
+        </Show>
+        <Show when={props.s.report()} fallback={<p class={styles.none}>読み込み中…</p>}>
+          {props.children}
+        </Show>
+      </div>
+      {props.s.dialogs()}
+    </div>
+  )
+}
+
+const Chips = (props: { list: string[] }) => (
+  <div class={styles.chips}>
+    <For each={props.list}>{(x) => <span class={styles.support}>{x}</span>}</For>
+  </div>
+)
+
+/** プラグインの設定 1 つ。文字と数値は入力を終えたときに保存する */
+function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: Setting['value']) => void }) {
+  const s = () => props.setting
+  const [text, setText] = createSignal(String(s().value))
+  const commit = () => {
+    const x = s()
+    if (x.kind === 'number') {
+      const n = Number(text())
+      if (text().trim() && Number.isFinite(n) && n !== x.value) props.onChange(n)
+      else setText(String(x.value))
+    } else if (text() !== x.value) props.onChange(text())
+  }
+  const choices = () => {
+    const x = s()
+    return x.kind === 'choice' ? x.choices : []
+  }
+  const range = () => {
+    const x = s()
+    return x.kind === 'number' ? x : undefined
+  }
+  return (
+    <Row name={s().label} help={s().help}>
+      <Show when={s().kind === 'toggle'}>
+        <Switch
+          label={s().label}
+          checked={s().value === true}
+          disabled={props.disabled}
+          onChange={(on) => props.onChange(on)}
+        />
+      </Show>
+      <Show when={s().kind === 'choice'}>
+        <Show
+          when={choices().length <= 4}
+          fallback={
+            <Select
+              label={s().label}
+              options={choices()}
+              value={String(s().value)}
+              disabled={props.disabled}
+              onChange={(v) => props.onChange(v)}
+            />
+          }
+        >
+          <Segmented
+            label={s().label}
+            options={choices()}
+            value={String(s().value)}
+            onChange={(v) => props.onChange(v)}
+          />
+        </Show>
+      </Show>
+      <Show when={s().kind === 'number' || s().kind === 'text' || s().kind === 'secret'}>
+        <Input
+          class={s().kind === 'number' ? styles.number : styles.text}
+          aria-label={s().label}
+          type={s().kind === 'number' ? 'number' : s().kind === 'secret' ? 'password' : 'text'}
+          autocomplete="off"
+          min={range()?.min ?? undefined}
+          max={range()?.max ?? undefined}
+          step={range()?.step ?? undefined}
+          disabled={props.disabled}
+          value={text()}
+          onInput={setText}
+          onChange={commit}
+        />
+      </Show>
+    </Row>
+  )
+}
+
+/** プラグインの詳細。操作・対応・権限・依存・設定を並べる。 */
+export function PluginPage(props: { view: PluginView }) {
+  const page = usePage()
+  const overlay = useOverlay()
+  const s = createPluginsState()
+  const a = s.actions
+  const current = () =>
+    s.report()?.plugins.find((p) => p.id === props.view.id && p.dev === props.view.dev) ??
+    s.report()?.plugins.find((p) => p.id === props.view.id)
+  const commands = () => s.report()?.commands
+  const idle = () => s.busy() !== undefined
+  const conflictsOf = (p: PluginStatus) => (s.report()?.conflicts ?? []).filter((c) => c.plugins.includes(p.id))
+
+  const uninstall = async (p: PluginStatus) => {
+    const ok = await overlay.confirm({
+      title: `「${p.name}」をアンインストールしますか？`,
+      description: 'ライブラリの記録とプラグインのファイルを削除します。この操作は元に戻せません',
+      confirmLabel: 'アンインストール',
+      danger: true,
+    })
+    if (ok) s.remove(p)
+  }
+
+  const head = (p: Accessor<PluginStatus>) => {
+    const outdated = () => p().state === 'active' && !!p().recorded && p().recorded !== p().version
+    return (
+      <header class={styles.head}>
+        <span class={styles.mark} style={{ background: markColor(p()) }} aria-hidden="true">
+          {markOf(p().name)}
+        </span>
+        <div class={styles.title}>
+          <h1 class={styles.name}>{p().name}</h1>
+          <div class={styles.meta}>
+            <Show when={p().builtin}>
+              <span>コア機能</span>
+            </Show>
+            <Show when={p().version}>
+              <span class={styles.mono}>{p().version}</span>
+            </Show>
+            <Show when={p().dev}>
+              <Chip kind="state">開発版</Chip>
+            </Show>
+            <Show when={STATE_LABEL[p().state]}>
+              {(label) => <Chip kind={p().state === 'disabled' ? 'state' : 'error'}>{label()}</Chip>}
+            </Show>
+          </div>
+        </div>
+        <div class={styles.actions}>
+          <Show when={!absent(p()) && a.setEnabled}>
+            <Button
+              size="sm"
+              variant={p().enabled ? 'outline' : 'primary'}
+              disabled={idle()}
+              onClick={() => s.setEnabled(p(), !p().enabled)}
+            >
+              {p().enabled ? '無効化' : '有効化'}
+            </Button>
+          </Show>
+          <Show when={outdated() && a.prepareUpdate && p().source}>
+            <Button size="sm" variant="primary" disabled={idle()} onClick={() => s.update(p(), p().tag)}>
+              {p().recorded} に更新
+            </Button>
+          </Show>
+          <Show when={!outdated() && !absent(p()) && p().latest && a.prepareUpdate}>
+            <Button size="sm" variant="primary" disabled={idle()} onClick={() => s.update(p(), p().latest)}>
+              {p().latest} に更新
+            </Button>
+          </Show>
+          <Show when={!outdated() && !absent(p()) && !p().latest && fromGithub(p()) && a.latest}>
+            <Button size="sm" disabled={idle()} onClick={() => s.checkUpdate(p())}>
+              更新を確認
+            </Button>
+          </Show>
+          <Show when={absent(p()) && a.prepareUpdate && p().source}>
+            <Button size="sm" variant="primary" disabled={idle()} onClick={() => s.reinstall(p())}>
+              インストール
+            </Button>
+          </Show>
+          <Show when={!p().builtin && !p().dev && a.remove}>
+            <Button size="sm" variant="danger" disabled={idle()} onClick={() => void uninstall(p())}>
+              アンインストール
+            </Button>
+          </Show>
+        </div>
+      </header>
+    )
+  }
+
+  const conflict = (c: Accessor<Conflict>) => (
+    <Row name={handleLabel(c().type, c().value)} help={CONFLICT_TYPE[c().type]}>
+      <Select
+        label={handleLabel(c().type, c().value)}
+        options={[
+          { value: '', label: `自動（${s.byId(c().plugins[0] ?? '')?.name ?? c().plugins[0]}）` },
+          ...c().plugins.map((id) => ({ value: id, label: s.byId(id)?.name ?? id })),
+        ]}
+        value={c().picked ? c().chosen : ''}
+        disabled={!a.setChoice}
+        onChange={(v) => s.setChoice(c().type, c().value, v || undefined)}
+      />
+    </Row>
+  )
+
+  const body = (p: Accessor<PluginStatus>) => (
+    <>
+      {head(p)}
+      <p class={styles.id}>{p().id}</p>
+      <Show when={p().description}>
+        <p class={styles.desc}>{p().description}</p>
+      </Show>
+      <Show when={p().problems.length}>
+        <ul class={styles.problems}>
+          <For each={p().problems}>{(x) => <li data-level={x.level}>{x.text}</li>}</For>
+        </ul>
+      </Show>
+      <Show when={!absent(p())}>
+        <Show when={p().formats.length}>
+          <Heading>対応形式</Heading>
+          <Chips list={p().formats.map((f) => `.${f}`)} />
+        </Show>
+        <Show when={p().caps.length}>
+          <Heading>対応機能</Heading>
+          <Chips list={[...new Set(p().caps.map((c) => PART[c.part]))]} />
+        </Show>
+        <Show when={p().links.length}>
+          <Heading>対応 URL</Heading>
+          <Chips list={p().links} />
+        </Show>
+        <Show when={p().actions}>
+          {(t) => (
+            <>
+              <Heading>右クリックメニューとフック</Heading>
+              <Chips list={[...targets(t()), ...p().on.map((o) => ON[o])]} />
+            </>
+          )}
+        </Show>
+        <Show when={p().code.length}>
+          <Heading>コードブロック</Heading>
+          <Chips list={p().code} />
+        </Show>
+        <Heading>権限</Heading>
+        <For each={badges(p())} fallback={<Row name="なし" />}>
+          {(b) => (
+            <Row
+              name={b.strong ? <span class={styles.strong}>{b.label}</span> : b.label}
+              help={
+                b.label === SCRIPT_ACCESS.label
+                  ? SCRIPT_ACCESS.can.join('、')
+                  : b.label === '外部ツールの実行'
+                    ? [...new Set(needs(p(), 'commands').map((n) => n.name))].join('、')
+                    : undefined
+              }
+            />
+          )}
+        </For>
+        <Show when={needs(p(), 'plugins').length}>
+          <Heading>依存プラグイン</Heading>
+          <For each={needs(p(), 'plugins')}>
+            {(d) => {
+              const dep = () => s.byId(d.name)
+              const ok = () => dep()?.state === 'active'
+              return (
+                <Row
+                  name={
+                    <Show when={dep()} fallback={d.name}>
+                      {(x) => (
+                        <button
+                          type="button"
+                          class={styles.link}
+                          onClick={() => page.open({ s: 'plugin', id: x().id, dev: x().dev, name: x().name })}
+                        >
+                          {x().name}
+                        </button>
+                      )}
+                    </Show>
+                  }
+                  help={needLabel(d)}
+                >
+                  <span class={styles.state} data-ok={ok()}>
+                    {ok() ? '有効' : ((dep() && STATE_LABEL[dep()!.state]) ?? '未導入')}
+                  </span>
+                </Row>
+              )
+            }}
+          </For>
+        </Show>
+        <Show when={needs(p(), 'commands').length}>
+          <Heading>{TOOLS}</Heading>
+          <For each={needs(p(), 'commands')}>
+            {(d) => {
+              const c = () => commands()?.find((x) => x.name === d.name)
+              return (
+                <Row
+                  name={
+                    <button type="button" class={styles.link} onClick={() => page.open({ s: 'tool', name: d.name })}>
+                      {d.name}
+                    </button>
+                  }
+                  help={[d.description, needLabel(d), c()?.path].filter(Boolean).join('・')}
+                >
+                  <Show when={commands()} fallback={<span class={styles.state}>未確認</span>}>
+                    <span class={styles.state} data-ok={!!c()?.path}>
+                      {c()?.path ? (c()?.version ?? '検出') : '未検出'}
+                    </span>
+                  </Show>
+                </Row>
+              )
+            }}
+          </For>
+        </Show>
+      </Show>
+      <Show when={p().source}>
+        {(src) => (
+          <>
+            <Heading>取得先</Heading>
+            <Row name={<span class={styles.mono}>{sourceLabel(src())}</span>} help={p().tag} />
+          </>
+        )}
+      </Show>
+      <Show when={fromGithub(p()) && !absent(p()) && a.setPrerelease}>
+        <Heading>更新</Heading>
+        <Row name="プレリリースを含める" help="更新を確認するときに、プレリリースも対象にします">
+          <Switch
+            label="プレリリースを含める"
+            checked={!!p().prerelease}
+            onChange={(on) => void s.setPrerelease(p(), on)}
+          />
+        </Row>
+      </Show>
+      <Show when={conflictsOf(p()).length}>
+        <Heading>競合</Heading>
+        <For keyed={false} each={conflictsOf(p())}>
+          {conflict}
+        </For>
+      </Show>
+      <Show when={p().state === 'active' && p().settings.length}>
+        <Heading>設定</Heading>
+        <For keyed={false} each={p().settings}>
+          {(x) => (
+            <SettingRow setting={x()} disabled={!a.setSetting} onChange={(v) => void s.setSetting(p(), x().key, v)} />
+          )}
+        </For>
+      </Show>
+    </>
+  )
+
+  return (
+    <Frame s={s}>
+      <Show when={current()} fallback={<p class={styles.none}>プラグイン「{props.view.name}」が見つかりません</p>}>
+        {(p) => body(p)}
+      </Show>
+    </Frame>
+  )
+}
+
+/** 外部ツールの詳細。場所の指定と、使っているプラグイン。 */
+export function ToolPage(props: { view: ToolView }) {
+  const page = usePage()
+  const s = createPluginsState()
+  const current = () => s.report()?.commands?.find((c) => c.name === props.view.name)
+  const fixed = () => s.app()?.commandPaths[props.view.name]
+  const users = () =>
+    (s.report()?.plugins ?? []).flatMap((p) =>
+      needs(p, 'commands').flatMap((n) => (n.name === props.view.name ? [{ p, n }] : [])),
+    )
+  const idle = () => s.busy() !== undefined
+  return (
+    <Frame s={s}>
+      <header class={styles.head}>
+        <span class={styles.mark} style={{ background: 'var(--faint)' }} aria-hidden="true">
+          {markOf(props.view.name)}
+        </span>
+        <div class={styles.title}>
+          <h1 class={styles.name}>{props.view.name}</h1>
+          <div class={styles.meta}>
+            <span>{TOOLS}</span>
+            <Show when={current()?.version}>{(v) => <span class={styles.mono}>{v()}</span>}</Show>
+            <Show when={!current()?.path}>
+              <Chip kind="error">未検出</Chip>
+            </Show>
+          </div>
+        </div>
+      </header>
+      <Heading>場所</Heading>
+      <Row
+        name={
+          <span class={styles.mono}>
+            {current()?.path
+              ? `${fixed() ? '指定' : '自動'}：${current()?.path}`
+              : fixed()
+                ? `見つかりません：${fixed()}`
+                : '未検出（PATH から検索）'}
+          </span>
+        }
+      >
+        <Show when={s.pickCommand}>
+          {(pick) => (
+            <>
+              <Show when={fixed() ? s.resetCommand : undefined}>
+                {(reset) => (
+                  <Button size="sm" variant="quiet" disabled={idle()} onClick={() => reset()(props.view.name)}>
+                    自動に戻す
+                  </Button>
+                )}
+              </Show>
+              <Button size="sm" disabled={idle()} onClick={() => void pick()(props.view.name)}>
+                場所を指定
+              </Button>
+            </>
+          )}
+        </Show>
+      </Row>
+      <For
+        each={[
+          { label: '必須としているプラグイン', need: '必須' },
+          { label: '任意で使用するプラグイン', need: '任意' },
+        ]}
+      >
+        {(g) => (
+          <>
+            <Heading>{g.label}</Heading>
+            <For each={users().filter((u) => u.n.need === g.need)} fallback={<Row name="なし" />}>
+              {(u) => (
+                <Row
+                  name={
+                    <button
+                      type="button"
+                      class={styles.link}
+                      onClick={() => page.open({ s: 'plugin', id: u.p.id, dev: u.p.dev, name: u.p.name })}
+                    >
+                      {u.p.name}
+                    </button>
+                  }
+                  help={u.n.description}
+                />
+              )}
+            </For>
+          </>
+        )}
+      </For>
+    </Frame>
+  )
+}

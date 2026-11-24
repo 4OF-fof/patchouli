@@ -8,8 +8,17 @@ import type { createPlugins } from './plugins'
 import type { createLibraryState } from './state'
 import type { createViews } from './view'
 
+/** 骨組みが受け持つもののうち、page から使うもの */
+export interface Shell {
+  /** 開いているライブラリの場所 */
+  location?: string
+  /** ライブラリを切り替える。切り替えられない環境では undefined */
+  switchLibrary?: () => void
+}
+
 export interface Services {
   backend: Backend
+  shell: Shell
   library: ReturnType<typeof createLibraryState>
   views: ReturnType<typeof createViews>
   nav: ReturnType<typeof createNavigation>
@@ -31,6 +40,7 @@ const need = <K extends keyof Services>(key: K): Services[K] => {
 }
 
 export const useBackend = () => need('backend')
+export const useShell = () => need('shell')
 export const useLibrary = () => need('library')
 export const useViews = () => need('views')
 export const useNav = () => need('nav')

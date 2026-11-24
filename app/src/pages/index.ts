@@ -9,6 +9,8 @@ import { notePage } from './note'
 import { projectPage } from './project'
 import { projectsPage } from './projects'
 import { screenPage } from './screen'
+import { settingsPage } from './settings'
+import { pluginPage, pluginsPage, toolPage } from './plugins'
 import { tagPage } from './tag'
 import { tagsPage } from './tags'
 import { tidyPage } from './tidy'
@@ -30,6 +32,10 @@ export const PAGES = {
   tidy: tidyPage,
   web: webPage,
   screen: screenPage,
+  settings: settingsPage,
+  plugins: pluginsPage,
+  plugin: pluginPage,
+  tool: toolPage,
 }
 
 type ViewOf<P> = P extends Page<infer V> ? V : never

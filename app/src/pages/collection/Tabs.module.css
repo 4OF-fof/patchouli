@@ -41,3 +41,29 @@
 .tab[aria-selected='true'] .count {
   color: var(--muted);
 }
+
+.pill {
+  align-items: center;
+  min-height: var(--h-row);
+  border-bottom: 0;
+}
+
+.pill .tab {
+  height: var(--h-control-sm);
+  margin-bottom: 0;
+  border-bottom: 0;
+  border-radius: var(--radius-full);
+}
+
+.pill .tab:hover {
+  background: var(--hover);
+}
+
+.pill .tab[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.pill .tab[aria-selected='true'] .count {
+  color: var(--accent-ink);
+}

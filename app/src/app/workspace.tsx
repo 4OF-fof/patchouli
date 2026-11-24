@@ -73,7 +73,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   let tabSeq = 0
   // タブは、ワークスペースのペインから id で引く
   const pool = new Map<number, Tab>()
-  const makeTab = (views: View[] = [{ s: 'edition' }], from?: Tab): Tab => {
+  const makeTab = (views: View[] = [startView()], from?: Tab): Tab => {
     const [stack, setRawStack] = createSignal(views)
     const [ahead, setAhead] = createSignal<View[]>([])
     // 段を戻っただけなら、外れた段を進む先に取っておく。ほかの画面を開いたら捨てる

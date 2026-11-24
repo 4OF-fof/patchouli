@@ -42,7 +42,7 @@ import { Popout } from './window/Popout'
 import { rememberBackground, watchPopouts } from './window/controls'
 import { watchViewport } from './window/viewport'
 import { schemes } from './model/colorScheme'
-import { applyPrefs, paperOf, prefs, screenStart, setPrefs, themeOf } from './model/prefs'
+import { applyPrefs, paperOf, prefs, setPrefs, themeOf } from './model/prefs'
 import { flush as flushWrites } from './model/persist'
 import { createSelection } from './app/selection'
 import { SelectionProvider } from './components/media/Selection/Selection'
@@ -129,8 +129,8 @@ export function App(props: AppProps) {
   const views = createViews({ lib, screens })
   const { labelOf, iconOf, viewOf } = views
   const startView = (): View => {
-    const s = untrack(screens).find((x) => x.place && screenStart(x.plugin, x.id) === prefs().start)
-    return s ? { s: 'screen', plugin: s.plugin, id: s.id } : { s: 'edition' }
+    const p = untrack(prefs)
+    return untrack(() => viewOf(p.start === 'last' ? p.newTab : p.start)) ?? { s: 'all' }
   }
   const editors = new Map<number, NoteEditorApi>()
   const {
@@ -300,7 +300,6 @@ export function App(props: AppProps) {
     go,
     openItem,
     suggestions,
-    setBarRequest,
     notify,
     failOpen,
   })
@@ -320,7 +319,6 @@ export function App(props: AppProps) {
     noteSyntax,
     plugged,
     reloading,
-    reloadPlugins,
     answerReload,
     blockerOf,
     enablePlugin,
@@ -328,7 +326,6 @@ export function App(props: AppProps) {
     hoverHost,
     clashNotice,
   } = plugins
-  const services: Services = { backend, library, views, nav, edits, notice, plugins, background }
   const webScreen = (url: string) => (
     <WebScreen
       url={url}
@@ -347,6 +344,11 @@ export function App(props: AppProps) {
         notify(`ライブラリの切り替えに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
       }
     })
+  const switchLibrary = backend.libraries
+    ? () => setBarRequest({ state: 'libraries' })
+    : chooseLibrary && (() => void chooseLibrary())
+  const shell = { location: props.location, switchLibrary }
+  const services: Services = { backend, library, views, nav, edits, notice, plugins, background, shell }
 
   // 開いているかは窓ごとに持ち、まだ開け閉めしていない窓は固定しているかに従う
   const [sidebars, setSidebars] = createSignal<ReadonlyMap<number, boolean>>(new Map())
@@ -405,11 +407,7 @@ export function App(props: AppProps) {
         class={slot.class}
         pinned={slot.pinned}
         library={props.location?.split(/[\\/]/).at(-1) ?? 'ライブラリ'}
-        onLibrary={
-          backend.libraries
-            ? then(() => setBarRequest({ state: 'libraries' }))
-            : chooseLibrary && then(() => void chooseLibrary())
-        }
+        onLibrary={switchLibrary && then(switchLibrary)}
         places={places()}
         projects={projects()}
         tags={tags()}
@@ -419,8 +417,8 @@ export function App(props: AppProps) {
         onCreateProject={then(createProject)}
         onTag={then((tag: string) => go({ s: 'tag', tag }))}
         onAllTags={then(() => onGo('tags'))}
-        onSettings={then(() => setBarRequest({ state: 'settings' }))}
-        onPlugins={then(() => setBarRequest({ state: 'plugins' }))}
+        onSettings={then(() => go({ s: 'settings' }))}
+        onPlugins={then(() => go({ s: 'plugins' }))}
         onPin={() => {
           const pin = !prefs().sidebarPinned
           setPrefs({ sidebarPinned: pin })
@@ -482,19 +480,12 @@ export function App(props: AppProps) {
           keys: 'Ctrl \\',
           run: () => setSidebarOpen(currentWin(), !sidebarOpen(currentWin())),
         },
-        ...(backend.libraries || chooseLibrary
-          ? [
-              {
-                id: 'library',
-                label: 'ライブラリを切り替え',
-                icon: 'library' as const,
-                run: () => (backend.libraries ? setBarRequest({ state: 'libraries' }) : void chooseLibrary?.()),
-              },
-            ]
+        ...(switchLibrary
+          ? [{ id: 'library', label: 'ライブラリを切り替え', icon: 'library' as const, run: switchLibrary }]
           : []),
         { id: 'newWindow', label: '新しいウィンドウを開く', icon: 'external', run: openNewWindow },
-        { id: 'plugins', label: 'プラグインを開く', icon: 'plugin', run: () => setBarRequest({ state: 'plugins' }) },
-        { id: 'settings', label: '設定を開く', icon: 'settings', run: () => setBarRequest({ state: 'settings' }) },
+        { id: 'plugins', label: 'プラグインを開く', icon: 'plugin', run: () => go({ s: 'plugins' }) },
+        { id: 'settings', label: '設定を開く', icon: 'settings', run: () => go({ s: 'settings' }) },
         { id: 'theme', label: 'テーマを切り替え', icon: 'theme', run: toggleTheme },
       ],
     }),
@@ -582,7 +573,7 @@ export function App(props: AppProps) {
       host={viewHost}
       blocker={blockerOf}
       onEnablePlugin={enablePlugin}
-      onOpenPlugins={(p) => setBarRequest({ state: 'plugins', plugin: p && { id: p.id, dev: p.dev } })}
+      onOpenPlugins={plugins.openPlugins}
       onReveal={backend.revealItem}
       onOpenDefault={backend.openItemDefault}
       onOpenArchive={(id) => openItem(id)}
@@ -598,7 +589,7 @@ export function App(props: AppProps) {
       actions={backend.archive}
       blocker={blockerOf}
       onEnablePlugin={enablePlugin}
-      onOpenPlugins={(p) => setBarRequest({ state: 'plugins', plugin: p && { id: p.id, dev: p.dev } })}
+      onOpenPlugins={plugins.openPlugins}
       onOpenDefault={backend.openItemDefault}
       onError={(m) => notify(m, 'error')}
     />
@@ -1126,22 +1117,10 @@ export function App(props: AppProps) {
                           )}
                         </Show>
                         <AppBar
-                          library={props.location}
                           onChooseLibrary={chooseLibrary}
                           libraries={backend.libraries}
-                          tidy={backend.tidy}
-                          developer={backend.developer}
-                          appSettings={backend.appSettings}
-                          startup={backend.startup}
-                          remote={backend.remote}
-                          exportFile={backend.exportFile}
-                          autoTag={backend.autoTag}
                           onReopen={reload}
-                          loadPlugins={() => backend.plugins()}
-                          pluginActions={backend.pluginActions}
-                          onPluginsChanged={reloadPlugins}
                           request={barRequest()}
-                          screens={screenPlaces()}
                         />
                       </Frame>
                     </HoverHostProvider>

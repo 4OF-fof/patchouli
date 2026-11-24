@@ -146,14 +146,3 @@ export const Working: Story = {
     )
   },
 }
-
-const developer: AppBarProps['developer'] = {
-  get: async () => ({ enabled: true, pluginDirs: ['D:\\dev\\patchouli-plugins'], repos: [] }),
-  set: async () => {},
-  pick: async () => undefined,
-}
-export const Settings: Story = {
-  name: '設定',
-  decorators: [desktop],
-  render: () => frame({ initial: 'settings', developer }),
-}

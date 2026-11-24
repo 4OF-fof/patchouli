@@ -1,6 +1,6 @@
 import { For, Show, createSignal, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
-import { ENOUGH_CONTRAST, contrast, parseColor, toHex } from '../../../model/color'
+import { ENOUGH_CONTRAST, contrast, parseColor, toHex } from '../../model/color'
 import {
   COLOR_GROUPS,
   type ColorKey,
@@ -11,17 +11,17 @@ import {
   parseSchemeJson,
   schemeJson,
   uniqueName,
-} from '../../../model/colorScheme'
-import { Icon } from '../../../ui/Icon/Icon'
-import { Kbd } from '../../base/Kbd/Kbd'
-import { Button } from '../../controls/Button/Button'
-import { ColorField } from '../../controls/ColorField/ColorField'
-import { IconButton } from '../../controls/IconButton/IconButton'
-import { Select } from '../../controls/Select/Select'
-import { Tabs } from '../../controls/Tabs/Tabs'
-import { NavMenu } from '../../nav/NavMenu/NavMenu'
-import { ContextMenu } from '../../overlay/ContextMenu/ContextMenu'
-import { ConfirmDialog } from '../ConfirmDialog/ConfirmDialog'
+} from '../../model/colorScheme'
+import { Icon } from '../../ui/Icon/Icon'
+import { Kbd } from '../../components/base/Kbd/Kbd'
+import { Button } from '../../components/controls/Button/Button'
+import { ColorField } from '../../components/controls/ColorField/ColorField'
+import { IconButton } from '../../components/controls/IconButton/IconButton'
+import { Select } from '../../components/controls/Select/Select'
+import { Tabs } from '../../components/controls/Tabs/Tabs'
+import { NavMenu } from '../../components/nav/NavMenu/NavMenu'
+import { ContextMenu } from '../../components/overlay/ContextMenu/ContextMenu'
+import { ConfirmDialog } from '../../components/dialog/ConfirmDialog/ConfirmDialog'
 import styles from './SchemeEditor.module.css'
 
 export const STANDARD_ID = 'standard'
