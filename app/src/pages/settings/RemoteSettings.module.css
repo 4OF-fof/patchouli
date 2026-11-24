@@ -81,11 +81,11 @@
   list-style: none;
   font-size: var(--fs-control);
 }
-.perms label {
+.perms li {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-8);
-  cursor: pointer;
 }
 .none {
   margin: 0;

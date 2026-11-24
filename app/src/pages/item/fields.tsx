@@ -1,4 +1,4 @@
-import { For, createEffect, createSignal, onCleanup } from 'solid-js'
+import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { type Item, NOTE_LABEL, type Library, placeOf } from '../../model/library'
@@ -6,6 +6,7 @@ import { onFlush } from '../../model/persist'
 import type { ItemDetails } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
 import { placeMenu } from '../../shell/selection/places'
+import { IconButton } from '../../ui/Button/IconButton'
 import { Chip } from '../../ui/Chip/Chip'
 import { Icon } from '../../ui/Icon/Icon'
 import { TagPicker } from '../../ui/TagPicker/TagPicker'
@@ -122,6 +123,71 @@ export function NameField(props: {
   )
 }
 
+const isWeb = (s: string) => /^https?:\/\//i.test(s)
+
+/** 項目の URL。Enter か離れたときに確定し、Esc では元に戻す。空にしたときは '' を渡す */
+export function UrlField(props: {
+  value?: string
+  onChange: (url: string) => void
+  onOpen?: (url: string) => void
+  /** 空にできないもの（ショートカットのリンク先など）。空にしたら元に戻す */
+  required?: boolean
+}) {
+  let el!: HTMLInputElement
+  const [text, setText] = createSignal(props.value ?? '')
+  createEffect(
+    () => props.value ?? '',
+    (v) => {
+      if (el.ownerDocument.activeElement !== el) {
+        el.value = v
+        setText(v)
+      }
+    },
+  )
+  const reset = () => {
+    el.value = props.value ?? ''
+    setText(el.value)
+  }
+  const commit = () => {
+    const v = el.value.trim()
+    if (v === (props.value ?? '') || (!v && props.required)) return reset()
+    el.value = v
+    props.onChange(v)
+  }
+  return (
+    <div class={styles.url}>
+      <input
+        ref={el}
+        class={styles.urlInput}
+        type="text"
+        inputmode="url"
+        spellcheck={false}
+        placeholder="URL を入力"
+        aria-label="URL"
+        onInput={(e) => setText(e.currentTarget.value.trim())}
+        onKeyDown={(e) => {
+          if (e.isComposing) return
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit()
+            flush()
+            el.blur()
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            reset()
+            el.blur()
+          }
+        }}
+        onBlur={commit}
+      />
+      <Show when={props.onOpen && isWeb(text())}>
+        <IconButton size="sm" icon="external" label="URL を開く" onClick={() => props.onOpen?.(text())} />
+      </Show>
+    </div>
+  )
+}
+
 /** 所属。押すと所属を変更するメニューを出す */
 export function PlaceField(props: { item: Item }) {
   const { lib } = useLibrary()
@@ -189,7 +255,7 @@ export function MemoField(props: { item: Item }) {
   let saved = props.item.memo
   // 書いている途中で別の項目に替わっても、書いた項目に保存する
   let of = props.item.id
-  const flush = () => {
+  const save = () => {
     clearTimeout(timer)
     if (el.value === saved) return
     saved = el.value
@@ -199,14 +265,14 @@ export function MemoField(props: { item: Item }) {
     () => ({ id: props.item.id, memo: props.item.memo }),
     (v) => {
       if (v.id !== of) {
-        flush()
+        save()
         of = v.id
       } else if (el.ownerDocument.activeElement === el) return
       el.value = saved = v.memo
     },
   )
-  onCleanup(onFlush(flush))
-  onCleanup(flush)
+  onCleanup(onFlush(save))
+  onCleanup(save)
   return (
     <textarea
       ref={el}
@@ -216,9 +282,9 @@ export function MemoField(props: { item: Item }) {
       rows={2}
       onInput={() => {
         clearTimeout(timer)
-        timer = window.setTimeout(flush, 500)
+        timer = window.setTimeout(save, 500)
       }}
-      onBlur={flush}
+      onBlur={save}
     />
   )
 }

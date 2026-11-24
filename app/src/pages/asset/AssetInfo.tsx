@@ -1,6 +1,5 @@
 import { Match, Show, Switch } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
-import { UrlField } from '../../components/controls/UrlField/UrlField'
 import { isEntry } from '../../model/archive'
 import { type Item, SHORTCUT_EXT } from '../../model/library'
 import { bytes } from '../../model/units'
@@ -16,6 +15,7 @@ import {
   PlaceField,
   TagField,
   TextButton,
+  UrlField,
   kindOf,
   useDetails,
 } from '../item/fields'
@@ -100,7 +100,6 @@ export function AssetInfo(props: AssetInfoProps) {
           <Show when={hasUrl()}>
             <FieldKey>URL</FieldKey>
             <UrlField
-              aria-label="URL"
               value={props.item.url}
               required={props.item.ext === SHORTCUT_EXT}
               onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}

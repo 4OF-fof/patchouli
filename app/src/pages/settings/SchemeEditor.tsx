@@ -1,5 +1,4 @@
 import { For, Show, createSignal, onSettled } from 'solid-js'
-import { Portal } from '@solidjs/web'
 import { ENOUGH_CONTRAST, contrast, parseColor, toHex } from '../../model/color'
 import {
   COLOR_GROUPS,
@@ -12,16 +11,16 @@ import {
   schemeJson,
   uniqueName,
 } from '../../model/colorScheme'
+import { Button } from '../../ui/Button/Button'
+import { IconButton } from '../../ui/Button/IconButton'
+import { Segmented } from '../../ui/Choice/Segmented'
+import { Select } from '../../ui/Choice/Select'
+import { ConfirmDialog } from '../../ui/Dialog/Dialog'
 import { Icon } from '../../ui/Icon/Icon'
-import { Kbd } from '../../components/base/Kbd/Kbd'
-import { Button } from '../../components/controls/Button/Button'
-import { ColorField } from '../../components/controls/ColorField/ColorField'
-import { IconButton } from '../../components/controls/IconButton/IconButton'
-import { Select } from '../../components/controls/Select/Select'
-import { Tabs } from '../../components/controls/Tabs/Tabs'
-import { NavMenu } from '../../components/nav/NavMenu/NavMenu'
-import { ContextMenu } from '../../components/overlay/ContextMenu/ContextMenu'
-import { ConfirmDialog } from '../../components/dialog/ConfirmDialog/ConfirmDialog'
+import { Input } from '../../ui/Input/Input'
+import { Menu } from '../../ui/Menu/Menu'
+import { ColorField } from './ColorField'
+import { Row } from './Row'
 import styles from './SchemeEditor.module.css'
 
 export const STANDARD_ID = 'standard'
@@ -39,9 +38,9 @@ export interface SchemeEditorProps {
   onMessage: (m: { error?: string; done?: string }) => void
 }
 
-const MODES: { key: Mode; label: string }[] = [
-  { key: 'light', label: 'ライト' },
-  { key: 'dark', label: 'ダーク' },
+const MODES: { value: Mode; label: string }[] = [
+  { value: 'light', label: 'ライト' },
+  { value: 'dark', label: 'ダーク' },
 ]
 
 const download = (name: string, data: string) => {
@@ -59,11 +58,12 @@ const fileNameOf = (name: string) => `${name.replace(/[\\/:*?"<>|]/g, '').trim()
 /** 設定の表示ページの、配色を選んで編集するところ。 */
 export function SchemeEditor(props: SchemeEditorProps) {
   let file!: HTMLInputElement
-  let more!: HTMLButtonElement
+  const [more, setMore] = createSignal<HTMLButtonElement>()
   let row!: HTMLDivElement
   const [mode, setMode] = createSignal<Mode>(props.theme)
-  const [menu, setMenu] = createSignal<{ x: number; y: number }>()
+  const [menu, setMenu] = createSignal(false)
   const [renaming, setRenaming] = createSignal(false)
+  const [draft, setDraft] = createSignal('')
   const [deleting, setDeleting] = createSignal(false)
   const [openGroups, setOpenGroups] = createSignal(new Set<string>())
   const current = () => props.schemes.find((s) => s.id === props.value)
@@ -122,14 +122,15 @@ export function SchemeEditor(props: SchemeEditorProps) {
     props.onSelect(STANDARD_ID)
     props.onSchemesChange(props.schemes.filter((s) => s.id !== c.id))
   }
-  const commitName = (v: string) => {
+  const commitName = () => {
+    if (!renaming()) return
     setRenaming(false)
     const c = current()
-    const name = v.trim()
-    if (!c || !name || name === c.name) return
+    const v = draft().trim()
+    if (!c || !v || v === c.name) return
     update({
       name: uniqueName(
-        name,
+        v,
         props.schemes.filter((s) => s.id !== c.id),
       ),
     })
@@ -147,15 +148,14 @@ export function SchemeEditor(props: SchemeEditorProps) {
 
   return (
     <>
-      <div ref={row} class={styles.row}>
-        <span class={styles.name}>配色</span>
-        <div class={styles.actions}>
+      <div ref={row}>
+        <Row name="配色">
           <Show
             when={renaming() && current()}
             fallback={
               <Select
                 class={styles.select}
-                aria-label="配色"
+                label="配色"
                 value={current()?.id ?? STANDARD_ID}
                 options={[
                   { value: STANDARD_ID, label: '標準' },
@@ -165,32 +165,33 @@ export function SchemeEditor(props: SchemeEditorProps) {
               />
             }
           >
-            {(c) => {
-              let input!: HTMLInputElement
-              onSettled(() => input.select())
-              return (
-                <input
-                  ref={input}
-                  class={styles.rename}
-                  aria-label="配色の名前"
-                  value={c().name}
-                  onBlur={(e) => commitName(e.currentTarget.value)}
-                  onKeyDown={(e) => {
-                    if (e.isComposing) return
-                    if (e.key !== 'Enter' && e.key !== 'Escape') return
-                    e.preventDefault()
-                    if (e.key === 'Enter') commitName(e.currentTarget.value)
-                    else setRenaming(false)
-                    focusSelect()
-                  }}
-                />
-              )
-            }}
+            <Input
+              ref={(el) =>
+                queueMicrotask(() => {
+                  el.focus()
+                  el.select()
+                })
+              }
+              class={styles.rename}
+              aria-label="配色の名前"
+              value={draft()}
+              onInput={setDraft}
+              onBlur={commitName}
+              onKeyDown={(e) => {
+                if (e.isComposing) return
+                if (e.key !== 'Enter' && e.key !== 'Escape') return
+                e.preventDefault()
+                e.stopPropagation()
+                if (e.key === 'Enter') commitName()
+                else setRenaming(false)
+                focusSelect()
+              }}
+            />
           </Show>
-          <Button size="sm" variant="ghost" onClick={create}>
+          <Button size="sm" variant="quiet" onClick={create}>
             新規作成
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => file.click()}>
+          <Button size="sm" variant="quiet" onClick={() => file.click()}>
             読み込み
           </Button>
           <input
@@ -205,45 +206,34 @@ export function SchemeEditor(props: SchemeEditorProps) {
             }}
           />
           <Show when={current()}>
-            <IconButton
-              ref={more}
-              label="その他"
-              onClick={() => {
-                const r = more.getBoundingClientRect()
-                setMenu(menu() ? undefined : { x: r.left, y: r.bottom + 4 })
-              }}
-            >
-              <Icon name="more" />
-            </IconButton>
+            <IconButton ref={setMore} size="sm" icon="more" label="その他" onClick={() => setMenu(!menu())} />
           </Show>
-        </div>
+        </Row>
       </div>
-      <Show when={menu()}>
-        {(m) => (
-          <ContextMenu x={m().x} y={m().y} anchor={more} onClose={() => setMenu(undefined)}>
-            <NavMenu
-              items={[
-                { id: 'rename', icon: 'rename', label: '名前を変更' },
-                { id: 'duplicate', icon: 'copy', label: '複製' },
-                { id: 'export', icon: 'export', label: '書き出し' },
-                'separator',
-                { id: 'delete', icon: 'trash', label: '削除', danger: true },
-              ]}
-              focusFirst
-              onSelect={(id) => {
-                setMenu(undefined)
-                if (id === 'rename') setRenaming(true)
-                else if (id === 'duplicate') duplicate()
-                else if (id === 'export') void exportCurrent()
-                else setDeleting(true)
-              }}
-              onClose={() => setMenu(undefined)}
-            />
-          </ContextMenu>
-        )}
-      </Show>
+      <Menu
+        open={menu()}
+        label="配色の操作"
+        anchor={more()}
+        side="bottom"
+        align="end"
+        onClose={() => setMenu(false)}
+        items={[
+          {
+            label: '名前を変更',
+            icon: 'rename',
+            onSelect: () => {
+              setDraft(current()?.name ?? '')
+              setRenaming(true)
+            },
+          },
+          { label: '複製', icon: 'copy', onSelect: duplicate },
+          { label: '書き出し', icon: 'export', onSelect: () => void exportCurrent() },
+          'separator',
+          { label: '削除', icon: 'trash', danger: true, onSelect: () => setDeleting(true) },
+        ]}
+      />
       <div class={styles.editor}>
-        <Tabs label="編集するテーマ" items={MODES} value={mode()} onChange={setMode} />
+        <Segmented label="編集するテーマ" options={MODES} value={mode()} onChange={setMode} />
         <For each={COLOR_GROUPS}>
           {(g, i) => {
             const folded = () => i() === COLOR_GROUPS.length - 1 && !openGroups().has(g.label)
@@ -253,12 +243,12 @@ export function SchemeEditor(props: SchemeEditorProps) {
                   <Show when={i() === COLOR_GROUPS.length - 1} fallback={<h4 class={styles.label}>{g.label}</h4>}>
                     <button
                       type="button"
-                      class={`${styles.label} ${styles.fold}`}
+                      class={[styles.label, styles.fold]}
                       aria-expanded={folded() ? 'false' : 'true'}
                       onClick={() => toggleGroup(g.label)}
                     >
                       {g.label}（{g.entries.length} 色）
-                      <Icon name={folded() ? 'chevron' : 'chevronDown'} size={12} withText />
+                      <Icon name={folded() ? 'chevron' : 'chevronDown'} size={12} />
                     </button>
                   </Show>
                   <Show when={!folded()}>
@@ -319,9 +309,12 @@ export function SchemeEditor(props: SchemeEditorProps) {
                           </span>
                           <span class={styles.reset}>
                             <Show when={changed()}>
-                              <IconButton label="標準の色に戻す" onClick={() => setColor(e.key, undefined)}>
-                                <Icon name="undo" size={14} />
-                              </IconButton>
+                              <IconButton
+                                size="sm"
+                                icon="undo"
+                                label="標準の色に戻す"
+                                onClick={() => setColor(e.key, undefined)}
+                              />
                             </Show>
                           </span>
                         </div>
@@ -334,31 +327,15 @@ export function SchemeEditor(props: SchemeEditorProps) {
           }}
         </For>
       </div>
-      <Show when={deleting() && current()}>
-        {(c) => (
-          // 設定のダイアログの上に重ねる
-          <Portal mount={file.closest<HTMLElement>('[aria-modal="true"]') ?? undefined}>
-            <ConfirmDialog
-              label="削除の確認"
-              title={`「${c().name}」を削除しますか？`}
-              onClose={() => setDeleting(false)}
-              onEnter={remove}
-              footer={
-                <>
-                  <Button variant="ghost" onClick={() => setDeleting(false)}>
-                    キャンセル <Kbd>Esc</Kbd>
-                  </Button>
-                  <Button variant="danger" onClick={remove}>
-                    削除 <Kbd>Enter</Kbd>
-                  </Button>
-                </>
-              }
-            >
-              <p>削除すると、標準の配色に戻ります。</p>
-            </ConfirmDialog>
-          </Portal>
-        )}
-      </Show>
+      <ConfirmDialog
+        open={deleting() && !!current()}
+        danger
+        title={`「${current()?.name ?? ''}」を削除しますか？`}
+        description="削除すると、標準の配色に戻ります。"
+        confirmLabel="削除"
+        onConfirm={remove}
+        onClose={() => setDeleting(false)}
+      />
     </>
   )
 }

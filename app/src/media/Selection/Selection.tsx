@@ -18,7 +18,7 @@ interface Area {
 
 const AreaContext = createContext<Area | null>(null)
 
-/** 中のカード（ItemCard）が、選べるかどうかと押したときの動きを知るのに使う。 */
+/** 中のカード（Tile）が、選べるかどうかと押したときの動きを知るのに使う。 */
 export const useSelectArea = () => useContext(AreaContext)
 
 export interface SelectAreaProps {

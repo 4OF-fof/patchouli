@@ -1,10 +1,19 @@
 import { Show } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav } from '../../app/services'
-import { TextList } from '../../components/controls/TextList/TextList'
-import { UrlField } from '../../components/controls/UrlField/UrlField'
 import type { Item } from '../../model/library'
 import { bytes } from '../../model/units'
-import { FactsRow, FieldGrid, FieldKey, PlaceField, TagField, TextButton, kindOf, useDetails } from '../item/fields'
+import { TextList } from '../../ui/TextList/TextList'
+import {
+  FactsRow,
+  FieldGrid,
+  FieldKey,
+  PlaceField,
+  TagField,
+  TextButton,
+  UrlField,
+  kindOf,
+  useDetails,
+} from '../item/fields'
 import styles from './NoteInfo.module.css'
 
 /** ノートの右の列。所属・別名・タグ・URL・ファイルの情報を並べる。 */
@@ -37,7 +46,6 @@ export function NoteInfo(props: { item: Item }) {
         <TagField item={props.item} />
         <FieldKey>URL</FieldKey>
         <UrlField
-          aria-label="URL"
           value={props.item.url}
           onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
           onOpen={nav.openPage}

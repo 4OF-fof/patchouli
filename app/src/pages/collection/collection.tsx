@@ -1,6 +1,6 @@
 import { type Accessor, For, Show, createMemo, createSignal } from 'solid-js'
 import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
-import { JustifiedList } from '../../media/JustifiedRow/JustifiedList'
+import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
 import { sorter } from '../../model/filter'
 import { type Item, NOTE_LABEL } from '../../model/library'
 import { type CardSize, type Sort, cardSizeOf, prefs, setCardSize } from '../../model/prefs'

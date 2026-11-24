@@ -1,10 +1,9 @@
 import { For, Show } from 'solid-js'
 import type { RemoteActions, RemoteClient, RemotePermission, RemoteStatus } from '../../backend/types'
 import { REMOTE_PERMISSIONS } from '../../model/remote'
-import { Icon } from '../../ui/Icon/Icon'
-import { Button } from '../../components/controls/Button/Button'
-import { Checkbox } from '../../components/controls/Checkbox/Checkbox'
-import { TextList } from '../../components/controls/TextList/TextList'
+import { Button } from '../../ui/Button/Button'
+import { Switch } from '../../ui/Choice/Switch'
+import { TextList } from '../../ui/TextList/TextList'
 import styles from './RemoteSettings.module.css'
 
 export interface RemoteSettingsProps {
@@ -63,8 +62,7 @@ export function SkillSetting(props: RemoteSettingsProps) {
           <span class={styles.name}>skill</span>
           <span class={styles.help}>AI エージェントが CLI を使うための SKILL.md をインストールします</span>
         </div>
-        <Button size="sm" variant="ghost" disabled={props.busy} onClick={() => void pick()}>
-          <Icon name="plus" size={14} withText />
+        <Button size="sm" variant="quiet" icon="plus" disabled={props.busy} onClick={() => void pick()}>
           フォルダを選択してインストール
         </Button>
       </div>
@@ -91,7 +89,7 @@ export function SkillSetting(props: RemoteSettingsProps) {
             >
               <Button
                 size="sm"
-                variant="ghost"
+                variant="quiet"
                 disabled={props.busy}
                 onClick={() => void change(props, 'skill を更新しています', () => props.actions.installSkill(p.dir))}
               >
@@ -99,7 +97,7 @@ export function SkillSetting(props: RemoteSettingsProps) {
               </Button>
               <Button
                 size="sm"
-                variant="ghost"
+                variant="quiet"
                 disabled={props.busy}
                 onClick={() => void change(props, 'skill を削除しています', () => props.actions.removeSkill(p.dir))}
               >
@@ -133,7 +131,7 @@ function ClientRow(props: RemoteSettingsProps & { client: RemoteClient; title?: 
         </span>
         <Button
           size="sm"
-          variant="ghost"
+          variant="quiet"
           disabled={props.busy}
           onClick={() =>
             void change(props, c().allowed ? '接続を拒否しています' : '接続を許可しています', () =>
@@ -145,7 +143,7 @@ function ClientRow(props: RemoteSettingsProps & { client: RemoteClient; title?: 
         </Button>
         <Button
           size="sm"
-          variant="ghost"
+          variant="quiet"
           disabled={props.busy}
           onClick={() => void change(props, '接続先を削除しています', () => props.actions.forgetClient(c().key))}
         >
@@ -157,14 +155,13 @@ function ClientRow(props: RemoteSettingsProps & { client: RemoteClient; title?: 
           <For each={REMOTE_PERMISSIONS}>
             {(p) => (
               <li>
-                <label>
-                  <Checkbox
-                    checked={c().permissions.includes(p.id)}
-                    disabled={props.busy}
-                    onChange={(e) => toggle(p.id, e.currentTarget.checked)}
-                  />
-                  {p.label}
-                </label>
+                <span>{p.label}</span>
+                <Switch
+                  label={p.label}
+                  checked={c().permissions.includes(p.id)}
+                  disabled={props.busy}
+                  onChange={(on) => toggle(p.id, on)}
+                />
               </li>
             )}
           </For>
