@@ -1,5 +1,6 @@
 import type { Preview } from 'storybook-solidjs-vite'
 import '../src/index.css'
+import { ScrollbarHost } from '../src/ui/Scrollbar/Scrollbar'
 import { TooltipHost } from '../src/ui/Tooltip/Tooltip'
 
 document.documentElement.lang = 'ja'
@@ -27,6 +28,7 @@ const preview: Preview = {
         <>
           <Story />
           <TooltipHost />
+          <ScrollbarHost />
         </>
       )
     },

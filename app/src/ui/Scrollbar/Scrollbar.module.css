@@ -11,6 +11,11 @@
   transition: opacity var(--dur) var(--ease);
 }
 
+.root[data-layer] {
+  position: absolute;
+  z-index: 1;
+}
+
 .root[data-shown] {
   opacity: 1;
   pointer-events: auto;

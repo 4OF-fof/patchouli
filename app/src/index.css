@@ -8,19 +8,9 @@
 *::after {
   box-sizing: border-box;
 }
+/* ScrollbarHost が内容に重ねるつまみを出すので、標準のスクロールバーは出さない */
 * {
-  scrollbar-width: thin;
-  scrollbar-color: var(--muted) transparent;
-}
-/* page の中は ScrollbarHost が内容に重ねるつまみを出すので、標準のスクロールバーはメニューとダイアログの中だけに出す */
-body * {
   scrollbar-width: none;
-}
-:popover-open,
-:popover-open *,
-dialog,
-dialog * {
-  scrollbar-width: thin;
 }
 body {
   margin: 0;

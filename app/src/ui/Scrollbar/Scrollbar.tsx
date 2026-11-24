@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup } from 'solid-js'
+import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { useHost } from '../../window/host'
 import styles from './Scrollbar.module.css'
@@ -8,10 +8,12 @@ type Axis = 'x' | 'y'
 interface Bar {
   el: Element
   axis: Axis
+  /** el を含むメニューやダイアログ */
+  layer?: Element
 }
 
 interface Shape {
-  /** つまみを動かす溝の位置（窓の座標） */
+  /** つまみを動かす溝の位置。窓の座標で、layer があればその内側の座標 */
   left: number
   top: number
   width: number
@@ -35,14 +37,23 @@ const TOP_LAYER = ':popover-open, dialog'
 /** タブの列はスクロールバーを出さない */
 const BARE = '[role="tablist"]'
 
-const shapeOf = ({ el, axis }: Bar): Shape | undefined => {
+const layerOf = (el: Element) => el.closest(TOP_LAYER) ?? undefined
+
+const originOf = (layer: Element | undefined) => {
+  if (!layer) return { x: 0, y: 0 }
+  const r = layer.getBoundingClientRect()
+  return { x: r.left + layer.clientLeft - layer.scrollLeft, y: r.top + layer.clientTop - layer.scrollTop }
+}
+
+const shapeOf = ({ el, axis, layer }: Bar): Shape | undefined => {
   const y = axis === 'y'
   const len = y ? el.clientHeight : el.clientWidth
   const full = y ? el.scrollHeight : el.scrollWidth
   if (!el.isConnected || full <= len + 1) return undefined
   const r = el.getBoundingClientRect()
-  const left = r.left + el.clientLeft
-  const top = r.top + el.clientTop
+  const o = originOf(layer)
+  const left = r.left + el.clientLeft - o.x
+  const top = r.top + el.clientTop - o.y
   const box = y
     ? { left: left + el.clientWidth - THICK - GAP, top: top + INSET, width: THICK, height: el.clientHeight - INSET * 2 }
     : { left: left + INSET, top: top + el.clientHeight - THICK - GAP, width: el.clientWidth - INSET * 2, height: THICK }
@@ -52,31 +63,39 @@ const shapeOf = ({ el, axis }: Bar): Shape | undefined => {
   return { ...box, size, at: ((room - size) * pos) / (full - len) }
 }
 
-/** カーソルの下から、端の近くにカーソルがあるスクロールする要素を探す。メニューやダイアログの中は探さない */
+const edgeAt = (el: Element, x: number, y: number): Axis | undefined => {
+  const tall = el.scrollHeight > el.clientHeight + 1
+  const wide = el.scrollWidth > el.clientWidth + 1
+  if ((!tall && !wide) || el.matches(BARE)) return undefined
+  const s = getComputedStyle(el)
+  const r = el.getBoundingClientRect()
+  const right = r.left + el.clientLeft + el.clientWidth
+  const bottom = r.top + el.clientTop + el.clientHeight
+  if (tall && scrolls(s.overflowY) && x <= right && right - x < NEAR) return 'y'
+  if (wide && scrolls(s.overflowX) && y <= bottom && bottom - y < NEAR) return 'x'
+  return undefined
+}
+
+/** カーソルの下から、端の近くにカーソルがあるスクロールする要素を探す。メニューやダイアログの外までは探さない */
 const barAt = (t: Element | null, x: number, y: number): Bar | undefined => {
   for (let el = t; el?.parentElement; el = el.parentElement) {
+    const axis = edgeAt(el, x, y)
+    if (axis) return { el, axis, layer: layerOf(el) }
     if (el.matches(TOP_LAYER)) return undefined
-    const tall = el.scrollHeight > el.clientHeight + 1
-    const wide = el.scrollWidth > el.clientWidth + 1
-    if ((!tall && !wide) || el.matches(BARE)) continue
-    const s = getComputedStyle(el)
-    const r = el.getBoundingClientRect()
-    const right = r.left + el.clientLeft + el.clientWidth
-    const bottom = r.top + el.clientTop + el.clientHeight
-    if (tall && scrolls(s.overflowY) && x <= right && right - x < NEAR) return { el, axis: 'y' }
-    if (wide && scrolls(s.overflowX) && y <= bottom && bottom - y < NEAR) return { el, axis: 'x' }
   }
   return undefined
 }
 
 /**
- * page の中でスクロールする要素に、内容に重ねる細いつまみを出す。スクロールしているあいだと、カーソルが端に近づいたときだけ出す。
- * 要素ごとに部品で包まず、窓ごとに 1 つ置いて委譲で拾う。メニューとダイアログの中は、細い標準のスクロールバーのままにする。
+ * スクロールする要素に、内容に重ねる細いつまみを出す。スクロールしているあいだと、カーソルが端に近づいたときだけ出す。
+ * 要素ごとに部品で包まず、窓ごとに 1 つ置いて委譲で拾う。
+ * メニューやダイアログの中では、つまみをその要素の中に置く。モーダルのダイアログの外は操作できず、後から開いたものの下にもなるため。
  */
 export function ScrollbarHost() {
   const host = useHost()
   const [bar, setBar] = createSignal<Bar>()
   const [shape, setShape] = createSignal<Shape>()
+  const [layer, setLayer] = createSignal<Element>()
   const [scrolling, setScrolling] = createSignal(false)
   const [near, setNear] = createSignal(false)
   const [dragging, setDragging] = createSignal(false)
@@ -88,19 +107,25 @@ export function ScrollbarHost() {
 
   const show = (b: Bar | undefined) => {
     const s = b && shapeOf(b)
+    if (s) setLayer(b.layer)
     setBar(s ? b : undefined)
     setShape(s)
-    if (s && !el.matches(':popover-open')) el.showPopover()
   }
+  createEffect(
+    () => !!shape() && !layer(),
+    (onBody) => {
+      if (onBody && el.popover && el.isConnected && !el.matches(':popover-open')) el.showPopover()
+    },
+  )
   const onScroll = (e: Event) => {
     const t = e.target
-    if (!(t instanceof Element) || t.closest(TOP_LAYER) || t.matches(BARE)) return
+    if (!(t instanceof Element) || t.matches(BARE)) return
     const now = { x: t.scrollLeft, y: t.scrollTop }
     const was = last.get(t)
     last.set(t, now)
     const axis: Axis = was ? (was.y !== now.y ? 'y' : 'x') : t.scrollHeight > t.clientHeight + 1 ? 'y' : 'x'
     const b = bar()
-    show(b && b.el === t && b.axis === axis ? b : { el: t, axis })
+    show(b && b.el === t && b.axis === axis ? b : { el: t, axis, layer: layerOf(t) })
     setScrolling(true)
     clearTimeout(idle)
     idle = setTimeout(() => setScrolling(false), IDLE)
@@ -170,12 +195,13 @@ export function ScrollbarHost() {
     thumb.addEventListener('pointercancel', up)
   }
   // 溝を押したら、その向きに 1 画面近く送る
-  const onTrackDown = (e: PointerEvent) => {
+  const onTrackDown = (e: PointerEvent & { currentTarget: HTMLElement }) => {
     const b = bar()
     const s = shape()
     if (!b || !s) return
     e.preventDefault()
-    const at = b.axis === 'y' ? e.clientY - s.top : e.clientX - s.left
+    const r = e.currentTarget.getBoundingClientRect()
+    const at = b.axis === 'y' ? e.clientY - r.top : e.clientX - r.left
     const len = b.axis === 'y' ? b.el.clientHeight : b.el.clientWidth
     const by = (at < s.at ? -1 : 1) * len * 0.9
     b.el.scrollBy(b.axis === 'y' ? { top: by, behavior: 'smooth' } : { left: by, behavior: 'smooth' })
@@ -189,39 +215,44 @@ export function ScrollbarHost() {
   }
 
   return (
-    <Portal mount={host().doc.body}>
-      <div
-        ref={el}
-        popover="manual"
-        class={styles.root}
-        data-axis={y() ? 'y' : 'x'}
-        data-shown={(!!shape() && (scrolling() || near() || dragging())) || undefined}
-        data-active={near() || dragging() || undefined}
-        style={
-          shape()
-            ? {
-                left: `${shape()!.left}px`,
-                top: `${shape()!.top}px`,
-                width: `${shape()!.width}px`,
-                height: `${shape()!.height}px`,
+    <Show when={layer() ?? host().doc.body} keyed>
+      {(mount) => (
+        <Portal mount={mount}>
+          <div
+            ref={el}
+            popover={layer() ? undefined : 'manual'}
+            class={styles.root}
+            data-layer={!!layer() || undefined}
+            data-axis={y() ? 'y' : 'x'}
+            data-shown={(!!shape() && (scrolling() || near() || dragging())) || undefined}
+            data-active={near() || dragging() || undefined}
+            style={
+              shape()
+                ? {
+                    left: `${shape()!.left}px`,
+                    top: `${shape()!.top}px`,
+                    width: `${shape()!.width}px`,
+                    height: `${shape()!.height}px`,
+                  }
+                : undefined
+            }
+            aria-hidden="true"
+            onPointerDown={onTrackDown}
+            onWheel={onWheel}
+          >
+            <div
+              class={styles.thumb}
+              style={
+                shape() &&
+                (y()
+                  ? { top: `${shape()!.at}px`, height: `${shape()!.size}px` }
+                  : { left: `${shape()!.at}px`, width: `${shape()!.size}px` })
               }
-            : undefined
-        }
-        aria-hidden="true"
-        onPointerDown={onTrackDown}
-        onWheel={onWheel}
-      >
-        <div
-          class={styles.thumb}
-          style={
-            shape() &&
-            (y()
-              ? { top: `${shape()!.at}px`, height: `${shape()!.size}px` }
-              : { left: `${shape()!.at}px`, width: `${shape()!.size}px` })
-          }
-          onPointerDown={onThumbDown}
-        />
-      </div>
-    </Portal>
+              onPointerDown={onThumbDown}
+            />
+          </div>
+        </Portal>
+      )}
+    </Show>
   )
 }
