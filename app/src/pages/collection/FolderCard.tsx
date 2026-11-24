@@ -1,4 +1,4 @@
-import { For } from 'solid-js'
+import { For, Show } from 'solid-js'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Icon, type IconName } from '../../ui/Icon/Icon'
@@ -18,10 +18,11 @@ export interface FolderCardProps {
   onOpen: () => void
 }
 
-/** フォルダ（グループ）とアーカイブのカード。中の項目を 3 件まで表紙に並べる。 */
+/** フォルダ（グループ）とアーカイブのカード。中の項目を 3 件まで、件数に合わせて空きなく表紙に並べる。 */
 export function FolderCard(props: FolderCardProps) {
   const open = () => props.onOpen()
   const h = () => Math.round(props.size * 0.85)
+  const faces = () => props.faces.slice(0, 3)
   return (
     <button
       type="button"
@@ -31,10 +32,16 @@ export function FolderCard(props: FolderCardProps) {
       onClick={open}
       {...middleClick(open)}
     >
-      <span class={styles.faces} aria-hidden="true">
-        <For each={[0, 1, 2]}>
-          {(i) => <span class={styles.face}>{props.faces[i] && <Thumb {...props.faces[i]} menu={false} />}</span>}
-        </For>
+      <span class={styles.faces} data-n={faces().length} aria-hidden="true">
+        <Show when={faces().length} fallback={<Icon name={props.icon ?? 'folder'} size={24} />}>
+          <For each={faces()}>
+            {(f) => (
+              <span class={styles.face}>
+                <Thumb {...f} menu={false} />
+              </span>
+            )}
+          </For>
+        </Show>
       </span>
       <span class={styles.foot}>
         <Icon name={props.icon ?? 'folder'} size={15} class={styles.icon} />
