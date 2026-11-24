@@ -123,31 +123,66 @@ export function SelectArea(props: SelectAreaProps) {
     window.removeEventListener('blur', offMod)
   })
 
+  // 囲んでいるあいだは、カードの位置を囲み始めに 1 度だけ測り、カーソルの動きは 1 フレームに 1 回まとめて見る。
+  // 位置はスクロールしても合うよう、範囲の中の位置で控える
+  let boxes: { id: string; l: number; t: number; r: number; b: number }[] = []
+  let hit = ''
+  let at: { x: number; y: number } | undefined
+  let frame = 0
+  const origin = () => {
+    const r = el.getBoundingClientRect()
+    return { x: r.left - el.scrollLeft, y: r.top - el.scrollTop }
+  }
+  const measure = () => {
+    const o = origin()
+    boxes = [...el.querySelectorAll<HTMLElement>('[data-select]')].flatMap((c) => {
+      const b = c.getBoundingClientRect()
+      const id = c.dataset.select
+      return id ? [{ id, l: b.left - o.x, t: b.top - o.y, r: b.right - o.x, b: b.bottom - o.y }] : []
+    })
+  }
+  const update = () => {
+    frame = 0
+    const r = rect()
+    if (!r || !at) return
+    const next = { ...r, x1: at.x, y1: at.y }
+    setRect(next)
+    if (!dragged && Math.abs(next.x1 - next.x0) + Math.abs(next.y1 - next.y0) <= MOVED) return
+    if (!dragged) measure()
+    dragged = true
+    const o = origin()
+    const [l, rr] = [Math.min(next.x0, next.x1) - o.x, Math.max(next.x0, next.x1) - o.x]
+    const [t, b] = [Math.min(next.y0, next.y1) - o.y, Math.max(next.y0, next.y1) - o.y]
+    const ids = boxes.filter((c) => c.l < rr && c.r > l && c.t < b && c.b > t).map((c) => c.id)
+    const key = ids.join('\n')
+    if (key === hit) return
+    hit = key
+    sel.set([...new Set([...base, ...ids])])
+  }
   const onDown = (e: PointerEvent) => {
     dragged = false
     if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest(`${SKIP}, [data-select]`)) return
     base = e.ctrlKey || e.metaKey || e.shiftKey ? sel.ids() : []
+    hit = ''
     setRect({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY })
     el.setPointerCapture(e.pointerId)
   }
   const onMove = (e: PointerEvent) => {
-    const r = rect()
-    if (!r) return
-    const next = { ...r, x1: e.clientX, y1: e.clientY }
-    setRect(next)
-    if (!dragged && Math.abs(next.x1 - next.x0) + Math.abs(next.y1 - next.y0) <= MOVED) return
-    dragged = true
-    const [l, rr] = [Math.min(next.x0, next.x1), Math.max(next.x0, next.x1)]
-    const [t, b] = [Math.min(next.y0, next.y1), Math.max(next.y0, next.y1)]
-    const hits = [...el.querySelectorAll<HTMLElement>('[data-select]')]
-      .filter((c) => {
-        const box = c.getBoundingClientRect()
-        return box.left < rr && box.right > l && box.top < b && box.bottom > t
-      })
-      .flatMap((c) => c.dataset.select ?? [])
-    sel.set([...new Set([...base, ...hits])])
+    if (!rect()) return
+    at = { x: e.clientX, y: e.clientY }
+    frame ||= requestAnimationFrame(update)
   }
-  const onUp = () => setRect(undefined)
+  // 離す前の最後の動きを、続く click の前に反映する
+  const onUp = () => {
+    if (frame) {
+      cancelAnimationFrame(frame)
+      update()
+    }
+    setRect(undefined)
+    boxes = []
+    at = undefined
+  }
+  onCleanup(() => cancelAnimationFrame(frame))
   const onClick = (e: MouseEvent) => {
     if (dragged || !(e.target instanceof Element) || e.target.closest(`${SKIP}, [data-select]`)) return
     if (!(e.ctrlKey || e.metaKey || e.shiftKey)) sel.clear()

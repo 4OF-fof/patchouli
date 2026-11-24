@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createMemo, createSignal } from 'solid-js'
 
 /** 選んでいる項目。画面をまたいで 1 つだけ持ち、画面を移ると外す。 */
 export interface Selection {
@@ -15,10 +15,11 @@ export interface Selection {
 
 export function createSelection(onDelete?: (ids: string[]) => void): Selection {
   const [ids, setIds] = createSignal<string[]>([])
+  const picked = createMemo(() => new Set(ids()))
   let anchor: string | undefined
   return {
     ids,
-    has: (id) => ids().includes(id),
+    has: (id) => picked().has(id),
     set: (next) => {
       setIds(next)
       anchor = next.at(-1)
