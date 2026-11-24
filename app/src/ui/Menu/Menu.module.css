@@ -80,3 +80,7 @@
   border: 0;
   background: var(--line);
 }
+
+.head {
+  padding: var(--space-8);
+}

@@ -136,30 +136,42 @@ export function Related(props: RelatedProps) {
             <h3 class={styles.caption}>
               2hop <span class={styles.tally}>{hopCount()}</span>
             </h3>
-            <For each={hops()}>
-              {(h) => (
-                <div class={styles.hop}>
-                  <span class={styles.via}>
-                    <span class={styles.viaName}>{h.via.name}</span>経由
-                  </span>
-                  <div class={styles.hopItems}>
-                    <For each={h.items}>
-                      {(it) => (
-                        <button
-                          type="button"
-                          class={styles.chip}
-                          onClick={() => props.onOpen(it)}
-                          {...middleClick(() => props.onOpen(it))}
-                        >
-                          <Mark it={it} small />
-                          <span class={styles.name}>{it.name}</span>
-                        </button>
-                      )}
-                    </For>
-                  </div>
-                </div>
-              )}
-            </For>
+            <ul class={styles.tree}>
+              <For each={hops()}>
+                {(h) => (
+                  <li>
+                    <button
+                      type="button"
+                      class={styles.node}
+                      data-via
+                      onClick={() => props.onOpen(h.via)}
+                      {...middleClick(() => props.onOpen(h.via))}
+                    >
+                      <Mark it={h.via} small />
+                      <span class={styles.name}>{h.via.name}</span>
+                    </button>
+                    <ul class={styles.kids}>
+                      <For each={h.items}>
+                        {(it) => (
+                          <li>
+                            <button
+                              type="button"
+                              class={styles.node}
+                              onClick={() => props.onOpen(it)}
+                              {...middleClick(() => props.onOpen(it))}
+                            >
+                              <Mark it={it} small />
+                              <span class={styles.name}>{it.name}</span>
+                              <span class={styles.place}>{placeOf(it)}</span>
+                            </button>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </li>
+                )}
+              </For>
+            </ul>
           </div>
         </Show>
       </Show>

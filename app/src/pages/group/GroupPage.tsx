@@ -2,7 +2,6 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Group, type Item, facesOf, thumbOf } from '../../model/library'
-import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { IconButton } from '../../ui/Button/IconButton'
@@ -16,11 +15,8 @@ import {
   NoMatch,
   ViewTools,
   createCollection,
-  focusedIn,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
-import { InfoPopover } from '../collection/InfoPopover'
-import { createInfo } from '../collection/info'
 import type { GroupView } from '.'
 import styles from '../collection/Collection.module.css'
 
@@ -60,8 +56,6 @@ function Body(props: { group: Group }) {
     const v = nav.itemView(it.id, order())
     if (v) page.open(v)
   }
-  const info = createInfo()
-  useActions(() => [{ id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: () => info.toggle(focusedIn(scroll)) }])
 
   return (
     <div class={styles.root}>
@@ -100,14 +94,13 @@ function Body(props: { group: Group }) {
                 </section>
               </Show>
               <Show when={items().length}>
-                <ItemGrid c={c} items={items()} scroll={() => scroll} info={info} onOpen={open} />
+                <ItemGrid c={c} items={items()} scroll={() => scroll} onOpen={open} />
               </Show>
             </Show>
           </Show>
         </SelectArea>
       </div>
       <FilterSide c={c} />
-      <InfoPopover info={info} scope={() => scroll} onOpen={open} />
     </div>
   )
 }

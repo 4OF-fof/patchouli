@@ -1,11 +1,14 @@
-import { Match, Switch, createSignal, untrack } from 'solid-js'
+import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Library, Place } from '../../model/library'
 import { Button } from '../../ui/Button/Button'
+import { Chip } from '../../ui/Chip/Chip'
 import { Dialog } from '../../ui/Dialog/Dialog'
-import { Input } from '../../ui/Input/Input'
+import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { Input, TextArea } from '../../ui/Input/Input'
 import { Menu, type MenuAction, type MenuEntry } from '../../ui/Menu/Menu'
 import { TagPicker } from '../../ui/TagPicker/TagPicker'
 import { commonPlace, placeMenu } from '../selection/places'
+import styles from './ItemMenu.module.css'
 
 /** プラグイン 1 つが追加する項目。 */
 export interface ItemMenuGroup {
@@ -38,6 +41,7 @@ export interface ItemMenuProps {
   onOpenDefault?: () => void
   onReveal?: () => void
   onRename: (name: string) => void
+  onMemo: (memo: string) => void
   onMove: (place: Place) => void
   onTag: (tag: string, on: boolean) => void
   onPin: (on: boolean) => void
@@ -53,14 +57,27 @@ export interface ItemMenuProps {
 
 const pick = (xs: (MenuAction | false | undefined)[]) => xs.filter((x): x is MenuAction => !!x)
 
+type Next = 'tags' | 'rename' | 'memo'
+
+const iconOf = (it: Item): IconName =>
+  it.note
+    ? 'note'
+    : it.media === 'image'
+      ? 'image'
+      : it.media === 'video'
+        ? 'video'
+        : it.media === 'audio'
+          ? 'audio'
+          : 'file'
+
 const section = (xs: MenuEntry[]): MenuEntry[] => (xs.length ? ['separator', ...xs] : [])
 
 /** 項目の右クリックメニュー。タグの追加と名前の変更は、メニューを閉じてから続きを出す。 */
 export function ItemMenu(props: ItemMenuProps) {
-  const [step, setStep] = createSignal<'menu' | 'tags' | 'rename'>(untrack(() => (props.rename ? 'rename' : 'menu')))
+  const [step, setStep] = createSignal<'menu' | Next>(untrack(() => (props.rename ? 'rename' : 'menu')))
   const key = (k: string) => (props.keys ? k : undefined)
   // メニューは項目を選ぶと先に閉じるので、続きを出すかは閉じたあとに決める
-  let next: 'tags' | 'rename' | undefined
+  let next: Next | undefined
   const n = () => props.items.length
   const one = () => (n() === 1 ? props.items[0] : undefined)
   const allPinned = () => props.pinned === n()
@@ -111,7 +128,7 @@ export function ItemMenu(props: ItemMenuProps) {
               items: placeMenu(props.lib, commonPlace(props.items), props.onMove),
             },
             {
-              label: 'タグを追加',
+              label: 'タグを編集',
               icon: 'tag' as const,
               onSelect: () => {
                 next = 'tags'
@@ -119,6 +136,16 @@ export function ItemMenu(props: ItemMenuProps) {
             },
           ]
         : []),
+      ...pick([
+        page &&
+          it && {
+            label: 'メモを編集',
+            icon: 'note',
+            onSelect: () => {
+              next = 'memo'
+            },
+          },
+      ]),
       ...(thumb ? [thumb] : []),
     ]
     const copies = pick([
@@ -161,14 +188,42 @@ export function ItemMenu(props: ItemMenuProps) {
     props.onRename(name().trim())
     props.onClose()
   }
+  const [memo, setMemo] = createSignal(one()?.memo ?? '')
+  const saveMemo = () => {
+    if (memo() !== one()?.memo) props.onMemo(memo())
+    props.onClose()
+  }
   const at = () => (props.anchor ? undefined : { x: props.x, y: props.y })
+  // 一覧から 1 つだけ出したときは、何の操作かを名前・種類・タグで示す
+  const head = () => {
+    const it = one()
+    return (
+      it &&
+      !props.onScreen && (
+        <div class={styles.head}>
+          <span class={styles.icon}>
+            <Icon name={iconOf(it)} size={20} />
+          </span>
+          <span class={styles.summary}>
+            <span class={styles.name}>{it.name}</span>
+            <Show when={it.tags.length}>
+              <span class={styles.tags}>
+                <For each={it.tags}>{(t) => <Chip kind="tag">{`# ${t}`}</Chip>}</For>
+              </span>
+            </Show>
+          </span>
+        </div>
+      )
+    )
+  }
 
   return (
     <Switch>
       <Match when={step() === 'menu'}>
         <Menu
           open
-          label="項目の操作"
+          label={one() ? `「${one()?.name}」の操作` : `${n()} 件の項目の操作`}
+          head={head()}
           items={entries()}
           anchor={props.anchor}
           at={at()}
@@ -196,6 +251,23 @@ export function ItemMenu(props: ItemMenuProps) {
           onToggle={props.onTag}
           onClose={props.onClose}
         />
+      </Match>
+      <Match when={step() === 'memo'}>
+        <Dialog
+          open
+          title="メモを編集"
+          onClose={props.onClose}
+          actions={
+            <>
+              <Button onClick={() => props.onClose()}>キャンセル</Button>
+              <Button variant="primary" onClick={saveMemo}>
+                保存
+              </Button>
+            </>
+          }
+        >
+          <TextArea label="メモ" value={memo()} autofocus onInput={setMemo} />
+        </Dialog>
       </Match>
       <Match when={step() === 'rename'}>
         <Dialog

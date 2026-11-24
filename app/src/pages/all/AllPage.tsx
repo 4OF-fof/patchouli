@@ -2,7 +2,6 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Item, facesOf, thumbOf } from '../../model/library'
-import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { IconButton } from '../../ui/Button/IconButton'
@@ -16,11 +15,8 @@ import {
   PinnedGrids,
   ViewTools,
   createCollection,
-  focusedIn,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
-import { InfoPopover } from '../collection/InfoPopover'
-import { createInfo } from '../collection/info'
 import styles from '../collection/Collection.module.css'
 
 /** すべての項目の一覧。フォルダ・ピン留めした項目・フォルダに入っていない項目の順に並べる。 */
@@ -59,8 +55,6 @@ export function AllPage() {
     const v = nav.itemView(it.id, order())
     if (v) page.open(v)
   }
-  const info = createInfo()
-  useActions(() => [{ id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: () => info.toggle(focusedIn(scroll)) }])
 
   return (
     <div class={styles.root}>
@@ -95,13 +89,12 @@ export function AllPage() {
                   </For>
                 </section>
               </Show>
-              <PinnedGrids c={c} pinned={pinned()} rest={rest()} scroll={() => scroll} info={info} onOpen={open} />
+              <PinnedGrids c={c} pinned={pinned()} rest={rest()} scroll={() => scroll} onOpen={open} />
             </Show>
           </Show>
         </SelectArea>
       </div>
       <FilterSide c={c} />
-      <InfoPopover info={info} scope={() => scroll} onOpen={open} />
     </div>
   )
 }

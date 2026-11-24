@@ -19,12 +19,9 @@ import {
   PinnedGrids,
   ViewTools,
   createCollection,
-  focusedIn,
   splitPinned,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
-import { InfoPopover } from '../collection/InfoPopover'
-import { createInfo } from '../collection/info'
 import { NameField } from '../item/fields'
 import { Cover } from './Cover'
 import type { ProjectView } from '.'
@@ -125,9 +122,7 @@ function Body(props: { project: Project; editing: boolean }) {
     const v = nav.itemView(it.id, order())
     if (v) page.open(v)
   }
-  const info = createInfo()
   useActions(() => [
-    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: () => info.toggle(focusedIn(scroll)) },
     { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!backend.renameProject, run: rename },
     { id: 'edit', label: '概要を編集', run: () => setEditing(!editing()) },
   ])
@@ -210,21 +205,13 @@ function Body(props: { project: Project; editing: boolean }) {
                 </section>
               </Show>
               <Show when={items().length}>
-                <PinnedGrids
-                  c={c}
-                  pinned={split().pinned}
-                  rest={split().rest}
-                  scroll={() => scroll}
-                  info={info}
-                  onOpen={open}
-                />
+                <PinnedGrids c={c} pinned={split().pinned} rest={split().rest} scroll={() => scroll} onOpen={open} />
               </Show>
             </Show>
           </Show>
         </SelectArea>
       </div>
       <FilterSide c={c} />
-      <InfoPopover info={info} scope={() => scroll} onOpen={open} />
     </div>
   )
 }

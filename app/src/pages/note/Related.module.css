@@ -96,8 +96,7 @@
   cursor: pointer;
 }
 
-.link:hover,
-.chip:hover {
+.link:hover {
   background: linear-gradient(var(--hover), var(--hover)), var(--card);
   color: var(--ink);
 }
@@ -183,49 +182,76 @@
   color: var(--muted);
 }
 
-.hop {
-  min-height: var(--h-lg);
+/* 経由したリンクの下に、そこからリンクしている項目を線でつないで並べる */
+.tree,
+.kids {
   display: flex;
-  align-items: center;
-  gap: var(--space-12);
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.via {
-  width: 132px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--muted);
-  font-size: var(--fs-meta);
+.kids {
+  position: relative;
+  margin-left: calc(var(--space-8) + var(--h-sm) / 2);
+  padding-left: var(--space-16);
 }
 
-.viaName {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.kids::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: calc(var(--h-md) / 2 + var(--space-2));
+  left: 0;
+  width: 1px;
+  background: var(--line-strong);
 }
 
-.hopItems {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-}
-
-.chip {
-  max-width: 100%;
-  height: var(--h-md);
+.node {
+  position: relative;
+  width: 100%;
+  min-height: calc(var(--h-md) + var(--space-4));
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  padding: 0 var(--space-12) 0 var(--space-4);
+  padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-md);
-  background: var(--card);
+  background: transparent;
   color: var(--ink-2);
   font: inherit;
+  text-align: left;
   cursor: pointer;
+}
+
+.node:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.node[data-via] {
+  color: var(--ink-3);
+  font-size: var(--fs-meta);
+}
+
+.kids .node::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--space-16) * -1);
+  width: var(--space-12);
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.place {
+  margin-left: auto;
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-tiny);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

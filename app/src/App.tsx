@@ -733,6 +733,7 @@ export function App(props: AppProps) {
                                       setPeek(one())
                                     }}
                                     onRename={(name) => one() && renameItem(one()!, name)}
+                                    onMemo={(memo) => one() && edits.editItem(one()!, { memo }, { memo })}
                                     onOpenDefault={
                                       openDefault && (() => one() && void openDefault(one()!).catch(failOpen))
                                     }

@@ -14,7 +14,6 @@ import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { Slide } from '../../ui/Slide/Slide'
 import { FilterColumn } from './FilterColumn'
 import { type CollectionFilter, type FacetKey, NO_FILTER, chipLabel, facetsOf, filtering, matcher } from './filter'
-import type { Info } from './info'
 import { Tile } from './Tile'
 import styles from './Collection.module.css'
 
@@ -167,8 +166,6 @@ export interface ItemGridProps {
   c: Collection
   items: Item[]
   scroll: () => HTMLElement
-  /** カーソルを合わせて情報を出すとき */
-  info?: Info
   /** ライブラリの外の項目（アーカイブの中など）。ホバー再生をしない */
   plain?: boolean
   onOpen: (it: Item) => void
@@ -185,7 +182,6 @@ export function ItemGrid(props: ItemGridProps) {
           size={props.c.size()}
           onOpen={() => props.onOpen(it)}
           preview={props.plain ? undefined : preview(it, { clock: true })}
-          onHover={(anchor, on) => (on ? props.info?.enter({ id: it.id, anchor }) : props.info?.exit(it.id, anchor))}
         />
       )}
     </JustifiedList>
@@ -208,7 +204,7 @@ export interface PinnedGridsProps extends Omit<ItemGridProps, 'items'> {
 /** 「ピン留め」と「その他」の段。ピン留めがなければ見出しを付けずに並べる。 */
 export function PinnedGrids(props: PinnedGridsProps) {
   const grid = (items: () => Item[]) => (
-    <ItemGrid c={props.c} items={items()} scroll={props.scroll} info={props.info} onOpen={props.onOpen} />
+    <ItemGrid c={props.c} items={items()} scroll={props.scroll} onOpen={props.onOpen} />
   )
   const section = (label: string, items: () => Item[]) => (
     <section class={styles.section} aria-label={label}>
@@ -225,11 +221,4 @@ export function PinnedGrids(props: PinnedGridsProps) {
       <Show when={props.rest.length}>{section('その他', () => props.rest)}</Show>
     </Show>
   )
-}
-
-/** I キーで情報を開く項目。フォーカスしたカード */
-export const focusedIn = (scroll: HTMLElement) => {
-  const el = scroll.ownerDocument.activeElement?.closest<HTMLElement>('[data-select]')
-  const id = el?.dataset.select
-  return el && id && scroll.contains(el) ? { id, anchor: el } : undefined
 }

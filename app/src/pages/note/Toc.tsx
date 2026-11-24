@@ -9,38 +9,30 @@ export interface TocProps {
   onSelect: (index: number) => void
 }
 
-/** 右端に見出しを短い線で並べ、カーソルを合わせるかフォーカスしたら見出しの一覧を出す。 */
+/** 右端に見出しを短い線で並べる。カーソルを合わせるかフォーカスした線は伸ばし、横に見出しの札を出す。 */
 export function Toc(props: TocProps) {
   return (
     <Show when={props.headings.length}>
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- フォーカスしたときに一覧を開き、中の見出しへ Tab で移れるようにする */}
-      <nav class={styles.root} aria-label="目次" tabindex={0}>
-        <div class={styles.lines} aria-hidden="true">
-          <For each={props.headings}>
-            {(h, i) => (
-              <span
-                class={styles.line}
-                data-level={Math.min(h.level, 3)}
-                data-current={i() === props.current || undefined}
-              />
-            )}
-          </For>
-        </div>
+      <nav class={styles.root} aria-label="目次">
         <ol class={styles.list}>
           <For each={props.headings}>
             {(h, i) => (
-              <li>
+              <li
+                class={styles.row}
+                data-level={Math.min(h.level, 3)}
+                data-current={i() === props.current || undefined}
+              >
                 <button
                   type="button"
                   class={styles.item}
-                  style={{ '--level': h.level - 1 }}
                   aria-current={i() === props.current ? 'location' : undefined}
                   onClick={(e) => {
                     props.onSelect(i())
                     e.currentTarget.blur()
                   }}
                 >
-                  {h.text}
+                  <span class={styles.label}>{h.text}</span>
+                  <span class={styles.bar} aria-hidden="true" />
                 </button>
               </li>
             )}

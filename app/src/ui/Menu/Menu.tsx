@@ -1,4 +1,5 @@
 import { For, Show, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Icon, type IconName } from '../Icon/Icon'
 import { ariaBool } from '../aria'
 import { Kbd } from '../Kbd/Kbd'
@@ -39,6 +40,8 @@ export interface MenuProps {
   at?: { x: number; y: number }
   side?: Side
   align?: Align
+  /** 項目の前に置く、何の操作かを示す要約。選べる項目ではないので、支援技術には label で伝える */
+  head?: JSX.Element
 }
 
 export function Menu(props: MenuProps) {
@@ -159,6 +162,12 @@ function MenuList(props: MenuListProps) {
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <Show when={!props.parent && props.head}>
+        <div class={styles.head} aria-hidden="true">
+          {props.head}
+        </div>
+        <hr class={styles.sep} />
+      </Show>
       <For each={props.items}>
         {(entry, i) => {
           if (entry === 'separator') return <hr class={styles.sep} />

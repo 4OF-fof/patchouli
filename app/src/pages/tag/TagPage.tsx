@@ -19,11 +19,8 @@ import {
   PinnedGrids,
   ViewTools,
   createCollection,
-  focusedIn,
   splitPinned,
 } from '../collection/collection'
-import { InfoPopover } from '../collection/InfoPopover'
-import { createInfo } from '../collection/info'
 import { Tabs } from '../collection/Tabs'
 import { NameField } from '../item/fields'
 import type { TagView } from '.'
@@ -114,9 +111,7 @@ export function TagPage(props: { view: TagView }) {
     const v = nav.itemView(it.id, order())
     if (v) page.open(v)
   }
-  const info = createInfo()
   useActions(() => [
-    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: () => info.toggle(focusedIn(scroll)) },
     { id: 'rename', label: '名前を変更', keys: 'F2', run: rename },
     { id: 'edit', label: 'タグを編集', run: () => setEditing(!editing()) },
   ])
@@ -166,20 +161,12 @@ export function TagPage(props: { view: TagView }) {
             fallback={<EmptyState class={shared.empty} icon="hash" text="このタグが付いた項目はありません" />}
           >
             <Show when={items().length} fallback={<NoMatch c={c} />}>
-              <PinnedGrids
-                c={c}
-                pinned={split().pinned}
-                rest={split().rest}
-                scroll={() => scroll}
-                info={info}
-                onOpen={open}
-              />
+              <PinnedGrids c={c} pinned={split().pinned} rest={split().rest} scroll={() => scroll} onOpen={open} />
             </Show>
           </Show>
         </SelectArea>
       </div>
       <FilterSide c={c} />
-      <InfoPopover info={info} scope={() => scroll} onOpen={open} />
     </div>
   )
 }
