@@ -18,7 +18,7 @@ import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { IconButton } from '../../ui/Button/IconButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
-import { ItemGrid, ViewTools, createCollection } from '../collection/collection'
+import { ItemGrid, ItemSort, ViewTools, createCollection } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import type { ArchiveView } from '.'
 import styles from '../collection/Collection.module.css'
@@ -178,6 +178,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
             onClick={() => setFlat(!flat())}
           />
         </Show>
+        <ItemSort c={c} />
       </PageBar>
       <div
         ref={(el) => {

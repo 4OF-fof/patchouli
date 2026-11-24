@@ -14,6 +14,7 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
+  ItemSort,
   NoMatch,
   PinnedGrids,
   ViewTools,
@@ -127,6 +128,7 @@ export function TagPage(props: { view: TagView }) {
           {editing() ? '編集を完了' : 'タグを編集'}
         </Button>
         <ViewTools c={c} />
+        <ItemSort c={c} />
         <FilterToggle c={c} />
         <IconButton icon="more" label="その他" aria-haspopup="menu" onClick={openMenu} />
       </PageBar>

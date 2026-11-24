@@ -11,6 +11,7 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
+  ItemSort,
   NoMatch,
   PinnedGrids,
   ViewTools,
@@ -71,6 +72,7 @@ export function AllPage() {
           pressed={flat()}
           onClick={() => setFlat(!flat())}
         />
+        <ItemSort c={c} />
         <FilterToggle c={c} />
       </PageBar>
       <div ref={scroll} class={styles.main}>

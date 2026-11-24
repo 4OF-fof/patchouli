@@ -11,6 +11,7 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
+  ItemSort,
   ItemGrid,
   NoMatch,
   ViewTools,
@@ -72,6 +73,7 @@ function Body(props: { group: Group }) {
           pressed={flat()}
           onClick={() => setFlat(!flat())}
         />
+        <ItemSort c={c} />
         <FilterToggle c={c} />
       </PageBar>
       <div ref={scroll} class={styles.main}>

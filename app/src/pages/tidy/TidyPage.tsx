@@ -7,7 +7,7 @@ import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'
 import { Button } from '../../ui/Button/Button'
 import { Chip } from '../../ui/Chip/Chip'
-import { Select } from '../../ui/Choice/Select'
+import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
 import { Detail } from './Detail'
@@ -163,7 +163,7 @@ export function TidyPage(props: { view: TidyView }) {
   return (
     <div class={shared.root}>
       <PageBar meta={`未確認 ${waiting().length} 件`}>
-        <Select label="並び順" options={SORTS} value={order()} onChange={setOrder} />
+        <SortButton options={SORTS} value={order()} onChange={setOrder} />
         <FilterToggle c={c} />
       </PageBar>
       <div class={shared.main}>

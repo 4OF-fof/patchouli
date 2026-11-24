@@ -6,7 +6,7 @@ import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Button } from '../../ui/Button/Button'
-import { Select } from '../../ui/Choice/Select'
+import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { Popover } from '../../ui/Popover/Popover'
 import { type Info, createInfo } from '../collection/info'
@@ -64,7 +64,7 @@ export function ProjectsPage() {
         <Button variant="quiet" icon="plus" onClick={() => void edits.createProject()}>
           プロジェクトを作成
         </Button>
-        <Select label="並び順" options={SORTS} value={sortBy()} onChange={setSortBy} />
+        <SortButton options={SORTS} value={sortBy()} onChange={setSortBy} />
       </PageBar>
       <div class={shared.main}>
         <div class={styles.content}>

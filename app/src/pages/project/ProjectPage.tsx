@@ -14,6 +14,7 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
+  ItemSort,
   NoMatch,
   PinnedGrids,
   ViewTools,
@@ -153,6 +154,7 @@ function Body(props: { project: Project; editing: boolean }) {
           pressed={flat()}
           onClick={() => setFlat(!flat())}
         />
+        <ItemSort c={c} />
         <FilterToggle c={c} />
         <IconButton icon="more" label="その他" aria-haspopup="menu" onClick={openMenu} />
       </PageBar>

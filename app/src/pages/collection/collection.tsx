@@ -8,8 +8,8 @@ import { useFormats } from '../../plugins/formats'
 import { Button } from '../../ui/Button/Button'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Chip } from '../../ui/Chip/Chip'
-import { Select } from '../../ui/Choice/Select'
 import { Slider } from '../../ui/Choice/Slider'
+import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { FilterColumn } from './FilterColumn'
 import { type CollectionFilter, type FacetKey, NO_FILTER, chipLabel, facetsOf, filtering, matcher } from './filter'
@@ -91,22 +91,24 @@ export function createCollection(o: CollectionOpts) {
 
 export type Collection = ReturnType<typeof createCollection>
 
-/** 帯に置く並び順とカードのサイズ。 */
+/** 帯に置くカードのサイズ。 */
 export function ViewTools(props: { c: Collection }) {
   return (
-    <>
-      <Select label="並び順" options={SORTS} value={props.c.sortBy()} onChange={props.c.setSortBy} />
-      <Slider
-        label="カードのサイズ"
-        min={CARD_MIN}
-        max={CARD_MAX}
-        step={4}
-        value={props.c.size()}
-        onInput={props.c.slideSize}
-        onChange={props.c.setSize}
-      />
-    </>
+    <Slider
+      label="カードのサイズ"
+      min={CARD_MIN}
+      max={CARD_MAX}
+      step={4}
+      value={props.c.size()}
+      onInput={props.c.slideSize}
+      onChange={props.c.setSize}
+    />
   )
+}
+
+/** 帯に置く並び順のボタン。絞り込みのボタンの左に置く。 */
+export function ItemSort(props: { c: Collection }) {
+  return <SortButton options={SORTS} value={props.c.sortBy()} onChange={props.c.setSortBy} />
 }
 
 export function FilterToggle(props: { c: Collection }) {
