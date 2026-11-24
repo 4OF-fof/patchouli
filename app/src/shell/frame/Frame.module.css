@@ -82,12 +82,6 @@
   flex: none;
   border-right: 1px solid var(--line);
 }
-.scrim {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-sidebar);
-  background: var(--scrim);
-}
 .float {
   position: absolute;
   z-index: var(--z-sidebar);

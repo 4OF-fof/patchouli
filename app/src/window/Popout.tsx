@@ -88,7 +88,6 @@ export interface PopoutProps {
   tabs: JSX.Element
   sidebar: (slot: SidebarSlot) => JSX.Element
   sidebarOpen: boolean
-  pinned: boolean
   onSidebar: (open: boolean) => void
   onSearch: () => void
   /** タブの画面を置く面ができたとき。窓の中身が作り直されたら、また呼ぶ。 */
@@ -168,7 +167,6 @@ export function Popout(props: PopoutProps) {
                 tabs={props.tabs}
                 sidebar={props.sidebar}
                 sidebarOpen={props.sidebarOpen}
-                pinned={props.pinned}
                 onSidebar={props.onSidebar}
                 onSearch={props.onSearch}
               >

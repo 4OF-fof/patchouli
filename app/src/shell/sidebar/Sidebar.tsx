@@ -13,8 +13,6 @@ export interface SidebarEntry {
 }
 
 export interface SidebarProps {
-  /** 固定したときは左のペイン、そうでなければ page の上に重ねる */
-  pinned: boolean
   library: string
   onLibrary?: () => void
   places: SidebarEntry[]
@@ -28,9 +26,7 @@ export interface SidebarProps {
   onAllTags: () => void
   onSettings: () => void
   onPlugins: () => void
-  onPin: () => void
   onClose?: () => void
-  ref?: (el: HTMLElement) => void
   class?: string
 }
 
@@ -54,18 +50,11 @@ function Entry(props: { entry: SidebarEntry; onSelect: () => void }) {
 /** 場所・プロジェクト・タグに移るサイドバー。 */
 export function Sidebar(props: SidebarProps) {
   return (
-    <nav ref={props.ref} class={[styles.root, props.class]} aria-label="サイドバー" tabindex={-1}>
+    <nav class={[styles.root, props.class]} aria-label="サイドバー">
       <div class={styles.head}>
         <button type="button" class={styles.library} disabled={!props.onLibrary} onClick={() => props.onLibrary?.()}>
           {props.library}
         </button>
-        <IconButton
-          icon="pin"
-          size="sm"
-          label={props.pinned ? 'サイドバーの固定を解除' : 'サイドバーを固定'}
-          pressed={props.pinned}
-          onClick={() => props.onPin()}
-        />
         <Show when={props.onClose}>
           {(close) => (
             <IconButton icon="close" size="sm" label="サイドバーを閉じる" keys="Esc" onClick={() => close()()} />

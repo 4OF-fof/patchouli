@@ -85,6 +85,10 @@ const showPrefs = () => {
 
 const toggleTheme = () => setPrefs({ theme: themeOf(prefs()) === 'light' ? 'dark' : 'light' })
 
+// サイドバーの固定は全ウィンドウで共通にする
+const sidebarOpen = () => prefs().sidebarPinned
+const setSidebarOpen = (open: boolean) => setPrefs({ sidebarPinned: open })
+
 export function App(props: AppProps) {
   const backend = props.backend
   const overlay = createOverlay()
@@ -296,10 +300,6 @@ export function App(props: AppProps) {
   const shell = { location: props.location, switchLibrary }
   const services: Services = { backend, library, views, nav, edits, notice, plugins, background, shell }
 
-  // 開いているかは窓ごとに持ち、まだ開け閉めしていない窓は固定しているかに従う
-  const [sidebars, setSidebars] = createSignal<ReadonlyMap<number, boolean>>(new Map())
-  const sidebarOpen = (k: number) => sidebars().get(k) ?? prefs().sidebarPinned
-  const setSidebarOpen = (k: number, open: boolean) => setSidebars((m) => new Map(m).set(k, open))
   const currentWin = () => winOf(spaceOf(currentTab()))
   const sidebarFor = (k: number, slot: SidebarSlot) => {
     const here = () => tabIn(k)?.stack().at(-1)
@@ -349,9 +349,7 @@ export function App(props: AppProps) {
       }
     return (
       <Sidebar
-        ref={slot.ref}
         class={slot.class}
-        pinned={slot.pinned}
         library={props.location?.split(/[\\/]/).at(-1) ?? 'ライブラリ'}
         onLibrary={switchLibrary && then(switchLibrary)}
         places={places()}
@@ -365,11 +363,6 @@ export function App(props: AppProps) {
         onAllTags={then(() => onGo('tags'))}
         onSettings={then(() => go({ s: 'settings' }))}
         onPlugins={then(() => go({ s: 'plugins' }))}
-        onPin={() => {
-          const pin = !prefs().sidebarPinned
-          setPrefs({ sidebarPinned: pin })
-          setSidebarOpen(k, pin)
-        }}
         onClose={slot.onClose}
       />
     )
@@ -423,7 +416,7 @@ export function App(props: AppProps) {
           label: 'サイドバーを開く / 閉じる',
           icon: 'sidebar',
           keys: 'Ctrl \\',
-          run: () => setSidebarOpen(currentWin(), !sidebarOpen(currentWin())),
+          run: () => setSidebarOpen(!sidebarOpen()),
         },
         ...(switchLibrary
           ? [{ id: 'library', label: 'ライブラリを切り替え', icon: 'library' as const, run: switchLibrary }]
@@ -546,9 +539,8 @@ export function App(props: AppProps) {
                       <Frame
                         tabs={<TabStrip {...tabStrip(MAIN_WIN)} />}
                         sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
-                        sidebarOpen={sidebarOpen(MAIN_WIN)}
-                        pinned={prefs().sidebarPinned}
-                        onSidebar={(open) => setSidebarOpen(MAIN_WIN, open)}
+                        sidebarOpen={sidebarOpen()}
+                        onSidebar={setSidebarOpen}
                         onSearch={() => openSearch()}
                         toast={
                           <>
@@ -568,9 +560,8 @@ export function App(props: AppProps) {
                               win={k}
                               ws={workspace}
                               sidebar={(slot) => sidebarFor(k, slot)}
-                              sidebarOpen={sidebarOpen(k)}
-                              pinned={prefs().sidebarPinned}
-                              onSidebar={(open) => setSidebarOpen(k, open)}
+                              sidebarOpen={sidebarOpen()}
+                              onSidebar={setSidebarOpen}
                               onSearch={(host) => openSearch('search', host)}
                             />
                           )}

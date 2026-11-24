@@ -12,9 +12,7 @@ import styles from './Frame.module.css'
 
 /** サイドバーの置き方に合わせて、Frame が中身に渡すもの。 */
 export interface SidebarSlot {
-  pinned: boolean
   class: string
-  ref: (el: HTMLElement) => void
   /** 行き先を選んだとき。重ねているときは閉じる */
   done: () => void
   /** 重ねているときだけ渡す */
@@ -25,8 +23,8 @@ export interface FrameProps {
   /** 上の列に並べるタブ */
   tabs: JSX.Element
   sidebar: (slot: SidebarSlot) => JSX.Element
+  /** 固定して左のペインに出しているか */
   sidebarOpen: boolean
-  pinned: boolean
   onSidebar: (open: boolean) => void
   onSearch: () => void
   window?: WindowControls
@@ -34,18 +32,16 @@ export interface FrameProps {
   children?: JSX.Element
 }
 
-/** pane は固定したとき、overlay はボタンで開いたとき、hover は左端にカーソルを合わせたとき */
-type Mode = 'pane' | 'overlay' | 'hover'
+/** pane は左上のボタンで固定したとき、hover は閉じているときに左端にカーソルを合わせたとき */
+type Mode = 'pane' | 'hover'
 
 /** 窓の骨組み。上の列にタブと検索、その下にサイドバーと page を置く。 */
 export function Frame(props: FrameProps) {
   const host = useHost()
   const toast = children(() => props.toast)
   const [hover, setHover] = createSignal(false)
-  const mode = (): Mode | undefined =>
-    props.sidebarOpen ? (props.pinned ? 'pane' : 'overlay') : hover() ? 'hover' : undefined
-  const floating = () => mode() === 'overlay' || mode() === 'hover'
-  let side: HTMLElement | undefined
+  const mode = (): Mode | undefined => (props.sidebarOpen ? 'pane' : hover() ? 'hover' : undefined)
+  const floating = () => mode() === 'hover'
   let timer: ReturnType<typeof setTimeout> | undefined
   const later = (name: `--delay-${string}`, f: () => void) => {
     clearTimeout(timer)
@@ -55,18 +51,11 @@ export function Frame(props: FrameProps) {
   const close = () => {
     clearTimeout(timer)
     setHover(false)
-    if (!props.pinned && props.sidebarOpen) props.onSidebar(false)
   }
   createEffect(
     () => props.sidebarOpen,
     (open) => {
-      if (open) setHover(false)
-    },
-  )
-  createEffect(
-    () => mode() === 'overlay',
-    (open) => {
-      if (open) side?.focus()
+      if (open) close()
     },
   )
   // 重ねているあいだは、page より先に Esc を受けて閉じる。別のウィンドウから本体に送られてきたものは受けない
@@ -75,18 +64,34 @@ export function Frame(props: FrameProps) {
     e.preventDefault()
     close()
   }
+  // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
+  let float: HTMLDivElement | undefined
+  let leaving = false
+  const move = (e: PointerEvent) => {
+    const r = float?.getBoundingClientRect()
+    if (r && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+      leaving = false
+      clearTimeout(timer)
+    } else if (!leaving) {
+      leaving = true
+      later('--delay-hover-close', close)
+    }
+  }
   createEffect(
     () => floating() && host().win,
     (win) => {
       if (!win) return undefined
+      leaving = false
       win.addEventListener('keydown', key, true)
-      return () => win.removeEventListener('keydown', key, true)
+      win.addEventListener('pointermove', move)
+      return () => {
+        win.removeEventListener('keydown', key, true)
+        win.removeEventListener('pointermove', move)
+      }
     },
   )
   const slot = (cls: string): SidebarSlot => ({
-    pinned: props.pinned,
     class: cls,
-    ref: (el) => (side = el),
     done: () => {
       if (floating()) close()
     },
@@ -116,17 +121,8 @@ export function Frame(props: FrameProps) {
         <Show when={mode() === 'pane'}>{props.sidebar(slot(styles.pane))}</Show>
         <div class={styles.body}>
           {props.children}
-          <Show when={mode() === 'overlay'}>
-            <div class={styles.scrim} aria-hidden="true" onClick={close} />
-          </Show>
           <Show when={floating()}>
-            <div
-              class={styles.float}
-              onPointerEnter={() => clearTimeout(timer)}
-              onPointerLeave={() => {
-                if (mode() === 'hover') later('--delay-hover-close', () => setHover(false))
-              }}
-            >
+            <div ref={float} class={styles.float}>
               {props.sidebar(slot(styles.overlay))}
             </div>
           </Show>

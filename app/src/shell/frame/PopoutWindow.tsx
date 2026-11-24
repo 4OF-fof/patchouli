@@ -13,7 +13,6 @@ export interface PopoutWindowProps {
   ws: Workspace
   sidebar: (slot: SidebarSlot) => JSX.Element
   sidebarOpen: boolean
-  pinned: boolean
   onSidebar: (open: boolean) => void
   /** host はこの窓 */
   onSearch: (host: Host) => void
@@ -38,7 +37,6 @@ export function PopoutWindow(props: PopoutWindowProps) {
         tabs={<TabStrip {...ws.tabStrip(k)} />}
         sidebar={props.sidebar}
         sidebarOpen={props.sidebarOpen}
-        pinned={props.pinned}
         onSidebar={props.onSidebar}
         onSearch={() => {
           // 結果はこの窓のタブで開くので、先にこの窓を操作中にする
