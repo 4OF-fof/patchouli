@@ -16,8 +16,26 @@ export interface PeekProps {
   children?: JSX.Element
 }
 
+// Peek はリンクやメニューのクリックから開くので、直前に押した位置を覚えておき、そこから広げて出す
+let pressed: { x: number; y: number; at: number } | undefined
+window.addEventListener(
+  'pointerdown',
+  (e) => {
+    pressed = { x: e.clientX, y: e.clientY, at: e.timeStamp }
+  },
+  { capture: true, passive: true },
+)
+const PRESS_FRESH = 1000
+
 export function Peek(props: PeekProps) {
   let panel!: HTMLDivElement
+  // 広げている途中の見た目の位置でなく、置いた位置から求める
+  const grow = () => {
+    const p = pressed && performance.now() - pressed.at < PRESS_FRESH ? pressed : undefined
+    const ov = panel.offsetParent?.getBoundingClientRect()
+    if (!p || !ov) return
+    panel.style.transformOrigin = `${p.x - ov.left - panel.offsetLeft}px ${p.y - ov.top - panel.offsetTop}px`
+  }
   // 中の入力欄や一覧が Esc を使ったときは閉じない
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
@@ -25,6 +43,7 @@ export function Peek(props: PeekProps) {
     props.onClose()
   }
   onSettled(() => {
+    grow()
     panel.focus()
     window.addEventListener('keydown', onKey)
   })

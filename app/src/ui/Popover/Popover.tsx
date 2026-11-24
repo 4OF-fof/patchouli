@@ -68,9 +68,14 @@ export function Popover(props: PopoverProps) {
     const box = target.anchor?.getBoundingClientRect() ?? (target.at && { ...target.at, width: 0, height: 0 })
     if (!box) return
     const win = el.ownerDocument.defaultView ?? window
-    const p = place(el.getBoundingClientRect(), box, { width: win.innerWidth, height: win.innerHeight }, target)
+    // 開くときに縮めて出すので、見た目の大きさでなく本来の大きさで置く
+    const size = { width: el.offsetWidth, height: el.offsetHeight }
+    const p = place(size, box, { width: win.innerWidth, height: win.innerHeight }, target)
     el.style.left = `${p.left}px`
     el.style.top = `${p.top}px`
+    const ox = Math.max(0, Math.min(box.x + box.width / 2 - p.left, size.width))
+    const oy = Math.max(0, Math.min(box.y + box.height / 2 - p.top, size.height))
+    el.style.transformOrigin = `${ox}px ${oy}px`
   }
 
   const returnFocus = () => {

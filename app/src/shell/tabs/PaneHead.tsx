@@ -3,6 +3,7 @@ import { Icon } from '../../ui/Icon/Icon'
 import { TabMenu } from './TabMenu'
 import type { TabStripProps } from './TabStrip'
 import { TabItem } from './TabItem'
+import { animateTabs } from './motion'
 import { createTabRow } from './row'
 import styles from './PaneHead.module.css'
 
@@ -10,6 +11,11 @@ import styles from './PaneHead.module.css'
 export function PaneHead(props: TabStripProps) {
   let list!: HTMLDivElement
   const row = createTabRow(props, 'x', () => list)
+  animateTabs(
+    () => list,
+    () => props.tabs,
+    () => props.current,
+  )
   return (
     <div class={styles.root}>
       <div class={styles.bar}>

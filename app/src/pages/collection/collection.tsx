@@ -11,6 +11,7 @@ import { Chip } from '../../ui/Chip/Chip'
 import { Slider } from '../../ui/Choice/Slider'
 import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
+import { Slide } from '../../ui/Slide/Slide'
 import { FilterColumn } from './FilterColumn'
 import { type CollectionFilter, type FacetKey, NO_FILTER, chipLabel, facetsOf, filtering, matcher } from './filter'
 import type { Info } from './info'
@@ -118,9 +119,9 @@ export function FilterToggle(props: { c: Collection }) {
 /** 右に開く絞り込みの列。 */
 export function FilterSide(props: { c: Collection }) {
   return (
-    <Show when={props.c.filterOpen()}>
+    <Slide open={props.c.filterOpen()} from="right">
       <FilterColumn filter={props.c.filter()} onFilter={props.c.setFilter} facets={props.c.facets()} />
-    </Show>
+    </Slide>
   )
 }
 

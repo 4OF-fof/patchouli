@@ -1,6 +1,7 @@
 import { Show, children, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton } from '../../ui/Button/IconButton'
+import { Slide } from '../../ui/Slide/Slide'
 import { delayOf } from '../../ui/tokens'
 import type { WindowControls } from '../../window/controls'
 import { useHost } from '../../window/host'
@@ -127,7 +128,9 @@ export function Frame(props: FrameProps) {
         <WindowButtons window={props.window} />
       </header>
       <div class={styles.main}>
-        <Show when={mode() === 'pane'}>{props.sidebar({ class: styles.pane })}</Show>
+        <Slide open={mode() === 'pane'} from="left">
+          {props.sidebar({ class: styles.pane })}
+        </Slide>
         <div class={styles.body}>
           {props.children}
           <Show when={floating()}>

@@ -5,6 +5,7 @@ import { prefs, setPrefs } from '../../model/prefs'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'
 import { IconButton } from '../../ui/Button/IconButton'
+import { Slide } from '../../ui/Slide/Slide'
 import { AssetInfo } from './AssetInfo'
 import { assetIndexOf } from './position'
 import { Stage } from './Stage'
@@ -91,7 +92,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
               start={start()}
               outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
             />
-            <Show when={infoShown()}>
+            <Slide open={infoShown()} from="right">
               <AssetInfo
                 item={a()}
                 index={index()}
@@ -101,7 +102,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
                 nameRef={(el) => (name = el)}
                 onOpenDefault={outside?.openDefault(a().id)}
               />
-            </Show>
+            </Slide>
           </>
         )}
       </Show>

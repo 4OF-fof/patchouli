@@ -11,6 +11,7 @@ import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { useTabShown } from '../../shell/tabs/TabPane'
 import { IconButton } from '../../ui/Button/IconButton'
+import { Slide } from '../../ui/Slide/Slide'
 import { NameField } from '../item/fields'
 import { NoteInfo } from './NoteInfo'
 import { Related } from './Related'
@@ -246,9 +247,9 @@ export function NotePage(props: { view: NoteView }) {
                 }}
               />
             </div>
-            <Show when={infoShown()}>
+            <Slide open={infoShown()} from="right">
               <NoteInfo item={n()} />
-            </Show>
+            </Slide>
           </>
         )}
       </Show>

@@ -2,6 +2,7 @@ import { For, Show } from 'solid-js'
 import { Icon, type IconName } from '../../ui/Icon/Icon'
 import { type TabAction, TabMenu } from './TabMenu'
 import { TabItem } from './TabItem'
+import { animateTabs } from './motion'
 import { type TabSlots, createTabRow, useSlots } from './row'
 import styles from './TabStrip.module.css'
 
@@ -37,6 +38,11 @@ export function TabStrip(props: TabStripProps) {
   let list!: HTMLDivElement
   const row = createTabRow(props, 'x', () => list)
   useSlots(props, row)
+  animateTabs(
+    () => list,
+    () => props.tabs,
+    () => props.current,
+  )
   return (
     <div class={styles.root}>
       <div
