@@ -89,7 +89,9 @@ export function Related(props: RelatedProps) {
         }
       >
         <div class={styles.group}>
-          <h3 class={styles.caption}>リンク {linked().length}</h3>
+          <h3 class={styles.caption}>
+            リンク <span class={styles.tally}>{linked().length}</span>
+          </h3>
           <Show when={linked().length} fallback={<span class={styles.none}>リンクはまだありません</span>}>
             <div class={styles.grid}>
               <For each={linked()}>{(l) => <LinkCard link={l} place={placeOf} onOpen={props.onOpen} />}</For>
@@ -99,7 +101,9 @@ export function Related(props: RelatedProps) {
         <Show when={near().length}>
           <div class={styles.group}>
             <div class={styles.captionRow}>
-              <h3 class={styles.caption}>内容が似ている項目 {near().length}</h3>
+              <h3 class={styles.caption}>
+                内容が似ている項目 <span class={styles.tally}>{near().length}</span>
+              </h3>
               <span class={styles.why}>AI が本文と画像から検索しました</span>
             </div>
             <div class={styles.grid}>
@@ -129,7 +133,9 @@ export function Related(props: RelatedProps) {
         </Show>
         <Show when={hops().length}>
           <div class={styles.group}>
-            <h3 class={styles.caption}>2hop {hopCount()}</h3>
+            <h3 class={styles.caption}>
+              2hop <span class={styles.tally}>{hopCount()}</span>
+            </h3>
             <For each={hops()}>
               {(h) => (
                 <div class={styles.hop}>
