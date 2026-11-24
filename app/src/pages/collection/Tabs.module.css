@@ -2,14 +2,13 @@
   align-self: stretch;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: var(--space-4);
   border-bottom: 1px solid var(--line);
   outline: none;
 }
 
 .tab {
-  height: var(--h-row);
+  height: var(--h-lg);
   display: flex;
   align-items: center;
   gap: var(--space-6);
@@ -44,12 +43,12 @@
 
 .pill {
   align-items: center;
-  min-height: var(--h-row);
+  min-height: var(--h-lg);
   border-bottom: 0;
 }
 
 .pill .tab {
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   margin-bottom: 0;
   border-bottom: 0;
   border-radius: var(--radius-full);

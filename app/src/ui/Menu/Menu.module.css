@@ -10,7 +10,7 @@
 }
 
 .item {
-  height: var(--h-control);
+  height: var(--h-md);
   flex: none;
   display: flex;
   align-items: center;

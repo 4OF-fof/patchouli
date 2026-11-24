@@ -11,7 +11,7 @@
   grid-template-columns: minmax(max-content, 1fr) minmax(0, 640px) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-8);
-  height: 36px;
+  height: var(--h-lg);
   padding: 0 var(--space-4);
   border-bottom: 1px solid var(--line);
   color: var(--muted);
@@ -38,7 +38,7 @@
   align-items: center;
   gap: var(--space-4);
   min-width: 0;
-  height: 28px;
+  height: var(--h-md);
   border-radius: var(--radius-md);
   background: var(--card);
 }

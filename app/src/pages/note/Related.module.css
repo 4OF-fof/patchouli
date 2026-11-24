@@ -120,8 +120,8 @@
 }
 
 .mark {
-  width: 28px;
-  height: 28px;
+  width: var(--h-md);
+  height: var(--h-md);
   flex: none;
   display: flex;
   align-items: center;
@@ -133,8 +133,8 @@
 }
 
 .mark[data-small] {
-  width: 22px;
-  height: 22px;
+  width: var(--h-sm);
+  height: var(--h-sm);
 }
 
 .thumb {
@@ -170,7 +170,7 @@
 }
 
 .hop {
-  min-height: 34px;
+  min-height: var(--h-lg);
   display: flex;
   align-items: center;
   gap: var(--space-12);
@@ -203,7 +203,7 @@
 
 .chip {
   max-width: 100%;
-  height: var(--h-control);
+  height: var(--h-md);
   display: flex;
   align-items: center;
   gap: var(--space-8);

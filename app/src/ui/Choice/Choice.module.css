@@ -7,7 +7,7 @@
 }
 
 .segment {
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   padding: 0 var(--space-12);
   border: 0;
   border-radius: var(--radius-sm);
@@ -31,8 +31,8 @@
 
 .switch {
   position: relative;
-  width: 36px;
-  height: 20px;
+  width: var(--h-lg);
+  height: var(--h-sm);
   flex: none;
   padding: 0;
   border: 0;
@@ -44,10 +44,10 @@
 
 .knob {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
+  top: var(--space-2);
+  left: var(--space-2);
+  width: calc(var(--h-sm) - var(--space-4));
+  height: calc(var(--h-sm) - var(--space-4));
   border-radius: var(--radius-full);
   background: var(--muted);
   transition:
@@ -60,7 +60,7 @@
 }
 
 .switch[aria-checked='true'] .knob {
-  translate: 16px 0;
+  translate: calc(var(--h-lg) - var(--h-sm)) 0;
   background: var(--on-accent-strong);
 }
 
@@ -75,7 +75,7 @@
 
 .slider {
   width: 96px;
-  height: var(--h-control-sm);
+  height: var(--h-md);
   flex: none;
   margin: 0;
   background: transparent;
@@ -125,7 +125,7 @@
 }
 
 .select {
-  height: var(--h-control);
+  height: var(--h-md);
   min-width: 180px;
   max-width: 100%;
   flex: none;
@@ -178,7 +178,7 @@
 }
 
 .option {
-  height: var(--h-control);
+  height: var(--h-md);
   flex: none;
   display: flex;
   align-items: center;

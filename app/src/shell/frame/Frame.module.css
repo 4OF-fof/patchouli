@@ -8,12 +8,11 @@
   font-size: var(--fs-body);
   line-height: var(--lh-body);
 }
-/* タブは下に寄せ、表のタブを下の線にかぶせて page とつなげる */
+/* タブは上を空けて下の線にかぶせ、page とつなげる。窓のボタンのほかは、タブと同じく上を空けて下の線までの中央にそろえる */
 .top {
-  height: calc(var(--h-tab) + var(--space-8));
+  height: var(--h-lg);
   flex: none;
   display: flex;
-  align-items: flex-end;
   gap: var(--space-4);
   padding-left: var(--space-8);
   border-bottom: 1px solid var(--line);
@@ -21,36 +20,35 @@
 }
 .lead {
   flex: none;
-  align-self: center;
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  margin-bottom: -1px;
+  padding-top: var(--space-8);
 }
 /* 固定したサイドバーの上にはタブを置かず、page の左端からタブを並べる */
 .lead[data-pinned] {
-  width: calc(var(--w-sidebar) - var(--space-24) - var(--space-8) - var(--space-4));
+  width: calc(var(--w-sidebar) - var(--space-8) - var(--space-4));
 }
 .tabs {
-  align-self: stretch;
   display: flex;
-  align-items: flex-end;
   min-width: 0;
+  padding-top: var(--space-8);
 }
 /* タブが並んでも、窓をつかんで動かせる所を残す */
 .drag {
   flex: 1;
   min-width: var(--space-32);
-  align-self: stretch;
 }
 .search {
   align-self: center;
   flex: 0 1 260px;
   min-width: 0;
-  height: var(--h-control);
+  height: var(--h-md);
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  margin-right: var(--space-8);
+  margin: var(--space-8) var(--space-8) -1px 0;
   padding: 0 var(--space-8) 0 var(--space-12);
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -86,7 +84,7 @@
   background: var(--paper);
 }
 .pane {
-  width: calc(var(--w-sidebar) - var(--space-24));
+  width: var(--w-sidebar);
   flex: none;
   border-right: 1px solid var(--line);
 }
@@ -125,7 +123,7 @@
   position: absolute;
   z-index: var(--z-sidebar);
   left: 50%;
-  top: calc(var(--h-band) + var(--space-8));
+  top: calc(var(--h-lg) + var(--space-8));
   transform: translateX(-50%);
   display: flex;
   flex-direction: column;

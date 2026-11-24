@@ -18,7 +18,7 @@
 }
 
 .toast {
-  min-height: 40px;
+  min-height: var(--h-lg);
   max-width: min(560px, calc(100vw - var(--space-32)));
   display: inline-flex;
   align-items: center;
@@ -66,7 +66,7 @@
 }
 
 .action {
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   flex: none;
   padding: 0 var(--space-8);
   border: 0;
@@ -79,8 +79,8 @@
 }
 
 .close {
-  width: var(--h-control-sm);
-  height: var(--h-control-sm);
+  width: var(--h-sm);
+  height: var(--h-sm);
   flex: none;
   display: inline-flex;
   align-items: center;

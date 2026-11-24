@@ -166,7 +166,7 @@ export function PluginsPage() {
     <div class={styles.root}>
       <PageBar meta={s.report() && `${plugins().length} 件`}>
         <Show when={s.canAdd}>
-          <Button size="sm" variant="quiet" icon="plus" disabled={s.busy() !== undefined} onClick={s.add}>
+          <Button variant="quiet" icon="plus" disabled={s.busy() !== undefined} onClick={s.add}>
             プラグインを追加
           </Button>
         </Show>

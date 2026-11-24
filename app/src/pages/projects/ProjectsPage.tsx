@@ -61,7 +61,7 @@ export function ProjectsPage() {
   return (
     <div class={shared.root}>
       <PageBar meta={`${lib().projects.length} 件`}>
-        <Button size="sm" variant="quiet" icon="plus" onClick={() => void edits.createProject()}>
+        <Button variant="quiet" icon="plus" onClick={() => void edits.createProject()}>
           プロジェクトを作成
         </Button>
         <Select label="並び順" options={SORTS} value={sortBy()} onChange={setSortBy} />

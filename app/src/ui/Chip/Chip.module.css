@@ -1,5 +1,5 @@
 .chip {
-  height: var(--h-chip);
+  height: var(--h-sm);
   max-width: 100%;
   flex: none;
   display: inline-flex;

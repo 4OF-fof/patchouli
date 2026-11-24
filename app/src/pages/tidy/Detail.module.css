@@ -44,7 +44,7 @@
 }
 
 .label {
-  height: var(--h-control);
+  height: var(--h-md);
   display: flex;
   align-items: center;
   color: var(--muted);
@@ -60,7 +60,7 @@
 
 .line {
   min-width: 0;
-  height: var(--h-control);
+  height: var(--h-md);
   display: flex;
   align-items: center;
   gap: var(--space-12);
@@ -75,7 +75,7 @@
 
 .place {
   max-width: 100%;
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);

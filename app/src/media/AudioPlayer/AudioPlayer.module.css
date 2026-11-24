@@ -20,7 +20,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: var(--space-48) var(--space-48) 72px;
+  padding: var(--space-48) var(--space-48) calc(var(--space-48) + var(--space-24));
   container-type: size;
 }
 .box {
@@ -108,7 +108,7 @@
 .root[data-look='row'] .wave {
   flex: 1;
   min-width: 60px;
-  height: 44px;
+  height: var(--h-lg);
 }
 .root[data-look='row'] .done {
   color: var(--accent);
@@ -117,7 +117,7 @@
   flex: none;
   width: auto;
   max-width: 78px;
-  height: 44px;
+  height: var(--h-lg);
   object-fit: cover;
   border-radius: var(--radius-sm);
 }

@@ -1,21 +1,24 @@
-/* 右端の操作が広いときは、重ならないよう見出しを詰める */
+/* 右端の操作が広いときは、重ならないよう見出しを詰める。パンくずは文字の左端を page の余白にそろえる */
 .root {
-  height: var(--h-band);
+  height: var(--h-lg);
   flex: none;
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
   gap: var(--space-12);
-  padding: 0 var(--space-12);
+  padding: 0 var(--pad-page) 0 calc(var(--pad-page) - var(--space-4));
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   font-size: var(--fs-body);
 }
+/* 狭いときは件数まで右の操作の下にもぐらせず切る。フォーカスの枠は切らない */
 .place {
   display: flex;
   align-items: center;
   gap: var(--space-8);
   min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--space-4);
 }
 .crumbs {
   display: flex;
@@ -26,7 +29,8 @@
 }
 .crumb {
   min-width: 0;
-  padding: var(--space-2) var(--space-4);
+  height: var(--h-md);
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;

@@ -97,7 +97,7 @@ export function TagsPage() {
   return (
     <div class={shared.root}>
       <PageBar meta={`${tops()} 件`}>
-        <Button size="sm" variant="quiet" icon="plus" onClick={(e) => setCreating(e.currentTarget)}>
+        <Button variant="quiet" icon="plus" onClick={(e) => setCreating(e.currentTarget)}>
           タグを作成
         </Button>
       </PageBar>

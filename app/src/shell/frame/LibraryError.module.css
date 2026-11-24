@@ -9,7 +9,7 @@
 }
 
 .top {
-  height: calc(var(--h-tab) + var(--space-8));
+  height: var(--h-lg);
   flex: none;
   display: flex;
   user-select: none;

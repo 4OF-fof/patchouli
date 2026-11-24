@@ -6,8 +6,19 @@ const src = path.join(root, 'app', 'src')
 const tokens = fs.readFileSync(path.join(src, 'styles', 'tokens.css'), 'utf8')
 const defined = new Set([...tokens.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]))
 
-const TOKEN_PREFIX = /^--(fs|fw|lh|space|radius|shadow|z|h|w|dur|delay)-/
+const TOKEN_PREFIX = /^--(fs|fw|lh|space|pad|radius|shadow|z|h|w|dur|delay)-/
 const COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb)\(|(?<![\w-])(?:white|black)(?![\w-])/i
+const SPACING = /^(padding|margin|gap|row-gap|column-gap|inset)(-[a-z-]+)?$/
+const SIZE = /^(min-|max-)?height$/
+/** 関数の外にある px の値。calc などの式の中は、意図して組んだ値として見逃す */
+const bareLengths = (value: string) => {
+  let bare = value
+  for (let prev = ''; prev !== bare; ) {
+    prev = bare
+    bare = bare.replace(/[\w-]*\([^()]*\)/g, '')
+  }
+  return [...bare.matchAll(/(?<![\w.-])(-?\d+(?:\.\d+)?)px\b/g)].map((m) => Number(m[1]))
+}
 
 const rules: { test: (prop: string, value: string) => string | undefined }[] = [
   { test: (prop, value) => (COLOR.test(value) ? '色はトークンを使ってください' : undefined) },
@@ -21,6 +32,18 @@ const rules: { test: (prop: string, value: string) => string | undefined }[] = [
     test: (prop, value) =>
       (prop === 'font-size' || prop === 'font') && /\d(px|rem)\b/.test(value.split('/')[0])
         ? '文字サイズは --fs-* を使ってください'
+        : undefined,
+  },
+  {
+    test: (prop, value) =>
+      SPACING.test(prop) && bareLengths(value).some((n) => Math.abs(n) > 1)
+        ? '間隔は --space-*・--pad-page を使ってください'
+        : undefined,
+  },
+  {
+    test: (prop, value) =>
+      SIZE.test(prop) && bareLengths(value).some((n) => n >= 20 && n <= 48)
+        ? '高さと操作の大きさは --h-sm・--h-md・--h-lg を使ってください'
         : undefined,
   },
   {

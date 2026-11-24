@@ -12,7 +12,7 @@
 }
 
 .box {
-  height: var(--h-control);
+  height: var(--h-md);
   display: flex;
   align-items: center;
   gap: var(--space-8);

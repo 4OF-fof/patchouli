@@ -8,7 +8,7 @@
 }
 
 .row {
-  height: var(--h-row);
+  height: var(--h-lg);
   flex: none;
   display: flex;
   align-items: center;
@@ -35,15 +35,15 @@
 }
 
 .head {
-  height: 32px;
+  height: var(--h-md);
   font-size: var(--fs-meta);
   font-weight: var(--fw-medium);
   color: var(--muted);
 }
 
 .thumb {
-  width: 28px;
-  height: 28px;
+  width: var(--h-md);
+  height: var(--h-md);
   flex: none;
   display: inline-flex;
   align-items: center;

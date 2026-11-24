@@ -3,7 +3,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  height: 40px;
+  height: var(--h-lg);
   box-sizing: border-box;
   padding: 0 var(--space-8);
   border-radius: var(--radius-lg);
@@ -17,7 +17,7 @@
 .btn,
 .rate {
   flex: none;
-  height: 28px;
+  height: var(--h-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -29,7 +29,7 @@
   cursor: pointer;
 }
 .btn {
-  width: 28px;
+  width: var(--h-md);
 }
 .btn svg {
   width: 15px;
@@ -126,8 +126,8 @@
   --overlay-hover: var(--card);
 }
 .root[data-layout='row'] > .play {
-  width: 36px;
-  height: 36px;
+  width: var(--h-lg);
+  height: var(--h-lg);
   border-radius: var(--radius-full);
   background: var(--ink);
   color: var(--paper);
@@ -169,8 +169,8 @@
   gap: var(--space-4);
 }
 .controls > .play {
-  width: 38px;
-  height: 38px;
+  width: var(--h-lg);
+  height: var(--h-lg);
   border-radius: var(--radius-full);
   background: var(--overlay-ink);
   color: var(--stage);

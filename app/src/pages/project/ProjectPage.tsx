@@ -143,13 +143,7 @@ function Body(props: { project: Project; editing: boolean }) {
   return (
     <div class={shared.root}>
       <PageBar meta={meta()}>
-        <Button
-          size="sm"
-          variant="quiet"
-          icon="rename"
-          aria-pressed={ariaBool(editing())}
-          onClick={() => setEditing(!editing())}
-        >
+        <Button variant="quiet" icon="rename" aria-pressed={ariaBool(editing())} onClick={() => setEditing(!editing())}>
           {editing() ? '編集を完了' : '概要を編集'}
         </Button>
         <ViewTools c={c} />

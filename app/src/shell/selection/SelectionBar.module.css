@@ -4,7 +4,7 @@
   left: 50%;
   bottom: var(--space-24);
   transform: translateX(-50%);
-  height: var(--h-band);
+  height: var(--h-lg);
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -22,7 +22,7 @@
 }
 .sep {
   width: 1px;
-  height: 20px;
+  height: var(--h-sm);
   margin: 0 var(--space-4);
   background: var(--line-strong);
 }

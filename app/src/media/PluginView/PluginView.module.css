@@ -24,7 +24,7 @@
 
 /* プラグインが描く素の要素の既定の見た目。:where で詳細度を 0 にして、プラグインの CSS で上書きできるようにする */
 :where(.mount) :where(button) {
-  height: 28px;
+  height: var(--h-md);
   padding: 0 var(--space-8);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -43,7 +43,7 @@
 }
 :where(.mount) :where(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea) {
   min-width: 0;
-  height: 28px;
+  height: var(--h-md);
   padding: 0 var(--space-8);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);

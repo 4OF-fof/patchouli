@@ -25,7 +25,7 @@ export const ショートカット: Story = {
         {([name, keys]) => (
           <div
             style={{
-              height: 'var(--h-control)',
+              height: 'var(--h-md)',
               display: 'flex',
               'align-items': 'center',
               'justify-content': 'space-between',

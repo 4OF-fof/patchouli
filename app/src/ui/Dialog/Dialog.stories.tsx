@@ -46,7 +46,7 @@ function Form() {
           aria-label="名前"
           placeholder="名前"
           style={{
-            height: 'var(--h-control)',
+            height: 'var(--h-md)',
             padding: '0 var(--space-8)',
             border: '1px solid var(--line-strong)',
             'border-radius': 'var(--radius-md)',

@@ -38,7 +38,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 36px;
+  height: var(--h-lg);
   box-sizing: border-box;
   padding: 0 var(--space-4);
   border-radius: var(--radius-lg);
@@ -51,8 +51,8 @@
   transition: opacity 0.2s ease;
 }
 .btn {
-  width: 30px;
-  height: 28px;
+  width: var(--h-md);
+  height: var(--h-md);
   display: flex;
   align-items: center;
   justify-content: center;

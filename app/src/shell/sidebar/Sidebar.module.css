@@ -9,7 +9,7 @@
   outline: none;
 }
 .head {
-  height: var(--h-control);
+  height: var(--h-md);
   flex: none;
   display: flex;
   align-items: center;
@@ -52,7 +52,7 @@
   gap: 1px;
 }
 .section {
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -78,7 +78,7 @@
 }
 .entry {
   width: 100%;
-  height: var(--h-control);
+  height: var(--h-md);
   flex: none;
   display: flex;
   align-items: center;
@@ -130,7 +130,7 @@
   border-top: 1px solid var(--line);
 }
 .activity {
-  min-height: var(--h-control-sm);
+  min-height: var(--h-sm);
   display: flex;
   align-items: center;
   gap: var(--space-6);

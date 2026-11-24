@@ -4,7 +4,7 @@
   height: 100%;
   max-height: none;
   margin: 0;
-  padding: 64px var(--space-16) var(--space-16);
+  padding: calc(var(--space-48) + var(--space-16)) var(--space-16) var(--space-16);
   border: 0;
   background: var(--scrim);
   color: var(--ink);
@@ -54,7 +54,7 @@
 }
 
 .badge {
-  height: var(--h-chip);
+  height: var(--h-sm);
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -67,7 +67,7 @@
 
 .input {
   min-width: 0;
-  height: 32px;
+  height: var(--h-md);
   flex: 1;
   padding: 0;
   border: 0;
@@ -89,7 +89,7 @@
 }
 
 .foot {
-  height: 34px;
+  height: var(--h-lg);
   flex: none;
   display: flex;
   align-items: center;

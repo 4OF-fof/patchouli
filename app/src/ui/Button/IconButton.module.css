@@ -1,6 +1,6 @@
 .root {
-  width: var(--h-control);
-  height: var(--h-control);
+  width: var(--h-md);
+  height: var(--h-md);
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -33,7 +33,7 @@
 }
 
 .sm {
-  width: var(--h-control-sm);
-  height: var(--h-control-sm);
+  width: var(--h-sm);
+  height: var(--h-sm);
   border-radius: var(--radius-sm);
 }

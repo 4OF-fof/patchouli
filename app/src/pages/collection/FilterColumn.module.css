@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-16);
-  padding: var(--space-16);
+  padding: var(--space-16) var(--pad-page);
   border-left: 1px solid var(--line);
   overflow-y: auto;
   font-size: var(--fs-control);
@@ -21,7 +21,7 @@
 }
 .option {
   position: relative;
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   display: flex;
   align-items: center;
   gap: var(--space-8);

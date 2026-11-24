@@ -6,12 +6,12 @@
 }
 .seam[data-dir='row'] {
   width: 9px;
-  margin-left: -4px;
+  margin-left: calc(var(--space-4) * -1);
   cursor: col-resize;
 }
 .seam[data-dir='col'] {
   height: 9px;
-  margin-top: -4px;
+  margin-top: calc(var(--space-4) * -1);
   cursor: row-resize;
 }
 .seam::after {

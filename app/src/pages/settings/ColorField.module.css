@@ -1,7 +1,7 @@
 .swatch {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: var(--h-sm);
+  height: var(--h-sm);
   padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
@@ -27,8 +27,8 @@
 }
 .big {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: var(--h-lg);
+  height: var(--h-lg);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
 }
@@ -44,7 +44,7 @@
 }
 .hex {
   width: 96px;
-  height: 24px;
+  height: var(--h-sm);
   padding: 0 var(--space-6);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
@@ -97,7 +97,7 @@
 .range::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
-  margin-top: -3px;
+  margin-top: calc((8px - 14px) / 2);
   border: 2px solid var(--stage);
   border-radius: var(--radius-full);
   background: var(--overlay-ink);

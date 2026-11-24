@@ -1,14 +1,11 @@
 /* 表のタブは、タイトルバーの下の線にかぶせて、下の本文とつなげる */
 .root {
-  align-self: stretch;
   display: flex;
-  align-items: flex-end;
   min-width: 0;
   margin-bottom: -1px;
 }
 .list {
   display: flex;
-  align-items: flex-end;
   gap: var(--space-2);
   min-width: 0;
   overflow-x: auto;
@@ -20,7 +17,6 @@
   flex: 0 1 auto;
   width: 180px;
   min-width: 72px;
-  height: var(--h-tab);
   display: flex;
   align-items: center;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -73,9 +69,9 @@
 }
 .close {
   flex: none;
-  width: 24px;
-  height: 24px;
-  margin-right: var(--space-6);
+  width: var(--h-sm);
+  height: var(--h-sm);
+  margin-right: var(--space-4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -94,12 +90,12 @@
   background: var(--card);
   color: var(--ink);
 }
-/* タイトルバーの中央ではなく、下に寄せたタブの中央にそろえる */
 .add {
-  width: 28px;
-  height: 28px;
+  width: var(--h-md);
+  height: var(--h-md);
   flex: none;
-  margin: 0 0 1px var(--space-4);
+  align-self: center;
+  margin-left: var(--space-4);
   display: flex;
   align-items: center;
   justify-content: center;

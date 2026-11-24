@@ -123,13 +123,7 @@ export function TagPage(props: { view: TagView }) {
   return (
     <div class={shared.root}>
       <PageBar meta={meta()}>
-        <Button
-          size="sm"
-          variant="quiet"
-          icon="rename"
-          aria-pressed={ariaBool(editing())}
-          onClick={() => setEditing(!editing())}
-        >
+        <Button variant="quiet" icon="rename" aria-pressed={ariaBool(editing())} onClick={() => setEditing(!editing())}>
           {editing() ? '編集を完了' : 'タグを編集'}
         </Button>
         <ViewTools c={c} />

@@ -53,7 +53,7 @@
 
 .name {
   min-width: 0;
-  height: var(--h-control);
+  height: var(--h-md);
   margin-left: calc(var(--space-8) * -1);
   padding: 0 var(--space-8);
   border: 1px solid transparent;
@@ -77,7 +77,7 @@
 
 .place {
   min-width: 0;
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -131,7 +131,7 @@
 
 .urlInput {
   min-width: 0;
-  height: var(--h-control-sm);
+  height: var(--h-sm);
   flex: 1;
   padding: 0 var(--space-8);
   border: 1px solid var(--line-strong);

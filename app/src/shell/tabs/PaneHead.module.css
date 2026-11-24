@@ -4,9 +4,9 @@
 }
 .bar {
   display: flex;
-  align-items: flex-end;
-  height: 30px;
-  padding: 0 var(--space-4);
+  align-items: stretch;
+  height: var(--h-lg);
+  padding: var(--space-8) var(--space-4) 0;
   color: var(--ink-2);
   font-size: var(--fs-control);
   user-select: none;
@@ -15,7 +15,7 @@
 /* 表のタブは、下の段の上の線にかぶせて、下の段とつなげる */
 .list {
   display: flex;
-  align-items: flex-end;
+  align-items: stretch;
   min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
@@ -25,7 +25,6 @@
   flex: 0 1 auto;
   width: 150px;
   min-width: 64px;
-  height: 25px;
   display: flex;
   align-items: center;
   margin-right: -1px;
@@ -81,8 +80,8 @@
 }
 .close {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: var(--h-sm);
+  height: var(--h-sm);
   margin-right: var(--space-4);
   display: flex;
   align-items: center;
@@ -118,10 +117,11 @@
   opacity: 0.4;
 }
 .add {
-  width: 22px;
-  height: 22px;
+  width: var(--h-md);
+  height: var(--h-md);
   flex: none;
-  margin: 0 0 2px var(--space-4);
+  align-self: center;
+  margin-left: var(--space-4);
   display: flex;
   align-items: center;
   justify-content: center;

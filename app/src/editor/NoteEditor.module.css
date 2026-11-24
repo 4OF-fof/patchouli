@@ -289,7 +289,7 @@
 
 /* 左右を空け、隣に来たカーソルを選んだときの枠の外に出す。--embed-room は、その分を除いた本文の幅 */
 .embed {
-  --embed-room: calc(100cqw - 12px);
+  --embed-room: calc(100cqw - var(--space-6) * 2);
   display: inline-block;
   max-width: var(--embed-room);
   margin: 0 var(--space-6);
@@ -358,8 +358,8 @@
   color: var(--ink);
 }
 .card img {
-  width: 40px;
-  height: 40px;
+  width: var(--h-lg);
+  height: var(--h-lg);
   object-fit: cover;
   border-radius: var(--radius-sm);
 }
@@ -448,8 +448,8 @@
 }
 .cell {
   min-width: 80px;
-  height: 34px;
-  padding: var(--space-6) var(--space-8);
+  height: var(--h-lg);
+  padding: var(--space-8);
   border: 1px solid var(--line-strong);
   vertical-align: top;
   cursor: text;
@@ -469,8 +469,8 @@
   field-sizing: content;
   width: 100%;
   min-width: 80px;
-  height: 34px;
-  padding: var(--space-6) var(--space-8);
+  height: var(--h-lg);
+  padding: var(--space-8);
   border: 0;
   background: none;
   color: inherit;
@@ -494,7 +494,7 @@
   display: none;
 }
 .tableTools button {
-  height: 22px;
+  height: var(--h-sm);
   padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
@@ -531,7 +531,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-8);
-  height: 30px;
+  height: var(--h-md);
   padding: 0 var(--space-8);
   border-radius: var(--radius-sm);
   font-size: var(--fs-body);
@@ -559,7 +559,7 @@
   display: flex;
 }
 .linkMenu button {
-  height: 26px;
+  height: var(--h-md);
   padding: 0 var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
@@ -614,8 +614,8 @@
 .bar button {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--h-md);
+  height: var(--h-md);
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);

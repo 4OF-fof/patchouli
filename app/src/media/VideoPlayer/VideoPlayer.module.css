@@ -47,7 +47,7 @@
   right: 10px;
   bottom: 10px;
   width: auto;
-  height: 36px;
+  height: var(--h-lg);
   padding: 0 var(--space-8);
   border-radius: var(--radius-md);
   transform: none;
@@ -72,6 +72,6 @@
   right: auto;
   bottom: 16px;
   width: min(600px, 100% - 24px);
-  height: 40px;
+  height: var(--h-lg);
   transform: translateX(-50%);
 }
