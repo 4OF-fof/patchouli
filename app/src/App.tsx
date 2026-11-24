@@ -22,7 +22,7 @@ import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
 import { Toast } from './ui/Toast/Toast'
 import { Peek } from './shell/overlays/Peek'
-import { ItemMenu } from './components/overlay/ItemMenu/ItemMenu'
+import { ItemMenu } from './shell/overlays/ItemMenu'
 import { type Library, hasTag, tagClash } from './model/library'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
@@ -235,6 +235,7 @@ export function App(props: AppProps) {
     approveTags,
     tagItems,
     deleteItems,
+    renameItem,
     deleting,
     setDeleting,
     allTags,
@@ -948,6 +949,11 @@ export function App(props: AppProps) {
                                     revealLabel={REVEAL_LABEL}
                                     onOpen={() => one() && openItem(one()!)}
                                     onOpenInTab={() => one() && asNewTab(() => openItem(one()!))}
+                                    onPeek={() => {
+                                      setPeekUrl(undefined)
+                                      setPeek(one())
+                                    }}
+                                    onRename={(name) => one() && renameItem(one()!, name)}
                                     onOpenDefault={
                                       openDefault && (() => one() && void openDefault(one()!).catch(failOpen))
                                     }

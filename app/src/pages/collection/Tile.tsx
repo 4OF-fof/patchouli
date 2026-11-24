@@ -48,6 +48,7 @@ export function Tile(props: TileProps) {
       data-selected={on() || undefined}
       onPointerEnter={enter}
       onPointerLeave={leave}
+      onPointerDown={(e) => e.button === 2 && leave(e)}
     >
       <button
         type="button"

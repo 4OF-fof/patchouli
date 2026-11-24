@@ -13,6 +13,8 @@ export interface TagPickerProps {
   open: boolean
   onClose: () => void
   anchor?: Element
+  /** 右クリックした位置など、要素のない場所に出すとき */
+  at?: { x: number; y: number }
   side?: Side
   align?: Align
   /** すべてのタグ。名前順に並べておく */
@@ -62,6 +64,7 @@ export function TagPicker(props: TagPickerProps) {
         props.onClose()
       }}
       anchor={props.anchor}
+      at={props.at}
       side={props.side ?? 'bottom'}
       align={props.align ?? 'start'}
       class={styles.root}
