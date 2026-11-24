@@ -1,9 +1,9 @@
 import { For, Show } from 'solid-js'
-import { Icon } from '../../../ui/Icon/Icon'
-import { TabMenu } from '../../../shell/tabs/TabMenu'
-import type { TabStripProps } from '../../../shell/tabs/TabStrip'
-import { TabItem } from '../../../shell/tabs/TabItem'
-import { createTabRow } from '../../../shell/tabs/row'
+import { Icon } from '../../ui/Icon/Icon'
+import { TabMenu } from './TabMenu'
+import type { TabStripProps } from './TabStrip'
+import { TabItem } from './TabItem'
+import { createTabRow } from './row'
 import styles from './PaneHead.module.css'
 
 /** ペインのタブ。 */

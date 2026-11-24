@@ -1,6 +1,6 @@
 import { hostOf } from '../../plugins/links'
 import { type Page, definePage, str } from '../../shell/page'
-import { LegacyPage } from '../legacy'
+import { WebPage } from './WebPage'
 
 export interface WebView {
   s: 'web'
@@ -15,5 +15,5 @@ export const webPage: Page<WebView> = definePage({
     const url = str(x.url)
     return url && /^https?:\/\//i.test(url) ? { s: 'web', url } : undefined
   },
-  component: LegacyPage,
+  component: WebPage,
 })

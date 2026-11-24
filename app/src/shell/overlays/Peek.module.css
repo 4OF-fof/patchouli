@@ -2,7 +2,7 @@
   --w: min(1440px, calc(100% - 112px));
   position: absolute;
   inset: 0;
-  z-index: var(--z-panel);
+  z-index: var(--z-peek);
   background: var(--scrim);
 }
 .panel {
@@ -28,19 +28,10 @@
   flex-direction: column;
   gap: var(--space-6);
 }
-.tools button {
-  display: grid;
-  place-items: center;
+.tools .tool {
   width: 34px;
   height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--raised);
   box-shadow: var(--shadow-popover);
-  color: var(--muted);
-  cursor: pointer;
-}
-.tools button:hover {
-  color: var(--ink);
 }

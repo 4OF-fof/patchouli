@@ -35,8 +35,8 @@ type Story = StoryObj<typeof meta>
 export const 種類: Story = {
   render: () => (
     <div style={{ display: 'flex', 'flex-direction': 'column', 'align-items': 'center', gap: 'var(--space-8)' }}>
-      {SAMPLES.map((t, i) => (
-        <Toast toast={{ ...t, id: i }} onDismiss={() => {}} />
+      {SAMPLES.map((t) => (
+        <Toast toast={t} onDismiss={() => {}} />
       ))}
     </div>
   ),

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { Peek } from './Peek'
 
 const meta = {
-  title: '部品/overlay/Peek',
+  title: '画面/Peek',
   component: Peek,
   args: {
     label: '配色メモ',

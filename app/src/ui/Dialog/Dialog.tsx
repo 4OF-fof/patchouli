@@ -86,6 +86,7 @@ export interface ConfirmDialogProps {
   confirmLabel: string
   /** 元に戻せない削除など */
   danger?: boolean
+  children?: JSX.Element
 }
 
 export function ConfirmDialog(props: ConfirmDialogProps) {
@@ -112,6 +113,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           </Button>
         </>
       }
-    />
+    >
+      {props.children}
+    </Dialog>
   )
 }

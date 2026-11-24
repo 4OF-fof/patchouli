@@ -3,7 +3,7 @@ import { Portal } from '@solidjs/web'
 import { Icon, type IconName } from '../Icon/Icon'
 import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
-import type { ToastItem, ToastLevel } from './toaster'
+import type { ToastInit, ToastItem, ToastLevel } from './toaster'
 import styles from './Toast.module.css'
 
 const LIFETIME = 4000
@@ -16,7 +16,7 @@ const LEVEL_ICON: Record<ToastLevel, IconName> = {
 }
 
 export interface ToastProps {
-  toast: ToastItem
+  toast: ToastInit
   onDismiss: () => void
 }
 

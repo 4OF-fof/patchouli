@@ -6,7 +6,7 @@ export interface BandSlots {
   tools: Accessor<HTMLElement | undefined>
 }
 
-const Context = createContext<BandSlots | undefined>(undefined)
+const Context = createContext<BandSlots | null>(null)
 
 /** page が PageBar で帯に置くものの行き先。タブごとに帯が渡す。 */
 export const BandSlotsProvider = Context

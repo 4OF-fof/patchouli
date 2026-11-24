@@ -4,7 +4,7 @@ import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
 import { asNewTab } from '../shell/tabs/newTab'
-import { Toast } from '../components/overlay/Toast/Toast'
+import { Toast } from '../ui/Toast/Toast'
 import type { ToastLevel } from '../ui/Toast/toaster'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
@@ -294,15 +294,12 @@ export function createPlugins(d: PluginsDeps) {
     const more = rest.length ? `（ほか ${rest.length} 件）` : ''
     return (
       <Toast
-        level="warning"
-        message={`${clashTarget(c.type, c.value)}に複数のプラグイン（${names}）が対応しているため、「${c.chosen.name}」を使用しています${more}`}
-        actionLabel="修正"
-        onAction={() => {
-          skip()
-          openPlugin(c.chosen)
+        toast={{
+          level: 'warning',
+          message: `${clashTarget(c.type, c.value)}に複数のプラグイン（${names}）が対応しているため、「${c.chosen.name}」を使用しています${more}`,
+          action: { label: '修正', run: () => openPlugin(c.chosen) },
         }}
-        onClose={skip}
-        closeLabel="無視"
+        onDismiss={skip}
       />
     )
   }

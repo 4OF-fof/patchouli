@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { DropZone } from './DropZone'
 
 const meta = {
-  title: '部品/overlay/DropZone',
+  title: '画面/DropZone',
   component: DropZone,
   parameters: { layout: 'fullscreen' },
   args: { title: '12 件のファイルを取り込む', sub: 'ドロップして所属なしで取り込みます' },

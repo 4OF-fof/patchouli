@@ -13,16 +13,15 @@ import {
 } from 'solid-js'
 import type { Backend, Orphan, ThumbApplied } from './backend'
 import type { RemoteAsk, RemotePermission } from './backend/types'
-import { RemoteAskDialog } from './components/dialog/RemoteAskDialog/RemoteAskDialog'
-import { DropZone } from './components/overlay/DropZone/DropZone'
-import { ReloadOverlay } from './components/overlay/ReloadOverlay/ReloadOverlay'
-import { DeleteDialog } from './components/dialog/DeleteDialog/DeleteDialog'
-import { MenuResultDialog } from './components/dialog/MenuResultDialog/MenuResultDialog'
-import { OrphanDialog } from './components/dialog/OrphanDialog/OrphanDialog'
-import { TagGoneDialog } from './components/dialog/TagGoneDialog/TagGoneDialog'
-import { TagMergeDialog } from './components/dialog/TagMergeDialog/TagMergeDialog'
-import { Toast } from './components/overlay/Toast/Toast'
-import { Peek } from './components/overlay/Peek/Peek'
+import { RemoteAskDialog } from './shell/dialogs/RemoteAskDialog'
+import { DropZone } from './shell/overlays/DropZone'
+import { ReloadDialog } from './shell/dialogs/ReloadDialog'
+import { DeleteDialog } from './shell/dialogs/DeleteDialog'
+import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
+import { OrphanDialog } from './shell/dialogs/OrphanDialog'
+import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
+import { Toast } from './ui/Toast/Toast'
+import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './components/overlay/ItemMenu/ItemMenu'
 import { type Library, hasTag, tagClash } from './model/library'
 import { FormatsProvider } from './plugins/formats'
@@ -31,7 +30,7 @@ import { HoverHostProvider } from './media/HoverPreview/HoverPreview'
 import { asNewTab, inNewTab } from './shell/tabs/newTab'
 import { TabPane } from './shell/tabs/TabPane'
 import { PaneMenu } from './shell/split/PaneMenu'
-import { PaneHead } from './components/nav/PaneHead/PaneHead'
+import { PaneHead } from './shell/tabs/PaneHead'
 import { liftTab } from './shell/tabs/liftTab'
 import { paneWith, swappedIn } from './shell/split/spaces'
 import { Stage } from './shell/split/Stage'
@@ -50,11 +49,7 @@ import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './medi
 import { AppBar, BarToolsProvider } from './screens/AppBar'
 import type { BarRequest } from './app/view'
 import { EntryScreen } from './screens/Archive/EntryScreen'
-import { AssetScreen } from './screens/Asset/AssetScreen'
-import { NoteScreen } from './screens/Note/NoteScreen'
 import type { NoteEditorApi } from './editor/NoteEditor'
-import { urlEmbedOf as urlEmbedFor } from './editor/embed'
-import { WebScreen } from './screens/Web/WebScreen'
 import { hostOf } from './plugins/links'
 import { Band } from './shell/band/Band'
 import { BandSlotsProvider } from './shell/band/PageBar'
@@ -208,8 +203,7 @@ export function App(props: AppProps) {
     setPeek,
     peekUrl,
     setPeekUrl,
-    openRef,
-    openPage,
+    itemView,
     onGo,
     opened,
     forget,
@@ -236,21 +230,15 @@ export function App(props: AppProps) {
     failLoad,
   })
   const {
-    editItem,
     recentTags,
-    tagItem,
-    setAliases,
-    moveItem,
     moveItems,
     approveTags,
     tagItems,
-    renameItem,
     deleteItems,
     deleting,
     setDeleting,
     allTags,
     createProject,
-    addNote,
     createNote,
     renameTag,
     merging,
@@ -264,8 +252,6 @@ export function App(props: AppProps) {
     orphansHeld,
     setOrphansHeld,
     settleOrphan,
-    noteSynced,
-    togglePin,
     pinItems,
   } = edits
   const background = createBackground({
@@ -284,7 +270,7 @@ export function App(props: AppProps) {
     forget,
     notify,
   })
-  const { suggestions, drag, importFiles, making, waves, seenThumbs, activities, flatSub, intoNote } = background
+  const { suggestions, drag, making, waves, seenThumbs, activities, flatSub, intoNote } = background
   const [barRequest, setBarRequest] = createSignal<BarRequest>()
   const plugins = createPlugins({
     backend,
@@ -311,10 +297,6 @@ export function App(props: AppProps) {
     setMenuResult,
     runPlugin,
     pluginScreen,
-    embedHost,
-    embedOf,
-    urlPreviewOf,
-    noteSyntax,
     plugged,
     reloading,
     answerReload,
@@ -324,13 +306,6 @@ export function App(props: AppProps) {
     hoverHost,
     clashNotice,
   } = plugins
-  const webScreen = (url: string) => (
-    <WebScreen
-      url={url}
-      browser={backend.browser}
-      onOpenDefault={backend.openUrl && ((u) => void backend.openUrl?.(u).catch(failOpen))}
-    />
-  )
 
   const chooseLibrary =
     backend.chooseLibrary &&
@@ -519,63 +494,6 @@ export function App(props: AppProps) {
       .catch((e: unknown) => notify(`接続の許可に失敗しました：${messageOf(e)}`, 'error'))
   }
 
-  const editUrl = (id: string, url: string) => editItem(id, { url: url || undefined }, { url })
-  const noteScreen = (noteId: string) => (
-    <NoteScreen
-      lib={lib()}
-      noteId={noteId}
-      headsOpen={false}
-      onOpenRef={openRef}
-      onOpenTag={(tag) => go({ s: 'tag', tag })}
-      onTogglePin={togglePin}
-      readBody={backend.noteBody}
-      syncBody={backend.syncNote}
-      onSynced={noteSynced}
-      search={backend.search}
-      onError={fail}
-      onLeave={(id) => void flushWrites().then(() => backend.noteLeft?.(id))}
-      onRename={renameItem}
-      onMove={moveItem}
-      onAliases={setAliases}
-      onUrl={editUrl}
-      onTag={tagItem}
-      recentTags={recentTags()}
-      suggestTags={backend.tagDecisions?.suggestTags}
-      onCreateNote={addNote}
-      embedOf={embedOf}
-      urlEmbedOf={(url, image) => urlEmbedFor(url, embedHost(), image)}
-      urlPreviewOf={urlPreviewOf}
-      syntax={noteSyntax()}
-      onOpenPage={openPage}
-      onImport={backend.importData && importFiles}
-    />
-  )
-  const assetScreen = (list: string[], index: number, onIndex?: (i: number) => void, at?: number) => (
-    <AssetScreen
-      lib={lib()}
-      list={list}
-      index={index}
-      startAt={at}
-      onIndex={onIndex}
-      onOpenNote={(id) => openItem(id)}
-      onOpenTag={(tag) => go({ s: 'tag', tag })}
-      onTogglePin={togglePin}
-      onMove={moveItem}
-      onRename={renameItem}
-      onTag={tagItem}
-      recentTags={recentTags()}
-      suggestTags={backend.tagDecisions?.suggestTags}
-      onMemo={(id, memo) => editItem(id, { memo }, { memo })}
-      onUrl={editUrl}
-      host={viewHost}
-      blocker={blockerOf}
-      onEnablePlugin={enablePlugin}
-      onOpenPlugins={plugins.openPlugins}
-      onReveal={backend.revealItem}
-      onOpenDefault={backend.openItemDefault}
-      onOpenArchive={(id) => openItem(id)}
-    />
-  )
   const entryScreen = (v: View & { s: 'entry' }) => (
     <EntryScreen
       lib={lib()}
@@ -616,15 +534,12 @@ export function App(props: AppProps) {
     const more = rest.length ? `（ほか ${rest.length} 件のノートにもあります）` : ''
     return (
       <Toast
-        level="warning"
-        message={`「${b.note.name}」に、リンク切れが ${b.lost} 件あります${more}`}
-        actionLabel="修正"
-        onAction={() => {
-          ignore(b.note.id)
-          openItem(b.note.id)
+        toast={{
+          level: 'warning',
+          message: `「${b.note.name}」に、リンク切れが ${b.lost} 件あります${more}`,
+          action: { label: '修正', run: () => openItem(b.note.id) },
         }}
-        onClose={() => ignore(b.note.id)}
-        closeLabel="無視"
+        onDismiss={() => ignore(b.note.id)}
       />
     )
   }
@@ -794,12 +709,29 @@ export function App(props: AppProps) {
     )
   }
 
+  /** 重ねて表示で描く page。中で別の page を開いたら、閉じてから今のタブで開く */
+  const peekPage = (v: View, close: () => void) => (
+    <PageProvider
+      value={{
+        tab: undefined,
+        view: () => v,
+        active: () => true,
+        open: (to, o) => {
+          close()
+          if (o?.newTab || inNewTab()) openTab([to])
+          else go(to)
+        },
+        back: close,
+      }}
+    >
+      {pageOf(v).render(v)}
+    </PageProvider>
+  )
+
   const legacyPage = (v: View) => {
     switch (v.s) {
       case 'entry':
         return entryScreen(v)
-      case 'web':
-        return webScreen(v.url)
       case 'screen':
         return pluginScreen(v)
     }
@@ -874,7 +806,10 @@ export function App(props: AppProps) {
                               onClose={() => setPeek(undefined)}
                             >
                               <Show when={id()} keyed>
-                                {(to) => (lib().byId.get(to)?.note ? noteScreen(to) : assetScreen([to], 0))}
+                                {(to) => {
+                                  const v = itemView(to)
+                                  return v && peekPage(v, () => setPeek(undefined))
+                                }}
                               </Show>
                             </Peek>
                           )}
@@ -898,13 +833,13 @@ export function App(props: AppProps) {
                               onOpenDefault={backend.openUrl && (() => void backend.openUrl?.(url).catch(failOpen))}
                               onClose={() => setPeekUrl(undefined)}
                             >
-                              {webScreen(url)}
+                              {peekPage({ s: 'web', url }, () => setPeekUrl(undefined))}
                             </Peek>
                           )}
                         </Show>
                         <Show when={reloading()?.step !== 'load' || !reloading()?.quiet ? reloading() : undefined}>
                           {(r) => (
-                            <ReloadOverlay
+                            <ReloadDialog
                               step={r().step}
                               work={r().work}
                               onWait={() => answerReload('wait')}
@@ -946,17 +881,8 @@ export function App(props: AppProps) {
                             />
                           )}
                         </Show>
-                        <Show when={goneTags()[0]}>
-                          {(t) => (
-                            <TagGoneDialog
-                              tag={t()}
-                              onDelete={() => {
-                                deleteTagCover(t())
-                                nextGoneTag()
-                              }}
-                              onClose={nextGoneTag}
-                            />
-                          )}
+                        <Show when={goneTags()[0]} keyed>
+                          {(t) => <TagGoneDialog tag={t} onDelete={() => deleteTagCover(t)} onClose={nextGoneTag} />}
                         </Show>
                         <Show when={!orphansHeld() && orphans().length > 0}>
                           <OrphanDialog
@@ -980,10 +906,7 @@ export function App(props: AppProps) {
                               <Show when={its().length}>
                                 <DeleteDialog
                                   items={its()}
-                                  onDelete={() => {
-                                    deleteItems(its().map((it) => it.id))
-                                    setDeleting(undefined)
-                                  }}
+                                  onDelete={() => deleteItems(ids.filter((id) => lib().byId.has(id)))}
                                   onClose={() => setDeleting(undefined)}
                                 />
                               </Show>
