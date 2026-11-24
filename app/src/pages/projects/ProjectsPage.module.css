@@ -76,7 +76,7 @@
 }
 
 .faces[data-n='2'] {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 2fr 1fr;
 }
 
 .faces[data-n='3'] {
