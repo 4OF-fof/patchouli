@@ -38,7 +38,8 @@ export default defineConfig({
       typeCheck: true,
     },
   },
-  plugins: lazyPlugins(() => [solid()]),
+  // 開発サーバーでは既定で Performance パネル用の記録を取る。反応のたびに performance.measure を呼び、操作が数倍重くなるので切る
+  plugins: lazyPlugins(() => [solid({ performanceTracks: false })]),
   // Tauri は devUrl のポートを決め打ちで開くので、ずらさない
   server: {
     strictPort: true,
