@@ -12,7 +12,7 @@ const Context = createContext<BandSlots | null>(null)
 export const BandSlotsProvider = Context
 
 export interface PageBarProps {
-  /** 見出しの横に置く件数など */
+  /** 見出しの横に置く件数や、項目のピン留め */
   meta?: JSX.Element
   /** 帯の右端に置く操作 */
   children?: JSX.Element

@@ -65,6 +65,10 @@
 .meta:empty {
   display: none;
 }
+/* ピン留めのようなボタンは、名前のすぐ右に寄せる */
+.meta:has(> button) {
+  margin-left: calc(-1 * var(--space-6));
+}
 .tools {
   justify-self: end;
   display: flex;

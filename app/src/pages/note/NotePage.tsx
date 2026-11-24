@@ -165,19 +165,22 @@ export function NotePage(props: { view: NoteView }) {
 
   return (
     <div class={styles.root}>
-      <PageBar>
+      <PageBar
+        meta={
+          <IconButton
+            icon="pin"
+            label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
+            pressed={pinned()}
+            fill
+            onClick={() => edits.togglePin(id())}
+          />
+        }
+      >
         <Show when={current()}>
           <span class={styles.status} role="status">
             {status()}
           </span>
         </Show>
-        <IconButton
-          icon="pin"
-          label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
-          pressed={pinned()}
-          fill
-          onClick={() => edits.togglePin(id())}
-        />
         <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
         <IconButton
           icon="more"
