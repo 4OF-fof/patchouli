@@ -8,6 +8,7 @@ import { middleClick } from '../../shell/tabs/newTab'
 import { Button } from '../../ui/Button/Button'
 import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
+import { Icon } from '../../ui/Icon/Icon'
 import { Popover } from '../../ui/Popover/Popover'
 import { type Info, createInfo } from '../collection/info'
 import { Check } from '../project/Cover'
@@ -122,10 +123,16 @@ function Card(props: { project: Project; info: Info; onOpen: () => void }) {
       onPointerEnter={(e) => props.info.enter({ id: name(), anchor: e.currentTarget })}
       onPointerLeave={(e) => props.info.exit(name(), e.currentTarget)}
     >
-      <span class={styles.faces} aria-hidden="true">
-        <For each={[0, 1, 2, 3, 4]}>
-          {(i) => <span class={styles.face}>{faces()[i] && <Thumb {...faces()[i]} menu={false} />}</span>}
-        </For>
+      <span class={styles.faces} data-n={faces().length} aria-hidden="true">
+        <Show when={faces().length} fallback={<Icon name="project" size={24} />}>
+          <For each={faces()}>
+            {(f) => (
+              <span class={styles.face}>
+                <Thumb {...f} menu={false} />
+              </span>
+            )}
+          </For>
+        </Show>
       </span>
       <span class={styles.row}>
         <span class={styles.name}>{name()}</span>
