@@ -1,5 +1,5 @@
 import { type Accessor, createMemo, createSignal } from 'solid-js'
-import type { OpenOptions, OwnApi } from '../../plugins/sdk'
+import type { OpenOptions } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
@@ -9,24 +9,13 @@ import type { ToastLevel } from '../ui/Toast/toaster'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
-import { NO_OPS } from '../plugins/ops'
+import { NO_OWN } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
 import type { View } from './view'
-import { type ScreenView, screenOfView, screenPage } from '../pages/screen'
 import { noteSyntax as syntaxFor } from '../editor/codeView'
 import { embedOf as embedFor } from '../editor/embed'
-import { PluginScreen } from '../pages/screen/PluginScreen'
 import { messageOf } from './notice'
-
-/** 設定と残した値を持てないときに、プラグインの画面に渡す窓口。 */
-const NO_OWN: OwnApi = {
-  ...NO_OPS,
-  settings: async () => ({}),
-  setSetting: async () => {},
-  getData: async () => undefined,
-  setData: async () => {},
-}
 
 const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.length : 0)
 
@@ -117,22 +106,6 @@ export function createPlugins(d: PluginsDeps) {
     )
   }
 
-  const pluginScreen = (v: ScreenView) => {
-    const s = screenOfView(screens(), v)
-    return (
-      <PluginScreen
-        lib={lib()}
-        url={s && backend.uiUrl?.(s)}
-        screen={v.id}
-        targets={v.targets ?? []}
-        label={screenPage.label(v, { lib, screens })}
-        own={backend.ownApi?.(v.plugin) ?? NO_OWN}
-        onOpen={(id, o) => openWith(o, () => openItem(id))}
-        onOpenTag={(tag, o) => openWith(o, () => go({ s: 'tag', tag }))}
-        onOpenProject={(name, o) => openWith(o, () => go({ s: 'project', name }))}
-      />
-    )
-  }
   const openScreen = (s: ScreenInfo, targets: string[]) =>
     go({ s: 'screen', plugin: s.plugin, id: s.id, ...(targets.length && { targets }) })
   const embedHost = () => ({
@@ -312,7 +285,6 @@ export function createPlugins(d: PluginsDeps) {
     menuResult,
     setMenuResult,
     runPlugin,
-    pluginScreen,
     embedHost,
     embedOf,
     urlPreviewOf,

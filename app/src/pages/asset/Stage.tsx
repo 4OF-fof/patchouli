@@ -12,7 +12,7 @@ import {
   onCleanup,
   onSettled,
 } from 'solid-js'
-import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
+import { type Services, useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { LinkShown } from '../../backend/types'
 import { Spinner } from '../../ui/Spinner/Spinner'
 import { AudioPlayer } from '../../media/AudioPlayer/AudioPlayer'
@@ -22,17 +22,23 @@ import { Thumb } from '../../media/Thumb/Thumb'
 import { Unsupported } from '../../media/Unsupported/Unsupported'
 import { VideoPlayer } from '../../media/VideoPlayer/VideoPlayer'
 import { WebPage } from '../../media/WebPage/WebPage'
-import { type Item, jacketOf, thumbOf } from '../../model/library'
+import { NoteEditor } from '../../editor/NoteEditor'
+import { isNoteEntry } from '../../model/archive'
+import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Blocker, ItemView } from '../../plugins/types'
 import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
 import { Button } from '../../ui/Button/Button'
 import styles from './Stage.module.css'
 
+export type ViewHost = NonNullable<Services['plugins']['viewHost']>
+
 export interface StageProps {
   item: Item
   /** この秒から再生する */
   start?: number
+  /** アーカイブの中のファイルなど、ライブラリの外のものを表示するとき。編集とライブラリの操作は出さない */
+  outside?: { host?: ViewHost; openDefault?: () => Promise<void> }
 }
 
 /** 表示するもの。同じ素材でも、これが変わったら読み直す。 */
@@ -40,6 +46,7 @@ type Look =
   | { id: string; kind: 'image' | 'video' | 'audio'; src: string }
   | { id: string; kind: 'ui'; src: string; item: UiItem; api: () => UiApi }
   | { id: string; kind: 'link'; src: string; shown?: LinkShown }
+  | { id: string; kind: 'note'; src: string; text: string }
 
 const sameLook = (x: Look | undefined, y: Look | undefined) =>
   x === y ||
@@ -48,7 +55,8 @@ const sameLook = (x: Look | undefined, y: Look | undefined) =>
     x.id === y.id &&
     x.kind === y.kind &&
     x.src === y.src &&
-    (x.kind !== 'ui' || (y.kind === 'ui' && x.item.name === y.item.name && x.item.url === y.item.url)))
+    (x.kind !== 'ui' || (y.kind === 'ui' && x.item.name === y.item.name && x.item.url === y.item.url)) &&
+    (x.kind !== 'note' || (y.kind === 'note' && x.text === y.text)))
 
 const revokeView = (v: ItemView | null | undefined) => {
   if (v?.kind === 'image' && v.url?.startsWith('blob:')) URL.revokeObjectURL(v.url)
@@ -64,11 +72,11 @@ export function Stage(props: StageProps) {
   const plugins = usePlugins()
   const nav = useNav()
   const page = usePage()
-  const host = plugins.viewHost
+  const host = props.outside ? props.outside.host : plugins.viewHost
   let root!: HTMLDivElement
   const it = () => props.item
 
-  const unsupported = () => !lib().formats.has(it().ext)
+  const unsupported = () => !lib().formats.has(it().ext) && !isNoteEntry(it())
   const blockerOf = createMemo(() => (unsupported() ? it().ext : undefined))
   const blocker = createMemo<Blocker | null | undefined>((prev) => {
     const ext = blockerOf()
@@ -153,7 +161,7 @@ export function Stage(props: StageProps) {
         return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, 'view', v.plugin) }
       }
       if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }
-      if (v.kind === 'note') return undefined
+      if (v.kind === 'note') return { id: a.id, kind: 'note', src: '', text: v.text }
       const src = (v.kind === 'image' && v.url) || a.src
       return src ? { id: a.id, kind: v.kind, src } : undefined
     },
@@ -221,6 +229,14 @@ export function Stage(props: StageProps) {
       return (
         <PluginView url={l.src} api={l.api()} class={styles.fill} onReady={onReady} onDecline={() => decline(l.id)} />
       )
+    if (l.kind === 'note') {
+      queueMicrotask(onReady)
+      return (
+        <div class={[styles.fill, styles.note]}>
+          <NoteEditor lib={lib()} noteId={a().id} place={placeOf(a())} value={l.text} readOnly class={styles.noteDoc} />
+        </div>
+      )
+    }
     if (l.kind === 'link') {
       const ui = l.shown?.ui
       if (ui) return <PluginView url={ui.url} api={ui.api} link class={styles.fill} onReady={onReady} />
@@ -267,8 +283,9 @@ export function Stage(props: StageProps) {
       />
     )
   }
-  const reveal = () => backend.revealItem && (() => backend.revealItem!(it().id))
-  const openDefault = () => backend.openItemDefault && (() => backend.openItemDefault!(it().id))
+  const reveal = () => (props.outside ? undefined : backend.revealItem && (() => backend.revealItem!(it().id)))
+  const openDefault = () =>
+    props.outside ? props.outside.openDefault : backend.openItemDefault && (() => backend.openItemDefault!(it().id))
   const openArchive = () => {
     const v = nav.itemView(it().id)
     if (v) page.open(v)
@@ -287,8 +304,8 @@ export function Stage(props: StageProps) {
         fallback={
           <Loading>
             <Show when={settled()}>
-              <Thumb {...thumbOf(it(), 'L')} class={styles.box} />
-              <Show when={lib().formats.get(it().ext)?.archive}>
+              <Thumb {...thumbOf(it(), 'L')} class={styles.box} menu={!props.outside} />
+              <Show when={!props.outside && lib().formats.get(it().ext)?.archive}>
                 <Button class={styles.archive} onClick={openArchive}>
                   内容を表示
                 </Button>

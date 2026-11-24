@@ -66,3 +66,14 @@
   left: 50%;
   translate: -50% 0;
 }
+
+.note {
+  overflow-y: auto;
+  background: var(--paper);
+}
+
+.noteDoc {
+  max-width: var(--note-width, 880px);
+  margin: 0 auto;
+  padding: var(--space-32) var(--space-48);
+}

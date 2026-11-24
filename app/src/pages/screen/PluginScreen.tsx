@@ -1,74 +1,75 @@
 import { Show, createEffect, createMemo } from 'solid-js'
-import type { LibraryItem, OpenOptions, OwnApi, ScreenApi } from '../../../plugins/sdk'
-import { NoneText } from '../../components/base/NoneText/NoneText'
+import type { LibraryItem, ScreenApi } from '../../../plugins/sdk'
+import { useBackend, useLibrary, useNav } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
-import type { Item, Library } from '../../model/library'
-import shared from '../../screens/screen.module.css'
-import styles from './PluginScreen.module.css'
+import type { Item } from '../../model/library'
 import { libraryItemOf } from '../../plugins/libraryItem'
+import { NO_OWN } from '../../plugins/ops'
+import { usePage } from '../../shell/page'
+import { EmptyState } from '../../ui/EmptyState/EmptyState'
+import { type ScreenView, screenOfView } from '.'
+import styles from './PluginScreen.module.css'
 
-export interface PluginScreenProps {
-  lib: Library
-  /** 画面を描くスクリプトの URL。ないときは、プラグインが有効でないことを出す。 */
-  url?: string
-  /** plugin.json の screens の id。 */
-  screen: string
-  /** 右クリックメニューから開いたときに選んでいたものの ID。 */
-  targets: string[]
-  label: string
-  own: OwnApi
-  onOpen: (id: string, opts?: OpenOptions) => void
-  onOpenTag: (tag: string, opts?: OpenOptions) => void
-  onOpenProject: (name: string, opts?: OpenOptions) => void
-}
-
-export function PluginScreen(props: PluginScreenProps) {
-  const pins = createMemo(() => new Set(props.lib.pins))
+/** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。 */
+export function PluginScreen(props: { view: ScreenView }) {
+  const { lib, screens } = useLibrary()
+  const backend = useBackend()
+  const nav = useNav()
+  const page = usePage()
+  const v = props.view
+  const info = () => screenOfView(screens(), v)
+  const url = () => {
+    const s = info()
+    return s && backend.uiUrl?.(s)
+  }
+  const pins = createMemo(() => new Set(lib().pins))
   const itemOf = (it: Item): LibraryItem => libraryItemOf(it, pins())
-  const items = createMemo(() => props.lib.items.map(itemOf))
+  const items = createMemo(() => lib().items.map(itemOf))
   const subs = new Set<() => void>()
   createEffect(
-    () => props.lib,
+    () => lib(),
     () => {
       for (const fn of subs) fn()
     },
     { defer: true },
   )
   const need = (id: string) => {
-    const it = props.lib.byId.get(id)
+    const it = lib().byId.get(id)
     if (!it) throw new Error(`項目「${id}」が見つかりません`)
     return it
   }
+  const own = backend.ownApi?.(v.plugin) ?? NO_OWN
   const api: ScreenApi = {
-    ...props.own,
-    targets: () => props.targets.flatMap((id) => api.item(id) ?? []),
-    items: Object.assign(() => items(), props.own.items),
+    ...own,
+    targets: () => (v.targets ?? []).flatMap((id) => api.item(id) ?? []),
+    items: Object.assign(() => items(), own.items),
     item: (id) => {
-      const it = props.lib.byId.get(id)
+      const it = lib().byId.get(id)
       return it && itemOf(it)
     },
     onChange: (fn) => {
       subs.add(fn)
       return () => subs.delete(fn)
     },
-    open: (id, opts) => props.onOpen(need(id).id, opts),
-    openTag: (tag, opts) => props.onOpenTag(tag, opts),
+    open: (id, opts) => {
+      const to = nav.itemView(need(id).id)
+      if (to) page.open(to, opts)
+    },
+    openTag: (tag, opts) => page.open({ s: 'tag', tag }, opts),
     openProject: (name, opts) => {
-      if (!props.lib.projectBy.has(name)) throw new Error(`プロジェクト「${name}」が見つかりません`)
-      props.onOpenProject(name, opts)
+      if (!lib().projectBy.has(name)) throw new Error(`プロジェクト「${name}」が見つかりません`)
+      page.open({ s: 'project', name }, opts)
     },
   }
   return (
-    <section class={shared.screen} aria-label={props.label}>
+    <section class={styles.root} aria-label={info()?.label ?? '画面'}>
       <Show
-        when={props.url}
+        when={url()}
         fallback={
-          <div class={styles.none}>
-            <NoneText>この画面を追加したプラグインが有効ではありません</NoneText>
-          </div>
+          <EmptyState class={styles.none} icon="plugin" text="この画面を追加したプラグインが有効ではありません" />
         }
       >
-        {(url) => <PluginView url={url()} api={api} screen={props.screen} class={styles.view} />}
+        {(u) => <PluginView url={u()} api={api} screen={v.id} class={styles.view} />}
       </Show>
     </section>
   )

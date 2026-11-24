@@ -30,3 +30,10 @@
 .none {
   color: var(--muted);
 }
+
+.name {
+  margin: 0;
+  font-size: var(--fs-name);
+  font-weight: var(--fw-medium);
+  overflow-wrap: anywhere;
+}

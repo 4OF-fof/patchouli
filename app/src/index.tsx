@@ -6,7 +6,7 @@ import { DesktopFrame } from './DesktopFrame'
 import { TooltipHost } from './ui/Tooltip/Tooltip'
 import { type Opened, pickBackend } from './backend'
 import { applyPrefs, prefs } from './model/prefs'
-import { LibraryErrorScreen } from './screens/LibraryError/LibraryErrorScreen'
+import { LibraryError } from './shell/frame/LibraryError'
 import './index.css'
 
 const root = document.getElementById('root')!
@@ -38,7 +38,7 @@ async function openMain() {
     // 開けていないライブラリに書き込もうとしないよう、アプリは出さない
     (e: unknown) => {
       show(() => (
-        <LibraryErrorScreen
+        <LibraryError
           reason={e instanceof Error ? e.message : String(e)}
           libraries={backend.libraries}
           onChoose={backend.chooseLibrary && (() => backend.chooseLibrary!())}

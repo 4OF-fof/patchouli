@@ -1,5 +1,5 @@
 /* スクリプトの API の、ライブラリを操作する口。名前は src-tauri/core/src/ops/list.rs の method を . で分けた階層にする。 */
-import type { Ops } from '../../plugins/sdk'
+import type { Ops, OwnApi } from '../../plugins/sdk'
 
 /** コアの操作を呼ぶ。戻り値の形は呼ぶ側が決める。 */
 export type OpCall = <T>(method: string, params: object) => Promise<T>
@@ -57,3 +57,12 @@ export const opsOf = (op: OpCall): Ops => ({
 
 /** ライブラリを操作できない環境（見本・Storybook）の窓口。 */
 export const NO_OPS = opsOf(() => Promise.reject(new Error('この環境ではライブラリを操作できません')))
+
+/** 設定と残した値を持てないときに、プラグインの画面に渡す窓口。 */
+export const NO_OWN: OwnApi = {
+  ...NO_OPS,
+  settings: async () => ({}),
+  setSetting: async () => {},
+  getData: async () => undefined,
+  setData: async () => {},
+}

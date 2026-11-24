@@ -1,6 +1,7 @@
 import { Match, Show, Switch } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
 import { UrlField } from '../../components/controls/UrlField/UrlField'
+import { isEntry } from '../../model/archive'
 import { type Item, SHORTCUT_EXT } from '../../model/library'
 import { bytes } from '../../model/units'
 import { useOverlay } from '../../shell/overlay'
@@ -28,6 +29,8 @@ export interface AssetInfoProps {
   canStep: (d: -1 | 1) => boolean
   onStep: (d: -1 | 1) => void
   nameRef?: (el: HTMLInputElement) => void
+  /** アーカイブの中のファイルを開くとき。省くとライブラリの項目として開く */
+  onOpenDefault?: () => void
 }
 
 /** 素材の詳細の右の列。前後の移動と、名前・所属・タグ・メモ・リンク・ファイルの情報を並べる。 */
@@ -36,16 +39,23 @@ export function AssetInfo(props: AssetInfoProps) {
   const backend = useBackend()
   const edits = useEdits()
   const plugins = usePlugins()
-  const details = useDetails(() => props.item.id)
+  const entry = () => (isEntry(props.item) ? props.item : undefined)
+  const details = useDetails(() => (entry() ? undefined : props.item.id))
   const id = () => props.item.id
   const facts = () => {
     const d = details()
-    return [kindOf(lib(), props.item), ...(d?.rows.map((r) => r.value) ?? []), d && !d.url ? bytes(d.size) : undefined]
+    const e = entry()
+    return (
+      e
+        ? [kindOf(lib(), e), bytes(e.size), e.path]
+        : [kindOf(lib(), props.item), ...(d?.rows.map((r) => r.value) ?? []), d && !d.url ? bytes(d.size) : undefined]
+    )
       .filter(Boolean)
       .join('・')
   }
   const hasUrl = () => props.item.url !== undefined || props.item.ext === SHORTCUT_EXT
-  const openDefault = () => void backend.openItemDefault?.(id())
+  const openDefault = () =>
+    entry() ? props.onOpenDefault : backend.openItemDefault && (() => void backend.openItemDefault?.(id()))
 
   return (
     <aside class={styles.root} aria-label="情報">
@@ -70,31 +80,41 @@ export function AssetInfo(props: AssetInfoProps) {
           onClick={() => props.onStep(1)}
         />
       </div>
-      <NameField value={props.item.name} onChange={(name) => edits.renameItem(id(), name)} ref={props.nameRef} />
-      <FieldGrid>
-        <FieldKey>所属</FieldKey>
-        <PlaceField item={props.item} />
-        <FieldKey>タグ</FieldKey>
-        <TagField item={props.item} />
-        <FieldKey>メモ</FieldKey>
-        <MemoField item={props.item} />
-        <Show when={hasUrl()}>
-          <FieldKey>URL</FieldKey>
-          <UrlField
-            aria-label="URL"
-            value={props.item.url}
-            required={props.item.ext === SHORTCUT_EXT}
-            onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
-            onOpen={plugins.viewHost?.openLink}
-          />
-        </Show>
-        <FieldKey>リンク</FieldKey>
-        <LinksField item={props.item} />
-      </FieldGrid>
+      <Show
+        when={!entry()}
+        fallback={
+          <p class={styles.name}>
+            {props.item.name}
+            {props.item.ext && `.${props.item.ext}`}
+          </p>
+        }
+      >
+        <NameField value={props.item.name} onChange={(name) => edits.renameItem(id(), name)} ref={props.nameRef} />
+        <FieldGrid>
+          <FieldKey>所属</FieldKey>
+          <PlaceField item={props.item} />
+          <FieldKey>タグ</FieldKey>
+          <TagField item={props.item} />
+          <FieldKey>メモ</FieldKey>
+          <MemoField item={props.item} />
+          <Show when={hasUrl()}>
+            <FieldKey>URL</FieldKey>
+            <UrlField
+              aria-label="URL"
+              value={props.item.url}
+              required={props.item.ext === SHORTCUT_EXT}
+              onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
+              onOpen={plugins.viewHost?.openLink}
+            />
+          </Show>
+          <FieldKey>リンク</FieldKey>
+          <LinksField item={props.item} />
+        </FieldGrid>
+      </Show>
       <div class={styles.space} />
       <FactsRow facts={facts()}>
-        <Show when={backend.openItemDefault}>
-          <TextButton onClick={openDefault}>既定のアプリで開く</TextButton>
+        <Show when={openDefault()}>
+          {(open) => <TextButton onClick={() => open()()}>既定のアプリで開く</TextButton>}
         </Show>
       </FactsRow>
     </aside>

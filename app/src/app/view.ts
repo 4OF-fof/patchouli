@@ -15,11 +15,6 @@ export interface ScreenPlace {
   icon: IconName
 }
 
-/** ライブラリのダイアログを開く求め。開くたびに新しく作る */
-export interface BarRequest {
-  state: 'libraries'
-}
-
 export interface Tab {
   id: number
   stack: Accessor<View[]>

@@ -8,20 +8,28 @@ import { IconButton } from '../../ui/Button/IconButton'
 import { AssetInfo } from './AssetInfo'
 import { assetIndexOf } from './position'
 import { Stage } from './Stage'
+import type { EntryView } from '../entry'
+import { createEntrySource } from '../entry/source'
 import type { AssetView } from '.'
 import styles from './AssetPage.module.css'
 
 const infoShown = () => prefs().assetInfo
 const toggleInfo = () => setPrefs({ assetInfo: !infoShown() })
 
-/** 素材の詳細。中央に素材を表示し、右の列で前後の項目へ移動しながら情報を編集する。 */
-export function AssetPage(props: { view: AssetView }) {
+/**
+ * 素材の詳細。中央に素材を表示し、右の列で前後の項目へ移動しながら情報を編集する。
+ * アーカイブの中のファイル（entry）も同じ形で表示し、そのときは編集しない。
+ */
+export function AssetPage(props: { view: AssetView | EntryView }) {
   const { lib } = useLibrary()
   const edits = useEdits()
   const itemMenu = useItemMenu()
-  const [index, setIndex] = assetIndexOf(props.view)
-  const count = () => props.view.list.length
-  const it = () => lib().byId.get(props.view.list[index()] ?? '')
+  const v = props.view
+  const entries = v.s === 'entry' ? v.items : undefined
+  const outside = entries && createEntrySource(entries)
+  const [index, setIndex] = assetIndexOf(v)
+  const count = () => (v.s === 'entry' ? v.items.length : v.list.length)
+  const it = () => (v.s === 'entry' ? v.items[index()] : lib().byId.get(v.list[index()] ?? ''))
   const pinned = () => {
     const a = it()
     return !!a && lib().pins.includes(a.id)
@@ -31,7 +39,7 @@ export function AssetPage(props: { view: AssetView }) {
     if (canStep(d)) setIndex((index() + d + count()) % count())
   }
   // 開いたときの素材だけ、指定の秒から再生する
-  const start = () => (index() === props.view.index ? props.view.at : undefined)
+  const start = () => (v.s === 'asset' && index() === v.index ? v.at : undefined)
 
   let name: HTMLInputElement | undefined
   const rename = () => {
@@ -46,13 +54,13 @@ export function AssetPage(props: { view: AssetView }) {
     { id: 'prev', label: '前の項目', keys: '←', enabled: () => canStep(-1), run: () => step(-1) },
     { id: 'next', label: '次の項目', keys: '→', enabled: () => canStep(1), run: () => step(1) },
     { id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: toggleInfo },
-    { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!it(), run: rename },
+    { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!it() && !outside, run: rename },
   ])
 
   return (
     <div class={styles.root}>
       <PageBar>
-        <Show when={it()}>
+        <Show when={!outside && it()}>
           {(a) => (
             <>
               <IconButton
@@ -75,7 +83,11 @@ export function AssetPage(props: { view: AssetView }) {
       <Show when={it()}>
         {(a) => (
           <>
-            <Stage item={a()} start={start()} />
+            <Stage
+              item={a()}
+              start={start()}
+              outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
+            />
             <Show when={infoShown()}>
               <AssetInfo
                 item={a()}
@@ -84,6 +96,7 @@ export function AssetPage(props: { view: AssetView }) {
                 canStep={canStep}
                 onStep={step}
                 nameRef={(el) => (name = el)}
+                onOpenDefault={outside?.openDefault(a().id)}
               />
             </Show>
           </>

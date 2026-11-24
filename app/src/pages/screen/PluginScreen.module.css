@@ -1,8 +1,19 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
 .view {
   flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
+
 .none {
+  flex: 1;
   display: grid;
   place-items: center;
-  flex: 1;
 }

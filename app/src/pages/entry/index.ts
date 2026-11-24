@@ -1,7 +1,7 @@
 import type { EntryItem } from '../../model/archive'
 import { type Page, definePage } from '../../shell/page'
 import { assetIndex } from '../asset/position'
-import { LegacyPage } from '../legacy'
+import { AssetPage } from '../asset/AssetPage'
 
 export interface EntryView {
   s: 'entry'
@@ -15,5 +15,5 @@ export const entryPage: Page<EntryView> = definePage({
   icon: () => 'file',
   save: () => ({ s: 'entry' }),
   restore: () => undefined,
-  component: LegacyPage,
+  component: AssetPage,
 })

@@ -1,7 +1,7 @@
 import type { ScreenInfo } from '../../plugins/types'
 import { type Page, definePage, str } from '../../shell/page'
 import { ICON_NAMES, type IconName } from '../../ui/Icon/Icon'
-import { LegacyPage } from '../legacy'
+import { PluginScreen } from './PluginScreen'
 
 export interface ScreenView {
   s: 'screen'
@@ -29,5 +29,5 @@ export const screenPage: Page<ScreenView> = definePage({
       ? { s: 'screen', plugin, id, ...(targets.length && { targets }) }
       : undefined
   },
-  component: LegacyPage,
+  component: PluginScreen,
 })

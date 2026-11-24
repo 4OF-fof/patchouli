@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import type { LibraryActions } from '../../backend/types'
-import { LibraryErrorScreen } from './LibraryErrorScreen'
+import { LibraryError } from './LibraryError'
 
 const meta = {
   title: '画面/ライブラリを開けない',
@@ -27,10 +27,11 @@ const libraries: LibraryActions = {
 export const Locked: Story = {
   name: '別のウィンドウで開いている',
   render: () => (
-    <LibraryErrorScreen
+    <LibraryError
       reason="このライブラリ（D:\Library\素材）は別のウィンドウで開いています"
       libraries={libraries}
       onChoose={async () => false}
+      onReopen={() => {}}
     />
   ),
 }

@@ -16,12 +16,13 @@ export const kindOf = (lib: Library, it: Item) =>
   it.note ? NOTE_LABEL : [it.ext.toUpperCase(), lib.formats.get(it.ext)?.name].filter(Boolean).join(' ')
 
 /** ファイルの大きさと、プラグインが足す詳細。取れない環境では undefined のまま */
-export function useDetails(id: () => string) {
+export function useDetails(id: () => string | undefined) {
   const backend = useBackend()
   const [details, setDetails] = createSignal<ItemDetails>()
   createEffect(id, (i) => {
     let live = true
     setDetails(undefined)
+    if (i === undefined) return undefined
     void backend.itemDetails?.(i).then(
       (d) => live && setDetails(d),
       () => undefined,

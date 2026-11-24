@@ -46,9 +46,7 @@ import { flush as flushWrites } from './model/persist'
 import { createSelection } from './app/selection'
 import { SelectionProvider } from './media/Selection/Selection'
 import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './media/Thumb/Thumb'
-import { AppBar, BarToolsProvider } from './screens/AppBar'
-import type { BarRequest } from './app/view'
-import { EntryScreen } from './screens/Archive/EntryScreen'
+import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { hostOf } from './plugins/links'
 import { Band } from './shell/band/Band'
@@ -69,8 +67,6 @@ import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
-import { assetIndex, assetIndexOf } from './pages/asset/position'
-import { LegacyProvider } from './pages/legacy'
 import { type PageContext, PageProvider } from './shell/page'
 import { MAIN_WIN, createWorkspace, splitSpace } from './app/workspace'
 
@@ -272,7 +268,7 @@ export function App(props: AppProps) {
     notify,
   })
   const { suggestions, drag, making, waves, seenThumbs, activities, flatSub, intoNote } = background
-  const [barRequest, setBarRequest] = createSignal<BarRequest>()
+  const [choosing, setChoosing] = createSignal(false)
   const plugins = createPlugins({
     backend,
     lib,
@@ -297,13 +293,9 @@ export function App(props: AppProps) {
     menuResult,
     setMenuResult,
     runPlugin,
-    pluginScreen,
     plugged,
     reloading,
     answerReload,
-    blockerOf,
-    enablePlugin,
-    viewHost,
     hoverHost,
     clashNotice,
   } = plugins
@@ -318,9 +310,7 @@ export function App(props: AppProps) {
         notify(`ライブラリの切り替えに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
       }
     })
-  const switchLibrary = backend.libraries
-    ? () => setBarRequest({ state: 'libraries' })
-    : chooseLibrary && (() => void chooseLibrary())
+  const switchLibrary = backend.libraries ? () => setChoosing(true) : chooseLibrary && (() => void chooseLibrary())
   const shell = { location: props.location, switchLibrary }
   const services: Services = { backend, library, views, nav, edits, notice, plugins, background, shell }
 
@@ -495,22 +485,6 @@ export function App(props: AppProps) {
       .catch((e: unknown) => notify(`接続の許可に失敗しました：${messageOf(e)}`, 'error'))
   }
 
-  const entryScreen = (v: View & { s: 'entry' }) => (
-    <EntryScreen
-      lib={lib()}
-      items={v.items}
-      index={untrack(() => assetIndex(v))}
-      onIndex={(i) => assetIndexOf(v)[1](i)}
-      host={viewHost}
-      actions={backend.archive}
-      blocker={blockerOf}
-      onEnablePlugin={enablePlugin}
-      onOpenPlugins={plugins.openPlugins}
-      onOpenDefault={backend.openItemDefault}
-      onError={(m) => notify(m, 'error')}
-    />
-  )
-
   const [ignored, setIgnored] = createSignal<ReadonlySet<string>>(new Set())
   const ignore = (id: string) => setIgnored(new Set([...ignored(), id]))
   const broken = createMemo(() => {
@@ -616,9 +590,7 @@ export function App(props: AppProps) {
         }
       >
         <PageProvider value={page}>
-          <BandSlotsProvider value={{ meta, tools }}>
-            <BarToolsProvider value={tools}>{screenOf(t)}</BarToolsProvider>
-          </BandSlotsProvider>
+          <BandSlotsProvider value={{ meta, tools }}>{screenOf(t)}</BandSlotsProvider>
         </PageProvider>
         <Show when={t === currentTab() && selection.ids().length}>
           {(n) => (
@@ -729,16 +701,6 @@ export function App(props: AppProps) {
     </PageProvider>
   )
 
-  const legacyPage = (v: View) => {
-    switch (v.s) {
-      case 'entry':
-        return entryScreen(v)
-      case 'screen':
-        return pluginScreen(v)
-    }
-    return undefined
-  }
-
   return (
     <ServicesProvider value={services}>
       <OverlayProvider value={overlay}>
@@ -765,9 +727,7 @@ export function App(props: AppProps) {
                       >
                         <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
                         {/* プラグインを読み直したら、組み込み UI を描き直すため、いまの画面を作り直す */}
-                        <LegacyProvider value={legacyPage}>
-                          <For each={[plugged()]}>{() => <For each={tabs()}>{pane}</For>}</For>
-                        </LegacyProvider>
+                        <For each={[plugged()]}>{() => <For each={tabs()}>{pane}</For>}</For>
                         <For each={[...popped().keys()]}>{popout}</For>
                         <Show when={paneMenu()} keyed>
                           {(m) => (
@@ -1029,12 +989,16 @@ export function App(props: AppProps) {
                             </HostProvider>
                           )}
                         </Show>
-                        <AppBar
-                          onChooseLibrary={chooseLibrary}
-                          libraries={backend.libraries}
-                          onReopen={reload}
-                          request={barRequest()}
-                        />
+                        <Show when={choosing() && backend.libraries}>
+                          {(l) => (
+                            <LibrariesDialog
+                              libraries={l()}
+                              onChoose={chooseLibrary}
+                              onReopen={reload}
+                              onClose={() => setChoosing(false)}
+                            />
+                          )}
+                        </Show>
                       </Frame>
                     </HoverHostProvider>
                   </SelectionProvider>
