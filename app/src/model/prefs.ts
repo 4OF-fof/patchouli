@@ -3,8 +3,10 @@ import { toHex } from './color'
 import { applyScheme, colorOf, schemes } from './colorScheme'
 
 export type Sort = 'moved' | 'name' | 'kind'
-export type CardSize = 'S' | 'M' | 'L'
-const CARD_SIZES: readonly CardSize[] = ['S', 'M', 'L']
+/** カードの段の高さ（px）の範囲 */
+export const CARD_MIN = 80
+export const CARD_MAX = 320
+const CARD_DEFAULT = 140
 /** プラグインが足す画面。プラグインの id と画面の id を / でつなぐ。 */
 export type ScreenStart = `screen:${string}`
 /** 起動したときや新しいタブで開く page。各 page が書き出した形で持つ */
@@ -25,8 +27,8 @@ export interface Prefs {
   scheme: string
   /** サイドバーを重ねずに左のペインとして出すか */
   sidebarPinned: boolean
-  /** page の種類ごとのカードのサイズ。ないものは M */
-  cardSizes: Partial<Record<string, CardSize>>
+  /** page の種類ごとのカードの段の高さ（px） */
+  cardSizes: Partial<Record<string, number>>
   sort: Sort
   /** 動画や音声のサムネイルにマウスを乗せたときに再生するか */
   hoverPreview: boolean
@@ -89,10 +91,9 @@ const pick = <K extends Picked>(saved: Record<string, unknown>, key: K): Prefs[K
 const sizesOf = (v: unknown): Prefs['cardSizes'] =>
   typeof v === 'object' && v
     ? Object.fromEntries(
-        Object.entries(v).flatMap(([k, s]) => {
-          const size = CARD_SIZES.find((c) => c === s)
-          return size ? [[k, size]] : []
-        }),
+        Object.entries(v).flatMap(([k, s]) =>
+          typeof s === 'number' && s >= CARD_MIN && s <= CARD_MAX ? [[k, s]] : [],
+        ),
       )
     : {}
 
@@ -143,8 +144,8 @@ const schemeOf = (p: Prefs) => schemes().find((s) => s.id === p.scheme)
 /** いまの本文の背景色。 */
 export const paperOf = (p: Prefs) => toHex(colorOf(schemeOf(p), themeOf(p), 'paper'))
 
-export const cardSizeOf = (kind: string): CardSize => prefs().cardSizes[kind] ?? 'M'
-export const setCardSize = (kind: string, size: CardSize) =>
+export const cardSizeOf = (kind: string): number => prefs().cardSizes[kind] ?? CARD_DEFAULT
+export const setCardSize = (kind: string, size: number) =>
   setPrefs({ cardSizes: { ...prefs().cardSizes, [kind]: size } })
 
 const SCALE = { S: 0.85, M: 1, L: 1.2 } as const

@@ -12,18 +12,6 @@
   text-align: left;
   cursor: pointer;
 }
-.root[data-size='S'] {
-  --folder-w: 165px;
-  --folder-h: 90px;
-}
-.root[data-size='M'] {
-  --folder-w: 220px;
-  --folder-h: 120px;
-}
-.root[data-size='L'] {
-  --folder-w: 300px;
-  --folder-h: 165px;
-}
 .root:hover {
   color: var(--ink);
 }

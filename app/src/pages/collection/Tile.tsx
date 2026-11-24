@@ -3,14 +3,14 @@ import type { JSX } from '@solidjs/web'
 import { useSelectArea } from '../../media/Selection/Selection'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, thumbOf } from '../../model/library'
-import type { CardSize } from '../../model/prefs'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Icon } from '../../ui/Icon/Icon'
 import styles from './Tile.module.css'
 
 export interface TileProps {
   item: Item
-  size: CardSize
+  /** 段の高さ（px）。ノートの抜粋の長さを決める */
+  size: number
   onOpen: () => void
   /** カーソルを合わせて少し待つと重ねるもの（動画の再生など） */
   preview?: () => JSX.Element
@@ -20,6 +20,8 @@ export interface TileProps {
 
 /** カーソルが通り過ぎただけのカードでは、重ねるものを作らない */
 const PREVIEW_DELAY = 200
+
+const excerptSize = (px: number) => (px < 120 ? 'S' : px < 180 ? 'M' : 'L')
 
 /** 一覧のカード。サムネイルだけを出し、名前は読み上げとツールチップで伝える。 */
 export function Tile(props: TileProps) {
@@ -58,7 +60,7 @@ export function Tile(props: TileProps) {
         onClick={(e) => (area ? area.click(e, id(), open) : open())}
         {...middleClick(open)}
       >
-        <Thumb {...thumbOf(props.item, props.size)} title={props.item.name} />
+        <Thumb {...thumbOf(props.item, excerptSize(props.size))} title={props.item.name} />
         <Show when={hovered() && props.preview}>{(p) => p()()}</Show>
       </button>
       <Show when={area}>

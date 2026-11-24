@@ -3,13 +3,13 @@ import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
 import { sorter } from '../../model/filter'
 import { type Item, NOTE_LABEL } from '../../model/library'
-import { type CardSize, type Sort, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
+import { CARD_MAX, CARD_MIN, type Sort, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import { Button } from '../../ui/Button/Button'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Chip } from '../../ui/Chip/Chip'
-import { Segmented } from '../../ui/Choice/Segmented'
 import { Select } from '../../ui/Choice/Select'
+import { Slider } from '../../ui/Choice/Slider'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { FilterColumn } from './FilterColumn'
 import { type CollectionFilter, type FacetKey, NO_FILTER, chipLabel, facetsOf, filtering, matcher } from './filter'
@@ -17,19 +17,10 @@ import type { Info } from './info'
 import { Tile } from './Tile'
 import styles from './Collection.module.css'
 
-/** 段の高さ（px） */
-const HEIGHTS: Record<CardSize, number> = { S: 100, M: 140, L: 200 }
-
 const SORTS: { value: Sort; label: string }[] = [
   { value: 'moved', label: '更新順' },
   { value: 'name', label: '名前順' },
   { value: 'kind', label: '種類順' },
-]
-
-const SIZES: { value: CardSize; label: string }[] = [
-  { value: 'S', label: 'S' },
-  { value: 'M', label: 'M' },
-  { value: 'L', label: 'L' },
 ]
 
 const CHIP_KIND = { kinds: 'state', tags: 'tag', projects: 'project', ages: 'state' } as const
@@ -51,6 +42,8 @@ export function createCollection(o: CollectionOpts) {
   const [sortBy, setSortBy] = createSignal<Sort>(o.sort ?? prefs().sort)
   const [filter, setFilter] = createSignal<CollectionFilter>(NO_FILTER)
   const [filterOpen, setFilterOpen] = createSignal(false)
+  // 動かしているあいだの段の高さ。動かし終えたら設定に保存する
+  const [sliding, setSliding] = createSignal<number>()
   const match = createMemo(() => matcher(filter(), kindOf))
   const facets = createMemo(() => facetsOf(o.items(), kindOf, filter()).filter((f) => o.facets.includes(f.key)))
   const values = (key: FacetKey): readonly string[] => filter()[key]
@@ -76,8 +69,13 @@ export function createCollection(o: CollectionOpts) {
     kindOf,
     sortBy,
     setSortBy,
-    size: () => cardSizeOf(o.kind),
-    setSize: (s: CardSize) => setCardSize(o.kind, s),
+    /** 段の高さ（px） */
+    size: () => sliding() ?? cardSizeOf(o.kind),
+    slideSize: setSliding,
+    setSize: (px: number) => {
+      setCardSize(o.kind, px)
+      setSliding(undefined)
+    },
     filter,
     setFilter,
     filterOpen,
@@ -98,7 +96,15 @@ export function ViewTools(props: { c: Collection }) {
   return (
     <>
       <Select label="並び順" options={SORTS} value={props.c.sortBy()} onChange={props.c.setSortBy} />
-      <Segmented label="サイズ" options={SIZES} value={props.c.size()} onChange={props.c.setSize} />
+      <Slider
+        label="カードのサイズ"
+        min={CARD_MIN}
+        max={CARD_MAX}
+        step={4}
+        value={props.c.size()}
+        onInput={props.c.slideSize}
+        onChange={props.c.setSize}
+      />
     </>
   )
 }
@@ -169,7 +175,7 @@ export interface ItemGridProps {
 export function ItemGrid(props: ItemGridProps) {
   const preview = useHoverPreview()
   return (
-    <JustifiedList scroll={props.scroll} items={props.items} ratio={(it) => it.ratio} height={HEIGHTS[props.c.size()]}>
+    <JustifiedList scroll={props.scroll} items={props.items} ratio={(it) => it.ratio} height={props.c.size()}>
       {(it) => (
         <Tile
           item={it}
