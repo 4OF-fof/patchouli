@@ -889,6 +889,8 @@ export function App(props: AppProps) {
                                     y={m.y}
                                     anchor={m.anchor}
                                     onScreen={!!m.anchor}
+                                    keys={m.list}
+                                    rename={m.rename}
                                     pinned={ids().filter((id) => lib().pins.includes(id)).length}
                                     lib={lib()}
                                     tags={allTags()}

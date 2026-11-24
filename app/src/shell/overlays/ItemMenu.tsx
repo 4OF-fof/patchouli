@@ -1,4 +1,4 @@
-import { Match, Switch, createSignal } from 'solid-js'
+import { Match, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Library, Place } from '../../model/library'
 import { Button } from '../../ui/Button/Button'
 import { Dialog } from '../../ui/Dialog/Dialog'
@@ -21,6 +21,10 @@ export interface ItemMenuProps {
   anchor?: Element
   /** 開いている page の「その他」から出したとき。page のボタンや情報でできる操作と、開く操作は出さない */
   onScreen?: boolean
+  /** 一覧のカードから出したとき。開く・名前を変更・削除にショートカットを添える */
+  keys?: boolean
+  /** メニューを出さずに、名前の変更から始める */
+  rename?: boolean
   /** items のうち、ピン留めしている数 */
   pinned: number
   lib: Library
@@ -53,7 +57,8 @@ const section = (xs: MenuEntry[]): MenuEntry[] => (xs.length ? ['separator', ...
 
 /** 項目の右クリックメニュー。タグの追加と名前の変更は、メニューを閉じてから続きを出す。 */
 export function ItemMenu(props: ItemMenuProps) {
-  const [step, setStep] = createSignal<'menu' | 'tags' | 'rename'>('menu')
+  const [step, setStep] = createSignal<'menu' | 'tags' | 'rename'>(untrack(() => (props.rename ? 'rename' : 'menu')))
+  const key = (k: string) => (props.keys ? k : undefined)
   // メニューは項目を選ぶと先に閉じるので、続きを出すかは閉じたあとに決める
   let next: 'tags' | 'rename' | undefined
   const n = () => props.items.length
@@ -65,7 +70,7 @@ export function ItemMenu(props: ItemMenuProps) {
     const page = !props.onScreen
     const opens = it
       ? pick([
-          page && { label: '開く', icon: it.note ? 'note' : 'file', onSelect: props.onOpen },
+          page && { label: '開く', icon: it.note ? 'note' : 'file', keys: key('Enter'), onSelect: props.onOpen },
           page && { label: '新しいタブで開く', icon: 'newTab', onSelect: props.onOpenInTab },
           page && { label: '重ねて表示', icon: 'peek', onSelect: props.onPeek },
           props.onOpenDefault && { label: '既定のアプリで開く', icon: 'external', onSelect: props.onOpenDefault },
@@ -92,6 +97,7 @@ export function ItemMenu(props: ItemMenuProps) {
           it && {
             label: '名前を変更',
             icon: 'rename',
+            keys: key('F2'),
             onSelect: () => {
               next = 'rename'
             },
@@ -139,7 +145,11 @@ export function ItemMenu(props: ItemMenuProps) {
       ...section(edits),
       ...section(copies),
       ...plugins,
-      ...(del ? section([{ label: it ? '削除' : `${n()} 件を削除`, icon: 'trash', danger: true, onSelect: del }]) : []),
+      ...(del
+        ? section([
+            { label: it ? '削除' : `${n()} 件を削除`, icon: 'trash', keys: key('Delete'), danger: true, onSelect: del },
+          ])
+        : []),
     ].filter((x, i) => !(i === 0 && x === 'separator'))
   }
 

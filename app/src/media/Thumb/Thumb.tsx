@@ -72,7 +72,8 @@ export function Thumb(props: ThumbProps) {
     if (!menu || !props.id || props.menu === false) return
     e.preventDefault()
     e.stopPropagation()
-    menu.open(props.id, { x: e.clientX, y: e.clientY })
+    const list = e.currentTarget instanceof Element && !!e.currentTarget.closest('[data-card]')
+    menu.open(props.id, { x: e.clientX, y: e.clientY, list })
   }
   const formats = useFormats()
   const isMaking = () => !!props.id && making(props.id)

@@ -46,6 +46,10 @@ export interface MenuAt {
   x: number
   y: number
   anchor?: Element
+  /** 一覧のカードから開いたとき。一覧で効くショートカットをメニューに出す */
+  list?: boolean
+  /** メニューを出さずに、名前の変更から始める */
+  rename?: boolean
 }
 
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
@@ -65,8 +69,8 @@ export function createPlugins(d: PluginsDeps) {
       setMenu(undefined)
       return
     }
-    const ids = selection.has(id) ? selection.ids() : [id]
-    if (!selection.has(id)) selection.clear()
+    const ids = selection.has(id) && !at.rename ? selection.ids() : [id]
+    if (!selection.has(id) && !at.rename) selection.clear()
     const m = { ids, ...at }
     setMenu(m)
     setMenuPlugins(undefined)

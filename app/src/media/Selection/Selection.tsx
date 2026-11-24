@@ -2,6 +2,7 @@ import { Show, createContext, createSignal, onCleanup, onSettled, useContext } f
 import type { JSX } from '@solidjs/web'
 import { type Selection, createSelection } from '../../app/selection'
 import { useActions } from '../../shell/actions'
+import { useItemMenu } from '../Thumb/Thumb'
 import { useTabActive } from '../../shell/tabs/TabPane'
 import styles from './Selection.module.css'
 
@@ -40,7 +41,7 @@ const typing = (t: EventTarget | null) =>
 /**
  * カードを選べる範囲。Ctrl か Shift を押しているあいだはホバーしているカードに、選んでいるものがあればすべてのカードに選ぶ印を出す。
  * 空いた所からのドラッグで囲んで選ぶ。
- * 空いた所を押すか Esc で選択を外し、Ctrl A ですべて選ぶ。← → で前後のカードに移り、Delete で選んだ項目を削除する。
+ * 空いた所を押すか Esc で選択を外し、Ctrl A ですべて選ぶ。← → で前後のカードに移り、F2 で名前を変更し、Delete で選んだ項目を削除する。
  * カードは data-card を付けた要素で、並んだ順に移る。
  */
 export function SelectArea(props: SelectAreaProps) {
@@ -72,6 +73,13 @@ export function SelectArea(props: SelectAreaProps) {
     const now = el.ownerDocument.activeElement
     return !now || now === el.ownerDocument.body || el.contains(now)
   }
+  const itemMenu = useItemMenu()
+  // フォーカスしたカード、なければ 1 つだけ選んでいる項目
+  const target = () => {
+    const now = el.ownerDocument.activeElement
+    const card = now instanceof HTMLElement && el.contains(now) ? now.closest<HTMLElement>('[data-select]') : null
+    return card?.dataset.select ?? (sel.ids().length === 1 ? sel.ids()[0] : undefined)
+  }
   const step = (d: -1 | 1) => {
     const cards = [...el.querySelectorAll<HTMLElement>('[data-card]')]
     const now = cards.findIndex((c) => c === el.ownerDocument.activeElement)
@@ -83,6 +91,17 @@ export function SelectArea(props: SelectAreaProps) {
     { id: 'select-all', label: 'すべて選択', keys: 'Ctrl A', run: () => sel.set(props.order()) },
     { id: 'prev-card', label: '前の項目へ移動', keys: '←', keyOnly: true, enabled: canStep, run: () => step(-1) },
     { id: 'next-card', label: '次の項目へ移動', keys: '→', keyOnly: true, enabled: canStep, run: () => step(1) },
+    {
+      id: 'rename-card',
+      label: '項目の名前を変更',
+      keys: 'F2',
+      keyOnly: true,
+      enabled: () => !!itemMenu && !!target(),
+      run: () => {
+        const id = target()
+        if (id) itemMenu?.open(id, { x: 0, y: 0, rename: true })
+      },
+    },
     {
       id: 'delete-selected',
       label: '選択中の項目を削除',
