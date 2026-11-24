@@ -237,7 +237,9 @@ export function NotePage(props: { view: NoteView }) {
                     }}
                   </Show>
                   <Show when={current()}>
-                    <Related note={n()} body={body()} onOpen={open} onAddLink={(it) => editor?.appendLink(it)} />
+                    <div class={styles.end}>
+                      <Related note={n()} body={body()} onOpen={open} onAddLink={(it) => editor?.appendLink(it)} />
+                    </div>
                   </Show>
                 </article>
               </div>

@@ -3,9 +3,8 @@ import { toHex } from './color'
 import { applyScheme, colorOf, schemes } from './colorScheme'
 
 export type Sort = 'moved' | 'name' | 'kind'
-/** カードの段の高さ（px）の範囲 */
-export const CARD_MIN = 80
-export const CARD_MAX = 320
+/** カードの段の高さ（px）。帯のスライダーでこの段階から選ぶ */
+export const CARD_SIZES: readonly number[] = [80, 110, 140, 180, 240]
 const CARD_DEFAULT = 140
 /** プラグインが足す画面。プラグインの id と画面の id を / でつなぐ。 */
 export type ScreenStart = `screen:${string}`
@@ -91,9 +90,7 @@ const pick = <K extends Picked>(saved: Record<string, unknown>, key: K): Prefs[K
 const sizesOf = (v: unknown): Prefs['cardSizes'] =>
   typeof v === 'object' && v
     ? Object.fromEntries(
-        Object.entries(v).flatMap(([k, s]) =>
-          typeof s === 'number' && s >= CARD_MIN && s <= CARD_MAX ? [[k, s]] : [],
-        ),
+        Object.entries(v).flatMap(([k, s]) => (typeof s === 'number' && CARD_SIZES.includes(s) ? [[k, s]] : [])),
       )
     : {}
 

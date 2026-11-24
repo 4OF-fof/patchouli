@@ -124,6 +124,40 @@
   border-radius: var(--radius-sm);
 }
 
+/* 段階のスライダー。目盛りは線の下に置き、つまみ（11px）の中心が通る範囲に均等に並べる */
+.stepped {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  color: var(--ink-3);
+}
+.stepped:hover {
+  color: var(--ink-2);
+}
+.stepped .slider {
+  position: relative;
+  z-index: 1;
+  color: inherit;
+}
+.ticks {
+  position: absolute;
+  inset: 0 calc(11px / 2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.tick {
+  width: 7px;
+  height: 7px;
+  margin: 0 calc(-7px / 2);
+  border-radius: var(--radius-full);
+  background: var(--line-strong);
+}
+.tick[data-on] {
+  background: currentColor;
+}
+
 .select {
   height: var(--h-md);
   min-width: 180px;

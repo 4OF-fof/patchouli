@@ -14,18 +14,19 @@
   width: 100%;
   height: 100%;
 }
+/* 広い窓では、ジャケット・操作の列・波形を幅に合わせて大きくする */
 .body {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-48);
+  gap: clamp(var(--space-48), 4cqw, calc(var(--space-48) * 2));
   padding: var(--space-32) var(--space-48);
 }
 .cover {
   flex: none;
-  width: min(260px, 32cqw, 64cqh);
+  width: min(32cqw, 64cqh, clamp(260px, 30cqw - 140px, 440px));
   aspect-ratio: 1;
   display: flex;
   align-items: center;
@@ -44,7 +45,7 @@
 .side {
   flex: 1;
   min-width: 0;
-  max-width: 640px;
+  max-width: clamp(640px, 50cqw - 100px, 880px);
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
@@ -55,7 +56,7 @@
   touch-action: none;
 }
 .root[data-look='stage'] .wave {
-  height: calc(var(--h-lg) + var(--space-12));
+  height: clamp(calc(var(--h-lg) + var(--space-12)), 4cqw, calc(var(--h-lg) * 2));
   margin-top: var(--space-12);
 }
 .wave:focus-visible {

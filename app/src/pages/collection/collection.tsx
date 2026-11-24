@@ -4,7 +4,7 @@ import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
 import { sorter } from '../../model/filter'
 import { type Item, NOTE_LABEL } from '../../model/library'
-import { CARD_MAX, CARD_MIN, type Sort, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
+import { CARD_SIZES, type Sort, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import { Button } from '../../ui/Button/Button'
 import { IconButton } from '../../ui/Button/IconButton'
@@ -97,9 +97,7 @@ export function ViewTools(props: { c: Collection }) {
   return (
     <Slider
       label="カードのサイズ"
-      min={CARD_MIN}
-      max={CARD_MAX}
-      step={4}
+      steps={CARD_SIZES}
       value={props.c.size()}
       onInput={props.c.slideSize}
       onChange={props.c.setSize}
