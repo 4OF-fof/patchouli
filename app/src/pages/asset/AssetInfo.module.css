@@ -1,33 +1,13 @@
-.root {
-  width: var(--w-info);
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-12);
-  padding: var(--space-12) var(--pad-page) var(--space-16);
-  border-left: 1px solid var(--line);
-  overflow-y: auto;
-  font-size: var(--fs-control);
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 .pos {
-  min-width: var(--space-48);
-  color: var(--ink-2);
+  flex: none;
+  margin: 0 var(--space-2) 0 var(--space-4);
+  color: var(--muted);
+  font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
-  text-align: center;
-}
-
-.space {
-  flex: 1;
 }
 
 .none {
+  padding: var(--space-6) 0;
   color: var(--muted);
 }
 
@@ -37,39 +17,5 @@
   flex-direction: column;
   align-items: flex-start;
   gap: var(--space-4);
-}
-
-.file {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--space-4) var(--space-12);
-  margin: 0;
-  padding-top: var(--space-12);
-  border-top: 1px solid var(--line);
-  font-size: var(--fs-meta);
-}
-
-.label {
-  color: var(--muted);
-}
-
-.value {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--ink-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.actions {
-  display: flex;
-  font-size: var(--fs-meta);
-}
-
-.name {
-  margin: 0;
-  font-size: var(--fs-name);
-  font-weight: var(--fw-medium);
-  overflow-wrap: anywhere;
+  padding: var(--space-6) 0;
 }

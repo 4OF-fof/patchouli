@@ -1,13 +1,15 @@
 import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
-import { type Item, NOTE_LABEL, type Library, placeOf } from '../../model/library'
+import { type Item, NOTE_LABEL, type Library, placeOf, relDay, touchedLabel } from '../../model/library'
 import { onFlush } from '../../model/persist'
+import { bytes } from '../../model/units'
 import type { ItemDetails } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { placeMenu } from '../../shell/selection/places'
 import { middleClick } from '../../shell/tabs/newTab'
+import { ariaBool } from '../../ui/aria'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Chip } from '../../ui/Chip/Chip'
 import { Icon } from '../../ui/Icon/Icon'
@@ -37,22 +39,104 @@ export function useDetails(id: () => string | undefined) {
   return details
 }
 
-/** ラベルと欄を 2 列に並べる。子は FieldKey と欄を交互に置く */
-export function FieldGrid(props: { children: JSX.Element }) {
-  return <div class={styles.fields}>{props.children}</div>
-}
-
-export function FieldKey(props: { children: JSX.Element }) {
-  return <span class={styles.key}>{props.children}</span>
-}
-
-/** 下の区切り線の下に、ファイルの情報と操作を 1 行で並べる */
-export function FactsRow(props: { facts: string; children?: JSX.Element }) {
+/** 項目の page の右に置く情報の列。上に見出しの行、下に節を並べる */
+export function InfoPane(props: { head: JSX.Element; children: JSX.Element }) {
   return (
-    <div class={styles.foot}>
-      <span class={styles.facts}>{props.facts}</span>
-      {props.children}
+    <aside class={styles.pane} aria-label="情報">
+      <div class={styles.paneHead}>{props.head}</div>
+      <div class={styles.paneBody}>{props.children}</div>
+    </aside>
+  )
+}
+
+/** 見出しの行の名前。編集できないとき */
+export function InfoTitle(props: { children: JSX.Element }) {
+  return <span class={styles.paneTitle}>{props.children}</span>
+}
+
+/** 見出しの行で編集する名前 */
+export function InfoName(props: {
+  value: string
+  onChange: (name: string) => void
+  ref?: (el: HTMLInputElement) => void
+}) {
+  return <NameField class={styles.paneName} value={props.value} onChange={props.onChange} ref={props.ref} />
+}
+
+const [shut, setShut] = createSignal<ReadonlySet<string>>(new Set(['リンク']))
+
+/** 見出しを押して折りたためる節。開け閉めは項目と page をまたいで節の名前ごとに覚える */
+export function InfoSection(props: { title: string; count?: number; children: JSX.Element }) {
+  const open = () => !shut().has(props.title)
+  const toggle = () =>
+    setShut((s) => {
+      const next = new Set(s)
+      if (!next.delete(props.title)) next.add(props.title)
+      return next
+    })
+  return (
+    <section class={styles.section}>
+      <button type="button" class={styles.sectionHead} aria-expanded={ariaBool(open())} onClick={toggle}>
+        <Icon name="chevronDown" size={14} class={styles.fold} />
+        {props.title}
+        <Show when={props.count !== undefined}>
+          <span class={styles.sectionCount}>{props.count}</span>
+        </Show>
+      </button>
+      <Show when={open()}>
+        <div class={styles.rows}>{props.children}</div>
+      </Show>
+    </section>
+  )
+}
+
+/** 節の 1 行。ラベルを左、値を右に置く。stack は値を下に広げる（複数行の入力など） */
+export function InfoRow(props: { label: JSX.Element; stack?: boolean; children: JSX.Element }) {
+  return (
+    <div class={styles.row} data-stack={props.stack || undefined}>
+      <span class={styles.key}>{props.label}</span>
+      <div class={styles.value}>{props.children}</div>
     </div>
+  )
+}
+
+/** 節の行の下に置く操作 */
+export function InfoActions(props: { children: JSX.Element }) {
+  return <div class={styles.actions}>{props.children}</div>
+}
+
+export interface FileRow {
+  label: string
+  value: string
+  /** 押して開ける値（素材が指す URL） */
+  open?: () => void
+}
+
+/** ライブラリの項目のファイルの情報。種類・プラグインが足す詳細・URL かサイズ・更新日 */
+export function itemFileRows(lib: Library, it: Item, d: ItemDetails | undefined, openLink?: (url: string) => void) {
+  const url = d?.url
+  return [
+    { label: '種類', value: kindOf(lib, it) },
+    ...(d?.rows ?? []),
+    ...(url ? [{ label: 'URL', value: url, open: openLink && (() => openLink(url)) }] : []),
+    ...(d && !url ? [{ label: 'サイズ', value: bytes(d.size) }] : []),
+    { label: '更新日', value: it.mtime ? touchedLabel(lib.today, new Date(it.mtime)) : relDay(lib, it.moved) },
+  ] satisfies FileRow[]
+}
+
+export function FileRows(props: { rows: FileRow[] }) {
+  return (
+    <For each={props.rows}>
+      {(r) => (
+        <InfoRow label={r.label}>
+          <span class={styles.clip} title={r.value}>
+            <Show when={r.open} fallback={r.value}>
+              {(open) => <TextButton onClick={() => open()()}>{r.value}</TextButton>}
+            </Show>
+          </span>
+        </InfoRow>
+      )}
+    </For>
   )
 }
 

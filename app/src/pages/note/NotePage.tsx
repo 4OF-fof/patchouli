@@ -251,7 +251,7 @@ export function NotePage(props: { view: NoteView }) {
               />
             </div>
             <Slide open={infoShown()} from="right">
-              <NoteInfo item={n()} />
+              <NoteInfo item={n()} onClose={toggleInfo} />
             </Slide>
           </>
         )}

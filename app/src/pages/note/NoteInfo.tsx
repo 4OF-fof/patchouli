@@ -1,62 +1,71 @@
 import { Show } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav } from '../../app/services'
 import type { Item } from '../../model/library'
-import { bytes } from '../../model/units'
+import { IconButton } from '../../ui/Button/IconButton'
 import { TextList } from '../../ui/TextList/TextList'
 import {
-  FactsRow,
-  FieldGrid,
-  FieldKey,
+  FileRows,
+  InfoActions,
+  InfoPane,
+  InfoRow,
+  InfoSection,
+  InfoTitle,
   PlaceField,
   TagField,
   TextButton,
   UrlField,
-  kindOf,
+  itemFileRows,
   useDetails,
 } from '../item/fields'
-import styles from './NoteInfo.module.css'
 
-/** ノートの右の列。所属・別名・タグ・URL・ファイルの情報を並べる。 */
-export function NoteInfo(props: { item: Item }) {
+/** ノートの右の列。所属・別名・タグ・URL と、ファイルの情報を節に分けて並べる。 */
+export function NoteInfo(props: { item: Item; onClose: () => void }) {
   const { lib } = useLibrary()
   const backend = useBackend()
   const edits = useEdits()
   const nav = useNav()
   const details = useDetails(() => props.item.id)
   const id = () => props.item.id
-  const facts = () => {
-    const d = details()
-    return [kindOf(lib(), props.item), ...(d?.rows.map((r) => r.value) ?? []), d ? bytes(d.size) : undefined]
-      .filter(Boolean)
-      .join('・')
-  }
   return (
-    <aside class={styles.root} aria-label="情報">
-      <FieldGrid>
-        <FieldKey>所属</FieldKey>
-        <PlaceField item={props.item} />
-        <FieldKey>別名</FieldKey>
-        <TextList
-          name="別名"
-          values={props.item.aliases ?? []}
-          reject={(v) => v === props.item.name}
-          onChange={(list) => edits.setAliases(id(), list)}
-        />
-        <FieldKey>タグ</FieldKey>
-        <TagField item={props.item} />
-        <FieldKey>URL</FieldKey>
-        <UrlField
-          value={props.item.url}
-          onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
-          onOpen={nav.openPage}
-        />
-      </FieldGrid>
-      <div class={styles.space} />
-      <FactsRow facts={facts()}>
+    <InfoPane
+      head={
+        <>
+          <InfoTitle>{props.item.name}</InfoTitle>
+          <IconButton icon="close" size="sm" label="情報を閉じる" onClick={() => props.onClose()} />
+        </>
+      }
+    >
+      <InfoSection title="基本">
+        <InfoRow label="所属">
+          <PlaceField item={props.item} />
+        </InfoRow>
+        <InfoRow label="別名" stack>
+          <TextList
+            name="別名"
+            values={props.item.aliases ?? []}
+            reject={(v) => v === props.item.name}
+            onChange={(list) => edits.setAliases(id(), list)}
+          />
+        </InfoRow>
+        <InfoRow label="タグ">
+          <TagField item={props.item} />
+        </InfoRow>
+        <InfoRow label="URL">
+          <UrlField
+            value={props.item.url}
+            onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
+            onOpen={nav.openPage}
+          />
+        </InfoRow>
+      </InfoSection>
+      <InfoSection title="ファイル">
+        <FileRows rows={itemFileRows(lib(), props.item, details())} />
         <Show when={backend.openItemDefault}>
-          <TextButton onClick={() => void backend.openItemDefault?.(id())}>既定のアプリで開く</TextButton>
+          <InfoActions>
+            <TextButton onClick={() => void backend.openItemDefault?.(id())}>既定のアプリで開く</TextButton>
+          </InfoActions>
         </Show>
-      </FactsRow>
-    </aside>
+      </InfoSection>
+    </InfoPane>
   )
 }
