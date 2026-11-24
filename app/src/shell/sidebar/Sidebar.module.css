@@ -45,7 +45,6 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 .list {
   display: flex;
@@ -96,6 +95,9 @@
 .entry:hover {
   background: var(--hover);
   color: var(--ink);
+}
+.add {
+  color: var(--muted);
 }
 .entry[aria-current='page'] {
   background: var(--accent-soft);

@@ -71,12 +71,17 @@ export function Sidebar(props: SidebarProps) {
           <button type="button" class={styles.more} onClick={() => props.onAllProjects()}>
             すべて表示
           </button>
-          <Show when={props.onCreateProject}>
-            {(create) => <IconButton icon="plus" size="sm" label="プロジェクトを作成" onClick={() => create()()} />}
-          </Show>
         </div>
         <div class={styles.list}>
           <For each={props.projects}>{(p) => <Entry entry={p} onSelect={() => props.onProject(p.id)} />}</For>
+          <Show when={props.onCreateProject}>
+            {(create) => (
+              <button type="button" class={[styles.entry, styles.add]} onClick={() => create()()}>
+                <Icon name="plus" size={14} class={styles.icon} />
+                <span class={styles.label}>プロジェクトを作成</span>
+              </button>
+            )}
+          </Show>
         </div>
         <div class={styles.section}>
           <span class={styles.heading}>タグ</span>
