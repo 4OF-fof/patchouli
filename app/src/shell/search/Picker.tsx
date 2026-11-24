@@ -1,0 +1,161 @@
+import { Loading, createEffect, createMemo, createSignal, createUniqueId } from 'solid-js'
+import { type Item, type Library, type Place, newerFirst, samePlace } from '../../model/library'
+import type { Chip, SearchFn } from '../../model/search'
+import { type Hint, Palette, type PaletteChip } from './Palette'
+import { createItemQuery, peek } from './query'
+import { type Row, Results, Tiles, optionId } from './Results'
+
+export interface PickerProps {
+  lib: Library
+  search: SearchFn
+  /** 埋め込む素材を選ぶとき。サムネイルを大きく並べ、ノートは出さない */
+  embed?: boolean
+  /** この所属の項目を先に出す */
+  place?: Place
+  /** 出さない項目（リンク元のノート） */
+  exclude?: string
+  /** 開いたときの入力 */
+  query?: string
+  onPick: (it: Item) => void
+  onCreate?: (name: string) => void
+  onClose: () => void
+}
+
+const LINK = 8
+const COLUMNS = 5
+// 素材は、終わり近くまでスクロールするたびに PAGE 件ずつ足して出す
+const PAGE = COLUMNS * 4
+
+const chipKind = (c: Chip): PaletteChip['kind'] =>
+  c.filter.kind === 'tag' ? 'tag' : c.filter.kind === 'place' ? 'project' : 'state'
+
+/** ノートからリンクする項目や埋め込む素材を選ぶパレット。 */
+export function Picker(props: PickerProps) {
+  const listId = createUniqueId()
+  const [idx, setIdx] = createSignal(0)
+  const [shown, setShown] = createSignal(PAGE)
+  const lib = () => props.lib
+  const q = createItemQuery({ lib, search: props.search, active: () => true, initial: props.query })
+  createEffect(
+    () => [q.query(), q.chips()],
+    () => {
+      setIdx(0)
+      setShown(PAGE)
+    },
+  )
+  const ok = (it: Item) => it.id !== props.exclude && (!props.embed || !it.note)
+  const near = (it: Item) => (props.place && samePlace(it, props.place) ? 0 : 1)
+  const found = createMemo(() => {
+    const asked = q.query().trim() || q.chips().length
+    const list = asked
+      ? q.found().filter((f) => ok(f.it))
+      : lib()
+          .items.filter(ok)
+          .toSorted(newerFirst)
+          .map((it) => ({ it, hit: undefined }))
+    return list.toSorted((a, b) => near(a.it) - near(b.it))
+  })
+  const items = createMemo(() => found().slice(0, props.embed ? shown() : LINK))
+  const rows = createMemo<Row[]>(() => {
+    const out: Row[] = q.typed().map((c) => ({ type: 'filter', c }))
+    for (const f of items()) out.push({ type: 'item', it: f.it, hit: f.hit })
+    const text = q.query().trim()
+    if (text && props.onCreate && !q.parsed().loose.length && !q.chips().length) out.push({ type: 'create', q: text })
+    return out
+  })
+  const count = () => (props.embed ? (peek(items)?.length ?? 0) : (peek(rows)?.length ?? 0))
+  const more = () => {
+    if (props.embed && shown() < found().length) setShown(shown() + PAGE)
+  }
+
+  const run = (r: Row | undefined) => {
+    if (r?.type === 'filter') q.commit(r.c)
+    else if (r?.type === 'item') props.onPick(r.it)
+    else if (r?.type === 'create') props.onCreate?.(r.q)
+  }
+  const moveBy = (by: number) => {
+    const n = count()
+    if (!n) return
+    const next = Math.max(0, Math.min(n - 1, idx() + by))
+    setIdx(next)
+    if (next >= n - COLUMNS) more()
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.isComposing) return
+    if (e.key === 'Backspace' && !q.query() && q.chips().length) {
+      e.preventDefault()
+      q.setChips(q.chips().slice(0, -1))
+    } else if (e.key === 'Tab') {
+      const c = q.typed()[0]
+      if (!c) return
+      e.preventDefault()
+      q.commit(c)
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const step = props.embed ? COLUMNS : 1
+      moveBy(e.key === 'ArrowDown' ? step : -step)
+    } else if (props.embed && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !q.query()) {
+      e.preventDefault()
+      moveBy(e.key === 'ArrowRight' ? 1 : -1)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      const text = q.query().trim()
+      if ((e.ctrlKey || e.metaKey) && text && props.onCreate && !props.embed) props.onCreate(text)
+      else if (props.embed) {
+        const it = peek(items)?.[idx()]?.it
+        if (it) props.onPick(it)
+      } else run(peek(rows)?.[idx()])
+    }
+  }
+
+  const hints = (): Hint[] =>
+    props.embed
+      ? [
+          ['↑ ↓ ← →', '選択'],
+          ['Enter', '埋め込む'],
+          ['Esc', '閉じる'],
+        ]
+      : [
+          ['Enter', 'リンク'],
+          ...(props.onCreate ? [['Ctrl Enter', 'ノートを作成'] satisfies Hint] : []),
+          ['Esc', '閉じる'],
+        ]
+
+  return (
+    <Loading>
+      <Palette
+        label={props.embed ? '埋め込む素材を選択' : 'リンク先を選択'}
+        badge={props.embed ? '埋め込み' : 'リンク'}
+        placeholder={props.embed ? '埋め込む素材を検索' : 'リンクするノートや素材を検索'}
+        chips={q.chips().map((c) => ({ label: c.label, kind: chipKind(c) }))}
+        onRemoveChip={q.removeChip}
+        query={q.query()}
+        listId={listId}
+        activeId={count() ? optionId(listId, idx()) : undefined}
+        wide={props.embed}
+        hints={hints()}
+        syntax="# タグ　@ 場所　. 種類　- 除外"
+        results={
+          props.embed ? (
+            <Tiles
+              id={listId}
+              lib={lib()}
+              items={items().map((f) => f.it)}
+              total={found().length}
+              filters={q.typed()}
+              selected={idx()}
+              onPick={props.onPick}
+              onFilter={q.commit}
+            />
+          ) : (
+            <Results id={listId} lib={lib()} rows={rows()} selected={idx()} terms={q.terms()} onRun={run} />
+          )
+        }
+        onMore={more}
+        onQueryInput={(text) => q.setQuery(text)}
+        onKeyDown={onKeyDown}
+        onClose={props.onClose}
+      />
+    </Loading>
+  )
+}

@@ -36,12 +36,13 @@ import { liftTab } from './shell/tabs/liftTab'
 import { paneWith, swappedIn } from './shell/split/spaces'
 import { Stage } from './shell/split/Stage'
 import { TabStrip } from './shell/tabs/TabStrip'
-import { HostProvider } from './window/host'
+import { type Host, HostProvider } from './window/host'
+import { Search, type SearchMode } from './shell/search/Search'
 import { Popout } from './window/Popout'
 import { rememberBackground, watchPopouts } from './window/controls'
 import { watchViewport } from './window/viewport'
 import { schemes } from './model/colorScheme'
-import { applyPrefs, paperOf, prefs, screenStart, setPrefs } from './model/prefs'
+import { applyPrefs, paperOf, prefs, screenStart, setPrefs, themeOf } from './model/prefs'
 import { flush as flushWrites } from './model/persist'
 import { createSelection } from './app/selection'
 import { SelectionProvider } from './components/media/Selection/Selection'
@@ -100,6 +101,8 @@ const showPrefs = () => {
   applyPrefs(prefs())
   rememberBackground(paperOf(prefs()))
 }
+
+const toggleTheme = () => setPrefs({ theme: themeOf(prefs()) === 'light' ? 'dark' : 'light' })
 
 export function App(props: AppProps) {
   const backend = props.backend
@@ -444,12 +447,26 @@ export function App(props: AppProps) {
     },
   )
 
+  const [searching, setSearching] = createSignal<{ mode: SearchMode; host: Host }>()
+  const openSearch = (mode: SearchMode = 'search') =>
+    setSearching({ mode, host: untrack(() => hostOfTab(currentTab())) })
   onSettled(() =>
     actions.add({
       page: false,
       active: () => true,
       list: () => [
+        { id: 'search', label: '検索', icon: 'search', keys: 'Ctrl P', run: () => openSearch() },
         { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => onGo('tidy') },
+        { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => onGo('all') },
+        { id: 'projects', label: 'プロジェクト一覧を開く', icon: 'project', run: () => onGo('projects') },
+        { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => onGo('tags') },
+        ...screenPlaces().map((s) => ({
+          id: `screen:${s.place}`,
+          label: `${s.label}を開く`,
+          icon: s.icon,
+          run: () => onGo(s.place),
+        })),
+        { id: 'home', label: 'ホームに戻る', icon: 'home', run: () => onGo('home') },
         { id: 'newNote', label: '新しいノートを作成', icon: 'newNote', keys: 'Ctrl N', run: () => void createNote() },
         {
           id: 'newTab',
@@ -465,6 +482,20 @@ export function App(props: AppProps) {
           keys: 'Ctrl \\',
           run: () => setSidebarOpen(currentWin(), !sidebarOpen(currentWin())),
         },
+        ...(backend.libraries || chooseLibrary
+          ? [
+              {
+                id: 'library',
+                label: 'ライブラリを切り替え',
+                icon: 'library' as const,
+                run: () => (backend.libraries ? setBarRequest({ state: 'libraries' }) : void chooseLibrary?.()),
+              },
+            ]
+          : []),
+        { id: 'newWindow', label: '新しいウィンドウを開く', icon: 'external', run: openNewWindow },
+        { id: 'plugins', label: 'プラグインを開く', icon: 'plugin', run: () => setBarRequest({ state: 'plugins' }) },
+        { id: 'settings', label: '設定を開く', icon: 'settings', run: () => setBarRequest({ state: 'settings' }) },
+        { id: 'theme', label: 'テーマを切り替え', icon: 'theme', run: toggleTheme },
       ],
     }),
   )
@@ -741,7 +772,7 @@ export function App(props: AppProps) {
           sidebarOpen={sidebarOpen(k)}
           pinned={prefs().sidebarPinned}
           onSidebar={(open) => setSidebarOpen(k, open)}
-          onSearch={() => setBarRequest({ state: 'search' })}
+          onSearch={() => openSearch()}
           onStage={(el) =>
             setPopStages((m) => {
               const n = new Map(m)
@@ -816,7 +847,7 @@ export function App(props: AppProps) {
                         sidebarOpen={sidebarOpen(MAIN_WIN)}
                         pinned={prefs().sidebarPinned}
                         onSidebar={(open) => setSidebarOpen(MAIN_WIN, open)}
-                        onSearch={() => setBarRequest({ state: 'search' })}
+                        onSearch={() => openSearch()}
                         toast={
                           <>
                             {brokenNotice()}
@@ -1073,16 +1104,28 @@ export function App(props: AppProps) {
                             )
                           }}
                         </Show>
+                        <Show when={searching()}>
+                          {(s) => (
+                            <HostProvider value={() => s().host}>
+                              <Search
+                                mode={s().mode}
+                                lib={lib()}
+                                search={backend.search}
+                                actions={actions.actions}
+                                recent={opened()}
+                                contentSearch={backend.contentSearch}
+                                autoTag={backend.autoTag}
+                                onOpenProject={(name) => go({ s: 'project', name })}
+                                onOpenGroup={openGroup}
+                                onOpenTag={(tag) => go({ s: 'tag', tag })}
+                                onOpenItem={(id, at) => openItem(id, undefined, at)}
+                                onCreate={(name) => void createNote(name)}
+                                onClose={() => setSearching(undefined)}
+                              />
+                            </HostProvider>
+                          )}
+                        </Show>
                         <AppBar
-                          lib={lib()}
-                          search={backend.search}
-                          onGo={onGo}
-                          onOpenProject={(name) => go({ s: 'project', name })}
-                          onOpenGroup={openGroup}
-                          onOpenTag={(tag) => go({ s: 'tag', tag })}
-                          onOpenItem={(id, at) => openItem(id, undefined, at)}
-                          recent={opened()}
-                          onCreate={createNote}
                           library={props.location}
                           onChooseLibrary={chooseLibrary}
                           libraries={backend.libraries}
@@ -1093,13 +1136,11 @@ export function App(props: AppProps) {
                           remote={backend.remote}
                           exportFile={backend.exportFile}
                           autoTag={backend.autoTag}
-                          contentSearch={backend.contentSearch}
                           onReopen={reload}
                           loadPlugins={() => backend.plugins()}
                           pluginActions={backend.pluginActions}
                           onPluginsChanged={reloadPlugins}
                           request={barRequest()}
-                          onNewWindow={openNewWindow}
                           screens={screenPlaces()}
                         />
                       </Frame>

@@ -5,7 +5,6 @@ import { sampleLibrary } from '../../dev/samples/library'
 import { AppBar } from '../AppBar'
 import { ScreenFrame } from '../ScreenFrame'
 import type { JSX } from '@solidjs/web'
-import type { Library } from '../../model/library'
 import { ProjectScreen, type ProjectScreenProps } from './ProjectScreen'
 
 const meta = {
@@ -15,15 +14,15 @@ const meta = {
 export default meta
 type Story = StoryObj
 
-const frame = (lib: Library, screen: JSX.Element, extra?: JSX.Element) => (
-  <ScreenFrame bar={<AppBar lib={lib} />}>
+const frame = (screen: JSX.Element, extra?: JSX.Element) => (
+  <ScreenFrame bar={<AppBar />}>
     {screen}
     {extra}
   </ScreenFrame>
 )
 const project = (o: Partial<ProjectScreenProps> = {}, name = '秋の企画', extra?: JSX.Element) => {
   const lib = sampleLibrary()
-  return frame(lib, <ProjectScreen lib={lib} name={name} {...o} />, extra)
+  return frame(<ProjectScreen lib={lib} name={name} {...o} />, extra)
 }
 
 export const Default: Story = { render: () => project() }
@@ -47,6 +46,6 @@ export const Created: Story = {
   name: '新規作成',
   render: () => {
     const { lib, name } = withEmptyProject(sampleLibrary())
-    return frame(lib, <ProjectScreen lib={lib} name={name} editing />)
+    return frame(<ProjectScreen lib={lib} name={name} editing />)
   },
 }

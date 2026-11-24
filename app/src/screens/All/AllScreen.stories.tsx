@@ -16,7 +16,7 @@ export const Default: Story = {
   render: () => {
     const lib = sampleLibrary()
     return (
-      <ScreenFrame bar={<AppBar lib={lib} />}>
+      <ScreenFrame bar={<AppBar />}>
         <AllScreen lib={lib} />
       </ScreenFrame>
     )

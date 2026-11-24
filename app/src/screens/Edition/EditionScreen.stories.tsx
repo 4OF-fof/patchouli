@@ -25,7 +25,7 @@ const edition = (
 ) => {
   const lib = sampleLibrary()
   return (
-    <ScreenFrame bar={<AppBar lib={lib} />} toast={o.toast}>
+    <ScreenFrame bar={<AppBar />} toast={o.toast}>
       <EditionScreen
         lib={lib}
         pinnedProjects={PINNED_PROJECTS}
@@ -70,7 +70,7 @@ export const Empty: Story = {
   render: () => {
     const lib = buildLibrary([], [], TODAY)
     return (
-      <ScreenFrame bar={<AppBar lib={lib} />}>
+      <ScreenFrame bar={<AppBar />}>
         <EditionScreen lib={lib} location="D:\Library\Example" />
       </ScreenFrame>
     )

@@ -24,7 +24,7 @@ import { onFlush } from '../model/persist'
 import type { SearchFn } from '../model/search'
 import { ICON_NAMES, Icon, type IconName } from '../ui/Icon/Icon'
 import { raise } from '../ui/Popover/raise'
-import { LinkPicker } from '../components/nav/LinkPicker/LinkPicker'
+import { Picker } from '../shell/search/Picker'
 import { QuickView } from '../components/overlay/QuickView/QuickView'
 import { type SlashAction, type SlashItem, slashMatches } from './commands'
 import { asNewTab } from '../shell/tabs/newTab'
@@ -1026,7 +1026,7 @@ export function NoteEditor(props: NoteEditorProps) {
       </Show>
       <Show when={picking()}>
         {(p) => (
-          <LinkPicker
+          <Picker
             lib={props.lib}
             search={props.search ?? (async () => [])}
             embed={p().embed}

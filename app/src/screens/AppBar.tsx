@@ -8,8 +8,6 @@ import {
   createSignal,
   latest,
   omit,
-  onCleanup,
-  onSettled,
   refresh,
   useContext,
 } from 'solid-js'
@@ -19,7 +17,6 @@ import type {
   AppSettingsActions,
   AutoTagActions,
   AutoTagProgress,
-  ContentSearch,
   Developer,
   DeveloperActions,
   LibraryActions,
@@ -27,65 +24,30 @@ import type {
   StartupActions,
   TidyActions,
 } from '../backend/types'
-import { Spinner } from '../components/base/Spinner/Spinner'
-import { HelpDialog } from '../components/dialog/HelpDialog/HelpDialog'
 import { LibrariesDialog } from '../components/dialog/LibrariesDialog/LibrariesDialog'
 import { PluginsDialog } from '../components/dialog/PluginsDialog/PluginsDialog'
-import { SettingsDialog, type SettingsPage } from '../components/dialog/SettingsDialog/SettingsDialog'
-import { SearchPalette } from '../components/nav/SearchPalette/SearchPalette'
-import type { Library } from '../model/library'
+import { SettingsDialog } from '../components/dialog/SettingsDialog/SettingsDialog'
 import { schemes, setSchemes } from '../model/colorScheme'
-import { prefs, setPrefs, themeOf } from '../model/prefs'
+import { prefs, setPrefs } from '../model/prefs'
 import { builtinReport } from '../plugins/builtin'
 import type { PluginActions, PluginReport } from '../plugins/types'
-import {
-  type Candidate,
-  type Chip,
-  candidates,
-  chipOf,
-  type SearchFn,
-  commandScore,
-  fold,
-  markTerms,
-  parseQuery,
-  rankHits,
-  recentItems,
-} from '../model/search'
-import type { Hint } from '../components/nav/SearchPalette/SearchPalette'
+import { loadOn, peek } from '../shell/search/query'
 import styles from './AppBar.module.css'
-import { type Row, SearchResults } from '../components/nav/SearchResults/SearchResults'
-import { ResultHeading } from '../components/nav/ResultRow/ResultRow'
-import type { BarRequest, BarState, Place, ScreenPlace } from '../app/view'
+import type { BarRequest, BarState, ScreenPlace } from '../app/view'
 
 export interface AppBarProps {
-  lib: Library
-  /** なければ、検索で項目を出さない */
-  search?: SearchFn
   initial?: BarState
-  query?: string
-  onGo?: (to: Place) => void
-  onOpenProject?: (name: string) => void
-  onOpenGroup?: (id: string) => void
-  onOpenTag?: (tag: string) => void
-  /** at は、内容での検索で当たった区間の始まり（秒） */
-  onOpenItem?: (id: string, at?: number) => void
-  /** 最近開いた項目の ID。新しい順。検索欄が空のときに出す */
-  recent?: string[]
-  onCreate?: (name?: string) => void
   library?: string
   onChooseLibrary?: () => void | Promise<void>
   libraries?: LibraryActions
   tidy?: TidyActions
   developer?: DeveloperActions
   autoTag?: AutoTagActions
-  contentSearch?: ContentSearch
   onReopen?: () => void
   loadPlugins?: () => Promise<PluginReport>
   pluginActions?: PluginActions
   onPluginsChanged?: (quiet?: boolean) => void | Promise<void>
   request?: BarRequest
-  /** あれば、コマンドから新しいウィンドウを開ける。 */
-  onNewWindow?: () => void
   appSettings?: AppSettingsActions
   startup?: StartupActions
   remote?: RemoteActions
@@ -109,40 +71,12 @@ export function BarButton(props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & {
   )
 }
 
-const toggleTheme = () => setPrefs({ theme: themeOf(prefs()) === 'light' ? 'dark' : 'light' })
-
-/** key が変わったときに読み直す。key がないあいだは、前に読んだものを残す。 */
-function loadOn<K, T>(key: () => K | false | null | undefined, load: (k: K) => Promise<T>) {
-  const k = createMemo(key)
-  return createMemo<T | undefined>((prev) => {
-    const v = k()
-    return v ? load(v) : prev
-  })
-}
-
-/** 読み終えていなければ undefined。ハンドラーから読むときに使う。 */
-const peek = <T,>(r: () => T) => {
-  try {
-    return latest(r)
-  } catch {
-    return undefined
-  }
-}
-
 type Read = <T>(r: () => T) => T | undefined
 
+/** 設定・プラグイン・ライブラリのダイアログ。 */
 export function AppBar(props: AppBarProps) {
-  const init = props.initial ?? 'closed'
-  const [state, setState] = createSignal<BarState>(init)
-  // 「>」などを取り除いて同じ値に戻したときも、入力欄を書き直す
-  const [query, setQuery] = createSignal(props.query ?? '', { equals: false })
-  const [idx, setIdx] = createSignal(0)
+  const [state, setState] = createSignal<BarState>(props.initial ?? 'closed')
   const [pick, setPick] = createSignal<BarRequest['plugin']>()
-  const [settingsPage, setSettingsPage] = createSignal<SettingsPage>()
-  const openSettings = (page?: SettingsPage) => {
-    setSettingsPage(page)
-    setState('settings')
-  }
   createEffect(
     () => props.request,
     (r) => {
@@ -151,9 +85,6 @@ export function AppBar(props: AppBarProps) {
       setState(r.state)
     },
   )
-  const lib = () => props.lib
-  const [chips, setChips] = createSignal<Chip[]>([])
-  const searching = () => state() === 'search' || state() === 'command' || state() === 'prompt'
   const chooseLibrary = () => {
     if (props.libraries) return setState('libraries')
     close()
@@ -161,255 +92,8 @@ export function AppBar(props: AppBarProps) {
   }
   const close = () => {
     setState('closed')
-    setQuery('')
-    setChips([])
-    setIdx(0)
     setPick(undefined)
   }
-  type Command = Extract<Row, { type: 'cmd' }>
-  const commands = (): Command[] => [
-    { type: 'cmd', icon: 'tag', label: '分類の確認を開く', key: 'Ctrl U', run: () => props.onGo?.('tidy') },
-    { type: 'cmd', icon: 'grid', label: 'すべての項目', key: '', run: () => props.onGo?.('all') },
-    { type: 'cmd', icon: 'project', label: 'プロジェクト一覧', key: '', run: () => props.onGo?.('projects') },
-    { type: 'cmd', icon: 'hash', label: 'タグ一覧', key: '', run: () => props.onGo?.('tags') },
-    ...(props.screens ?? []).map((s): Command => ({
-      type: 'cmd',
-      icon: s.icon,
-      label: `${s.label}を開く`,
-      key: '',
-      run: () => props.onGo?.(s.place),
-    })),
-    { type: 'cmd', icon: 'newNote', label: '新しいノートを作成', key: 'Ctrl N', run: () => props.onCreate?.() },
-    { type: 'cmd', icon: 'home', label: 'ホームに戻る', key: '', run: () => props.onGo?.('home') },
-    ...(props.onChooseLibrary
-      ? [
-          {
-            type: 'cmd' as const,
-            icon: 'library' as const,
-            label: 'ライブラリを切り替え',
-            key: '',
-            run: () => void chooseLibrary(),
-          },
-        ]
-      : []),
-    ...(props.onNewWindow
-      ? [
-          {
-            type: 'cmd' as const,
-            icon: 'external' as const,
-            label: '新しいウィンドウを開く',
-            key: '',
-            run: () => props.onNewWindow?.(),
-          },
-        ]
-      : []),
-    { type: 'cmd', icon: 'plugin', label: 'プラグインを開く', key: '', run: () => setState('plugins') },
-    { type: 'cmd', icon: 'settings', label: '設定を開く', key: '', run: () => openSettings() },
-    { type: 'cmd', icon: 'keyboard', label: 'ショートカット一覧', key: '', run: () => setState('help') },
-    { type: 'cmd', icon: 'theme', label: 'テーマを切り替え', key: '', run: toggleTheme },
-  ]
-  const parsed = createMemo(() => parseQuery(query()))
-  const filters = () => chips().map((c) => c.filter)
-  const terms = () => (state() === 'command' ? parsed().terms : markTerms(parsed()))
-  const RECENT = 8
-  // 項目は、終わり近くまでスクロールするたびに PAGE 件ずつ足して出す
-  const PAGE = 30
-  const [shown, setShown] = createSignal(PAGE)
-  createEffect(
-    () => [state(), query(), chips()],
-    () => {
-      setShown(PAGE)
-    },
-  )
-  const asking = () => state() === 'search' && !!(query().trim() || chips().length)
-  const itemHits = loadOn(
-    () => asking() && { q: query(), chips: filters() },
-    async (k) => (await props.search?.(k.q, k.chips).catch(() => [])) ?? [],
-  )
-  const found = createMemo(() => (asking() ? rankHits(lib(), latest(itemHits) ?? [], props.recent) : []))
-  // 「-」の語の候補に出す、その語を含む項目の数
-  const containing = loadOn(
-    () => {
-      const t = parsed().typing
-      return state() === 'search' && t?.kind === 'not' && t.text ? `"${t.raw}"` : undefined
-    },
-    async (q) => (await props.search?.(q, []).catch(() => []))?.length ?? 0,
-  )
-  const more = () => {
-    if (shown() < found().length) setShown(shown() + PAGE)
-  }
-  const rows = createMemo<Row[]>(() => {
-    if (state() === 'command')
-      return commands()
-        .map((c) => ({ c, sc: commandScore(c.label, query()) }))
-        .filter((x) => x.sc > 0)
-        .toSorted((a, b) => b.sc - a.sc)
-        .map((x) => x.c)
-    if (state() !== 'search') return []
-    const q = parsed()
-    const fs = filters()
-    if (!query().trim() && !fs.length)
-      return recentItems(lib(), props.recent ?? [])
-        .slice(0, RECENT)
-        .map((it) => ({ type: 'recent', it }))
-    const out: Row[] = []
-    if (q.typing)
-      out.push(
-        ...candidates(lib(), q.typing, fs, latest(containing) ?? 0).map((c): Row => ({
-          type: 'filter',
-          c,
-        })),
-      )
-    else if (!fs.length && !q.loose.length && q.terms.length) {
-      const has = (s: string) => q.terms.every((t) => fold(s).includes(t))
-      out.push(
-        ...commands()
-          .filter((c) => has(c.label))
-          .slice(0, 3),
-      )
-      for (const p of lib()
-        .projects.filter((x) => has(x.name))
-        .slice(0, 3))
-        out.push({ type: 'proj', p })
-    }
-    const items = found()
-    for (const f of items.slice(0, shown())) out.push({ type: 'item', ...f })
-    if (!fs.length && !q.loose.length && query().trim() && shown() >= items.length)
-      out.push({ type: 'create', q: query().trim() })
-    return out
-  })
-  /** 打っている途中の語を、絞り込みにする */
-  const commit = (c: Candidate) => {
-    setChips([...chips(), chipOf(c)])
-    const at = parsed().typing?.at
-    setQuery(at === undefined ? query() : query().slice(0, at))
-    setIdx(0)
-  }
-  const openPage = (c: Candidate) => {
-    const f = c.filter
-    if (f.kind === 'ext' || f.kind === 'not') return commit(c)
-    close()
-    if (f.kind === 'tag') props.onOpenTag?.(f.tag)
-    else if (f.place.group) props.onOpenGroup?.(f.place.group)
-    else if (f.place.project) props.onOpenProject?.(f.place.project)
-  }
-  const hints = (): Hint[] | undefined => {
-    if (state() !== 'search') return undefined
-    const typing = parsed().typing
-    if (typing)
-      return [
-        ['Enter / Tab', typing.kind === 'not' ? '除外' : '絞り込み'],
-        ...(typing.kind === 'tag' || typing.kind === 'place' ? [['Ctrl Enter', 'ページを開く'] satisfies Hint] : []),
-        ['Esc', '閉じる'],
-      ]
-    if (chips().length)
-      return [
-        ['Enter', '開く'],
-        ['Backspace', '絞り込みを解除'],
-        ['Esc', '閉じる'],
-      ]
-    if (query().trim()) return undefined
-    return [
-      ['#', 'タグ'],
-      ['@', '場所'],
-      ['.', '種類'],
-      ['-', '除外'],
-      ['>', '操作'],
-      ...(latest(aiOn) ? [['?', 'AI で検索'] satisfies Hint] : []),
-      ['Esc', '閉じる'],
-    ]
-  }
-  // 先頭の「>」で操作の検索に、「?」で AI での検索に入る。日本語入力の全角の記号も同じに扱う
-  const onQueryInput = (q: string, composing: boolean) => {
-    setIdx(0)
-    const head = composing || state() !== 'search' || chips().length ? undefined : fold(q.trimStart())[0]
-    const to = head === '>' ? 'command' : head === '?' && peek(aiOn) ? 'prompt' : undefined
-    if (to) setState(to)
-    setQuery(to ? q.trimStart().slice(1) : q)
-  }
-
-  // AI 検索が有効でなければ、Tab で内容での検索に入れない
-  const aiOn = loadOn(
-    () => (searching() && props.contentSearch && props.autoTag) || undefined,
-    async (a) => {
-      const s = await a.get()
-      return s.enabled && s.installed && s.search
-    },
-  )
-  const [prepared, setPrepared] = createSignal<'preparing' | 'ready' | { error: string }>()
-  // 入るたびに起動を確かめる。止まっていれば、起動し終えるまで「モデルを起動しています」と出す
-  createEffect(
-    () => (state() === 'prompt' && props.contentSearch) || undefined,
-    (cs) => {
-      if (!cs) {
-        setPrepared(undefined)
-        return undefined
-      }
-      let live = true
-      setPrepared('preparing')
-      cs.prepare().then(
-        () => live && setPrepared('ready'),
-        (e: unknown) => live && setPrepared({ error: e instanceof Error ? e.message : String(e) }),
-      )
-      return () => {
-        live = false
-      }
-    },
-  )
-  const [settled, setSettled] = createSignal('')
-  createEffect(
-    () => (state() === 'prompt' ? query().trim() : ''),
-    (q) => {
-      const t = window.setTimeout(() => setSettled(q), 250)
-      return () => clearTimeout(t)
-    },
-  )
-  const hits = loadOn(
-    () => (state() === 'prompt' && prepared() === 'ready' && settled()) || undefined,
-    async (q) => (await props.contentSearch?.search(q).catch(() => undefined)) ?? [],
-  )
-  const hitRows = createMemo<Row[]>(() => {
-    if (state() !== 'prompt' || !settled()) return []
-    return (latest(hits) ?? []).flatMap((h) => {
-      const it = lib().byId.get(h.id)
-      if (!it) return []
-      return [{ type: 'hit' as const, it, at: h.at }]
-    })
-  })
-  const shownRows = () => (state() === 'prompt' ? hitRows() : rows())
-  const promptResults = () => {
-    const p = prepared()
-    if (p === 'preparing')
-      return (
-        <div class={styles.preparing}>
-          <Spinner size={16} />
-          モデルを起動しています…
-        </div>
-      )
-    if (typeof p === 'object') return <ResultHeading>{p.error}</ResultHeading>
-    if (!settled()) return undefined
-    return <SearchResults lib={lib()} rows={hitRows()} selected={idx()} terms={[]} onRun={run} />
-  }
-
-  const run = (r: Row | undefined) => {
-    if (!r) return
-    if (r.type === 'filter') return commit(r.c)
-    close()
-    if (r.type === 'cmd') r.run()
-    else if (r.type === 'proj') props.onOpenProject?.(r.p.name)
-    else if (r.type === 'item' || r.type === 'recent') props.onOpenItem?.(r.it.id)
-    else if (r.type === 'hit') props.onOpenItem?.(r.it.id, r.at)
-    else props.onCreate?.(r.q)
-  }
-
-  const onKey = (e: KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
-      e.preventDefault()
-      setState('search')
-    }
-  }
-  onSettled(() => window.addEventListener('keydown', onKey))
-  onCleanup(() => window.removeEventListener('keydown', onKey))
 
   // 開くたびに読み直す（コマンドを入れたあとなど）
   const plugins = loadOn(
@@ -509,7 +193,6 @@ export function AppBar(props: AppBarProps) {
   )
   const settingsDialog = (read: Read) => (
     <SettingsDialog
-      page={settingsPage()}
       version={version}
       prefs={prefs()}
       onPrefsChange={setPrefs}
@@ -604,64 +287,6 @@ export function AppBar(props: AppBarProps) {
 
   return (
     <>
-      <Show when={searching()}>
-        <Loading>
-          <SearchPalette
-            mode={state() === 'prompt' ? 'prompt' : state() === 'command' ? 'command' : 'search'}
-            chips={chips().map((c) => c.label)}
-            onRemoveChip={(i) => {
-              setChips(chips().filter((_, j) => j !== i))
-              setIdx(0)
-            }}
-            hints={hints()}
-            query={query()}
-            results={
-              state() === 'prompt' ? (
-                promptResults()
-              ) : rows().length || query().trim() || chips().length ? (
-                <SearchResults lib={lib()} rows={rows()} selected={idx()} terms={terms()} onRun={run} />
-              ) : undefined
-            }
-            onClose={close}
-            onMore={more}
-            onQueryInput={onQueryInput}
-            onInputKeyDown={(e) => {
-              if (e.isComposing) return
-              const sel = shownRows()[idx()]
-              if (e.key === 'Escape') close()
-              else if (e.key === 'Backspace' && !query()) {
-                if (state() === 'search' && chips().length) setChips(chips().slice(0, -1))
-                else if (state() !== 'search') setState('search')
-                else return
-                e.preventDefault()
-                setIdx(0)
-              } else if (e.key === 'Tab') {
-                const c = sel?.type === 'filter' ? sel : rows().find((r) => r.type === 'filter')
-                if (state() !== 'search' || !parsed().typing || c?.type !== 'filter') return
-                e.preventDefault()
-                commit(c.c)
-              } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault()
-                const n = shownRows().length
-                const next = Math.max(0, Math.min(n - 1, idx() + (e.key === 'ArrowDown' ? 1 : -1)))
-                setIdx(next)
-                if (next >= n - 5) more()
-              } else if (e.key === 'Enter') {
-                e.preventDefault()
-                if (state() === 'search' && (e.ctrlKey || e.metaKey)) {
-                  if (sel?.type === 'filter') return openPage(sel.c)
-                  const q = query().trim()
-                  close()
-                  props.onCreate?.(q || undefined)
-                } else run(sel)
-              }
-            }}
-          />
-        </Loading>
-      </Show>
-      <Show when={state() === 'help'}>
-        <HelpDialog onClose={close} />
-      </Show>
       <Show when={state() === 'plugins'}>
         <Loading fallback={pluginsDialog(() => undefined)}>{pluginsDialog(latest)}</Loading>
       </Show>

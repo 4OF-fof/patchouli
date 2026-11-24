@@ -15,7 +15,7 @@ export interface ScreenPlace {
   icon: IconName
 }
 
-export type BarState = 'closed' | 'search' | 'command' | 'prompt' | 'help' | 'plugins' | 'libraries' | 'settings'
+export type BarState = 'closed' | 'plugins' | 'libraries' | 'settings'
 
 export interface BarRequest {
   state: BarState
