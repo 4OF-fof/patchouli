@@ -9,7 +9,6 @@ import { usePage } from '../../shell/page'
 import { Button } from '../../ui/Button/Button'
 import { IconButton } from '../../ui/Button/IconButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
-import { Icon } from '../../ui/Icon/Icon'
 import { ariaBool } from '../../ui/aria'
 import {
   FilterChips,
@@ -28,11 +27,9 @@ import { createInfo } from '../collection/info'
 import { Tabs } from '../collection/Tabs'
 import { NameField } from '../item/fields'
 import { Cover } from './Cover'
-import { nextDue } from './due'
 import type { ProjectView } from '.'
 import shared from '../collection/Collection.module.css'
 import head from '../collection/Head.module.css'
-import styles from './ProjectPage.module.css'
 
 /** タブの値。all はプロジェクトのすべての項目、none はグループに入っていない項目、ほかはグループの id */
 const ALL = 'all'
@@ -113,7 +110,6 @@ function Body(props: { project: Project; editing: boolean }) {
     if (d) save(t ? cover().map((x) => (x.id === d.id ? { ...d, text: t } : x)) : cover().filter((x) => x !== d))
     else if (t) save([{ id: newCardId(), type: 'desc', text: t }, ...cover()])
   }
-  const due = () => nextDue(lib(), cover())
 
   const rename = () => {
     title?.focus()
@@ -205,17 +201,6 @@ function Body(props: { project: Project; editing: boolean }) {
               value={descText()}
               onChange={(e) => setDesc(e.currentTarget.value)}
             />
-          </Show>
-          <Show when={due()}>
-            {(d) => (
-              <span class={styles.due}>
-                <Icon name="calendar" size={14} />
-                {d().label}
-                <span class={styles.left} data-late={d().late || undefined}>
-                  {d().left}
-                </span>
-              </span>
-            )}
           </Show>
           <Cover
             lib={lib()}
