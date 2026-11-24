@@ -57,7 +57,7 @@ export const DEFAULT_PREFS: Prefs = {
   noteFont: 'M',
   noteWidth: 'normal',
   noteInfo: false,
-  assetInfo: true,
+  assetInfo: false,
 }
 
 const KEY = 'patchouli.prefs'
