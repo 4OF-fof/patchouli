@@ -75,6 +75,8 @@
   color: var(--ink);
   font: inherit;
   font-size: var(--fs-title);
+}
+.input:focus-visible {
   outline: none;
 }
 

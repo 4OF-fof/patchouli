@@ -537,7 +537,6 @@ export function App(props: AppProps) {
                         sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
                         sidebarOpen={sidebarOpen()}
                         onSidebar={setSidebarOpen}
-                        onSearch={() => openSearch()}
                         toast={
                           <>
                             {brokenNotice()}
@@ -558,7 +557,6 @@ export function App(props: AppProps) {
                               sidebar={(slot) => sidebarFor(k, slot)}
                               sidebarOpen={sidebarOpen()}
                               onSidebar={setSidebarOpen}
-                              onSearch={(host) => openSearch('search', host)}
                             />
                           )}
                         </For>

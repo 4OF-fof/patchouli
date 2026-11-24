@@ -1,8 +1,6 @@
 import { Show, children, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton } from '../../ui/Button/IconButton'
-import { Icon } from '../../ui/Icon/Icon'
-import { Kbd } from '../../ui/Kbd/Kbd'
 import { delayOf } from '../../ui/tokens'
 import type { WindowControls } from '../../window/controls'
 import { useHost } from '../../window/host'
@@ -31,7 +29,6 @@ export interface FrameProps {
   /** 固定して左のペインに出しているか */
   sidebarOpen: boolean
   onSidebar: (open: boolean) => void
-  onSearch: () => void
   window?: WindowControls
   toast?: JSX.Element
   children?: JSX.Element
@@ -40,11 +37,12 @@ export interface FrameProps {
 /** pane は左上のボタンで固定したとき、hover は閉じているときに左端にカーソルを合わせたとき */
 type Mode = 'pane' | 'hover'
 
-/** 窓の骨組み。上の列にタブと検索、その下にサイドバーと page を置く。 */
+/** 窓の骨組み。上の列にタブ、その下にサイドバーと page を置く。 */
 export function Frame(props: FrameProps) {
   const host = useHost()
   const toast = children(() => props.toast)
   const [hover, setHover] = createSignal(false)
+  const [closing, setClosing] = createSignal(false)
   const mode = (): Mode | undefined => (props.sidebarOpen ? 'pane' : hover() ? 'hover' : undefined)
   const floating = () => mode() === 'hover'
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -53,14 +51,22 @@ export function Frame(props: FrameProps) {
     timer = setTimeout(f, delayOf(host().doc.documentElement, name))
   }
   onCleanup(() => clearTimeout(timer))
+  const finish = () => {
+    clearTimeout(timer)
+    setClosing(false)
+    setHover(false)
+  }
+  // 動きを減らす設定では animationend が来ないので、すぐに閉じる
   const close = () => {
     clearTimeout(timer)
-    setHover(false)
+    if (!hover() || closing()) return
+    if (host().win.matchMedia('(prefers-reduced-motion: reduce)').matches) finish()
+    else setClosing(true)
   }
   createEffect(
     () => props.sidebarOpen,
     (open) => {
-      if (open) close()
+      if (open) finish()
     },
   )
   // 重ねているあいだは、page より先に Esc を受けて閉じる。別のウィンドウから本体に送られてきたものは受けない
@@ -73,6 +79,7 @@ export function Frame(props: FrameProps) {
   let float: HTMLDivElement | undefined
   let leaving = false
   const move = (e: PointerEvent) => {
+    if (closing()) return
     const r = float?.getBoundingClientRect()
     if (r && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
       leaving = false
@@ -98,7 +105,7 @@ export function Frame(props: FrameProps) {
   return (
     <div class={styles.root}>
       <header class={styles.top} data-tauri-drag-region>
-        <div class={styles.lead} data-pinned={props.sidebarOpen || undefined} data-tauri-drag-region>
+        <div class={styles.lead} data-tauri-drag-region>
           <IconButton
             icon="sidebar"
             label="サイドバー"
@@ -117,11 +124,6 @@ export function Frame(props: FrameProps) {
         </div>
         <div class={styles.tabs}>{props.tabs}</div>
         <span class={styles.drag} data-tauri-drag-region />
-        <button type="button" class={styles.search} onClick={() => props.onSearch()}>
-          <Icon name="search" size={14} />
-          <span class={styles.searchLabel}>検索・移動</span>
-          <Kbd keys="Ctrl P" />
-        </button>
         <WindowButtons window={props.window} />
       </header>
       <div class={styles.main}>
@@ -129,7 +131,14 @@ export function Frame(props: FrameProps) {
         <div class={styles.body}>
           {props.children}
           <Show when={floating()}>
-            <div ref={float} class={styles.float}>
+            <div
+              ref={float}
+              class={styles.float}
+              data-closing={closing() || undefined}
+              onAnimationEnd={(e) => {
+                if (e.target === e.currentTarget && closing()) finish()
+              }}
+            >
               {props.sidebar({ class: styles.overlay })}
             </div>
           </Show>

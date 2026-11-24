@@ -91,7 +91,6 @@ export interface PopoutProps {
   sidebar: (slot: SidebarSlot) => JSX.Element
   sidebarOpen: boolean
   onSidebar: (open: boolean) => void
-  onSearch: () => void
   /** タブの画面を置く面ができたとき。窓の中身が作り直されたら、また呼ぶ。 */
   onStage: (el: HTMLElement | undefined) => void
   onFocus: () => void
@@ -171,7 +170,6 @@ export function Popout(props: PopoutProps) {
                 sidebar={props.sidebar}
                 sidebarOpen={props.sidebarOpen}
                 onSidebar={props.onSidebar}
-                onSearch={props.onSearch}
               >
                 <Stage ref={(el) => props.onStage(el)}>{props.children}</Stage>
               </Frame>
