@@ -70,10 +70,6 @@ export function TabView(props: TabViewProps) {
       bar={
         <Band
           crumbs={t.stack().map(labelOf)}
-          canBack={t.stack().length > 1}
-          canForward={t.ahead().length > 0}
-          onBack={() => t.back()}
-          onForward={() => t.forward()}
           onCrumb={(i) => t.setStack(t.stack().slice(0, i + 1))}
           siblings={() => siblingsOf(t, t.stack().length - 1)}
           onSibling={(id) => toSibling(t, t.stack().length - 1, id)}

@@ -1,16 +1,11 @@
 import { For, Show } from 'solid-js'
 import type { Sibling } from '../../app/navigation'
-import { IconButton } from '../../ui/Button/IconButton'
 import { useOverlay } from '../overlay'
 import styles from './Band.module.css'
 
 export interface BandProps {
   /** 段の名前。最後がいまの page */
   crumbs: string[]
-  canBack: boolean
-  canForward: boolean
-  onBack: () => void
-  onForward: () => void
   onCrumb: (i: number) => void
   /** 最後の段を押したときに出す、同じ場所の項目 */
   siblings?: () => Sibling[] | undefined
@@ -25,7 +20,7 @@ export interface BandProps {
 
 const CONTROLS = 'button, a, input, select, textarea'
 
-/** page の上の帯。左に戻る・進む、中央にいまの場所、右に page の操作を置く。 */
+/** page の上の帯。左にいまの場所、右に page の操作を置く。戻る・進むは窓の上の列に置く。 */
 export function Band(props: BandProps) {
   const overlay = useOverlay()
   const openSiblings = (anchor: HTMLElement) => {
@@ -50,11 +45,7 @@ export function Band(props: BandProps) {
   }
   return (
     <div class={styles.root} onPointerDown={grab}>
-      <span class={styles.nav}>
-        <IconButton icon="back" label="戻る" disabled={!props.canBack} onClick={() => props.onBack()} />
-        <IconButton icon="forward" label="進む" disabled={!props.canForward} onClick={() => props.onForward()} />
-      </span>
-      <div class={styles.center}>
+      <div class={styles.place}>
         <nav class={styles.crumbs} aria-label="現在の場所">
           <For each={props.crumbs}>
             {(c, i) => {

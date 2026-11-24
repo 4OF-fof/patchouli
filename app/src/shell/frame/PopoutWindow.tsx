@@ -35,6 +35,7 @@ export function PopoutWindow(props: PopoutWindowProps) {
         frame={p.frame}
         title={title()}
         tabs={<TabStrip {...ws.tabStrip(k)} />}
+        history={ws.historyIn(k)}
         sidebar={props.sidebar}
         sidebarOpen={props.sidebarOpen}
         onSidebar={props.onSidebar}

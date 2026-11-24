@@ -19,8 +19,16 @@
   border-bottom: 1px solid var(--line);
   user-select: none;
 }
-.sideButton {
+.lead {
+  flex: none;
   align-self: center;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* 固定したサイドバーの上にはタブを置かず、page の左端からタブを並べる */
+.lead[data-pinned] {
+  width: calc(var(--w-sidebar) - var(--space-24) - var(--space-8) - var(--space-4));
 }
 .tabs {
   align-self: stretch;
@@ -90,6 +98,13 @@
   bottom: var(--space-8);
   width: var(--w-sidebar);
   display: flex;
+  animation: slide-in var(--dur) var(--ease);
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: calc(-100% - var(--space-8)) 0;
+  }
 }
 .overlay {
   flex: 1;

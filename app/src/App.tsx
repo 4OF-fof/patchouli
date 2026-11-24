@@ -146,6 +146,7 @@ export function App(props: AppProps) {
     setPaneMenu,
     openBeside,
     tabIn,
+    historyIn,
     tabStrip,
     popped,
     setMainStage,
@@ -539,6 +540,7 @@ export function App(props: AppProps) {
                     <HoverHostProvider value={hoverHost}>
                       <Frame
                         tabs={<TabStrip {...tabStrip(MAIN_WIN)} />}
+                        history={historyIn(MAIN_WIN)}
                         sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
                         sidebarOpen={sidebarOpen()}
                         onSidebar={setSidebarOpen}

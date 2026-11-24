@@ -32,6 +32,7 @@ import {
   tabsOf,
   withoutTab,
 } from '../shell/split/spaces'
+import type { FrameHistory } from '../shell/frame/Frame'
 import { asNewTab } from '../shell/tabs/newTab'
 import type { TabAction } from '../shell/tabs/TabMenu'
 import type { TabEntry, TabStripProps } from '../shell/tabs/TabStrip'
@@ -514,6 +515,16 @@ export function createWorkspace(d: WorkspaceDeps) {
     const s = shownSpace(k)
     return spaceOf(t) === s ? t : faceTab(s)
   }
+  /** k の窓の上の列に置く、操作しているタブの戻る・進む */
+  const historyIn = (k: number): FrameHistory => {
+    const t = tabIn(k)
+    return {
+      canBack: (t?.stack().length ?? 0) > 1,
+      canForward: (t?.ahead().length ?? 0) > 0,
+      onBack: () => t?.back(),
+      onForward: () => t?.forward(),
+    }
+  }
   /** タブが 1 つだけのワークスペースの、そのタブ。 */
   const loneTab = (id: number) => {
     const t = pool.get(id)
@@ -704,6 +715,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     openBeside,
     tabEntry,
     tabIn,
+    historyIn,
     tabStrip,
     paneStrip,
     popped,

@@ -1,8 +1,9 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { Frame, type SidebarSlot } from '../shell/frame/Frame'
+import { Frame, type FrameHistory, type SidebarSlot } from '../shell/frame/Frame'
 import { Stage } from '../shell/split/Stage'
+import { ScrollbarHost } from '../ui/Scrollbar/Scrollbar'
 import { TooltipHost } from '../ui/Tooltip/Tooltip'
 import { createPopoutControls } from './controls'
 import { type Host, HostProvider } from './host'
@@ -86,6 +87,7 @@ export interface PopoutProps {
   title: string
   /** 上の列に並べるタブ。 */
   tabs: JSX.Element
+  history?: FrameHistory
   sidebar: (slot: SidebarSlot) => JSX.Element
   sidebarOpen: boolean
   onSidebar: (open: boolean) => void
@@ -165,6 +167,7 @@ export function Popout(props: PopoutProps) {
               <Frame
                 window={frame?.controls}
                 tabs={props.tabs}
+                history={props.history}
                 sidebar={props.sidebar}
                 sidebarOpen={props.sidebarOpen}
                 onSidebar={props.onSidebar}
@@ -173,6 +176,7 @@ export function Popout(props: PopoutProps) {
                 <Stage ref={(el) => props.onStage(el)}>{props.children}</Stage>
               </Frame>
               <TooltipHost />
+              <ScrollbarHost />
             </HostProvider>
           </Portal>
         )

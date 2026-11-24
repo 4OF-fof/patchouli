@@ -1,22 +1,17 @@
-/* 見出しと件数は帯の中央に置く。左端は重ねたサイドバーに隠れるため。両端の操作が広いときは、重ならないよう中央を詰める */
+/* 右端の操作が広いときは、重ならないよう見出しを詰める */
 .root {
   height: var(--h-band);
   flex: none;
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-12);
   padding: 0 var(--space-12);
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   font-size: var(--fs-body);
 }
-.nav {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-}
-.center {
+.place {
   display: flex;
   align-items: center;
   gap: var(--space-8);

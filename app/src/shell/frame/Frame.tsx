@@ -19,9 +19,18 @@ export interface SidebarSlot {
   onClose?: () => void
 }
 
+/** 操作しているタブの戻る・進む */
+export interface FrameHistory {
+  canBack: boolean
+  canForward: boolean
+  onBack: () => void
+  onForward: () => void
+}
+
 export interface FrameProps {
   /** 上の列に並べるタブ */
   tabs: JSX.Element
+  history?: FrameHistory
   sidebar: (slot: SidebarSlot) => JSX.Element
   /** 固定して左のペインに出しているか */
   sidebarOpen: boolean
@@ -100,14 +109,23 @@ export function Frame(props: FrameProps) {
   return (
     <div class={styles.root}>
       <header class={styles.top} data-tauri-drag-region>
-        <IconButton
-          icon="sidebar"
-          label="サイドバー"
-          keys="Ctrl \"
-          class={styles.sideButton}
-          pressed={props.sidebarOpen}
-          onClick={() => props.onSidebar(!props.sidebarOpen)}
-        />
+        <div class={styles.lead} data-pinned={props.sidebarOpen || undefined} data-tauri-drag-region>
+          <IconButton
+            icon="sidebar"
+            label="サイドバー"
+            keys="Ctrl \"
+            pressed={props.sidebarOpen}
+            onClick={() => props.onSidebar(!props.sidebarOpen)}
+          />
+          <Show when={props.history}>
+            {(h) => (
+              <>
+                <IconButton icon="back" label="戻る" disabled={!h().canBack} onClick={() => h().onBack()} />
+                <IconButton icon="forward" label="進む" disabled={!h().canForward} onClick={() => h().onForward()} />
+              </>
+            )}
+          </Show>
+        </div>
         <div class={styles.tabs}>{props.tabs}</div>
         <span class={styles.drag} data-tauri-drag-region />
         <button type="button" class={styles.search} onClick={() => props.onSearch()}>
@@ -130,7 +148,7 @@ export function Frame(props: FrameProps) {
             <div
               class={styles.edge}
               aria-hidden="true"
-              onPointerEnter={() => later('--delay-hover-open', () => setHover(true))}
+              onPointerEnter={() => later('--delay-sidebar-open', () => setHover(true))}
               onPointerLeave={() => clearTimeout(timer)}
             />
           </Show>
