@@ -1,6 +1,6 @@
 import { Show, createEffect, createUniqueId, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { coverPage } from '../../components/media/WebPage/layer'
+import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import { Button } from '../Button/Button'
 import { InLayer } from '../Popover/Popover'

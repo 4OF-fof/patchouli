@@ -2,7 +2,7 @@ import { onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import styles from './Toast.module.css'
 import { Icon } from '../../../ui/Icon/Icon'
-import { coverPage } from '../../media/WebPage/layer'
+import { coverPage } from '../../../media/WebPage/layer'
 
 import type { ToastLevel } from '../../../ui/Toast/toaster'
 

@@ -1,4 +1,4 @@
-import { coverPage } from '../../media/WebPage/layer'
+import { coverPage } from '../../../media/WebPage/layer'
 import styles from './DropZone.module.css'
 
 export interface DropZoneProps {

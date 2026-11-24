@@ -3,8 +3,8 @@ import type { JSX } from '@solidjs/web'
 import { Icon } from '../../../ui/Icon/Icon'
 import { PinToggle } from '../../controls/PinToggle/PinToggle'
 import { middleClick } from '../../../shell/tabs/newTab'
-import { useSelectArea } from '../Selection/Selection'
-import { Thumb, type ThumbProps } from '../Thumb/Thumb'
+import { useSelectArea } from '../../../media/Selection/Selection'
+import { Thumb, type ThumbProps } from '../../../media/Thumb/Thumb'
 import styles from './ItemCard.module.css'
 
 export interface ItemCardProps extends Omit<ThumbProps, 'title' | 'class'> {

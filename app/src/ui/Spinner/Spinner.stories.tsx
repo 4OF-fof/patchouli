@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { Spinner } from './Spinner'
 
 const meta = {
-  title: '部品/base/Spinner',
+  title: '部品/Spinner',
   component: Spinner,
 } satisfies Meta<typeof Spinner>
 export default meta

@@ -1,6 +1,6 @@
 import { createContext, createEffect, omit, onSettled, useContext } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { coverPage } from '../../components/media/WebPage/layer'
+import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import { type Align, type Side, place } from './place'
 import styles from './Popover.module.css'

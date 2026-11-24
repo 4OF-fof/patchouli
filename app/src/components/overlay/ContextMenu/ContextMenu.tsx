@@ -1,7 +1,7 @@
 import { createSignal, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import { useHost } from '../../../window/host'
-import { coverPage } from '../../media/WebPage/layer'
+import { coverPage } from '../../../media/WebPage/layer'
 import styles from './ContextMenu.module.css'
 import { usePopover } from '../usePopover'
 

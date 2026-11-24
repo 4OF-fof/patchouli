@@ -1,5 +1,5 @@
 import type { BrowserActions } from '../../backend/types'
-import { WebPage } from '../../components/media/WebPage/WebPage'
+import { WebPage } from '../../media/WebPage/WebPage'
 import { useBarTools } from '../AppBar'
 import shared from '../screen.module.css'
 import styles from './WebScreen.module.css'

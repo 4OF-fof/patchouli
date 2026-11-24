@@ -1,9 +1,8 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
-import type { CodeApi, CodeModule, CoverApi, LinkApi, Mounted, ScreenApi } from '../../../../plugins/sdk'
-import { type UiApi, loadUi } from '../../../plugins/ui'
-import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
-import { SelectList } from '../../controls/Select/Select'
-import { message } from '../../../model/busy'
+import type { CodeApi, CodeModule, CoverApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
+import { type UiApi, loadUi } from '../../plugins/ui'
+import { Menu } from '../../ui/Menu/Menu'
+import { message } from '../../model/busy'
 import styles from './PluginView.module.css'
 
 export type PluginViewProps = {
@@ -156,7 +155,7 @@ export function PluginView(props: PluginViewProps) {
       {/* 埋め込みは中身の高さで並べるので、本文のスクロールを止めないよう送る枠にしない */}
       <Show
         when={props.draw === 'embed' || props.code !== undefined || props.cover !== undefined}
-        fallback={<ScrollArea ref={el} class={styles.mount} />}
+        fallback={<div ref={el} class={[styles.mount, styles.scroll]} />}
       >
         <div ref={el} class={styles.mount} />
       </Show>
@@ -167,15 +166,20 @@ export function PluginView(props: PluginViewProps) {
       </Show>
       <Show when={picking()} keyed>
         {(s) => (
-          <SelectList
+          <Menu
+            open
             anchor={s}
-            value={s.value}
-            options={optionsOf(s)}
-            aria-label={s.getAttribute('aria-label') ?? s.labels?.[0]?.textContent ?? undefined}
-            onChoose={(v) => choose(s, v)}
-            onClose={(focus) => {
+            align="start"
+            label={s.getAttribute('aria-label') ?? s.labels?.[0]?.textContent ?? '選択肢'}
+            items={optionsOf(s).map((o) => ({
+              label: o.label,
+              checked: o.value === s.value,
+              onSelect: () => choose(s, o.value),
+            }))}
+            onClose={() => {
+              if (picking() !== s) return
               setPicking(undefined)
-              if (focus) s.focus()
+              s.focus()
             }}
           />
         )}

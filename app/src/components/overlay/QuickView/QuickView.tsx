@@ -1,5 +1,5 @@
 import { Show } from 'solid-js'
-import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
+import { Thumb, type ThumbProps } from '../../../media/Thumb/Thumb'
 import styles from './QuickView.module.css'
 
 export interface QuickViewProps {

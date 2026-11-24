@@ -1,12 +1,12 @@
 import { Show, createEffect, createMemo } from 'solid-js'
 import type { CoverApi, Json } from '../../../plugins/sdk'
 import { NoneText } from '../../components/base/NoneText/NoneText'
-import { PluginView } from '../../components/media/PluginView/PluginView'
+import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item, Library, PluginCard } from '../../model/library'
 import type { CardHost, CoverInfo } from '../../plugins/types'
-import { libraryItemOf } from '../Plugin/libraryItem'
+import { libraryItemOf } from '../../plugins/libraryItem'
 import { DetailPart } from './DetailPart'
-import { infoOf } from './pluginCards'
+import { infoOf } from '../../pages/project/pluginCards'
 
 interface CardProps {
   lib: Library

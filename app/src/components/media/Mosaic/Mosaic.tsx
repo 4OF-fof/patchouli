@@ -1,5 +1,5 @@
 import { For } from 'solid-js'
-import { Thumb, type ThumbProps } from '../Thumb/Thumb'
+import { Thumb, type ThumbProps } from '../../../media/Thumb/Thumb'
 import styles from './Mosaic.module.css'
 
 export type MosaicTile = Omit<ThumbProps, 'height' | 'class'>

@@ -1,7 +1,7 @@
 import { For, Show } from 'solid-js'
 import { Icon } from '../../../ui/Icon/Icon'
 import { middleClick } from '../../../shell/tabs/newTab'
-import { Thumb, type ThumbProps } from '../Thumb/Thumb'
+import { Thumb, type ThumbProps } from '../../../media/Thumb/Thumb'
 import styles from './GroupCard.module.css'
 
 export interface GroupCardProps {

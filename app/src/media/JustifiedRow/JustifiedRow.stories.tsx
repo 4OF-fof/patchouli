@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { For } from 'solid-js'
-import { ItemCard } from '../ItemCard/ItemCard'
+import { ItemCard } from '../../components/media/ItemCard/ItemCard'
 import { JustifiedRow } from './JustifiedRow'
 
 const ITEMS: { name: string; ratio: number; note?: boolean; excerpt?: string }[] = [

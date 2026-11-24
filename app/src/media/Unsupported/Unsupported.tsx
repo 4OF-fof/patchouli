@@ -1,8 +1,8 @@
 import { Show } from 'solid-js'
-import type { Blocker } from '../../../plugins/types'
-import { Icon } from '../../../ui/Icon/Icon'
-import { Button } from '../../controls/Button/Button'
-import { createBusy } from '../../../model/busy'
+import type { Blocker } from '../../plugins/types'
+import { Icon } from '../../ui/Icon/Icon'
+import { Button } from '../../ui/Button/Button'
+import { createBusy } from '../../model/busy'
 import styles from './Unsupported.module.css'
 
 export interface UnsupportedProps {
@@ -55,7 +55,7 @@ export function Unsupported(props: UnsupportedProps) {
         <Show when={!props.decoder && props.onOpenPlugins}>
           {(open) => (
             <Button
-              variant={props.blocker && !enable() ? 'primary' : 'default'}
+              variant={props.blocker && !enable() ? 'primary' : 'outline'}
               disabled={busy()}
               onClick={() => open()(props.blocker)}
             >

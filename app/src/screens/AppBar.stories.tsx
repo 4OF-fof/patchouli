@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
 import { createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { ThumbMakingProvider } from '../components/media/Thumb/Thumb'
+import { ThumbMakingProvider } from '../media/Thumb/Thumb'
 import type { Activity } from '../app/background'
 import { WindowProvider } from '../window/controls'
 import { PINNED_PROJECTS, PINNED_TAGS, sampleLibrary } from '../dev/samples/library'

@@ -1,5 +1,5 @@
 import { getOwner, isDisposed, onCleanup, runWithOwner } from 'solid-js'
-import type { BrowserActions, PageLayer } from '../../../backend/types'
+import type { BrowserActions, PageLayer } from '../../backend/types'
 
 /**
  * 外のページは本体の画面の下に置き、本体の画面に開けた穴から見せる。

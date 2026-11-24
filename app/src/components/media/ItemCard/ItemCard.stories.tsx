@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from 'storybook-solidjs-vite'
-import { VideoHover } from '../HoverPreview/HoverPreview'
+import { VideoHover } from '../../../media/HoverPreview/HoverPreview'
 import { ItemCard } from './ItemCard'
 
 const meta = {

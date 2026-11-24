@@ -1,7 +1,7 @@
 import { Show, createContext, createSignal, onCleanup, onSettled, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { type Selection, createSelection } from '../../../app/selection'
-import { useTabActive } from '../../../shell/tabs/TabPane'
+import { type Selection, createSelection } from '../../app/selection'
+import { useTabActive } from '../../shell/tabs/TabPane'
 import styles from './Selection.module.css'
 
 const Global = createContext<Selection | null>(null)

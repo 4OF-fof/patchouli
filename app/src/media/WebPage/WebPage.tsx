@@ -1,11 +1,10 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import type { BrowserActions } from '../../../backend/types'
-import { Icon } from '../../../ui/Icon/Icon'
-import { Button } from '../../controls/Button/Button'
-import { IconButton } from '../../controls/IconButton/IconButton'
-import { useHost } from '../../../window/host'
-import { useTabShown } from '../../../shell/tabs/TabPane'
+import type { BrowserActions } from '../../backend/types'
+import { Button } from '../../ui/Button/Button'
+import { IconButton } from '../../ui/Button/IconButton'
+import { useHost } from '../../window/host'
+import { useTabShown } from '../../shell/tabs/TabPane'
 import { coverPage, onLayout, setHole } from './layer'
 import styles from './WebPage.module.css'
 
@@ -116,31 +115,24 @@ function Page(props: WebPageProps) {
   const bar = () => (
     <div class={styles.bar} data-inline={!!props.barAt || undefined}>
       <span class={styles.side}>
-        <IconButton label="戻る" disabled={!can().back} onClick={() => go('back')}>
-          <Icon name="goBack" size={16} />
-        </IconButton>
-        <IconButton label="進む" disabled={!can().forward} onClick={() => go('forward')}>
-          <Icon name="goForward" size={16} />
-        </IconButton>
-        <IconButton label="再読み込み" onClick={() => go('reload')}>
-          <Icon name="reload" size={15} />
-        </IconButton>
+        <IconButton size="sm" icon="goBack" label="戻る" disabled={!can().back} onClick={() => go('back')} />
+        <IconButton size="sm" icon="goForward" label="進む" disabled={!can().forward} onClick={() => go('forward')} />
+        <IconButton size="sm" icon="reload" label="再読み込み" onClick={() => go('reload')} />
       </span>
       <span class={styles.address}>
-        <IconButton label={copied() ? 'コピーしました' : 'URL をコピー'} onClick={copy}>
-          <Icon name={copied() ? 'check' : 'link'} size={14} />
-        </IconButton>
+        <IconButton
+          size="sm"
+          icon={copied() ? 'check' : 'link'}
+          label={copied() ? 'コピーしました' : 'URL をコピー'}
+          onClick={copy}
+        />
         <span class={styles.url} title={at()}>
           {parts().head}
           <b>{parts().host}</b>
           {parts().rest}
         </span>
         <Show when={props.onOpenDefault}>
-          {(open) => (
-            <IconButton label="既定のブラウザで開く" onClick={() => open()(at())}>
-              <Icon name="external" size={16} />
-            </IconButton>
-          )}
+          {(open) => <IconButton size="sm" icon="external" label="既定のブラウザで開く" onClick={() => open()(at())} />}
         </Show>
       </span>
       <span class={styles.trail}>{props.trail}</span>

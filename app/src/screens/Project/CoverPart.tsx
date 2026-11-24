@@ -6,7 +6,7 @@ import { DateField } from '../../components/controls/DateField/DateField'
 import { ProgressBar } from '../../components/base/ProgressBar/ProgressBar'
 import { type CoverPart, type Library, dueLabel, newCardId } from '../../model/library'
 import { DetailPart } from '../Detail/DetailPart'
-import type { PartKind } from '../Detail/parts'
+import type { PartKind } from '../../pages/project/parts'
 import styles from './CoverPart.module.css'
 import { Icon } from '../../ui/Icon/Icon'
 

@@ -1,12 +1,12 @@
 import { createSignal } from 'solid-js'
 import { render } from '@solidjs/web'
-import type { CodeApi, CodeImage, FetchInit, Fetched, OwnApi } from '../../../plugins/sdk'
-import { type CodeView, type NoteSyntax, syntaxOf } from '../../editor/NoteEditor'
-import { PluginView } from '../../components/media/PluginView/PluginView'
-import { message } from '../../model/busy'
-import { cleanSvg } from '../../plugins/svg'
-import type { CodeInfo, NotesInfo, UiRef } from '../../plugins/types'
-import styles from './code.module.css'
+import type { CodeApi, CodeImage, FetchInit, Fetched, OwnApi } from '../../plugins/sdk'
+import { type CodeView, type NoteSyntax, syntaxOf } from './NoteEditor'
+import { PluginView } from '../media/PluginView/PluginView'
+import { message } from '../model/busy'
+import { cleanSvg } from '../plugins/svg'
+import type { CodeInfo, NotesInfo, UiRef } from '../plugins/types'
+import styles from './codeView.module.css'
 
 export interface CodeHost {
   uiUrl?: (ui: UiRef) => string

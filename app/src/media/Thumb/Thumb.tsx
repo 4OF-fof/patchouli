@@ -1,10 +1,10 @@
 import { type Accessor, Show, createContext, createEffect, createSignal, useContext } from 'solid-js'
-import type { MenuAt } from '../../../app/plugins'
-import type { Watch } from '../../../app/seen'
-import { useFormats } from '../../../plugins/formats'
-import type { Fit } from '../../../plugins/types'
-import { Icon, type IconName } from '../../../ui/Icon/Icon'
-import { Spinner } from '../../base/Spinner/Spinner'
+import type { MenuAt } from '../../app/plugins'
+import type { Watch } from '../../app/seen'
+import { useFormats } from '../../plugins/formats'
+import type { Fit } from '../../plugins/types'
+import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { Spinner } from '../../ui/Spinner/Spinner'
 import styles from './Thumb.module.css'
 
 const Making = createContext<(id: string) => boolean>(() => false)

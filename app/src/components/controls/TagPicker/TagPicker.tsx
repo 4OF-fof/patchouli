@@ -3,7 +3,7 @@ import type { JSX } from '@solidjs/web'
 import { Icon } from '../../../ui/Icon/Icon'
 import { NoneText } from '../../base/NoneText/NoneText'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
-import { Spinner } from '../../base/Spinner/Spinner'
+import { Spinner } from '../../../ui/Spinner/Spinner'
 import styles from './TagPicker.module.css'
 import { usePopover } from '../../overlay/usePopover'
 

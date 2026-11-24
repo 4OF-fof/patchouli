@@ -2,7 +2,7 @@ import { For, Show, createSignal, createUniqueId, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { Icon } from '../../../ui/Icon/Icon'
 import { ScrollArea } from '../../base/ScrollArea/ScrollArea'
-import { coverPage } from '../../media/WebPage/layer'
+import { coverPage } from '../../../media/WebPage/layer'
 import styles from './Select.module.css'
 import { usePopover } from '../../overlay/usePopover'
 

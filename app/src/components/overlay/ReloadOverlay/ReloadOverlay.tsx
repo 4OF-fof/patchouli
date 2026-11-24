@@ -1,7 +1,7 @@
 import { Match, Switch } from 'solid-js'
-import { Spinner } from '../../base/Spinner/Spinner'
+import { Spinner } from '../../../ui/Spinner/Spinner'
 import { Button } from '../../controls/Button/Button'
-import { coverPage } from '../../media/WebPage/layer'
+import { coverPage } from '../../../media/WebPage/layer'
 import styles from './ReloadOverlay.module.css'
 
 export interface ReloadOverlayProps {

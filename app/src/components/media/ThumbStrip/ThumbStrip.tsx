@@ -1,7 +1,7 @@
 import { For } from 'solid-js'
 import { type Item, thumbOf } from '../../../model/library'
 import { middleClick } from '../../../shell/tabs/newTab'
-import { Thumb } from '../Thumb/Thumb'
+import { Thumb } from '../../../media/Thumb/Thumb'
 import styles from './ThumbStrip.module.css'
 
 export interface ThumbStripProps {

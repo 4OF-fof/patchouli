@@ -1,6 +1,6 @@
 import { createEffect, createSignal } from 'solid-js'
 import { Portal } from '@solidjs/web'
-import { coverPage } from '../../components/media/WebPage/layer'
+import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import { place } from '../Popover/place'
 import { delayOf } from '../tokens'

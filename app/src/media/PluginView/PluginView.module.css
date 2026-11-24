@@ -10,6 +10,9 @@
   min-height: 0;
   font: var(--fs-control) var(--f-sans);
 }
+.scroll {
+  overflow: auto;
+}
 .error {
   margin: auto;
   padding: var(--space-8) var(--space-12);
