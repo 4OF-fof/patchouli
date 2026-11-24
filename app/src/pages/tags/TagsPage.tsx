@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { coverOrder, coverTile, hasTag, newestMoved, relDay, tagsUsed } from '../../model/library'
@@ -10,7 +10,7 @@ import { Button } from '../../ui/Button/Button'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { Popover } from '../../ui/Popover/Popover'
 import { type Info, createInfo } from '../collection/info'
-import { LETTERS, OTHER, PINNED, letterOf } from './kana'
+import { LETTERS, PINNED, letterOf } from './kana'
 import { NamePopover } from './NamePopover'
 import shared from '../collection/Collection.module.css'
 import styles from './TagsPage.module.css'
@@ -21,9 +21,12 @@ interface Row {
   count: number
 }
 
+/** 段を並べる列の数の上限。 */
+const MAX_COLUMNS = 4
+
 const byName = (a: string, b: string) => a.localeCompare(b, 'ja')
 
-/** タグ一覧。ピン留めしたタグを先頭に置き、名前の先頭の文字で段に分ける。サブタグは親の下に字下げして並べる。 */
+/** タグ一覧。ピン留めしたタグを先頭に置き、名前の先頭の文字で段に分けて中央に並べる。サブタグは親の下に字下げして並べる。 */
 export function TagsPage() {
   const page = usePage()
   const { lib, pinnedTags } = useLibrary()
@@ -59,9 +62,25 @@ export function TagsPage() {
       return list ? [{ letter, rows: list }] : []
     })
   })
-  const has = (l: string) => sections().some((s) => s.letter === l)
-  const letters = () => LETTERS.filter((l) => (l !== PINNED && l !== OTHER) || has(l))
   const tops = () => tags().filter((t) => !t.includes('/')).length
+  // 入る列の数は、列の幅（--col）と間から測る
+  const [area, setArea] = createSignal<HTMLElement>()
+  const [fit, setFit] = createSignal(MAX_COLUMNS)
+  createEffect(area, (el) => {
+    if (!el) return undefined
+    const measure = () => {
+      const s = getComputedStyle(el)
+      const inner = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
+      const col = parseFloat(s.getPropertyValue('--col'))
+      const gap = parseFloat(s.columnGap) || 0
+      setFit(Math.max(1, Math.min(MAX_COLUMNS, Math.floor((inner + gap) / (col + gap)))))
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
+  // 見出しの分も行 2 つ分の高さとして数える
+  const columns = createMemo(() => balance(sections(), (s) => s.rows.length + 2, fit()))
 
   const open = (tag: string, newTab = false) => {
     info.close()
@@ -108,42 +127,48 @@ export function TagsPage() {
         >
           <div class={styles.top}>
             <nav class={styles.index} aria-label="索引">
-              <For each={letters()}>
-                {(l) => (
-                  <button type="button" class={styles.letter} disabled={!has(l)} onClick={() => jump(l)}>
-                    {l}
+              <For each={sections()}>
+                {(s) => (
+                  <button type="button" class={styles.letter} onClick={() => jump(s.letter)}>
+                    {s.letter}
                   </button>
                 )}
               </For>
             </nav>
           </div>
-          <div class={styles.columns}>
-            <For each={sections()}>
-              {(s) => (
-                <section class={styles.section} data-letter={s.letter} aria-label={s.letter}>
-                  <h2 class={styles.heading}>{s.letter}</h2>
-                  <ul class={styles.list}>
-                    <For each={s.rows}>
-                      {(r) => (
-                        <li class={styles.row} style={{ '--depth': r.depth }} data-sub={r.depth > 0 || undefined}>
-                          <button
-                            type="button"
-                            class={styles.tag}
-                            onClick={() => open(r.tag)}
-                            {...middleClick(() => open(r.tag))}
-                            onContextMenu={(e) => openMenu(e, r.tag, e.currentTarget)}
-                            onPointerEnter={(e) => info.enter({ id: r.tag, anchor: e.currentTarget })}
-                            onPointerLeave={(e) => info.exit(r.tag, e.currentTarget)}
-                          >
-                            {r.depth ? r.tag.slice(r.tag.lastIndexOf('/') + 1) : `# ${r.tag}`}
-                          </button>
-                          <span class={styles.leader} aria-hidden="true" />
-                          <span class={styles.count}>{r.count}</span>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </section>
+          <div ref={setArea} class={styles.columns}>
+            <For each={columns()}>
+              {(column) => (
+                <div class={styles.column}>
+                  <For each={column}>
+                    {(s) => (
+                      <section class={styles.section} data-letter={s.letter} aria-label={s.letter}>
+                        <h2 class={styles.heading}>{s.letter}</h2>
+                        <ul class={styles.list}>
+                          <For each={s.rows}>
+                            {(r) => (
+                              <li class={styles.row} style={{ '--depth': r.depth }} data-sub={r.depth > 0 || undefined}>
+                                <button
+                                  type="button"
+                                  class={styles.tag}
+                                  onClick={() => open(r.tag)}
+                                  {...middleClick(() => open(r.tag))}
+                                  onContextMenu={(e) => openMenu(e, r.tag, e.currentTarget)}
+                                  onPointerEnter={(e) => info.enter({ id: r.tag, anchor: e.currentTarget })}
+                                  onPointerLeave={(e) => info.exit(r.tag, e.currentTarget)}
+                                >
+                                  {r.depth ? r.tag.slice(r.tag.lastIndexOf('/') + 1) : `# ${r.tag}`}
+                                </button>
+                                <span class={styles.leader} aria-hidden="true" />
+                                <span class={styles.count}>{r.count}</span>
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                      </section>
+                    )}
+                  </For>
+                </div>
               )}
             </For>
           </div>
@@ -228,4 +253,35 @@ function TagPeek(props: { info: Info; onOpen: (tag: string, newTab?: boolean) =>
       </div>
     </Popover>
   )
+}
+
+/** 並びを保ったまま、xs を k 列以下に分ける。いちばん高い列ができるだけ低くなるところで切る。 */
+function balance<T>(xs: T[], weight: (x: T) => number, k: number): T[][] {
+  const n = xs.length
+  const cols = Math.min(k, n)
+  if (cols <= 1) return [xs]
+  const sum = [0]
+  for (const x of xs) sum.push(sum[sum.length - 1] + weight(x))
+  const span = (from: number, to: number) => sum[to] - sum[from]
+  // tallest[j][i] は、先頭の i 個を j 列に分けたときの、いちばん高い列。cut は最後の列の始まり
+  const tallest = Array.from({ length: cols + 1 }, () => Array<number>(n + 1).fill(Infinity))
+  const cut = Array.from({ length: cols + 1 }, () => Array<number>(n + 1).fill(0))
+  tallest[0][0] = 0
+  for (let j = 1; j <= cols; j++)
+    for (let i = j; i <= n; i++)
+      for (let p = j - 1; p < i; p++) {
+        const h = Math.max(tallest[j - 1][p], span(p, i))
+        if (h < tallest[j][i]) {
+          tallest[j][i] = h
+          cut[j][i] = p
+        }
+      }
+  const out: T[][] = []
+  let to = n
+  for (let j = cols; j > 0; j--) {
+    const from = cut[j][to]
+    out.unshift(xs.slice(from, to))
+    to = from
+  }
+  return out
 }

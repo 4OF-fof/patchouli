@@ -18,7 +18,7 @@ import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { IconButton } from '../../ui/Button/IconButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
-import { ItemGrid, ItemSort, ViewTools, createCollection } from '../collection/collection'
+import { FolderSection, ItemSort, PinnedGrids, ViewTools, createCollection } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import type { ArchiveView } from '.'
 import styles from '../collection/Collection.module.css'
@@ -201,7 +201,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
               }
             >
               <Show when={folders().length || nested().length}>
-                <section class={styles.folders} aria-label="フォルダとアーカイブ">
+                <FolderSection label="フォルダ" count={folders().length + nested().length}>
                   <For each={folders()}>
                     {(f) => (
                       <FolderCard
@@ -226,11 +226,17 @@ export function ArchivePage(props: { view: ArchiveView }) {
                       />
                     )}
                   </For>
-                </section>
+                </FolderSection>
               </Show>
-              <Show when={items().length}>
-                <ItemGrid c={c} items={items()} scroll={() => scroll} plain onOpen={open} />
-              </Show>
+              <PinnedGrids
+                c={c}
+                pinned={[]}
+                rest={items()}
+                titled={folders().length + nested().length > 0}
+                scroll={() => scroll}
+                plain
+                onOpen={open}
+              />
             </Show>
           </Show>
         </div>

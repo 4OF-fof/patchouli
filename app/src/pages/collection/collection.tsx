@@ -1,4 +1,5 @@
 import { type Accessor, For, Show, createMemo, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
 import { sorter } from '../../model/filter'
@@ -196,29 +197,60 @@ export const splitPinned = (items: Item[], pins: readonly string[]) => {
   return { pinned, rest: items.filter((it) => !on.has(it.id)) }
 }
 
+/** 見出しと件数を付けた段。 */
+export function Section(props: { label: string; count: number; children?: JSX.Element }) {
+  return (
+    <section class={styles.section} aria-label={props.label}>
+      <h2 class={styles.heading}>
+        {props.label}
+        <span class={styles.count}>{props.count}</span>
+      </h2>
+      {props.children}
+    </section>
+  )
+}
+
+/** グループやフォルダのカードの段。 */
+export function FolderSection(props: { label: string; count: number; children?: JSX.Element }) {
+  return (
+    <Section label={props.label} count={props.count}>
+      <div class={styles.folders}>{props.children}</div>
+    </Section>
+  )
+}
+
 export interface PinnedGridsProps extends Omit<ItemGridProps, 'items'> {
   pinned: Item[]
   rest: Item[]
+  /** ピン留めがなくても「その他」の見出しを付けるか。上にグループやフォルダの段があるときに付ける */
+  titled?: boolean
 }
 
-/** 「ピン留め」と「その他」の段。ピン留めがなければ見出しを付けずに並べる。 */
+/** 「ピン留め」と「その他」の段。ピン留めがなく titled でもなければ、見出しを付けずに並べる。 */
 export function PinnedGrids(props: PinnedGridsProps) {
   const grid = (items: () => Item[]) => (
-    <ItemGrid c={props.c} items={items()} scroll={props.scroll} onOpen={props.onOpen} />
+    <ItemGrid c={props.c} items={items()} scroll={props.scroll} plain={props.plain} onOpen={props.onOpen} />
   )
-  const section = (label: string, items: () => Item[]) => (
-    <section class={styles.section} aria-label={label}>
-      <h2 class={styles.heading}>
-        {label}
-        <span class={styles.count}>{items().length}</span>
-      </h2>
-      {grid(items)}
-    </section>
+  const rest = () => (
+    <Show when={props.rest.length}>
+      <Section label="その他" count={props.rest.length}>
+        {grid(() => props.rest)}
+      </Section>
+    </Show>
   )
   return (
-    <Show when={props.pinned.length} fallback={<Show when={props.rest.length}>{grid(() => props.rest)}</Show>}>
-      {section('ピン留め', () => props.pinned)}
-      <Show when={props.rest.length}>{section('その他', () => props.rest)}</Show>
+    <Show
+      when={props.pinned.length}
+      fallback={
+        <Show when={props.titled} fallback={<Show when={props.rest.length}>{grid(() => props.rest)}</Show>}>
+          {rest()}
+        </Show>
+      }
+    >
+      <Section label="ピン留め" count={props.pinned.length}>
+        {grid(() => props.pinned)}
+      </Section>
+      {rest()}
     </Show>
   )
 }

@@ -4,7 +4,7 @@ export const OTHER = 'その他'
 const ALPHABET = Array.from({ length: 26 }, (_, i) => String.fromCodePoint(0x41 + i))
 const KANA = ['あ', 'か', 'さ', 'た', 'な', 'は', 'ま', 'や', 'ら', 'わ']
 
-/** 索引の段。ピン留めとその他は該当するタグがあるときだけ出す */
+/** 索引の段の並び。該当するタグがある段だけを出す */
 export const LETTERS = [PINNED, ...ALPHABET, ...KANA, OTHER]
 
 // 各行の先頭のひらがな。ひらがなは行ごとに続いて並ぶため、どの先頭より後ろかで行が決まる

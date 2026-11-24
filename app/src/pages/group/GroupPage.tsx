@@ -10,9 +10,10 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
+  FolderSection,
   ItemSort,
-  ItemGrid,
   NoMatch,
+  PinnedGrids,
   ViewTools,
   createCollection,
 } from '../collection/collection'
@@ -79,7 +80,7 @@ function Body(props: { group: Group }) {
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
-                <section class={styles.folders} aria-label="フォルダ">
+                <FolderSection label="グループ" count={folders().length}>
                   <For each={folders()}>
                     {(f) => (
                       <FolderCard
@@ -91,11 +92,16 @@ function Body(props: { group: Group }) {
                       />
                     )}
                   </For>
-                </section>
+                </FolderSection>
               </Show>
-              <Show when={items().length}>
-                <ItemGrid c={c} items={items()} scroll={() => scroll} onOpen={open} />
-              </Show>
+              <PinnedGrids
+                c={c}
+                pinned={[]}
+                rest={items()}
+                titled={folders().length > 0}
+                scroll={() => scroll}
+                onOpen={open}
+              />
             </Show>
           </Show>
         </SelectArea>

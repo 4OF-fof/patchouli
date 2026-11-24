@@ -14,6 +14,7 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
+  FolderSection,
   ItemSort,
   NoMatch,
   PinnedGrids,
@@ -190,7 +191,7 @@ function Body(props: { project: Project; editing: boolean }) {
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
-                <section class={shared.folders} aria-label="フォルダ">
+                <FolderSection label="グループ" count={folders().length}>
                   <For each={folders()}>
                     {(g) => (
                       <FolderCard
@@ -202,10 +203,17 @@ function Body(props: { project: Project; editing: boolean }) {
                       />
                     )}
                   </For>
-                </section>
+                </FolderSection>
               </Show>
               <Show when={items().length}>
-                <PinnedGrids c={c} pinned={split().pinned} rest={split().rest} scroll={() => scroll} onOpen={open} />
+                <PinnedGrids
+                  c={c}
+                  pinned={split().pinned}
+                  rest={split().rest}
+                  titled={folders().length > 0}
+                  scroll={() => scroll}
+                  onOpen={open}
+                />
               </Show>
             </Show>
           </Show>

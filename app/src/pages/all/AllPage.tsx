@@ -10,6 +10,7 @@ import {
   FilterChips,
   FilterSide,
   FilterToggle,
+  FolderSection,
   ItemSort,
   NoMatch,
   PinnedGrids,
@@ -75,7 +76,7 @@ export function AllPage() {
           <Show when={total()} fallback={<EmptyState class={styles.empty} icon="grid" text="まだ項目がありません" />}>
             <Show when={pinned().length || folders().length || rest().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
-                <section class={styles.folders} aria-label="フォルダ">
+                <FolderSection label="グループ" count={folders().length}>
                   <For each={folders()}>
                     {(g) => (
                       <FolderCard
@@ -87,9 +88,16 @@ export function AllPage() {
                       />
                     )}
                   </For>
-                </section>
+                </FolderSection>
               </Show>
-              <PinnedGrids c={c} pinned={pinned()} rest={rest()} scroll={() => scroll} onOpen={open} />
+              <PinnedGrids
+                c={c}
+                pinned={pinned()}
+                rest={rest()}
+                titled={folders().length > 0}
+                scroll={() => scroll}
+                onOpen={open}
+              />
             </Show>
           </Show>
         </SelectArea>
