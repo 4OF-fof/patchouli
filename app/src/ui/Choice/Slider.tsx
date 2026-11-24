@@ -1,4 +1,3 @@
-import { For, Show } from 'solid-js'
 import styles from './Choice.module.css'
 
 export interface SliderProps {
@@ -6,7 +5,7 @@ export interface SliderProps {
   min?: number
   max?: number
   step?: number
-  /** 段階から選ぶときの値。小さい順に並べる。目盛りを付け、min・max・step の代わりに使う */
+  /** 段階から選ぶときの値。小さい順に並べる。つまみは段階の位置で止まり、min・max・step の代わりに使う */
   steps?: readonly number[]
   /** 動かしているあいだ */
   onInput: (value: number) => void
@@ -26,10 +25,10 @@ export function Slider(props: SliderProps) {
   const at = () => (props.steps ? nearestOf(props.steps, props.value) : props.value)
   const valueOf = (v: number) => (props.steps ? (props.steps[v] ?? props.value) : v)
   const pct = () => `${((at() - min()) / (max() - min())) * 100}%`
-  const input = () => (
+  return (
     <input
       type="range"
-      class={[styles.slider, props.steps ? undefined : props.class]}
+      class={[styles.slider, props.class]}
       style={{ '--p': pct() }}
       min={min()}
       max={max()}
@@ -41,17 +40,5 @@ export function Slider(props: SliderProps) {
       onInput={(e) => props.onInput(valueOf(e.currentTarget.valueAsNumber))}
       onChange={(e) => props.onChange?.(valueOf(e.currentTarget.valueAsNumber))}
     />
-  )
-  return (
-    <Show when={props.steps} fallback={input()}>
-      {(steps) => (
-        <span class={[styles.stepped, props.class]}>
-          <span class={styles.ticks} aria-hidden="true">
-            <For each={steps()}>{(_, i) => <span class={styles.tick} data-on={i() <= at() || undefined} />}</For>
-          </span>
-          {input()}
-        </span>
-      )}
-    </Show>
   )
 }

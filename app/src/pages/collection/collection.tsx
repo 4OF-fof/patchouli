@@ -4,7 +4,7 @@ import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
 import { sorter } from '../../model/filter'
 import { type Item, NOTE_LABEL } from '../../model/library'
-import { CARD_SIZES, type Sort, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
+import { CARD_SIZES, type Sort, cardGapOf, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import { Button } from '../../ui/Button/Button'
 import { IconButton } from '../../ui/Button/IconButton'
@@ -174,7 +174,13 @@ export interface ItemGridProps {
 export function ItemGrid(props: ItemGridProps) {
   const preview = useHoverPreview()
   return (
-    <JustifiedList scroll={props.scroll} items={props.items} ratio={(it) => it.ratio} height={props.c.size()}>
+    <JustifiedList
+      scroll={props.scroll}
+      items={props.items}
+      ratio={(it) => it.ratio}
+      height={props.c.size()}
+      gap={cardGapOf(props.c.size())}
+    >
       {(it) => (
         <Tile
           item={it}
@@ -195,14 +201,25 @@ export const splitPinned = (items: Item[], pins: readonly string[]) => {
   return { pinned, rest: items.filter((it) => !on.has(it.id)) }
 }
 
+/** 段の見出し。名前と件数を中央に置き、左右に罫線を引く。 */
+export function Heading(props: { label: string; count: number; class?: string }) {
+  return (
+    <div class={[styles.heading, props.class]}>
+      <span class={styles.rule} aria-hidden="true" />
+      <h2 class={styles.title}>
+        {props.label}
+        <span class={styles.count}>{props.count}</span>
+      </h2>
+      <span class={styles.rule} aria-hidden="true" />
+    </div>
+  )
+}
+
 /** 見出しと件数を付けた段。 */
 export function Section(props: { label: string; count: number; children?: JSX.Element }) {
   return (
     <section class={styles.section} aria-label={props.label}>
-      <h2 class={styles.heading}>
-        {props.label}
-        <span class={styles.count}>{props.count}</span>
-      </h2>
+      <Heading label={props.label} count={props.count} />
       {props.children}
     </section>
   )

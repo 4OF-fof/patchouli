@@ -32,6 +32,16 @@
 }
 .heading {
   display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.rule {
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.title {
+  display: flex;
   align-items: baseline;
   gap: var(--space-6);
   margin: 0;

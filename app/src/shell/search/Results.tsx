@@ -157,9 +157,10 @@ const lead = (icon: IconName) => (
     <Icon name={icon} size={16} />
   </span>
 )
+/** 行のサムネイルは小さく、ノートの名前は入りきらないので、ノートには決まった印を出す。 */
 const thumb = (it: Item) => (
   <span class={styles.thumb}>
-    <Thumb {...thumbOf(it, 'S')} menu={false} />
+    <Thumb {...(it.note ? { id: it.id, mark: 'note' as const } : thumbOf(it, 'S'))} menu={false} />
   </span>
 )
 const text = (title: JSX.Element, sub?: JSX.Element) => (

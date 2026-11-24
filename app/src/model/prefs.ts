@@ -144,6 +144,8 @@ export const paperOf = (p: Prefs) => toHex(colorOf(schemeOf(p), themeOf(p), 'pap
 export const cardSizeOf = (kind: string): number => prefs().cardSizes[kind] ?? CARD_DEFAULT
 export const setCardSize = (kind: string, size: number) =>
   setPrefs({ cardSizes: { ...prefs().cardSizes, [kind]: size } })
+/** 段の高さに合わせたカードの隙間（px）。既定の高さで 8 にする */
+export const cardGapOf = (size: number) => Math.round((size * 8) / CARD_DEFAULT)
 
 const SCALE = { S: 0.85, M: 1, L: 1.2 } as const
 const NOTE_WIDTH = { narrow: 640, normal: 880, wide: 1080 } as const

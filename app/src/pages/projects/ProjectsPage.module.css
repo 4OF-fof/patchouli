@@ -5,33 +5,8 @@
   padding: var(--space-16) var(--pad-page) var(--space-48);
 }
 
-.heading {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-}
-
 .heading:not(:first-child) {
   margin-top: var(--space-4);
-}
-
-.rule {
-  flex: 1;
-  height: 1px;
-  background: var(--line);
-}
-
-.title {
-  display: flex;
-  gap: var(--space-6);
-  margin: 0;
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-medium);
-  color: var(--muted);
-}
-
-.count {
-  color: var(--faint);
 }
 
 .grid {

@@ -10,6 +10,7 @@ import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { Icon } from '../../ui/Icon/Icon'
 import { Popover } from '../../ui/Popover/Popover'
+import { Heading } from '../collection/collection'
 import { type Info, createInfo } from '../collection/info'
 import { Check } from '../project/Cover'
 import { dayLabel, nextDue, taskCount } from '../project/due'
@@ -26,7 +27,7 @@ const SORTS: { value: ProjectSort; label: string }[] = [
 
 const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, 'ja')
 
-/** プロジェクト一覧。ピン留めとそのほかに分けてカードを並べる。 */
+/** プロジェクト一覧。ピン留めとその他に分けてカードを並べる。 */
 export function ProjectsPage() {
   const page = usePage()
   const { lib, pinnedProjects } = useLibrary()
@@ -74,10 +75,10 @@ export function ProjectsPage() {
             fallback={<EmptyState class={shared.empty} icon="project" text="まだプロジェクトがありません" />}
           >
             <Show when={pinned().length} fallback={grid(others())}>
-              <Heading label="ピン留め" count={pinned().length} />
+              <Heading class={styles.heading} label="ピン留め" count={pinned().length} />
               {grid(pinned())}
               <Show when={others().length}>
-                <Heading label="そのほか" count={others().length} />
+                <Heading class={styles.heading} label="その他" count={others().length} />
                 {grid(others())}
               </Show>
             </Show>
@@ -85,19 +86,6 @@ export function ProjectsPage() {
         </div>
       </div>
       <Peek info={info} onOpen={open} />
-    </div>
-  )
-}
-
-function Heading(props: { label: string; count: number }) {
-  return (
-    <div class={styles.heading}>
-      <span class={styles.rule} aria-hidden="true" />
-      <h2 class={styles.title}>
-        {props.label}
-        <span class={styles.count}>{props.count}</span>
-      </h2>
-      <span class={styles.rule} aria-hidden="true" />
     </div>
   )
 }

@@ -4,8 +4,8 @@ use std::path::Path;
 
 use windows::Win32::Media::MediaFoundation::{
     IMF2DBuffer, IMFMediaType, IMFSample, IMFSourceReader, MF_MT_AUDIO_NUM_CHANNELS,
-    MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
-    MF_MT_VIDEO_ROTATION, MF_PD_DURATION, MF_SOURCE_READER_ALL_STREAMS,
+    MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
+    MF_MT_SUBTYPE, MF_MT_VIDEO_ROTATION, MF_PD_DURATION, MF_SOURCE_READER_ALL_STREAMS,
     MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
     MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READER_MEDIASOURCE,
     MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_Float, MFCreateAttributes,
@@ -194,7 +194,13 @@ pub fn video_frame(path: &Path, at: f64, _edge: u32) -> Result<Frame, String> {
         }
     }
     let s = last.ok_or_else(|| format!("{}: フレームを読み取れません", path.display()))?;
-    let rgba = bgrx_to_rgba(&s, w as usize, h as usize)?;
+    // デコーダーが行数や行の幅を 16 の倍数に切り上げると、読み始めてから形式が変わる。行の幅はそのあとの形式から取る
+    let now = unsafe { r.GetCurrentMediaType(VIDEO) }.map_err(err)?;
+    let stride = unsafe { now.GetUINT32(&MF_MT_DEFAULT_STRIDE) }.map_or_else(
+        |_| frame_size(&now).map_or(w, |(fw, _)| fw) as i32 * 4,
+        |s| s as i32,
+    );
+    let rgba = bgrx_to_rgba(&s, w as usize, h as usize, stride)?;
     Ok(rotate(
         Frame {
             width: w,
@@ -205,37 +211,39 @@ pub fn video_frame(path: &Path, at: f64, _edge: u32) -> Result<Frame, String> {
     ))
 }
 
-/// RGB32（B・G・R・使わない 1 バイト）のフレームを RGBA にする。
-fn bgrx_to_rgba(s: &IMFSample, w: usize, h: usize) -> Result<Vec<u8>, String> {
+/// RGB32（B・G・R・使わない 1 バイト）のフレームの左上の w × h を RGBA にする。
+/// 行の幅（stride、バイト）は映像の幅より広いことがあり、負なら下の行から並んでいる。
+fn bgrx_to_rgba(s: &IMFSample, w: usize, h: usize, stride: i32) -> Result<Vec<u8>, String> {
     let mut out = Vec::with_capacity(w * h * 4);
-    let mut put = |row: &[u8]| {
-        for px in row.chunks_exact(4) {
-            out.extend_from_slice(&[px[2], px[1], px[0], 255]);
-        }
-    };
     unsafe {
+        let mut put = |top: *const u8, pitch: isize| {
+            for y in 0..h {
+                let row = std::slice::from_raw_parts(top.offset(y as isize * pitch), w * 4);
+                for px in row.chunks_exact(4) {
+                    out.extend_from_slice(&[px[2], px[1], px[0], 255]);
+                }
+            }
+        };
         let buf = s.ConvertToContiguousBuffer().map_err(err)?;
-        // 行の幅は映像の幅より広いことがあり、負なら下の行から並んでいる
         if let Ok(b2) = buf.cast::<IMF2DBuffer>() {
             let mut p = std::ptr::null_mut();
             let mut pitch = 0i32;
             b2.Lock2D(&mut p, &mut pitch).map_err(err)?;
             if pitch.unsigned_abs() as usize >= w * 4 {
-                for y in 0..h {
-                    let row = p.offset(y as isize * pitch as isize);
-                    put(std::slice::from_raw_parts(row, w * 4));
-                }
+                put(p, pitch as isize);
             }
             b2.Unlock2D().map_err(err)?;
         } else {
             let mut p = std::ptr::null_mut();
             let mut len = 0u32;
             buf.Lock(&mut p, None, Some(&mut len)).map_err(err)?;
-            let pitch = len as usize / h.max(1);
-            if pitch >= w * 4 {
-                let b = std::slice::from_raw_parts(p, len as usize);
-                for y in 0..h {
-                    put(&b[y * pitch..y * pitch + w * 4]);
+            let pitch = stride.unsigned_abs() as usize;
+            let rows = len as usize / pitch.max(1);
+            if pitch >= w * 4 && rows >= h {
+                if stride < 0 {
+                    put(p.add((rows - 1) * pitch), -(pitch as isize));
+                } else {
+                    put(p, pitch as isize);
                 }
             }
             buf.Unlock().map_err(err)?;
