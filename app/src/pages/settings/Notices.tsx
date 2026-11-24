@@ -1,6 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { Icon } from '../../ui/Icon/Icon'
 import styles from './Notices.module.css'
+import { Heading, Row } from './Row'
 
 export interface NoticeEntry {
   name: string
@@ -31,33 +32,32 @@ function List(props: { notices: Notices }) {
   const toggle = (id: string) => setOpen(open().includes(id) ? open().filter((k) => k !== id) : [...open(), id])
   return (
     <>
-      <div class={styles.row}>
-        <div class={styles.what}>
-          <span class={styles.name}>ライセンス</span>
-          <Show when={copyright()}>{(c) => <span class={styles.hint}>{c()}</span>}</Show>
-        </div>
+      <Row name="ライセンス" help={copyright()}>
         <span class={styles.tag}>{props.notices.self.license}</span>
-      </div>
-      <h4 class={styles.label}>
-        使用しているソフトウェア<em>{entries().length}</em>
-      </h4>
+      </Row>
+      <Heading>
+        使用しているソフトウェア<span class={styles.count}>{entries().length} 件</span>
+      </Heading>
       <For each={entries()}>
         {(e) => (
-          <div class={styles.row}>
-            <div class={styles.what}>
-              <span class={styles.name}>
+          <Row
+            name={
+              <>
                 {e.name}
-                <small>{e.version}</small>
-              </span>
+                <small class={styles.version}>{e.version}</small>
+              </>
+            }
+            help={
               <Show when={e.copyright.length} fallback={<span class={styles.url}>{e.url}</span>}>
                 <span class={styles.hint}>{e.copyright.join('\n')}</span>
               </Show>
-            </div>
+            }
+          >
             <span class={styles.tag}>{e.license}</span>
-          </div>
+          </Row>
         )}
       </For>
-      <h4 class={styles.label}>ライセンスの全文</h4>
+      <Heading>ライセンスの全文</Heading>
       <For each={Object.keys(props.notices.texts)}>
         {(id) => (
           <>
