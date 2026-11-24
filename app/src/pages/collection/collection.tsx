@@ -52,7 +52,7 @@ export function createCollection(o: CollectionOpts) {
   const [filter, setFilter] = createSignal<CollectionFilter>(NO_FILTER)
   const [filterOpen, setFilterOpen] = createSignal(false)
   const match = createMemo(() => matcher(filter(), kindOf))
-  const facets = createMemo(() => facetsOf(o.items(), kindOf).filter((f) => o.facets.includes(f.key)))
+  const facets = createMemo(() => facetsOf(o.items(), kindOf, filter()).filter((f) => o.facets.includes(f.key)))
   const values = (key: FacetKey): readonly string[] => filter()[key]
   const chips = createMemo(() => {
     const f = filter()

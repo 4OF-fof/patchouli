@@ -57,30 +57,44 @@ const counted = (values: string[], label: (v: string) => string = (v) => v): Fac
     .map(([value, count]) => ({ value, label: label(value), count }))
 }
 
-/** 絞り込みの列の段。件数は絞り込む前の項目で数える */
-export const facetsOf = (items: Item[], kindOf: (it: Item) => string): Facet[] => {
+/**
+ * 絞り込みの列の段。候補とその並びは絞り込む前の項目から決め、選んでも候補が消えたり動いたりしないようにする。
+ * 件数は、ほかの段と名前で絞ったあとの項目で数える
+ */
+export const facetsOf = (items: Item[], kindOf: (it: Item) => string, f: CollectionFilter = NO_FILTER): Facet[] => {
   const today = new Date()
-  const ages = counted(items.map((it) => ageOf(it, today)))
+  const valuesOf: Record<FacetKey, (it: Item) => string[]> = {
+    kinds: (it) => [kindOf(it)],
+    tags: (it) => it.tags,
+    projects: (it) => [it.project ?? ''],
+    ages: (it) => [ageOf(it, today)],
+  }
+  const countsOf = (key: FacetKey) => {
+    const m = new Map<string, number>()
+    for (const it of items.filter(matcher({ ...f, [key]: [] }, kindOf)))
+      for (const v of valuesOf[key](it)) m.set(v, (m.get(v) ?? 0) + 1)
+    return m
+  }
+  const facet = (key: FacetKey, label: string, options: Omit<FacetOption, 'count'>[]): Facet => {
+    const now = countsOf(key)
+    return { key, label, options: options.map((o) => ({ ...o, count: now.get(o.value) ?? 0 })) }
+  }
   return [
-    { key: 'kinds', label: '種類', options: counted(items.map(kindOf)) },
-    { key: 'tags', label: 'タグ', options: counted(items.flatMap((it) => it.tags)) },
-    {
-      key: 'projects',
-      label: 'プロジェクト',
-      options: counted(
+    facet('kinds', '種類', counted(items.map(kindOf))),
+    facet('tags', 'タグ', counted(items.flatMap((it) => it.tags))),
+    facet(
+      'projects',
+      'プロジェクト',
+      counted(
         items.map((it) => it.project ?? ''),
         (v) => v || '所属なし',
       ),
-    },
-    {
-      key: 'ages',
-      label: '更新日',
-      options: (['week', 'month', 'older'] as const).map((a) => ({
-        value: a,
-        label: AGE_LABELS[a],
-        count: ages.find((o) => o.value === a)?.count ?? 0,
-      })),
-    },
+    ),
+    facet(
+      'ages',
+      '更新日',
+      (['week', 'month', 'older'] as const).map((a) => ({ value: a, label: AGE_LABELS[a] })),
+    ),
   ]
 }
 

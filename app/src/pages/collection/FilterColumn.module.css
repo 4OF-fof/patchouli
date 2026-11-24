@@ -31,6 +31,10 @@
 .option:hover {
   color: var(--ink);
 }
+/* ほかの条件と合わせると 1 件も残らない候補 */
+.option[data-none] {
+  color: var(--faint);
+}
 /* 見た目は .box が受け持ち、操作とフォーカスは重ねた入力が受ける */
 .input {
   position: absolute;

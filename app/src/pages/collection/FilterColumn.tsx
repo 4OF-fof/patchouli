@@ -40,7 +40,7 @@ export function FilterColumn(props: FilterColumnProps) {
               <h2 class={styles.heading}>{f.label}</h2>
               <For each={shown()}>
                 {(o) => (
-                  <label class={styles.option}>
+                  <label class={styles.option} data-none={o.count === 0 || undefined}>
                     <input
                       type="checkbox"
                       class={styles.input}
