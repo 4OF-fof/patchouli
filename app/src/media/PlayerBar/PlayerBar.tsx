@@ -6,6 +6,7 @@ import { useTabActive } from '../../shell/tabs/TabPane'
 import { clock } from './clock'
 import { useFullscreen } from './fullscreen'
 import { createMediaState } from './media'
+import { nextRate, playback, setPlayback, toggleMuted } from './playback'
 import styles from './PlayerBar.module.css'
 
 export interface PlayerBarProps {
@@ -16,7 +17,7 @@ export interface PlayerBarProps {
   scope?: () => HTMLElement | undefined
   /**
    * row は、再生のボタン・track・時間・音量を 1 行に並べる。再生位置は track の側で操る。
-   * stack は上の段に再生位置、下の段に時間・再生のボタン・ほかの操作を並べる。
+   * stack は上の段に再生位置、下の段に時間・再生のボタン・繰り返しなどのほかの操作を並べる。
    * panel は地を敷かずに、繰り返しと速度・再生のボタン・音量を並べる。再生位置は置き場所の側で操る
    */
   layout?: 'bar' | 'row' | 'stack' | 'panel'
@@ -29,8 +30,6 @@ export interface PlayerBarProps {
   rate?: boolean
   class?: string
 }
-
-const RATES = [1, 1.5, 2, 0.5]
 
 const SKIP = 5
 
@@ -60,14 +59,17 @@ export function PlayerBar(props: PlayerBarProps) {
     if (m) m.currentTime = Math.min(Math.max(0, t), m.duration || 0)
   }
   const skip = (d: number) => seekTo((props.media()?.currentTime ?? 0) + d)
-  const toggleMute = () => {
-    const m = props.media()
-    if (m) m.muted = !m.muted
-  }
-  const nextRate = () => {
-    const m = props.media()
-    if (m) m.playbackRate = RATES[(RATES.indexOf(m.playbackRate) + 1) % RATES.length] ?? 1
-  }
+  const hasRate = () => props.rate !== false && props.layout !== 'row'
+  // 速度のボタンを出さないところでは、等速のまま再生する
+  createEffect(
+    () => [props.media(), playback()] as const,
+    ([m, p]) => {
+      if (!m) return
+      m.volume = p.volume
+      m.muted = p.muted
+      if (hasRate()) m.playbackRate = p.rate
+    },
+  )
   // loop は変えても知らせが来ないので、ここで持つ
   const [loop, setLoop] = createSignal(false)
   createEffect(props.media, (m) => {
@@ -93,7 +95,7 @@ export function PlayerBar(props: PlayerBarProps) {
     else if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault()
       skip(e.key === 'ArrowLeft' ? -SKIP : SKIP)
-    } else if (!e.shiftKey && e.key.toLowerCase() === 'm') toggleMute()
+    } else if (!e.shiftKey && e.key.toLowerCase() === 'm') toggleMuted()
   }
   onSettled(() => {
     window.addEventListener('keydown', onKey)
@@ -154,7 +156,7 @@ export function PlayerBar(props: PlayerBarProps) {
         class={styles.btn}
         aria-label={muted() ? '消音を解除' : '消音'}
         data-tip={muted() ? '消音を解除（M）' : '消音（M）'}
-        onClick={toggleMute}
+        onClick={toggleMuted}
       >
         <Icon name={muted() || volume() === 0 ? 'muted' : 'volume'} />
       </button>
@@ -168,10 +170,8 @@ export function PlayerBar(props: PlayerBarProps) {
         value={muted() ? 0 : volume()}
         style={{ '--p': pct(muted() ? 0 : volume(), 1) }}
         onInput={(e) => {
-          const m = props.media()
-          if (!m) return
-          m.volume = e.currentTarget.valueAsNumber
-          m.muted = m.volume === 0
+          const v = e.currentTarget.valueAsNumber
+          setPlayback({ volume: v, muted: v === 0 })
         }}
       />
     </span>
@@ -246,7 +246,7 @@ export function PlayerBar(props: PlayerBarProps) {
     </div>
   )
   const rateButton = () => (
-    <Show when={props.rate !== false}>
+    <Show when={hasRate()}>
       <button type="button" class={styles.rate} aria-label="再生速度" data-tip="再生速度" onClick={nextRate}>
         {rate()}×
       </button>
@@ -298,6 +298,7 @@ export function PlayerBar(props: PlayerBarProps) {
             </span>
             {center()}
             <span class={styles.end}>
+              {loopButton()}
               {rateButton()}
               {volumeControl}
               {fullButton()}
