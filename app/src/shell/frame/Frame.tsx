@@ -9,10 +9,10 @@ import { relayed } from '../../window/viewport'
 import { WindowButtons } from './WindowButtons'
 import styles from './Frame.module.css'
 
-/** サイドバーの置き方に合わせて、Frame が中身に渡すもの。head はサイドバーの上端に置く開閉のボタン。 */
+/** サイドバーの置き方に合わせて、Frame が中身に渡すもの。head は固定したときに上端に置く開閉のボタン。 */
 export interface SidebarSlot {
   class: string
-  head: JSX.Element
+  head?: JSX.Element
 }
 
 export interface FrameProps {
@@ -133,7 +133,7 @@ export function Frame(props: FrameProps) {
               if (e.target === e.currentTarget && closing()) finish()
             }}
           >
-            {props.sidebar({ class: styles.overlay, head: toggle() })}
+            {props.sidebar({ class: styles.overlay })}
           </div>
         </Show>
         <Show when={!mode()}>

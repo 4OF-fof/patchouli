@@ -46,11 +46,12 @@
   flex: none;
   border-right: 1px solid var(--line);
 }
+/* 重ねたサイドバーは、窓のいちばん上の段（帯かペインのタブ）にかぶせず、そのすぐ下から出す */
 .float {
   position: absolute;
   z-index: var(--z-sidebar);
   left: var(--space-8);
-  top: var(--space-8);
+  top: calc(var(--h-lg) + var(--space-4));
   bottom: var(--space-8);
   width: calc(var(--w-sidebar) - var(--space-8));
   display: flex;
@@ -83,7 +84,7 @@
   position: absolute;
   z-index: var(--z-sidebar);
   left: 0;
-  top: 0;
+  top: var(--h-lg);
   bottom: 0;
   width: var(--space-6);
 }

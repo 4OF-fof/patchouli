@@ -26,6 +26,9 @@
   padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--line);
 }
+.places:first-child {
+  margin-top: var(--space-8);
+}
 .place {
   height: var(--h-lg);
   display: flex;

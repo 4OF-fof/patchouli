@@ -16,8 +16,8 @@ export interface SidebarEntry {
 }
 
 export interface SidebarProps {
-  /** 上端の行に置くもの（サイドバーの開閉のボタン）。 */
-  head: JSX.Element
+  /** 上端の行に置くもの（サイドバーの開閉のボタン）。なければ行を出さない。 */
+  head?: JSX.Element
   library: string
   onLibrary?: () => void
   /** アイコンだけで並べる場所。名前はツールチップで出す。 */
@@ -73,9 +73,11 @@ export function Sidebar(props: SidebarProps) {
     })
   return (
     <nav class={[styles.root, props.class]} aria-label="サイドバー">
-      <div class={styles.head} data-tauri-drag-region>
-        {props.head}
-      </div>
+      <Show when={props.head}>
+        <div class={styles.head} data-tauri-drag-region>
+          {props.head}
+        </div>
+      </Show>
       <div class={styles.places}>
         <For each={props.places}>
           {(p) => (
