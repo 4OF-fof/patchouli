@@ -37,7 +37,8 @@ export interface TidyDecision {
   tags: string[]
   /** 選ばなかった候補 */
   rejected: string[]
-  project: string | null
+  /** 移動先。所属を変えないときはなし */
+  place?: ItemPlace
 }
 
 export interface EditsDeps {
@@ -165,7 +166,7 @@ export function createEdits(d: EditsDeps) {
     if (!it) return
     const add = decision.tags.filter((t) => !it.tags.includes(t))
     if (add.length) editItem(id, { tags: [...it.tags, ...add] }, { tags: { add } })
-    if (decision.project !== it.project) moveItem(id, { project: decision.project, group: null })
+    if (decision.place) moveItem(id, decision.place)
     const decisions = backend.tagDecisions
     if (decisions) persist(() => decisions.record(id, decision.tags, decision.rejected))
   }

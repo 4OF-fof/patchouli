@@ -28,14 +28,32 @@ const NEIGHBORS: usize = 5;
 #[derive(Debug, Clone, Serialize)]
 pub struct TagCandidate {
     tag: String,
-    conf: &'static str,
+    /// 確度（0〜1）。まだないタグは None
+    p: Option<f32>,
+    on: bool,
+}
+
+/// 所属（プロジェクトとグループ）
+type Place = (Option<String>, Option<String>);
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PlaceCandidate {
+    project: Option<String>,
+    group: Option<String>,
+    p: f32,
     on: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Suggestion {
     tags: Vec<TagCandidate>,
+    /// 所属の候補。どこにも入っていない項目だけに出す
+    places: Vec<PlaceCandidate>,
     order: usize,
+    /// 提案元
+    by: &'static str,
+    /// 初めて提案した時刻（ミリ秒）
+    at: u64,
 }
 
 type Weights = ([f32; 6], f32);
@@ -52,6 +70,7 @@ struct Entry {
     /// プロジェクトかグループに入っているか
     filed: bool,
     project: Option<String>,
+    group: Option<String>,
     tags: Vec<String>,
     content: Option<Vec<f32>>,
     text: Option<Vec<f32>>,
@@ -80,6 +99,8 @@ struct Model {
     /// 候補を出す項目と判断のある項目の特徴。次に作るときに、変わっていなければ持ち越す
     feats: HashMap<String, Arc<Feat>>,
     weights: Weights,
+    /// 分類の確認で判断した項目。タグを付けずに却下したものも含む
+    reviewed: HashSet<String>,
 }
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
@@ -167,8 +188,13 @@ impl Model {
         standardize(self.tag_sim.iter().map(|t| dot(v, t)).collect())
     }
 
-    /// タグの付いたほかの項目のうち、近い順に NEIGHBORS 件（近さ・番号）。
-    fn near(&self, i: usize, pick: impl Fn(&Entry) -> Option<&[f32]>) -> Vec<(f32, usize)> {
+    /// keep に当たるほかの項目のうち、近い順に NEIGHBORS 件（近さ・番号）。
+    fn near(
+        &self,
+        i: usize,
+        pick: impl Fn(&Entry) -> Option<&[f32]>,
+        keep: impl Fn(&Entry) -> bool,
+    ) -> Vec<(f32, usize)> {
         let Some(v) = pick(&self.entries[i]) else {
             return Vec::new();
         };
@@ -176,7 +202,7 @@ impl Model {
             .entries
             .iter()
             .enumerate()
-            .filter(|(j, o)| *j != i && !o.tags.is_empty())
+            .filter(|(j, o)| *j != i && keep(o))
             .filter_map(|(j, o)| pick(o).map(|w| (dot(v, w), j)))
             .collect();
         near.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -207,9 +233,10 @@ impl Model {
             .iter()
             .filter_map(|(_, w)| self.words.get(w).map(|v| self.word_z(v)))
             .collect();
+        let tagged = |o: &Entry| !o.tags.is_empty();
         let near = [
-            self.near(i, |o| o.content.as_deref()),
-            self.near(i, |o| o.text.as_deref()),
+            self.near(i, |o| o.content.as_deref(), tagged),
+            self.near(i, |o| o.text.as_deref(), tagged),
         ];
         let peers: Vec<&Entry> = self
             .entries
@@ -346,13 +373,7 @@ impl Model {
             .take(4)
             .map(|(tag, p)| TagCandidate {
                 tag,
-                conf: if p >= 0.7 {
-                    "類似度：高"
-                } else if p >= 0.4 {
-                    "類似度：中"
-                } else {
-                    "類似度：低"
-                },
+                p: Some(p),
                 on: p >= 0.5,
             })
             .collect();
@@ -362,21 +383,70 @@ impl Model {
                 .take(2)
                 .map(|tag| TagCandidate {
                     tag,
-                    conf: "新しいタグ",
+                    p: None,
                     on: false,
                 }),
         );
         (best, tags)
     }
 
-    /// タグのない項目の候補。どこにも入っていないもの、プロジェクトかグループに入っているもの、
+    /// どこにも入っていない項目の所属の候補。中身・文章の近い、所属のある項目の所属を、近さで重みを付けて数える。
+    fn places(&self, i: usize) -> Vec<PlaceCandidate> {
+        if self.entries[i].filed {
+            return Vec::new();
+        }
+        let filed = |o: &Entry| o.filed;
+        let near = [
+            self.near(i, |o| o.content.as_deref(), filed),
+            self.near(i, |o| o.text.as_deref(), filed),
+        ];
+        let mut score: HashMap<Place, f32> = HashMap::new();
+        let mut kinds = 0.0;
+        for n in &near {
+            let total: f32 = n.iter().map(|(s, _)| s.max(0.0)).sum();
+            if total <= 0.0 {
+                continue;
+            }
+            kinds += 1.0;
+            for (s, j) in n {
+                let o = &self.entries[*j];
+                *score
+                    .entry((o.project.clone(), o.group.clone()))
+                    .or_default() += s.max(0.0) / total;
+            }
+        }
+        if kinds == 0.0 {
+            return Vec::new();
+        }
+        let mut out: Vec<(Place, f32)> = score
+            .into_iter()
+            .map(|(k, v)| (k, v / kinds))
+            .filter(|(_, p)| *p >= 0.2)
+            .collect();
+        out.sort_by(|a, b| b.1.total_cmp(&a.1));
+        out.truncate(3);
+        out.into_iter()
+            .map(|((project, group), p)| PlaceCandidate {
+                project,
+                group,
+                p,
+                on: p >= 0.5,
+            })
+            .collect()
+    }
+
+    /// タグのない、まだ確認していない項目の候補。どこにも入っていないもの、プロジェクトかグループに入っているもの、
     /// 候補の出ないものの順に、それぞれ自信の高い順に並べる。
     fn suggest(&self) -> HashMap<String, Suggestion> {
         let mut found: Vec<(u8, f32, usize, Vec<TagCandidate>)> = self
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.tags.is_empty() && (e.content.is_some() || e.text.is_some()))
+            .filter(|(_, e)| {
+                e.tags.is_empty()
+                    && (e.content.is_some() || e.text.is_some())
+                    && !self.reviewed.contains(&e.id)
+            })
             .map(|(i, e)| {
                 let (best, tags) = self.candidates(i);
                 let rank = if tags.is_empty() {
@@ -392,7 +462,14 @@ impl Model {
             .into_iter()
             .enumerate()
             .map(|(order, (_, _, i, tags))| {
-                (self.entries[i].id.clone(), Suggestion { tags, order })
+                let s = Suggestion {
+                    tags,
+                    places: self.places(i),
+                    order,
+                    by: "ai",
+                    at: 0,
+                };
+                (self.entries[i].id.clone(), s)
             })
             .collect()
     }
@@ -535,6 +612,7 @@ fn build(
             id: it.id.clone(),
             filed: it.project.is_some() || it.group.is_some(),
             project: it.project.clone(),
+            group: it.group.clone(),
             tags: it.tags.clone(),
             content: v.and_then(|e| e.whole.clone()),
             text: v.and_then(|e| e.text.clone()),
@@ -584,6 +662,7 @@ fn build(
         df,
         feats: HashMap::new(),
         weights: (WEIGHTS, BIAS),
+        reviewed: HashSet::new(),
     };
     m.best = m
         .words
@@ -595,7 +674,8 @@ fn build(
             (w.clone(), best)
         })
         .collect();
-    let ds = decisions::load(root);
+    let (ds, reviewed) = decisions::load(root);
+    m.reviewed = reviewed;
     let decided: HashSet<&str> = ds.iter().map(|d| d.item.as_str()).collect();
     let changed = same.map(|p| m.changed(p)).unwrap_or_default();
     let mut feats = HashMap::new();
@@ -642,6 +722,24 @@ fn last() -> &'static Mutex<Option<Arc<Model>>> {
     L.get_or_init(|| Mutex::new(None))
 }
 
+/// 初めて提案した時刻を付ける。キャッシュのフォルダに残し、前から出ている提案は前の時刻を引き継ぐ。
+fn stamp(thumbs: &Path, s: &mut HashMap<String, Suggestion>) {
+    let path = vectors::path_for(thumbs).with_file_name("suggested.json");
+    let prev: HashMap<String, u64> = std::fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let now = crate::plugin::record::now_ms();
+    let mut kept = HashMap::with_capacity(s.len());
+    for (id, x) in s.iter_mut() {
+        x.at = prev.get(id).copied().unwrap_or(now);
+        kept.insert(id.clone(), x.at);
+    }
+    if let Ok(t) = serde_json::to_string(&kept) {
+        let _ = std::fs::write(path, t);
+    }
+}
+
 /// 作りかけの候補を捨てる。
 pub fn stop() {
     RUN.fetch_add(1, Ordering::Relaxed);
@@ -661,10 +759,11 @@ pub fn refresh(
         let started = Instant::now();
         match build(&root, &thumbs, &source, generation, run) {
             Ok(Some(m)) => {
-                let s = m.suggest();
+                let mut s = m.suggest();
                 if RUN.load(Ordering::Relaxed) != run {
                     return;
                 }
+                stamp(&thumbs, &mut s);
                 log::info!(
                     "候補を作った: {} 件（{:.1} 秒）",
                     s.len(),

@@ -1,8 +1,9 @@
 import { type Page, definePage } from '../../shell/page'
-import { LegacyPage } from '../legacy'
+import { TidyPage } from './TidyPage'
 
 export interface TidyView {
   s: 'tidy'
+  /** 最初に展開する項目 */
   id?: string
 }
 
@@ -12,5 +13,5 @@ export const tidyPage: Page<TidyView> = definePage({
   icon: () => 'tag',
   save: () => ({ s: 'tidy' }),
   restore: () => ({ s: 'tidy' }),
-  component: LegacyPage,
+  component: TidyPage,
 })

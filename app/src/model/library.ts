@@ -5,13 +5,28 @@ import type { Fit, FormatInfo, Media } from '../plugins/types'
 
 export interface TagCandidate {
   tag: string
-  conf: string
+  /** 確度（0〜1）。まだないタグは null */
+  p: number | null
+  on: boolean
+}
+
+export interface PlaceCandidate {
+  project: string | null
+  group: string | null
+  /** 確度（0〜1） */
+  p: number
   on: boolean
 }
 
 export interface Suggestion {
   tags: TagCandidate[]
+  /** 所属の候補。どこにも入っていない項目だけに出す */
+  places: PlaceCandidate[]
   order: number
+  /** 提案元。AI のときは ai */
+  by: string
+  /** 初めて提案した時刻（ミリ秒） */
+  at: number
 }
 
 export interface Item {

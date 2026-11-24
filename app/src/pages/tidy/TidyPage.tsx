@@ -1,0 +1,254 @@
+import { For, Show, createMemo, createSignal, createStore } from 'solid-js'
+import type { TidyDecision } from '../../app/edits'
+import { useEdits, useLibrary } from '../../app/services'
+import { Thumb } from '../../components/media/Thumb/Thumb'
+import { type Item, type Place, type TagCandidate, placeOf, samePlace, thumbOf } from '../../model/library'
+import { useActions } from '../../shell/actions'
+import { PageBar } from '../../shell/band/PageBar'
+import { Button } from '../../ui/Button/Button'
+import { Chip } from '../../ui/Chip/Chip'
+import { Select } from '../../ui/Choice/Select'
+import { EmptyState } from '../../ui/EmptyState/EmptyState'
+import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
+import { Detail } from './Detail'
+import { byLabel, timeOf } from './format'
+import type { TidyView } from '.'
+import shared from '../collection/Collection.module.css'
+import styles from './TidyPage.module.css'
+
+type Order = 'new' | 'old' | 'name'
+
+const SORTS: { value: Order; label: string }[] = [
+  { value: 'new', label: '新しい順' },
+  { value: 'old', label: '古い順' },
+  { value: 'name', label: '名前順' },
+]
+
+/** 1 項目の判断の下書き。承認するまでライブラリには反映しない */
+export interface Draft {
+  /** manual は提案になく、手動で追加したタグ */
+  tags: (TagCandidate & { manual?: boolean })[]
+  /** 移動先。なければ所属を変えない */
+  place?: Place
+  /** place を候補から選んだときの確度 */
+  placeP?: number
+}
+
+const fresh = (it: Item): Draft => {
+  const s = it.suggestion
+  const top = s?.places.find((x) => x.on)
+  return { tags: structuredClone(s?.tags ?? []), place: top && placeOf(top), placeP: top?.p }
+}
+
+const atOf = (it: Item) => it.suggestion?.at ?? 0
+
+/** 分類の確認。提案を表に並べ、選んだ行だけを展開して所属とタグを決める。 */
+export function TidyPage(props: { view: TidyView }) {
+  const { lib } = useLibrary()
+  const edits = useEdits()
+  const [order, setOrder] = createSignal<Order>('new')
+  const [drafts, setDrafts] = createStore<Record<string, Draft>>({})
+  /** 承認・却下した項目。提案が作り直されるまでのあいだも表から外す */
+  const [done, setDone] = createSignal<ReadonlySet<string>>(new Set())
+  const [steps, setSteps] = createSignal<Item[]>([])
+  const [sel, setSel] = createSignal(props.view.id)
+
+  const waiting = createMemo(() =>
+    lib()
+      .pending()
+      .filter((it) => !done().has(it.id)),
+  )
+  const c = createCollection({ kind: 'tidy', items: waiting, facets: ['kinds', 'projects', 'ages'] })
+  const rows = createMemo(() => {
+    const o = order()
+    return waiting()
+      .filter(c.match())
+      .toSorted((a, b) =>
+        o === 'name' ? a.name.localeCompare(b.name, 'ja') : o === 'new' ? atOf(b) - atOf(a) : atOf(a) - atOf(b),
+      )
+  })
+  const current = createMemo(() => rows().find((it) => it.id === sel()) ?? rows()[0])
+
+  // 書き換えていない項目の下書き。読むたびに作り直すと、タグの行が描き直される
+  const initial = new WeakMap<Item, Draft>()
+  const draftOf = (it: Item) => {
+    const d = drafts[it.id]
+    if (d) return d
+    let f = initial.get(it)
+    if (!f) initial.set(it, (f = fresh(it)))
+    return f
+  }
+  const edit = (it: Item, f: (d: Draft) => void) =>
+    setDrafts((s) => {
+      const d = (s[it.id] ??= fresh(it))
+      f(d)
+    })
+  const chosen = (d: Draft) => d.tags.filter((t) => t.on).map((t) => t.tag)
+  const changes = (it: Item) => {
+    const d = draftOf(it)
+    return chosen(d).length > 0 || (!!d.place && !samePlace(d.place, placeOf(it)))
+  }
+
+  const finish = (it: Item, d: TidyDecision) => {
+    const r = rows()
+    const i = r.indexOf(it)
+    setSel((r[i + 1] ?? r[i - 1])?.id)
+    setSteps([...steps(), it])
+    setDone(new Set([...done(), it.id]))
+    edits.approveTags(it.id, d)
+  }
+  const approve = (it: Item) => {
+    if (!changes(it)) return
+    const d = draftOf(it)
+    finish(it, {
+      tags: chosen(d),
+      rejected: d.tags.filter((t) => !t.on && !t.manual).map((t) => t.tag),
+      place: d.place,
+    })
+  }
+  const reject = (it: Item) =>
+    finish(it, {
+      tags: [],
+      rejected: draftOf(it)
+        .tags.filter((t) => !t.manual)
+        .map((t) => t.tag),
+    })
+  const undo = () => {
+    const before = steps().at(-1)
+    if (!before) return
+    setSteps(steps().slice(0, -1))
+    setDone(new Set([...done()].filter((id) => id !== before.id)))
+    setSel(before.id)
+    edits.undoTags(before)
+  }
+  const move = (by: number) => {
+    const r = rows()
+    const cur = current()
+    const next = r[Math.max(0, Math.min(r.length - 1, (cur ? r.indexOf(cur) : -1) + by))]
+    if (next) setSel(next.id)
+  }
+
+  const on = (f: (it: Item) => void) => () => {
+    const it = current()
+    if (it) f(it)
+  }
+  useActions(() => [
+    {
+      id: 'approve',
+      label: '承認',
+      keys: 'Enter',
+      enabled: () => {
+        const it = current()
+        return !!it && changes(it)
+      },
+      run: on(approve),
+    },
+    { id: 'reject', label: '却下', keys: 'Delete', enabled: () => !!current(), run: on(reject) },
+    { id: 'undo', label: '直前の判断を元に戻す', keys: 'Ctrl Z', enabled: () => steps().length > 0, run: undo },
+    { id: 'next', label: '次の提案を選択', keys: '↓', run: () => move(1) },
+    { id: 'prev', label: '前の提案を選択', keys: '↑', run: () => move(-1) },
+  ])
+
+  const proposal = (it: Item) => {
+    const d = draftOf(it)
+    return (
+      <>
+        <Show when={d.place}>{(p) => <Chip kind="project">{lib().placeName(p()) ?? '所属なし'}</Chip>}</Show>
+        <For each={d.tags.filter((t) => t.on)}>{(t) => <Chip kind="tag"># {t.tag}</Chip>}</For>
+        <For each={d.tags.filter((t) => !t.on && t.p !== null)}>{(t) => <Chip kind="candidate"># {t.tag}</Chip>}</For>
+      </>
+    )
+  }
+
+  return (
+    <div class={shared.root}>
+      <PageBar meta={`未確認 ${waiting().length} 件`}>
+        <Select label="並び順" options={SORTS} value={order()} onChange={setOrder} />
+        <FilterToggle c={c} />
+      </PageBar>
+      <div class={shared.main}>
+        <div class={styles.content}>
+          <FilterChips c={c} />
+          <Show
+            when={waiting().length}
+            fallback={
+              <Show
+                when={steps().length}
+                fallback={<EmptyState class={shared.empty} icon="tag" text="確認待ちの項目はありません" />}
+              >
+                <EmptyState
+                  class={shared.empty}
+                  icon="check"
+                  text="すべての確認が完了しました"
+                  action={
+                    <Button variant="quiet" onClick={undo}>
+                      直前の判断を元に戻す
+                    </Button>
+                  }
+                />
+              </Show>
+            }
+          >
+            <Show when={rows().length} fallback={<NoMatch c={c} />}>
+              <div role="grid" aria-label="分類の提案" class={styles.grid}>
+                <div role="row" class={[styles.row, styles.head]}>
+                  <span role="columnheader">項目</span>
+                  <span role="columnheader">提案</span>
+                  <span role="columnheader">提案元</span>
+                  <span role="columnheader">時刻</span>
+                </div>
+                <For each={rows()}>
+                  {(it) => (
+                    <Show
+                      when={it.id === current()?.id}
+                      fallback={
+                        <div
+                          role="row"
+                          tabindex="-1"
+                          aria-selected="false"
+                          class={styles.row}
+                          onClick={() => setSel(it.id)}
+                          onKeyDown={(e) => {
+                            if (e.key !== ' ') return
+                            e.preventDefault()
+                            setSel(it.id)
+                          }}
+                        >
+                          <div role="gridcell" class={styles.item}>
+                            <span class={styles.thumb}>
+                              <Thumb {...thumbOf(it, 'S')} />
+                            </span>
+                            <span class={styles.name}>{it.name}</span>
+                          </div>
+                          <div role="gridcell" class={styles.chips}>
+                            {proposal(it)}
+                          </div>
+                          <span role="gridcell" class={styles.meta}>
+                            {byLabel(it.suggestion?.by ?? 'ai')}
+                          </span>
+                          <span role="gridcell" class={styles.meta}>
+                            {timeOf(lib().today, atOf(it))}
+                          </span>
+                        </div>
+                      }
+                    >
+                      <Detail
+                        item={it}
+                        draft={draftOf(it)}
+                        canApprove={changes(it)}
+                        onEdit={(f) => edit(it, f)}
+                        onApprove={() => approve(it)}
+                        onReject={() => reject(it)}
+                      />
+                    </Show>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </Show>
+        </div>
+      </div>
+      <FilterSide c={c} />
+    </div>
+  )
+}

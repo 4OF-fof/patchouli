@@ -63,7 +63,6 @@ import { commonPlace, placeMenu } from './shell/selection/places'
 import type { TagState } from './ui/TagPicker/TagPicker'
 import { Frame, type SidebarSlot } from './shell/frame/Frame'
 import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
-import { TidyScreen } from './screens/Tidy/TidyScreen'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
 import { createNavigation, placeOfView } from './app/navigation'
@@ -243,7 +242,6 @@ export function App(props: AppProps) {
     moveItem,
     moveItems,
     approveTags,
-    undoTags,
     tagItems,
     renameItem,
     deleteItems,
@@ -798,27 +796,8 @@ export function App(props: AppProps) {
         return webScreen(v.url)
       case 'screen':
         return pluginScreen(v)
-      case 'all':
-      case 'project':
-      case 'tag':
-      case 'plist':
-      case 'tlist':
-      case 'group':
-      case 'archive':
-      case 'asset':
-      case 'note':
-        return undefined
     }
-    return (
-      <TidyScreen
-        lib={lib()}
-        currentId={v.id}
-        recentTags={recentTags()}
-        onOpenItem={(id) => openItem(id)}
-        onApprove={(it, d) => approveTags(it.id, d)}
-        onUndo={undoTags}
-      />
-    )
+    return undefined
   }
 
   return (

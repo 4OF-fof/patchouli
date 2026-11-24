@@ -104,11 +104,12 @@ export function createBackground(d: BackgroundDeps) {
       for (const it of next.pending()) {
         const tags = it.suggestion?.tags ?? []
         const chosen = tags.filter((t) => t.on).map((t) => t.tag)
-        if (chosen.length)
+        const place = it.suggestion?.places.find((x) => x.on)
+        if (chosen.length || place)
           approveTags(it.id, {
             tags: chosen,
             rejected: tags.filter((t) => !t.on).map((t) => t.tag),
-            project: it.project,
+            place: place && placeOf(place),
           })
       }
   })
