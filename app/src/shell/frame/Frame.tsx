@@ -116,10 +116,10 @@ export function Frame(props: FrameProps) {
           />
           <Show when={props.history}>
             {(h) => (
-              <>
+              <span class={styles.history}>
                 <IconButton icon="back" label="戻る" disabled={!h().canBack} onClick={() => h().onBack()} />
                 <IconButton icon="forward" label="進む" disabled={!h().canForward} onClick={() => h().onForward()} />
-              </>
+              </span>
             )}
           </Show>
         </div>
