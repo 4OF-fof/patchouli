@@ -41,7 +41,7 @@ import { prefs } from '../model/prefs'
 import { nextPopout } from '../window/controls'
 import { type Host, MAIN_HOST } from '../window/host'
 import { viewportOf } from '../window/viewport'
-import { type Tab, type View, recordOf } from './view'
+import { type Tab, type View, recordOf, sameView } from './view'
 
 const PANE_DIRS: PaneDir[] = ['left', 'right', 'up', 'down']
 export const splitSpace = (s: Space | undefined) => (s && isSplit(s) ? s : undefined)
@@ -67,8 +67,6 @@ export interface WorkspaceDeps {
   /** タブを閉じたとき。 */
   onTabGone: (id: number) => void
 }
-
-const sameView = (a: View | undefined, b: View) => JSON.stringify(a) === JSON.stringify(b)
 
 /** タブ・ペイン・ワークスペースと、タブを出す別のウィンドウ。 */
 export function createWorkspace(d: WorkspaceDeps) {

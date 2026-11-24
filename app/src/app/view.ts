@@ -27,6 +27,8 @@ export interface Tab {
   from?: Tab
 }
 
+export const sameView = (a: View | undefined, b: View) => JSON.stringify(a) === JSON.stringify(b)
+
 export const recordOf = (x: unknown): Record<string, unknown> =>
   typeof x === 'object' && x !== null ? Object.fromEntries(Object.entries(x)) : {}
 

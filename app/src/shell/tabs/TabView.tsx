@@ -27,7 +27,8 @@ export interface TabViewProps {
 export function TabView(props: TabViewProps) {
   const { tab: t, ws } = untrack(() => ({ tab: props.tab, ws: props.ws }))
   const { labelOf } = useViews()
-  const { siblingsOf, toSibling } = useNav()
+  const { routeOf, siblingsOf, toSibling } = useNav()
+  const route = createMemo(() => routeOf(t.stack()))
   const rect = () => {
     const s = ws.spaceOf(t)
     return ws.rectOfPane(s, s && paneWith(s, t.id)?.id)
@@ -69,8 +70,11 @@ export function TabView(props: TabViewProps) {
       }
       bar={
         <Band
-          crumbs={t.stack().map(labelOf)}
-          onCrumb={(i) => t.setStack(t.stack().slice(0, i + 1))}
+          crumbs={route().map(labelOf)}
+          onCrumb={(i) => {
+            const v = route()[i]
+            if (v) page.open(v)
+          }}
           siblings={() => siblingsOf(t, t.stack().length - 1)}
           onSibling={(id) => toSibling(t, t.stack().length - 1, id)}
           metaRef={setMeta}

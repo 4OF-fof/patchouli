@@ -9,7 +9,7 @@ import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
 import { screenIcon } from '../pages/screen'
-import type { Place, ScreenPlace, Tab, View } from './view'
+import { type Place, type ScreenPlace, type Tab, type View, sameView } from './view'
 
 /** パンくずの段から切り替えられる、同じ種類の仲間。 */
 export interface Sibling {
@@ -31,6 +31,8 @@ export interface NavigationDeps {
   persist: (job: () => Promise<void>) => void
   failLoad: (e: unknown) => void
 }
+
+const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
 const screenPlace = (v: View) => (v.s === 'screen' ? screenStart(v.plugin, v.id) : undefined)
 export const placeOfView = (v: View): Place | undefined =>
@@ -85,6 +87,47 @@ export function createNavigation(d: NavigationDeps) {
     if (v.s === 'entry') return v.items.length > 1 ? v.items : undefined
     const n = v.s === 'note' ? lib().byId.get(v.id) : undefined
     return n && lib().items.filter((it) => samePlace(it, n))
+  }
+  const placeViews = (it: Item): View[] => [
+    ...(it.project ? [{ s: 'project', name: it.project } as const] : []),
+    ...(it.group ? lib().groupPath(it.group) : []).map((g): View => ({ s: 'group', id: g.id })),
+  ]
+  /** 書庫の中のフォルダを開いた画面と、その上の段 */
+  const archiveViews = (id: string, path: string): View[] => {
+    const it = lib().byId.get(id)
+    // 取り出した書庫の id は「親の id!親の中の path」
+    const cut = id.lastIndexOf('!')
+    const inner = id.slice(cut + 1)
+    const above = it ? placeViews(it) : cut > 0 ? archiveViews(id.slice(0, cut), dirOf(inner)) : []
+    const name = it?.name ?? inner.slice(inner.lastIndexOf('/') + 1)
+    const dirs = path.split('/').map((_, i, a) => a.slice(0, i + 1).join('/'))
+    return [...above, ...['', ...(path ? dirs : [])].map((p): View => ({ s: 'archive', id, name, path: p }))]
+  }
+  const aboveOf = (v: View): View[] => {
+    if (v.s === 'group') {
+      const g = lib().groupBy.get(v.id)
+      const up = lib().groupPath(v.id).slice(0, -1)
+      return [
+        ...(g?.project ? [{ s: 'project', name: g.project } as const] : []),
+        ...up.map((x): View => ({ s: 'group', id: x.id })),
+      ]
+    }
+    if (v.s === 'archive') return archiveViews(v.id, v.path).slice(0, -1)
+    if (v.s === 'entry') {
+      const it = v.items[assetIndex(v)]
+      return it ? archiveViews(it.archive, dirOf(it.path)) : []
+    }
+    const id = v.s === 'note' ? v.id : v.s === 'asset' ? v.list[assetIndex(v)] : undefined
+    const it = id ? lib().byId.get(id) : undefined
+    return it ? placeViews(it) : []
+  }
+  /** パンくずの段。来た道によらず、タブで最初に開いた画面から、今の画面の所属をたどる */
+  const routeOf = (views: View[]): View[] => {
+    const cur = views.at(-1) ?? { s: 'all' }
+    const start = views[0]
+    if (!start || sameView(start, cur)) return [cur]
+    const up = aboveOf(cur)
+    return [start, ...up.slice(up.findIndex((v) => sameView(v, start)) + 1), cur]
   }
   const siblingsOf = (t: Tab, i: number): Sibling[] | undefined => {
     const v = t.stack()[i]
@@ -244,6 +287,7 @@ export function createNavigation(d: NavigationDeps) {
     openGroup,
     openItem,
     itemView,
+    routeOf,
     siblingsOf,
     toSibling,
     peek,
