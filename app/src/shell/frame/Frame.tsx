@@ -13,8 +13,6 @@ import styles from './Frame.module.css'
 /** サイドバーの置き方に合わせて、Frame が中身に渡すもの。 */
 export interface SidebarSlot {
   class: string
-  /** 行き先を選んだとき。重ねているときは閉じる */
-  done: () => void
   /** 重ねているときだけ渡す */
   onClose?: () => void
 }
@@ -101,9 +99,6 @@ export function Frame(props: FrameProps) {
   )
   const slot = (cls: string): SidebarSlot => ({
     class: cls,
-    done: () => {
-      if (floating()) close()
-    },
     onClose: mode() === 'pane' ? undefined : close,
   })
   return (

@@ -342,29 +342,23 @@ export function App(props: AppProps) {
         current: v?.s === 'tag' && v.tag === tag,
       }))
     }
-    const then =
-      <A extends unknown[]>(f: (...a: A) => void) =>
-      (...a: A) => {
-        slot.done()
-        f(...a)
-      }
     return (
       <Sidebar
         class={slot.class}
         library={props.location?.split(/[\\/]/).at(-1) ?? 'ライブラリ'}
-        onLibrary={switchLibrary && then(switchLibrary)}
+        onLibrary={switchLibrary}
         places={places()}
         projects={projects()}
         tags={tags()}
         activities={activities()}
-        onPlace={then(goPlace)}
-        onProject={then((name: string) => go({ s: 'project', name }))}
-        onAllProjects={then(() => onGo('projects'))}
-        onCreateProject={then(createProject)}
-        onTag={then((tag: string) => go({ s: 'tag', tag }))}
-        onAllTags={then(() => onGo('tags'))}
-        onSettings={then(() => go({ s: 'settings' }))}
-        onPlugins={then(() => go({ s: 'plugins' }))}
+        onPlace={goPlace}
+        onProject={(name) => go({ s: 'project', name })}
+        onAllProjects={() => onGo('projects')}
+        onCreateProject={createProject}
+        onTag={(tag) => go({ s: 'tag', tag })}
+        onAllTags={() => onGo('tags')}
+        onSettings={() => go({ s: 'settings' })}
+        onPlugins={() => go({ s: 'plugins' })}
         onClose={slot.onClose}
       />
     )
