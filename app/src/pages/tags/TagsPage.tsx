@@ -8,10 +8,9 @@ import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Button } from '../../ui/Button/Button'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
-import { Icon } from '../../ui/Icon/Icon'
 import { Popover } from '../../ui/Popover/Popover'
 import { type Info, createInfo } from '../collection/info'
-import { LETTERS, type Letter, letterOf } from './kana'
+import { LETTERS, OTHER, PINNED, letterOf } from './kana'
 import { NamePopover } from './NamePopover'
 import shared from '../collection/Collection.module.css'
 import styles from './TagsPage.module.css'
@@ -24,7 +23,7 @@ interface Row {
 
 const byName = (a: string, b: string) => a.localeCompare(b, 'ja')
 
-/** タグ一覧。名前の先頭の文字で五十音の段に分け、サブタグは親の下に字下げして並べる。 */
+/** タグ一覧。ピン留めしたタグを先頭に置き、名前の先頭の文字で段に分ける。サブタグは親の下に字下げして並べる。 */
 export function TagsPage() {
   const page = usePage()
   const { lib, pinnedTags } = useLibrary()
@@ -40,7 +39,13 @@ export function TagsPage() {
   const count = (t: string) => lib().items.filter((i) => hasTag(i, t)).length
   const sections = createMemo(() => {
     const all = tags()
-    const rows = new Map<Letter, Row[]>()
+    const rows = new Map<string, Row[]>()
+    const pins = pinnedTags()
+    if (pins.length)
+      rows.set(
+        PINNED,
+        pins.map((t) => ({ tag: t, depth: 0, count: count(t) })),
+      )
     for (const top of all.filter((t) => !t.includes('/'))) {
       const letter = letterOf(top)
       const list = rows.get(letter) ?? []
@@ -54,15 +59,15 @@ export function TagsPage() {
       return list ? [{ letter, rows: list }] : []
     })
   })
-  const has = (l: Letter) => sections().some((s) => s.letter === l)
-  const letters = () => LETTERS.filter((l) => l !== 'その他' || has(l))
+  const has = (l: string) => sections().some((s) => s.letter === l)
+  const letters = () => LETTERS.filter((l) => (l !== PINNED && l !== OTHER) || has(l))
   const tops = () => tags().filter((t) => !t.includes('/')).length
 
   const open = (tag: string, newTab = false) => {
     info.close()
     page.open({ s: 'tag', tag }, { newTab })
   }
-  const jump = (l: Letter) =>
+  const jump = (l: string) =>
     scroll.querySelector(`[data-letter="${l}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   const openMenu = (e: MouseEvent, tag: string, anchor: HTMLElement) => {
     e.preventDefault()
@@ -111,22 +116,6 @@ export function TagsPage() {
                 )}
               </For>
             </nav>
-            <Show when={pinnedTags().length}>
-              <div class={styles.pinned}>
-                <Icon name="pin" size={13} />
-                ピン留め：
-                <For each={pinnedTags()}>
-                  {(t, i) => (
-                    <>
-                      <Show when={i() > 0}>・</Show>
-                      <button type="button" class={styles.pin} onClick={() => open(t)} {...middleClick(() => open(t))}>
-                        {t}
-                      </button>
-                    </>
-                  )}
-                </For>
-              </div>
-            </Show>
           </div>
           <div class={styles.columns}>
             <For each={sections()}>
