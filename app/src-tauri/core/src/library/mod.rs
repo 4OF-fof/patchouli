@@ -1900,8 +1900,9 @@ pub fn cards_dir(root: &Path, id: &str) -> PathBuf {
     root.join(STATE_DIR).join(PROJECTS_DIR).join(id)
 }
 
+/// ライブラリのフォルダの正規の場所。秘匿ライブラリでもフォルダそのものは暗号化しないので、鍵がなくてもたどれる。
 pub fn canonical(root: &Path) -> Result<PathBuf, String> {
-    let p = store::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let p = std::fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(dunce(p))
 }
 

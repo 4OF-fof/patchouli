@@ -274,7 +274,7 @@ pub fn available_space(path: &Path) -> io::Result<u64> {
     }
 }
 
-/// 秘匿ライブラリの中の作業用のフォルダ。暗号化しないで書くので、一時フォルダに置く。
+/// 作業用のフォルダ。暗号化しないで書くので、起動時と終了時に消す一時フォルダに置く。
 pub fn work_dir(name: &str) -> PathBuf {
     temp_base().join("work").join(name)
 }

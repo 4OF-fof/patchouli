@@ -46,10 +46,10 @@ pub fn header(root: &Path) -> Result<Option<Header>, String> {
         Err(e) => return Err(format!("{}: {e}", path.display())),
     };
     let h: Header = serde_json::from_str(&text)
-        .map_err(|e| format!("{}: 読み込めません：{e}", path.display()))?;
+        .map_err(|e| format!("{}: 読み込みに失敗しました：{e}", path.display()))?;
     if h.version != VERSION {
         return Err(format!(
-            "{}: この版のアプリでは開けない秘匿ライブラリです",
+            "{}: このバージョンのアプリでは開けない秘匿ライブラリです",
             path.display()
         ));
     }
@@ -106,7 +106,10 @@ pub fn create(root: &Path, name: &str, password: &str, keep: bool) -> Result<Hea
     }
     match fs::read_dir(root).map(|mut d| d.next().is_none()) {
         Ok(false) => {
-            return Err(format!("{}: 空のフォルダを選んでください", root.display()));
+            return Err(format!(
+                "{}: 空のフォルダを選択してください",
+                root.display()
+            ));
         }
         Ok(true) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -119,7 +122,7 @@ pub fn create(root: &Path, name: &str, password: &str, keep: bool) -> Result<Hea
         &age::scrypt::Recipient::new(SecretString::from(password.to_owned())),
         key.to_string().expose_secret().as_bytes(),
     )
-    .map_err(|e| format!("鍵を暗号化できません：{e}"))?;
+    .map_err(|e| format!("鍵の暗号化に失敗しました：{e}"))?;
     let h = Header {
         version: VERSION,
         id: uuid::Uuid::new_v4().simple().to_string(),
@@ -140,21 +143,21 @@ pub fn unlock(root: &Path, password: &str, keep: bool) -> Result<(), String> {
     let h = header(root)?.ok_or("秘匿ライブラリではありません")?;
     let wrapped = STANDARD
         .decode(&h.key)
-        .map_err(|_| "鍵が壊れています".to_owned())?;
+        .map_err(|_| "鍵が破損しています".to_owned())?;
     let secret = age::decrypt(
         &age::scrypt::Identity::new(SecretString::from(password.to_owned())),
         &wrapped,
     )
     .map_err(|e| match e {
         age::DecryptError::DecryptionFailed | age::DecryptError::NoMatchingKeys => {
-            "パスワードが違います".to_owned()
+            "パスワードが正しくありません".to_owned()
         }
-        e => format!("鍵を復号できません：{e}"),
+        e => format!("鍵の復号に失敗しました：{e}"),
     })?;
     let key: x25519::Identity = String::from_utf8(secret)
         .ok()
         .and_then(|s| s.trim().parse().ok())
-        .ok_or("鍵が壊れています")?;
+        .ok_or("鍵が破損しています")?;
     remember(&h.id, keep.then_some(&key))?;
     mount(root, &h, key)
 }

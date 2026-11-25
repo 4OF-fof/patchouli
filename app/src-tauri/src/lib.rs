@@ -25,6 +25,9 @@ pub fn run() {
             commands::library::switch_library,
             commands::library::rename_library,
             commands::library::forget_library,
+            commands::library::create_secret_library,
+            commands::library::locked_library,
+            commands::library::unlock_library,
             commands::library::save_item,
             commands::library::note_body,
             commands::library::sync_note,
@@ -166,6 +169,15 @@ pub fn run() {
                 return commands::plugin::not_found();
             }
             commands::plugin::plugin_file(ctx.app_handle(), &req)
+        })
+        .register_asynchronous_uri_scheme_protocol(commands::file::SCHEME, |ctx, req, res| {
+            if !web::ours(ctx.webview_label()) {
+                return res.respond(commands::plugin::not_found());
+            }
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                res.respond(commands::file::library_file(&app, &req))
+            });
         })
         .invoke_handler(move |invoke| {
             if invoke.message.webview_ref().label() != web::MAIN {

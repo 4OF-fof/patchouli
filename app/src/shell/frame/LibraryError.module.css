@@ -33,3 +33,25 @@
   font-size: var(--fs-control);
   overflow-wrap: anywhere;
 }
+
+.unlock {
+  width: 320px;
+  display: grid;
+  gap: var(--space-12);
+  text-align: left;
+}
+
+.remember {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  color: var(--ink-2);
+  font-size: var(--fs-control);
+}
+
+.buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}

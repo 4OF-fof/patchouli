@@ -398,6 +398,21 @@ pub fn current_library(core: &Core) -> Option<(u64, PathBuf, library::identity::
         .map(|s| (s.id, s.lib.root().to_owned(), s.library.clone()))
 }
 
+/// 画面が読む、秘匿ライブラリの中のファイル。uri_path はパスを URL に入れたもの。開いていて解錠したライブラリの中だけを返す。
+pub fn sealed_file(core: &Core, uri_path: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(crate::plugin::files::percent_decode(
+        uri_path.trim_start_matches('/'),
+    ));
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let root = current_library(core)?.1;
+    (path.starts_with(&root) && vault::mounted(&root)).then_some(path)
+}
+
 /// CLI や外部アプリが指定したライブラリ。ID か名前で探す。secret でなければ、秘匿ライブラリはないものとして扱う。
 pub fn find_library(core: &Core, spec: &str, secret: bool) -> Result<KnownLibrary, String> {
     let spec = spec.trim();
@@ -445,8 +460,45 @@ pub fn switch_library(core: &Core, path: PathBuf) -> Result<(), String> {
     settings::set_library(core, &path)
 }
 
+/// 履歴から消す。秘匿ライブラリなら、この PC に保存した鍵も消す。
 pub fn forget_library(core: &Core, path: PathBuf) -> Result<(), String> {
+    seal::forget(&path)?;
     settings::forget(core, &path)
+}
+
+/// 空のフォルダ dir に秘匿ライブラリを作り、開くライブラリにする。
+pub fn create_secret_library(
+    core: &Core,
+    dir: &Path,
+    name: &str,
+    password: &str,
+    keep: bool,
+) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("名前を入力してください".into());
+    }
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let root = library::canonical(dir)?;
+    seal::create(&root, name, password, keep)?;
+    settings::set_library(core, &root)
+}
+
+/// 開くライブラリが鍵のない秘匿ライブラリなら、その名前。
+pub fn locked_library(core: &Core) -> Result<Option<String>, String> {
+    let root = library::canonical(&library_root(core)?)?;
+    if !seal::is_secret(&root) || vault::mounted(&root) {
+        return Ok(None);
+    }
+    Ok(Some(
+        seal::header(&root)?.map_or_else(|| library::name_of(&root), |h| h.name),
+    ))
+}
+
+/// 開くライブラリの鍵を、パスワードで開く。keep なら鍵をこの PC に保存する。
+pub fn unlock_library(core: &Core, password: &str, keep: bool) -> Result<(), String> {
+    let root = library::canonical(&library_root(core)?)?;
+    seal::unlock(&root, password, keep)
 }
 
 /// 書き終えた項目。external は、アプリの外で変わっていたため本文などを書かずに読み直したとき。

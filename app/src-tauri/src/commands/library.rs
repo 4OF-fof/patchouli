@@ -93,6 +93,48 @@ pub async fn forget_library(core: State<'_, Core>, path: std::path::PathBuf) -> 
     run(move || patchouli_core::library::api::forget_library(&core, path)).await
 }
 
+/// 空のフォルダを選んでもらい、秘匿ライブラリを作って開くライブラリにする。選ばなかったときは false。
+#[tauri::command]
+pub async fn create_secret_library(
+    app: AppHandle,
+    core: State<'_, Core>,
+    name: String,
+    password: String,
+    remember: bool,
+) -> Result<bool, String> {
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_title("秘匿ライブラリを作成する空のフォルダを選択")
+        .blocking_pick_folder()
+    else {
+        return Ok(false);
+    };
+    let dir = picked.into_path().map_err(|e| e.to_string())?;
+    let core = core.inner().clone();
+    run(move || {
+        patchouli_core::library::api::create_secret_library(&core, &dir, &name, &password, remember)
+    })
+    .await?;
+    Ok(true)
+}
+
+#[tauri::command]
+pub async fn locked_library(core: State<'_, Core>) -> Result<Option<String>, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::locked_library(&core)).await
+}
+
+#[tauri::command]
+pub async fn unlock_library(
+    core: State<'_, Core>,
+    password: String,
+    remember: bool,
+) -> Result<(), String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::unlock_library(&core, &password, remember)).await
+}
+
 #[tauri::command]
 pub async fn save_item(
     core: State<'_, Core>,

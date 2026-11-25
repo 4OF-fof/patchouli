@@ -636,9 +636,7 @@ impl HostState {
         let dir = match &self.scratch {
             Some(s) => s.0.clone(),
             None => {
-                let dir = std::env::temp_dir()
-                    .join("patchouli-plugin")
-                    .join(uuid::Uuid::new_v4().simple().to_string());
+                let dir = store::work_dir(&format!("plugin-{}", uuid::Uuid::new_v4().simple()));
                 fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                 self.scratch = Some(Scratch(dir.clone()));
                 dir

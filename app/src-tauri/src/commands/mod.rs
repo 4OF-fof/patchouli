@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod archive;
+pub mod file;
 pub mod library;
 pub mod plugin;
 pub mod shell;

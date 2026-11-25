@@ -76,14 +76,19 @@ import type {
 
 type TauriItem = StoredItem & { file: string; thumb?: string; standardThumb?: string }
 
-const customUrl = (file: string, c: CustomThumb) => `${convertFileSrc(file)}?v=${c.stamp}`
+/** 開いているのが秘匿ライブラリか。秘匿ライブラリのファイルは暗号化してあるので、復号して返すプロトコルで読む。 */
+let sealed = false
+
+const fileSrc = (file: string) => convertFileSrc(file, sealed ? 'patchouli-file' : 'asset')
+
+const customUrl = (file: string, c: CustomThumb) => `${fileSrc(file)}?v=${c.stamp}`
 
 const urlsOf = (it: TauriItem): ItemUrls => {
-  const thumb = it.thumb && (it.customThumb ? customUrl(it.thumb, it.customThumb) : convertFileSrc(it.thumb))
+  const thumb = it.thumb && (it.customThumb ? customUrl(it.thumb, it.customThumb) : fileSrc(it.thumb))
   return {
-    src: it.note ? undefined : convertFileSrc(it.file),
+    src: it.note ? undefined : fileSrc(it.file),
     thumb,
-    jacket: it.customThumb?.jacket ? thumb : it.standardThumb && convertFileSrc(it.standardThumb),
+    jacket: it.customThumb?.jacket ? thumb : it.standardThumb && fileSrc(it.standardThumb),
   }
 }
 
@@ -102,6 +107,7 @@ interface TauriCode {
 }
 
 type TauriLibrary = StoredLibrary<TauriItem> & {
+  secret: boolean
   links: LinkInfo[]
   scripts: ScriptInfo[]
   notes: { code: TauriCode[] }
@@ -296,7 +302,7 @@ export function tauriBackend(): Backend {
         standard?: string
       }>('thumbnail', (e) => {
         const p = e.payload
-        const url = p.custom ? customUrl(p.file, p.custom) : convertFileSrc(p.file)
+        const url = p.custom ? customUrl(p.file, p.custom) : fileSrc(p.file)
         sendThumb(p.id, {
           url,
           ratio: p.width / p.height,
@@ -304,7 +310,7 @@ export function tauriBackend(): Backend {
           icon: !p.custom && isSiteIcon(p.width, p.height),
           ...(p.custom && {
             custom: true,
-            jacket: p.custom.jacket ? url : p.standard && convertFileSrc(p.standard),
+            jacket: p.custom.jacket ? url : p.standard && fileSrc(p.standard),
           }),
         })
       }),
@@ -387,6 +393,7 @@ export function tauriBackend(): Backend {
     }))
 
   const openedOf = async (s: TauriLibrary) => {
+    sealed = s.secret
     formats = new Map(s.formats.map((f) => [f.ext, f]))
     const from = await fromScripts(s.scripts)
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
@@ -414,7 +421,7 @@ export function tauriBackend(): Backend {
         p.file
           ? {
               path: p.path,
-              url: convertFileSrc(p.file),
+              url: fileSrc(p.file),
               width: p.width,
               height: p.height,
               wave: p.wave,
@@ -440,7 +447,7 @@ export function tauriBackend(): Backend {
     extract: (id, path, signal) =>
       archiveWork(signal, async (job) => {
         const r = await invoke<{ id: string; file: string }>('archive_extract', { id, path, job })
-        return { id: r.id, url: convertFileSrc(r.file) }
+        return { id: r.id, url: fileSrc(r.file) }
       }),
     thumbs: (id, paths, onThumb, signal) =>
       archiveWork(signal, async (job) => {
@@ -551,6 +558,10 @@ export function tauriBackend(): Backend {
       switch: (path) => invoke('switch_library', { path }),
       forget: (path) => invoke('forget_library', { path }),
       rename: async (name) => (await invoke<{ id: string; name: string }>('rename_library', { name })).name,
+      createSecret: (name, password, remember) =>
+        invoke<boolean>('create_secret_library', { name, password, remember }),
+      locked: async () => (await invoke<string | null>('locked_library')) ?? undefined,
+      unlock: (password, remember) => invoke('unlock_library', { password, remember }),
     },
     tidy: {
       usage: () => invoke<CacheUsage>('cache_usage'),
@@ -721,13 +732,18 @@ export function tauriBackend(): Backend {
         return { ...s, label: i?.label ?? name, ...(i && { ui: i.ui }) }
       })
     },
-    revealItem: (id) => invoke('reveal_item', { id }),
+    // 秘匿ライブラリでは、ファイルの場所を外に出さない
+    get revealItem() {
+      return sealed ? undefined : (id: string) => invoke<void>('reveal_item', { id })
+    },
     openItemDefault: (id) => invoke('open_item_default', { id }),
     exportFile: async (name, data) =>
       (await invoke<string | null>('export_data', new TextEncoder().encode(data), {
         headers: { name: asciiJson(name) },
       })) ?? undefined,
-    itemPath: (id) => invoke('item_path', { id }),
+    get itemPath() {
+      return sealed ? undefined : (id: string) => invoke<string>('item_path', { id })
+    },
     itemMenu: (ids) => invoke<MenuGroup[]>('item_menu', { ids }),
     runItemMenu: async (ids, plugin, entry) =>
       menuResultOf(await invoke<MenuDone>('run_item_menu', { ids, plugin, entry })),

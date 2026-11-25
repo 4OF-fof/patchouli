@@ -301,9 +301,7 @@ fn replace(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     if it.note {
         return Err(format!("「{}」は素材ではありません", it.name));
     }
-    let dir = std::env::temp_dir()
-        .join("patchouli-replace")
-        .join(uuid::Uuid::new_v4().simple().to_string());
+    let dir = crate::store::work_dir(&format!("replace-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = match it.ext.as_str() {
         "" => dir.join(&it.name),

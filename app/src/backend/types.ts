@@ -176,14 +176,25 @@ export interface KnownLibrary {
   opened: number
   exists: boolean
   current: boolean
+  /** 秘匿ライブラリ */
+  secret: boolean
+  /** 秘匿ライブラリで、鍵を開いていない */
+  locked: boolean
 }
 
 export interface LibraryActions {
   list(): Promise<KnownLibrary[]>
   switch(path: string): Promise<void>
+  /** 履歴から消す。秘匿ライブラリなら、この PC に保存した鍵も消す */
   forget(path: string): Promise<void>
   /** 開いているライブラリの名前を変える。変えたあとの名前を返す */
   rename(name: string): Promise<string>
+  /** 空のフォルダを選んでもらい、秘匿ライブラリを作って開くライブラリにする。選ばなかったときは false */
+  createSecret?: (name: string, password: string, remember: boolean) => Promise<boolean>
+  /** 開くライブラリが鍵のない秘匿ライブラリなら、その名前 */
+  locked?: () => Promise<string | undefined>
+  /** 開くライブラリの鍵を開く。remember なら鍵をこの PC に保存する */
+  unlock?: (password: string, remember: boolean) => Promise<void>
 }
 
 export type CacheKind = 'library' | 'thumbs' | 'all'
