@@ -165,7 +165,6 @@
   --dur-fast: 120ms;
   --dur: 200ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --delay-hover-open: 500ms;
   --delay-hover-close: 200ms;
   --delay-sidebar-open: 100ms;
   --delay-tooltip: 600ms;

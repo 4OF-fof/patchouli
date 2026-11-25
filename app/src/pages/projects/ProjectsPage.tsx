@@ -9,11 +9,8 @@ import { Button } from '../../ui/Button/Button'
 import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { Icon } from '../../ui/Icon/Icon'
-import { Popover } from '../../ui/Popover/Popover'
 import { Heading } from '../collection/collection'
-import { type Info, createInfo } from '../collection/info'
-import { Check } from '../project/Cover'
-import { dayLabel, nextDue, taskCount } from '../project/due'
+import { nextDue, taskCount } from '../project/due'
 import shared from '../collection/Collection.module.css'
 import styles from './ProjectsPage.module.css'
 
@@ -33,7 +30,6 @@ export function ProjectsPage() {
   const { lib, pinnedProjects } = useLibrary()
   const edits = useEdits()
   const [sortBy, setSortBy] = createSignal<ProjectSort>('moved')
-  const info = createInfo()
 
   const sorted = createMemo(() => {
     const l = lib()
@@ -50,13 +46,12 @@ export function ProjectsPage() {
   const pinned = () => sorted().filter((p) => pinnedProjects().includes(p.name))
   const others = () => sorted().filter((p) => !pinnedProjects().includes(p.name))
   const open = (name: string, newTab = false) => {
-    info.close()
     page.open({ s: 'project', name }, { newTab })
   }
 
   const grid = (list: Project[]) => (
     <div class={styles.grid}>
-      <For each={list}>{(p) => <Card project={p} info={info} onOpen={() => open(p.name)} />}</For>
+      <For each={list}>{(p) => <Card project={p} onOpen={() => open(p.name)} />}</For>
     </div>
   )
 
@@ -85,12 +80,11 @@ export function ProjectsPage() {
           </Show>
         </div>
       </div>
-      <Peek info={info} onOpen={open} />
     </div>
   )
 }
 
-function Card(props: { project: Project; info: Info; onOpen: () => void }) {
+function Card(props: { project: Project; onOpen: () => void }) {
   const { lib } = useLibrary()
   const name = () => props.project.name
   const items = () => lib().inProject(name())
@@ -103,14 +97,7 @@ function Card(props: { project: Project; info: Info; onOpen: () => void }) {
   const tasks = () => taskCount(props.project.cover)
   const faces = () => coverOf(lib(), props.project, 5).map(coverTile)
   return (
-    <button
-      type="button"
-      class={styles.card}
-      onClick={() => props.onOpen()}
-      {...middleClick(() => props.onOpen())}
-      onPointerEnter={(e) => props.info.enter({ id: name(), anchor: e.currentTarget })}
-      onPointerLeave={(e) => props.info.exit(name(), e.currentTarget)}
-    >
+    <button type="button" class={styles.card} onClick={() => props.onOpen()} {...middleClick(() => props.onOpen())}>
       <span class={styles.faces} data-n={faces().length} aria-hidden="true">
         <Show when={faces().length} fallback={<Icon name="project" size={24} />}>
           <For each={faces()}>
@@ -151,96 +138,5 @@ function Card(props: { project: Project; info: Info; onOpen: () => void }) {
         タスク {tasks()?.done ?? 0} / {tasks()?.total ?? 0}
       </span>
     </button>
-  )
-}
-
-/** カードに重ねる、グループと次のタスク。 */
-function Peek(props: { info: Info; onOpen: (name: string, newTab?: boolean) => void }) {
-  const { lib } = useLibrary()
-  const project = () => lib().projectBy.get(props.info.target()?.id ?? '')
-  const groups = () => {
-    const p = project()
-    return p
-      ? lib()
-          .groupsIn({ project: p.name, group: null })
-          .map((g) => ({ g, n: lib().inGroup(g.id).length }))
-          .toSorted((a, b) => b.n - a.n || a.g.name.localeCompare(b.g.name, 'ja'))
-      : []
-  }
-  const todos = () => project()?.cover.flatMap((c) => (c.type === 'todo' ? [c] : [])) ?? []
-  const next = () =>
-    todos()
-      .flatMap((c) => c.items.map((x, i) => ({ part: c, x, i })))
-      .filter((t) => !t.x.done)
-      .toSorted((a, b) => (a.x.due ?? '9999').localeCompare(b.x.due ?? '9999'))
-      .slice(0, 3)
-  const count = () => taskCount(project()?.cover ?? [])
-  const shown = () => !!project() && (groups().length > 0 || !!count()?.total)
-  const edits = useEdits()
-  const done = (t: ReturnType<typeof next>[number]) => {
-    const p = project()
-    if (!p) return
-    const part = { ...t.part, items: t.part.items.map((y, k) => (k === t.i ? { ...y, done: true } : y)) }
-    edits.saveProjectCover(
-      p.name,
-      p.cover.map((c) => (c.id === part.id ? part : c)),
-    )
-  }
-  return (
-    <Popover
-      open={shown()}
-      onClose={props.info.close}
-      anchor={props.info.target()?.anchor}
-      side="right"
-      align="start"
-      gap={8}
-      mode="manual"
-      role="dialog"
-      aria-label={`「${project()?.name ?? ''}」の情報`}
-      class={styles.peek}
-      onPointerEnter={() => props.info.stay()}
-      onPointerLeave={(e) => props.info.leave(e.currentTarget)}
-      onPointerDown={() => props.info.hold()}
-    >
-      <Show when={groups().length}>
-        <section class={styles.part}>
-          <h3 class={styles.label}>グループ</h3>
-          <div class={styles.groups}>
-            <For each={groups()}>
-              {(x) => (
-                <span class={styles.group}>
-                  {x.g.name}
-                  <span class={styles.faint}>{x.n}</span>
-                </span>
-              )}
-            </For>
-          </div>
-        </section>
-      </Show>
-      <Show when={next().length}>
-        <section class={styles.part}>
-          <h3 class={styles.label}>次のタスク</h3>
-          <For each={next()}>
-            {(t) => (
-              <div class={styles.task}>
-                <Check checked={false} label={t.x.t} onChange={() => done(t)} />
-                <span class={styles.text}>{t.x.t}</span>
-                <Show when={t.x.due}>{(d) => <span class={styles.faint}>{dayLabel(d())}</span>}</Show>
-              </div>
-            )}
-          </For>
-        </section>
-      </Show>
-      <div class={styles.foot}>
-        <span class={styles.grow}>
-          <Show when={count()?.total} fallback={`${lib().inProject(project()?.name ?? '').length} 件`}>
-            完了 {count()!.done} 件・未完了 {count()!.total - count()!.done} 件
-          </Show>
-        </span>
-        <button type="button" class={styles.link} onClick={() => props.onOpen(project()!.name, true)}>
-          新しいタブで開く
-        </button>
-      </div>
-    </Popover>
   )
 }
