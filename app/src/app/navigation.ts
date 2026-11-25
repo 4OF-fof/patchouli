@@ -134,6 +134,9 @@ export function createNavigation(d: NavigationDeps) {
   /** パンくずの段。来た道によらず、タブで最初に開いた画面から、今の画面の所属をたどる */
   const routeOf = (views: View[]): View[] => {
     const cur = views.at(-1) ?? { s: 'all' }
+    // 設定とプラグインは、どこから開いても自身だけを出す。プラグインと外部ツールの詳細は、プラグインの一覧の下に置く
+    if (cur.s === 'settings' || cur.s === 'plugins') return [cur]
+    if (cur.s === 'plugin' || cur.s === 'tool') return [{ s: 'plugins' }, cur]
     const start = views[0]
     if (!start || sameView(start, cur)) return [cur]
     const up = aboveOf(cur)
