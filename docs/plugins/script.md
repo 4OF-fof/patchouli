@@ -20,7 +20,7 @@ export default definePlugin<Csv>({
 })
 ```
 
-- 型引数の `methods` に WASM の `call` で呼び出せる関数、`settings` に設定のキーと値の型を指定すると `api.call` と `api.settings()` に型が付く
+- 型引数の `methods` に WASM の `call` で呼び出せる関数、`settings` に設定のキーと値の型を指定すると `api.call` と `api.settings()` に型が付く。`page` の画面・カード・`inspect` の節では、`pages` に WASM の `page-call` の関数、`jobs` に job の名前と引数を指定すると `api.call` と `api.jobs.start` に型が付く
 - `api.call(method, args?)` は `args` を JSON 文字列に変換して WASM の `call` に渡し、戻り値の文字列を JSON としてパースする（空文字列なら `undefined`）
 
 ## エクスポートするもの
@@ -37,6 +37,7 @@ export default definePlugin<Csv>({
 | `slash`          | `note`   | ノートの `/` メニューに追加する項目の配列                                                              |
 | `screens`        | `page`   | 画面 ID → `{ label, icon?, place?, mount(el, api) }`                                                   |
 | `covers`         | `page`   | カード ID → `{ label, note?, multiple?, mount(el, api) }`                                              |
+| `inspect`        | `inspect` | `{ label?, mount(el, api) }`。素材の詳細欄の節                                                        |
 
 - 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
 - `hover` はカーソルを合わせているサムネイル 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能
@@ -107,7 +108,7 @@ export default definePlugin<Csv>({
 | `icon`  | アプリ本体のアイコン名（`home`・`grid`・`note` など）。省略時はプラグインのアイコン |
 | `place` | ナビゲーションメニュー・コマンド・起動時の画面の選択肢に表示するか。既定は `true`   |
 
-画面はタブとして開く。`place` が `false` の画面は WASM の `run-menu` の結果（`screen`）から開く。
+画面はタブとして開く。`place` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen` から開く。
 
 画面の `mount(el, api)` に渡される `el` は画面全体の領域を持ち、溢れた内容はスクロール可能になる。`api` は `ScreenApi`。
 
@@ -117,6 +118,7 @@ export default definePlugin<Csv>({
 | `items()`・`item(id)`                           | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(name)` | 項目・タグ・プロジェクトを開く。`{ newTab: true }` で新しいタブで開く          |
+| `call`・`jobs`・`openScreen`                    | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
 `items()` が返す項目には、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
@@ -141,8 +143,48 @@ export default definePlugin<Csv>({
 | `items()`                   | プロジェクトの全項目（サブフォルダ内を含む）                                                   |
 | `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                         |
 | `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                        |
+| `call`・`jobs`・`openScreen` | [page の WASM と画面](#page-の-wasm-と画面)                                                   |
 
 `onEditing`・`onChange` は戻り値の関数でリスナーを解除する。
+
+## page の WASM と画面
+
+画面・カード・`inspect` の節の API には次のメソッドがある。`call` と `jobs` を使うには `plugin.json` の `page` が必要。
+
+| メソッド                         | 内容                                                                                                   |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `call(method, args?)`            | WASM の `page-call` を呼び出す。引数と戻り値の扱いは `format` の `call` と同じ                         |
+| `jobs.start(name, args?, place?)` | WASM の `job` を待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く |
+| `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
+| `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順、終わったものを含む）と、状態が変わったときに呼ばれるリスナー |
+| `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を渡すと、画面の `api.targets()` で受け取れる。`{ newTab: true }` で新しいタブで開く |
+
+`jobs.list()` が返す job は次のプロパティを持つ。
+
+| プロパティ | 内容                                                                     |
+| ---------- | ------------------------------------------------------------------------ |
+| `id`・`name` | job の ID と、`jobs.start` に渡した名前                                |
+| `state`    | `waiting`・`running`・`done`・`failed`・`stopped` のいずれか             |
+| `value`・`text` | WASM の `task::progress` で渡した進み具合（0〜1）と文               |
+| `preview`  | WASM の `task::progress` で渡した途中の画像の data URL                   |
+| `result`・`error` | WASM の `run` が返した文とエラー                                  |
+| `items`    | job の中で追加した項目の ID                                              |
+
+## inspect
+
+素材の詳細欄の節を描画する。
+
+| キー    | 内容                                         |
+| ------- | -------------------------------------------- |
+| `label` | 節の見出し。省略時はプラグインの名前         |
+
+`mount(el, api)` は WASM の `inspect` が `inspection` を返した素材で呼ばれ、素材 1 件に対する `InspectApi` が渡される。`el` の幅は詳細欄の幅になり、高さは描画内容に合わせて決まる。
+
+| プロパティ・メソッド          | 内容                                                                  |
+| ----------------------------- | --------------------------------------------------------------------- |
+| `item`                        | `{ id, name, ext, url? }`                                             |
+| `rows`・`data`                | WASM の `inspect` が返した `rows` と `data`                           |
+| `call`・`jobs`・`openScreen`  | [page の WASM と画面](#page-の-wasm-と画面)                           |
 
 ## ライブラリの操作
 
@@ -167,7 +209,7 @@ export default definePlugin<Csv>({
 ## スタイルと UI 要素
 
 - 下の表のアプリ本体の CSS 変数を利用できる。SDK の `Token` 型も同じ一覧で、表にない変数は予告なく変わる。独自スタイルは `<style>` 要素を `el` 内に追加し、他の要素と衝突しないクラス名を付ける
-- `mount`・`embed`・`screens`・`code`・`covers` の描画領域内では、標準の `button`・`input`・`select`・`textarea` にアプリ本体と統一されたスタイルが適用される（プラグイン側の CSS で上書き可能）
+- `mount`・`embed`・`screens`・`code`・`covers`・`inspect` の描画領域内では、標準の `button`・`input`・`select`・`textarea` にアプリ本体と統一されたスタイルが適用される（プラグイン側の CSS で上書き可能）
 - `select` 要素をクリックするとアプリ本体のカスタムドロップダウンが開く。選択時は標準の `select` と同様に `value` が更新され、`input` イベントと `change` イベントが発火する
 - `data-tip` 属性を付けた要素にはアプリ本体のツールチップが表示される
 

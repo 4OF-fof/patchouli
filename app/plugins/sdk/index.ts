@@ -4,7 +4,7 @@
  * スクリプトからは `@patchouli/plugin` として import する（ビルド時は cli.ts、型チェック時は tsconfig の paths で解決される）。
  *
  * スクリプトはアプリ本体と同じドキュメント上で描画されるため、Token に挙げた本体の CSS 変数を使用できる。ほかの変数は予告なく変わる。
- * mount・embed・screens・code・covers の描画領域内では標準の HTML 要素にアプリ本体のスタイルが適用される。
+ * mount・embed・screens・code・covers・inspect の描画領域内では標準の HTML 要素にアプリ本体のスタイルが適用される。
  * - button・input・select・textarea などにアプリ本体と同じスタイルが付く（プラグイン側の CSS で上書き可能）
  * - select をクリックするとアプリ本体のカスタムドロップダウンが開き、選択時は標準の select と同様に value の更新と input・change イベントの発火が行われる
  * - data-tip 属性を付けた要素にはアプリ本体のツールチップが表示される

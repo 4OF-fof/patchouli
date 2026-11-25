@@ -43,8 +43,9 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 | `format` | 拡張子（`.` なし）の配列                           | `thumbnail`・`view`・`details`・`excerpt`・`waveform`・`archive`・`call` | `mount`・`hover`・`embed`         |
 | `link`   | ホスト名の配列。サブドメインも含む                 | `link-thumbnail`・`link-details`・`link-excerpt`                       | `links`                           |
 | `note`   | コードブロックの言語名の配列                       | `code`                                                                 | `code`・`slash`                   |
-| `page`   | 指定しない                                         |                                                                        | `screens`・`covers`               |
+| `page`   | 指定しない                                         | `page-call`・`job`                                                     | `screens`・`covers`               |
 | `action` | 拡張子の配列、`all`（ノートを含む全項目）、`files`（ノートを除く全ファイル）のいずれか。ノートの拡張子は `md` | `menu`・`hook`                                                         |                                   |
+| `inspect` | 拡張子の配列                                      | `inspect`（必須）                                                      | `inspect`                         |
 
 - プラグインが受け持つ機能は、WASM が export したロールとスクリプトが書き出したプロパティで決まる。`types` に書いた種類を受け持つものがなければエラーになる
 - 拡張子と言語名は小文字に正規化される
@@ -57,10 +58,16 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 | `handles`      | 扱う対象（上表）                                                                                       |
 | `on`           | `action` が動くとき（[action](#action)）。`action` にだけ指定する                                      |
 | `permissions`  | WASM に許可するライブラリの操作（[permissions](#permissions)）                                         |
-| `fetch`        | 通信を許可するホスト名の配列。サブドメインも含む。`com` のようなトップレベルドメイン単体は指定不可     |
+| `fetch`        | 通信を許可するホスト名の配列。サブドメインも含む。`com` のようなトップレベルドメイン単体は指定不可。`localhost` は指定できる。`{ "setting": "<key>" }` を書くと、その `text` の設定に入力された URL のホストにも接続できる |
 | `dependencies` | 外部コマンドと依存プラグイン（[dependencies](#dependencies)）                                          |
 
-`fetch` はスクリプトの `api.fetch` と WASM の `host::fetch` に適用される。WASM の `host::fetch` は `link` と `action` の中でだけ使用できる。
+`fetch` はスクリプトの `api.fetch` と WASM の `host::fetch`・`socket::connect` に適用される。WASM の `host::fetch`・`socket::connect` は `link`・`action`・`page` の中でだけ使用できる。
+
+```json
+"page": { "fetch": ["127.0.0.1", { "setting": "server" }], "permissions": ["create.asset"] }
+```
+
+設定の値はスキームを省略でき、ホスト名が一致する場合にだけ接続できる（サブドメインは含まない）。
 
 ## 競合
 
@@ -88,6 +95,20 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 - 画面とカードはスクリプトの `screens`・`covers` で定義する（[script.md](script.md#screens)）
 - 配置されたカードはライブラリの `.patchouli/` 下に `{ "type": "plugin", "plugin": "<id>", "card": "<カード ID>", "value": … }` として保存される。`value` はスクリプトが保存した JSON 値
 - プラグインを無効化またはアンインストールするとカードは非表示になり、再度有効化すると保存された値とともに復元される
+- WASM の `page-call` はスクリプトの `api.call`、`job` は `api.jobs.start` から呼び出す（[wasm.md](wasm.md#page-call-と-job)）。job はプラグインごとに 1 つずつ順に裏で動き、進み具合はサイドバーに表示される
+
+## inspect
+
+素材を WASM の `inspect` で解析し、結果を詳細欄の節として表示する（[wasm.md](wasm.md#inspect)）。
+
+```json
+"inspect": { "handles": ["png", "webp"] }
+```
+
+- 節の見出しはスクリプトの `inspect.label`、なければプラグインの名前。スクリプトが `inspect` を書き出していればスクリプトが節を描画し、なければ WASM が返した行を表で表示する
+- 結果はライブラリのキャッシュに保存される。ライブラリを開いたとき・取り込み時・内容の変更時に、結果がないか古いものを裏で順に解析する。ファイルの更新日時・プラグインのバージョン・`plugin.wasm` のいずれかが変わると解析し直す
+- WASM が返した `text` は検索の対象になる。検索結果には一致した理由としてプラグインの名前と一致した箇所が表示される
+- 同じ拡張子を複数のプラグインが指定した場合は、すべてのプラグインの節が表示される
 
 ## action
 
@@ -116,17 +137,17 @@ WASM から行えるライブラリの操作。指定していない権限の WI
 | ------------------ | ------------------------------------------------ | -------------- | ------------------------ |
 | `read.metadata`    | 名前・ノートかどうか・プロジェクト・タグ・メモの読み取り | すべて         | 情報の読み取り           |
 | `read.note`        | ノートの本文の読み取り                           | すべて         | ノートの読み取り         |
-| `read.asset`       | 素材のファイル内容の読み取り。`format` は指定しなくても使用できる | すべて         | ファイルの読み取り       |
+| `read.asset`       | 素材のファイル内容の読み取り。`format`・`inspect` は指定しなくても使用できる | すべて         | ファイルの読み取り       |
 | `search.similar`   | 文章のベクトル化と、内容の近い素材・ノートの検索 | すべて         | 類似検索                 |
-| `create.note`      | ノートの作成                                     | `action`       | ノートの作成             |
+| `create.note`      | ノートの作成                                     | `action`・`page` | ノートの作成             |
 | `write.note`       | ノートの本文の書き換え                           | `action`       | ノートの編集             |
 | `write.metadata`   | 名前とタグの変更                                 | `action`       | 名前とタグの変更         |
-| `create.asset`     | 素材の追加                                       | `action`       | 素材の追加               |
+| `create.asset`     | 素材の追加                                       | `action`・`page` | 素材の追加               |
 | `write.asset`      | 素材のファイル内容の置き換え                     | `action`       | ファイルの置き換え       |
 | `export.clipboard` | クリップボードへのコピー                         | `action`       | クリップボードへのコピー |
 | `export.file`      | ライブラリ外へのファイルの書き出し               | `action`       | ファイルの書き出し       |
 
-プラグインの画面では、権限の札に加えて `fetch` を「通信（ホスト名）」、`script.js` を「スクリプト」、`dependencies` の外部コマンドを「外部ツールの実行」の札で表示する。「スクリプト」と「外部ツールの実行」は本体と同じ権限で動くため、ほかの札と色を分ける。
+プラグインの画面では、権限の札に加えて `fetch` を「通信（ホスト名）」（設定を指定したものは「通信（設定：項目名）」）、`script.js` を「スクリプト」、`dependencies` の外部コマンドを「外部ツールの実行」の札で表示する。「スクリプト」と「外部ツールの実行」は本体と同じ権限で動くため、ほかの札と色を分ける。
 
 ## dependencies
 

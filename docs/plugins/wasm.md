@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.14.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.14.1` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - `Cargo.toml` の `crate-type` には `cdylib` を指定する。必須の依存クレートは `wit-bindgen` のみ
 
 ## ロール一覧
@@ -51,8 +51,11 @@ export!(Csv);
 | `code-role`           | `note`   | `render(lang, source)`                              | ノートのコードブロック描画時・スクリプトの `api.wasm()`                  | 10 秒    | 1 GiB  |
 | `menu-role`           | `action` | `menu(targets)`・`run-menu(targets, id)`            | 右クリックメニューを開いたとき・項目の選択時                             | 30 秒    | 1 GiB  |
 | `hook-role`           | `action` | `hook(event, target)`                               | `on` に指定したイベントが発生したとき                                    | 60 秒    | 1 GiB  |
+| `page-call-role`      | `page`   | `call(method, args)`                                | スクリプトの `api.call` 呼び出し時（画面・カード・詳細欄の節）           | 30 秒    | 1 GiB  |
+| `job-role`            | `page`   | `run(name, args)`                                   | スクリプトの `api.jobs.start` で待ち行列に入れた job の実行時            | 600 秒   | 1 GiB  |
+| `inspect-role`        | `inspect` | `inspect(format, f)`                               | 解析結果がない素材を裏で解析するとき・詳細欄を開いたとき                 | 30 秒    | 1 GiB  |
 
-- 制限時間を超えると実行は強制終了される。外部コマンド・`host::fetch`・`search` と、`image-thumbnail`・`media-info`・`video-frame`・`decode-audio` の待機時間は制限時間に含まれない
+- 制限時間を超えると実行は強制終了される。外部コマンド・`host::fetch`・`socket`・`task::sleep`・`search` と、`image-thumbnail`・`media-info`・`video-frame`・`decode-audio` の待機時間は制限時間に含まれない
 - メモリは線形メモリ 1 つの上限で、超えて確保しようとすると実行が止まる
 - WASM が返すバイト列（サムネイル・`decode`・`excerpt`・`call`）は最大 256 MB
 
@@ -147,6 +150,28 @@ export!(Csv);
 
 `method` と `args` の仕様はプラグインごとに定義する。スクリプトの `api.call(method, args)` は `args` を JSON 文字列に変換して渡し、戻り値の文字列を JSON としてパースする。
 
+### page-call と job
+
+`page-call` の `call` はファイルを受け取らない点を除いて `format` の `call` と同じ。画面・カード・詳細欄の節のスクリプトの `api.call` から呼ばれる。
+
+`job` の `run` はスクリプトの `api.jobs.start(name, args, place)` で待ち行列に入れた job を実行する。job はプラグインごとに 1 つずつ順に裏で動く。
+
+- 返した文はスクリプトの `api.jobs.list()` の `result` で受け取れる。`Err` を返した場合はエラー通知が表示される
+- `task::progress` で渡した `text` と `value` はサイドバーに表示され、`preview` はスクリプトの `api.jobs` の `preview` に data URL で渡される
+- サイドバーかスクリプトから中止されると `task::stopping` が `true` を返し、`task::sleep` と `socket` の `receive` は待機を切り上げて戻る。中止されてから 10 秒以内に戻らない場合は強制終了する
+- job の中の `items::import` と `notes::create` は呼び出した時点でライブラリに追加する。置き場は `api.jobs.start` の `place`
+- プラグインの再読み込みとアプリの終了で、待っている job と動いている job は中止される
+
+### inspect
+
+`inspection` を返す。節を出さない場合は `none` を返す。結果はライブラリのキャッシュに保存され、ファイルの更新日時・プラグインのバージョン・`plugin.wasm` のいずれかが変わったときに再び呼ばれる。
+
+| キー   | 内容                                                                                       |
+| ------ | ------------------------------------------------------------------------------------------ |
+| `rows` | 詳細欄の節に表示する `detail { label, value }` の配列。スクリプトが `inspect` を書き出していればスクリプトが描画する |
+| `data` | スクリプトの `inspect` に渡す文字列。形式はプラグインが決める                              |
+| `text` | 検索で照合する文                                                                           |
+
 ## ホスト関数
 
 `file` ハンドルはその呼び出し内でのみ有効。
@@ -161,8 +186,10 @@ export!(Csv);
 | `host`     | `write(f, data)`：`extract` の `outputs` への書き込み                                      |                                                  |
 | `host`     | `setting(key)`：プラグイン設定値の取得                                                     |                                                  |
 | `host`     | `get-data(key)`・`set-data(key, value)`：ライブラリごとに保存するデータの取得・更新        |                                                  |
-| `host`     | `fetch(req)`：HTTP リクエスト（`get`・`post`・`put`・`patch`・`delete`）                   | `fetch`。`link` と `action` の中でのみ使用可能   |
+| `host`     | `fetch(req)`：HTTP リクエスト（`get`・`post`・`put`・`patch`・`delete`）                   | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
 | `host`     | `log(message)`：ログ出力                                                                   |                                                  |
+| `socket`   | `connect(url, headers)`：WebSocket の接続。返した `connection` の `send(m)`・`receive(timeout-ms)` で送受信する | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
+| `task`     | `progress(value, text, preview)`・`stopping()`・`sleep(ms)`：進み具合の通知・中止の確認・待機 | job の中で使用する                               |
 | `commands` | `available(name)`・`run(name, args, timeout-ms)`：外部コマンドの確認と実行                 | `dependencies` の `commands`                     |
 | `items`    | `get(f)`：ID・名前・ノートかどうか・プロジェクト・タグ・メモの取得                         | `read.metadata`                                  |
 | `items`    | `rename(f, name)`・`set-tags(f, tags)`：名前とタグの変更                                   | `write.metadata`                                 |
@@ -173,14 +200,15 @@ export!(Csv);
 | `search`   | `available()`・`embed(s)`・`content(s, limit)`：文章のベクトル化と内容の近い項目の検索     | `search.similar`                                 |
 | `export`   | `clipboard(text)`：クリップボードへのコピー                                                | `export.clipboard`                               |
 | `export`   | `file(f)`：`files::create` で用意したファイルのライブラリ外への書き出し                    | `export.file`                                    |
-| `files`    | `create(name)`・`write(f, data)`：書き込み用ファイルの作成と書き込み                       | `create.asset`・`write.asset`・`export.file` のいずれか。`action` の中でのみ使用可能 |
+| `files`    | `create(name)`・`write(f, data)`：書き込み用ファイルの作成と書き込み                       | `create.asset`・`write.asset`・`export.file` のいずれか。`action` と job の中でのみ使用可能 |
 
-- `format` は `read.asset` を指定しなくても渡されたファイルを読み取れる
+- `format` と `inspect` は `read.asset` を指定しなくても渡されたファイルを読み取れる
 - `host::fetch` は `fetched { status, url, headers, content-type, body }` を返す。`url` はリダイレクト解決後の URL であり、リダイレクト先も `fetch` に指定したホストに制限される。レスポンスボディは最大 16 MB。ステータスコードが 200 以外でも `Ok` として返る。`get` では `body` を送れない
+- `socket::connect` は `ws`・`wss` の URL を受け付け、接続先は `fetch` に指定したホストに制限される。`Sec-WebSocket-Protocol` 以外のハンドシェイクのヘッダー（`Host`・`Upgrade`・`Sec-WebSocket-*` など）は指定できない。`receive` は `timeout-ms` のあいだに届かなければ `none` を返し、相手が閉じた場合は `Err` を返す。`connection` を破棄すると接続を閉じる
 - `commands::run` の引数に `file` を指定すると実ファイルパスに展開されてコマンドに渡される。標準入力は空で、`timeout-ms` 省略時は 30 秒でタイムアウトする
-- `items`・`notes`・`export` による変更は、`run-menu` または `hook` が `Ok` を返した後にアプリ本体側で反映される。`Err` を返した場合は破棄される
+- `items`・`notes`・`export` による変更は、`run-menu` または `hook` が `Ok` を返した後にアプリ本体側で反映される。`Err` を返した場合は破棄される。job の中の `items::import` と `notes::create` は呼び出した時点で反映される
 - `export` は `run-menu` 内でのみ使用できる。`export::file` は 1 回の `run-menu` につき 1 ファイルのみ書き出せる。保存先はファイル保存ダイアログでユーザーが選択する
-- 作成したノートと追加した素材は、`targets` の先頭項目と同じ所属（プロジェクト・グループ）に配置される
+- 作成したノートと追加した素材は、`targets` の先頭項目と同じ所属（プロジェクト・グループ）に配置される。job では `api.jobs.start` に渡した `place` に配置される
 - `files::create` で作成したファイルには、`write` でデータを書き込むか、`commands::run` の引数に渡して外部コマンドに出力させる
 - `items::replace` は `source` の拡張子に合わせて対象ファイルを置き換え、元のファイルは削除される。名前・タグ・メモは維持される
 - `search` は AI 機能が有効かつモデルがインストールされている場合のみ使用できる。`content` は AI 検索と同じインデックスを使用するため、インデックス未作成の項目は結果に含まれない
