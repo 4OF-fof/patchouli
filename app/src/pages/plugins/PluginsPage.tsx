@@ -204,7 +204,10 @@ export function PluginsPage(props: { view: PluginsView }) {
           <Show
             when={group() === 'tools'}
             fallback={
-              <Show when={shown().length} fallback={<EmptyState icon="plugin" text="プラグインはまだありません" />}>
+              <Show
+                when={shown().length}
+                fallback={<EmptyState class={styles.empty} icon="plugin" text="プラグインはまだありません" />}
+              >
                 <ul class={styles.grid} aria-label="プラグイン">
                   <For each={shown()}>{pluginCard}</For>
                 </ul>
