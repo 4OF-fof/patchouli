@@ -258,7 +258,7 @@ const jobs: JobActions = {
   onFailed: (fn) => unlistenOf(listen<JobFailed>('job-failed', (e) => fn(e.payload))),
 }
 
-const pageApi = (plugin: string): Omit<PageApi, 'openScreen'> => {
+const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs'> => {
   const mine = (all: JobStatus[]) => all.filter((j) => j.plugin === plugin)
   return {
     call: async (method: string, ...args: unknown[]) => {

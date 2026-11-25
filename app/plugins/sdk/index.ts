@@ -275,6 +275,14 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   jobs: Jobs<JobsOf<T>>
   /** このプラグインの画面を開く。 */
   openScreen(id: string, opts?: ScreenOptions): void
+  /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の inspect が必要。 */
+  inspection(id: string): Promise<Inspection | undefined>
+}
+
+/** WASM の inspect が返したもの。 */
+export interface Inspection {
+  rows: Detail[]
+  data?: string
 }
 
 /** カスタム画面用の API。 */

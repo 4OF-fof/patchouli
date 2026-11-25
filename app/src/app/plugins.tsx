@@ -120,6 +120,10 @@ export function createPlugins(d: PluginsDeps) {
       if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
       openWith(opts, () => openScreen(s, opts?.targets ?? []))
     },
+    inspection: async (id) => {
+      const s = (await backend.itemInspections?.(id))?.find((x) => x.plugin === plugin)
+      return s && { rows: s.rows, ...(s.data !== undefined && { data: s.data }) }
+    },
   })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),
