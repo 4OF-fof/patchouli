@@ -172,12 +172,30 @@ export function createPlugins(d: PluginsDeps) {
       openTag: (tag, o) => openWith(o, () => go({ s: 'tag', tag })),
     }
   })
+  /** 再読み込みの知らせ。screens は開いている画面の作り直し、app はアプリ全体の読み込み直しで反映する */
+  const [stale, setStale] = createSignal<'screens' | 'app'>()
+  const [drawn, setDrawn] = createSignal(0)
+  const reloadNotice = () => {
+    const kind = stale()
+    if (!kind) return undefined
+    return (
+      <Toast
+        toast={{
+          level: 'info',
+          icon: 'reload',
+          message: 'プラグインの変更は、画面の再読み込み後に反映されます',
+          action: { label: '再読み込み', run: () => (kind === 'app' ? reload() : setDrawn(drawn() + 1)) },
+        }}
+        onDismiss={() => setStale(undefined)}
+      />
+    )
+  }
   const [reloading, setReloading] = createSignal<{ step: 'ask' | 'wait' | 'load'; work?: number; quiet?: boolean }>()
   let answer: ((a: 'wait' | 'stop') => void) | undefined
   /** quiet のときは、読み込んでいるあいだの表示を出さない。 */
   const reloadPlugins = async (quiet?: boolean) => {
     if (!backend.reloadPlugins) {
-      reload()
+      setStale('app')
       return
     }
     if (reloading()) return
@@ -204,6 +222,7 @@ export function createPlugins(d: PluginsDeps) {
       setPinnedProjects(o.pinnedProjects)
       setPinnedTags(o.pinnedTags)
       setPlugged(plugged() + 1)
+      if (stale() !== 'app') setStale('screens')
       if (o.problems.length) {
         console.warn('読めなかったもの', o.problems)
         notify(`${o.problems.length} 件を読み込めませんでした`, 'error')
@@ -310,6 +329,8 @@ export function createPlugins(d: PluginsDeps) {
     cardHost,
     pageOf,
     plugged,
+    drawn,
+    reloadNotice,
     reloading,
     reloadPlugins,
     answerReload: (a: 'wait' | 'stop') => answer?.(a),

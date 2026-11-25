@@ -285,7 +285,8 @@ export function App(props: AppProps) {
     menuResult,
     setMenuResult,
     runPlugin,
-    plugged,
+    drawn,
+    reloadNotice,
     reloading,
     answerReload,
     hoverHost,
@@ -548,14 +549,15 @@ export function App(props: AppProps) {
                         onSidebar={setSidebarOpen}
                         toast={
                           <>
+                            {reloadNotice()}
                             {brokenNotice()}
                             <Loading>{clashNotice()}</Loading>
                           </>
                         }
                       >
                         <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
-                        {/* プラグインを読み直したら、組み込み UI を描き直すため、いまの画面を作り直す */}
-                        <For each={[plugged()]}>
+                        {/* プラグインを読み直したあとの知らせから再読み込みしたら、組み込み UI を描き直すため、いまの画面を作り直す */}
+                        <For each={[drawn()]}>
                           {() => (
                             <>
                               <For each={placeTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>

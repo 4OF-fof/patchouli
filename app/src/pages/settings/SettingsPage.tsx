@@ -1,4 +1,4 @@
-import { type Component, For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
+import { type Component, For, type Signal, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { version } from '../../../package.json'
 import { reload } from '../../app/plugins'
@@ -25,6 +25,7 @@ import { Select } from '../../ui/Choice/Select'
 import { Switch } from '../../ui/Choice/Switch'
 import { Input } from '../../ui/Input/Input'
 import { Tabs } from '../collection/Tabs'
+import type { SettingsView } from '.'
 import { type Notices, NoticesView } from './Notices'
 import {
   AppClientSetting,
@@ -153,16 +154,26 @@ const viewEntries = (): Entry[] => [
 
 const progressLabel = (p: AutoTagProgress) => `${p.file}: ${Math.floor((p.done / p.total) * 100)}%`
 
+// 開いているタブと検索語。画面を作り直しても戻らないよう、View ごとに持つ
+const kept = new WeakMap<SettingsView, { tab: Signal<Tab>; query: Signal<string> }>()
+const keptOf = (v: SettingsView) => {
+  const k = kept.get(v) ?? { tab: createSignal<Tab>('general'), query: createSignal('') }
+  kept.set(v, k)
+  return k
+}
+
 /** 設定。カテゴリをタブで切り替え、検索するとすべてのカテゴリから当たった項目を出す。 */
-export function SettingsPage() {
+export function SettingsPage(props: { view: SettingsView }) {
   const backend = useBackend()
   const shell = useShell()
   const { screens, pinnedProjects, pinnedTags } = useLibrary()
   const plugins = usePlugins()
   const { busy, error, setError, run } = createBusy()
   const [done, setDone] = createSignal<string>()
-  const [tab, setTab] = createSignal<Tab>('general')
-  const [query, setQuery] = createSignal('')
+  const {
+    tab: [tab, setTab],
+    query: [query, setQuery],
+  } = keptOf(props.view)
 
   const [app, setApp] = createSignal<AppSettings>()
   const [startup, setStartup] = createSignal<boolean>()
@@ -267,7 +278,10 @@ export function SettingsPage() {
   const sizeOf = (u: CacheUsage, kind: CacheKind) =>
     kind === 'library' ? u.library : kind === 'thumbs' ? u.thumbs : u.library + u.thumbs + unusedBytes()
   const cache = (c: (typeof CACHES)[number]) => (
-    <Row name={`${c.label}のキャッシュ`} help={usage() ? bytesLabel(sizeOf(usage()!, c.kind)) : '…'}>
+    <Row
+      name={`${c.label}のキャッシュ`}
+      help={`${usage() ? bytesLabel(sizeOf(usage()!, c.kind)) : '…'}（削除すると、画面を再読み込みします）`}
+    >
       <Button
         size="sm"
         variant={c.kind === 'all' ? 'danger' : 'outline'}
@@ -713,7 +727,7 @@ export function SettingsPage() {
                   {(a) => (
                     <Row
                       name="サムネイルの画質"
-                      help="変更すると、サムネイルを再作成します。高精細ではキャッシュの容量が約 4 倍になります"
+                      help="変更すると、画面を再読み込みしてサムネイルを再作成します。高精細ではキャッシュの容量が約 4 倍になります"
                     >
                       <Segmented
                         label="サムネイルの画質"

@@ -110,8 +110,26 @@ export function Frame(props: FrameProps) {
       }
     },
   )
-  // 外のページの上では左端の要素にカーソルの出入りが届かないので、カーソルの位置で見る
+  // 窓が画面の左端にないと、カーソルは左端の要素に留まらずに窓の外へ抜けるので、左へ抜けたらすぐに開く。
+  // 抜けたときの位置が端から少し離れて届くこともあるので、左端の要素の倍の幅まで見る
   let edge: HTMLDivElement | undefined
+  const away = (e: PointerEvent) => {
+    if (e.relatedTarget || mode()) return
+    const r = edge?.getBoundingClientRect()
+    if (r && e.clientX < r.left + r.width * 2 && e.clientY >= r.top && e.clientY < r.bottom) {
+      clearTimeout(timer)
+      setHover(true)
+    }
+  }
+  createEffect(
+    () => !!props.sidebar && !mode() && host().win,
+    (win) => {
+      if (!win) return undefined
+      win.addEventListener('pointerout', away)
+      return () => win.removeEventListener('pointerout', away)
+    },
+  )
+  // 外のページの上では左端の要素にカーソルの出入りが届かないので、カーソルの位置で見る
   let opening = false
   createEffect(pagePointer, (p) => {
     if (p && floating()) return at(p.x, p.y)
