@@ -9,6 +9,7 @@ use crate::background;
 use crate::library::{self, StoredItem};
 use crate::plugin::record::{self, Source};
 use crate::plugin::{self, Part, Registry, Runner, hooks, install};
+use crate::store::vault;
 use crate::thumb;
 
 use crate::Core;
@@ -38,7 +39,9 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
     let since = std::time::SystemTime::now();
     let (mut opened, thumbs, cache) = with_session(cur, |s| {
         s.lib.set_plugins(Arc::clone(&plugins));
-        let opened = s.lib.snapshot()?;
+        let mut opened = s.lib.snapshot()?;
+        opened.library = Some(s.library.clone());
+        opened.secret = vault::mounted(&root);
         s.plugins = Arc::clone(&plugins);
         s.runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
         s.problems.clone_from(&problems);
