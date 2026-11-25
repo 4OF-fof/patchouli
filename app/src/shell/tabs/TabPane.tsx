@@ -38,7 +38,7 @@ export interface TabPaneProps {
   head?: JSX.Element
   /** 上端の中央に重ね、カーソルを合わせているあいだだけ出すもの（ペインの操作）。 */
   tools?: JSX.Element
-  /** 中の画面の種類と深さ。変わったときと、隠していたタブを見せたときに、中身を下からせり上げる。 */
+  /** 中の画面の種類と深さ。見せているあいだに変わったときと、開いてすぐ見せたときに、中身を下からせり上げる。 */
   turn?: string
   children?: JSX.Element
 }
@@ -68,12 +68,21 @@ export function TabPane(props: TabPaneProps) {
   }
   onCleanup(() => root?.removeEventListener('pointerdown', focus, true))
   let body!: HTMLDivElement
+  // 隠していたタブを見せただけでは動かさない。前のタブの中身が消えてから出直すので、ちらついて見える。
+  // 開いてすぐ見せたタブは動かす。出すワークスペースが変わるのは少し遅れるので、作ってから処理がひと区切りするまでを開いてすぐとみなす
   let last: string | undefined
+  let fresh = true
+  setTimeout(() => (fresh = false))
   createEffect(
-    () => (shown() ? (props.turn ?? '') : undefined),
-    (turn) => {
-      if (turn !== undefined && turn !== last) enter(body, 'rise')
+    () => ({ on: shown(), turn: props.turn ?? '' }),
+    ({ on, turn }) => {
+      if (!on) {
+        last ??= turn
+        return
+      }
+      if (turn !== last || fresh) enter(body, 'rise')
       last = turn
+      fresh = false
     },
   )
   return (

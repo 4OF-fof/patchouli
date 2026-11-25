@@ -8,6 +8,9 @@
   border: 0;
   background: var(--scrim);
   color: var(--ink);
+  /* 閉じる動きのあいだも display: flex が残るので、寄せ方は [open] に限らず指定する */
+  justify-content: center;
+  align-items: flex-start;
   transition:
     opacity var(--dur-out) var(--ease),
     display var(--dur-out) allow-discrete,
@@ -22,8 +25,6 @@
 
 .root[open] {
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
   transition-duration: var(--dur);
 }
 

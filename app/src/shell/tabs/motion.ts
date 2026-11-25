@@ -69,14 +69,17 @@ export function animateTabs(
 ) {
   let ids: number[] = []
   let faces = new Map<number, HTMLElement>()
+  let first = true
   createEffect(
     () => ({ next: tabs().map((t) => t.key ?? t.id), tabs: tabs(), current: current() }),
     ({ next }) => {
       const el = list()
       const items = [...el.querySelectorAll<HTMLElement>(ITEM)]
       const prev = ids
-      // ワークスペースを切り替えて、並びがすべて入れ替わったときは動かさない
-      if (!still(el) && prev.some((id) => next.includes(id))) {
+      // 初めて並べたときと、ワークスペースを切り替えて並びがすべて入れ替わったときは動かさない。
+      // 空の列に開いたタブと、最後のタブを閉じたときは動かす
+      const swapped = prev.length > 0 && next.length > 0 && !prev.some((id) => next.includes(id))
+      if (!first && !swapped && !still(el)) {
         prev.forEach((id, i) => {
           const face = faces.get(id)
           if (next.includes(id) || !face) return
@@ -90,6 +93,7 @@ export function animateTabs(
           if (item && !prev.includes(id)) enter(item, axis)
         })
       }
+      first = false
       ids = next
       faces = new Map(
         next.flatMap((id, i) => {

@@ -8,6 +8,8 @@
   border: 0;
   background: var(--scrim);
   color: var(--ink);
+  /* 閉じる動きのあいだも display: grid が残るので、寄せ方は [open] に限らず指定する */
+  place-items: center;
   transition:
     opacity var(--dur-out) var(--ease),
     display var(--dur-out) allow-discrete,
@@ -22,7 +24,6 @@
 
 .root[open] {
   display: grid;
-  place-items: center;
   transition-duration: var(--dur);
 }
 
