@@ -84,7 +84,7 @@ export function Search(props: SearchProps) {
     const text = q.query().trim()
     if (mode() === 'command')
       return actions()
-        .map((a) => ({ a, sc: commandScore(a.label, text) }))
+        .map((a) => ({ a, sc: commandScore(a, text) }))
         .filter((x) => x.sc > 0)
         .toSorted((x, y) => y.sc - x.sc)
         .map((x) => ({ type: 'action', a: x.a }))
@@ -100,7 +100,7 @@ export function Search(props: SearchProps) {
       const has = (s: string) => p.terms.every((t) => fold(s).includes(t))
       out.push(
         ...actions()
-          .filter((a) => has(a.label))
+          .filter((a) => has(a.label) || has(a.id))
           .slice(0, 3)
           .map((a): Row => ({ type: 'action', a })),
       )

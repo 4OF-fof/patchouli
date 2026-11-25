@@ -219,7 +219,7 @@ export function candidates(lib: Library, typing: Loose, chips: Filter[], contain
 }
 
 /** 操作の名前に q が合うか。続いていれば 2 以上、飛び飛びでも順に入っていれば 1、合わなければ 0 */
-export function commandScore(label: string, q: string): number {
+function labelScore(label: string, q: string): number {
   const t = fold(q).replace(/\s+/g, '')
   if (!t) return 1
   const f = fold(label)
@@ -229,6 +229,10 @@ export function commandScore(label: string, q: string): number {
   for (const c of f) if (c === t[i]) i++
   return i >= t.length ? 1 : 0
 }
+
+/** 操作に q が合うか。英語でも引けるよう、名前に加えて英語の id（plugins・settings など）でも見る */
+export const commandScore = (a: { label: string; id: string }, q: string) =>
+  Math.max(labelScore(a.label, q), labelScore(a.id, q))
 
 /** 開いた記録の中で、ライブラリに残っている項目 */
 export const recentItems = (lib: Library, ids: string[]) => ids.flatMap((id) => lib.byId.get(id) ?? [])
