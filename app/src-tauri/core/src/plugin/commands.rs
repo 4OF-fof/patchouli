@@ -308,6 +308,77 @@ impl Job {
     }
 }
 
+/// pid の子孫のプロセス。使い回された PID を取り違えないよう、親より後に作られたものだけをたどる。
+#[cfg(windows)]
+fn descendants(root: u32) -> Vec<u32> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let created = |pid: u32| -> Option<u64> {
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let mut t: [FILETIME; 4] = std::mem::zeroed();
+            let [c, e, k, u] = &mut t;
+            let ok = GetProcessTimes(h, c, e, k, u) != 0;
+            CloseHandle(h);
+            ok.then(|| (u64::from(c.dwHighDateTime) << 32) | u64::from(c.dwLowDateTime))
+        }
+    };
+    let mut pairs = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return Vec::new();
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snap, &mut e) != 0;
+        while more {
+            pairs.push((e.th32ProcessID, e.th32ParentProcessID));
+            more = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+    }
+    let mut out = Vec::new();
+    let Some(t) = created(root) else {
+        return out;
+    };
+    let mut queue = vec![(root, t)];
+    while let Some((parent, born)) = queue.pop() {
+        for &(pid, ppid) in &pairs {
+            if ppid != parent || pid == parent || out.contains(&pid) {
+                continue;
+            }
+            if let Some(t) = created(pid).filter(|t| *t >= born) {
+                out.push(pid);
+                queue.push((pid, t));
+            }
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+fn terminate(pid: u32) {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if !h.is_null() {
+            TerminateProcess(h, 1);
+            CloseHandle(h);
+        }
+    }
+}
+
 #[cfg(windows)]
 impl Drop for Job {
     fn drop(&mut self) {
@@ -344,8 +415,19 @@ impl Resident {
 
 impl Drop for Resident {
     fn drop(&mut self) {
+        // Python の venv の起動ファイルなどは子をジョブの外に出すため、ジョブを閉じるだけでは止まらない子孫もたどって止める
         #[cfg(windows)]
-        drop(self.job.take());
+        {
+            let tree = if self.poll().is_none() {
+                descendants(self.child.id())
+            } else {
+                Vec::new()
+            };
+            for pid in tree {
+                terminate(pid);
+            }
+            drop(self.job.take());
+        }
         #[cfg(unix)]
         {
             let _ = Command::new("kill")
