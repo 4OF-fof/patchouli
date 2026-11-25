@@ -116,11 +116,10 @@ pub async fn open_item_default(core: State<'_, Core>, id: String) -> Result<(), 
         }
         Ok(path.to_owned())
     })?;
-    // 秘匿ライブラリのファイルは、一時フォルダに復号して渡す。ほかのアプリがいつ使い終えるか分からないので、アプリを閉じるまで残す
-    let local = store::local(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    os::open(local.path())?;
-    local.keep();
-    Ok(())
+    if store::sealed(&path) {
+        return Err("秘匿ライブラリのファイルは既定のアプリで開けません".into());
+    }
+    os::open(&path)
 }
 
 #[tauri::command]

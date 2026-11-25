@@ -307,6 +307,7 @@ export function Stage(props: StageProps) {
                 onOpenPlugins={plugins.openPlugins}
                 onReveal={reveal()}
                 onOpenDefault={openDefault()}
+                openDefaultDisabled={backend.sealed}
               />
             </Show>
           </Loading>
@@ -319,6 +320,7 @@ export function Stage(props: StageProps) {
             decoder
             onReveal={reveal()}
             onOpenDefault={openDefault()}
+            openDefaultDisabled={backend.sealed}
           />
         </Match>
         <Match when={looks().length}>

@@ -158,8 +158,13 @@
   cursor: pointer;
 }
 
-.text:hover {
+.text:hover:enabled {
   text-decoration: underline;
+}
+
+.text:disabled {
+  color: var(--disabled);
+  cursor: default;
 }
 
 .name {

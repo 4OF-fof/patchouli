@@ -585,12 +585,6 @@ impl Local {
     pub fn path(&self) -> &Path {
         &self.path
     }
-
-    /// 手放しても消さない。アプリを閉じるときと、次に起動したときに消える。
-    pub fn keep(mut self) -> PathBuf {
-        self.temp = false;
-        std::mem::take(&mut self.path)
-    }
 }
 
 impl Drop for Local {

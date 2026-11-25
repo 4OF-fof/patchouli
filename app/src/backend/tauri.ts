@@ -736,6 +736,9 @@ export function tauriBackend(): Backend {
     get revealItem() {
       return sealed ? undefined : (id: string) => invoke<void>('reveal_item', { id })
     },
+    get sealed() {
+      return sealed
+    },
     openItemDefault: (id) => invoke('open_item_default', { id }),
     exportFile: async (name, data) =>
       (await invoke<string | null>('export_data', new TextEncoder().encode(data), {

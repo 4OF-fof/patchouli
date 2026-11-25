@@ -16,6 +16,8 @@ export interface UnsupportedProps {
   onOpenPlugins?: (p?: Blocker) => void
   onReveal?: () => Promise<void>
   onOpenDefault?: () => Promise<void>
+  /** 既定のアプリで開くボタンを無効にして表示する */
+  openDefaultDisabled?: boolean
   class?: string
 }
 
@@ -72,7 +74,7 @@ export function Unsupported(props: UnsupportedProps) {
         </Show>
         <Show when={props.onOpenDefault}>
           {(open) => (
-            <Button disabled={busy()} onClick={() => void run(open())}>
+            <Button disabled={busy() || props.openDefaultDisabled} onClick={() => void run(open())}>
               既定のアプリで開く
             </Button>
           )}

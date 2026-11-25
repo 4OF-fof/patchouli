@@ -531,6 +531,8 @@ export interface Backend {
   itemDetails?: (id: string) => Promise<ItemDetails>
   itemInspections?: (id: string) => Promise<InspectSection[]>
   revealItem?: (id: string) => Promise<void>
+  /** 秘匿ライブラリを開いているとき。既定のアプリで開く操作を無効にして表示する */
+  sealed?: boolean
   openItemDefault?: (id: string) => Promise<void>
   /** 保存先を選んでもらってファイルに書き出し、書き出した場所を返す。選ぶのをやめたら undefined。 */
   exportFile?: (name: string, data: string) => Promise<string | undefined>

@@ -126,7 +126,9 @@ export function AssetInfo(props: AssetInfoProps) {
         <Show when={openDefault()}>
           {(open) => (
             <InfoActions>
-              <TextButton onClick={() => open()()}>既定のアプリで開く</TextButton>
+              <TextButton disabled={backend.sealed} onClick={() => open()()}>
+                既定のアプリで開く
+              </TextButton>
             </InfoActions>
           )}
         </Show>

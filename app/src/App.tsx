@@ -743,6 +743,7 @@ export function App(props: AppProps) {
                                     onOpenDefault={
                                       openDefault && (() => one() && void openDefault(one()!).catch(failOpen))
                                     }
+                                    openDefaultDisabled={backend.sealed}
                                     onReveal={reveal && (() => one() && void reveal(one()!).catch(failOpen))}
                                     onMove={(to) => moveItems(ids(), to)}
                                     onTag={(tag, on) => tagItems(ids(), tag, on)}

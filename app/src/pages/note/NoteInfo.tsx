@@ -62,7 +62,9 @@ export function NoteInfo(props: { item: Item; onClose: () => void }) {
         <FileRows rows={itemFileRows(lib(), props.item, details())} />
         <Show when={backend.openItemDefault}>
           <InfoActions>
-            <TextButton onClick={() => void backend.openItemDefault?.(id())}>既定のアプリで開く</TextButton>
+            <TextButton disabled={backend.sealed} onClick={() => void backend.openItemDefault?.(id())}>
+              既定のアプリで開く
+            </TextButton>
           </InfoActions>
         </Show>
       </InfoSection>

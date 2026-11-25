@@ -149,10 +149,11 @@ export function FileRows(props: { rows: FileRow[] }) {
 /** 文中のリンクのように見せるボタン */
 export function TextButton(props: {
   onClick: (e: MouseEvent & { currentTarget: HTMLButtonElement }) => void
+  disabled?: boolean
   children: JSX.Element
 }) {
   return (
-    <button type="button" class={styles.text} onClick={(e) => props.onClick(e)}>
+    <button type="button" class={styles.text} disabled={props.disabled} onClick={(e) => props.onClick(e)}>
       {props.children}
     </button>
   )
