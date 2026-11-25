@@ -116,23 +116,8 @@
   background: var(--card);
   color: var(--ink);
 }
-.foot {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-.closeAll {
-  flex: none;
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease);
-}
-.root:hover .closeAll,
-.closeAll:focus-visible {
-  opacity: 1;
-}
 .add {
-  min-width: 0;
-  flex: 1;
+  width: 100%;
   height: var(--h-md);
   flex: none;
   display: flex;

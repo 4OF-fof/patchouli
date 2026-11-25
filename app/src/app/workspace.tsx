@@ -319,28 +319,6 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     pool.delete(id)
   }
-  /** 最後に出した場所。 */
-  const lastPlace = () =>
-    placeTabs().reduce<Tab | undefined>(
-      (a, b) => (!a || (seen().get(b.id) ?? 0) > (seen().get(a.id) ?? 0) ? b : a),
-      undefined,
-    )
-  /** 本体の窓のタブをすべて閉じる。最後に出した場所があればそれを出し、なければ空のタブで検索を開く。 */
-  const closeAll = () => {
-    const gone = spacesIn(MAIN_WIN).flatMap(tabsOf)
-    if (!gone.length) return
-    const here = !isAway(spaceOf(currentTab()))
-    const place = mainPlace() ?? lastPlace()
-    const blank = makeTab()
-    setSpaces([...spaces().filter((s) => isAway(s)), spaceFor(blank)])
-    for (const id of gone) {
-      onTabGone(id)
-      pool.delete(id)
-    }
-    if (!here) return
-    setCurrentTab(place ?? blank)
-    if (!place) onBlank()
-  }
   /** ワークスペースを before の前に動かす。 */
   const moveSpace = (id: number, before: number | undefined) => {
     const s = spaceById(id)
@@ -726,7 +704,6 @@ export function createWorkspace(d: WorkspaceDeps) {
       }
     },
     onNew: addSpace,
-    onCloseAll: k === MAIN_WIN ? closeAll : undefined,
     onAction: tabAction,
     actions: (e) => (loneTab(e.id) ? tabActions(e.id) : []),
     onMove: (id, before) => {
@@ -889,7 +866,6 @@ export function createWorkspace(d: WorkspaceDeps) {
     dropPane,
     unsplitPane,
     closePane,
-    closeAll,
     placeTabs,
     isPlace,
     mainPlace,
