@@ -6,8 +6,6 @@ import type { PageEnv } from '../shell/page'
 
 export type { View } from '../pages'
 
-export type Place = 'all' | 'tags' | 'projects' | 'tidy' | ScreenStart
-
 /** プラグインが足す画面。 */
 export interface ScreenPlace {
   place: ScreenStart

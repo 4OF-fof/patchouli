@@ -1,0 +1,40 @@
+/* ペインの上端から下げた札にする */
+.root {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: var(--card);
+  color: var(--muted);
+}
+
+.grip,
+.button {
+  width: var(--h-sm);
+  height: var(--h-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+}
+
+.grip {
+  cursor: grab;
+  touch-action: none;
+}
+
+.button {
+  cursor: pointer;
+}
+
+.grip:hover,
+.button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}

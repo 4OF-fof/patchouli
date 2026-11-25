@@ -26,3 +26,21 @@
 .root:not([data-active]) {
   visibility: hidden;
 }
+.tools {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  translate: -50% 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.tools:empty {
+  display: none;
+}
+.root:hover > .tools,
+.tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}

@@ -1,6 +1,7 @@
 import type { Page } from '../shell/page'
 import { allPage } from './all'
 import { archivePage } from './archive'
+import { blankPage } from './blank'
 import { assetPage } from './asset'
 import { entryPage } from './entry'
 import { groupPage } from './group'
@@ -18,6 +19,7 @@ import { webPage } from './web'
 /** 登録した page。キーは各 page の kind にそろえる */
 export const PAGES = {
   all: allPage,
+  blank: blankPage,
   project: projectPage,
   group: groupPage,
   plist: projectsPage,

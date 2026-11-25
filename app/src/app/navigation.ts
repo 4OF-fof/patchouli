@@ -9,7 +9,7 @@ import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
 import { screenIcon } from '../pages/screen'
-import { type Place, type ScreenPlace, type Tab, type View, sameView } from './view'
+import { type ScreenPlace, type Tab, type View, sameView } from './view'
 
 /** パンくずの段から切り替えられる、同じ種類の仲間。 */
 export interface Sibling {
@@ -28,23 +28,33 @@ export interface NavigationDeps {
   setStack: (s: View[]) => void
   eachStack: (f: (s: View[]) => View[]) => void
   openTab: (views: View[]) => void
+  /** サイドバーの場所を出す。key は場所の名前、v は初めて出すときの画面。 */
+  showPlace: (key: string, v: View) => void
   persist: (job: () => Promise<void>) => void
   failLoad: (e: unknown) => void
 }
 
 const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
-const screenPlace = (v: View) => (v.s === 'screen' ? screenStart(v.plugin, v.id) : undefined)
-export const placeOfView = (v: View): Place | undefined =>
-  v.s === 'all'
-    ? 'all'
-    : v.s === 'tlist'
-      ? 'tags'
-      : v.s === 'plist'
-        ? 'projects'
-        : v.s === 'tidy'
-          ? 'tidy'
-          : screenPlace(v)
+const FIXED_PLACES: Partial<Record<string, View>> = {
+  all: { s: 'all' },
+  projects: { s: 'plist' },
+  tags: { s: 'tlist' },
+  tidy: { s: 'tidy' },
+}
+
+/** 場所の名前の画面。プラグインの場所とピン留めしたプロジェクトは、なくなっていたら undefined。 */
+export function placeViewOf(key: string, lib: Library, screens: ScreenInfo[]): View | undefined {
+  const fixed = FIXED_PLACES[key]
+  if (fixed) return fixed
+  if (key.startsWith('project:')) {
+    const name = key.slice('project:'.length)
+    return lib.projects.some((p) => p.name === name) ? { s: 'project', name } : undefined
+  }
+  if (key.startsWith('tag:')) return { s: 'tag', tag: key.slice('tag:'.length) }
+  const screen = screens.find((s) => screenStart(s.plugin, s.id) === key)
+  return screen && { s: 'screen', plugin: screen.plugin, id: screen.id }
+}
 
 const withoutItem = (vs: View[], id: string) =>
   vs.flatMap((v): View[] => {
@@ -61,7 +71,7 @@ const withoutItem = (vs: View[], id: string) =>
 
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
-  const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, persist, failLoad } = d
+  const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, showPlace, persist, failLoad } = d
   const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View) => (inNewTab() ? openTab([...stack(), v]) : setStack([...stack(), v]))
@@ -208,18 +218,6 @@ export function createNavigation(d: NavigationDeps) {
       selection.clear()
     },
   )
-  const openTidy = (id?: string) => {
-    if (inNewTab()) openTab([{ s: 'tidy', id }])
-    // 開き直すと承認の履歴が消えて戻れなくなる
-    else if (view().s !== 'tidy') setStack([{ s: 'tidy', id }])
-  }
-  const onGo = (to: Place) => {
-    const screen = screens().find((s) => screenStart(s.plugin, s.id) === to)
-    if (screen) setStack([{ s: 'screen', plugin: screen.plugin, id: screen.id }])
-    else if (to === 'tidy') openTidy()
-    else setStack([{ s: to === 'tags' ? 'tlist' : to === 'projects' ? 'plist' : 'all' }])
-  }
-
   const OPENED = 20
   const [opened, setOpened] = createSignal<string[]>([])
   // 読み終える前に開いたものは、先頭に残す
@@ -276,10 +274,10 @@ export function createNavigation(d: NavigationDeps) {
       .filter((s) => s.place)
       .map((s) => ({ place: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
 
-  const goPlace = (id: string) => {
-    if (id === 'all' || id === 'tags' || id === 'projects' || id === 'tidy') onGo(id)
-    const s = screenPlaces().find((x) => x.place === id)
-    if (s) onGo(s.place)
+  const placeView = (key: string) => placeViewOf(key, lib(), screens())
+  const goPlace = (key: string) => {
+    const v = placeView(key)
+    if (v) showPlace(key, v)
   }
   return {
     view,
@@ -296,8 +294,7 @@ export function createNavigation(d: NavigationDeps) {
     setPeekUrl,
     openRef,
     openPage,
-    openTidy,
-    onGo,
+    placeView,
     opened,
     forget,
     screenPlaces,

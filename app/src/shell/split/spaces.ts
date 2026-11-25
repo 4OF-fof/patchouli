@@ -114,6 +114,17 @@ export function besideAll(list: Space[], target: number, tab: number, side: Pane
   return withPane(rest, owner.id, tab, pane, (tree) => insertOuter(tree, pane, side))
 }
 
+/**
+ * p のタブをすべて、新しいペイン（id は pane）に移して、target のペインの side の側に並べる。
+ * whole なら、target のペインのあるワークスペースの全体の side の側に並べる
+ */
+export function paneBeside(list: Space[], p: Pane, target: number, side: PaneDir, pane: number, whole = false) {
+  const moved = (whole ? besideAll : besidePane)(list, target, p.active, side, pane)
+  if (moved === list) return list
+  const rest = p.tabs.filter((t) => t !== p.active).reduce(withoutTab, moved)
+  return mapPane(rest, pane, (x) => ({ ...x, tabs: p.tabs, active: p.active }))
+}
+
 const withPane = (list: Space[], space: number, tab: number, pane: number, place: (tree: SplitNode) => SplitNode) =>
   list.map((s) =>
     s.id === space ? { ...s, tree: place(s.tree), panes: [...s.panes, { id: pane, tabs: [tab], active: tab }] } : s,

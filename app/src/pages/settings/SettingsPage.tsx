@@ -2,7 +2,7 @@ import { type Component, For, Show, createEffect, createMemo, createSignal, onSe
 import type { JSX } from '@solidjs/web'
 import { version } from '../../../package.json'
 import { reload } from '../../app/plugins'
-import { useBackend, useLibrary, useNav, usePlugins, useShell, useViews } from '../../app/services'
+import { useBackend, useLibrary, usePlugins, useShell } from '../../app/services'
 import type {
   AppSettings,
   AutoTag,
@@ -17,15 +17,13 @@ import type {
 } from '../../backend/types'
 import { createBusy, message } from '../../model/busy'
 import { schemes, setSchemes } from '../../model/colorScheme'
-import { type StartPage, prefs, setPrefs, themeOf } from '../../model/prefs'
+import { prefs, screenStart, setPrefs, themeOf } from '../../model/prefs'
 import { PageBar } from '../../shell/band/PageBar'
-import { PagePicker, type PickedPage } from '../../shell/search/PagePicker'
 import { Button } from '../../ui/Button/Button'
 import { type ChoiceOption, Segmented } from '../../ui/Choice/Segmented'
 import { Select } from '../../ui/Choice/Select'
 import { Switch } from '../../ui/Choice/Switch'
 import { Input } from '../../ui/Input/Input'
-import type { View } from '..'
 import { Tabs } from '../collection/Tabs'
 import { type Notices, NoticesView } from './Notices'
 import {
@@ -96,25 +94,7 @@ const PLACES = {
   repo: { key: 'repos', label: 'プラグインのリポジトリ', noun: 'リポジトリ' },
 } as const
 
-/** 起動時の page の選択肢に出す、種類の名前 */
-const KIND: Partial<Record<string, string>> = {
-  project: 'プロジェクト',
-  group: 'グループ',
-  note: 'ノート',
-  asset: '素材',
-  archive: 'アーカイブ',
-}
-
-const PICK = ':pick'
 const LAST = 'last'
-
-const keyOf = (p: StartPage) => JSON.stringify(p)
-
-/** 書き出した page を、起動時の page の形にする */
-const startOf = (saved: unknown): StartPage | undefined =>
-  typeof saved === 'object' && saved !== null && 's' in saved && typeof saved.s === 'string'
-    ? { ...Object.fromEntries(Object.entries(saved)), s: saved.s }
-    : undefined
 
 /** 画面まわりの設定 1 つ。どれも 2〜4 個なので並べて出す */
 const choice = <T extends string>(label: string, value: T, set: (v: T) => void, options: ChoiceOption<T>[]) => (
@@ -124,11 +104,6 @@ const choice = <T extends string>(label: string, value: T, set: (v: T) => void, 
 const toggle = (key: 'hoverPreview' | 'hoverSound', label: string) => (
   <Switch label={label} checked={prefs()[key]} onChange={(on) => setPrefs({ [key]: on })} />
 )
-
-const startKey = () => {
-  const p = prefs().start
-  return p === LAST ? LAST : keyOf(p)
-}
 
 const viewEntries = (): Entry[] => [
   {
@@ -181,15 +156,12 @@ const progressLabel = (p: AutoTagProgress) => `${p.file}: ${Math.floor((p.done /
 export function SettingsPage() {
   const backend = useBackend()
   const shell = useShell()
-  const { lib, screens } = useLibrary()
-  const nav = useNav()
-  const views = useViews()
+  const { screens, pinnedProjects, pinnedTags } = useLibrary()
   const plugins = usePlugins()
   const { busy, error, setError, run } = createBusy()
   const [done, setDone] = createSignal<string>()
   const [tab, setTab] = createSignal<Tab>('general')
   const [query, setQuery] = createSignal('')
-  const [picking, setPicking] = createSignal<'start' | 'newTab'>()
 
   const [app, setApp] = createSignal<AppSettings>()
   const [startup, setStartup] = createSignal<boolean>()
@@ -227,53 +199,21 @@ export function SettingsPage() {
     })
   }
 
-  // 起動時と新しいタブで開く page
-  const fixedPages = (): { page: StartPage; label: string }[] => [
-    { page: { s: 'all' }, label: 'すべて（既定）' },
-    { page: { s: 'plist' }, label: 'プロジェクト一覧' },
-    { page: { s: 'tlist' }, label: 'タグ一覧' },
+  // 起動時に出す場所。ピン留めを外した場所は選択肢にないので、既定の場所として出す
+  const startOptions = () => [
+    { value: LAST, label: '前回の状態' },
+    { value: 'all', label: 'すべて（既定）' },
+    { value: 'projects', label: 'プロジェクト一覧' },
+    { value: 'tags', label: 'タグ一覧' },
     ...screens()
       .filter((s) => s.place)
-      .map((s) => ({ page: { s: 'screen', plugin: s.plugin, id: s.id }, label: s.label })),
+      .map((s) => ({ value: screenStart(s.plugin, s.id), label: s.label })),
+    ...pinnedProjects().map((name) => ({ value: `project:${name}`, label: `プロジェクト：${name}` })),
+    ...pinnedTags().map((tag) => ({ value: `tag:${tag}`, label: `タグ：${tag}` })),
   ]
-  const pageLabel = (p: StartPage) => {
-    const fixed = fixedPages().find((f) => keyOf(f.page) === keyOf(p))
-    if (fixed) return fixed.label
-    const v = views.viewOf(p)
-    if (!v) return 'page が見つかりません'
-    const kind = KIND[v.s]
-    return kind ? `${kind}：${views.labelOf(v)}` : views.labelOf(v)
-  }
-  const pageOptions = (current: StartPage | typeof LAST, last: boolean) => {
-    const fixed = fixedPages().map((f) => ({ value: keyOf(f.page), label: f.label }))
-    const own =
-      current !== LAST && !fixed.some((f) => f.value === keyOf(current))
-        ? [{ value: keyOf(current), label: pageLabel(current) }]
-        : []
-    return [
-      ...(last ? [{ value: LAST, label: '前回のタブ' }] : []),
-      ...fixed,
-      ...own,
-      { value: PICK, label: 'page を選択…' },
-    ]
-  }
-  const pickPage = (which: 'start' | 'newTab', value: string) => {
-    if (value === PICK) return setPicking(which)
-    if (value === LAST) return setPrefs({ start: LAST })
-    const page = startOf(JSON.parse(value))
-    return page && setPrefs({ [which]: page })
-  }
-  const picked = (x: PickedPage) => {
-    const which = picking()
-    setPicking(undefined)
-    const v: View | undefined =
-      x.kind === 'project'
-        ? { s: 'project', name: x.name }
-        : x.kind === 'tag'
-          ? { s: 'tag', tag: x.tag }
-          : nav.itemView(x.id)
-    const page = v && startOf(views.saveOf(v))
-    if (which && page) setPrefs({ [which]: page })
+  const startKey = () => {
+    const p = prefs().start
+    return startOptions().some((o) => o.value === p) ? p : 'all'
   }
 
   const remotePart = (actions: RemoteActions, Part: Component<RemoteSettingsProps>, first?: boolean) => () => (
@@ -503,31 +443,19 @@ export function SettingsPage() {
     ...grouped('起動', [
       {
         tab: 'general',
-        words: '起動時に開く page 前回のタブ 新しいタブで開く page すべて プロジェクト一覧 タグ一覧',
+        words: '起動時に開く場所 前回の状態 すべて プロジェクト一覧 タグ一覧 ピン留め',
         body: () => (
-          <>
-            <Row
-              name="起動時に開く page"
-              help="一覧（すべて）・前回のタブのほか、プロジェクト・タグ・ノートなど任意の page を指定できます。新しいタブもこの page で開きます"
-            >
-              <Select
-                label="起動時に開く page"
-                options={pageOptions(prefs().start, true)}
-                value={startKey()}
-                onChange={(v) => pickPage('start', v)}
-              />
-            </Row>
-            <Show when={prefs().start === LAST}>
-              <Row sub name="新しいタブで開く page" help="起動時に開く page が「前回のタブ」のときだけ指定します">
-                <Select
-                  label="新しいタブで開く page"
-                  options={pageOptions(prefs().newTab, false)}
-                  value={keyOf(prefs().newTab)}
-                  onChange={(v) => pickPage('newTab', v)}
-                />
-              </Row>
-            </Show>
-          </>
+          <Row
+            name="起動時に開く場所"
+            help="サイドバーの場所とピン留めから選択します。「前回の状態」では、前回表示していたタブまたは場所を開きます"
+          >
+            <Select
+              label="起動時に開く場所"
+              options={startOptions()}
+              value={startKey()}
+              onChange={(start) => setPrefs({ start })}
+            />
+          </Row>
         ),
       },
       ...(backend.appSettings
@@ -995,17 +923,6 @@ export function SettingsPage() {
           </For>
         </div>
       </div>
-      <Show when={picking()}>
-        {(which) => (
-          <PagePicker
-            lib={lib()}
-            search={backend.search}
-            label={which() === 'start' ? '起動時に開く page を選択' : '新しいタブで開く page を選択'}
-            onPick={picked}
-            onClose={() => setPicking(undefined)}
-          />
-        )}
-      </Show>
     </div>
   )
 }

@@ -42,6 +42,8 @@ export interface LibraryState {
 export interface SavedTabs {
   tabs: unknown[][]
   current: number
+  /** 本体の窓に出していた場所。 */
+  place?: string
   /** ワークスペース。tree の葉は panes の index、ペインのタブは tabs の index。 */
   spaces?: unknown[]
 }

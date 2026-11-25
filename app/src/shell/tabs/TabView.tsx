@@ -7,6 +7,7 @@ import { Band } from '../band/Band'
 import { BandSlotsProvider } from '../band/PageBar'
 import { type PageContext, PageProvider } from '../page'
 import { TabSelectionBar } from '../selection/TabSelectionBar'
+import { PaneTools } from '../split/PaneTools'
 import { paneWith } from '../split/spaces'
 import { inNewTab } from './newTab'
 import { PaneHead } from './PaneHead'
@@ -32,11 +33,16 @@ export function TabView(props: TabViewProps) {
     const s = ws.spaceOf(t)
     return ws.rectOfPane(s, s && paneWith(s, t.id)?.id)
   }
+  // 本体の窓に場所を出しているあいだは、本体の窓のワークスペースを隠す
   const shown = () => {
+    if (ws.isPlace(t)) return ws.mainPlace() === t
     const s = ws.spaceOf(t)
     const k = ws.winOf(s)
     return (
-      !!s && paneWith(s, t.id)?.active === t.id && s === ws.shownSpace(k) && (k === MAIN_WIN || ws.popStages().has(k))
+      !!s &&
+      paneWith(s, t.id)?.active === t.id &&
+      s === ws.shownSpace(k) &&
+      (k === MAIN_WIN ? !ws.mainPlace() : ws.popStages().has(k))
     )
   }
   const host = createMemo(() => ws.hostOfTab(t), { equals: (a, b) => a.doc === b.doc })
@@ -65,6 +71,18 @@ export function TabView(props: TabViewProps) {
         // 分割していないワークスペースではサイドバーにだけ出し、タブが 1 つだけのペインでは出さない
         <Show when={splitSpace(ws.spaceOf(t)) && (ws.paneOf(t)?.tabs.length ?? 0) > 1 && ws.paneOf(t)}>
           {(p) => <PaneHead {...ws.paneStrip(p())} />}
+        </Show>
+      }
+      tools={
+        <Show when={splitSpace(ws.spaceOf(t)) && ws.paneOf(t)}>
+          {(p) => (
+            <PaneTools
+              onAway={(at) => ws.dragPane(p().id, at)}
+              onDropAway={(x, y) => ws.dropPane(p().id, x, y)}
+              onUnsplit={() => ws.unsplitPane(p().id)}
+              onClose={() => ws.closePane(p().id)}
+            />
+          )}
         </Show>
       }
       bar={

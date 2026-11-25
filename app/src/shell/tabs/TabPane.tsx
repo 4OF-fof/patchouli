@@ -26,6 +26,8 @@ export interface TabPaneProps {
   bar?: JSX.Element
   /** bar の上に置くもの（ペインのタブ）。 */
   head?: JSX.Element
+  /** 上端の中央に重ね、カーソルを合わせているあいだだけ出すもの（ペインの操作）。 */
+  tools?: JSX.Element
   children?: JSX.Element
 }
 
@@ -74,6 +76,7 @@ export function TabPane(props: TabPaneProps) {
               {props.bar}
             </div>
             <div class={styles.body}>{props.children}</div>
+            <div class={styles.tools}>{props.tools}</div>
           </div>
         </ShownContext>
       </ActiveContext>

@@ -49,7 +49,7 @@ import { Frame, type SidebarSlot } from './shell/frame/Frame'
 import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
-import { createNavigation, placeOfView } from './app/navigation'
+import { createNavigation, placeViewOf } from './app/navigation'
 import { createNotice, messageOf } from './app/notice'
 import { type Services, ServicesProvider } from './app/services'
 import { ActionsProvider, createActions } from './shell/actions'
@@ -113,13 +113,16 @@ export function App(props: AppProps) {
     library
   const views = createViews({ lib, screens })
   const { labelOf, iconOf, viewOf } = views
-  const startView = (): View => {
-    const p = untrack(prefs)
-    return untrack(() => viewOf(p.start === 'last' ? p.newTab : p.start)) ?? { s: 'all' }
-  }
   const editors = new Map<number, NoteEditorApi>()
+  // 起動時に出す場所。前回の状態なら、タブを読んでから決める
+  const startKey = untrack(prefs).start
+  const startAt = (key: string) => {
+    const view = untrack(() => placeViewOf(key, lib(), screens()))
+    return view && { key, view }
+  }
   const workspace = createWorkspace({
-    startView,
+    start: startKey === 'last' ? undefined : (startAt(startKey) ?? startAt('all')),
+    onBlank: () => openSearch(),
     labelOf,
     iconOf,
     notify,
@@ -145,13 +148,15 @@ export function App(props: AppProps) {
     paneMenu,
     setPaneMenu,
     openBeside,
-    tabIn,
     tabStrip,
     popped,
     setMainStage,
     restoreTabs,
     savedTabs,
     paneLayers,
+    placeTabs,
+    placeKey,
+    showPlace,
   } = workspace
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchViewport(window))
@@ -175,6 +180,7 @@ export function App(props: AppProps) {
     setStack,
     eachStack,
     openTab,
+    showPlace,
     persist,
     failLoad,
   })
@@ -188,10 +194,10 @@ export function App(props: AppProps) {
     peekUrl,
     setPeekUrl,
     itemView,
-    onGo,
     opened,
     forget,
     screenPlaces,
+    placeView,
     goPlace,
   } = nav
   const edits = createEdits({
@@ -301,11 +307,7 @@ export function App(props: AppProps) {
 
   const currentWin = () => winOf(spaceOf(currentTab()))
   const sidebarFor = (k: number, slot: SidebarSlot) => {
-    const here = () => tabIn(k)?.stack().at(-1)
-    const place = () => {
-      const v = here()
-      return v && placeOfView(v)
-    }
+    const place = () => (k === MAIN_WIN ? placeKey() : undefined)
     const places = (): SidebarEntry[] => {
       const all: Pick<SidebarEntry, 'id' | 'label' | 'icon'>[] = [
         { id: 'all', label: 'すべて', icon: 'grid' },
@@ -316,7 +318,6 @@ export function App(props: AppProps) {
       return all.map((p) => ({ ...p, current: place() === p.id, onSelect: () => goPlace(p.id) }))
     }
     const pinned = (): SidebarEntry[] => {
-      const v = here()
       const pending = lib().pending().length
       return [
         ...(pending
@@ -338,16 +339,16 @@ export function App(props: AppProps) {
             label: name,
             icon: 'project' as const,
             count: lib().inProject(name).length,
-            current: v?.s === 'project' && v.name === name,
-            onSelect: () => go({ s: 'project', name }),
+            current: place() === `project:${name}`,
+            onSelect: () => goPlace(`project:${name}`),
           })),
         ...pinnedTags().map((tag) => ({
           id: `tag:${tag}`,
           label: tag,
           icon: 'hash' as const,
           count: lib().tagGroups().get(tag)?.length ?? 0,
-          current: v?.s === 'tag' && v.tag === tag,
-          onSelect: () => go({ s: 'tag', tag }),
+          current: place() === `tag:${tag}`,
+          onSelect: () => goPlace(`tag:${tag}`),
         })),
       ]
     }
@@ -372,7 +373,7 @@ export function App(props: AppProps) {
     () =>
       void backend
         .tabs?.()
-        .then((s) => restoreTabs(s, viewOf), failLoad)
+        .then((s) => restoreTabs(s, viewOf, placeView), failLoad)
         .finally(() => setTabsRead(true)),
   )
   createEffect(
@@ -392,15 +393,15 @@ export function App(props: AppProps) {
       active: () => true,
       list: () => [
         { id: 'search', label: '検索', icon: 'search', keys: 'Ctrl P', run: () => openSearch() },
-        { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => onGo('tidy') },
-        { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => onGo('all') },
-        { id: 'projects', label: 'プロジェクト一覧を開く', icon: 'project', run: () => onGo('projects') },
-        { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => onGo('tags') },
+        { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => goPlace('tidy') },
+        { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => goPlace('all') },
+        { id: 'projects', label: 'プロジェクト一覧を開く', icon: 'project', run: () => goPlace('projects') },
+        { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => goPlace('tags') },
         ...screenPlaces().map((s) => ({
           id: `screen:${s.place}`,
           label: `${s.label}を開く`,
           icon: s.icon,
-          run: () => onGo(s.place),
+          run: () => goPlace(s.place),
         })),
         { id: 'newNote', label: '新しいノートを作成', icon: 'newNote', keys: 'Ctrl N', run: () => void createNote() },
         {
@@ -494,7 +495,7 @@ export function App(props: AppProps) {
   }
 
   /** 引数のない種類は、同じ種類の段を重ねても page を作り直さない */
-  const NO_ARGS = new Set<string>(['all', 'plist', 'tlist', 'settings', 'plugins'])
+  const NO_ARGS = new Set<string>(['all', 'blank', 'plist', 'tlist', 'settings', 'plugins'])
   const screenOf = (tab: Tab) => {
     const top = createMemo((): View => tab.stack().at(-1) ?? { s: 'all' }, {
       equals: (a, b) => a === b || (a.s === b.s && NO_ARGS.has(a.s)),
@@ -549,7 +550,12 @@ export function App(props: AppProps) {
                         <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
                         {/* プラグインを読み直したら、組み込み UI を描き直すため、いまの画面を作り直す */}
                         <For each={[plugged()]}>
-                          {() => <For each={tabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>}
+                          {() => (
+                            <>
+                              <For each={placeTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
+                              <For each={tabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
+                            </>
+                          )}
                         </For>
                         <For each={[...popped().keys()]}>{(k) => <PopoutWindow win={k} ws={workspace} />}</For>
                         <Show when={paneMenu()} keyed>
