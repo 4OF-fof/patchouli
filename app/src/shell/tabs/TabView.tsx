@@ -29,6 +29,8 @@ export function TabView(props: TabViewProps) {
   const { labelOf } = useViews()
   const { routeOf, siblingsOf, toSibling } = useNav()
   const route = createMemo(() => routeOf(t.stack()))
+  // 前後の項目へ移るときは中身を動かさないよう、画面の種類と深さだけで見る
+  const turn = () => `${t.stack().length}:${t.stack().at(-1)?.s ?? ''}`
   const rect = () => {
     const s = ws.spaceOf(t)
     return ws.rectOfPane(s, s && paneWith(s, t.id)?.id)
@@ -66,6 +68,7 @@ export function TabView(props: TabViewProps) {
       rect={rect()}
       dim={!!rect() && shown() && t !== ws.currentTab() && ws.spaceOf(ws.currentTab()) === ws.spaceOf(t)}
       host={host}
+      turn={turn()}
       onFocus={() => ws.currentTab() !== t && ws.setCurrentTab(t)}
       onContextMenu={(e) => ws.openPaneMenu(t, e)}
       head={

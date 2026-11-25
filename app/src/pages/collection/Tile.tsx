@@ -69,7 +69,7 @@ export function Tile(props: TileProps) {
           aria-label={`「${props.item.name}」を選択`}
           onClick={(e) => area?.click(e, id(), () => area.sel.toggle(id()))}
         >
-          <Icon name="check" size={12} />
+          <Icon name="check" size={12} class={styles.check} />
         </button>
       </Show>
     </div>

@@ -65,6 +65,15 @@ interface Face {
   label?: string | undefined
 }
 
+// 読み込み済みの画像はそのまま出し、まだの画像だけ読み込めてからフェードして出す。段を並べ直して作り直したときにちらつかせない
+const waitLoad = (img: HTMLImageElement) =>
+  queueMicrotask(() => {
+    if (!img.complete) img.dataset.pending = ''
+  })
+const onLoaded = (e: Event & { currentTarget: HTMLImageElement }) => {
+  delete e.currentTarget.dataset.pending
+}
+
 export function Thumb(props: ThumbProps) {
   const making = useContext(Making)
   const menu = useContext(Menu)
@@ -113,7 +122,17 @@ export function Thumb(props: ThumbProps) {
       }}
     >
       {props.src && !props.note && !props.icon && (
-        <img class={styles.img} src={props.src} alt="" loading="lazy" decoding="async" draggable="false" />
+        <img
+          ref={waitLoad}
+          class={styles.img}
+          src={props.src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+          onLoad={onLoaded}
+          onError={onLoaded}
+        />
       )}
       {props.note && (
         <>

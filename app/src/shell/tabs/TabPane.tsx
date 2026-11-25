@@ -1,6 +1,7 @@
-import { type Accessor, createContext, onCleanup, useContext } from 'solid-js'
+import { type Accessor, createContext, createEffect, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { pagePointer } from '../../media/WebPage/layer'
+import { enter } from '../../ui/motion'
 import { type Host, HostProvider, MAIN_HOST } from '../../window/host'
 import type { Rect } from '../split/split'
 import styles from './TabPane.module.css'
@@ -37,6 +38,8 @@ export interface TabPaneProps {
   head?: JSX.Element
   /** 上端の中央に重ね、カーソルを合わせているあいだだけ出すもの（ペインの操作）。 */
   tools?: JSX.Element
+  /** 中の画面の種類と深さ。変わったときと、隠していたタブを見せたときに、中身を下からせり上げる。 */
+  turn?: string
   children?: JSX.Element
 }
 
@@ -64,6 +67,15 @@ export function TabPane(props: TabPaneProps) {
     return !!r && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
   }
   onCleanup(() => root?.removeEventListener('pointerdown', focus, true))
+  let body!: HTMLDivElement
+  let last: string | undefined
+  createEffect(
+    () => (shown() ? (props.turn ?? '') : undefined),
+    (turn) => {
+      if (turn !== undefined && turn !== last) enter(body, 'rise')
+      last = turn
+    },
+  )
   return (
     <HostProvider value={() => props.host?.() ?? MAIN_HOST}>
       <ActiveContext value={() => props.active}>
@@ -94,7 +106,9 @@ export function TabPane(props: TabPaneProps) {
                   {props.head}
                   {props.bar}
                 </div>
-                <div class={styles.body}>{props.children}</div>
+                <div ref={body} class={styles.body}>
+                  {props.children}
+                </div>
                 <div class={styles.tools}>{props.tools}</div>
               </div>
             </FocusContext>

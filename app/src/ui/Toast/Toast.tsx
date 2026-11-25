@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { Icon, type IconName } from '../Icon/Icon'
+import { enter } from '../motion'
 import { LeavingProvider, useLeaving } from '../Presence/Presence'
 import { delayOf } from '../tokens'
 import { coverPage } from '../../media/WebPage/layer'
@@ -23,28 +24,14 @@ export interface ToastProps {
   onDismiss: (acted?: boolean) => void
 }
 
-// 通知の層は新しい通知を上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す。Web Animations で 1 度だけ動かす
-const enter = (el: HTMLElement) => {
-  const doc = el.ownerDocument
-  if (doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const css = getComputedStyle(doc.documentElement)
-  const rise = Number.parseFloat(css.getPropertyValue('--rise')) || 0
-  el.animate(
-    [
-      { opacity: 0, translate: `0 ${rise * -1.5}px` },
-      { opacity: 1, translate: '0 0' },
-    ],
-    { duration: Number.parseFloat(css.getPropertyValue('--dur')) || 0, easing: css.getPropertyValue('--ease') },
-  )
-}
-
 /** 通知 1 つ。外のページより前に出す。 */
 export function Toast(props: ToastProps) {
   const host = useHost()
   const leaving = useLeaving()
   const level = () => props.toast.level ?? 'info'
   let el!: HTMLDivElement
-  onSettled(() => enter(el))
+  // 通知の層は新しい通知を上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す
+  onSettled(() => enter(el, 'drop'))
   return (
     <div
       ref={(e) => {

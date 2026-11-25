@@ -47,6 +47,7 @@ export function TagPage(props: { view: TagView }) {
   const [editing, setEditing] = createSignal(false)
 
   let scroll!: HTMLDivElement
+  let content: HTMLDivElement | undefined
   let title: HTMLInputElement | undefined
 
   const kids = createMemo(() => {
@@ -151,10 +152,17 @@ export function TagPage(props: { view: TagView }) {
             />
           </Show>
           <Show when={kids().length}>
-            <Tabs class={head.tabs} label="サブタグ" tabs={tabs()} value={shown()} onChange={setShown} />
+            <Tabs
+              class={head.tabs}
+              label="サブタグ"
+              tabs={tabs()}
+              value={shown()}
+              onChange={setShown}
+              panel={() => content}
+            />
           </Show>
         </header>
-        <SelectArea class={shared.content} order={order}>
+        <SelectArea ref={(e) => (content = e)} class={shared.content} order={order}>
           <FilterChips c={c} />
           <Show
             when={all().length}

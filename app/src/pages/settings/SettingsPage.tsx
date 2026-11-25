@@ -170,6 +170,7 @@ export function SettingsPage(props: { view: SettingsView }) {
   const plugins = usePlugins()
   const { busy, error, setError, run } = createBusy()
   const [done, setDone] = createSignal<string>()
+  let panel: HTMLDivElement | undefined
   const {
     tab: [tab, setTab],
     query: [query, setQuery],
@@ -935,9 +936,11 @@ export function SettingsPage(props: { view: SettingsView }) {
           setQuery('')
           setTab(TABS.find((t) => t.key === k)?.key ?? 'general')
         }}
+        panel={() => panel}
       />
       <div class={styles.main}>
         <div
+          ref={panel}
           class={styles.content}
           role="tabpanel"
           aria-label={searching() ? '検索結果' : TABS.find((t) => t.key === tab())?.label}

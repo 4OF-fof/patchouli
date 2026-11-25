@@ -27,6 +27,7 @@ export interface SelectAreaProps {
   /** 中の項目の並び。Shift で範囲を選ぶときと、Ctrl A に使う。 */
   order: () => string[]
   class?: string
+  ref?: (el: HTMLDivElement) => void
   children: JSX.Element
 }
 
@@ -202,7 +203,10 @@ export function SelectArea(props: SelectAreaProps) {
     <AreaContext value={{ sel, click }}>
       {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- 空いた所を押して選択を外す。キーボードでは Esc で外す */}
       <div
-        ref={el}
+        ref={(e) => {
+          el = e
+          props.ref?.(e)
+        }}
         class={`${styles.root} ${props.class ?? ''}`}
         data-mod={mod() || undefined}
         data-any={sel.ids().length > 0 || undefined}

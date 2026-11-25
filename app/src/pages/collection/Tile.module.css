@@ -64,3 +64,12 @@
   background: var(--accent);
   color: var(--on-accent-strong);
 }
+/* 選んだときだけ弾ませる。外すときに弾ませると、縮みすぎて裏返る */
+.check {
+  scale: 0;
+  transition: scale var(--dur) var(--ease);
+}
+.root[data-selected] .check {
+  scale: 1;
+  transition-timing-function: var(--ease-pop);
+}

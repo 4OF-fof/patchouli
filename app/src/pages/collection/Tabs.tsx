@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { enter } from '../../ui/motion'
 import styles from './Tabs.module.css'
 
 export interface TabItem {
@@ -16,6 +17,8 @@ export interface TabsProps {
   tabs: TabItem[]
   value: string
   onChange: (key: string) => void
+  /** タブで切り替わる中身。切り替えたら下からせり上げる */
+  panel?: () => Element | undefined
   /** タブの後ろに置くもの（「グループを追加」など） */
   children?: JSX.Element
 }
@@ -52,6 +55,14 @@ export function Tabs(props: TabsProps) {
   createEffect(
     () => [props.value, props.tabs],
     () => measure(),
+  )
+  let was: string | undefined
+  createEffect(
+    () => props.value,
+    (v) => {
+      if (was !== undefined && v !== was) enter(props.panel?.(), 'rise')
+      was = v
+    },
   )
   onSettled(() => {
     sized.observe(root)

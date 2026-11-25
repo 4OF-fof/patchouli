@@ -23,7 +23,13 @@
   pointer-events: none;
   /* 置き場所の側が --thumb-zoom でカーソルを合わせたときに少し寄せる */
   scale: var(--thumb-zoom, 1);
-  transition: scale var(--dur) var(--ease);
+  transition:
+    scale var(--dur) var(--ease),
+    opacity var(--dur) var(--ease);
+}
+/* 読み込みを待っている画像。Thumb.tsx が読み込めたら外す */
+.img[data-pending] {
+  opacity: 0;
 }
 .root[data-fit='top'] .img {
   object-position: top;

@@ -57,6 +57,7 @@ export function PluginsPage(props: { view: PluginsView }) {
   const { screens } = useLibrary()
   const { cardHost } = usePlugins()
   const [picked, setGroup] = groupOf(props.view)
+  let main: HTMLDivElement | undefined
   const plugins = () => s.report()?.plugins ?? []
   const commands = () => s.report()?.commands ?? []
 
@@ -193,8 +194,9 @@ export function PluginsPage(props: { view: PluginsView }) {
           const t = tabs().find((x) => x.key === k)
           if (t) setGroup(t.key)
         }}
+        panel={() => main}
       />
-      <div class={styles.main}>
+      <div ref={main} class={styles.main}>
         <Show when={s.busy() || s.error() || s.info()}>
           <p class={styles.status} data-error={!!s.error()} role="status">
             {s.error() ?? (s.busy() ? `${s.busy()}…` : s.info())}
