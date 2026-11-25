@@ -1,6 +1,7 @@
-import { type Accessor, Show, createContext, createSignal, useContext } from 'solid-js'
+import { type Accessor, createContext, createSignal, useContext } from 'solid-js'
 import { ConfirmDialog } from '../ui/Dialog/Dialog'
 import { Menu, type MenuEntry } from '../ui/Menu/Menu'
+import { Presence } from '../ui/Presence/Presence'
 import { ToastArea } from '../ui/Toast/Toast'
 import { type ToastInit, createToaster } from '../ui/Toast/toaster'
 import { type Host, HostProvider, useHost } from '../window/host'
@@ -66,7 +67,7 @@ export interface OverlayHostProps {
 export function OverlayHost(props: OverlayHostProps) {
   return (
     <>
-      <Show when={props.state.menu()} keyed>
+      <Presence when={props.state.menu()} keyed>
         {(m) => (
           <HostProvider value={m.host}>
             <Menu
@@ -81,8 +82,8 @@ export function OverlayHost(props: OverlayHostProps) {
             />
           </HostProvider>
         )}
-      </Show>
-      <Show when={props.state.confirm()} keyed>
+      </Presence>
+      <Presence when={props.state.confirm()} keyed>
         {(c) => (
           <HostProvider value={c.host}>
             <ConfirmDialog
@@ -100,7 +101,7 @@ export function OverlayHost(props: OverlayHostProps) {
             />
           </HostProvider>
         )}
-      </Show>
+      </Presence>
       <ToastArea
         toasts={props.state.toaster.items()}
         onDismiss={(id, acted) => props.state.toaster.dismiss(id, acted)}

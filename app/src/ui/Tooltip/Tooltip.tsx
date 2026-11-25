@@ -17,6 +17,8 @@ const tipOf = (n: EventTarget | null) => (n instanceof Element ? (n.closest('[da
 export function TooltipHost() {
   const host = useHost()
   const [tip, setTip] = createSignal<{ text: string; target: Element }>()
+  // 閉じる動きのあいだも文言を残す
+  const [label, setLabel] = createSignal('')
   let el!: HTMLDivElement
   let over: Element | undefined
   let muted: Element | undefined
@@ -31,7 +33,9 @@ export function TooltipHost() {
     timer = setTimeout(
       () => {
         const text = t.getAttribute('data-tip')
-        if (text && t.isConnected) setTip({ text, target: t })
+        if (!text || !t.isConnected) return
+        setLabel(text)
+        setTip({ text, target: t })
       },
       delayOf(t, '--delay-tooltip'),
     )
@@ -119,7 +123,7 @@ export function TooltipHost() {
         role="tooltip"
         class={styles.root}
       >
-        {tip()?.text}
+        {label()}
       </div>
     </Portal>
   )

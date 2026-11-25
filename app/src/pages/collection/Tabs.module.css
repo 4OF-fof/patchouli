@@ -1,4 +1,5 @@
 .root {
+  position: relative;
   align-self: stretch;
   display: flex;
   flex-wrap: wrap;
@@ -7,7 +8,25 @@
   outline: none;
 }
 
+/* 選んだタブの印。Tabs.tsx が選んだタブの位置と大きさに合わせ、切り替えると滑らせる */
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border-bottom: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+.mark[data-sliding] {
+  transition:
+    translate var(--dur) var(--ease),
+    width var(--dur) var(--ease),
+    height var(--dur) var(--ease);
+}
+
 .tab {
+  position: relative;
   height: var(--h-lg);
   display: flex;
   align-items: center;
@@ -21,6 +40,9 @@
   font: inherit;
   font-size: var(--fs-control);
   cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
 }
 
 .tab:hover {
@@ -28,7 +50,6 @@
 }
 
 .tab[aria-selected='true'] {
-  border-bottom-color: var(--accent);
   color: var(--ink);
 }
 
@@ -58,8 +79,14 @@
   background: var(--hover);
 }
 
-.pill .tab[aria-selected='true'] {
+.pill .mark {
+  border-bottom: 0;
+  border-radius: var(--radius-full);
   background: var(--accent-soft);
+}
+
+.pill .tab[aria-selected='true'] {
+  background: transparent;
   color: var(--accent-ink);
 }
 

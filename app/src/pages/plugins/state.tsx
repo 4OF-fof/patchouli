@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
+import { Presence } from '../../ui/Presence/Presence'
 import { useBackend, usePlugins } from '../../app/services'
 import type { AppSettings } from '../../backend/types'
 import { createBusy, message } from '../../model/busy'
@@ -139,10 +140,10 @@ export function createPluginsState() {
         onZip={a.pickZip && (() => void fromZip())}
         onClose={() => setAdding(false)}
       />
-      <Show when={prepared()} keyed>
+      <Presence when={prepared()} keyed>
         {(r) => <InstallDialog prepared={r} onInstall={commit} onClose={cancel} />}
-      </Show>
-      <Show when={choosing()} keyed>
+      </Presence>
+      <Presence when={choosing()} keyed>
         {(c) => (
           <VersionDialog
             latest={c.latest}
@@ -154,7 +155,7 @@ export function createPluginsState() {
             onClose={() => setChoosing(undefined)}
           />
         )}
-      </Show>
+      </Presence>
     </>
   )
 

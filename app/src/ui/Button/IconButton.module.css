@@ -13,12 +13,18 @@
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
 }
 
 .root:hover {
   background: var(--hover);
   color: var(--ink);
+}
+
+.root:active:not(:disabled) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
 }
 
 .root[aria-pressed='true'] {

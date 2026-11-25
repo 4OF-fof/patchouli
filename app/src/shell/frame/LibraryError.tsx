@@ -1,4 +1,5 @@
 import { Show, createSignal, onSettled } from 'solid-js'
+import { Presence } from '../../ui/Presence/Presence'
 import type { LibraryActions } from '../../backend/types'
 import { createBusy } from '../../model/busy'
 import { Button } from '../../ui/Button/Button'
@@ -65,7 +66,7 @@ export function LibraryError(props: LibraryErrorProps) {
           )}
         </Show>
       </section>
-      <Show when={picking() && props.libraries}>
+      <Presence when={picking() && props.libraries}>
         {(l) => (
           <LibrariesDialog
             libraries={l()}
@@ -74,7 +75,7 @@ export function LibraryError(props: LibraryErrorProps) {
             onClose={() => setPicking(false)}
           />
         )}
-      </Show>
+      </Presence>
     </div>
   )
 }

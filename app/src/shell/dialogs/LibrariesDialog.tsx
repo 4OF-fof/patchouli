@@ -1,4 +1,5 @@
 import { For, Show, createSignal, onSettled } from 'solid-js'
+import { Presence } from '../../ui/Presence/Presence'
 import type { KnownLibrary, LibraryActions } from '../../backend/types'
 import { createBusy } from '../../model/busy'
 import { touchedLabel } from '../../model/library'
@@ -114,11 +115,11 @@ export function LibrariesDialog(props: LibrariesDialogProps) {
           </Show>
         )}
       </Show>
-      <Show when={creating() && props.libraries.createSecret}>
+      <Presence when={creating() && props.libraries.createSecret}>
         {(create) => (
           <SecretLibraryDialog create={create()} onCreated={props.onReopen} onClose={() => setCreating(false)} />
         )}
-      </Show>
+      </Presence>
     </Dialog>
   )
 }

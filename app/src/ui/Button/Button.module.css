@@ -18,11 +18,17 @@
   cursor: pointer;
   transition:
     background var(--dur-fast) var(--ease),
-    box-shadow var(--dur-fast) var(--ease);
+    box-shadow var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
 }
 
 .root:hover {
   background: var(--hover);
+}
+
+.root:active:not(:disabled) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
 }
 
 .primary {

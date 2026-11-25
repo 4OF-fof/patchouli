@@ -62,7 +62,14 @@
   border-radius: var(--radius-lg);
   background: var(--card);
   outline-offset: -1px;
-  transition: outline-color var(--dur-fast) var(--ease);
+  transition:
+    outline-color var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
+}
+
+.card:has(.name:active) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
 }
 
 .card[data-warn='true'] {

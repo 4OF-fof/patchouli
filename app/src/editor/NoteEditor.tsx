@@ -24,6 +24,7 @@ import { onFlush } from '../model/persist'
 import type { SearchFn } from '../model/search'
 import { ICON_NAMES, Icon, type IconName } from '../ui/Icon/Icon'
 import { raise } from '../ui/Popover/raise'
+import { Presence } from '../ui/Presence/Presence'
 import { Picker } from '../shell/search/Picker'
 import { QuickView } from './QuickView'
 import { type SlashAction, type SlashItem, slashMatches } from './commands'
@@ -1024,7 +1025,7 @@ export function NoteEditor(props: NoteEditorProps) {
           </div>
         )}
       </Show>
-      <Show when={picking()}>
+      <Presence when={picking()}>
         {(p) => (
           <Picker
             lib={props.lib}
@@ -1042,7 +1043,7 @@ export function NoteEditor(props: NoteEditorProps) {
             onClose={() => closePicker()}
           />
         )}
-      </Show>
+      </Presence>
     </>
   )
 }

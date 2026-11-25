@@ -11,9 +11,17 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
 }
 .root:hover {
+  --thumb-zoom: var(--scale-hover);
   color: var(--ink);
+}
+.root:active {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
 }
 .root:focus-visible {
   outline: 2px solid var(--accent);

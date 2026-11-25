@@ -17,6 +17,8 @@
   height: 100%;
   object-fit: cover;
   background: var(--stage);
+  /* 下のサムネイルと同じだけ寄せ、重ねたときに大きさがずれないようにする */
+  scale: var(--thumb-zoom, 1);
 }
 .video[data-fit='top'] {
   object-position: top;
@@ -32,6 +34,7 @@
   mask-size: cover;
   mask-position: center;
   mask-repeat: no-repeat;
+  scale: var(--thumb-zoom, 1);
 }
 .bars[data-fit='top'] {
   mask-position: top;

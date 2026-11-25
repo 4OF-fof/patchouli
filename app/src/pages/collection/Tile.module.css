@@ -2,6 +2,14 @@
   position: relative;
   min-width: 0;
   border-radius: var(--radius-sm);
+  transition: scale var(--dur-fast) var(--ease);
+}
+.root:hover {
+  --thumb-zoom: var(--scale-hover);
+}
+.root:has(.open:active) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
 }
 .root[data-selected] {
   outline: 2px solid var(--accent);
@@ -34,11 +42,21 @@
   border-radius: var(--radius-full);
   background: var(--overlay);
   color: transparent;
+  opacity: 0;
+  scale: 0.7;
   visibility: hidden;
   cursor: pointer;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease),
+    visibility var(--dur-fast),
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
 }
 .root:hover .mark,
 .root[data-selected] .mark {
+  opacity: 1;
+  scale: 1;
   visibility: visible;
 }
 .root[data-selected] .mark {

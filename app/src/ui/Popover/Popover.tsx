@@ -2,6 +2,7 @@ import { createContext, createEffect, omit, onSettled, useContext } from 'solid-
 import { type JSX, Portal } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
+import { useLeaving } from '../Presence/Presence'
 import { type Align, type Side, place } from './place'
 import styles from './Popover.module.css'
 
@@ -56,6 +57,8 @@ export function Popover(props: PopoverProps) {
     'children',
     'class',
   )
+  const leaving = useLeaving()
+  const open = () => props.open && !leaving()
   let el!: HTMLDivElement
   let target: Target = {}
   let opener: Element | null = null
@@ -112,7 +115,7 @@ export function Popover(props: PopoverProps) {
 
   createEffect(
     () => ({
-      open: props.open,
+      open: open(),
       anchor: props.anchor,
       at: props.at,
       side: props.side,
@@ -140,7 +143,7 @@ export function Popover(props: PopoverProps) {
   const onBlur = () => props.onClose()
 
   createEffect(
-    () => (props.open ? { host: host(), auto: (props.mode ?? 'auto') === 'auto' } : undefined),
+    () => (open() ? { host: host(), auto: (props.mode ?? 'auto') === 'auto' } : undefined),
     (s) => {
       if (!s) return undefined
       const { win } = s.host

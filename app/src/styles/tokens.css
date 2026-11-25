@@ -162,9 +162,15 @@
   --blur: 12px;
   --z-peek: 10;
   --z-sidebar: 20;
+  --dur-press: 60ms;
   --dur-fast: 120ms;
+  --dur-out: 150ms;
   --dur: 200ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
+  --scale-press: 0.97;
+  --scale-hover: 1.04;
+  --scale-in: 0.96;
+  --rise: 8px;
   --delay-hover-close: 200ms;
   --delay-sidebar-open: 100ms;
   --delay-tooltip: 600ms;

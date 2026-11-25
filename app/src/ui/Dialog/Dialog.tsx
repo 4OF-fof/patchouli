@@ -4,6 +4,7 @@ import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import { Button } from '../Button/Button'
 import { InLayer } from '../Popover/Popover'
+import { useLeaving } from '../Presence/Presence'
 import styles from './Dialog.module.css'
 
 // 中のキー操作を、後ろの画面のショートカットに渡さない
@@ -25,15 +26,14 @@ export interface DialogProps {
 export function Dialog(props: DialogProps) {
   const host = useHost()
   const id = createUniqueId()
+  const leaving = useLeaving()
+  const open = () => props.open && !leaving()
   let el!: HTMLDialogElement
 
-  createEffect(
-    () => props.open,
-    (open) => {
-      if (open && !el.open) el.showModal()
-      else if (!open && el.open) el.close()
-    },
-  )
+  createEffect(open, (on) => {
+    if (on && !el.open) el.showModal()
+    else if (!on && el.open) el.close()
+  })
   onSettled(() => () => el.open && el.close())
 
   return (
@@ -51,7 +51,7 @@ export function Dialog(props: DialogProps) {
           e.preventDefault()
           props.onClose()
         }}
-        onClose={() => props.open && props.onClose()}
+        onClose={() => open() && props.onClose()}
         onKeyDown={stopKeys}
       >
         <div class={[styles.panel, props.class]}>

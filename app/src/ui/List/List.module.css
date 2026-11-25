@@ -20,8 +20,19 @@
   cursor: default;
 }
 
+.row[role='option'] {
+  transition:
+    background var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease);
+}
+
 .row[role='option']:hover {
   background: var(--hover);
+}
+
+.row[role='option']:active {
+  box-shadow: inset 0 0 0 999px var(--hover);
+  transition-duration: var(--dur-press);
 }
 
 .row[aria-selected='true'],

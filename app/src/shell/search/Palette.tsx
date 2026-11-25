@@ -1,4 +1,4 @@
-import { For, Show, onSettled } from 'solid-js'
+import { For, Show, createEffect, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
@@ -6,6 +6,7 @@ import { Chip } from '../../ui/Chip/Chip'
 import { Icon } from '../../ui/Icon/Icon'
 import { Kbd } from '../../ui/Kbd/Kbd'
 import { InLayer } from '../../ui/Popover/Popover'
+import { useLeaving } from '../../ui/Presence/Presence'
 import styles from './Palette.module.css'
 
 /** 下の案内。キーと、そのキーでできること */
@@ -46,6 +47,9 @@ export function Palette(props: PaletteProps) {
   const host = useHost()
   let el!: HTMLDialogElement
   let input!: HTMLInputElement
+  createEffect(useLeaving(), (leaving) => {
+    if (leaving && el.open) el.close()
+  })
   onSettled(() => {
     const doc = host().doc
     const before = doc.activeElement

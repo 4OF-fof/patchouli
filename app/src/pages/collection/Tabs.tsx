@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js'
+import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import styles from './Tabs.module.css'
 
@@ -35,14 +35,47 @@ const move = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
 
 /** 見出しの下で項目を切り替えるタブ。件数を添える。 */
 export function Tabs(props: TabsProps) {
+  let root!: HTMLDivElement
+  const [mark, setMark] = createSignal<{ x: number; y: number; w: number; h: number }>()
+  const [sliding, setSliding] = createSignal(false)
+  const sized = new ResizeObserver(() => measure())
+  // 選んだタブに印を重ね、切り替えたら印を滑らせる。隠れていて大きさがないときは前の位置のままにする
+  const measure = () => {
+    const t = root.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+    if (!t) setMark(undefined)
+    else if (t.offsetWidth) {
+      sized.observe(t)
+      setMark({ x: t.offsetLeft, y: t.offsetTop, w: t.offsetWidth, h: t.offsetHeight })
+      if (!sliding()) requestAnimationFrame(() => setSliding(true))
+    }
+  }
+  createEffect(
+    () => [props.value, props.tabs],
+    () => measure(),
+  )
+  onSettled(() => {
+    sized.observe(root)
+    return () => sized.disconnect()
+  })
   return (
     <div
+      ref={root}
       class={[styles.root, { [styles.pill]: props.look === 'pill' }, props.class]}
       role="tablist"
       aria-label={props.label}
       tabindex={-1}
       onKeyDown={move}
     >
+      <Show when={mark()}>
+        {(m) => (
+          <span
+            class={styles.mark}
+            data-sliding={sliding() || undefined}
+            style={{ translate: `${m().x}px ${m().y}px`, width: `${m().w}px`, height: `${m().h}px` }}
+            aria-hidden="true"
+          />
+        )}
+      </Show>
       <For each={props.tabs}>
         {(t) => {
           const on = () => props.value === t.key

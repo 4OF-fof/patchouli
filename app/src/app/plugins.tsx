@@ -4,6 +4,7 @@ import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
 import { asNewTab } from '../shell/tabs/newTab'
+import { Presence } from '../ui/Presence/Presence'
 import { Toast } from '../ui/Toast/Toast'
 import { delayOf } from '../ui/tokens'
 import type { ToastLevel } from '../ui/Toast/toaster'
@@ -176,21 +177,21 @@ export function createPlugins(d: PluginsDeps) {
   /** 再読み込みの知らせ。screens は開いている画面の作り直し、app はアプリ全体の読み込み直しで反映する */
   const [stale, setStale] = createSignal<'screens' | 'app'>()
   const [drawn, setDrawn] = createSignal(0)
-  const reloadNotice = () => {
-    const kind = stale()
-    if (!kind) return undefined
-    return (
-      <Toast
-        toast={{
-          level: 'info',
-          icon: 'reload',
-          message: 'プラグインの変更は、画面の再読み込み後に反映されます',
-          action: { label: '再読み込み', run: () => (kind === 'app' ? reload() : setDrawn(drawn() + 1)) },
-        }}
-        onDismiss={() => setStale(undefined)}
-      />
-    )
-  }
+  const reloadNotice = () => (
+    <Presence when={stale()}>
+      {(kind) => (
+        <Toast
+          toast={{
+            level: 'info',
+            icon: 'reload',
+            message: 'プラグインの変更は、画面の再読み込み後に反映されます',
+            action: { label: '再読み込み', run: () => (kind() === 'app' ? reload() : setDrawn(drawn() + 1)) },
+          }}
+          onDismiss={() => setStale(undefined)}
+        />
+      )}
+    </Presence>
+  )
   const [reloading, setReloading] = createSignal<{ step: 'ask' | 'wait' | 'load'; work?: number; quiet?: boolean }>()
   let answer: ((a: 'wait' | 'stop') => void) | undefined
   /** quiet のときは、読み込んでいるあいだの表示を出さない。 */

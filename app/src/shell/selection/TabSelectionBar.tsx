@@ -1,6 +1,6 @@
-import { Show } from 'solid-js'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { useSelection } from '../../media/Selection/Selection'
+import { Presence } from '../../ui/Presence/Presence'
 import type { TagState } from '../../ui/TagPicker/TagPicker'
 import { useOverlay } from '../overlay'
 import { useTabActive } from '../tabs/TabPane'
@@ -23,7 +23,7 @@ export function TabSelectionBar() {
     return n === 0 ? 'off' : n === its.length ? 'on' : 'mixed'
   }
   return (
-    <Show when={active() && ids().length}>
+    <Presence when={active() && ids().length}>
       {(n) => (
         <SelectionBar
           count={n()}
@@ -44,6 +44,6 @@ export function TabSelectionBar() {
           onClear={() => selection?.clear()}
         />
       )}
-    </Show>
+    </Presence>
   )
 }

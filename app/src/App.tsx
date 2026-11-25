@@ -18,6 +18,7 @@ import { ReloadDialog } from './shell/dialogs/ReloadDialog'
 import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
 import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
+import { Presence } from './ui/Presence/Presence'
 import { Toast } from './ui/Toast/Toast'
 import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
@@ -485,21 +486,24 @@ export function App(props: AppProps) {
       return lost.size ? [{ note: it, lost: lost.size }] : []
     })
   })
-  const brokenNotice = () => {
-    const [b, ...rest] = broken()
-    if (!b) return undefined
-    const more = rest.length ? `（ほか ${rest.length} 件のノートにもあります）` : ''
-    return (
-      <Toast
-        toast={{
-          level: 'warning',
-          message: `「${b.note.name}」に、リンク切れが ${b.lost} 件あります${more}`,
-          action: { label: '修正', run: () => openItem(b.note.id) },
-        }}
-        onDismiss={() => ignore(b.note.id)}
-      />
-    )
+  const brokenMore = () => {
+    const n = broken().length - 1
+    return n > 0 ? `（ほか ${n} 件のノートにもあります）` : ''
   }
+  const brokenNotice = () => (
+    <Presence when={broken()[0]}>
+      {(b) => (
+        <Toast
+          toast={{
+            level: 'warning',
+            message: `「${b().note.name}」に、リンク切れが ${b().lost} 件あります${brokenMore()}`,
+            action: { label: '修正', run: () => openItem(b().note.id) },
+          }}
+          onDismiss={() => ignore(b().note.id)}
+        />
+      )}
+    </Presence>
+  )
 
   /** 引数のない種類は、同じ種類の段を重ねても page を作り直さない */
   const NO_ARGS = new Set<string>(['all', 'blank', 'plist', 'tlist', 'settings', 'plugins'])
@@ -635,7 +639,7 @@ export function App(props: AppProps) {
                             </Peek>
                           )}
                         </Show>
-                        <Show when={reloading()?.step !== 'load' || !reloading()?.quiet ? reloading() : undefined}>
+                        <Presence when={reloading()?.step !== 'load' || !reloading()?.quiet ? reloading() : undefined}>
                           {(r) => (
                             <ReloadDialog
                               step={r().step}
@@ -646,7 +650,7 @@ export function App(props: AppProps) {
                               }
                             />
                           )}
-                        </Show>
+                        </Presence>
                         <Show when={!intoNote() && drag()}>
                           {(d) => (
                             <DropZone
@@ -663,7 +667,7 @@ export function App(props: AppProps) {
                             />
                           )}
                         </Show>
-                        <Show when={merging()}>
+                        <Presence when={merging()}>
                           {(m) => (
                             <TagMergeDialog
                               from={m().from}
@@ -678,26 +682,28 @@ export function App(props: AppProps) {
                               onClose={() => setMerging(undefined)}
                             />
                           )}
-                        </Show>
-                        <Show when={goneTags()[0]} keyed>
+                        </Presence>
+                        <Presence when={goneTags()[0]} keyed>
                           {(t) => <TagGoneDialog tag={t} onDelete={() => deleteTagCover(t)} onClose={nextGoneTag} />}
-                        </Show>
-                        <Show when={!orphansHeld() && orphans().length > 0}>
-                          <OrphanDialog
-                            orphans={orphans()}
-                            onRelink={(meta, to) =>
-                              settleOrphan(meta, backend.relinkMeta && (() => backend.relinkMeta!(meta, to)))
-                            }
-                            onDiscard={(meta) =>
-                              settleOrphan(meta, backend.discardMeta && (() => backend.discardMeta!(meta)))
-                            }
-                            onClose={() => setOrphansHeld(true)}
-                          />
-                        </Show>
-                        <Show when={asks()[0]} keyed>
+                        </Presence>
+                        <Presence when={!orphansHeld() && orphans().length > 0}>
+                          {() => (
+                            <OrphanDialog
+                              orphans={orphans()}
+                              onRelink={(meta, to) =>
+                                settleOrphan(meta, backend.relinkMeta && (() => backend.relinkMeta!(meta, to)))
+                              }
+                              onDiscard={(meta) =>
+                                settleOrphan(meta, backend.discardMeta && (() => backend.discardMeta!(meta)))
+                              }
+                              onClose={() => setOrphansHeld(true)}
+                            />
+                          )}
+                        </Presence>
+                        <Presence when={asks()[0]} keyed>
                           {(a) => <RemoteAskDialog ask={a} onAnswer={(p) => answerAsk(a, p)} />}
-                        </Show>
-                        <Show when={menuResult()} keyed>
+                        </Presence>
+                        <Presence when={menuResult()} keyed>
                           {(r) => (
                             <MenuResultDialog
                               title={r.title}
@@ -706,8 +712,8 @@ export function App(props: AppProps) {
                               onClose={() => setMenuResult(undefined)}
                             />
                           )}
-                        </Show>
-                        <Show when={menu()} keyed>
+                        </Presence>
+                        <Presence when={menu()} keyed>
                           {(m) => {
                             const its = () => m.ids.flatMap((id) => lib().byId.get(id) ?? [])
                             const ids = () => its().map((it) => it.id)
@@ -794,8 +800,8 @@ export function App(props: AppProps) {
                               </Show>
                             )
                           }}
-                        </Show>
-                        <Show when={searching()}>
+                        </Presence>
+                        <Presence when={searching()}>
                           {(s) => (
                             <HostProvider value={() => s().host}>
                               <Search
@@ -815,8 +821,8 @@ export function App(props: AppProps) {
                               />
                             </HostProvider>
                           )}
-                        </Show>
-                        <Show when={choosing() && backend.libraries}>
+                        </Presence>
+                        <Presence when={choosing() && backend.libraries}>
                           {(l) => (
                             <LibrariesDialog
                               libraries={l()}
@@ -825,7 +831,7 @@ export function App(props: AppProps) {
                               onClose={() => setChoosing(false)}
                             />
                           )}
-                        </Show>
+                        </Presence>
                       </Frame>
                     </HoverHostProvider>
                   </SelectionProvider>

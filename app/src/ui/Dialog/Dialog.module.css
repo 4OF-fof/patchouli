@@ -8,11 +8,28 @@
   border: 0;
   background: var(--scrim);
   color: var(--ink);
+  transition:
+    opacity var(--dur-out) var(--ease),
+    display var(--dur-out) allow-discrete,
+    overlay var(--dur-out) allow-discrete;
+}
+
+/* 閉じたあとも閉じる動きのあいだは描くので、押せないようにする */
+.root:not([open]) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .root[open] {
   display: grid;
   place-items: center;
+  transition-duration: var(--dur);
+}
+
+@starting-style {
+  .root[open] {
+    opacity: 0;
+  }
 }
 
 .root::backdrop {
@@ -34,15 +51,20 @@
   box-shadow: var(--shadow-dialog);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
+  transition: transform var(--dur-out) var(--ease);
 }
 
 .root[open] .panel {
-  transition: opacity var(--dur) var(--ease);
+  transition-duration: var(--dur);
+}
+
+.root:not([open]) .panel {
+  transform: translateY(calc(var(--rise) / 2)) scale(var(--scale-in));
 }
 
 @starting-style {
   .root[open] .panel {
-    opacity: 0;
+    transform: translateY(var(--rise)) scale(var(--scale-in));
   }
 }
 

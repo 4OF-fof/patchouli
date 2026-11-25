@@ -21,6 +21,9 @@
   object-fit: cover;
   object-position: center;
   pointer-events: none;
+  /* 置き場所の側が --thumb-zoom でカーソルを合わせたときに少し寄せる */
+  scale: var(--thumb-zoom, 1);
+  transition: scale var(--dur) var(--ease);
 }
 .root[data-fit='top'] .img {
   object-position: top;

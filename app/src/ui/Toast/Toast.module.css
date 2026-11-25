@@ -30,13 +30,16 @@
   box-shadow: var(--shadow-popover);
   font-size: var(--fs-control);
   line-height: var(--lh-tight);
-  transition: opacity var(--dur) var(--ease);
+  transition:
+    opacity var(--dur-out) var(--ease),
+    translate var(--dur-out) var(--ease);
 }
 
-@starting-style {
-  .toast {
-    opacity: 0;
-  }
+/* 出す動きは Toast.tsx が付ける */
+.toast[data-leaving] {
+  opacity: 0;
+  translate: 0 calc(var(--rise) * -1);
+  pointer-events: none;
 }
 
 .icon {

@@ -1,6 +1,7 @@
 import { Show, createSignal } from 'solid-js'
 import { Button } from '../../ui/Button/Button'
 import { Kbd } from '../../ui/Kbd/Kbd'
+import { useLeaving } from '../../ui/Presence/Presence'
 import { TagPicker, type TagPickerProps } from '../../ui/TagPicker/TagPicker'
 import styles from './SelectionBar.module.css'
 
@@ -18,6 +19,7 @@ const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 }
 /** 項目を選んでいるあいだ、page の下に出す操作。 */
 export function SelectionBar(props: SelectionBarProps) {
   const [tagging, setTagging] = createSignal(false)
+  const leaving = useLeaving()
   let root!: HTMLDivElement
   let tagButton!: HTMLButtonElement
   // 矢印キーでボタンを移る
@@ -38,6 +40,7 @@ export function SelectionBar(props: SelectionBarProps) {
       tabindex={-1}
       aria-label="選択した項目の操作"
       class={styles.root}
+      data-leaving={leaving() || undefined}
       onKeyDown={onKeyDown}
     >
       <span class={styles.count}>{props.count} 件を選択中</span>

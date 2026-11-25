@@ -1,6 +1,8 @@
-import { For, Show, createEffect, onSettled } from 'solid-js'
+import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { Icon, type IconName } from '../Icon/Icon'
+import { LeavingProvider, useLeaving } from '../Presence/Presence'
+import { delayOf } from '../tokens'
 import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import type { ToastInit, ToastItem, ToastLevel } from './toaster'
@@ -21,16 +23,36 @@ export interface ToastProps {
   onDismiss: (acted?: boolean) => void
 }
 
+// 通知の層は新しい通知を上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す。Web Animations で 1 度だけ動かす
+const enter = (el: HTMLElement) => {
+  const doc = el.ownerDocument
+  if (doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const css = getComputedStyle(doc.documentElement)
+  const rise = Number.parseFloat(css.getPropertyValue('--rise')) || 0
+  el.animate(
+    [
+      { opacity: 0, translate: `0 ${rise * -1.5}px` },
+      { opacity: 1, translate: '0 0' },
+    ],
+    { duration: Number.parseFloat(css.getPropertyValue('--dur')) || 0, easing: css.getPropertyValue('--ease') },
+  )
+}
+
 /** 通知 1 つ。外のページより前に出す。 */
 export function Toast(props: ToastProps) {
   const host = useHost()
+  const leaving = useLeaving()
   const level = () => props.toast.level ?? 'info'
+  let el!: HTMLDivElement
+  onSettled(() => enter(el))
   return (
     <div
       ref={(e) => {
+        el = e
         if (host().main) coverPage(e)
       }}
       class={[styles.toast, styles[level()]]}
+      data-leaving={leaving() || undefined}
       role={level() === 'error' ? 'alert' : 'status'}
     >
       <Icon name={props.toast.icon ?? LEVEL_ICON[level()]} class={styles.icon} />
@@ -97,9 +119,26 @@ export function ToastArea(props: ToastAreaProps) {
     el.style.left = `${r ? r.left + r.width / 2 : win.innerWidth / 2}px`
   }
 
+  // 外れた通知も、閉じる動きのあいだは並べておく
+  let kept: ToastItem[] = []
+  let out: ReadonlySet<number> = new Set()
+  const [list, setList] = createSignal(kept)
+  const [gone, setGone] = createSignal(out)
+  const settle = (next: ToastItem[], nextOut: ReadonlySet<number>) => {
+    kept = next
+    out = nextOut
+    setList(next)
+    setGone(nextOut)
+    if (!next.length && el.matches(':popover-open')) {
+      held = false
+      el.hidePopover()
+    }
+  }
+
   createEffect(
-    () => ({ ids: props.toasts.map((t) => t.id), anchor: props.anchor }),
-    ({ ids, anchor }) => {
+    () => ({ toasts: props.toasts, anchor: props.anchor }),
+    ({ toasts, anchor }) => {
+      const ids = toasts.map((t) => t.id)
       const fresh = ids.filter((id) => !timers.has(id))
       for (const [id, t] of timers)
         if (!ids.includes(id)) {
@@ -107,15 +146,22 @@ export function ToastArea(props: ToastAreaProps) {
           timers.delete(id)
         }
       for (const id of fresh) arm(id)
-      const shown = el.matches(':popover-open')
-      if (!ids.length) {
-        held = false
-        if (shown) el.hidePopover()
-        return
-      }
+      const left = kept.filter((t) => !ids.includes(t.id) && !out.has(t.id))
+      const next = [...kept, ...toasts.filter((t) => !kept.some((k) => k.id === t.id))]
+      settle(next, left.length ? new Set([...out, ...left.map((t) => t.id)]) : out)
+      if (left.length)
+        setTimeout(
+          () =>
+            settle(
+              kept.filter((t) => !left.includes(t)),
+              new Set([...out].filter((id) => !left.some((t) => t.id === id))),
+            ),
+          delayOf(el, '--dur-out'),
+        )
+      if (!next.length) return
       // あとから開いたダイアログやメニューの下にならないよう、増えたら出し直して上に重ねる
       if (fresh.length) {
-        if (shown) el.hidePopover()
+        if (el.matches(':popover-open')) el.hidePopover()
         el.showPopover()
       }
       place(anchor)
@@ -139,7 +185,13 @@ export function ToastArea(props: ToastAreaProps) {
           if (!(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) queueMicrotask(release)
         }}
       >
-        <For each={props.toasts}>{(t) => <Toast toast={t} onDismiss={(acted) => props.onDismiss(t.id, acted)} />}</For>
+        <For each={list()}>
+          {(t) => (
+            <LeavingProvider value={() => gone().has(t.id)}>
+              <Toast toast={t} onDismiss={(acted) => props.onDismiss(t.id, acted)} />
+            </LeavingProvider>
+          )}
+        </For>
       </div>
     </Portal>
   )
