@@ -9,14 +9,17 @@
   min-width: 0;
   overflow-y: auto;
 }
-/* 下は、選択した項目の操作の帯に隠れない分を空ける */
 .content {
   min-height: 100%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
-  padding: var(--space-16) var(--pad-page) calc(var(--h-lg) + var(--space-48));
+  padding: var(--space-16) var(--pad-page) var(--space-24);
+}
+/* 選んでいるあいだは、下に出る操作の帯に隠れない分を空ける */
+.content[data-any] {
+  padding-bottom: calc(var(--h-lg) + var(--space-48));
 }
 /* 左端は重ねたサイドバーに隠れるため、札は右に寄せる */
 .chips {

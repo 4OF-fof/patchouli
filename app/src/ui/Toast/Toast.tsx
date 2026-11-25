@@ -21,10 +21,18 @@ export interface ToastProps {
   onDismiss: (acted?: boolean) => void
 }
 
+/** 通知 1 つ。外のページより前に出す。 */
 export function Toast(props: ToastProps) {
+  const host = useHost()
   const level = () => props.toast.level ?? 'info'
   return (
-    <div class={[styles.toast, styles[level()]]} role={level() === 'error' ? 'alert' : 'status'}>
+    <div
+      ref={(e) => {
+        if (host().main) coverPage(e)
+      }}
+      class={[styles.toast, styles[level()]]}
+      role={level() === 'error' ? 'alert' : 'status'}
+    >
       <Icon name={props.toast.icon ?? LEVEL_ICON[level()]} class={styles.icon} />
       <span class={styles.message}>{props.toast.message}</span>
       <Show when={props.toast.action}>
@@ -121,10 +129,7 @@ export function ToastArea(props: ToastAreaProps) {
   return (
     <Portal mount={host().doc.body}>
       <div
-        ref={(e) => {
-          el = e
-          if (host().main) coverPage(e)
-        }}
+        ref={el}
         popover="manual"
         class={styles.area}
         onPointerEnter={hold}

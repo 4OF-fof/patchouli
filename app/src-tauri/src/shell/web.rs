@@ -74,6 +74,22 @@ impl From<Bounds> for Rect {
     }
 }
 
+/// 外のページのスクロールバーを、本体の画面と同じ細いつまみにする。ページの明暗が分からないので、色はどちらでも見える灰色にする。
+/// 文書を作った直後で head がまだないため、style 要素ではなく adoptedStyleSheets に足す。
+const SCROLLBAR: &str = r#"(() => {
+  const s = new CSSStyleSheet();
+  s.replaceSync(`
+    ::-webkit-scrollbar { width: 9px; height: 9px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: #808080 padding-box; }
+    ::-webkit-scrollbar-thumb:vertical { border-left-width: 3px; }
+    ::-webkit-scrollbar-thumb:horizontal { border-top-width: 3px; }
+    ::-webkit-scrollbar-thumb:vertical:hover, ::-webkit-scrollbar-thumb:vertical:active { border-left-width: 0; }
+    ::-webkit-scrollbar-thumb:horizontal:hover, ::-webkit-scrollbar-thumb:horizontal:active { border-top-width: 0; }
+  `);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
+})();"#;
+
 /// 開いた外のページ（WebView の label → 開いた URL）。
 #[derive(Default)]
 pub struct Pages(Mutex<HashMap<String, Url>>);
@@ -111,8 +127,9 @@ pub fn show(
     let to = app.clone();
     let popup_key = key.to_owned();
     // 新しいウィンドウは開かず、本体に知らせて既定のブラウザで開くかを尋ねる
-    let b = WebviewBuilder::new(&label, WebviewUrl::External(url.clone())).on_new_window(
-        move |url, _| {
+    let b = WebviewBuilder::new(&label, WebviewUrl::External(url.clone()))
+        .initialization_script_for_all_frames(SCROLLBAR)
+        .on_new_window(move |url, _| {
             let popup = Popup {
                 key: popup_key.clone(),
                 url: url.to_string(),
@@ -121,8 +138,7 @@ pub fn show(
                 eprintln!("外のページが開こうとした URL を知らせられません：{e}");
             }
             NewWindowResponse::Deny
-        },
-    );
+        });
     // Windows では、履歴が変わったときに WebView2 から URL と戻れるかを読む
     #[cfg(not(windows))]
     let b = b.on_page_load(|wv, p| {
