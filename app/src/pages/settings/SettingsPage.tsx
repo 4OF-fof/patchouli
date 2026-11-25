@@ -602,7 +602,10 @@ export function SettingsPage() {
               const [text, setText] = createSignal(name())
               const commit = () => {
                 const next = text().trim()
-                if (!next || next === name()) return void setText(name())
+                if (!next || next === name()) {
+                  setText(name())
+                  return
+                }
                 void run('ライブラリの名前を変更しています', () => shell.renameLibrary!(next))
               }
               return (
