@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
-use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,17 +12,17 @@ use sha2::{Digest, Sha256};
 use crate::library::cache::Row;
 use crate::library::note;
 use crate::library::{
-    DirItem, ID_KEY, NOTE_EXT, PRINT_KEY, PROJECT_TYPE, PROJECTS_DIR, STATE_DIR, TAG_INDEX,
-    TAGS_DIR, TYPE_KEY, cards_dir, check_name, listed_entry, meta_path, name_of, read_entries,
-    read_json, write_json,
+    ID_KEY, NOTE_EXT, PRINT_KEY, PROJECT_TYPE, PROJECTS_DIR, STATE_DIR, TAG_INDEX, TAGS_DIR,
+    TYPE_KEY, cards_dir, check_name, listed_entry, meta_path, name_of, read_json, write_json,
 };
+use crate::store::{self, DirItem};
 
 const EDGE: u64 = 8 * 1024;
 
 /// 大きさと、先頭と末尾の一部のハッシュ。外で名前を変えた素材を見分けるのに使う。
 pub fn print(path: &Path) -> Option<String> {
-    let mut f = File::open(path).ok()?;
-    let len = f.metadata().ok()?.len();
+    let len = store::metadata(path).ok()?.len();
+    let mut f = store::open(path).ok()?;
     let mut h = Sha256::new();
     let mut buf = vec![0; EDGE.min(len) as usize];
     f.read_exact(&mut buf).ok()?;
@@ -51,12 +50,12 @@ pub fn group_print(mut ids: Vec<String>) -> String {
 }
 
 fn child_ids(dir: &Path) -> Vec<String> {
-    let l = listing(&read_entries(dir).unwrap_or_default());
+    let l = listing(&store::read_dir(dir).unwrap_or_default());
     l.files
         .iter()
         .filter_map(|f| {
             if is_note(f) {
-                let text = fs::read_to_string(f).ok()?;
+                let text = store::read_to_string(f).ok()?;
                 let v = note::front_values(note::split(&text).front).ok()?;
                 note::str_of(&v, ID_KEY)
             } else {
@@ -158,17 +157,13 @@ fn listing(entries: &[DirItem]) -> Listing {
         names: HashSet::new(),
     };
     for e in entries {
-        let path = e.entry.path();
-        l.names.insert(e.entry.file_name());
-        let name = e.entry.file_name().to_string_lossy().into_owned();
+        let path = e.path.clone();
+        l.names.insert(e.name.clone());
+        let name = e.name.to_string_lossy().into_owned();
         if name.ends_with(".meta") && !name.starts_with('.') {
             l.metas.push(path);
         } else if listed_entry(e) {
-            let dir = e.meta.as_ref().map_or_else(
-                || e.entry.file_type().is_ok_and(|t| t.is_dir()),
-                |m| m.file_type().is_dir(),
-            );
-            if dir {
+            if e.is_dir() {
                 l.dirs.push(path);
             } else {
                 l.files.push(path);
@@ -189,7 +184,7 @@ fn owner_of(meta: &Path) -> PathBuf {
 /// .meta の持ち主があるか。まず読んだフォルダの名前から探し、ないときだけ確かめる（大文字と小文字だけ違うものなど）
 fn owned(l: &Listing, meta: &Path) -> bool {
     let owner = owner_of(meta);
-    owner.file_name().is_some_and(|n| l.names.contains(n)) || owner.exists()
+    owner.file_name().is_some_and(|n| l.names.contains(n)) || store::exists(&owner)
 }
 
 fn is_note(path: &Path) -> bool {
@@ -237,7 +232,7 @@ fn rename_unique(
         let hits: Vec<_> = fresh.iter().filter(|(_, q)| q == p).collect();
         let rivals = lost.iter().filter(|(_, q)| q == p).count();
         if let ([(to, _)], 1) = (hits.as_slice(), rivals) {
-            match fs::rename(m, meta_path(to)) {
+            match store::rename(m, &meta_path(to)) {
                 Ok(()) => renamed = true,
                 Err(e) => problems.push(format!("{}: {e}", m.display())),
             }
@@ -278,14 +273,14 @@ impl<'a> Tend<'a> {
             self.find(dir, &l);
             return entries;
         }
-        let entries = read_entries(dir).unwrap_or_default();
+        let entries = store::read_dir(dir).unwrap_or_default();
         self.find(dir, &listing(&entries));
         entries
     }
 
     /// ライブラリとしては読まないフォルダの中も、同じように見ておく。
     pub fn tree(&mut self, dir: &Path, problems: &mut Vec<String>) {
-        let entries = self.visit(dir, read_entries(dir).unwrap_or_default(), problems);
+        let entries = self.visit(dir, store::read_dir(dir).unwrap_or_default(), problems);
         for d in listing(&entries).dirs {
             self.tree(&d, problems);
         }
@@ -308,7 +303,7 @@ impl<'a> Tend<'a> {
             let fresh: Vec<(&PathBuf, String)> = l
                 .dirs
                 .iter()
-                .filter(|d| !meta_path(d).exists())
+                .filter(|d| !store::exists(&meta_path(d)))
                 .map(|d| (d, group_print(child_ids(d))))
                 .collect();
             renamed |= rename_unique(&lost_dirs, &fresh, problems);
@@ -331,7 +326,7 @@ impl<'a> Tend<'a> {
         let fresh: Vec<(&PathBuf, String)> = l
             .files
             .iter()
-            .filter(|f| !is_note(f) && !meta_path(f).exists())
+            .filter(|f| !is_note(f) && !store::exists(&meta_path(f)))
             .filter_map(|f| Some((f, print(f)?)))
             .collect();
         renamed | rename_unique(&lost, &fresh, problems)
@@ -380,26 +375,27 @@ pub fn relink_to(root: &Path, o: &Orphan, to: &str) -> Result<(), String> {
     }
     let target = o.meta.parent().unwrap_or(root).join(to);
     let meta = meta_path(&target);
-    if meta.exists() {
-        trash::delete(&meta).map_err(|e| format!("{}: {e}", meta.display()))?;
+    if store::exists(&meta) {
+        store::trash(std::slice::from_ref(&meta))
+            .map_err(|e| format!("{}: {e}", meta.display()))?;
     }
-    fs::rename(&o.meta, &meta).map_err(|e| format!("{}: {e}", o.meta.display()))
+    store::rename(&o.meta, &meta).map_err(|e| format!("{}: {e}", o.meta.display()))
 }
 
 pub fn discard(root: &Path, o: &Orphan) -> Result<(), String> {
     let mut files = vec![o.meta.clone()];
     if o.kind == OrphanKind::Project
         && let Some(id) = id_of(&o.meta).filter(|id| check_name(id).is_ok())
-        && cards_dir(root, &id).is_dir()
+        && store::is_dir(&cards_dir(root, &id))
     {
         files.push(cards_dir(root, &id));
     }
-    trash::delete_all(&files).map_err(|e| format!("{}: {e}", o.meta.display()))
+    store::trash(&files).map_err(|e| format!("{}: {e}", o.meta.display()))
 }
 
 /// どの .meta からも、タグの一覧からも指されていないカードのフォルダを、ごみ箱に移す。
 pub fn sweep(root: &Path, problems: &mut Vec<String>) {
-    let metas = listing(&read_entries(root).unwrap_or_default()).metas;
+    let metas = listing(&store::read_dir(root).unwrap_or_default()).metas;
     let mut projects = HashSet::new();
     for m in &metas {
         match read_json(m) {
@@ -415,11 +411,10 @@ pub fn sweep(root: &Path, problems: &mut Vec<String>) {
     };
     // 指すものが見つからないのは、消えたのではなく読めていないこともあるので、カードがあれば消さない
     let has_cards = |dir: &Path| {
-        fs::read_dir(dir)
+        store::read_dir(dir)
             .into_iter()
             .flatten()
-            .flatten()
-            .any(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .any(|e| e.is_dir())
     };
     let tags: Option<HashSet<String>> = match index {
         Some(m) => Some(
@@ -445,17 +440,17 @@ pub fn sweep(root: &Path, problems: &mut Vec<String>) {
     };
     for (dir, keep) in [(projects_dir, projects), (tags_dir, tags)] {
         let Some(keep) = keep else { continue };
-        let Ok(rd) = fs::read_dir(&dir) else {
+        let Ok(rd) = store::read_dir(&dir) else {
             continue;
         };
         let gone: Vec<PathBuf> = rd
-            .flatten()
-            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
-            .filter(|e| !keep.contains(&*e.file_name().to_string_lossy()))
-            .map(|e| e.path())
+            .into_iter()
+            .filter(|e| e.is_dir())
+            .filter(|e| !keep.contains(&*e.name.to_string_lossy()))
+            .map(|e| e.path)
             .collect();
         if !gone.is_empty()
-            && let Err(e) = trash::delete_all(&gone)
+            && let Err(e) = store::trash(&gone)
         {
             problems.push(format!("{}: {e}", dir.display()));
         }

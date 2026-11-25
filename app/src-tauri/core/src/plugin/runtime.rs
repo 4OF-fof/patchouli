@@ -21,7 +21,7 @@ use super::{Fit, Manifest, Media, Part, Reads, Registry, Type, UiRef, commands};
 use crate::ai::{embed, search};
 use crate::net;
 use crate::ops::{self, Caller};
-use crate::{library, thumb};
+use crate::{library, store, thumb};
 
 // 役割ごとの export は WASM によってあったりなかったりするので、world 全体の型と import だけを使い、export は名前で呼ぶ
 wasmtime::component::bindgen!({
@@ -404,6 +404,8 @@ pub struct HostState {
     job: Option<JobCtx>,
     /// job に止めるよう頼んだのに気づいた時刻。
     stop_seen: Option<Instant>,
+    /// 秘匿ライブラリのファイルを、メディアの読み込みやコマンドに渡すために復号したもの。handle ごと。
+    locals: HashMap<u32, store::Local>,
 }
 
 impl HostState {
@@ -438,6 +440,7 @@ impl HostState {
             finished: None,
             job: None,
             stop_seen: None,
+            locals: HashMap::new(),
         }
     }
 
@@ -524,6 +527,21 @@ impl HostState {
             }
         }
         Ok(path)
+    }
+
+    /// メディアの読み込みやコマンドに渡すファイルの場所。秘匿ライブラリの中なら、一時フォルダに復号したもの。
+    fn local(&mut self, f: &File) -> Result<PathBuf, String> {
+        let path = self.readable(f)?.to_owned();
+        if !store::sealed(&path) {
+            return Ok(path);
+        }
+        if let Some(l) = self.locals.get(&f.handle) {
+            return Ok(l.path().to_owned());
+        }
+        let l = store::local(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let p = l.path().to_owned();
+        self.locals.insert(f.handle, l);
+        Ok(p)
     }
 
     /// targets の何番目か。
@@ -696,7 +714,7 @@ impl patchouli::plugin::commands::Host for HostState {
             .into_iter()
             .map(|a| match a {
                 CommandArg::Text(s) => Ok(s.into()),
-                CommandArg::File(f) => Ok(self.readable(&f)?.as_os_str().to_owned()),
+                CommandArg::File(f) => Ok(self.local(&f)?.into_os_string()),
             })
             .collect::<Result<Vec<_>, String>>()?;
         let timeout = timeout_ms
@@ -759,7 +777,7 @@ impl patchouli::plugin::host::Host for HostState {
     }
 
     fn media_info(&mut self, f: File) -> Result<types::MediaMeta, String> {
-        let path = self.readable(&f)?.to_owned();
+        let path = self.local(&f)?;
         let begun = Instant::now();
         let info = patchouli_media::info(&path);
         self.outside += begun.elapsed();
@@ -777,7 +795,7 @@ impl patchouli::plugin::host::Host for HostState {
         if edge == 0 {
             return Err("edge は 1 以上にしてください".into());
         }
-        let path = self.readable(&f)?.to_owned();
+        let path = self.local(&f)?;
         let begun = Instant::now();
         let png = patchouli_media::video_frame(&path, at, edge).and_then(|fr| {
             let img = image::RgbaImage::from_raw(fr.width, fr.height, fr.rgba)
@@ -796,7 +814,7 @@ impl patchouli::plugin::host::Host for HostState {
         end: Option<f64>,
         sample_rate: u32,
     ) -> Result<Vec<f32>, String> {
-        let path = self.readable(&f)?.to_owned();
+        let path = self.local(&f)?;
         let begun = Instant::now();
         let pcm = patchouli_media::decode_audio(&path, start, end, sample_rate, OUTPUT_MAX / 4);
         self.outside += begun.elapsed();
@@ -1130,7 +1148,7 @@ impl patchouli::plugin::search::Host for HostState {
 }
 
 pub fn read(path: &Path, offset: u64, len: u32) -> Result<Vec<u8>, String> {
-    let mut file = FsFile::open(path).map_err(|e| e.to_string())?;
+    let mut file = store::open(path).map_err(|e| e.to_string())?;
     file.seek(SeekFrom::Start(offset))
         .map_err(|e| e.to_string())?;
     let mut buf = Vec::new();
@@ -1872,6 +1890,7 @@ impl Runner {
                 let st = self.store.data_mut();
                 st.files.clear();
                 st.need.clear();
+                st.locals.clear();
                 return Err(format!("プラグイン「{id}」の plugin.wasm が見つかりません"));
             };
             match pre.instantiate(&mut self.store) {
@@ -1895,13 +1914,14 @@ impl Runner {
             .map(|((ext, path, _), handle)| File {
                 handle,
                 ext: (*ext).to_owned(),
-                size: std::fs::metadata(path).map_or(0, |m| m.len()),
+                size: store::metadata(path).map_or(0, |m| m.len()),
             })
             .collect();
         let r = f(plugin, &mut self.store, handles);
         let st = self.store.data_mut();
         st.files.clear();
         st.need.clear();
+        st.locals.clear();
         r.map_err(|e| {
             self.reset();
             failed(&id, &e)

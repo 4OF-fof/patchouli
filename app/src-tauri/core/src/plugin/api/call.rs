@@ -49,7 +49,7 @@ pub fn rows_of(rows: Vec<(String, String)>) -> Vec<Detail> {
 pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
-    let size = std::fs::metadata(&t.path)
+    let size = crate::store::metadata(&t.path)
         .map_err(|e| format!("{}: {e}", t.path.display()))?
         .len();
     if t.plugins.by_link(&t.ext, Part::Details) {
@@ -96,7 +96,7 @@ pub fn item_decoded(core: &Core, id: String) -> Result<Vec<u8>, String> {
             let dir = thumb::decoded_dir(&t.thumbs, plugin, format);
             thumb::path_for(&dir, &t.id, &t.path, &Reads::new())
         });
-    if let Some(png) = keep.as_ref().and_then(|p| std::fs::read(p).ok()) {
+    if let Some(png) = keep.as_ref().and_then(|p| crate::store::read(p).ok()) {
         return Ok(png);
     }
     let png = t.run(|r, ext, path| r.decode(ext, path))?;

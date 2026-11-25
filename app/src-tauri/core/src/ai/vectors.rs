@@ -51,9 +51,9 @@ fn kind_of(s: &str) -> &'static str {
 impl Store {
     pub fn open(path: &Path) -> Result<Store, String> {
         if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+            crate::store::create_dir_all(d).map_err(|e| e.to_string())?;
         }
-        let c = Connection::open(path).map_err(|e| e.to_string())?;
+        let c = crate::store::db::open(path).map_err(|e| e.to_string())?;
         c.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(|e| e.to_string())?;
         c.execute_batch(

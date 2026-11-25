@@ -1,5 +1,5 @@
 use std::collections::BTreeSet;
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
@@ -7,9 +7,9 @@ use std::time::SystemTime;
 use serde::Serialize;
 
 use crate::library::{
-    DirItem, Library, Place, StoredGroup, StoredItem, check_name, dunce, listed, meta_path,
-    numbered,
+    Library, Place, StoredGroup, StoredItem, check_name, dunce, listed, meta_path, numbered,
 };
+use crate::store::{self, DirItem};
 
 const TMP_END: &str = ".importing";
 
@@ -77,18 +77,17 @@ fn parse_tmp(name: &str) -> Option<(bool, &str)> {
 pub fn recover(dir: &Path, entries: &[DirItem], problems: &mut Vec<String>) -> bool {
     let mut any = false;
     for e in entries {
-        let n = e.entry.file_name();
-        let Some((mv, name)) = n.to_str().and_then(parse_tmp) else {
+        let Some((mv, name)) = e.name.to_str().and_then(parse_tmp) else {
             continue;
         };
-        let path = e.entry.path();
-        if !e.meta.as_ref().is_some_and(fs::Metadata::is_file) || writing().contains(&path) {
+        let path = &e.path;
+        if !e.meta.as_ref().is_some_and(store::Meta::is_file) || writing().contains(path) {
             continue;
         }
         let done = if mv {
-            fs::rename(&path, free_file(dir, name))
+            store::rename(path, &free_file(dir, name))
         } else {
-            fs::remove_file(&path)
+            store::remove_file(path)
         };
         match done {
             Ok(()) => any = true,
@@ -114,7 +113,7 @@ fn free_file(dir: &Path, file_name: &str) -> PathBuf {
     };
     // 前のファイルの .meta だけが残っていると、それを引き継いでしまうので避ける
     file(&numbered(stem, |n| {
-        file(n).exists() || meta_path(&file(n)).exists()
+        store::exists(&file(n)) || store::exists(&meta_path(&file(n)))
     }))
 }
 
@@ -207,10 +206,7 @@ pub fn inspect(paths: &[PathBuf], root: Option<&Path>) -> DropInfo {
 }
 
 fn touch(p: &Path) -> std::io::Result<()> {
-    File::options()
-        .write(true)
-        .open(p)?
-        .set_modified(SystemTime::now())
+    store::set_modified(p, SystemTime::now())
 }
 
 /// 取り込むものを、ライブラリを触らずに読んだもの。
@@ -304,7 +300,8 @@ fn folder(path: PathBuf) -> Folder {
 
 /// 別のドライブへは rename できないので、コピーしてから消す
 fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    fs::rename(from, to).or_else(|_| fs::copy(from, to).and_then(|_| fs::remove_file(from)))
+    store::rename(from, to)
+        .or_else(|_| store::copy(from, to).and_then(|_| store::remove_file(from)))
 }
 
 /// mv なら元の場所から移す。うまくいかなかったものは out.failed に入れる。
@@ -316,7 +313,7 @@ pub fn stage(p: &mut Planned, mv: bool) -> Vec<Staged> {
         let put = if mv {
             move_file(&job.src, &tmp)
         } else {
-            fs::copy(&job.src, &tmp).map(|_| ())
+            store::copy(&job.src, &tmp).map(|_| ())
         };
         match put.and_then(|()| touch(&tmp)) {
             Ok(()) => staged.push(Staged {
@@ -326,7 +323,7 @@ pub fn stage(p: &mut Planned, mv: bool) -> Vec<Staged> {
                 place: job.place,
             }),
             Err(e) => {
-                let _ = fs::remove_file(&tmp);
+                let _ = store::remove_file(&tmp);
                 writing().remove(&tmp);
                 p.out.failed.push(format!("{}: {e}", job.src.display()));
             }
@@ -341,7 +338,7 @@ pub fn unstage(staged: Vec<Staged>, mv: bool) {
         let _ = if mv {
             move_file(&s.tmp, &s.src)
         } else {
-            fs::remove_file(&s.tmp)
+            store::remove_file(&s.tmp)
         };
     }
 }
@@ -423,7 +420,7 @@ impl Library {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or_default();
-            match self.put_in(name, &s.dir, &s.place, |to| fs::rename(&s.tmp, to)) {
+            match self.put_in(name, &s.dir, &s.place, |to| store::rename(&s.tmp, to)) {
                 Ok((item, problems)) => {
                     out.items.extend(item);
                     out.failed.extend(problems);
@@ -437,7 +434,7 @@ impl Library {
         // 取り込まなかったファイルが残っていれば、フォルダは消えない
         if mv {
             for d in &p.emptied {
-                let _ = fs::remove_dir(d);
+                let _ = store::remove_dir(d);
             }
         }
         self.reprint(p.dirs);
@@ -483,7 +480,7 @@ impl Library {
             .ok_or_else(|| format!("「{file_name}」はファイル名として使用できません"))?;
         let (dir, project, group) = self.place_dir(place)?;
         let at = Place { project, group };
-        let (item, problems) = self.put_in(file_name, &dir, &at, |to| fs::write(to, bytes))?;
+        let (item, problems) = self.put_in(file_name, &dir, &at, |to| store::write(to, bytes))?;
         self.reprint([dir]);
         item.ok_or_else(|| {
             problems

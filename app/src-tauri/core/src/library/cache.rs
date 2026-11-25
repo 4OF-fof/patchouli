@@ -9,6 +9,7 @@ use serde_json::{Map, Value};
 
 use crate::library::{LibraryState, StoredGroup, StoredItem, StoredProject, meta_path, mtime_of};
 use crate::plugin::Reads;
+use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
@@ -115,8 +116,8 @@ pub fn path_for(cache: &Path, root: &Path) -> PathBuf {
 const KEEP: Duration = Duration::from_secs(180 * 24 * 60 * 60);
 
 pub fn touch(path: &Path) {
-    if let Ok(f) = std::fs::File::options().write(true).open(path)
-        && let Err(e) = f.set_modified(SystemTime::now())
+    if store::exists(path)
+        && let Err(e) = store::set_modified(path, SystemTime::now())
     {
         warn("開いた日を書けない", e);
     }
@@ -180,7 +181,7 @@ pub fn sweep(cache: &Path, root: &Path) {
 
 /// 写しと、波形のサムネイルをジャケットと同じ場所に置いていた版から作り直したかを返す。
 fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
-    let c = Connection::open(path)?;
+    let c = store::db::open(path)?;
     c.busy_timeout(std::time::Duration::from_secs(5))?;
     c.pragma_update(None, "journal_mode", "WAL")?;
     let v: i32 = c.pragma_query_value(None, "user_version", |r| r.get(0))?;
@@ -289,14 +290,14 @@ impl Cache {
     /// 開けなければ作り直し、それでも開けなければメモリの中に置く（次に開くときは残らない）。
     pub fn open(path: &Path, root: &Path) -> Cache {
         if let Some(dir) = path.parent()
-            && let Err(e) = std::fs::create_dir_all(dir)
+            && let Err(e) = store::create_dir_all(dir)
         {
             warn("置くフォルダを作れない", e);
         }
         let c = connect(path)
             .or_else(|e| {
                 warn("開けない", e);
-                let _ = std::fs::remove_file(path);
+                let _ = store::remove_file(path);
                 connect(path)
             })
             .unwrap_or_else(|e| {
@@ -580,7 +581,10 @@ impl Cache {
             let it = st
                 .query_map([], |r| {
                     Ok((
-                        (PathBuf::from(r.get::<_, String>(0)?), r.get::<_, String>(1)?),
+                        (
+                            PathBuf::from(r.get::<_, String>(0)?),
+                            r.get::<_, String>(1)?,
+                        ),
                         r.get::<_, String>(2)?,
                     ))
                 })
@@ -620,9 +624,7 @@ impl Cache {
                         .prepare_cached(&format!("{SQL} AND path = ?1"))
                         .map_err(|e| e.to_string())?;
                     for p in paths {
-                        let rows = st
-                            .query([p.to_string_lossy()])
-                            .map_err(|e| e.to_string())?;
+                        let rows = st.query([p.to_string_lossy()]).map_err(|e| e.to_string())?;
                         add(&mut out, rows).map_err(|e| e.to_string())?;
                     }
                 }

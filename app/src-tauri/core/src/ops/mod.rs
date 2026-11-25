@@ -441,6 +441,7 @@ fn known_libraries(core: &Core) -> Result<Value, String> {
                 "name": l.name,
                 "path": l.path,
                 "current": l.current,
+                "secret": l.secret,
             }))
         })
         .collect();

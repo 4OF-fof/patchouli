@@ -12,7 +12,6 @@ pub mod watch;
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
-use std::fs::{self, File};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -25,6 +24,7 @@ use cache::{Cache, Row, Sig};
 use orphan::Orphan;
 
 use crate::plugin::{Fit, FormatInfo, LinkInfo, Media, NotesInfo, Registry, ScriptInfo};
+use crate::store::{self, DirItem};
 
 pub const ID_KEY: &str = "patchouli-id";
 pub const TYPE_KEY: &str = "patchouli-type";
@@ -42,9 +42,9 @@ pub const TAG_INDEX: &str = "index.json";
 pub const NOTE_EXT: &str = "md";
 
 pub fn image_size(path: &Path) -> Option<(u32, u32)> {
-    let s = imagesize::size(path).ok()?;
+    let s = imagesize::reader_size(BufReader::new(store::open(path).ok()?)).ok()?;
     let (w, h) = (s.width as u32, s.height as u32);
-    let turned = File::open(path)
+    let turned = store::open(path)
         .ok()
         .and_then(|f| {
             exif::Reader::new()
@@ -191,6 +191,8 @@ pub struct Opened {
     pub problems: Vec<String>,
     /// ライブラリの ID と名前。開いたときに入れる
     pub library: Option<identity::Identity>,
+    /// 秘匿ライブラリか。画面は、ファイルを専用の読み込み口から読む
+    pub secret: bool,
 }
 
 pub struct Scan {
@@ -303,7 +305,7 @@ fn new_id() -> String {
 }
 
 pub fn mtime_of(path: &Path) -> f64 {
-    fs::metadata(path)
+    store::metadata(path)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
@@ -311,7 +313,7 @@ pub fn mtime_of(path: &Path) -> f64 {
 }
 
 pub fn read_json(path: &Path) -> Result<Option<Map<String, Value>>, String> {
-    match fs::read_to_string(path) {
+    match store::read_to_string(path) {
         Ok(s) => match serde_json::from_str(&s) {
             Ok(Value::Object(m)) => Ok(Some(m)),
             Ok(_) => Err("内容が JSON オブジェクトではありません".into()),
@@ -324,16 +326,7 @@ pub fn read_json(path: &Path) -> Result<Option<Map<String, Value>>, String> {
 
 /// 同じフォルダに一時ファイルを書いてから置き換える。同期ソフトに書きかけを拾わせない。
 pub fn write_file(path: &Path, text: impl AsRef<[u8]>) -> Result<(), String> {
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or("ファイル名がありません")?;
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    fs::write(&tmp, text).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    fs::rename(&tmp, path).map_err(|e| {
-        let _ = fs::remove_file(&tmp);
-        format!("{}: {e}", path.display())
-    })
+    store::replace(path, text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 pub fn write_json(path: &Path, v: &Map<String, Value>) -> Result<(), String> {
@@ -413,6 +406,7 @@ impl Library {
             notes: self.plugins.notes(),
             problems: vec![],
             library: None,
+            secret: false,
         })
     }
 
@@ -516,6 +510,7 @@ impl Library {
                 notes,
                 problems: vec![],
                 library: None,
+                secret: false,
             },
         ))
     }
@@ -651,6 +646,7 @@ impl Library {
             notes: self.plugins.notes(),
             problems: scan.problems,
             library: None,
+            secret: false,
         }
     }
 
@@ -918,7 +914,10 @@ impl Library {
         // コピーしたファイルは ID が重なる。元のほう（写しでその ID だったもの）に残し、ほかには新しい ID を書く
         let owned = |id: &str| {
             !self.entries.contains_key(id)
-                && self.owners.get(id).is_none_or(|p| p == path || !p.exists())
+                && self
+                    .owners
+                    .get(id)
+                    .is_none_or(|p| p == path || !store::exists(p))
         };
         let mut saved = r.id.as_deref().is_some_and(owned);
         let id = if saved {
@@ -1146,7 +1145,7 @@ impl Library {
                 .cache
                 .group(id)?
                 .ok_or_else(|| format!("ID「{id}」のグループが見つかりません"))?;
-            if !g.dir.is_dir() {
+            if !store::is_dir(&g.dir) {
                 return Err(format!("グループ「{}」が見つかりません", g.name));
             }
             return Ok((g.dir, g.project, Some(g.id)));
@@ -1154,7 +1153,7 @@ impl Library {
         match &place.project {
             Some(p) => {
                 let d = self.project_dir(p)?;
-                if !d.is_dir() {
+                if !store::is_dir(&d) {
                     return Err(format!("プロジェクト「{p}」が見つかりません"));
                 }
                 Ok((d, Some(p.clone()), None))
@@ -1230,7 +1229,7 @@ impl Library {
                 (it.thumb, it.width, it.height) = (None, None, None);
             })?;
         }
-        fs::copy(from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+        store::copy(from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
         self.refresh(id)
             .ok_or_else(|| format!("{} の再読み込みに失敗しました", to.display()))
     }
@@ -1249,12 +1248,12 @@ impl Library {
         let tmp = path.with_file_name(format!(".{}.tmp", name.to_string_lossy()));
         let err = |e: std::io::Error| format!("{}: {e}", path.display());
         self.mark(&tmp);
-        let done = fs::copy(&path, &tmp)
+        let done = store::copy(&path, &tmp)
             .map_err(err)
             .and_then(|_| write(&tmp))
-            .and_then(|()| fs::rename(&tmp, &path).map_err(err));
+            .and_then(|()| store::rename(&tmp, &path).map_err(err));
         if let Err(e) = done {
-            let _ = fs::remove_file(&tmp);
+            let _ = store::remove_file(&tmp);
             return Err(e);
         }
         (row.item.thumb, row.item.width, row.item.height) = (None, None, None);
@@ -1269,11 +1268,11 @@ impl Library {
         let (path, note) = (e.path.clone(), e.note);
         let meta = meta_path(&path);
         let mut files = vec![path.clone()];
-        if !note && meta.exists() {
+        if !note && store::exists(&meta) {
             files.push(meta);
         }
         files.extend(crate::thumb::custom::files_of(&self.root, id));
-        trash::delete_all(&files).map_err(|e| format!("{}: {e}", path.display()))?;
+        store::trash(&files).map_err(|e| format!("{}: {e}", path.display()))?;
         for f in &files {
             self.mark(f);
         }
@@ -1303,17 +1302,18 @@ impl Library {
     ) -> Result<StoredItem, String> {
         let from = row.item.file.clone();
         let (meta_from, meta_to) = (meta_path(&from), meta_path(to));
-        let has_meta = !row.item.note && meta_from.exists();
+        let has_meta = !row.item.note && store::exists(&meta_from);
         // 大文字と小文字だけを変えるときは、変える前のものが見つかる
-        let other =
-            |a: &Path, b: &Path| b.exists() && fs::canonicalize(a).ok() != fs::canonicalize(b).ok();
+        let other = |a: &Path, b: &Path| {
+            store::exists(b) && store::canonicalize(a).ok() != store::canonicalize(b).ok()
+        };
         if other(&from, to) || (has_meta && other(&meta_from, &meta_to)) {
             return Err(taken);
         }
         let reads = self.cache.thumb_read(&from)?.unwrap_or_default();
-        fs::rename(&from, to).map_err(|e| format!("{}: {e}", from.display()))?;
-        if has_meta && let Err(e) = fs::rename(&meta_from, &meta_to) {
-            let _ = fs::rename(to, &from);
+        store::rename(&from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+        if has_meta && let Err(e) = store::rename(&meta_from, &meta_to) {
+            let _ = store::rename(to, &from);
             return Err(format!("{}: {e}", meta_from.display()));
         }
         self.mark(&from);
@@ -1398,7 +1398,7 @@ impl Library {
             self.ensure_saved(id)?;
         }
         let dir = self.root.join(STATE_DIR);
-        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let Value::Object(s) = serde_json::to_value(state).map_err(|e| e.to_string())? else {
             unreachable!()
         };
@@ -1419,7 +1419,7 @@ impl Library {
 
     pub fn save_tag_history(&mut self, tags: &[String]) -> Result<(), String> {
         let dir = self.root.join(STATE_DIR);
-        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let path = dir.join(TAG_HISTORY);
         write_json(&path, &Map::from_iter([("tags".to_owned(), json!(tags))]))?;
         self.mark(&path);
@@ -1433,7 +1433,7 @@ impl Library {
 
     pub fn save_open_history(&mut self, ids: &[String]) -> Result<(), String> {
         let dir = self.root.join(STATE_DIR);
-        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let path = dir.join(OPEN_HISTORY);
         write_json(&path, &Map::from_iter([("items".to_owned(), json!(ids))]))?;
         self.mark(&path);
@@ -1447,7 +1447,7 @@ impl Library {
 
     pub fn save_tabs(&mut self, tabs: &Map<String, Value>) -> Result<(), String> {
         let dir = self.root.join(STATE_DIR);
-        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let path = dir.join(TABS);
         write_json(&path, tabs)?;
         self.mark(&path);
@@ -1463,7 +1463,9 @@ impl Library {
         check_name(name)?;
         let (dir, project, group) = self.place_dir(place)?;
         // 画面の知らないファイルがあっても作れるよう、かぶったら番号を付ける
-        let name = numbered(name, |n| dir.join(format!("{n}.{NOTE_EXT}")).exists());
+        let name = numbered(name, |n| {
+            store::exists(&dir.join(format!("{n}.{NOTE_EXT}")))
+        });
         let path = dir.join(format!("{name}.{NOTE_EXT}"));
         let id = new_id();
         let mut front = String::new();
@@ -1521,10 +1523,10 @@ impl Library {
     pub fn create_project(&mut self, name: &str) -> Result<StoredProject, String> {
         let dir = self.project_dir(name)?;
         let meta = meta_path(&dir);
-        if dir.exists() || meta.exists() {
+        if store::exists(&dir) || store::exists(&meta) {
             return Err(format!("プロジェクト「{name}」はすでに存在します"));
         }
-        fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut m = Map::new();
         m.insert(ID_KEY.into(), json!(new_id()));
         m.insert(TYPE_KEY.into(), json!(PROJECT_TYPE));
@@ -1546,10 +1548,10 @@ impl Library {
         let (parent, project, group) = self.place_dir(place)?;
         let name = numbered(base, |n| {
             let d = parent.join(n);
-            d.exists() || meta_path(&d).exists()
+            store::exists(&d) || store::exists(&meta_path(&d))
         });
         let dir = parent.join(&name);
-        fs::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let id = new_id();
         let meta = meta_path(&dir);
         let mut m = Map::new();
@@ -1572,7 +1574,7 @@ impl Library {
 
     pub fn save_project(&mut self, name: &str, cover: Value) -> Result<(), String> {
         let dir = self.project_dir(name)?;
-        if !dir.is_dir() {
+        if !store::is_dir(&dir) {
             return Err(format!("プロジェクト「{name}」が見つかりません"));
         }
         let meta = meta_path(&dir);
@@ -1609,7 +1611,7 @@ impl Library {
             Some(id) => id.to_owned(),
             None => {
                 let id = new_id();
-                fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+                store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                 index.insert(tag.to_owned(), json!(id));
                 write_json(&index_path, &index)?;
                 id
@@ -1713,10 +1715,10 @@ impl Library {
             .filter_map(Value::as_str)
             .filter(|id| check_name(id).is_ok())
             .map(|id| dir.join(id))
-            .filter(|d| d.is_dir())
+            .filter(|d| store::is_dir(d))
             .collect();
         if !gone.is_empty() {
-            trash::delete_all(&gone).map_err(|e| format!("{}: {e}", dir.display()))?;
+            store::trash(&gone).map_err(|e| format!("{}: {e}", dir.display()))?;
         }
         self.mark(&dir);
         self.edit_covers(|c| rekey(c).0);
@@ -1735,9 +1737,10 @@ impl Library {
             .as_str()
             .filter(|id| check_name(id).is_ok())
             .map(|id| dir.join(id))
-            .filter(|d| d.is_dir())
+            .filter(|d| store::is_dir(d))
         {
-            trash::delete(&cards).map_err(|e| format!("{}: {e}", cards.display()))?;
+            store::trash(std::slice::from_ref(&cards))
+                .map_err(|e| format!("{}: {e}", cards.display()))?;
         }
         self.mark(&dir);
         self.edit_covers(|mut c| {
@@ -1759,18 +1762,18 @@ impl Library {
     /// フォルダと .meta の名前を変える。中の項目は、次に突き合わせたときに読み直す。
     pub fn rename_project(&mut self, from: &str, to: &str) -> Result<(), String> {
         let (dir, target) = (self.project_dir(from)?, self.project_dir(to)?);
-        if !dir.is_dir() {
+        if !store::is_dir(&dir) {
             return Err(format!("プロジェクト「{from}」が見つかりません"));
         }
-        if target.exists() || meta_path(&target).exists() {
+        if store::exists(&target) || store::exists(&meta_path(&target)) {
             return Err(format!("「{to}」はすでに存在します"));
         }
-        fs::rename(&dir, &target).map_err(|e| format!("{}: {e}", dir.display()))?;
+        store::rename(&dir, &target).map_err(|e| format!("{}: {e}", dir.display()))?;
         let meta = meta_path(&dir);
-        if meta.exists()
-            && let Err(e) = fs::rename(&meta, meta_path(&target))
+        if store::exists(&meta)
+            && let Err(e) = store::rename(&meta, &meta_path(&target))
         {
-            let _ = fs::rename(&target, &dir);
+            let _ = store::rename(&target, &dir);
             return Err(format!("{}: {e}", meta.display()));
         }
         Ok(())
@@ -1780,12 +1783,12 @@ impl Library {
     /// ルートに同じ名前があれば、番号を付けて移す。中の項目は、次に突き合わせたときに読み直す。
     pub fn delete_project(&mut self, name: &str) -> Result<(), String> {
         let dir = self.project_dir(name)?;
-        if !dir.is_dir() {
+        if !store::is_dir(&dir) {
             return Err(format!("プロジェクト「{name}」が見つかりません"));
         }
-        let rd = read_entries(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let rd = store::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-        let mut put = |from: PathBuf, to: PathBuf| match fs::rename(&from, &to) {
+        let mut put = |from: PathBuf, to: PathBuf| match store::rename(&from, &to) {
             Ok(()) => {
                 moved.push((from, to));
                 Ok(())
@@ -1793,12 +1796,12 @@ impl Library {
             Err(e) => Err(format!("{}: {e}", from.display())),
         };
         let mut failed = None;
-        for DirItem { entry: e, .. } in rd.into_iter().filter(listed_entry) {
-            let from = e.path();
-            let to = free_path(&self.root, &e.file_name(), from.is_dir());
+        for e in rd.into_iter().filter(listed_entry) {
+            let to = free_path(&self.root, &e.name, e.is_dir());
+            let from = e.path;
             let meta = meta_path(&from);
             let r = put(from, to.clone()).and_then(|()| {
-                if meta.exists() {
+                if store::exists(&meta) {
                     put(meta, meta_path(&to))
                 } else {
                     Ok(())
@@ -1815,7 +1818,7 @@ impl Library {
         };
         if r.is_err() {
             for (from, to) in moved.into_iter().rev() {
-                let _ = fs::rename(&to, &from);
+                let _ = store::rename(&to, &from);
             }
         }
         r
@@ -1830,12 +1833,12 @@ impl Library {
             .and_then(Value::as_str)
             .filter(|id| check_name(id).is_ok())
             .map(|id| self.cards_dir(id))
-            .filter(|d| d.is_dir());
+            .filter(|d| store::is_dir(d));
         gone.extend(cards);
-        if meta.exists() {
+        if store::exists(&meta) {
             gone.push(meta);
         }
-        trash::delete_all(&gone).map_err(|e| format!("{}: {e}", dir.display()))
+        store::trash(&gone).map_err(|e| format!("{}: {e}", dir.display()))
     }
 
     fn orphan(&self, meta: &Path) -> Result<Orphan, String> {
@@ -1868,7 +1871,7 @@ fn free_path(dir: &Path, name: &OsStr, is_dir: bool) -> PathBuf {
     dir.join(
         numbered(&stem, |n| {
             let to = dir.join(format!("{n}{ext}"));
-            to.exists() || meta_path(&to).exists()
+            store::exists(&to) || store::exists(&meta_path(&to))
         }) + &ext,
     )
 }
@@ -1898,7 +1901,7 @@ pub fn cards_dir(root: &Path, id: &str) -> PathBuf {
 }
 
 pub fn canonical(root: &Path) -> Result<PathBuf, String> {
-    let p = fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
+    let p = store::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
     Ok(dunce(p))
 }
 
@@ -1918,31 +1921,8 @@ pub fn dunce(p: PathBuf) -> PathBuf {
     }
 }
 
-#[cfg(windows)]
-fn hidden_meta(m: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const HIDDEN: u32 = 0x2;
-    const SYSTEM: u32 = 0x4;
-    m.file_attributes() & (HIDDEN | SYSTEM) != 0
-}
-
-#[cfg(target_os = "macos")]
-fn hidden_meta(m: &fs::Metadata) -> bool {
-    use std::os::macos::fs::MetadataExt;
-    const UF_HIDDEN: u32 = 0x8000;
-    m.st_flags() & UF_HIDDEN != 0
-}
-
-/// Linux などには隠す属性がなく、名前が「.」で始まるものだけが隠しファイル。
-#[cfg(not(any(windows, target_os = "macos")))]
-fn hidden_meta(_: &fs::Metadata) -> bool {
-    false
-}
-
-const HAS_HIDDEN: bool = cfg!(any(windows, target_os = "macos"));
-
 fn hidden(path: &Path) -> bool {
-    HAS_HIDDEN && fs::metadata(path).is_ok_and(|m| hidden_meta(&m))
+    store::metadata(path).is_ok_and(|m| m.hidden())
 }
 
 struct Found<'a> {
@@ -1968,7 +1948,7 @@ fn put_print(
     problems: &mut Vec<String>,
 ) {
     let print = json!(orphan::group_print(kids));
-    if m.get(PRINT_KEY) == Some(&print) && meta.exists() {
+    if m.get(PRINT_KEY) == Some(&print) && store::exists(meta) {
         return;
     }
     m.insert(PRINT_KEY.into(), print);
@@ -1982,38 +1962,17 @@ pub fn listed(path: &Path) -> bool {
     !n.starts_with('.') && !n.ends_with(".meta") && !hidden(path)
 }
 
-/// フォルダの中の 1 件と、その属性（リンクならリンクそのもの）。
-pub struct DirItem {
-    pub entry: fs::DirEntry,
-    pub meta: Option<fs::Metadata>,
-}
-
-/// フォルダを読み、属性も 1 件に 1 度だけ取る。Windows ではフォルダを読んだときに届いたものを使う。
-pub fn read_entries(dir: &Path) -> std::io::Result<Vec<DirItem>> {
-    Ok(fs::read_dir(dir)?
-        .filter_map(Result::ok)
-        .map(|entry| DirItem {
-            meta: entry.metadata().ok(),
-            entry,
-        })
-        .collect())
-}
-
 /// listed と同じ判定を、フォルダを読んだときに取れた属性で行う。
 pub fn listed_entry(e: &DirItem) -> bool {
-    let n = e.entry.file_name();
-    let n = n.to_string_lossy();
+    let n = e.name.to_string_lossy();
     !n.starts_with('.') && !n.ends_with(".meta") && !hidden_entry(e)
 }
 
 fn hidden_entry(e: &DirItem) -> bool {
-    if !HAS_HIDDEN {
-        return false;
-    }
     match &e.meta {
         // リンクは、たどった先の属性で決める
-        Some(m) if !m.file_type().is_symlink() => hidden_meta(m),
-        _ => hidden(&e.entry.path()),
+        Some(m) if !m.is_symlink() => m.hidden(),
+        _ => hidden(&e.path),
     }
 }
 
@@ -2025,7 +1984,7 @@ struct Listed {
 }
 
 fn entry_mtime(e: &DirItem) -> Option<f64> {
-    let m = e.meta.as_ref().filter(|m| !m.file_type().is_symlink())?;
+    let m = e.meta.as_ref().filter(|m| !m.is_symlink())?;
     Some(
         m.modified()
             .ok()
@@ -2036,9 +1995,9 @@ fn entry_mtime(e: &DirItem) -> Option<f64> {
 
 /// フォルダの中身を並べる。読んだついでに、そのフォルダの .meta をつなぎ直し、持ち主のないものを探す。
 fn list_dir(dir: &Path, f: &mut Found) -> Vec<Listed> {
-    let read = read_entries(dir).and_then(|entries| {
+    let read = store::read_dir(dir).and_then(|entries| {
         if crate::library::import::recover(dir, &entries, &mut f.problems) {
-            read_entries(dir)
+            store::read_dir(dir)
         } else {
             Ok(entries)
         }
@@ -2052,33 +2011,24 @@ fn list_dir(dir: &Path, f: &mut Found) -> Vec<Listed> {
     };
     let times: HashMap<OsString, Option<f64>> = entries
         .iter()
-        .map(|e| (e.entry.file_name(), entry_mtime(e)))
+        .map(|e| (e.name.clone(), entry_mtime(e)))
         .collect();
     let mut out: Vec<Listed> = entries
         .iter()
         .filter(|e| listed_entry(e))
-        .map(
-            |DirItem {
-                 entry: e,
-                 meta: attrs,
-             }| {
-                let name = e.file_name();
-                let mut meta = name.clone();
-                meta.push(".meta");
-                let meta = match times.get(&meta) {
-                    Some(t) => *t,
-                    None => Some(0.0),
-                };
-                Listed {
-                    path: e.path(),
-                    is_dir: attrs.as_ref().map_or_else(
-                        || e.file_type().is_ok_and(|t| t.is_dir()),
-                        |m| m.file_type().is_dir(),
-                    ),
-                    times: times.get(&name).copied().flatten().zip(meta),
-                }
-            },
-        )
+        .map(|e| {
+            let mut meta = e.name.clone();
+            meta.push(".meta");
+            let meta = match times.get(&meta) {
+                Some(t) => *t,
+                None => Some(0.0),
+            };
+            Listed {
+                path: e.path.clone(),
+                is_dir: e.is_dir(),
+                times: times.get(&e.name).copied().flatten().zip(meta),
+            }
+        })
         .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
     out
@@ -2096,7 +2046,7 @@ struct Read {
 const URL_KEY: &str = "url";
 
 fn read_note(path: &Path) -> Result<Read, String> {
-    let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let text = store::read_to_string(path).map_err(|e| e.to_string())?;
     let parts = note::split(&text);
     let v = note::front_values(parts.front)?;
     Ok(Read {
@@ -2138,7 +2088,7 @@ fn read_asset(path: &Path) -> Result<Read, String> {
 }
 
 fn save_note(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {
-    let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = store::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let parts = note::split(&text);
     let mut front = note::set_key(parts.front.unwrap_or_default(), ID_KEY, &json!(id));
     match patch.url.as_deref().map(str::trim) {
@@ -2168,7 +2118,7 @@ fn save_asset(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {
     if let Some(url) = url
         && is_shortcut(path)
     {
-        let old = fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let old = store::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         write_file(path, shortcut::with_url(&old, url)?)?;
     }
     let meta = meta_path(path);

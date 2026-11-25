@@ -44,6 +44,7 @@ impl Core {
         // 前に起動したときに広げた開発版は、もう使っていない
         let _ = std::fs::remove_dir_all(plugin::api::dev_unpack_dir(&paths.cache));
         plugin::set_compiled_dir(paths.cache.join("wasm"));
+        crate::store::init_temp(paths.cache.join("open"));
         crate::ai::embed::init(&paths.data);
         let core = Core(Arc::new(Inner {
             current: Current::default(),

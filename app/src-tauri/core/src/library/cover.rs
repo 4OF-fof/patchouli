@@ -1,5 +1,5 @@
+use crate::store;
 use std::collections::HashSet;
-use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -13,7 +13,7 @@ const DESC: &str = "desc";
 /// ファイルのないカードは、並びに書いた id をそのまま種類とする。
 pub fn read(dir: &Path, problems: &mut Vec<String>) -> (Value, f64) {
     let layout = dir.join(LAYOUT);
-    let ids: Vec<String> = match fs::read_to_string(&layout) {
+    let ids: Vec<String> = match store::read_to_string(&layout) {
         Ok(s) => match serde_json::from_str(&s) {
             Ok(ids) => ids,
             Err(e) => {
@@ -36,8 +36,8 @@ pub fn read(dir: &Path, problems: &mut Vec<String>) -> (Value, f64) {
         }
         let md = dir.join(format!("{id}.md"));
         let js = dir.join(format!("{id}.json"));
-        let card = if md.is_file() {
-            match fs::read_to_string(&md) {
+        let card = if store::is_file(&md) {
+            match store::read_to_string(&md) {
                 Ok(text) => {
                     mtime = mtime.max(mtime_of(&md));
                     json!({ "id": id, "type": DESC, "text": text })
@@ -71,7 +71,7 @@ pub fn write(dir: &Path, cover: &Value) -> Result<(), String> {
     let Value::Array(cards) = cover else {
         return Err("概要がカードの並びではありません".into());
     };
-    fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    store::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut ids = Vec::new();
     let mut keep = HashSet::new();
     for card in cards {
@@ -106,13 +106,12 @@ pub fn write(dir: &Path, cover: &Value) -> Result<(), String> {
     }
     let text = serde_json::to_string_pretty(&ids).map_err(|e| e.to_string())? + "\n";
     write_file(&dir.join(LAYOUT), &text)?;
-    let rd = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
+    let rd = store::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for e in rd {
+        let name = e.name.to_string_lossy().into_owned();
         let card = name.ends_with(".md") || name.ends_with(".json");
         if card && name != LAYOUT && !name.starts_with('.') && !keep.contains(&name) {
-            let path = e.path();
-            fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            store::remove_file(&e.path).map_err(|err| format!("{}: {err}", e.path.display()))?;
         }
     }
     Ok(())

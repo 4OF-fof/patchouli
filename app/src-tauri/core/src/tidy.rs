@@ -7,11 +7,13 @@ use serde::{Deserialize, Serialize};
 use crate::ai::{content, suggest};
 use crate::plugin::Manifest;
 use crate::plugin::api::{plugin_ids, plugin_places, remove_plugins};
-use crate::session::root_of;
+use crate::session::{cache_dir, root_of};
+use crate::store;
 use crate::{Core, background, settings, thumb};
 
 pub fn cache_usage(core: &Core) -> Result<Usage, String> {
-    Ok(usage(&core.paths().cache, &root_of(core.current())?))
+    let root = root_of(core.current())?;
+    Ok(usage(&cache_dir(core, &root), &root))
 }
 
 pub fn clear_cache(core: &Core, kind: Kind) -> Result<(), String> {
@@ -21,7 +23,7 @@ pub fn clear_cache(core: &Core, kind: Kind) -> Result<(), String> {
         _ => Vec::new(),
     };
     close_for_clearing(core)?;
-    clear(&core.paths().cache, &root, kind)?;
+    clear(&cache_dir(core, &root), &root, kind)?;
     remove_plugins(unused)
 }
 
@@ -38,7 +40,7 @@ pub fn set_app_settings(core: &Core, s: settings::AppSettings) -> Result<(), Str
     settings::set_app_settings(core, &s)?;
     settings::apply(&s);
     if let Some(root) = root {
-        clear(&core.paths().cache, &root, Kind::Thumbs)?;
+        clear(&cache_dir(core, &root), &root, Kind::Thumbs)?;
     }
     Ok(())
 }
@@ -121,15 +123,13 @@ pub struct Unused {
 }
 
 fn size_of(path: &Path) -> u64 {
-    let Ok(m) = fs::symlink_metadata(path) else {
+    let Ok(m) = store::symlink_metadata(path) else {
         return 0;
     };
     if !m.is_dir() {
         return m.len();
     }
-    fs::read_dir(path).map_or(0, |rd| {
-        rd.filter_map(Result::ok).map(|e| size_of(&e.path())).sum()
-    })
+    store::read_dir(path).map_or(0, |rd| rd.iter().map(|e| size_of(&e.path)).sum())
 }
 
 fn library_files(cache: &Path, root: &Path) -> Vec<PathBuf> {
@@ -137,12 +137,12 @@ fn library_files(cache: &Path, root: &Path) -> Vec<PathBuf> {
     let (Some(dir), Some(stem)) = (main.parent(), main.file_stem().and_then(|s| s.to_str())) else {
         return Vec::new();
     };
-    let Ok(rd) = fs::read_dir(dir) else {
+    let Ok(rd) = store::read_dir(dir) else {
         return Vec::new();
     };
-    rd.filter_map(Result::ok)
-        .filter(|e| e.file_name().to_str().is_some_and(|n| n.starts_with(stem)))
-        .map(|e| e.path())
+    rd.into_iter()
+        .filter(|e| e.name.to_str().is_some_and(|n| n.starts_with(stem)))
+        .map(|e| e.path)
         .collect()
 }
 
@@ -155,10 +155,10 @@ pub fn usage(cache: &Path, root: &Path) -> Usage {
 }
 
 fn remove(p: &Path) -> Result<(), String> {
-    let r = if p.is_dir() {
-        fs::remove_dir_all(p)
+    let r = if store::is_dir(p) {
+        store::remove_dir_all(p)
     } else {
-        fs::remove_file(p)
+        store::remove_file(p)
     };
     match r {
         Ok(()) => Ok(()),

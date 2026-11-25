@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::sync_channel;
@@ -13,6 +12,7 @@ use crate::library::shortcut;
 use crate::plugin::{By, Fit, Media, Part, Registry, Runner};
 use crate::session::{Current, with, with_session};
 use crate::settings;
+use crate::store;
 use crate::thumb;
 
 /// サムネイルのために取り出す大きさの上限。
@@ -135,14 +135,14 @@ pub fn archive_extract(
 pub fn archive_text(core: &Core, id: String, path: String) -> Result<String, String> {
     let cur = core.current();
     let file = with(cur, |l| Ok(l.path(&format!("{id}!{path}"))?.to_owned()))?;
-    let bytes = fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let bytes = store::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub fn archive_waveform(core: &Core, id: String, path: String) -> Result<Vec<u8>, String> {
     let cur = core.current();
     let place = open(cur, &id)?.place;
-    Ok(fs::read(place.wave_path(&path)).unwrap_or_default())
+    Ok(store::read(&place.wave_path(&path)).unwrap_or_default())
 }
 
 #[derive(Clone, Serialize)]
@@ -196,7 +196,7 @@ fn make_thumb(runner: &mut Runner, e: &Entry, src: &Path, at: &ThumbFiles) -> bo
             })
         }
         Ok(None) => {
-            let _ = fs::write(&at.none, []);
+            let _ = store::write(&at.none, []);
             false
         }
         Err(err) => {
@@ -208,7 +208,7 @@ fn make_thumb(runner: &mut Runner, e: &Entry, src: &Path, at: &ThumbFiles) -> bo
 
 /// プラグインが作ったもの（音声ならジャケット）があれば描かない。
 fn draw_wave_thumb(at: &ThumbFiles, wave: &[u8], ratio: f64) -> Result<(), String> {
-    if at.png.exists() || at.drawn.exists() {
+    if store::exists(&at.png) || store::exists(&at.drawn) {
         return Ok(());
     }
     thumb::keep(&at.drawn, &thumb::draw_wave(wave, ratio)?);
@@ -272,15 +272,16 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
             let owner = o.plugins.thumb_version(&ext).unwrap_or_default();
             let at = o.place.thumb_files(e, edge, &owner);
             let info = at.info();
-            let tried = !wasm || at.png.exists() || at.none.exists() || info.is_some();
+            let tried =
+                !wasm || store::exists(&at.png) || store::exists(&at.none) || info.is_some();
             let needs = Needs {
                 wasm: !tried,
-                wave: waves && !at.wave.exists(),
+                wave: waves && !store::exists(&at.wave),
             };
             if !needs.wasm && !needs.wave {
                 if waves
                     && at.shown().is_none()
-                    && let Ok(wave) = fs::read(&at.wave)
+                    && let Ok(wave) = store::read(&at.wave)
                     && let Err(err) = draw_wave_thumb(&at, &wave, o.plugins.ratio_of(&ext))
                 {
                     log::warn!("{}: {err}", e.path);
@@ -321,7 +322,7 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                     };
                     if !stop.load(Ordering::Relaxed) {
                         if let Some(parent) = t.at.png.parent()
-                            && let Err(err) = fs::create_dir_all(parent)
+                            && let Err(err) = store::create_dir_all(parent)
                         {
                             log::warn!("{}: {err}", parent.display());
                         }
@@ -335,7 +336,7 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                             tell(&core, job, &t.entry.path, t.at.shown().as_ref());
                         }
                     }
-                    let _ = fs::remove_file(&t.file);
+                    let _ = store::remove_file(&t.file);
                 }
             })
         };

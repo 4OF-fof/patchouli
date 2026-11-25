@@ -1,8 +1,8 @@
 pub mod api;
 pub mod custom;
 
+use crate::store;
 use std::collections::{HashSet, VecDeque};
-use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -109,10 +109,10 @@ pub fn decoded_dir(thumbs: &Path, id: &str, format: &str) -> PathBuf {
 const DECODED: &str = "decoded";
 
 pub fn wave_path(thumbs: &Path, id: &str, src: &Path) -> Option<PathBuf> {
-    wave_path_of(thumbs, id, &fs::metadata(src).ok()?)
+    wave_path_of(thumbs, id, &store::metadata(src).ok()?)
 }
 
-pub fn wave_path_of(thumbs: &Path, id: &str, m: &fs::Metadata) -> Option<PathBuf> {
+pub fn wave_path_of(thumbs: &Path, id: &str, m: &store::Meta) -> Option<PathBuf> {
     path_of(&thumbs.join(WAVES), id, m, &Reads::new()).map(|p| p.with_extension("wave"))
 }
 
@@ -123,7 +123,7 @@ pub fn wave_thumb_path(thumbs: &Path, id: &str, src: &Path) -> Option<PathBuf> {
     path_for(&thumbs.join(WAVE_THUMBS), id, src, &Reads::new())
 }
 
-pub fn wave_thumb_path_of(thumbs: &Path, id: &str, m: &fs::Metadata) -> Option<PathBuf> {
+pub fn wave_thumb_path_of(thumbs: &Path, id: &str, m: &store::Meta) -> Option<PathBuf> {
     path_of(&thumbs.join(WAVE_THUMBS), id, m, &Reads::new())
 }
 
@@ -140,36 +140,32 @@ pub fn keep(out: &Path, bytes: &[u8]) {
         return;
     };
     let tmp = out.with_extension("tmp");
-    let r = fs::create_dir_all(dir)
-        .and_then(|()| fs::write(&tmp, bytes))
-        .and_then(|()| fs::rename(&tmp, out));
+    let r = store::create_dir_all(dir)
+        .and_then(|()| store::write(&tmp, bytes))
+        .and_then(|()| store::rename(&tmp, out));
     if let Err(e) = r {
         log::warn!("キャッシュに保存できない: {}: {e}", out.display());
-        let _ = fs::remove_file(&tmp);
+        let _ = store::remove_file(&tmp);
         return;
     }
     let place = place_of(name);
-    for e in fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-    {
-        let n = e.file_name();
-        if n.to_str()
+    for e in store::read_dir(dir).into_iter().flatten() {
+        if e.name
+            .to_str()
             .is_some_and(|n| n != name && place_of(n) == place)
         {
-            let _ = fs::remove_file(e.path());
+            let _ = store::remove_file(&e.path);
         }
     }
 }
 
 /// 置き場所の名前は項目の ID から決め、名前を変えたり移したりしても同じものを使う。中身の版は元の更新日時と大きさで決める。
 pub fn path_for(dir: &Path, id: &str, src: &Path, reads: &Reads) -> Option<PathBuf> {
-    path_of(dir, id, &fs::metadata(src).ok()?, reads)
+    path_of(dir, id, &store::metadata(src).ok()?, reads)
 }
 
 /// path_for の、元のファイルの情報をもう持っているときのもの
-pub fn path_of(dir: &Path, id: &str, m: &fs::Metadata, reads: &Reads) -> Option<PathBuf> {
+pub fn path_of(dir: &Path, id: &str, m: &store::Meta, reads: &Reads) -> Option<PathBuf> {
     let t = m
         .modified()
         .ok()?
@@ -208,20 +204,21 @@ fn place_of(name: &str) -> Option<&str> {
 ///
 /// 書きかけ（.tmp）と、since より後に書いたもの（current を作るために読んでいるあいだに取り込んだものなど）には触らない。
 pub fn prune(dir: &Path, current: &[PathBuf], all_found: bool, since: SystemTime) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
+    let Ok(rd) = store::read_dir(dir) else { return };
     let names: HashSet<&str> = current
         .iter()
         .filter_map(|p| p.file_name()?.to_str())
         .collect();
     let places: HashSet<&str> = names.iter().filter_map(|n| place_of(n)).collect();
-    for e in rd.filter_map(Result::ok) {
-        let name = e.file_name();
-        let Some(name) = name.to_str() else { continue };
-        if e.file_type().is_ok_and(|t| t.is_dir()) {
+    for e in rd {
+        let Some(name) = e.name.to_str() else {
+            continue;
+        };
+        if e.meta.as_ref().is_some_and(store::Meta::is_dir) {
             if name == DECODED && all_found {
-                prune_decoded(&e.path(), &places, since);
+                prune_decoded(&e.path, &places, since);
             } else if (name == WAVES || name == WAVE_THUMBS) && all_found {
-                prune_gone(&e.path(), &places, since);
+                prune_gone(&e.path, &places, since);
             }
             continue;
         }
@@ -232,51 +229,45 @@ pub fn prune(dir: &Path, current: &[PathBuf], all_found: bool, since: SystemTime
             Some(place) => places.contains(place) || all_found,
             None => true,
         };
-        if stale && let Err(err) = fs::remove_file(e.path()) {
-            log::warn!("古いサムネイルを消せない: {}: {err}", e.path().display());
+        if stale && let Err(err) = store::remove_file(&e.path) {
+            log::warn!("古いサムネイルを消せない: {}: {err}", e.path.display());
         }
     }
 }
 
-fn newer(e: &fs::DirEntry, since: SystemTime) -> bool {
-    e.metadata()
-        .and_then(|m| m.modified())
-        .is_ok_and(|t| t >= since)
+fn newer(e: &store::DirItem, since: SystemTime) -> bool {
+    e.meta
+        .as_ref()
+        .and_then(|m| m.modified().ok())
+        .is_some_and(|t| t >= since)
 }
 
 fn prune_decoded(dir: &Path, places: &HashSet<&str>, since: SystemTime) {
-    for d in fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-    {
-        prune_gone(&d.path(), places, since);
+    for d in store::read_dir(dir).into_iter().flatten() {
+        prune_gone(&d.path, places, since);
     }
 }
 
 fn prune_gone(dir: &Path, places: &HashSet<&str>, since: SystemTime) {
-    for e in fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-    {
-        let name = e.file_name();
-        let Some(name) = name.to_str() else { continue };
+    for e in store::read_dir(dir).into_iter().flatten() {
+        let Some(name) = e.name.to_str() else {
+            continue;
+        };
         if name.ends_with(".tmp")
             || place_of(name).is_some_and(|p| places.contains(p))
             || newer(&e, since)
         {
             continue;
         }
-        if let Err(err) = fs::remove_file(e.path()) {
-            log::warn!("古いキャッシュを消せない: {}: {err}", e.path().display());
+        if let Err(err) = store::remove_file(&e.path) {
+            log::warn!("古いキャッシュを消せない: {}: {err}", e.path.display());
         }
     }
 }
 
 pub fn shrink(src: &Path, edge: u32) -> Result<Vec<u8>, String> {
     let err = |e: String| format!("{}: {e}", src.display());
-    let bytes = fs::read(src).map_err(|e| err(e.to_string()))?;
+    let bytes = store::read(src).map_err(|e| err(e.to_string()))?;
     shrink_bytes(&bytes, edge).map_err(err)
 }
 
@@ -471,7 +462,7 @@ fn make_wave_job(runner: &mut Runner, job: &Job, limit: u32) {
     let Some(out) = wave_path(&job.dir, &job.id, &job.src) else {
         return;
     };
-    if out.exists() {
+    if store::exists(&out) {
         return;
     }
     match make_wave(runner, &job.ext, &job.src, limit) {
@@ -500,11 +491,11 @@ pub fn place(image: &[u8], original: Option<(u32, u32)>, out: &Path) -> Result<(
     let size = imagesize::blob_size(&png).map_err(|e| e.to_string())?;
     let (w, h) = (size.width as u32, size.height as u32);
     if let Some(dir) = out.parent() {
-        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        store::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     let tmp = out.with_extension("tmp");
-    fs::write(&tmp, &png).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, out).map_err(|e| e.to_string())?;
+    store::write(&tmp, &png).map_err(|e| e.to_string())?;
+    store::rename(&tmp, out).map_err(|e| e.to_string())?;
     Ok(original.filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((w, h)))
 }
 

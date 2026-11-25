@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::ai::decisions::{self, Decision};
 use crate::ai::{embed, vectors};
 use crate::library::StoredItem;
+use crate::store;
 
 const STOP: &[&str] = &[
     "img", "dsc", "image", "download", "untitled", "copy", "final", "rec", "audio", "sound",
@@ -710,7 +711,7 @@ fn build(
         bias: m.weights.1,
     };
     if let Ok(s) = serde_json::to_string(&saved) {
-        let _ = std::fs::write(path.with_file_name("weights.json"), s);
+        let _ = store::write(&path.with_file_name("weights.json"), s);
     }
     Ok(Some(m))
 }
@@ -725,7 +726,7 @@ fn last() -> &'static Mutex<Option<Arc<Model>>> {
 /// 初めて提案した時刻を付ける。キャッシュのフォルダに残し、前から出ている提案は前の時刻を引き継ぐ。
 fn stamp(thumbs: &Path, s: &mut HashMap<String, Suggestion>) {
     let path = vectors::path_for(thumbs).with_file_name("suggested.json");
-    let prev: HashMap<String, u64> = std::fs::read(&path)
+    let prev: HashMap<String, u64> = store::read(&path)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
         .unwrap_or_default();
@@ -736,7 +737,7 @@ fn stamp(thumbs: &Path, s: &mut HashMap<String, Suggestion>) {
         kept.insert(id.clone(), x.at);
     }
     if let Ok(t) = serde_json::to_string(&kept) {
-        let _ = std::fs::write(path, t);
+        let _ = store::write(&path, t);
     }
 }
 

@@ -14,6 +14,7 @@ use crate::ai::embed;
 use crate::ai::vectors::{self, Store};
 use crate::library::{StoredItem, shortcut};
 use crate::plugin::{By, ExcerptBudget, ExcerptMedia, ExcerptPart, Part, Registry, Runner};
+use crate::store;
 use crate::thumb;
 
 fn budget() -> ExcerptBudget {
@@ -137,7 +138,7 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     let key = budget_key();
     for it in items.iter().filter(|it| !it.note) {
         let ext = it.ext.to_lowercase();
-        let thumb = it.source_thumb().filter(|t| t.is_file()).cloned();
+        let thumb = it.source_thumb().filter(|t| store::is_file(t)).cloned();
         let link = (ext == shortcut::EXT)
             .then(|| shortcut::url_of(&it.file))
             .flatten()
@@ -316,7 +317,7 @@ fn embed_work(w: &Work, stop: &AtomicBool) -> Result<Option<Embedded>, String> {
         }
         Some(embed::normalize(sum))
     } else if let Some(t) = &w.thumb {
-        Some(embed::image(&std::fs::read(t).map_err(|e| e.to_string())?)?)
+        Some(embed::image(&store::read(t).map_err(|e| e.to_string())?)?)
     } else {
         None
     };

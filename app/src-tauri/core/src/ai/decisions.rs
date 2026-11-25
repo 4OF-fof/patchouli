@@ -2,12 +2,12 @@
 //! 書き足すだけで、元に戻すときは取り消しの行を足す。
 
 use std::collections::{HashMap, HashSet};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::library::STATE_DIR;
+use crate::store;
 
 const DIR: &str = "tag-decisions";
 
@@ -34,18 +34,13 @@ fn dir(root: &Path) -> PathBuf {
 
 fn append(root: &Path, device: &str, lines: &[Line]) -> Result<(), String> {
     let d = dir(root);
-    std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let mut f = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(d.join(format!("{device}.jsonl")))
-        .map_err(|e| e.to_string())?;
+    store::create_dir_all(&d).map_err(|e| e.to_string())?;
     let mut text = String::new();
     for l in lines {
         text.push_str(&serde_json::to_string(l).map_err(|e| e.to_string())?);
         text.push('\n');
     }
-    f.write_all(text.as_bytes()).map_err(|e| e.to_string())
+    store::append(&d.join(format!("{device}.jsonl")), text.as_bytes()).map_err(|e| e.to_string())
 }
 
 pub fn record(
@@ -87,14 +82,14 @@ pub fn undo(root: &Path, device: &str, item: &str) -> Result<(), String> {
 pub fn load(root: &Path) -> (Vec<Decision>, HashSet<String>) {
     let mut out = Vec::new();
     let mut reviewed = HashSet::new();
-    let Ok(rd) = std::fs::read_dir(dir(root)) else {
+    let Ok(rd) = store::read_dir(&dir(root)) else {
         return (out, reviewed);
     };
-    for e in rd.filter_map(Result::ok) {
-        if e.path().extension().is_none_or(|x| x != "jsonl") {
+    for e in rd {
+        if e.path.extension().is_none_or(|x| x != "jsonl") {
             continue;
         }
-        let text = std::fs::read_to_string(e.path()).unwrap_or_default();
+        let text = store::read_to_string(&e.path).unwrap_or_default();
         let mut kept: HashMap<String, Vec<(String, bool)>> = HashMap::new();
         for l in text.lines() {
             match serde_json::from_str::<Line>(l) {

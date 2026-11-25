@@ -148,7 +148,7 @@ fn pick_library(app: &AppHandle, key: &str, p: &Value) -> Result<Option<KnownLib
         .map(str::trim)
         .filter(|s| !s.is_empty());
     if let Some(spec) = spec {
-        return find_library(&core, spec).map(Some);
+        return find_library(&core, spec, key != CLI).map(Some);
     }
     if key != CLI {
         return Ok(None);
@@ -156,7 +156,7 @@ fn pick_library(app: &AppHandle, key: &str, p: &Value) -> Result<Option<KnownLib
     let Some(id) = settings::remote(&core)?.library else {
         return Ok(None);
     };
-    find_library(&core, &id).map(Some).map_err(|_| {
+    find_library(&core, &id, false).map(Some).map_err(|_| {
         "CLI の既定のライブラリが見つかりません。Patchouli の設定の「コネクタ」で選び直すか、--library で指定してください"
             .into()
     })
@@ -186,7 +186,8 @@ fn enter(app: &AppHandle, c: &Client) -> Result<u64, (i64, String)> {
     match current_library(&core) {
         Some((session, _, ident)) if ident.id == want => Ok(session),
         _ => {
-            let name = find_library(&core, want).map_or_else(|_| want.to_owned(), |l| l.name);
+            let name = find_library(&core, want, c.key != CLI)
+                .map_or_else(|_| want.to_owned(), |l| l.name);
             Err((
                 FAILED,
                 format!("ライブラリ「{name}」はアプリで開かれていません"),
@@ -240,7 +241,19 @@ fn dispatch(
             Refused::Denied(e) => (DENIED, e),
         })?;
     let session = needs_library(op, p).then(|| enter(app, c)).transpose()?;
-    let result = ops::call(app, method, p).map_err(|e| (FAILED, e))?;
+    let mut result = ops::call(app, method, p).map_err(|e| (FAILED, e))?;
+    // 秘匿ライブラリは CLI からは指定できないので、ないものとして見せる
+    if method == "libraries.list"
+        && c.key == CLI
+        && let Some(list) = result.as_array_mut()
+    {
+        list.retain(|l| l.get("secret") != Some(&Value::Bool(true)));
+        for l in list.iter_mut() {
+            if let Some(m) = l.as_object_mut() {
+                m.remove("secret");
+            }
+        }
+    }
     // 操作のあいだに画面でライブラリを切り替えていたら、別のライブラリの結果を返さない
     if let Some(session) = session
         && current_library(&app.state::<Core>()).map(|(s, _, _)| s) != Some(session)

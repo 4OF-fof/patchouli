@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use patchouli_core::session::with;
-use patchouli_core::{Core, plugin, settings, tidy};
+use patchouli_core::{Core, plugin, settings, store, tidy};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 
@@ -101,6 +101,9 @@ pub async fn pick_dev_path(app: tauri::AppHandle, repo: bool) -> Result<Option<P
 #[tauri::command]
 pub async fn reveal_item(core: State<'_, Core>, id: String) -> Result<(), String> {
     let path = with(core.current(), |l| Ok(l.path(&id)?.to_owned()))?;
+    if store::sealed(&path) {
+        return Err("秘匿ライブラリのファイルはエクスプローラーで表示できません".into());
+    }
     os::reveal(&path)
 }
 
@@ -113,12 +116,20 @@ pub async fn open_item_default(core: State<'_, Core>, id: String) -> Result<(), 
         }
         Ok(path.to_owned())
     })?;
-    os::open(&path)
+    // 秘匿ライブラリのファイルは、一時フォルダに復号して渡す。ほかのアプリがいつ使い終えるか分からないので、アプリを閉じるまで残す
+    let local = store::local(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    os::open(local.path())?;
+    local.keep();
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn item_path(core: State<'_, Core>, id: String) -> Result<PathBuf, String> {
-    with(core.current(), |l| Ok(l.path(&id)?.to_owned()))
+    let path = with(core.current(), |l| Ok(l.path(&id)?.to_owned()))?;
+    if store::sealed(&path) {
+        return Err("秘匿ライブラリのファイルのパスはコピーできません".into());
+    }
+    Ok(path)
 }
 
 #[tauri::command]

@@ -228,6 +228,7 @@ pub fn run() {
                 patchouli_core::plugin::hooks::wait(tray::QUIT_WAIT);
                 patchouli_core::plugin::jobs::wait(tray::QUIT_WAIT);
                 patchouli_core::ai::embed::shutdown();
+                patchouli_core::store::shutdown();
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => tray::show_main(app),

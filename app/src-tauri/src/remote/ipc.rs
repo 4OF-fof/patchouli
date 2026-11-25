@@ -74,8 +74,10 @@ pub(crate) async fn remote_status(app: AppHandle) -> Result<RemoteStatus, String
         extensions: r.extensions,
         clients,
         library: r.library,
+        // 秘匿ライブラリは CLI からは指定できないので、既定の候補に出さない
         libraries: libraries::libraries(&app.state::<Core>())?
             .into_iter()
+            .filter(|l| !l.secret)
             .filter_map(|l| {
                 Some(LibraryChoice {
                     id: l.id?,

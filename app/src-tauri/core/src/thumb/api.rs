@@ -12,6 +12,7 @@ use crate::link;
 use crate::plugin::{By, Fit, Media, Part, Reads, Registry, Runner};
 use crate::session::{Current, with_session};
 use crate::settings;
+use crate::store;
 use crate::thumb;
 use crate::thumb::custom;
 
@@ -30,8 +31,8 @@ struct Present(HashMap<PathBuf, HashSet<std::ffi::OsString>>);
 impl Present {
     fn names(&mut self, dir: &Path) -> &mut HashSet<std::ffi::OsString> {
         self.0.entry(dir.to_owned()).or_insert_with(|| {
-            std::fs::read_dir(dir)
-                .map(|rd| rd.flatten().map(|e| e.file_name()).collect())
+            store::read_dir(dir)
+                .map(|rd| rd.into_iter().map(|e| e.name).collect())
                 .unwrap_or_default()
         })
     }
@@ -39,7 +40,7 @@ impl Present {
     fn has(&mut self, p: &Path) -> bool {
         match (p.parent(), p.file_name()) {
             (Some(dir), Some(name)) => self.names(dir).contains(name),
-            _ => p.exists(),
+            _ => store::exists(p),
         }
     }
 
@@ -52,18 +53,18 @@ impl Present {
 
 /// 元のファイルの更新日時と大きさ。Windows ではフォルダを読んだときに届くので、フォルダごとに一度に読む
 #[derive(Default)]
-struct Stats(HashMap<PathBuf, HashMap<std::ffi::OsString, std::fs::Metadata>>);
+struct Stats(HashMap<PathBuf, HashMap<std::ffi::OsString, store::Meta>>);
 
 impl Stats {
-    fn of(&mut self, p: &Path) -> Option<std::fs::Metadata> {
+    fn of(&mut self, p: &Path) -> Option<store::Meta> {
         if let (Some(dir), Some(name)) = (p.parent(), p.file_name()) {
             let list = self.0.entry(dir.to_owned()).or_insert_with(|| {
-                std::fs::read_dir(dir)
+                store::read_dir(dir)
                     .map(|rd| {
-                        rd.flatten()
-                            .filter_map(|e| Some((e.file_name(), e.metadata().ok()?)))
+                        rd.into_iter()
+                            .filter_map(|e| Some((e.name, e.meta?)))
                             // リンクは、たどった先を問い合わせる
-                            .filter(|(_, m)| !m.file_type().is_symlink())
+                            .filter(|(_, m)| !m.is_symlink())
                             .collect()
                     })
                     .unwrap_or_default()
@@ -72,7 +73,7 @@ impl Stats {
                 return Some(m.clone());
             }
         }
-        std::fs::metadata(p).ok()
+        store::metadata(p).ok()
     }
 }
 
@@ -134,11 +135,11 @@ pub fn plan_thumbs<'a>(
         current.push(out.clone());
         // 前の版は、波形から描いたものもジャケットと同じ場所に置いていて、見分けられないので作り直す
         if mixed && waves {
-            let _ = std::fs::remove_file(&out);
+            let _ = store::remove_file(&out);
             made.forget(&out);
         }
         if it.ext == shortcut::EXT && it.width.zip(it.height) == Some(shortcut::DRAWN_ICON) {
-            let _ = std::fs::remove_file(&out);
+            let _ = store::remove_file(&out);
             made.forget(&out);
             (it.width, it.height) = (None, None);
         }
@@ -154,7 +155,9 @@ pub fn plan_thumbs<'a>(
         let ask = by == Some(By::Wasm) && info.is_none();
         if let Some(found) = found {
             if it.width.is_none()
-                && let Ok(s) = imagesize::size(&found)
+                && let Some(s) = store::open(&found)
+                    .ok()
+                    .and_then(|f| imagesize::reader_size(std::io::BufReader::new(f)).ok())
             {
                 (it.width, it.height) = (Some(s.width as u32), Some(s.height as u32));
             }
@@ -273,25 +276,22 @@ pub fn wave_thumb(
     ext: &str,
 ) -> Result<(), String> {
     let err = || format!("{} の読み込みに失敗しました", src.display());
-    let Some(wave) = thumb::wave_path(thumbs, id, src).and_then(|p| std::fs::read(p).ok()) else {
+    let Some(wave) = thumb::wave_path(thumbs, id, src).and_then(|p| store::read(&p).ok()) else {
         return Ok(());
     };
     let reads = reads_now(plugins, cache.thumb_read(src)?.as_ref(), ext);
     // プラグインが作ったもの（音声ならジャケット）があれば、そちらをサムネイルにする
-    if thumb::path_for(thumbs, id, src, &reads)
-        .ok_or_else(err)?
-        .exists()
-    {
+    if store::exists(&thumb::path_for(thumbs, id, src, &reads).ok_or_else(err)?) {
         return Ok(());
     }
     let out = thumb::wave_thumb_path(thumbs, id, src).ok_or_else(err)?;
-    if out.exists() {
+    if store::exists(&out) {
         return Ok(());
     }
     let png = thumb::draw_wave(&wave, plugins.ratio_of(ext))?;
     let size = imagesize::blob_size(&png).map_err(|e| format!("{}: {e}", src.display()))?;
     thumb::keep(&out, &png);
-    if !out.exists() {
+    if !store::exists(&out) {
         return Err(err());
     }
     tell_thumb(
@@ -460,7 +460,7 @@ fn show_changed(core: &Core, cur: &Current, item: StoredItem) -> Result<(), Stri
 /// 画面で選んだ画像を、id のサムネイルにする。
 pub fn pick_custom_thumb(core: &Core, id: String, path: &Path) -> Result<Applied, String> {
     let cur = core.current();
-    let image = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let image = store::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let png = thumb::shrink_bytes(&image, custom::EDGE)
         .map_err(|e| format!("画像の読み込みに失敗しました：{e}"))?;
     apply_custom(core, cur, &id, &png)
@@ -491,7 +491,7 @@ pub fn waveform(core: &Core, id: String) -> Result<Vec<u8>, String> {
         let (path, _) = s.lib.asset(&id)?;
         Ok(thumb::wave_path(&s.thumbs, &id, path))
     })?;
-    let bytes = path.and_then(|p| std::fs::read(p).ok()).unwrap_or_default();
+    let bytes = path.and_then(|p| store::read(&p).ok()).unwrap_or_default();
     Ok(bytes)
 }
 

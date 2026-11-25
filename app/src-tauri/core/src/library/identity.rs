@@ -1,4 +1,5 @@
 //! ライブラリの ID と名前。CLI や外部アプリは、これでライブラリを指定する。
+//! 秘匿ライブラリでは、鍵がなくても読めるよう、暗号化しない見出しに書く。
 
 use std::path::{Path, PathBuf};
 
@@ -6,6 +7,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::{STATE_DIR, STATE_FILE, name_of, new_id, read_json, write_json};
+use crate::store::seal;
 
 const ID: &str = "id";
 const NAME: &str = "name";
@@ -30,6 +32,13 @@ fn text(m: &Map<String, Value>, key: &str) -> Option<String> {
 
 /// 書いてある ID と名前。ID がなければ None。名前がなければフォルダ名にする。
 pub fn read(root: &Path) -> Option<Identity> {
+    if seal::is_secret(root) {
+        let h = seal::header(root).ok().flatten()?;
+        return Some(Identity {
+            id: h.id,
+            name: h.name,
+        });
+    }
     let m = read_json(&path(root)).ok().flatten()?;
     Some(Identity {
         id: text(&m, ID)?,
@@ -39,7 +48,7 @@ pub fn read(root: &Path) -> Option<Identity> {
 
 fn update(root: &Path, f: impl FnOnce(&mut Map<String, Value>)) -> Result<(), String> {
     let dir = root.join(STATE_DIR);
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    crate::store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let p = path(root);
     let mut m = read_json(&p)
         .map_err(|e| format!("{}: {e}", p.display()))?
@@ -50,6 +59,9 @@ fn update(root: &Path, f: impl FnOnce(&mut Map<String, Value>)) -> Result<(), St
 
 /// ID と名前を返す。まだなければ書く。名前の既定はフォルダ名。
 pub fn ensure(root: &Path) -> Result<Identity, String> {
+    if seal::is_secret(root) {
+        return read(root).ok_or_else(|| "秘匿ライブラリの見出しを読めません".into());
+    }
     let m = read_json(&path(root))?.unwrap_or_default();
     if let (Some(id), Some(name)) = (text(&m, ID), text(&m, NAME)) {
         return Ok(Identity { id, name });
@@ -69,6 +81,13 @@ pub fn rename(root: &Path, name: &str) -> Result<Identity, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("ライブラリの名前を入力してください".into());
+    }
+    if seal::is_secret(root) {
+        let h = seal::rename(root, name)?;
+        return Ok(Identity {
+            id: h.id,
+            name: h.name,
+        });
     }
     let mut now = ensure(root)?;
     update(root, |m| {

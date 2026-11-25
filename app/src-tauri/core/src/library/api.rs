@@ -14,13 +14,15 @@ use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
 use crate::library::{
-    self, ItemPatch, Library, LibraryState, Opened, Place, StoredGroup, StoredItem, StoredProject, import,
+    self, ItemPatch, Library, LibraryState, Opened, Place, StoredGroup, StoredItem, StoredProject,
+    import,
 };
 use crate::plugin::api::{dev_places, plugin_dir, plugin_ids};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
 use crate::search;
 use crate::session::{Current, Session, cache_dir, library_root, next_session, with, with_session};
 use crate::settings;
+use crate::store::{self, seal, vault};
 use crate::thumb;
 use crate::thumb::api::{make_thumbs, plan_thumbs, spawn_thumbs};
 
@@ -64,6 +66,12 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     if let Some(opened) = reopen(core, &root) {
         return opened;
     }
+    let secret = seal::is_secret(&root);
+    if secret && !vault::mounted(&root) && !seal::unlock_remembered(&root)? {
+        let name =
+            library::identity::read(&root).map_or_else(|| library::name_of(&root), |i| i.name);
+        return Err(format!("秘匿ライブラリ「{name}」はロックされています"));
+    }
     lock_library(&root)?;
     let identity = library::identity::ensure(&root)?;
     let (plugins, plugin_problems) =
@@ -72,20 +80,23 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     if let Err(e) = settings::remember(core, &root, plugin_ids(&root).unwrap_or_default()) {
         log::warn!("開いたライブラリを覚えられない: {e}");
     }
-    let cache_dir = cache_dir(core)?;
+    let cache_dir = cache_dir(core, &root);
     let cache_path = cache::path_for(&cache_dir, &root);
     cache::touch(&cache_path);
     let cache = Arc::new(Cache::open(&cache_path, &root));
-    {
+    if !secret {
         let (dir, root) = (cache_dir.clone(), root.clone());
         background::spawn(move || cache::sweep(&dir, &root));
     }
     let thumbs = thumb::dir_for(&cache_dir, &root);
-    std::fs::create_dir_all(&thumbs).map_err(|e| format!("{}: {e}", thumbs.display()))?;
+    store::create_dir_all(&thumbs).map_err(|e| format!("{}: {e}", thumbs.display()))?;
     let archives = archive::dir_for(&cache_dir, &root);
-    std::fs::create_dir_all(&archives).map_err(|e| format!("{}: {e}", archives.display()))?;
-    for dir in [&root, &thumbs, &archives] {
-        core.host().allow_dir(dir)?;
+    store::create_dir_all(&archives).map_err(|e| format!("{}: {e}", archives.display()))?;
+    // 秘匿ライブラリのファイルは、画面には専用の読み込み口から渡す
+    if !secret {
+        for dir in [&root, &thumbs, &archives] {
+            core.host().allow_dir(dir)?;
+        }
     }
     let (lib, mut opened, checking) =
         match Library::cached(&root, Arc::clone(&plugins), Arc::clone(&cache)) {
@@ -110,8 +121,14 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         };
     opened.problems.extend(plugin_problems);
     opened.library = Some(identity.clone());
+    opened.secret = secret;
     let runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
     let id = next_session();
+    let prev = core
+        .current()
+        .lock()
+        .as_ref()
+        .map(|s| s.lib.root().to_owned());
     *core.current().lock() = Some(Session {
         id,
         library: identity,
@@ -124,8 +141,17 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         problems: opened.problems.clone(),
         search: search::Shared::default(),
         edited: HashSet::new(),
-        watch: library::watch::start(core, id, &root),
+        // 秘匿ライブラリは、置き場所の名前が暗号化してあるので見張らない
+        watch: if secret {
+            None
+        } else {
+            library::watch::start(core, id, &root)
+        },
     });
+    // 切り替える前の秘匿ライブラリは、鍵を手放して閉じる
+    if let Some(prev) = prev.filter(|p| *p != root && vault::mounted(p)) {
+        seal::lock(&prev);
+    }
     // キャッシュから開いたときは、確かめ終えてから作る
     if !checking && settings::auto_tag(core).unwrap_or(false) {
         content::collect(core, &plugins, &opened.items, &thumbs);
@@ -153,6 +179,7 @@ fn reopen(core: &Core, root: &Path) -> Option<Result<Opened, String>> {
         let opened = s.lib.snapshot().map(|mut o| {
             o.problems = s.problems.clone();
             o.library = Some(s.library.clone());
+            o.secret = vault::mounted(root);
             o
         });
         (opened, Arc::clone(&s.plugins), s.thumbs.clone())
@@ -333,6 +360,10 @@ pub struct KnownLibrary {
     pub opened: f64,
     pub exists: bool,
     pub current: bool,
+    /// 秘匿ライブラリ。CLI からは指定できない
+    pub secret: bool,
+    /// 秘匿ライブラリで、鍵を開いていない
+    pub locked: bool,
 }
 
 pub fn libraries(core: &Core) -> Result<Vec<KnownLibrary>, String> {
@@ -345,12 +376,15 @@ pub fn libraries(core: &Core) -> Result<Vec<KnownLibrary>, String> {
                 Some((_, ident)) if is_current => Some(ident.clone()),
                 _ => library::identity::read(&r.path),
             };
+            let secret = seal::is_secret(&r.path);
             KnownLibrary {
                 id: ident.as_ref().map(|i| i.id.clone()),
                 name: ident.map_or_else(|| library::name_of(&r.path), |i| i.name),
                 exists: r.path.is_dir(),
                 current: is_current,
                 opened: r.opened,
+                secret,
+                locked: secret && !vault::mounted(&r.path),
                 path: r.path,
             }
         })
@@ -364,10 +398,13 @@ pub fn current_library(core: &Core) -> Option<(u64, PathBuf, library::identity::
         .map(|s| (s.id, s.lib.root().to_owned(), s.library.clone()))
 }
 
-/// CLI や外部アプリが指定したライブラリ。ID か名前で探す。
-pub fn find_library(core: &Core, spec: &str) -> Result<KnownLibrary, String> {
+/// CLI や外部アプリが指定したライブラリ。ID か名前で探す。secret でなければ、秘匿ライブラリはないものとして扱う。
+pub fn find_library(core: &Core, spec: &str, secret: bool) -> Result<KnownLibrary, String> {
     let spec = spec.trim();
-    let all = libraries(core)?;
+    let all: Vec<KnownLibrary> = libraries(core)?
+        .into_iter()
+        .filter(|l| secret || !l.secret)
+        .collect();
     let by_id: Vec<&KnownLibrary> = all
         .iter()
         .filter(|l| l.id.as_deref() == Some(spec))

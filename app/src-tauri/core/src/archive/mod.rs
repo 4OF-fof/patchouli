@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 
 use crate::plugin::{ArchiveOut, Runner};
-use crate::{library, thumb};
+use crate::{library, store, thumb};
 
 const ENTRIES: &str = "entries.json";
 const FILES: &str = "files";
@@ -161,34 +161,34 @@ fn io_error(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
 }
 
 fn size_of(dir: &Path) -> u64 {
-    let Ok(rd) = fs::read_dir(dir) else {
+    let Ok(rd) = store::read_dir(dir) else {
         return 0;
     };
-    rd.flatten()
-        .map(|e| match e.metadata() {
-            Ok(m) if m.is_dir() => size_of(&e.path()),
-            Ok(m) => m.len(),
-            Err(_) => 0,
+    rd.into_iter()
+        .map(|e| match &e.meta {
+            Some(m) if m.is_dir() => size_of(&e.path),
+            Some(m) => m.len(),
+            None => 0,
         })
         .sum()
 }
 
 /// 使った順は目次の更新日時で見る。
 fn last_used(dir: &Path) -> SystemTime {
-    fs::metadata(dir.join(ENTRIES))
+    store::metadata(&dir.join(ENTRIES))
         .and_then(|m| m.modified())
         .unwrap_or(UNIX_EPOCH)
 }
 
 /// 置き場が大きくなりすぎたら、使っていないアーカイブのものから消す。keep は使っている最中なので残す。
 fn trim(base: &Path, keep: &Path) {
-    let Ok(rd) = fs::read_dir(base) else {
+    let Ok(rd) = store::read_dir(base) else {
         return;
     };
     let mut dirs: Vec<(PathBuf, SystemTime, u64)> = rd
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir())
+        .into_iter()
+        .filter(store::DirItem::is_dir)
+        .map(|e| e.path)
         .map(|p| {
             let (used, size) = (last_used(&p), size_of(&p));
             (p, used, size)
@@ -203,7 +203,7 @@ fn trim(base: &Path, keep: &Path) {
         if dir == keep {
             continue;
         }
-        match fs::remove_dir_all(&dir) {
+        match store::remove_dir_all(&dir) {
             Ok(()) => total -= size,
             Err(e) => log::warn!("取り出したファイルを消せない: {}: {e}", dir.display()),
         }
@@ -234,14 +234,15 @@ pub struct Shown {
 impl ThumbFiles {
     /// プラグインが返した出し方。まだ作っていなければ None。
     pub fn info(&self) -> Option<thumb::Info> {
-        serde_json::from_slice(&fs::read(&self.info).ok()?).ok()
+        serde_json::from_slice(&store::read(&self.info).ok()?).ok()
     }
 
     pub fn shown(&self) -> Option<Shown> {
         [(&self.png, false), (&self.drawn, true)]
             .into_iter()
             .find_map(|(file, wave)| {
-                let s = imagesize::size(file).ok()?;
+                let f = std::io::BufReader::new(store::open(file).ok()?);
+                let s = imagesize::reader_size(f).ok()?;
                 Some(Shown {
                     file: file.clone(),
                     size: (s.width as u32, s.height as u32),
@@ -263,7 +264,7 @@ pub struct Place {
 
 impl Place {
     pub fn new(base: &Path, id: &str, src: &Path, ext: &str) -> Result<Place, String> {
-        let m = fs::metadata(src).map_err(io_error(src))?;
+        let m = store::metadata(src).map_err(io_error(src))?;
         let stamp = m
             .modified()
             .ok()
@@ -284,12 +285,8 @@ impl Place {
 
     fn cached_entries(&self) -> Option<Vec<Entry>> {
         let path = self.entries_path();
-        let list = serde_json::from_slice(&fs::read(&path).ok()?).ok()?;
-        if let Err(e) = fs::OpenOptions::new()
-            .write(true)
-            .open(&path)
-            .and_then(|f| f.set_modified(SystemTime::now()))
-        {
+        let list = serde_json::from_slice(&store::read(&path).ok()?).ok()?;
+        if let Err(e) = store::set_modified(&path, SystemTime::now()) {
             log::warn!("使った時刻を残せない: {}: {e}", path.display());
         }
         Some(list)
@@ -324,7 +321,7 @@ impl Place {
                 encrypted: e.encrypted,
             })
             .collect();
-        fs::create_dir_all(&self.dir).map_err(io_error(&self.dir))?;
+        store::create_dir_all(&self.dir).map_err(io_error(&self.dir))?;
         let json = serde_json::to_vec(&list).map_err(|e| e.to_string())?;
         library::write_file(&self.entries_path(), json)?;
         Ok(list)
@@ -337,15 +334,20 @@ impl Place {
                 ENTRY_MAX >> 30
             ));
         }
-        fs::create_dir_all(&self.dir).map_err(io_error(&self.dir))?;
-        let free = fs4::available_space(&self.dir).map_err(io_error(&self.dir))?;
+        store::create_dir_all(&self.dir).map_err(io_error(&self.dir))?;
+        let free = store::available_space(&self.dir).map_err(io_error(&self.dir))?;
         if free < size.saturating_add(MARGIN) {
             return Err("空き容量が足りないため開けません".into());
         }
         Ok(())
     }
 
+    /// プラグインが少しずつ書き足すので、秘匿ライブラリでは暗号化しない一時フォルダに置く。
     fn work_dir(&self, job: u32) -> PathBuf {
+        if store::sealed(&self.dir) {
+            let key = hex(&[self.dir.as_os_str().as_encoded_bytes()]);
+            return store::work_dir(&format!("{key}-{job}"));
+        }
         self.dir.join(WORK).join(job.to_string())
     }
 
@@ -360,12 +362,12 @@ impl Place {
             .join(FILES)
             .join(hex(&[e.path.as_bytes()]))
             .join(&name);
-        if out.is_file() {
+        if store::is_file(&out) {
             return Ok(out);
         }
         self.check_room(e.size)?;
         let work = self.work_dir(job);
-        fs::create_dir_all(&work).map_err(io_error(&work))?;
+        store::create_dir_all(&work).map_err(io_error(&work))?;
         let tmp = work.join(&name);
         let placed = fs::File::create(&tmp)
             .map_err(io_error(&tmp))
@@ -386,13 +388,13 @@ impl Place {
             })
             .and_then(|()| {
                 let parent = out.parent().ok_or("取り出し先が不正です")?;
-                fs::create_dir_all(parent).map_err(io_error(parent))?;
-                match fs::rename(&tmp, &out) {
-                    Err(_) if out.is_file() => Ok(()),
+                store::create_dir_all(parent).map_err(io_error(parent))?;
+                match store::rename(&tmp, &out) {
+                    Err(_) if store::is_file(&out) => Ok(()),
                     r => r.map_err(io_error(&out)),
                 }
             });
-        let _ = fs::remove_dir_all(&work);
+        let _ = store::remove_dir_all(&work);
         placed?;
         trim(&self.base, &self.dir);
         Ok(out)
@@ -428,7 +430,7 @@ impl Place {
         sizes.sort_unstable_by(|a, b| b.cmp(a));
         self.check_room(sizes.iter().take(held).sum())?;
         let work = self.work_dir(job);
-        fs::create_dir_all(&work).map_err(io_error(&work))?;
+        store::create_dir_all(&work).map_err(io_error(&work))?;
         entries
             .iter()
             .enumerate()
@@ -445,6 +447,6 @@ impl Place {
     }
 
     pub fn end_work(&self, job: u32) {
-        let _ = fs::remove_dir_all(self.work_dir(job));
+        let _ = store::remove_dir_all(&self.work_dir(job));
     }
 }

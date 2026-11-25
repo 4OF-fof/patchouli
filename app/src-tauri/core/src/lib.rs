@@ -15,6 +15,7 @@ pub mod search;
 mod secret;
 pub mod session;
 pub mod settings;
+pub mod store;
 pub mod thumb;
 pub mod tidy;
 

@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -60,8 +60,13 @@ pub fn next_session() -> u64 {
     N.fetch_add(1, Ordering::Relaxed)
 }
 
-pub fn cache_dir(core: &Core) -> Result<PathBuf, String> {
-    Ok(core.paths().cache.clone())
+/// キャッシュの置き場。秘匿ライブラリのものは、ライブラリの中に暗号化して置く。
+pub fn cache_dir(core: &Core, root: &Path) -> PathBuf {
+    if crate::store::seal::is_secret(root) {
+        root.join(crate::library::STATE_DIR).join("cache")
+    } else {
+        core.paths().cache.clone()
+    }
 }
 
 pub fn library_root(core: &Core) -> Result<PathBuf, String> {

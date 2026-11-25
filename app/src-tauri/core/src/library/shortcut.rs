@@ -20,7 +20,7 @@ const SECTION: &str = "[InternetShortcut]";
 
 pub fn url_of(path: &Path) -> Option<String> {
     let mut b = Vec::new();
-    std::fs::File::open(path)
+    crate::store::open(path)
         .ok()?
         .take(HEAD)
         .read_to_end(&mut b)

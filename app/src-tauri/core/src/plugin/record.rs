@@ -92,7 +92,7 @@ impl Record {
     /// library.json の plugins・devPlugins・pluginChoices だけを書き換える。ほかのもの（ピン留めなど）は残す。
     pub fn write(&self, path: &Path) -> Result<(), String> {
         if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            crate::store::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
         }
         let mut m = read_json(path)?.unwrap_or_default();
         m.insert(
@@ -153,7 +153,7 @@ impl Stored {
 
     pub fn write(&self, path: &Path) -> Result<(), String> {
         if let Some(d) = path.parent() {
-            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+            crate::store::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
         }
         let Value::Object(m) = serde_json::to_value(self).map_err(|e| e.to_string())? else {
             unreachable!()
@@ -164,7 +164,7 @@ impl Stored {
 
 pub fn forget(root: &Path, id: &str) -> Result<(), String> {
     let p = stored_path(root, id)?;
-    match std::fs::remove_file(&p) {
+    match crate::store::remove_file(&p) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("{}: {e}", p.display())),
