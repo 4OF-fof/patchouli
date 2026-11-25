@@ -1,5 +1,6 @@
 import { Show, children, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { coverPage } from '../../media/WebPage/layer'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Slide } from '../../ui/Slide/Slide'
 import { delayOf } from '../../ui/tokens'
@@ -87,6 +88,12 @@ export function Frame(props: FrameProps) {
       later('--delay-hover-close', close)
     }
   }
+  // 外のページの上や窓の外に出ると pointermove が来なくなるので、本体の画面から出たときも離れたとみなす
+  const out = (e: PointerEvent) => {
+    if (e.relatedTarget || closing() || leaving) return
+    leaving = true
+    later('--delay-hover-close', close)
+  }
   createEffect(
     () => floating() && host().win,
     (win) => {
@@ -94,9 +101,11 @@ export function Frame(props: FrameProps) {
       leaving = false
       win.addEventListener('keydown', key, true)
       win.addEventListener('pointermove', move)
+      win.addEventListener('pointerout', out)
       return () => {
         win.removeEventListener('keydown', key, true)
         win.removeEventListener('pointermove', move)
+        win.removeEventListener('pointerout', out)
       }
     },
   )
@@ -133,7 +142,10 @@ export function Frame(props: FrameProps) {
         </Show>
         <Show when={floating()}>
           <div
-            ref={float}
+            ref={(e) => {
+              float = e
+              if (host().main) coverPage(e)
+            }}
             class={styles.float}
             data-closing={closing() || undefined}
             onAnimationEnd={(e) => {

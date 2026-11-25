@@ -70,6 +70,7 @@
 }
 
 .row {
+  position: relative;
   height: var(--h-lg);
   display: flex;
   align-items: center;
@@ -97,6 +98,13 @@
   cursor: pointer;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 名前のボタンを行全体に広げ、ホバーで背景を敷いた所ならどこを押しても開く */
+.tag::after {
+  content: '';
+  position: absolute;
+  inset: 0;
 }
 
 .row[data-sub] .tag {

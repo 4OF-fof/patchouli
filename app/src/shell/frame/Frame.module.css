@@ -47,6 +47,7 @@
   border-right: 1px solid var(--line);
 }
 /* 重ねたサイドバーは、窓のいちばん上の段（帯かペインのタブ）にかぶせず、そのすぐ下から出す */
+/* 角の丸みは、外のページより前に出す範囲を中のサイドバーの角に合わせるために付ける */
 .float {
   position: absolute;
   z-index: var(--z-sidebar);
@@ -55,6 +56,7 @@
   bottom: var(--space-8);
   width: calc(var(--w-sidebar) - var(--space-8));
   display: flex;
+  border-radius: var(--radius-lg);
   animation: slide-in var(--dur) var(--ease);
 }
 .float[data-closing] {
