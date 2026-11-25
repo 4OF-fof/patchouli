@@ -44,12 +44,22 @@ export function PluginView(props: PluginViewProps) {
     const s = t instanceof Element ? t.closest('select') : null
     return s && el.contains(s) && !s.multiple && s.size <= 1 && !s.disabled ? s : undefined
   }
+  // mousedown で開くと、続く pointerup が一覧の外側のクリックになって閉じる。開くのは click で行い、
+  // 開いていた一覧は pointerup で閉じるため、その click では開き直さない
+  let closing: HTMLSelectElement | undefined
   const onSelectDown = (e: MouseEvent) => {
     const s = e.button === 0 ? selectOf(e.target) : undefined
     if (!s) return
     e.preventDefault()
     s.focus()
-    setPicking(picking() === s ? undefined : s)
+    closing = picking() === s ? s : undefined
+  }
+  const onSelectClick = (e: MouseEvent) => {
+    const s = e.button === 0 ? selectOf(e.target) : undefined
+    if (!s) return
+    e.preventDefault()
+    setPicking(closing === s ? undefined : s)
+    closing = undefined
   }
   const onSelectKey = (e: KeyboardEvent) => {
     const s = selectOf(e.target)
@@ -68,6 +78,7 @@ export function PluginView(props: PluginViewProps) {
   }
   onSettled(() => {
     root.addEventListener('mousedown', onSelectDown, true)
+    root.addEventListener('click', onSelectClick, true)
     root.addEventListener('keydown', onSelectKey, true)
   })
   let unmount: (() => void) | undefined
