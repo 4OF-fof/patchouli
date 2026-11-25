@@ -536,10 +536,49 @@ pub fn status(owner: &str, name: &str) -> Spawned {
 pub fn stop(owner: &str, name: &str) {
     let r = residents().remove(&(owner.to_owned(), name.to_owned()));
     drop(r);
+    if !residents().keys().any(|(o, _)| o == owner)
+        && let Some(base) = TEMP.get()
+    {
+        remove_temp(&base.join(owner));
+    }
 }
 
 /// 常駐させたコマンドをすべて止める。プラグインを読み直すとき・ライブラリを切り替えるとき・アプリを終えるとき。
 pub fn stop_resident() {
     let all = std::mem::take(&mut *residents());
     drop(all);
+    if let Some(base) = TEMP.get() {
+        remove_temp(base);
+    }
+}
+
+static TEMP: OnceLock<PathBuf> = OnceLock::new();
+
+/// 常駐させるコマンドの一時フォルダの置き場。前に起動したときの残りを消す。
+pub fn init_temp(dir: PathBuf) {
+    remove_temp(&dir);
+    let _ = TEMP.set(dir);
+}
+
+/// owner が常駐させるコマンドの一時フォルダ。owner のコマンドがすべて止まったら中身ごと消す。
+pub fn temp_dir(owner: &str) -> Result<PathBuf, String> {
+    let dir = TEMP
+        .get()
+        .ok_or("一時フォルダを用意できません")?
+        .join(owner);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("一時フォルダの作成に失敗しました：{e}"))?;
+    Ok(dir)
+}
+
+// 止めたコマンドの子孫は TerminateProcess の後も少しのあいだファイルを開いたままのことがあるので、消せるまで少し待つ
+fn remove_temp(dir: &Path) {
+    for _ in 0..10 {
+        match std::fs::remove_dir_all(dir) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            _ => return,
+        }
+    }
+    log::warn!("{}: 一時フォルダを削除できない", dir.display());
 }

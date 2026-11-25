@@ -36,7 +36,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 14, 2);
+const WIT_VERSION: (u64, u64, u64) = (0, 14, 3);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -768,6 +768,13 @@ impl patchouli::plugin::commands::Host for HostState {
         if let Ok(owner) = self.owner() {
             commands::stop(&owner, &name);
         }
+    }
+
+    fn temp_dir(&mut self) -> Result<String, String> {
+        commands::temp_dir(&self.owner()?)?
+            .into_os_string()
+            .into_string()
+            .map_err(|_| "一時フォルダのパスを文字列にできません".to_owned())
     }
 }
 

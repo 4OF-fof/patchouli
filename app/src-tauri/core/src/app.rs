@@ -45,6 +45,7 @@ impl Core {
         let _ = std::fs::remove_dir_all(plugin::api::dev_unpack_dir(&paths.cache));
         plugin::set_compiled_dir(paths.cache.join("wasm"));
         crate::store::init_temp(paths.cache.join("open"));
+        plugin::commands::init_temp(paths.cache.join("commands"));
         crate::ai::embed::init(&paths.data);
         let core = Core(Arc::new(Inner {
             current: Current::default(),
