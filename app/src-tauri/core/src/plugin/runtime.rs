@@ -24,7 +24,11 @@ use crate::ops::{self, Caller};
 use crate::{library, thumb};
 
 // 役割ごとの export は WASM によってあったりなかったりするので、world 全体の型と import だけを使い、export は名前で呼ぶ
-wasmtime::component::bindgen!({ world: "full", path: "../../plugins/sdk/wit" });
+wasmtime::component::bindgen!({
+    world: "full",
+    path: "../../plugins/sdk/wit",
+    with: { "patchouli:plugin/socket.connection": net::Socket },
+});
 
 pub use exports::patchouli::plugin::hook::HookEvent;
 use patchouli::plugin::commands::{CommandArg, CommandOutput};
@@ -32,7 +36,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 14, 0);
+const WIT_VERSION: (u64, u64, u64) = (0, 14, 1);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -91,6 +95,22 @@ const WAVEFORM_LIMIT: Budget = Budget {
     time: Duration::from_secs(60),
     memory: 1 << 30,
 };
+const PAGE_CALL_LIMIT: Budget = Budget {
+    time: Duration::from_secs(30),
+    memory: 1 << 30,
+};
+const INSPECT_LIMIT: Budget = Budget {
+    time: Duration::from_secs(30),
+    memory: 1 << 30,
+};
+const JOB_LIMIT: Budget = Budget {
+    time: Duration::from_secs(600),
+    memory: 1 << 30,
+};
+/// job に止めるよう頼んでから、片付けを待つ長さ。過ぎたら WASM を止める。
+const JOB_GRACE: Duration = Duration::from_secs(10);
+/// task の progress で受け取る途中の画像の上限。
+const PREVIEW_MAX: usize = 8 << 20;
 /// 波形の時間の上限をなくしたときに使う長さ。
 const UNLIMITED: Duration = Duration::from_secs(60 * 60 * 24);
 
@@ -144,9 +164,14 @@ impl std::error::Error for Stopped {}
 fn store(state: HostState) -> Store<HostState> {
     let mut store = Store::new(engine(), state);
     store.limiter(|s| &mut s.limits);
-    store.epoch_deadline_callback(|s| {
-        let st = s.data();
+    store.epoch_deadline_callback(|mut s| {
+        let st = s.data_mut();
         if st.stopping() {
+            return Err(wasmtime::Error::new(Stopped));
+        }
+        if st.job.as_ref().is_some_and(JobCtx::stopping)
+            && st.stop_seen.get_or_insert_with(Instant::now).elapsed() > JOB_GRACE
+        {
             return Err(wasmtime::Error::new(Stopped));
         }
         if st.started.elapsed().saturating_sub(st.outside) > st.limit {
@@ -239,8 +264,30 @@ pub struct Env {
 enum Context {
     Menu,
     Hook,
-    /// 右クリックメニューとフックのほか。ライブラリを書き換えられない
+    /// page の job。作ったものはその場で取り込む。
+    Job,
+    /// 右クリックメニュー・フック・job のほか。ライブラリを書き換えられない
     Other,
+}
+
+/// job が作ったものと進み具合の受け手。
+pub trait JobSink: Send + Sync {
+    fn progress(&self, value: Option<f32>, text: String, preview: Option<Vec<u8>>);
+    /// files の create で用意したファイルを、job を始めたときの置き場に取り込む。
+    fn import(&self, path: PathBuf, name: Option<String>) -> Result<(), String>;
+    fn note(&self, name: String, body: String) -> Result<(), String>;
+}
+
+/// 動かしている job。
+pub struct JobCtx {
+    pub sink: Arc<dyn JobSink>,
+    pub stop: Arc<AtomicBool>,
+}
+
+impl JobCtx {
+    fn stopping(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
 }
 
 /// run-menu の結果の出し方。
@@ -354,6 +401,9 @@ pub struct HostState {
     outputs: HashMap<u32, u64>,
     /// 書ききった出力先の番号を知らせる先。
     finished: Option<SyncSender<usize>>,
+    job: Option<JobCtx>,
+    /// job に止めるよう頼んだのに気づいた時刻。
+    stop_seen: Option<Instant>,
 }
 
 impl HostState {
@@ -386,6 +436,33 @@ impl HostState {
             stop: None,
             outputs: HashMap::new(),
             finished: None,
+            job: None,
+            stop_seen: None,
+        }
+    }
+
+    /// task の stopping が返すもの。job に止めるよう頼んだときも true。
+    fn task_stopping(&self) -> bool {
+        self.stopping() || self.job.as_ref().is_some_and(JobCtx::stopping)
+    }
+
+    /// 待つあいだに、止めるよう頼まれたかを確かめる関数。
+    fn stop_probe(&self) -> impl Fn() -> bool + use<> {
+        let stop = self.stop.clone();
+        let job = self.job.as_ref().map(|j| Arc::clone(&j.stop));
+        let reg = self.reg.clone();
+        move || {
+            stop.as_ref().is_some_and(|s| s.load(Ordering::Relaxed))
+                || job.as_ref().is_some_and(|s| s.load(Ordering::Relaxed))
+                || reg.as_ref().is_some_and(|r| r.stopped())
+        }
+    }
+
+    /// job の中なら、その受け手。
+    fn job_sink(&self) -> Option<Arc<dyn JobSink>> {
+        match self.context {
+            Context::Job => self.job.as_ref().map(|j| Arc::clone(&j.sink)),
+            _ => None,
         }
     }
 
@@ -479,16 +556,28 @@ impl HostState {
         match self.context {
             Context::Menu => Ok(()),
             Context::Hook => Err(format!("{what}は、フックの中では使えません")),
+            Context::Job => Err(format!("{what}は、job の中では使えません")),
             Context::Other => Err(format!("{what}は、右クリックメニューの中でだけ使えます")),
         }
     }
 
     fn acting(&self, what: &str) -> Result<(), String> {
         match self.context {
-            Context::Menu | Context::Hook => Ok(()),
+            Context::Menu | Context::Hook | Context::Job => Ok(()),
             Context::Other => Err(format!(
-                "{what}は、右クリックメニューとフックの中でだけ使えます"
+                "{what}は、右クリックメニュー・フック・job の中でだけ使えます"
             )),
+        }
+    }
+
+    /// 接続できる機能の中か。
+    fn connecting(&self, what: &str) -> Result<(), String> {
+        if matches!(self.kind, Type::Link | Type::Action | Type::Page) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{what}は、link・action・page の機能の中でだけ使えます"
+            ))
         }
     }
 
@@ -735,9 +824,7 @@ impl patchouli::plugin::host::Host for HostState {
     }
 
     fn fetch(&mut self, req: types::Request) -> Result<types::Fetched, String> {
-        if !matches!(self.kind, Type::Link | Type::Action) {
-            return Err("fetch は link と action の機能の中でだけ使えます".into());
-        }
+        self.connecting("fetch ")?;
         let reg = Arc::clone(self.reg.as_ref().ok_or("現在は接続できません")?);
         let i = self.index;
         let allow = |u: &net::Url| reg.may_fetch_at(i, u.host_str().unwrap_or_default());
@@ -822,6 +909,12 @@ impl patchouli::plugin::items::Host for HostState {
             library::check_name(n)?;
         }
         self.added.push(f.handle);
+        if let Some(sink) = self.job_sink() {
+            let begun = Instant::now();
+            let r = sink.import(path, name);
+            self.outside += begun.elapsed();
+            return r;
+        }
         self.actions.push(Action::Asset { path, name });
         Ok(())
     }
@@ -843,6 +936,12 @@ impl patchouli::plugin::notes::Host for HostState {
     fn create(&mut self, name: String, body: String) -> Result<(), String> {
         self.allow("notes.create", None)?;
         library::check_name(&name)?;
+        if let Some(sink) = self.job_sink() {
+            let begun = Instant::now();
+            let r = sink.note(name, body);
+            self.outside += begun.elapsed();
+            return r;
+        }
         self.actions.push(Action::Note { name, body });
         Ok(())
     }
@@ -895,6 +994,104 @@ impl patchouli::plugin::files::Host for HostState {
 
     fn write(&mut self, f: File, data: Vec<u8>) -> Result<(), String> {
         append(self.created(&f)?, &data)
+    }
+}
+
+impl patchouli::plugin::task::Host for HostState {
+    fn progress(&mut self, value: Option<f32>, text: String, preview: Option<Vec<u8>>) {
+        let Some(sink) = self.job_sink() else { return };
+        let value = value.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
+        let preview = preview.filter(|p| p.len() <= PREVIEW_MAX);
+        sink.progress(value, text, preview);
+    }
+
+    fn stopping(&mut self) -> bool {
+        self.task_stopping()
+    }
+
+    fn sleep(&mut self, ms: u32) {
+        if self.job_sink().is_none() {
+            return;
+        }
+        let stop = self.stop_probe();
+        let begun = Instant::now();
+        let until = begun + Duration::from_millis(u64::from(ms));
+        while !stop() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            std::thread::sleep(left.min(Duration::from_millis(50)));
+        }
+        self.outside += begun.elapsed();
+    }
+}
+
+impl patchouli::plugin::socket::Host for HostState {
+    fn connect(
+        &mut self,
+        url: String,
+        headers: Vec<types::Header>,
+    ) -> Result<wasmtime::component::Resource<net::Socket>, String> {
+        self.connecting("socket の connect ")?;
+        let reg = Arc::clone(self.reg.as_ref().ok_or("現在は接続できません")?);
+        let i = self.index;
+        let headers: Vec<(String, String)> =
+            headers.into_iter().map(|h| (h.name, h.value)).collect();
+        let begun = Instant::now();
+        let s = net::connect(&url, &headers, |u| {
+            reg.may_fetch_at(i, u.host_str().unwrap_or_default())
+        });
+        self.outside += begun.elapsed();
+        self.table.push(s?).map_err(|e| e.to_string())
+    }
+}
+
+impl patchouli::plugin::socket::HostConnection for HostState {
+    fn send(
+        &mut self,
+        c: wasmtime::component::Resource<net::Socket>,
+        m: patchouli::plugin::socket::Message,
+    ) -> Result<(), String> {
+        use patchouli::plugin::socket::Message;
+        let s = self.table.get_mut(&c).map_err(|e| e.to_string())?;
+        let begun = Instant::now();
+        let r = s.send(match m {
+            Message::Text(t) => net::Frame::Text(t),
+            Message::Binary(b) => net::Frame::Binary(b),
+        });
+        self.outside += begun.elapsed();
+        r
+    }
+
+    fn receive(
+        &mut self,
+        c: wasmtime::component::Resource<net::Socket>,
+        timeout_ms: u32,
+    ) -> Result<Option<patchouli::plugin::socket::Message>, String> {
+        use patchouli::plugin::socket::Message;
+        let stop = self.stop_probe();
+        let s = self.table.get_mut(&c).map_err(|e| e.to_string())?;
+        let begun = Instant::now();
+        let until = begun + Duration::from_millis(u64::from(timeout_ms));
+        // 止めるよう頼まれたら早めに戻れるよう、短く区切って待つ
+        let got = loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match s.receive(left.clamp(Duration::from_millis(1), Duration::from_millis(200))) {
+                Ok(None) if !left.is_zero() && !stop() => {}
+                r => break r,
+            }
+        };
+        self.outside += begun.elapsed();
+        Ok(got?.map(|f| match f {
+            net::Frame::Text(t) => Message::Text(t),
+            net::Frame::Binary(b) => Message::Binary(b),
+        }))
+    }
+
+    fn drop(&mut self, c: wasmtime::component::Resource<net::Socket>) -> wasmtime::Result<()> {
+        self.table.delete(c)?;
+        Ok(())
     }
 }
 
@@ -1014,10 +1211,13 @@ pub enum Role {
     Call,
     Code,
     Archive,
+    PageCall,
+    Job,
+    Inspect,
 }
 
 /// 役割ごとに export する interface と、その中の関数。
-const ROLES: [(Role, &str, &[&str]); 13] = [
+const ROLES: [(Role, &str, &[&str]); 16] = [
     (Role::Thumbnail, "thumbnail", &["thumbnail"]),
     (Role::View, "view", &["decode"]),
     (Role::Details, "details", &["details"]),
@@ -1031,6 +1231,9 @@ const ROLES: [(Role, &str, &[&str]); 13] = [
     (Role::Call, "call", &["call"]),
     (Role::Code, "code", &["render"]),
     (Role::Archive, "archive", &["entries", "extract"]),
+    (Role::PageCall, "page-call", &["call"]),
+    (Role::Job, "job", &["run"]),
+    (Role::Inspect, "inspect", &["inspect"]),
 ];
 
 /// 役割と関数の名前ごとの、export の場所。
@@ -1097,6 +1300,8 @@ pub struct Prepared {
     pre: InstancePre<HostState>,
     roles: Vec<Role>,
     funcs: Arc<Funcs>,
+    /// WASM の中身から作った短い印。
+    digest: String,
 }
 
 /// interface を渡す権限。どれかを書いていれば渡す。
@@ -1120,7 +1325,9 @@ impl Prepared {
     /// commands はどれかの type の dependencies にコマンドを書いたときだけ、ほかは permissions に書いた権限で使えるものだけを渡す。
     /// 渡さないものを使う WASM は読み込まない。
     pub fn new(wasm: &[u8], m: &Manifest) -> Result<Prepared, String> {
-        use patchouli::plugin::{commands, export, files, host, items, notes, search, types};
+        use patchouli::plugin::{
+            commands, export, files, host, items, notes, search, socket, task, types,
+        };
         use wasmtime::component::HasSelf;
         let engine = engine();
         let component = component(engine, wasm)?;
@@ -1160,6 +1367,8 @@ impl Prepared {
         wasmtime_wasi::p2::add_to_linker_sync(&mut linker).map_err(e)?;
         types::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         host::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
+        task::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
+        socket::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         if commands_ok {
             commands::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
@@ -1181,15 +1390,24 @@ impl Prepared {
         let pre = linker
             .instantiate_pre(&component)
             .map_err(|e| e.to_string())?;
+        let digest = Sha256::digest(wasm)[..8]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         Ok(Prepared {
             pre,
             roles,
             funcs: Arc::new(funcs),
+            digest,
         })
     }
 
     pub fn has(&self, role: Role) -> bool {
         self.roles.contains(&role)
+    }
+
+    pub fn digest(&self) -> &str {
+        &self.digest
     }
 
     fn instantiate(&self, store: &mut Store<HostState>) -> wasmtime::Result<Plugin> {
@@ -1414,6 +1632,52 @@ impl Plugin {
             .call(&mut *s, (fmt, f, outputs))?;
         Ok(r)
     }
+
+    fn call_page(
+        &self,
+        s: &mut Store<HostState>,
+        method: &str,
+        args: &str,
+    ) -> wasmtime::Result<Result<String, String>> {
+        let (r,): (Result<String, String>,) = self
+            .func::<(&str, &str), _>(s, Role::PageCall, "call")?
+            .call(&mut *s, (method, args))?;
+        Ok(r.and_then(|x| within(x.len()).map(|()| x)))
+    }
+
+    fn call_job(
+        &self,
+        s: &mut Store<HostState>,
+        name: &str,
+        args: &str,
+    ) -> wasmtime::Result<Result<Option<String>, String>> {
+        let (r,): (Result<Option<String>, String>,) = self
+            .func::<(&str, &str), _>(s, Role::Job, "run")?
+            .call(&mut *s, (name, args))?;
+        Ok(r.and_then(|x| within(x.as_ref().map_or(0, String::len)).map(|()| x)))
+    }
+
+    fn call_inspect(
+        &self,
+        s: &mut Store<HostState>,
+        fmt: &str,
+        f: &File,
+    ) -> wasmtime::Result<Result<Option<types::Inspection>, String>> {
+        let (r,): (Result<Option<types::Inspection>, String>,) = self
+            .func::<(&str, &File), _>(s, Role::Inspect, "inspect")?
+            .call(&mut *s, (fmt, f))?;
+        Ok(r.and_then(|x| {
+            let size = x.as_ref().map_or(0, |x| {
+                x.rows
+                    .iter()
+                    .map(|d| d.label.len() + d.value.len())
+                    .sum::<usize>()
+                    + x.data.as_ref().map_or(0, String::len)
+                    + x.text.as_ref().map_or(0, String::len)
+            });
+            within(size).map(|()| x)
+        }))
+    }
 }
 
 fn within(len: usize) -> Result<(), String> {
@@ -1511,6 +1775,22 @@ pub enum ViewOut {
 pub enum CodeOut {
     Svg(String),
     Png(Vec<u8>),
+}
+
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct Row {
+    pub label: String,
+    pub value: String,
+}
+
+/// inspect の結果。キャッシュに JSON で残す。
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub struct Inspected {
+    pub rows: Vec<Row>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// スクリプトから WASM を呼ぶときに、どのプラグインのものかを決める元。
@@ -2035,5 +2315,70 @@ impl Runner {
             self.store.data_mut().reads = reads;
         }
         r?
+    }
+
+    /// page の画面とカードのスクリプトから、WASM の page-call を呼ぶ。
+    pub fn page_call(&mut self, plugin: &str, method: &str, args: &str) -> Result<String, String> {
+        let i = self.reg.page_wasm(plugin, false)?;
+        self.run_files(i, Type::Page, &[], PAGE_CALL_LIMIT, |p, s, _| {
+            p.call_page(s, method, args)
+        })?
+    }
+
+    /// WASM の job を動かす。作ったものと進み具合は ctx の受け手に渡す。
+    pub fn job(
+        &mut self,
+        plugin: &str,
+        name: &str,
+        args: &str,
+        ctx: JobCtx,
+    ) -> Result<Option<String>, String> {
+        let i = self.reg.page_wasm(plugin, true)?;
+        let st = self.store.data_mut();
+        st.job = Some(ctx);
+        st.stop_seen = None;
+        st.context = Context::Job;
+        st.env.clone_from(&self.env);
+        let r = self.run_files(i, Type::Page, &[], JOB_LIMIT, |p, s, _| {
+            p.call_job(s, name, args)
+        });
+        let st = self.store.data_mut();
+        st.job = None;
+        st.stop_seen = None;
+        st.context = Context::Other;
+        st.env = None;
+        st.created.clear();
+        st.added.clear();
+        drop(st.scratch.take());
+        r?
+    }
+
+    /// plugins の i 番目の inspect に、ext の素材を渡す。
+    pub fn inspect(
+        &mut self,
+        i: usize,
+        ext: &str,
+        path: &Path,
+    ) -> Result<Option<Inspected>, String> {
+        let out = self.run(
+            i,
+            Type::Inspect,
+            ext,
+            (ext, path, READ_ASSET),
+            INSPECT_LIMIT,
+            |p, s, fmt, file| p.call_inspect(s, fmt, &file),
+        )??;
+        Ok(out.map(|x| Inspected {
+            rows: x
+                .rows
+                .into_iter()
+                .map(|d| Row {
+                    label: d.label,
+                    value: d.value,
+                })
+                .collect(),
+            data: x.data,
+            text: x.text,
+        }))
     }
 }

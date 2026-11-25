@@ -5,6 +5,7 @@ pub mod files;
 pub mod github;
 pub mod hooks;
 pub mod install;
+pub mod jobs;
 pub mod record;
 mod runtime;
 
@@ -21,8 +22,8 @@ use crate::library::shortcut;
 use record::{Record, Source, Stored};
 pub use runtime::{
     Action, ArchiveOut, CodeOut, Env, ExcerptBudget, ExcerptMedia, ExcerptPart, HookEvent,
-    ItemInfo, MenuRun, MenuShown, Ran, Runner, TargetFile, UiOwner, ViewOut, read,
-    set_compiled_dir,
+    Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner, TargetFile,
+    UiOwner, ViewOut, read, set_compiled_dir,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -75,6 +76,11 @@ pub enum Part {
     LinkDetails,
     #[serde(rename = "link-excerpt")]
     LinkExcerpt,
+    Inspect,
+    /// 画面から呼ぶ処理。
+    #[serde(rename = "page-call")]
+    PageCall,
+    Job,
     #[serde(other)]
     Unknown,
 }
@@ -145,14 +151,17 @@ pub enum Type {
     Page,
     /// 右クリックメニューとフック。
     Action,
+    /// 素材の詳細欄に足す節と、検索に使う文。
+    Inspect,
 }
 
-pub const TYPES: [Type; 5] = [
+pub const TYPES: [Type; 6] = [
     Type::Format,
     Type::Link,
     Type::Note,
     Type::Page,
     Type::Action,
+    Type::Inspect,
 ];
 
 impl Type {
@@ -163,6 +172,7 @@ impl Type {
             Type::Note => "note",
             Type::Page => "page",
             Type::Action => "action",
+            Type::Inspect => "inspect",
         }
     }
 
@@ -173,14 +183,16 @@ impl Type {
     /// 機能が前提とする権限。plugin.json に書かなくても足す。
     fn implied(self) -> &'static [&'static str] {
         match self {
-            Type::Format => &["read.asset"],
+            Type::Format | Type::Inspect => &["read.asset"],
             _ => &[],
         }
     }
 
-    /// permissions に書ける権限か。作る・書き換える・外に出す権限は action にだけ書ける。
+    /// permissions に書ける権限か。作る権限は action と page に、書き換える・外に出す権限は action にだけ書ける。
     fn allows(self, permission: &str) -> bool {
-        self == Type::Action || !changes(permission)
+        self == Type::Action
+            || (self == Type::Page && permission.starts_with("create."))
+            || !changes(permission)
     }
 }
 
@@ -273,6 +285,14 @@ impl On {
     }
 }
 
+/// 接続を許す先。Setting は text の設定項目のキーで、その値（URL かホスト名）のホストを許す。
+#[derive(Debug, Clone, Deserialize)]
+#[serde(untagged)]
+pub enum FetchTo {
+    Host(String),
+    Setting { setting: String },
+}
+
 /// type ごとの、扱う対象と権限・接続先・依存。
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Capability {
@@ -284,9 +304,21 @@ pub struct Capability {
     #[serde(default)]
     pub permissions: Vec<String>,
     #[serde(default)]
-    pub fetch: Vec<String>,
+    pub fetch: Vec<FetchTo>,
     #[serde(default)]
     pub dependencies: Deps,
+}
+
+/// 設定の値（URL かホスト名）が指すホスト。
+fn setting_host(v: &str) -> Option<String> {
+    let v = v.trim();
+    let url = if v.contains("://") {
+        url::Url::parse(v)
+    } else {
+        url::Url::parse(&format!("http://{v}"))
+    };
+    let host = host_key(url.ok()?.host_str()?);
+    (!host.is_empty()).then_some(host)
 }
 
 /// ホスト名をそろえる。大文字と末尾の点は区別しない。
@@ -457,16 +489,48 @@ impl Manifest {
         out
     }
 
-    /// すべての type の接続先をまとめたもの。
-    pub fn fetch(&self) -> Vec<String> {
+    /// すべての type の接続先のホスト名をまとめたもの。
+    pub fn hosts(&self) -> Vec<String> {
         let mut out: Vec<String> = self
             .kinds()
             .flat_map(|(_, c)| c.fetch.iter())
-            .filter(|h| fetch_host_ok(h))
-            .map(|h| host_key(h))
+            .filter_map(|f| match f {
+                FetchTo::Host(h) => fetch_host_ok(h).then(|| host_key(h)),
+                FetchTo::Setting { .. } => None,
+            })
             .collect();
         out.sort();
         out.dedup();
+        out
+    }
+
+    /// 接続先にする、text の設定項目。
+    pub fn fetch_settings(&self) -> Vec<&SettingDecl> {
+        let mut out: Vec<&SettingDecl> = Vec::new();
+        for (_, c) in self.kinds() {
+            for f in &c.fetch {
+                if let FetchTo::Setting { setting } = f
+                    && let Some(d) = self
+                        .settings
+                        .iter()
+                        .find(|s| &s.key == setting && matches!(s.kind, SettingKind::Text))
+                    && !out.iter().any(|x| x.key == d.key)
+                {
+                    out.push(d);
+                }
+            }
+        }
+        out
+    }
+
+    /// 導入時とプラグインの一覧に出す接続先。設定から決まるものは「設定：項目名」と書く。
+    pub fn fetch(&self) -> Vec<String> {
+        let mut out = self.hosts();
+        out.extend(
+            self.fetch_settings()
+                .into_iter()
+                .map(|d| format!("設定：{}", d.label)),
+        );
         out
     }
 
@@ -759,6 +823,8 @@ pub struct PluginStatus {
     pub links: Vec<String>,
     /// 描くコードブロックの言語。
     pub code: Vec<String>,
+    /// 詳細欄に節を足す拡張子。
+    pub inspects: Vec<String>,
     /// 右クリックメニューとフックの対象。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub actions: Option<Handles>,
@@ -966,6 +1032,7 @@ impl Registry {
                     formats: Vec::new(),
                     links: Vec::new(),
                     code: Vec::new(),
+                    inspects: Vec::new(),
                     actions: None,
                     on: Vec::new(),
                     permissions: Vec::new(),
@@ -1252,6 +1319,54 @@ impl Registry {
         })
     }
 
+    /// ext の素材の詳細欄に節を足すプラグイン。プラグインの一覧の順。
+    pub fn inspectors(&self, ext: &str) -> Vec<usize> {
+        self.plugins
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                p.uses(Type::Inspect)
+                    && p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Inspect))
+                    && p.manifest
+                        .handles(Type::Inspect)
+                        .iter()
+                        .any(|h| h.eq_ignore_ascii_case(ext))
+            })
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// inspect の結果に添える印。プラグインの版か WASM が変わったら、前の結果は使わない。
+    pub fn inspect_sig(&self, i: usize) -> String {
+        let p = &self.plugins[i];
+        let digest = p.wasm.as_ref().map_or("", |w| w.digest());
+        format!("{}@{}#{digest}", p.manifest.id, p.manifest.version)
+    }
+
+    pub fn plugin_id(&self, i: usize) -> &str {
+        &self.plugins[i].manifest.id
+    }
+
+    /// page の機能で、WASM の page-call（job なら job）を呼べるプラグインの番号。
+    pub fn page_wasm(&self, plugin: &str, job: bool) -> Result<usize, String> {
+        let i = self.index_of(plugin)?;
+        let p = &self.plugins[i];
+        if !p.uses(Type::Page) {
+            return Err(format!("プラグイン「{plugin}」の page は有効ではありません"));
+        }
+        let (role, name) = if job {
+            (runtime::Role::Job, "job")
+        } else {
+            (runtime::Role::PageCall, "page-call")
+        };
+        if !p.wasm.as_ref().is_some_and(|w| w.has(role)) {
+            return Err(format!(
+                "プラグイン「{plugin}」の WASM は {name} を export していません"
+            ));
+        }
+        Ok(i)
+    }
+
     pub fn plugin_name(&self, i: usize) -> &str {
         self.name(i)
     }
@@ -1266,11 +1381,20 @@ impl Registry {
         self.may_fetch_at(self.index_of(plugin)?, host)
     }
 
-    /// plugins の i 番目が host へ取りに行けるか。
+    /// plugins の i 番目が host へ取りに行けるか。設定から決まる接続先は、そのときの値のホストだけを許す。
     pub fn may_fetch_at(&self, i: usize, host: &str) -> Result<(), String> {
         let p = &self.plugins[i];
         let host = host_key(host);
-        if p.manifest.fetch().iter().any(|h| host_matches(h, &host)) {
+        let by_setting = || {
+            p.manifest.fetch_settings().into_iter().any(|d| {
+                self.setting(i, &d.key)
+                    .as_ref()
+                    .and_then(Value::as_str)
+                    .and_then(setting_host)
+                    .is_some_and(|h| h == host)
+            })
+        };
+        if p.manifest.hosts().iter().any(|h| host_matches(h, &host)) || by_setting() {
             Ok(())
         } else {
             Err(format!(
@@ -1839,7 +1963,17 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
             .into_iter()
             .chain(LINK_PARTS)
             .filter(|p| p.wasm_role().is_some_and(|r| w.has(r)))
-            .chain(w.has(runtime::Role::Menu).then_some(Part::Menu))
+            .chain(
+                [
+                    (runtime::Role::Menu, Part::Menu),
+                    (runtime::Role::Inspect, Part::Inspect),
+                    (runtime::Role::PageCall, Part::PageCall),
+                    (runtime::Role::Job, Part::Job),
+                ]
+                .into_iter()
+                .filter(|&(r, _)| w.has(r))
+                .map(|(_, p)| p),
+            )
             .map(|part| Cap { part, by: By::Wasm })
             .collect()
         })
@@ -1864,6 +1998,7 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
         formats: m.handles(Type::Format).to_vec(),
         links: m.handles(Type::Link).to_vec(),
         code: m.handles(Type::Note).to_vec(),
+        inspects: m.handles(Type::Inspect).to_vec(),
         actions: action.map(|c| c.handles.clone()),
         on: action
             .map(|c| c.on.iter().copied().filter(|&o| o != On::Unknown).collect())
@@ -1900,9 +2035,10 @@ fn serves(p: &Loaded, t: Type) -> bool {
     match t {
         Type::Format => p.wasm.is_some() || script,
         Type::Link => script || LINK_PARTS.iter().filter_map(|x| x.wasm_role()).any(wasm),
-        Type::Page => script,
+        Type::Page => script || wasm(runtime::Role::PageCall) || wasm(runtime::Role::Job),
         Type::Note => wasm(runtime::Role::Code) || script || p.builtin,
         Type::Action => wasm(runtime::Role::Menu) || wasm(runtime::Role::Hook),
+        Type::Inspect => wasm(runtime::Role::Inspect),
     }
 }
 
@@ -1922,10 +2058,12 @@ fn check(p: &Loaded) -> Vec<Problem> {
             (Handles::Every(Every::Unknown), Type::Action) => out.push(error(
                 "action の handles には、拡張子の配列または all・files を指定してください".into(),
             )),
-            (Handles::Every(_), Type::Format | Type::Link | Type::Note) => {
+            (Handles::Every(_), Type::Format | Type::Link | Type::Note | Type::Inspect) => {
                 out.push(error(format!("{n} の handles には配列を指定してください")));
             }
-            (Handles::List(l), Type::Format | Type::Link | Type::Note) if l.is_empty() => {
+            (Handles::List(l), Type::Format | Type::Link | Type::Note | Type::Inspect)
+                if l.is_empty() =>
+            {
                 out.push(error(format!("{n} の handles が空です")));
             }
             _ => {}
@@ -1956,14 +2094,27 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 )));
             } else if !t.allows(x) {
                 out.push(error(format!(
-                    "{n} の permissions に「{x}」は指定できません（作る・書き換える・外に出す権限は action にだけ指定できます）"
+                    "{n} の permissions に「{x}」は指定できません（create.* は action と page に、write.*・export.* は action にだけ指定できます）"
                 )));
             }
         }
-        for h in c.fetch.iter().filter(|h| !fetch_host_ok(h)) {
-            out.push(error(format!(
-                "{n} の fetch の「{h}」は無効です（「example.com」のようにドメイン名を指定してください）"
-            )));
+        for f in &c.fetch {
+            match f {
+                FetchTo::Host(h) if !fetch_host_ok(h) => out.push(error(format!(
+                    "{n} の fetch の「{h}」は無効です（「example.com」のようにドメイン名を指定してください）"
+                ))),
+                FetchTo::Setting { setting }
+                    if !m
+                        .settings
+                        .iter()
+                        .any(|s| &s.key == setting && matches!(s.kind, SettingKind::Text)) =>
+                {
+                    out.push(error(format!(
+                        "{n} の fetch の設定「{setting}」は settings の text の項目ではありません"
+                    )));
+                }
+                _ => {}
+            }
         }
         if !p.uses(t) || serves(p, t) {
             continue;
@@ -1974,7 +2125,13 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 "link を使うには、link-thumbnail・link-details・link-excerpt のいずれかを export した plugin.wasm か script.js が必要です"
                     .into()
             }
-            Type::Page => "page を使うには script.js が必要です".into(),
+            Type::Page => {
+                "page を使うには、script.js か、page-call・job のいずれかを export した plugin.wasm が必要です"
+                    .into()
+            }
+            Type::Inspect => {
+                "inspect を使うには、inspect を export した plugin.wasm が必要です".into()
+            }
             Type::Note => {
                 "note を使うには、code の render を export した plugin.wasm か script.js が必要です"
                     .into()

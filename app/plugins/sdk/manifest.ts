@@ -6,10 +6,11 @@ import rules from './rules.json' with { type: 'json' }
  * - format: ファイルの形式（拡張子）。WASM がサムネイル・詳細・区間データ・波形・アーカイブを処理し、スクリプトが詳細表示・ホバー・埋め込みを描画する
  * - link: URL のホスト名。WASM の link-thumbnail・link-details・link-excerpt かスクリプトが処理する
  * - note: ノートのコードブロック（言語名）。WASM の code の render かスクリプトが描画する
- * - page: カスタム画面と概要カード。スクリプトが描画する
+ * - page: カスタム画面と概要カード。スクリプトが描画し、画面から呼ぶ処理を WASM の page-call、裏で動かす処理を WASM の job が受け持つ
  * - action: 右クリックメニューとフック。WASM の menu・run-menu・hook が処理する
+ * - inspect: 素材の詳細欄に足す節と、検索に使う文。WASM の inspect がファイルを読み、スクリプトがあれば節を描画する
  */
-export type Type = 'format' | 'link' | 'note' | 'page' | 'action'
+export type Type = 'format' | 'link' | 'note' | 'page' | 'action' | 'inspect'
 
 /**
  * action が動くとき。
@@ -24,7 +25,7 @@ export type On = 'menu' | 'added' | 'changed' | 'edited'
 
 /**
  * 機能に許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
- * format は read.asset を指定しなくても使用できる。作る（create.*）・書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
+ * format と inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
  */
 export type Permission =
   | 'read.metadata'
@@ -73,10 +74,16 @@ export interface Deps {
   plugins?: Record<string, PluginDep>
 }
 
+/**
+ * 通信を許可する先。文字列はホスト名（サブドメインも含む。「com」のようなトップレベルドメイン単体は指定不可）。
+ * { setting } は text の設定項目のキーで、その値（URL かホスト名）のホストを許可する。
+ */
+export type FetchTo = string | { setting: string }
+
 /** 機能 1 つの設定。 */
 export interface Capability {
   /**
-   * 扱う対象。format は拡張子、link はホスト名（サブドメインも含む）、note はコードブロックの言語名、
+   * 扱う対象。format・inspect は拡張子、link はホスト名（サブドメインも含む）、note はコードブロックの言語名、
    * action は拡張子の配列か all（ノートを含む全項目）・files（ノートを除く全ファイル）のいずれか（ノートの拡張子は md）。
    * 拡張子と言語名は小文字に正規化される。format・link・note の同じ値を複数のプラグインが指定した場合は、設定で選んだもの（未選択なら後からインストールしたもの）が使われる。
    */
@@ -85,10 +92,10 @@ export interface Capability {
   on?: On[]
   permissions?: Permission[]
   /**
-   * api.fetch と WASM の host::fetch で通信を許可するホスト名（サブドメインも含む。「com」のようなトップレベルドメイン単体は指定不可）。
-   * WASM の host::fetch は link と action の中でだけ使用できる。
+   * api.fetch と WASM の host::fetch・socket::connect で通信を許可する先。
+   * WASM の host::fetch・socket::connect は link・action・page の中でだけ使用できる。
    */
-  fetch?: string[]
+  fetch?: FetchTo[]
   dependencies?: Deps
 }
 
@@ -134,8 +141,11 @@ export const PERMISSIONS: readonly string[] = rules.permissions
 
 const ON: readonly string[] = ['menu', 'added', 'changed', 'edited'] satisfies On[]
 
-/** action にだけ指定できる権限。src-tauri/core/src/plugin/mod.rs の changes と合わせる。 */
-const changes = (p: string) => ['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
+/** t の permissions に書ける権限か。src-tauri/core/src/plugin/mod.rs の Type::allows と合わせる。 */
+const allows = (t: string, p: string) =>
+  t === 'action' ||
+  (t === 'page' && p.startsWith('create.')) ||
+  !['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
 
 /**
  * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。
@@ -179,12 +189,15 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
         errors.push(
           `${t} の permissions の「${x}」は無効です（${PERMISSIONS.join('・')} のいずれかを指定してください）`,
         )
-      else if (t !== 'action' && changes(x))
+      else if (!allows(t, x))
         errors.push(
-          `${t} の permissions に「${x}」は指定できません（作る・書き換える・外に出す権限は action にだけ指定できます）`,
+          `${t} の permissions に「${x}」は指定できません（create.* は action と page に、write.*・export.* は action にだけ指定できます）`,
         )
     for (const f of c.fetch ?? [])
-      if (!new RegExp(rules.fetchHost).test(f.replace(/\.+$/, '').toLowerCase()))
+      if (typeof f !== 'string') {
+        if (!m.settings?.some((s) => s.key === f.setting && s.kind === 'text'))
+          errors.push(`${t} の fetch の設定「${f.setting}」は settings の text の項目ではありません`)
+      } else if (!new RegExp(rules.fetchHost).test(f.replace(/\.+$/, '').toLowerCase()))
         errors.push(`${t} の fetch の「${f}」は無効です（「example.com」のようにドメイン名を指定してください）`)
   }
   const keys = new Set<string>()

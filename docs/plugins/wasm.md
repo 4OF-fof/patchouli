@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.14.0;
-            include patchouli:plugin/call-role@0.14.0;
+            include patchouli:plugin/thumbnail-role@0.14.1;
+            include patchouli:plugin/call-role@0.14.1;
         }
     ",
     path: "patchouli/wit",

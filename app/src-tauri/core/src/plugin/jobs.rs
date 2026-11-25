@@ -1,0 +1,408 @@
+//! page の job。プラグインごとに待ち行列を持ち、プラグインごとに 1 つずつ順に動かす。
+//! 状態が変わるたびに plugin-jobs、失敗したら job-failed で画面に知らせる。
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde::Serialize;
+
+use crate::Core;
+use crate::library::Place;
+use crate::plugin::api::env_of;
+use crate::plugin::api::menu::{add_from_job, named};
+use crate::plugin::{JobCtx, JobSink, Runner};
+use crate::session::with_session;
+
+/// 終わった job を残しておく数。
+const KEEP: usize = 20;
+/// 進み具合を知らせる間隔の下限。
+const EMIT_GAP: Duration = Duration::from_millis(100);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    Waiting,
+    Running,
+    Done,
+    Failed,
+    Stopped,
+}
+
+impl State {
+    fn finished(self) -> bool {
+        matches!(self, State::Done | State::Failed | State::Stopped)
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobStatus {
+    pub id: u64,
+    pub plugin: String,
+    /// プラグインの名前。
+    pub label: String,
+    pub name: String,
+    pub state: State,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<f32>,
+    pub text: String,
+    /// 途中の画像の data URL。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub preview: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub result: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+    /// 取り込んだ項目の ID。
+    pub items: Vec<String>,
+}
+
+struct Entry {
+    status: JobStatus,
+    session: u64,
+    args: String,
+    place: Place,
+    stop: Arc<AtomicBool>,
+}
+
+struct Board {
+    entries: Vec<Entry>,
+    /// job を動かしているスレッドがあるプラグイン。
+    working: Vec<String>,
+    emitted: Option<Instant>,
+}
+
+static BOARD: Mutex<Board> = Mutex::new(Board {
+    entries: Vec::new(),
+    working: Vec::new(),
+    emitted: None,
+});
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Serialize)]
+struct JobFailed<'a> {
+    plugin: &'a str,
+    name: &'a str,
+    message: &'a str,
+}
+
+fn board() -> std::sync::MutexGuard<'static, Board> {
+    BOARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// すべての job の状態。古いものから。
+pub fn list() -> Vec<JobStatus> {
+    board().entries.iter().map(|e| e.status.clone()).collect()
+}
+
+/// 待っているものと動いているものの数。
+pub fn active() -> usize {
+    board()
+        .entries
+        .iter()
+        .filter(|e| !e.status.state.finished())
+        .count()
+}
+
+fn emit(core: &Core) {
+    core.emit("plugin-jobs", list());
+}
+
+/// 終わったものを、新しいほうから KEEP 件だけ残す。
+fn trim(b: &mut Board) {
+    let finished = b
+        .entries
+        .iter()
+        .filter(|e| e.status.state.finished())
+        .count();
+    let mut over = finished.saturating_sub(KEEP);
+    b.entries.retain(|e| {
+        if over > 0 && e.status.state.finished() {
+            over -= 1;
+            false
+        } else {
+            true
+        }
+    });
+}
+
+/// plugin の job の name を待ち行列に入れる。作ったものは place に置く。
+pub fn start(
+    core: &Core,
+    plugin: String,
+    name: String,
+    args: String,
+    place: Place,
+) -> Result<u64, String> {
+    let (session, label) = with_session(core.current(), |s| {
+        let i = s.plugins.page_wasm(&plugin, true)?;
+        Ok((s.id, s.plugins.plugin_name(i).to_owned()))
+    })?;
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let spawn = {
+        let mut b = board();
+        b.entries.push(Entry {
+            status: JobStatus {
+                id,
+                plugin: plugin.clone(),
+                label,
+                name,
+                state: State::Waiting,
+                value: None,
+                text: String::new(),
+                preview: None,
+                result: None,
+                error: None,
+                items: Vec::new(),
+            },
+            session,
+            args,
+            place,
+            stop: Arc::new(AtomicBool::new(false)),
+        });
+        trim(&mut b);
+        let spawn = !b.working.contains(&plugin);
+        if spawn {
+            b.working.push(plugin.clone());
+        }
+        spawn
+    };
+    emit(core);
+    if spawn {
+        let core = core.clone();
+        std::thread::spawn(move || work(&core, &plugin));
+    }
+    Ok(id)
+}
+
+/// 待っているものは外し、動いているものには止めるよう頼む。
+pub fn stop(core: &Core, id: u64) -> Result<(), String> {
+    {
+        let mut b = board();
+        let e = b
+            .entries
+            .iter_mut()
+            .find(|e| e.status.id == id)
+            .ok_or("job が見つかりません")?;
+        match e.status.state {
+            State::Waiting => e.status.state = State::Stopped,
+            State::Running => e.stop.store(true, Ordering::Relaxed),
+            _ => {}
+        }
+    }
+    emit(core);
+    Ok(())
+}
+
+/// すべての job を止める。プラグインを読み直すときとアプリを終えるときに使う。
+pub fn stop_all(core: &Core) {
+    let any = {
+        let mut b = board();
+        let mut any = false;
+        for e in &mut b.entries {
+            match e.status.state {
+                State::Waiting => e.status.state = State::Stopped,
+                State::Running => e.stop.store(true, Ordering::Relaxed),
+                _ => continue,
+            }
+            any = true;
+        }
+        any
+    };
+    if any {
+        emit(core);
+    }
+}
+
+/// 動いている job が終わるまで、limit まで待つ。
+pub fn wait(limit: Duration) {
+    let begun = Instant::now();
+    while !board().working.is_empty() && begun.elapsed() < limit {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// 次に動かすもの。
+struct Next {
+    id: u64,
+    name: String,
+    args: String,
+    place: Place,
+    session: u64,
+    stop: Arc<AtomicBool>,
+}
+
+fn work(core: &Core, plugin: &str) {
+    loop {
+        let next = {
+            let mut b = board();
+            let found = b
+                .entries
+                .iter_mut()
+                .find(|e| e.status.plugin == plugin && e.status.state == State::Waiting);
+            match found {
+                Some(e) => {
+                    e.status.state = State::Running;
+                    Next {
+                        id: e.status.id,
+                        name: e.status.name.clone(),
+                        args: e.args.clone(),
+                        place: e.place.clone(),
+                        session: e.session,
+                        stop: Arc::clone(&e.stop),
+                    }
+                }
+                None => {
+                    b.working.retain(|p| p != plugin);
+                    return;
+                }
+            }
+        };
+        emit(core);
+        let r = run(core, plugin, &next);
+        let failed = {
+            let mut b = board();
+            let mut failed = None;
+            if let Some(e) = b.entries.iter_mut().find(|e| e.status.id == next.id) {
+                let s = &mut e.status;
+                if next.stop.load(Ordering::Relaxed) {
+                    s.state = State::Stopped;
+                } else {
+                    match r {
+                        Ok(result) => {
+                            s.state = State::Done;
+                            s.result = result;
+                        }
+                        Err(e) => {
+                            s.state = State::Failed;
+                            failed = Some((s.label.clone(), s.name.clone(), e.clone()));
+                            s.error = Some(e);
+                        }
+                    }
+                }
+            }
+            trim(&mut b);
+            failed
+        };
+        emit(core);
+        if let Some((label, name, message)) = failed {
+            log::warn!("job に失敗した（{label}・{name}）: {message}");
+            core.emit(
+                "job-failed",
+                JobFailed {
+                    plugin: &label,
+                    name: &name,
+                    message: &message,
+                },
+            );
+        }
+    }
+}
+
+fn run(core: &Core, plugin: &str, job: &Next) -> Result<Option<String>, String> {
+    let (reg, thumbs) = with_session(core.current(), |s| {
+        if s.id != job.session {
+            return Err("ライブラリを開き直したため、実行できませんでした".into());
+        }
+        Ok((Arc::clone(&s.plugins), s.thumbs.clone()))
+    })?;
+    let mut runner = Runner::new(reg);
+    runner.set_env(Some(env_of(core, &thumbs)));
+    let sink = Arc::new(Sink {
+        core: core.clone(),
+        id: job.id,
+        session: job.session,
+        place: job.place.clone(),
+    });
+    let ctx = JobCtx {
+        sink,
+        stop: Arc::clone(&job.stop),
+    };
+    runner.job(plugin, &job.name, &job.args, ctx)
+}
+
+/// job が作ったものと進み具合を受け取り、画面に知らせる。
+struct Sink {
+    core: Core,
+    id: u64,
+    session: u64,
+    place: Place,
+}
+
+impl Sink {
+    fn same_session(&self) -> Result<(), String> {
+        if with_session(self.core.current(), |s| Ok(s.id == self.session))? {
+            Ok(())
+        } else {
+            Err("ライブラリを開き直したため、取り込めませんでした".into())
+        }
+    }
+
+    fn add(&self, notes: Vec<(String, String)>, assets: Vec<PathBuf>) -> Result<(), String> {
+        self.same_session()?;
+        let items = add_from_job(&self.core, &self.place, notes, assets)?;
+        if let Some(e) = board().entries.iter_mut().find(|e| e.status.id == self.id) {
+            e.status.items.extend(items.into_iter().map(|it| it.id));
+        }
+        emit(&self.core);
+        Ok(())
+    }
+}
+
+impl JobSink for Sink {
+    fn progress(&self, value: Option<f32>, text: String, preview: Option<Vec<u8>>) {
+        let preview = preview.as_deref().and_then(data_url);
+        let now = Instant::now();
+        let due = {
+            let mut b = board();
+            if let Some(e) = b.entries.iter_mut().find(|e| e.status.id == self.id) {
+                e.status.value = value;
+                e.status.text = text;
+                if preview.is_some() {
+                    e.status.preview = preview;
+                }
+            }
+            let due = b
+                .emitted
+                .is_none_or(|t| now.duration_since(t) >= EMIT_GAP);
+            if due {
+                b.emitted = Some(now);
+            }
+            due
+        };
+        if due {
+            emit(&self.core);
+        }
+    }
+
+    fn import(&self, path: PathBuf, name: Option<String>) -> Result<(), String> {
+        let mut failed = Vec::new();
+        let path = named(path, name, &mut failed);
+        for e in failed {
+            log::warn!("job で作ったファイルの名前を変えられない: {e}");
+        }
+        self.add(Vec::new(), vec![path])
+    }
+
+    fn note(&self, name: String, body: String) -> Result<(), String> {
+        self.add(vec![(name, body)], Vec::new())
+    }
+}
+
+/// 画面に渡す途中の画像。PNG・JPEG・WebP だけを渡す。
+fn data_url(b: &[u8]) -> Option<String> {
+    let mime = if b.starts_with(b"\x89PNG") {
+        "image/png"
+    } else if b.starts_with(&[0xff, 0xd8]) {
+        "image/jpeg"
+    } else if b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        return None;
+    };
+    Some(format!("data:{mime};base64,{}", STANDARD.encode(b)))
+}

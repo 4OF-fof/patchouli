@@ -1,4 +1,4 @@
-//! HTTP で取ってくる。リダイレクトは 1 回ずつたどり、行き先ごとに確かめる。
+//! HTTP で取ってくる。リダイレクトは 1 回ずつたどり、行き先ごとに確かめる。WebSocket でもつなぐ。
 
 use std::time::Duration;
 
@@ -208,4 +208,131 @@ fn send_within(
         headers,
         body,
     })
+}
+
+type Ws = tungstenite::WebSocket<tungstenite::stream::MaybeTlsStream<std::net::TcpStream>>;
+
+/// WebSocket の接続。捨てると閉じる。
+pub struct Socket {
+    ws: Ws,
+    url: String,
+}
+
+/// WebSocket で送り受けするもの。ping などは本体が受け持つ。
+pub enum Frame {
+    Text(String),
+    Binary(Vec<u8>),
+}
+
+/// url（ws か wss）へ WebSocket でつなぐ。行き先は allow で確かめる。
+pub fn connect(
+    url: &str,
+    headers: &[(String, String)],
+    allow: impl Fn(&Url) -> Result<(), String>,
+) -> Result<Socket, String> {
+    use tungstenite::client::IntoClientRequest;
+    use tungstenite::http::{HeaderName, HeaderValue};
+    let u = Url::parse(url).map_err(|e| format!("URL「{url}」が正しくありません：{e}"))?;
+    if !matches!(u.scheme(), "ws" | "wss") {
+        return Err(format!("ws か wss の URL ではありません：{url}"));
+    }
+    allow(&u)?;
+    let mut req = u
+        .as_str()
+        .into_client_request()
+        .map_err(|e| format!("{url}: {e}"))?;
+    for (k, v) in headers {
+        let lower = k.to_ascii_lowercase();
+        if FIXED.contains(&lower.as_str())
+            || (lower.starts_with("sec-websocket-") && lower != "sec-websocket-protocol")
+        {
+            return Err(format!("ヘッダー「{k}」は指定できません"));
+        }
+        let name = HeaderName::from_bytes(k.as_bytes())
+            .map_err(|e| format!("ヘッダー「{k}」の名前が正しくありません：{e}"))?;
+        let value = HeaderValue::from_str(v)
+            .map_err(|e| format!("ヘッダー「{k}」の値が正しくありません：{e}"))?;
+        req.headers_mut().append(name, value);
+    }
+    let addrs = u
+        .socket_addrs(|| None)
+        .map_err(|e| format!("{url}: {e}"))?;
+    let tcp = addrs
+        .iter()
+        .find_map(|a| std::net::TcpStream::connect_timeout(a, TIMEOUT).ok())
+        .ok_or_else(|| format!("{url} に接続できません"))?;
+    let set = |e: std::io::Error| format!("{url}: {e}");
+    tcp.set_nodelay(true).map_err(set)?;
+    tcp.set_read_timeout(Some(TIMEOUT)).map_err(set)?;
+    tcp.set_write_timeout(Some(TIMEOUT)).map_err(set)?;
+    let (ws, _) = tungstenite::client_tls_with_config(req, tcp, None, None)
+        .map_err(|e| format!("{url}: {e}"))?;
+    Ok(Socket {
+        ws,
+        url: url.to_owned(),
+    })
+}
+
+impl Socket {
+    fn tcp(&self) -> Option<&std::net::TcpStream> {
+        use tungstenite::stream::MaybeTlsStream;
+        match self.ws.get_ref() {
+            MaybeTlsStream::Plain(s) => Some(s),
+            MaybeTlsStream::Rustls(s) => Some(&s.sock),
+            _ => None,
+        }
+    }
+
+    fn failed(&self, e: tungstenite::Error) -> String {
+        match e {
+            tungstenite::Error::ConnectionClosed | tungstenite::Error::AlreadyClosed => {
+                format!("{}: 接続が閉じられました", self.url)
+            }
+            e => format!("{}: {e}", self.url),
+        }
+    }
+
+    pub fn send(&mut self, f: Frame) -> Result<(), String> {
+        let m = match f {
+            Frame::Text(t) => tungstenite::Message::Text(t.into()),
+            Frame::Binary(b) => tungstenite::Message::Binary(b.into()),
+        };
+        self.ws.send(m).map_err(|e| self.failed(e))
+    }
+
+    /// 次のメッセージ。wait のあいだ届かなければ None。
+    pub fn receive(&mut self, wait: Duration) -> Result<Option<Frame>, String> {
+        use std::io::ErrorKind;
+        use tungstenite::Message;
+        if let Some(t) = self.tcp() {
+            t.set_read_timeout(Some(wait.max(Duration::from_millis(1))))
+                .map_err(|e| format!("{}: {e}", self.url))?;
+        }
+        loop {
+            match self.ws.read() {
+                Ok(Message::Text(t)) => return Ok(Some(Frame::Text(t.as_str().to_owned()))),
+                Ok(Message::Binary(b)) => return Ok(Some(Frame::Binary(b.to_vec()))),
+                Ok(Message::Close(_)) => {
+                    return Err(format!("{}: 接続が閉じられました", self.url));
+                }
+                Ok(_) => {}
+                Err(tungstenite::Error::Io(e))
+                    if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                {
+                    return Ok(None);
+                }
+                Err(e) => return Err(self.failed(e)),
+            }
+        }
+    }
+}
+
+impl Drop for Socket {
+    fn drop(&mut self) {
+        if let Some(t) = self.tcp() {
+            let _ = t.set_write_timeout(Some(Duration::from_secs(1)));
+        }
+        let _ = self.ws.close(None);
+        let _ = self.ws.flush();
+    }
 }

@@ -152,7 +152,7 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
     let first = ids.first().map(String::as_str);
     let mut changed: Vec<StoredItem> = Vec::new();
     let place = with_session(cur, |s| {
-        let place = first
+        Ok(first
             .map(|id| s.lib.stored(id))
             .transpose()?
             .flatten()
@@ -160,20 +160,9 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
                 project: it.project,
                 group: it.group,
             })
-            .unwrap_or_default();
-        for (name, body) in notes {
-            match note_with(&mut s.lib, &name, body, &place) {
-                Ok(it) => out.added.push(it),
-                Err(e) => out.failed.push(e),
-            }
-        }
-        Ok(place)
+            .unwrap_or_default())
     })?;
-    if !assets.is_empty() {
-        let r = import_paths(cur, &assets, &place, true)?;
-        out.added.extend(r.items);
-        out.failed.extend(r.failed);
-    }
+    add_made(cur, &place, notes, &assets, &mut out)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         let mut renamed: HashMap<String, String> = HashMap::new();
         let mut edited: Vec<String> = Vec::new();
@@ -215,16 +204,13 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;
     drop(scratch);
-    let (jobs, _, _) = plan_thumbs(
-        &plugins,
+    spawn_thumbs(
+        core,
+        plugins,
         &thumbs,
-        &cache,
+        cache,
         out.added.iter_mut().chain(changed.iter_mut()),
     );
-    if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
-    }
     if !changed.is_empty() {
         let changes = library::Changes {
             items: changed,
@@ -233,6 +219,76 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
         core.emit("library-changed", &changes);
     }
     Ok(out)
+}
+
+/// 作ったノートと素材を place に置く。
+fn add_made(
+    cur: &Current,
+    place: &Place,
+    notes: Vec<(String, String)>,
+    assets: &[PathBuf],
+    out: &mut Applied,
+) -> Result<(), String> {
+    if !notes.is_empty() {
+        with_session(cur, |s| {
+            for (name, body) in notes {
+                match note_with(&mut s.lib, &name, body, place) {
+                    Ok(it) => out.added.push(it),
+                    Err(e) => out.failed.push(e),
+                }
+            }
+            Ok(())
+        })?;
+    }
+    if !assets.is_empty() {
+        let r = import_paths(cur, assets, place, true)?;
+        out.added.extend(r.items);
+        out.failed.extend(r.failed);
+    }
+    Ok(())
+}
+
+fn spawn_thumbs<'a>(
+    core: &Core,
+    plugins: Arc<crate::plugin::Registry>,
+    thumbs: &Path,
+    cache: Arc<library::cache::Cache>,
+    items: impl Iterator<Item = &'a mut StoredItem>,
+) {
+    let (jobs, _, _) = plan_thumbs(&plugins, thumbs, &cache, items);
+    if !jobs.is_empty() {
+        let core = core.clone();
+        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+    }
+}
+
+/// job が作ったものを place に置き、サムネイルとフックを用意して画面に知らせる。
+pub fn add_from_job(
+    core: &Core,
+    place: &Place,
+    notes: Vec<(String, String)>,
+    assets: Vec<PathBuf>,
+) -> Result<Vec<StoredItem>, String> {
+    let cur = core.current();
+    let mut out = Applied::default();
+    add_made(cur, place, notes, &assets, &mut out)?;
+    let (thumbs, plugins, cache) = with_session(cur, |s| {
+        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
+    })?;
+    spawn_thumbs(core, plugins, &thumbs, cache, out.added.iter_mut());
+    hooks::queue_items(core, HookEvent::Added, &out.added);
+    if !out.added.is_empty() {
+        let changes = library::Changes {
+            items: out.added.clone(),
+            ..library::Changes::default()
+        };
+        core.emit("library-changed", &changes);
+    }
+    if out.failed.is_empty() {
+        Ok(out.added)
+    } else {
+        Err(out.failed.join("\n"))
+    }
 }
 
 /// ids の target 番目を書き換える。書き換えたものの ID を返す。

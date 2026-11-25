@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.14.0;
+package patchouli:plugin@0.14.1;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -220,6 +220,16 @@ interface types {
     end: option<f64>,
     media: excerpt-media,
   }
+
+  /// inspect の結果。
+  record inspection {
+    /// 詳細欄の節に出す行。スクリプトが inspect を書き出していれば、スクリプトが描く。
+    rows: list<detail>,
+    /// スクリプトの inspect に渡す値。中身はプラグインが決める。
+    data: option<string>,
+    /// 検索で照らし合わせる文。
+    text: option<string>,
+  }
 }
 
 /// アプリが用意する処理。重い処理はここに任せる。
@@ -259,7 +269,7 @@ interface host {
   /// 値を残す。none なら消す。
   set-data: func(key: string, value: option<string>) -> result<_, string>;
 
-  /// HTTP で送り、結果を受け取る（16 MB まで）。link と action の機能の中でだけ使える。
+  /// HTTP で送り、結果を受け取る（16 MB まで）。link・action・page の機能の中でだけ使える。
   /// 行けるのは plugin.json の fetch に書いたホストだけで、リダイレクトの行き先も同じ。
   fetch: func(req: request) -> result<fetched, string>;
 
@@ -293,7 +303,7 @@ interface commands {
 }
 
 /// targets の項目を読んだり変えたりする。関数ごとに、書いた権限が plugin.json の permissions に要る。
-/// 変えるのは action の機能が終わったときで、失敗を返したときは変えない。
+/// 変えるのは action の機能が終わったときで、失敗を返したときは変えない。job の中の import はその場で取り込む。
 interface items {
   use types.{file, item-info};
 
@@ -307,7 +317,7 @@ interface items {
   set-tags: func(f: file, tags: list<string>) -> result<_, string>;
 
   /// create.asset。files の create で用意したファイルを素材として登録する。name を渡すと、その名前（拡張子を除く）にする。
-  /// 置き場は、targets の先頭と同じ。
+  /// 置き場は、targets の先頭と同じ。job の中では、job を始めたときに渡した置き場。
   %import: func(f: file, name: option<string>) -> result<_, string>;
 
   /// write.asset。targets の素材 target の中身を、files の create で用意したファイル source に置き換える。
@@ -316,10 +326,11 @@ interface items {
 }
 
 /// ノートを作ったり、本文を書き換えたりする。書くのは action の機能が終わったときで、失敗を返したときは書かない。
+/// job の中の create はその場で作る。
 interface notes {
   use types.{file};
 
-  /// create.note。置き場は、targets の先頭と同じ。
+  /// create.note。置き場は、targets の先頭と同じ。job の中では、job を始めたときに渡した置き場。
   create: func(name: string, body: string) -> result<_, string>;
 
   /// write.note。f は targets のノート。body は本文で、先頭のメタ情報（---）は含めない。
@@ -355,7 +366,7 @@ interface %export {
   file: func(f: file-handle) -> result<_, string>;
 }
 
-/// 書き込み用のファイル。items の import・replace と export の file に渡す。action の機能の中でだけ使える。
+/// 書き込み用のファイル。items の import・replace と export の file に渡す。action の機能と job の中でだけ使える。
 /// plugin.json の permissions に create.asset・write.asset・export.file のどれかを書いたときだけ使える。
 interface files {
   use types.{file};
@@ -368,9 +379,44 @@ interface files {
   write: func(f: file, data: list<u8>) -> result<_, string>;
 }
 
+/// job の進み具合を伝える。job の中でだけ使える。
+interface task {
+  /// value は 0〜1 で、わからなければ none。text はサイドバーの処理中の欄に出す短い文。
+  /// preview は途中の画像（PNG・JPEG・WebP）で、画面のスクリプトが受け取れる。
+  progress: func(value: option<f32>, text: string, preview: option<list<u8>>);
+
+  /// 止めるよう頼まれたか。true になったら、後片付けをして早めに戻る。
+  stopping: func() -> bool;
+
+  /// ms ミリ秒待つ。止めるよう頼まれたら途中で戻る。待つ時間は制限時間に含めない。
+  sleep: func(ms: u32);
+}
+
+/// WebSocket。行けるホストと使える機能は host の fetch と同じ。
+interface socket {
+  use types.{header};
+
+  variant message {
+    text(string),
+    binary(list<u8>),
+  }
+
+  /// 捨てると閉じる。
+  resource connection {
+    send: func(m: message) -> result<_, string>;
+
+    /// 次のメッセージ。timeout-ms のあいだ届かなければ none。相手が閉じたらエラー。待つ時間は制限時間に含めない。
+    receive: func(timeout-ms: u32) -> result<option<message>, string>;
+  }
+
+  /// url は ws か wss。
+  connect: func(url: string, headers: list<header>) -> result<connection, string>;
+}
+
 /// 役割ごとに export する interface。プラグインは、受け持つ役割の world（下の *-role）を include でまとめた world を作る。
 /// thumbnail・view・details・excerpt・waveform・archive・call は plugin.json の format、link-* は link、
-/// menu・hook は action、code は note の type のもの。アプリは export した関数を見て、プラグインが持つ機能を決める。
+/// menu・hook は action、code は note、page-call・job は page、inspect は inspect の type のもの。
+/// アプリは export した関数を見て、プラグインが持つ機能を決める。
 
 /// サムネイル。
 interface thumbnail {
@@ -493,6 +539,26 @@ interface call {
   call: func(format: string, f: file, method: string, args: string) -> result<string, string>;
 }
 
+/// page の画面とカードのスクリプト（script.js）から呼ばれる関数。
+interface page-call {
+  /// method と args（JSON など）の中身はプラグインが決める。
+  call: func(method: string, args: string) -> result<string, string>;
+}
+
+/// 裏の仕事。page の画面とカードのスクリプトが始め、アプリがプラグインごとに 1 つずつ順に動かす。
+interface job {
+  /// name と args の中身はプラグインが決める。返した文はスクリプトが受け取れる。
+  run: func(name: string, args: string) -> result<option<string>, string>;
+}
+
+/// 担当していない形式の素材にも足せる情報。plugin.json の inspect の handles の拡張子の素材を渡す。
+interface inspect {
+  use types.{file, inspection};
+
+  /// アプリが結果を覚えておき、ファイルかプラグインの版が変わったときにまた呼ぶ。出すものがなければ none。
+  inspect: func(format: string, f: file) -> result<option<inspection>, string>;
+}
+
 /// どの world も読めるもの。使わないものは、ビルドした WASM に入らない。
 world imports {
   import host;
@@ -502,6 +568,8 @@ world imports {
   import search;
   import %export;
   import files;
+  import task;
+  import socket;
 }
 
 world thumbnail-role {
@@ -569,6 +637,21 @@ world call-role {
   export call;
 }
 
+world page-call-role {
+  include imports;
+  export page-call;
+}
+
+world job-role {
+  include imports;
+  export job;
+}
+
+world inspect-role {
+  include imports;
+  export inspect;
+}
+
 /// すべての役割。アプリが使う。
 world full {
   include thumbnail-role;
@@ -584,4 +667,7 @@ world full {
   include hook-role;
   include code-role;
   include call-role;
+  include page-call-role;
+  include job-role;
+  include inspect-role;
 }

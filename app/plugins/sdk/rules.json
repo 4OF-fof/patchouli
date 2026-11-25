@@ -1,10 +1,10 @@
 {
   "id": "^[a-z0-9][a-z0-9._-]*$",
   "screenId": "^[A-Za-z0-9_-]+$",
-  "fetchHost": "^[^.]+(\\.[^.]+)+$",
+  "fetchHost": "^(localhost|[^.]+(\\.[^.]+)+)$",
   "codeLang": "^[^\\s`]+$",
   "reserved": { "format": ["url"], "note": ["math"] },
-  "types": ["format", "link", "note", "page", "action"],
+  "types": ["format", "link", "note", "page", "action", "inspect"],
   "permissions": [
     "read.metadata",
     "read.note",
