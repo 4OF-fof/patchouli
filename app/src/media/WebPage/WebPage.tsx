@@ -4,8 +4,8 @@ import type { BrowserActions } from '../../backend/types'
 import { Button } from '../../ui/Button/Button'
 import { IconButton } from '../../ui/Button/IconButton'
 import { useHost } from '../../window/host'
-import { useTabShown } from '../../shell/tabs/TabPane'
-import { coverPage, onLayout, setHole } from './layer'
+import { useTabDim, useTabFocus, useTabShown } from '../../shell/tabs/TabPane'
+import { coverPage, onLayout, pagePointer, setHole } from './layer'
 import styles from './WebPage.module.css'
 
 export interface WebPageProps {
@@ -38,12 +38,24 @@ function Page(props: WebPageProps) {
   // 画面を読み直しても前の WebView と名前が重ならないようにする
   const key = `page-${crypto.randomUUID()}`
   const active = useTabShown()
+  const dim = useTabDim()
+  const focusTab = useTabFocus()
   let frame!: HTMLDivElement
   let iframe: HTMLIFrameElement | undefined
   let last = ''
   const [at, setAt] = createSignal(() => props.url)
   const [can, setCan] = createSignal({ back: false, forward: false })
   const [popup, setPopup] = createSignal<string>()
+  // 本体の画面の暗くする面は外のページの上に見えないので、ページの中に同じ色の面を重ねる
+  let shaded = false
+  const shade = () => {
+    const b = props.browser
+    const on = dim()
+    if (!b || (!on && !shaded)) return
+    shaded = on
+    const color = on ? getComputedStyle(frame).getPropertyValue('--shade').trim() : null
+    b.shade(key, color).catch((e: unknown) => console.warn('外のページを暗くできない', e))
+  }
   const sync = () => {
     const b = props.browser
     if (!b) return
@@ -58,7 +70,11 @@ function Page(props: WebPageProps) {
     if (now === last) return
     last = now
     setHole(key, shown ? frame : undefined, b)
-    const done = shown ? b.show(key, props.url, { x: r.left, y: r.top, width: r.width, height: r.height }) : b.hide(key)
+    const done = shown
+      ? b.show(key, props.url, { x: r.left, y: r.top, width: r.width, height: r.height }).then(() => {
+          if (dim()) shade()
+        })
+      : b.hide(key)
     done.catch((e: unknown) => console.warn('外のページを出せない', e))
   }
   onSettled(() => {
@@ -70,11 +86,18 @@ function Page(props: WebPageProps) {
       setCan({ back: p.back, forward: p.forward })
     })
     const offPopup = props.browser.onPopup((k, url) => k === key && props.onOpenDefault && setPopup(url))
+    // 作ったときにもフォーカスが移るので、カーソルがページの上にあるときだけ、押されたとみなす
+    const offFocus = props.browser.onFocus((k) => {
+      const p = pagePointer()
+      const r = frame.getBoundingClientRect()
+      if (k === key && p && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom) focusTab()
+    })
     sync()
     return () => {
       offLayout()
       off()
       offPopup()
+      offFocus()
       setHole(key, undefined)
       props.browser?.close(key).catch((e: unknown) => console.warn('外のページを閉じられない', e))
     }
@@ -84,6 +107,11 @@ function Page(props: WebPageProps) {
     ([url]) => {
       if (url) sync()
     },
+  )
+  // ページを開き直すと重ねた面が消えるので、開いたページが変わるたびに重ね直す
+  createEffect(
+    () => [dim(), at()] as const,
+    () => shade(),
   )
   const parts = () => {
     try {

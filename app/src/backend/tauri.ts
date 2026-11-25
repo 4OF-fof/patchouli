@@ -710,6 +710,12 @@ export function tauriBackend(): Backend {
       show: (key, url, bounds) => invoke('browser_show', { key, url, bounds }),
       go: (key, to) => invoke('browser_go', { key, to }),
       layer: (layers) => invoke('browser_layer', { layers }),
+      pointer: () => invoke('browser_pointer'),
+      shade: (key, color) => invoke('browser_shade', { key, color }),
+      onFocus: (fn) => {
+        const off = listen<string>('browser-focus', ({ payload }) => fn(payload))
+        return () => void off.then((f) => f())
+      },
       hide: (key) => invoke('browser_hide', { key }),
       close: (key) => invoke('browser_close', { key }),
       onMoved: (fn) => {

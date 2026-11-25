@@ -1,3 +1,4 @@
+import { coverPage } from '../../media/WebPage/layer'
 import type { IconName } from '../../ui/Icon/Icon'
 import { Menu } from '../../ui/Menu/Menu'
 import type { PaneDir, Rect } from './split'
@@ -45,10 +46,11 @@ export function PaneMenu(props: PaneMenuProps) {
 
 const pct = (v: number) => `${v * 100}%`
 
-/** 入れ替える先のペインに重ねる、半透明の印。ペインと同じ親に置く。 */
+/** 入れ替える先や落とす先のペインに重ねる、半透明の印。ペインと同じ親に置き、外のページより前に出す。 */
 export function PaneHint(props: { rect: Rect }) {
   return (
     <div
+      ref={coverPage}
       class={styles.hint}
       style={{
         left: pct(props.rect.x),

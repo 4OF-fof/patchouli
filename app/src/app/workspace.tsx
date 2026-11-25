@@ -264,10 +264,15 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     setSpaces(intoPane(spaces(), p.id, t.id, after, false))
   }
-  /** 本体の窓のタブの列の末尾に、新しいタブを開く。 */
+  /** まだ何も開いていない、新しいタブ。 */
+  const isBlank = (t: Tab | undefined) => !!t && t.stack().length === 1 && t.stack()[0]?.s === 'blank'
+  /** 空のタブだけを置いたワークスペース。出していなければタブの列に並べない。 */
+  const blankSpace = (s: Space) => !isSplit(s) && tabsOf(s).length === 1 && isBlank(pool.get(tabsOf(s)[0] ?? -1))
+  /** 本体の窓のタブの列の末尾に、新しいタブを開く。並べていない空のタブがあれば、それを末尾に出す。 */
   const addSpace = () => {
-    const t = makeTab()
-    setSpaces([...spaces(), spaceFor(t)])
+    const old = spacesIn(MAIN_WIN).find(blankSpace)
+    const t = (old && faceTab(old)) ?? makeTab()
+    setSpaces([...spaces().filter((s) => s !== old), old ?? spaceFor(t)])
     setCurrentTab(t)
     onBlank()
   }
@@ -310,9 +315,31 @@ export function createWorkspace(d: WorkspaceDeps) {
     setSpaces(next)
     if (currentTab() === t && after) {
       setCurrentTab(after)
-      if (after === blank) onBlank()
+      if (after === blank || isBlank(after)) onBlank()
     }
     pool.delete(id)
+  }
+  /** 最後に出した場所。 */
+  const lastPlace = () =>
+    placeTabs().reduce<Tab | undefined>(
+      (a, b) => (!a || (seen().get(b.id) ?? 0) > (seen().get(a.id) ?? 0) ? b : a),
+      undefined,
+    )
+  /** 本体の窓のタブをすべて閉じる。最後に出した場所があればそれを出し、なければ空のタブで検索を開く。 */
+  const closeAll = () => {
+    const gone = spacesIn(MAIN_WIN).flatMap(tabsOf)
+    if (!gone.length) return
+    const here = !isAway(spaceOf(currentTab()))
+    const place = mainPlace() ?? lastPlace()
+    const blank = makeTab()
+    setSpaces([...spaces().filter((s) => isAway(s)), spaceFor(blank)])
+    for (const id of gone) {
+      onTabGone(id)
+      pool.delete(id)
+    }
+    if (!here) return
+    setCurrentTab(place ?? blank)
+    if (!place) onBlank()
   }
   /** ワークスペースを before の前に動かす。 */
   const moveSpace = (id: number, before: number | undefined) => {
@@ -674,7 +701,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   const tabStrip = (k: number): TabStripProps => ({
     tabs: spacesIn(k).flatMap((s) => {
       const f = faceTab(s)
-      if (!f) return []
+      if (!f || (blankSpace(s) && tabIn(k) !== f)) return []
       const panes = isSplit(s)
         ? panesOf(s).flatMap((p) => {
             const t = pool.get(p.active)
@@ -699,6 +726,7 @@ export function createWorkspace(d: WorkspaceDeps) {
       }
     },
     onNew: addSpace,
+    onCloseAll: k === MAIN_WIN ? closeAll : undefined,
     onAction: tabAction,
     actions: (e) => (loneTab(e.id) ? tabActions(e.id) : []),
     onMove: (id, before) => {
@@ -861,6 +889,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     dropPane,
     unsplitPane,
     closePane,
+    closeAll,
     placeTabs,
     isPlace,
     mainPlace,

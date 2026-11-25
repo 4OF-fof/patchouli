@@ -18,13 +18,24 @@
   --edge-start: 0px;
   --edge-end: 0px;
 }
+/* 中の部品の重なりを閉じ込め、暗くする面より下に置く */
 .body {
   position: relative;
   flex: 1;
   min-height: 0;
+  isolation: isolate;
 }
 .root:not([data-active]) {
   visibility: hidden;
+}
+/* 操作していないペインは暗くする。ペインの操作の札はその上に出す */
+.root[data-dim]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: var(--shade);
+  pointer-events: none;
 }
 .tools {
   position: absolute;
@@ -40,6 +51,7 @@
   display: none;
 }
 .root:hover > .tools,
+.root[data-pointed] > .tools,
 .tools:focus-within {
   opacity: 1;
   pointer-events: auto;

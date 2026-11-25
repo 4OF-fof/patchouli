@@ -76,8 +76,14 @@
 .part + .part {
   box-shadow: inset 1px 0 var(--line-strong);
 }
+.tab[data-current] .part[aria-selected='true'] {
+  background: var(--hover);
+}
 .tab[data-current] .part[aria-selected='false'] {
-  color: var(--ink-3);
+  color: var(--muted);
+}
+.tab[data-current] .part[aria-selected='false'] svg {
+  color: var(--faint);
 }
 .label {
   flex: 1;
@@ -110,8 +116,23 @@
   background: var(--card);
   color: var(--ink);
 }
+.foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.closeAll {
+  flex: none;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.root:hover .closeAll,
+.closeAll:focus-visible {
+  opacity: 1;
+}
 .add {
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   height: var(--h-md);
   flex: none;
   display: flex;

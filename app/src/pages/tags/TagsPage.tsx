@@ -1,15 +1,12 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
-import { Thumb } from '../../media/Thumb/Thumb'
-import { coverOrder, coverTile, hasTag, newestMoved, relDay, tagsUsed } from '../../model/library'
+import { hasTag, tagsUsed } from '../../model/library'
 import { PageBar } from '../../shell/band/PageBar'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Button } from '../../ui/Button/Button'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
-import { Popover } from '../../ui/Popover/Popover'
-import { type Info, createInfo } from '../collection/info'
 import { LETTERS, PINNED, letterOf } from './kana'
 import { NamePopover } from './NamePopover'
 import shared from '../collection/Collection.module.css'
@@ -32,7 +29,6 @@ export function TagsPage() {
   const { lib, pinnedTags } = useLibrary()
   const edits = useEdits()
   const overlay = useOverlay()
-  const info = createInfo()
   const [creating, setCreating] = createSignal<HTMLElement>()
   const [merging, setMerging] = createSignal<{ from: string; anchor: HTMLElement }>()
   let scroll!: HTMLDivElement
@@ -83,14 +79,12 @@ export function TagsPage() {
   const columns = createMemo(() => balance(sections(), (s) => s.rows.length + 2, fit()))
 
   const open = (tag: string, newTab = false) => {
-    info.close()
     page.open({ s: 'tag', tag }, { newTab })
   }
   const jump = (l: string) =>
     scroll.querySelector(`[data-letter="${l}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   const openMenu = (e: MouseEvent, tag: string, anchor: HTMLElement) => {
     e.preventDefault()
-    info.close()
     overlay.menu({
       label: `タグ「${tag}」`,
       at: { x: e.clientX, y: e.clientY },
@@ -154,8 +148,6 @@ export function TagsPage() {
                                   onClick={() => open(r.tag)}
                                   {...middleClick(() => open(r.tag))}
                                   onContextMenu={(e) => openMenu(e, r.tag, e.currentTarget)}
-                                  onPointerEnter={(e) => info.enter({ id: r.tag, anchor: e.currentTarget })}
-                                  onPointerLeave={(e) => info.exit(r.tag, e.currentTarget)}
                                 >
                                   {r.depth ? r.tag.slice(r.tag.lastIndexOf('/') + 1) : `# ${r.tag}`}
                                 </button>
@@ -174,7 +166,6 @@ export function TagsPage() {
           </div>
         </Show>
       </div>
-      <TagPeek info={info} onOpen={open} />
       <NamePopover
         open={!!creating()}
         onClose={() => setCreating(undefined)}
@@ -200,58 +191,6 @@ export function TagsPage() {
         }}
       />
     </div>
-  )
-}
-
-/** タグに重ねる、サムネイルと説明。 */
-function TagPeek(props: { info: Info; onOpen: (tag: string, newTab?: boolean) => void }) {
-  const { lib } = useLibrary()
-  const tag = () => props.info.target()?.id
-  const items = () => {
-    const t = tag()
-    return t ? lib().items.filter((i) => hasTag(i, t)) : []
-  }
-  const faces = () => items().toSorted(coverOrder(lib())).slice(0, 6).map(coverTile)
-  const desc = () =>
-    lib()
-      .tagCovers.get(tag() ?? '')
-      ?.find((c) => c.type === 'desc')?.text
-  const touched = () => {
-    if (!items().length) return ''
-    const d = newestMoved(items())
-    return d <= 1 ? `・${relDay(lib(), d)}更新` : `・${relDay(lib(), d)}に更新`
-  }
-  return (
-    <Popover
-      open={!!tag()}
-      onClose={props.info.close}
-      anchor={props.info.target()?.anchor}
-      side="right"
-      align="start"
-      gap={8}
-      mode="manual"
-      role="dialog"
-      aria-label={`タグ「${tag() ?? ''}」の情報`}
-      class={styles.peek}
-      onPointerEnter={() => props.info.stay()}
-      onPointerLeave={(e) => props.info.leave(e.currentTarget)}
-      onPointerDown={() => props.info.hold()}
-    >
-      <Show when={faces().length}>
-        <div class={styles.faces} aria-hidden="true">
-          <For each={faces()}>{(f) => <Thumb {...f} menu={false} />}</For>
-        </div>
-      </Show>
-      <Show when={desc()}>{(d) => <p class={styles.desc}>{d()}</p>}</Show>
-      <div class={styles.foot}>
-        <span class={styles.grow}>
-          {items().length} 件{touched()}
-        </span>
-        <button type="button" class={styles.link} onClick={() => props.onOpen(tag()!, true)}>
-          新しいタブで開く
-        </button>
-      </div>
-    </Popover>
   )
 }
 

@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js'
+import { IconButton } from '../../ui/Button/IconButton'
 import { Icon, type IconName } from '../../ui/Icon/Icon'
 import { type TabAction, TabMenu } from './TabMenu'
 import { TabItem } from './TabItem'
@@ -24,6 +25,8 @@ export interface TabStripProps {
   onSelect: (id: number) => void
   onClose: (id: number) => void
   onNew: () => void
+  /** あれば「新しいタブを開く」の右に、カーソルを合わせているあいだだけ「タブをすべて閉じる」を出す。 */
+  onCloseAll?: () => void
   onAction?: (id: number, a: TabAction) => void
   /** 右クリックで出す項目。空なら出さない。 */
   actions?: (t: TabEntry) => TabAction[]
@@ -73,10 +76,23 @@ export function TabStrip(props: TabStripProps) {
           />
         )}
       </Show>
-      <button type="button" class={styles.add} data-tip="新しいタブを開く（Ctrl T）" onClick={() => props.onNew()}>
-        <Icon name="plus" size={14} />
-        <span class={styles.label}>新しいタブを開く</span>
-      </button>
+      <div class={styles.foot}>
+        <button type="button" class={styles.add} data-tip="新しいタブを開く（Ctrl T）" onClick={() => props.onNew()}>
+          <Icon name="plus" size={14} />
+          <span class={styles.label}>新しいタブを開く</span>
+        </button>
+        <Show when={props.onCloseAll && props.tabs.length > 0 && props.onCloseAll}>
+          {(closeAll) => (
+            <IconButton
+              class={styles.closeAll}
+              size="sm"
+              icon="close"
+              label="タブをすべて閉じる"
+              onClick={() => closeAll()()}
+            />
+          )}
+        </Show>
+      </div>
     </div>
   )
 }

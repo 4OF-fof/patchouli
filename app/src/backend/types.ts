@@ -530,6 +530,12 @@ export interface BrowserActions {
   close(key: string): Promise<void>
   /** 本体の画面のうち、外のページを見せる穴と、その上に重ねる表示を、描く順に伝える。 */
   layer(layers: PageLayer[]): Promise<void>
+  /** 本体の窓の中のカーソルの位置（本体の画面の座標）。窓の外か、ほかの窓に隠れた所なら null。 */
+  pointer(): Promise<{ x: number; y: number } | null>
+  /** key の外のページの上に color の面を重ねて暗くする。null なら外す。ページを開き直すと消える。 */
+  shade(key: string, color: string | null): Promise<void>
+  /** 外のページの中が押されてフォーカスが移ったら知らせる。戻り値で知らせをやめる。 */
+  onFocus(fn: (key: string) => void): () => void
   /** 外のページの中で別のページを開いたら、その URL と戻れるか・進めるかを知らせる。戻り値で知らせをやめる。 */
   onMoved(fn: (key: string, at: PageAt) => void): () => void
   /** 外のページが新しいウィンドウで URL を開こうとしたら知らせる。ウィンドウは開かない。戻り値で知らせをやめる。 */

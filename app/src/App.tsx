@@ -149,6 +149,7 @@ export function App(props: AppProps) {
     setPaneMenu,
     openBeside,
     tabStrip,
+    closeAll,
     popped,
     setMainStage,
     restoreTabs,
@@ -411,6 +412,7 @@ export function App(props: AppProps) {
           keys: 'Ctrl T',
           run: () => tabStrip(currentWin()).onNew(),
         },
+        { id: 'closeAll', label: 'タブをすべて閉じる', icon: 'close', run: closeAll },
         {
           id: 'sidebar',
           label: 'サイドバーを開く / 閉じる',

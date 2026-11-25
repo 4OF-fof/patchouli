@@ -148,6 +148,20 @@ pub async fn browser_layer(app: tauri::AppHandle, layers: Vec<web::Layer>) -> Re
 }
 
 #[tauri::command]
+pub async fn browser_shade(
+    app: tauri::AppHandle,
+    key: String,
+    color: Option<String>,
+) -> Result<(), String> {
+    web::shade(&app, &key, color.as_deref())
+}
+
+#[tauri::command]
+pub async fn browser_pointer(app: tauri::AppHandle) -> Result<Option<web::Point>, String> {
+    web::pointer(&app)
+}
+
+#[tauri::command]
 pub async fn browser_hide(app: tauri::AppHandle, key: String) -> Result<(), String> {
     web::hide(&app, &key)
 }

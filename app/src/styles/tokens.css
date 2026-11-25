@@ -91,6 +91,7 @@
   --danger-line: color-mix(in oklch, var(--danger) 45%, transparent);
   --mark: color-mix(in oklch, var(--accent) 35%, transparent);
   --scrim: rgb(10 10 10 / 0.62);
+  --shade: rgb(0 0 0 / 0.28);
   --overlay: color-mix(in oklch, var(--stage) 72%, transparent);
   --overlay-ink: oklch(0.93 0 0);
   --overlay-track: rgb(255 255 255 / 0.24);
@@ -108,6 +109,7 @@
   --danger-line: color-mix(in oklch, var(--danger) 35%, transparent);
   --mark: color-mix(in oklch, var(--accent) 22%, transparent);
   --scrim: rgb(0 0 0 / 0.3);
+  --shade: rgb(0 0 0 / 0.08);
   --overlay: color-mix(in oklch, var(--paper) 80%, transparent);
   --overlay-ink: var(--ink);
   --overlay-track: rgb(0 0 0 / 0.16);

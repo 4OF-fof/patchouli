@@ -196,12 +196,47 @@ fn tell(wv: &Webview, moved: Moved) {
     }
 }
 
+/// 外のページを暗くする面。分割したときの、操作していないペインの外のページに重ねる。
+const SHADE: &str = "patchouli-shade";
+
+/// key の外のページの上に color の面を重ねる。None なら外す。ページを開き直すと消えるので、本体の画面がそのたびに呼ぶ。
+pub fn shade(app: &AppHandle, key: &str, color: Option<&str>) -> Result<(), String> {
+    let Some(wv) = app.get_webview(&label_of(key)?) else {
+        return Ok(());
+    };
+    let id = serde_json::to_string(SHADE).map_err(|e| e.to_string())?;
+    let script = match color {
+        Some(c) => {
+            let c = serde_json::to_string(c).map_err(|e| e.to_string())?;
+            format!(
+                "(() => {{ let e = document.getElementById({id}); if (!e) {{ e = document.createElement('div'); e.id = {id}; document.documentElement.append(e); }} e.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:' + {c}; }})();"
+            )
+        }
+        None => format!("document.getElementById({id})?.remove();"),
+    };
+    wv.eval(script).map_err(|e| e.to_string())
+}
+
 #[cfg(windows)]
 fn watch(wv: &Webview, key: String) -> tauri::Result<()> {
-    use webview2_com::{HistoryChangedEventHandler, take_pwstr};
+    use webview2_com::{FocusChangedEventHandler, HistoryChangedEventHandler, take_pwstr};
     use windows_core::{BOOL, PWSTR};
     let to = wv.clone();
+    // ページの中を押すと WebView2 にフォーカスが移る。本体の画面はそれを見て、そのペインを操作するタブにする
+    let focus_to = wv.clone();
+    let focus_key = key.clone();
     wv.with_webview(move |pv| {
+        let focused = FocusChangedEventHandler::create(Box::new(move |_, _| {
+            if let Err(e) = focus_to.emit_to(MAIN, "browser-focus", &focus_key) {
+                eprintln!("外のページのフォーカスを知らせられません：{e}");
+            }
+            Ok(())
+        }));
+        let mut focus_token = 0;
+        // SAFETY: with_webview は UI スレッドで呼ばれる
+        if let Err(e) = unsafe { pv.controller().add_GotFocus(&focused, &mut focus_token) } {
+            eprintln!("外のページのフォーカスを見張れません：{e}");
+        }
         let handler = HistoryChangedEventHandler::create(Box::new(move |core, _| {
             let Some(core) = core else {
                 return Ok(());
@@ -260,6 +295,38 @@ pub fn layer(app: &AppHandle, layers: Vec<Layer>) -> Result<(), String> {
     }
 }
 
+/// 本体の画面の座標（CSS の px）での位置。
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Point {
+    x: f64,
+    y: f64,
+}
+
+/// 本体のウィンドウの中のカーソルの位置。外のページの上の動きは本体の画面に届かないので、本体の画面から聞きに来る。
+/// ウィンドウの外か、ほかのウィンドウに隠れた所なら None。
+pub fn pointer(app: &AppHandle) -> Result<Option<Point>, String> {
+    let e = |e: tauri::Error| e.to_string();
+    let win = app
+        .get_window(MAIN)
+        .ok_or("本体のウィンドウが見つかりません")?;
+    let at = win.cursor_position().map_err(e)?;
+    let from = win.inner_position().map_err(e)?;
+    let size = win.inner_size().map_err(e)?;
+    let (x, y) = (at.x - f64::from(from.x), at.y - f64::from(from.y));
+    if x < 0.0 || y < 0.0 || x >= f64::from(size.width) || y >= f64::from(size.height) {
+        return Ok(None);
+    }
+    #[cfg(windows)]
+    if !layer::top_at(&win, at.x, at.y) {
+        return Ok(None);
+    }
+    let scale = win.scale_factor().map_err(e)?;
+    Ok(Some(Point {
+        x: x / scale,
+        y: y / scale,
+    }))
+}
+
 /// 外のページは本体の画面の下に置き、本体の画面の WebView を入れたウィンドウに
 /// ウィンドウの領域（SetWindowRgn）で穴を開けて見せる。穴の上に重ねる表示の所は領域に戻すので、
 /// 本体の画面の表示がそのままページの前に出る。領域の外のクリックは下のページに届く。
@@ -271,11 +338,13 @@ mod layer {
     use tauri::webview::PlatformWebview;
     use tauri::{AppHandle, Manager, Webview};
     use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::Graphics::Gdi::{
         CombineRgn, CreateRectRgn, DeleteObject, HRGN, RGN_DIFF, RGN_OR, SetWindowRgn,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos,
+        GA_ROOT, GetAncestor, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+        SetWindowPos, WindowFromPoint,
     };
 
     use super::{Layer, MAIN};
@@ -328,6 +397,19 @@ mod layer {
                 )
             };
         })
+    }
+
+    /// 画面の (x, y)（物理の px）で、いちばん上に見えているのが win か。
+    pub fn top_at(win: &tauri::Window, x: f64, y: f64) -> bool {
+        let Ok(h) = win.hwnd() else {
+            return false;
+        };
+        let p = POINT {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        };
+        // SAFETY: 位置からウィンドウを引き、その一番外のウィンドウを比べるだけ
+        unsafe { GetAncestor(WindowFromPoint(p), GA_ROOT) == h.0 }
     }
 
     pub fn cut(app: &AppHandle, layers: Vec<Layer>) -> tauri::Result<()> {

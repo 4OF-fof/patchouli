@@ -64,6 +64,7 @@ export function TabView(props: TabViewProps) {
       active={t === ws.currentTab()}
       shown={shown()}
       rect={rect()}
+      dim={!!rect() && shown() && t !== ws.currentTab() && ws.spaceOf(ws.currentTab()) === ws.spaceOf(t)}
       host={host}
       onFocus={() => ws.currentTab() !== t && ws.setCurrentTab(t)}
       onContextMenu={(e) => ws.openPaneMenu(t, e)}

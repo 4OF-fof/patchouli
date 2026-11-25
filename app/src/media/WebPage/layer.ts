@@ -1,4 +1,4 @@
-import { getOwner, isDisposed, onCleanup, runWithOwner } from 'solid-js'
+import { createSignal, getOwner, isDisposed, onCleanup, runWithOwner } from 'solid-js'
 import type { BrowserActions, PageLayer } from '../../backend/types'
 
 /**
@@ -60,6 +60,42 @@ const kick = () => {
   if (!frame) frame = requestAnimationFrame(tick)
 }
 
+/*
+ * 外のページの上のカーソルの動きは本体の画面に届かない。本体の画面から出たら、戻るまで位置を聞きに行く。
+ * 窓の外にいるあいだは、戻ってくるのを待つだけなので間を空ける。
+ */
+const [pointer, setPointer] = createSignal<{ x: number; y: number }>()
+/** 外のページの上にあるカーソルの位置。本体の画面の上にあるときはない。 */
+export const pagePointer = pointer
+const ASK_OVER = 80
+const ASK_AWAY = 400
+let asking = 0
+const ask = () => {
+  const round = asking
+  const b = holes.values().next().value?.browser ?? last
+  if (!b) return stopAsking()
+  b.pointer().then(
+    (p) => {
+      if (asking !== round) return
+      setPointer(p ?? undefined)
+      asking = window.setTimeout(ask, p ? ASK_OVER : ASK_AWAY)
+    },
+    (e: unknown) => {
+      console.warn('カーソルの位置を読めない', e)
+      stopAsking()
+    },
+  )
+}
+const stopAsking = () => {
+  clearTimeout(asking)
+  asking = 0
+  setPointer(undefined)
+}
+const left = (e: PointerEvent) => {
+  if (e.relatedTarget || asking || !holes.size) return
+  asking = window.setTimeout(ask, ASK_OVER)
+}
+
 // 位置だけが変わったときは知らせがないので、大きさ・スクロール・画面の書き換えのたびに確かめる
 const sized = new ResizeObserver(kick)
 const changed = new MutationObserver(kick)
@@ -71,6 +107,8 @@ const watch = () => {
   window.addEventListener('resize', kick)
   document.addEventListener('transitionend', kick, true)
   document.addEventListener('animationend', kick, true)
+  document.addEventListener('pointerout', left)
+  document.addEventListener('pointerover', stopAsking)
   changed.observe(document.body, { subtree: true, childList: true, attributes: true })
 }
 const unwatch = () => {
@@ -80,6 +118,9 @@ const unwatch = () => {
   window.removeEventListener('resize', kick)
   document.removeEventListener('transitionend', kick, true)
   document.removeEventListener('animationend', kick, true)
+  document.removeEventListener('pointerout', left)
+  document.removeEventListener('pointerover', stopAsking)
+  stopAsking()
   changed.disconnect()
 }
 
@@ -105,21 +146,22 @@ export function setHole(key: string, el: HTMLElement | undefined, browser?: Brow
   kick()
 }
 
-/** 外のページより前に出す表示。作ったときに呼ぶと、消えるときに外す。 */
+/** 外のページより前に出す表示。作ったときに呼ぶと、消えるときに外す。部品の外で呼んだときは、返す関数で外す。 */
 export function coverPage(el: HTMLElement) {
   covers.add(el)
   sized.observe(el)
   kick()
-  const owner = getOwner()
-  if (!owner) return
   const uncover = () => {
     covers.delete(el)
     sized.unobserve(el)
     kick()
   }
+  const owner = getOwner()
+  if (!owner) return uncover
   // ref の中では onCleanup を呼べないので、抜けてから作った側に付ける
   queueMicrotask(() => {
     if (isDisposed(owner)) uncover()
     else runWithOwner(owner, () => onCleanup(uncover))
   })
+  return uncover
 }

@@ -1,6 +1,6 @@
 import { Show, children, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { coverPage } from '../../media/WebPage/layer'
+import { coverPage, pagePointer } from '../../media/WebPage/layer'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Slide } from '../../ui/Slide/Slide'
 import { delayOf } from '../../ui/tokens'
@@ -77,10 +77,10 @@ export function Frame(props: FrameProps) {
   // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
   let float: HTMLDivElement | undefined
   let leaving = false
-  const move = (e: PointerEvent) => {
+  const at = (x: number, y: number) => {
     if (closing()) return
     const r = float?.getBoundingClientRect()
-    if (r && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+    if (r && x <= r.right && y >= r.top && y <= r.bottom) {
       leaving = false
       clearTimeout(timer)
     } else if (!leaving) {
@@ -88,6 +88,7 @@ export function Frame(props: FrameProps) {
       later('--delay-hover-close', close)
     }
   }
+  const move = (e: PointerEvent) => at(e.clientX, e.clientY)
   // 外のページの上や窓の外に出ると pointermove が来なくなるので、本体の画面から出たときも離れたとみなす
   const out = (e: PointerEvent) => {
     if (e.relatedTarget || closing() || leaving) return
@@ -109,6 +110,24 @@ export function Frame(props: FrameProps) {
       }
     },
   )
+  // 外のページの上では左端の要素にカーソルの出入りが届かないので、カーソルの位置で見る
+  let edge: HTMLDivElement | undefined
+  let opening = false
+  createEffect(pagePointer, (p) => {
+    if (p && floating()) return at(p.x, p.y)
+    const r = p && !mode() ? edge?.getBoundingClientRect() : undefined
+    const inside = !!p && !!r && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
+    if (inside && !opening) {
+      opening = true
+      later('--delay-sidebar-open', () => {
+        opening = false
+        setHover(true)
+      })
+    } else if (!inside && opening) {
+      opening = false
+      clearTimeout(timer)
+    }
+  })
   const toggle = () => (
     <IconButton
       icon="sidebar"
@@ -157,6 +176,7 @@ export function Frame(props: FrameProps) {
         </Show>
         <Show when={props.sidebar && !mode()}>
           <div
+            ref={edge}
             class={styles.edge}
             aria-hidden="true"
             onPointerEnter={() => later('--delay-sidebar-open', () => setHover(true))}

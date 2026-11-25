@@ -1,3 +1,4 @@
+import { coverPage } from '../../media/WebPage/layer'
 import { floating } from '../../window/floating'
 import styles from './ghost.module.css'
 
@@ -36,6 +37,7 @@ export function ghostOf(el: HTMLElement, r: DOMRect, grabX: number, grabY: numbe
   const dx = grabX - r.left
   const dy = grabY - r.top
   el.ownerDocument.body.append(g)
+  const uncover = coverPage(g)
   const away = floating(() => pageOf(g), r.width + PAD * 2, r.height + PAD * 2)
   return {
     /** client は窓の中の位置、screen は画面の上の位置。out なら窓の外にある。 */
@@ -47,6 +49,7 @@ export function ghostOf(el: HTMLElement, r: DOMRect, grabX: number, grabY: numbe
     },
     remove: () => {
       g.remove()
+      uncover()
       away?.hide()
     },
   }

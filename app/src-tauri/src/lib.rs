@@ -123,6 +123,8 @@ pub fn run() {
             commands::shell::browser_show,
             commands::shell::browser_go,
             commands::shell::browser_layer,
+            commands::shell::browser_pointer,
+            commands::shell::browser_shade,
             commands::shell::browser_hide,
             commands::shell::browser_close,
             commands::shell::browser_close_all,

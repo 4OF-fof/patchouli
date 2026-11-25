@@ -1,16 +1,23 @@
 import { type Accessor, createContext, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { pagePointer } from '../../media/WebPage/layer'
 import { type Host, HostProvider, MAIN_HOST } from '../../window/host'
 import type { Rect } from '../split/split'
 import styles from './TabPane.module.css'
 
 const ActiveContext = createContext<Accessor<boolean>>(() => true)
 const ShownContext = createContext<Accessor<boolean>>(() => true)
+const DimContext = createContext<Accessor<boolean>>(() => false)
+const FocusContext = createContext<() => void>(() => {})
 
 /** 中の画面が、いま操作しているタブのものか。窓全体で受けるキー操作は、ほかのタブでは受けない。 */
 export const useTabActive = () => useContext(ActiveContext)
 /** 中の画面が、いま見えているか。分割したときは、操作していないペインも見えている。 */
 export const useTabShown = () => useContext(ShownContext)
+/** 分割したときに、操作していないペインとして暗くしているか。 */
+export const useTabDim = () => useContext(DimContext)
+/** このタブを操作するタブにする。本体の画面の外（外のページ）で押されたときに呼ぶ。 */
+export const useTabFocus = () => useContext(FocusContext)
 
 export interface TabPaneProps {
   active: boolean
@@ -18,6 +25,8 @@ export interface TabPaneProps {
   shown?: boolean
   /** 分割したときの場所。全体を 1 とした割合。 */
   rect?: Rect
+  /** 分割したワークスペースで、操作していないペインか。少し暗くする。 */
+  dim?: boolean
   onFocus?: () => void
   onContextMenu?: (e: MouseEvent) => void
   /** 置いている窓。タブを別のウィンドウに出すと変わる。 */
@@ -48,36 +57,48 @@ export function TabPane(props: TabPaneProps) {
   const shown = () => props.shown ?? props.active
   const focus = () => props.onFocus?.()
   let root: HTMLDivElement | undefined
+  // 外のページの上では :hover にならないので、カーソルの位置で見る
+  const pointed = () => {
+    const p = pagePointer()
+    const r = p && root?.getBoundingClientRect()
+    return !!r && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
+  }
   onCleanup(() => root?.removeEventListener('pointerdown', focus, true))
   return (
     <HostProvider value={() => props.host?.() ?? MAIN_HOST}>
       <ActiveContext value={() => props.active}>
         <ShownContext value={shown}>
-          <div
-            ref={(el) => {
-              root = el
-              el.addEventListener('pointerdown', focus, true)
-            }}
-            class={styles.root}
-            data-active={shown()}
-            inert={!shown() || undefined}
-            style={
-              props.rect && {
-                left: pct(props.rect.x),
-                top: pct(props.rect.y),
-                width: pct(props.rect.w),
-                height: pct(props.rect.h),
-              }
-            }
-            onContextMenu={(e) => props.onContextMenu?.(e)}
-          >
-            <div class={styles.top} style={edgesOf(props.rect)}>
-              {props.head}
-              {props.bar}
-            </div>
-            <div class={styles.body}>{props.children}</div>
-            <div class={styles.tools}>{props.tools}</div>
-          </div>
+          <DimContext value={() => !!props.dim}>
+            <FocusContext value={focus}>
+              <div
+                ref={(el) => {
+                  root = el
+                  el.addEventListener('pointerdown', focus, true)
+                }}
+                class={styles.root}
+                data-active={shown()}
+                data-dim={props.dim || undefined}
+                data-pointed={pointed() || undefined}
+                inert={!shown() || undefined}
+                style={
+                  props.rect && {
+                    left: pct(props.rect.x),
+                    top: pct(props.rect.y),
+                    width: pct(props.rect.w),
+                    height: pct(props.rect.h),
+                  }
+                }
+                onContextMenu={(e) => props.onContextMenu?.(e)}
+              >
+                <div class={styles.top} style={edgesOf(props.rect)}>
+                  {props.head}
+                  {props.bar}
+                </div>
+                <div class={styles.body}>{props.children}</div>
+                <div class={styles.tools}>{props.tools}</div>
+              </div>
+            </FocusContext>
+          </DimContext>
         </ShownContext>
       </ActiveContext>
     </HostProvider>

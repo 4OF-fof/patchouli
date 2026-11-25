@@ -4,7 +4,7 @@
   height: 100%;
   max-height: none;
   margin: 0;
-  padding: calc(var(--space-48) + var(--space-16)) var(--space-16) var(--space-16);
+  padding: max(calc(var(--space-48) + var(--space-16)), 20vh) var(--space-16) var(--space-16);
   border: 0;
   background: var(--scrim);
   color: var(--ink);
