@@ -1,6 +1,7 @@
 pub mod api;
 pub mod cache;
 pub mod cover;
+pub mod identity;
 pub mod import;
 pub mod merge;
 pub mod note;
@@ -188,6 +189,8 @@ pub struct Opened {
     pub scripts: Vec<ScriptInfo>,
     pub notes: NotesInfo,
     pub problems: Vec<String>,
+    /// ライブラリの ID と名前。開いたときに入れる
+    pub library: Option<identity::Identity>,
 }
 
 pub struct Scan {
@@ -409,6 +412,7 @@ impl Library {
             scripts: self.plugins.scripts(),
             notes: self.plugins.notes(),
             problems: vec![],
+            library: None,
         })
     }
 
@@ -511,6 +515,7 @@ impl Library {
                 scripts,
                 notes,
                 problems: vec![],
+                library: None,
             },
         ))
     }
@@ -645,6 +650,7 @@ impl Library {
             scripts: self.plugins.scripts(),
             notes: self.plugins.notes(),
             problems: scan.problems,
+            library: None,
         }
     }
 

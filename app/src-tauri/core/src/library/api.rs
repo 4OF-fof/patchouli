@@ -19,9 +19,7 @@ use crate::library::{
 use crate::plugin::api::{dev_places, plugin_dir, plugin_ids};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
 use crate::search;
-use crate::session::{
-    Current, Session, cache_dir, library_root, next_session, root_of, with, with_session,
-};
+use crate::session::{Current, Session, cache_dir, library_root, next_session, with, with_session};
 use crate::settings;
 use crate::thumb;
 use crate::thumb::api::{make_thumbs, plan_thumbs, spawn_thumbs};
@@ -67,6 +65,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         return opened;
     }
     lock_library(&root)?;
+    let identity = library::identity::ensure(&root)?;
     let (plugins, plugin_problems) =
         Registry::open(&root, &plugin_dir(core, &root)?, dev_places(core).as_ref());
     let plugins = Arc::new(plugins);
@@ -110,10 +109,12 @@ pub fn open(core: &Core) -> Result<Opened, String> {
             }
         };
     opened.problems.extend(plugin_problems);
+    opened.library = Some(identity.clone());
     let runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
     let id = next_session();
     *core.current().lock() = Some(Session {
         id,
+        library: identity,
         lib,
         thumbs: thumbs.clone(),
         archives,
@@ -151,6 +152,7 @@ fn reopen(core: &Core, root: &Path) -> Option<Result<Opened, String>> {
         let s = g.as_ref().filter(|s| s.lib.root() == root)?;
         let opened = s.lib.snapshot().map(|mut o| {
             o.problems = s.problems.clone();
+            o.library = Some(s.library.clone());
             o
         });
         (opened, Arc::clone(&s.plugins), s.thumbs.clone())
@@ -322,31 +324,81 @@ pub fn choose_library(core: &Core, dir: &Path) -> Result<(), String> {
     settings::set_library(core, dir)
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct KnownLibrary {
-    path: PathBuf,
-    name: String,
-    opened: f64,
-    exists: bool,
-    current: bool,
+    /// まだ開いていないなどで ID がないライブラリは None。ID がなければ外からは指定できない
+    pub id: Option<String>,
+    pub path: PathBuf,
+    pub name: String,
+    pub opened: f64,
+    pub exists: bool,
+    pub current: bool,
 }
 
 pub fn libraries(core: &Core) -> Result<Vec<KnownLibrary>, String> {
-    let cur = core.current();
-    let current = root_of(cur).ok();
+    let current = current_library(core).map(|(_, root, ident)| (root, ident));
     Ok(settings::recent(core)?
         .into_iter()
-        .map(|r| KnownLibrary {
-            name: r.path.file_name().map_or_else(
-                || r.path.to_string_lossy().into_owned(),
-                |n| n.to_string_lossy().into_owned(),
-            ),
-            exists: r.path.is_dir(),
-            current: current.as_deref() == Some(r.path.as_path()),
-            opened: r.opened,
-            path: r.path,
+        .map(|r| {
+            let is_current = current.as_ref().is_some_and(|(root, _)| *root == r.path);
+            let ident = match &current {
+                Some((_, ident)) if is_current => Some(ident.clone()),
+                _ => library::identity::read(&r.path),
+            };
+            KnownLibrary {
+                id: ident.as_ref().map(|i| i.id.clone()),
+                name: ident.map_or_else(|| library::name_of(&r.path), |i| i.name),
+                exists: r.path.is_dir(),
+                current: is_current,
+                opened: r.opened,
+                path: r.path,
+            }
         })
         .collect())
+}
+
+/// 開いているライブラリ。セッションの番号・場所・ID と名前。
+pub fn current_library(core: &Core) -> Option<(u64, PathBuf, library::identity::Identity)> {
+    let g = core.current().lock();
+    g.as_ref()
+        .map(|s| (s.id, s.lib.root().to_owned(), s.library.clone()))
+}
+
+/// CLI や外部アプリが指定したライブラリ。ID か名前で探す。
+pub fn find_library(core: &Core, spec: &str) -> Result<KnownLibrary, String> {
+    let spec = spec.trim();
+    let all = libraries(core)?;
+    let by_id: Vec<&KnownLibrary> = all
+        .iter()
+        .filter(|l| l.id.as_deref() == Some(spec))
+        .collect();
+    let hits = if by_id.is_empty() {
+        all.iter()
+            .filter(|l| l.id.is_some() && l.name == spec)
+            .collect()
+    } else {
+        by_id
+    };
+    match hits.as_slice() {
+        [one] => Ok((*one).clone()),
+        [] => Err(format!("ライブラリ「{spec}」が見つかりません")),
+        many => Err(format!(
+            "「{spec}」に当たるライブラリが複数あります。ID で指定するか、名前を変えてください（{}）",
+            many.iter()
+                .map(|l| l.path.display().to_string())
+                .collect::<Vec<_>>()
+                .join("、")
+        )),
+    }
+}
+
+/// 開いているライブラリの名前を変える。
+pub fn rename_library(core: &Core, name: &str) -> Result<library::identity::Identity, String> {
+    with_session(core.current(), |s| {
+        let ident = library::identity::rename(s.lib.root(), name)?;
+        s.library = ident.clone();
+        Ok(ident)
+    })
 }
 
 pub fn switch_library(core: &Core, path: PathBuf) -> Result<(), String> {

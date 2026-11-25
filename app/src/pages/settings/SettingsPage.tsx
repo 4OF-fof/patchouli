@@ -29,6 +29,7 @@ import { type Notices, NoticesView } from './Notices'
 import {
   AppClientSetting,
   CliAccessSetting,
+  CliLibrarySetting,
   CliPathSetting,
   ExtensionSetting,
   type RemoteSettingsProps,
@@ -235,6 +236,11 @@ export function SettingsPage() {
         tab: 'connectors',
         words: 'CLI コマンド PATH に登録 解除 ターミナル',
         body: remotePart(actions, CliPathSetting, true),
+      },
+      {
+        tab: 'connectors',
+        words: `CLI 既定のライブラリ --library ${(remote()?.libraries ?? []).map((l) => l.name).join(' ')}`,
+        body: remotePart(actions, CliLibrarySetting),
       },
       {
         tab: 'connectors',
@@ -583,6 +589,28 @@ export function SettingsPage() {
                 </Show>
               </Row>
             ),
+          },
+        ]
+      : []),
+    ...(shell.renameLibrary && shell.libraryName
+      ? [
+          {
+            tab: 'library' as const,
+            words: 'ライブラリの名前 CLI 外部アプリ 指定',
+            body: () => {
+              const name = shell.libraryName!
+              const [text, setText] = createSignal(name())
+              const commit = () => {
+                const next = text().trim()
+                if (!next || next === name()) return void setText(name())
+                void run('ライブラリの名前を変更しています', () => shell.renameLibrary!(next))
+              }
+              return (
+                <Row name="ライブラリの名前" help="CLI や外部アプリから、このライブラリを指定するときに使います">
+                  <Input aria-label="ライブラリの名前" value={text()} onInput={setText} onChange={commit} />
+                </Row>
+              )
+            },
           },
         ]
       : []),

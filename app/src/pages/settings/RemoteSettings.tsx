@@ -2,6 +2,7 @@ import { For, Show } from 'solid-js'
 import type { RemoteActions, RemoteClient, RemotePermission, RemoteStatus } from '../../backend/types'
 import { REMOTE_PERMISSIONS } from '../../model/remote'
 import { Button } from '../../ui/Button/Button'
+import { Select } from '../../ui/Choice/Select'
 import { Switch } from '../../ui/Choice/Switch'
 import { TextList } from '../../ui/TextList/TextList'
 import styles from './RemoteSettings.module.css'
@@ -46,6 +47,40 @@ export function CliPathSetting(props: RemoteSettingsProps) {
       >
         {s().path ? '解除' : '登録'}
       </Button>
+    </div>
+  )
+}
+
+const NO_LIBRARY = ''
+
+export function CliLibrarySetting(props: RemoteSettingsProps) {
+  const options = () => [
+    { value: NO_LIBRARY, label: '未設定' },
+    ...props.status.libraries.map((l) => ({ value: l.id, label: l.name })),
+  ]
+  const value = () => {
+    const id = props.status.library
+    return id && props.status.libraries.some((l) => l.id === id) ? id : NO_LIBRARY
+  }
+  return (
+    <div class={styles.row}>
+      <div class={styles.what}>
+        <span class={styles.name}>既定のライブラリ</span>
+        <span class={styles.help}>
+          CLI が --library を付けずに操作するライブラリです。アプリで開いていないライブラリは操作できません
+        </span>
+      </div>
+      <Select
+        label="既定のライブラリ"
+        options={options()}
+        value={value()}
+        disabled={props.busy}
+        onChange={(id) =>
+          void change(props, '既定のライブラリを変更しています', () =>
+            props.actions.setLibrary(id === NO_LIBRARY ? undefined : id),
+          )
+        }
+      />
     </div>
   )
 }

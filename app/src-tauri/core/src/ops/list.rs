@@ -158,7 +158,15 @@ pub const OPS: &[Op] = &[
         cli: &["info"],
         permission: "read.metadata",
         reach: Reach::Library,
-        summary: "開いているライブラリの場所と件数を表示",
+        summary: "操作するライブラリの ID・名前・場所と件数を表示",
+        params: &[],
+    },
+    Op {
+        method: "libraries.list",
+        cli: &["libraries"],
+        permission: "read.metadata",
+        reach: Reach::Library,
+        summary: "指定できるライブラリの ID と名前を表示",
         params: &[],
     },
     Op {

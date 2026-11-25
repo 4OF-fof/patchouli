@@ -22,6 +22,7 @@ const libraries: LibraryActions = {
   ],
   switch: async () => {},
   forget: async () => {},
+  rename: async (name) => name,
 }
 
 export const Locked: Story = {

@@ -196,6 +196,8 @@ fs.writeFileSync(path.join(state, 'tags', 'index.json'), json(tagIds))
 fs.writeFileSync(
   path.join(state, 'library.json'),
   json({
+    id: spec.library.id,
+    name: spec.library.name,
     pins: spec.pins,
     pinnedProjects: spec.pinnedProjects,
     pinnedTags: spec.pinnedTags,

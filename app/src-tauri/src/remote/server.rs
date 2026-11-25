@@ -4,16 +4,20 @@ use std::io::{BufRead, BufReader, Write};
 
 use interprocess::local_socket::{ListenerOptions, Stream, prelude::*};
 use serde_json::{Value, json};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
-use patchouli_core::ops::list::REMOTE_PERMISSIONS;
+use patchouli_core::library::api::{KnownLibrary, current_library, find_library};
+use patchouli_core::ops::list::{Op, REMOTE_PERMISSIONS, Reach};
 use patchouli_core::ops::{Caller, Refused};
+use patchouli_core::{Core, settings};
 
 use crate::remote::proto::{
     self, ACTIVATE, DENIED, FAILED, HELLO, INVALID, NOT_FOUND, PARSE_ERROR,
 };
 use crate::remote::{clients, ops, setup};
 use crate::shell::tray;
+
+const CLI: &str = "cli";
 
 /// ほかに動いているアプリがあれば true。activate なら、そちらのウィンドウを出してもらう。
 pub fn running(activate: bool) -> bool {
@@ -59,8 +63,15 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// 名乗った口と、操作するライブラリ。
+struct Client {
+    key: String,
+    /// 操作するライブラリの ID。決まっていなければ None
+    library: Option<String>,
+}
+
 fn serve(app: &AppHandle, conn: Stream) {
-    let mut client: Option<String> = None;
+    let mut client: Option<Client> = None;
     for line in BufReader::new(&conn).lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
@@ -75,7 +86,7 @@ fn serve(app: &AppHandle, conn: Stream) {
     }
 }
 
-fn respond(app: &AppHandle, client: &mut Option<String>, line: &str) -> Option<Value> {
+fn respond(app: &AppHandle, client: &mut Option<Client>, line: &str) -> Option<Value> {
     let req: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(e) => {
@@ -106,7 +117,7 @@ fn identify(app: &AppHandle, p: &Value) -> Result<(String, String), String> {
         .map(str::trim)
         .filter(|s| !s.is_empty());
     match p.get("client").and_then(Value::as_str) {
-        Some("cli") => Ok(("cli".into(), "CLI".into())),
+        Some(CLI) => Ok((CLI.into(), "CLI".into())),
         Some("extension") => {
             let id = p
                 .get("extension")
@@ -128,9 +139,65 @@ fn identify(app: &AppHandle, p: &Value) -> Result<(String, String), String> {
     }
 }
 
+/// 名乗りで指定したライブラリ。CLI は、指定がなければ設定の既定のライブラリにする。
+fn pick_library(app: &AppHandle, key: &str, p: &Value) -> Result<Option<KnownLibrary>, String> {
+    let core = app.state::<Core>();
+    let spec = p
+        .get("library")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(spec) = spec {
+        return find_library(&core, spec).map(Some);
+    }
+    if key != CLI {
+        return Ok(None);
+    }
+    let Some(id) = settings::remote(&core)?.library else {
+        return Ok(None);
+    };
+    find_library(&core, &id).map(Some).map_err(|_| {
+        "CLI の既定のライブラリが見つかりません。Patchouli の設定の「コネクタ」で選び直すか、--library で指定してください"
+            .into()
+    })
+}
+
+/// 操作の対象にライブラリが要るか。
+fn needs_library(op: &Op, p: &Value) -> bool {
+    match op.method {
+        "libraries.list" => false,
+        "app.show" => p.get("id").and_then(Value::as_str).is_some(),
+        _ => op.reach != Reach::Outside,
+    }
+}
+
+/// 指定したライブラリがアプリで開いているか確かめ、開いていればそのセッションの番号を返す。
+fn enter(app: &AppHandle, c: &Client) -> Result<u64, (i64, String)> {
+    let core = app.state::<Core>();
+    let Some(want) = c.library.as_deref() else {
+        let m = if c.key == CLI {
+            "操作するライブラリが決まっていません。Patchouli の設定の「コネクタ」で CLI の既定のライブラリを選ぶか、--library で指定してください"
+        } else {
+            "hello の library で、操作するライブラリを指定してください"
+        };
+        return Err((DENIED, m.into()));
+    };
+    patchouli_core::ops::wait_open(&core).map_err(|e| (FAILED, e))?;
+    match current_library(&core) {
+        Some((session, _, ident)) if ident.id == want => Ok(session),
+        _ => {
+            let name = find_library(&core, want).map_or_else(|_| want.to_owned(), |l| l.name);
+            Err((
+                FAILED,
+                format!("ライブラリ「{name}」はアプリで開かれていません"),
+            ))
+        }
+    }
+}
+
 fn dispatch(
     app: &AppHandle,
-    client: &mut Option<String>,
+    client: &mut Option<Client>,
     method: &str,
     p: &Value,
 ) -> Result<Value, (i64, String)> {
@@ -140,6 +207,7 @@ fn dispatch(
     }
     if method == HELLO {
         let (key, name) = identify(app, p).map_err(|e| (INVALID, e))?;
+        let library = pick_library(app, &key, p).map_err(|e| (INVALID, e))?;
         let wanted = match p.get("permissions").and_then(Value::as_array) {
             Some(a) => a
                 .iter()
@@ -149,19 +217,35 @@ fn dispatch(
             None => REMOTE_PERMISSIONS.iter().map(|s| (*s).to_owned()).collect(),
         };
         let granted = clients::grant(app, &key, &name, wanted).map_err(|e| (DENIED, e))?;
-        *client = Some(key);
+        let shown = library
+            .as_ref()
+            .map(|l| json!({ "id": l.id, "name": l.name }));
+        *client = Some(Client {
+            key,
+            library: library.and_then(|l| l.id),
+        });
         return Ok(json!({
             "permissions": granted,
             "version": app.package_info().version.to_string(),
+            "library": shown,
         }));
     }
-    let Some(key) = client.as_deref() else {
+    let Some(c) = client.as_ref() else {
         return Err((DENIED, "最初に hello で名乗ってください".into()));
     };
-    let granted = clients::current(app, key).map_err(|e| (DENIED, e))?;
-    patchouli_core::ops::check(&Caller::Remote(&granted), method, p).map_err(|r| match r {
-        Refused::NotFound(e) => (NOT_FOUND, e),
-        Refused::Denied(e) => (DENIED, e),
-    })?;
-    ops::call(app, method, p).map_err(|e| (FAILED, e))
+    let granted = clients::current(app, &c.key).map_err(|e| (DENIED, e))?;
+    let op =
+        patchouli_core::ops::check(&Caller::Remote(&granted), method, p).map_err(|r| match r {
+            Refused::NotFound(e) => (NOT_FOUND, e),
+            Refused::Denied(e) => (DENIED, e),
+        })?;
+    let session = needs_library(op, p).then(|| enter(app, c)).transpose()?;
+    let result = ops::call(app, method, p).map_err(|e| (FAILED, e))?;
+    // 操作のあいだに画面でライブラリを切り替えていたら、別のライブラリの結果を返さない
+    if let Some(session) = session
+        && current_library(&app.state::<Core>()).map(|(s, _, _)| s) != Some(session)
+    {
+        return Err((FAILED, "操作のあいだにライブラリが切り替わりました".into()));
+    }
+    Ok(result)
 }

@@ -116,8 +116,12 @@ impl Conn {
     }
 }
 
-fn hello(client: &str) -> Value {
-    json!({ "client": client, "permissions": REMOTE_PERMISSIONS })
+fn hello(client: &str, library: Option<&str>) -> Value {
+    let mut v = json!({ "client": client, "permissions": REMOTE_PERMISSIONS });
+    if let Some(l) = library {
+        v["library"] = json!(l);
+    }
+    v
 }
 
 fn connect() -> io::Result<Stream> {
@@ -198,9 +202,12 @@ fn help(words: &[String]) {
         return;
     }
     println!("Patchouli の CLI {VERSION}\n");
-    println!("使い方: {COMMAND} <コマンド> [引数] [--json]\n");
+    println!("使い方: {COMMAND} <コマンド> [引数] [--library <ID か名前>] [--json]\n");
     println!(
         "動いている Patchouli のライブラリを操作します。アプリが動いていなければ、トレイに常駐する形で起動します。"
+    );
+    println!(
+        "操作するのは、アプリの設定で決めた既定のライブラリです。--library でほかのライブラリを指定できます。指定したライブラリがアプリで開かれていなければ、エラーになります。"
     );
     println!(
         "--json を付けると、結果を JSON で表示します。文を受け取るオプションに「-」を渡すと、標準入力から読み込みます。\n"
@@ -311,6 +318,23 @@ fn parse(op: &Op, rest: &[&str]) -> Result<Map<String, Value>, String> {
     Ok(m)
 }
 
+/// どのコマンドにも付けられる --library を抜き出す。
+fn take_library(args: Vec<&str>) -> Result<(Vec<&str>, Option<&str>), String> {
+    let mut rest = Vec::new();
+    let mut library = None;
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        if a == "--library" {
+            library = Some(it.next().ok_or("--library に値を指定してください")?);
+        } else if let Some(v) = a.strip_prefix("--library=") {
+            library = Some(v);
+        } else {
+            rest.push(a);
+        }
+    }
+    Ok((rest, library))
+}
+
 fn run(args: &[String]) -> ExitCode {
     let as_json = args.iter().any(|a| a == "--json");
     let args: Vec<&str> = args
@@ -318,6 +342,13 @@ fn run(args: &[String]) -> ExitCode {
         .map(String::as_str)
         .filter(|a| *a != "--json")
         .collect();
+    let (args, library) = match take_library(args) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
     let op = OPS
         .iter()
         .filter(|o| {
@@ -345,7 +376,7 @@ fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let result = Conn::open(hello("cli")).and_then(|(mut c, _)| {
+    let result = Conn::open(hello("cli", library)).and_then(|(mut c, _)| {
         c.call(op.method, Value::Object(params))
             .map_err(CallError::message)
     });
@@ -564,7 +595,25 @@ fn show(op: &Op, v: &Value) {
                 println!("  {}  {}{at}", str_of(g, "id"), str_of(g, "name"));
             }
         }
+        ("libraries.list", Value::Array(a)) => {
+            for l in a {
+                let mut marks = Vec::new();
+                if l.get("default").and_then(Value::as_bool) == Some(true) {
+                    marks.push("既定");
+                }
+                if l.get("current").and_then(Value::as_bool) == Some(true) {
+                    marks.push("アプリで開いている");
+                }
+                let marks = if marks.is_empty() {
+                    String::new()
+                } else {
+                    format!("  [{}]", marks.join("・"))
+                };
+                println!("{}  {}{marks}", str_of(l, "id"), str_of(l, "name"));
+            }
+        }
         ("library.info", _) => {
+            println!("ID: {}", str_of(v, "id"));
             println!("ライブラリ: {}", str_of(v, "name"));
             println!("場所: {}", str_of(v, "root"));
             for (k, label) in [
@@ -715,7 +764,7 @@ fn native(extension: &str) -> ExitCode {
         };
         if req.get("method").and_then(Value::as_str) == Some(HELLO) {
             if let Some(p) = req.get("params") {
-                for k in ["name", "permissions"] {
+                for k in ["name", "permissions", "library"] {
                     if let Some(v) = p.get(k) {
                         hello[k] = v.clone();
                     }

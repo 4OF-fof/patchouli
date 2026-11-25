@@ -68,6 +68,7 @@ export interface AppProps {
   pinnedTags?: string[]
   orphans?: Orphan[]
   location?: string
+  libraryName?: string
   notice?: string
   screens?: ScreenInfo[]
 }
@@ -303,7 +304,12 @@ export function App(props: AppProps) {
       }
     })
   const switchLibrary = backend.libraries ? () => setChoosing(true) : chooseLibrary && (() => void chooseLibrary())
-  const shell = { location: props.location, switchLibrary }
+  const [libraryName, setLibraryName] = createSignal(
+    props.libraryName ?? props.location?.split(/[\\/]/).at(-1) ?? 'ライブラリ',
+  )
+  const libraries = backend.libraries
+  const renameLibrary = libraries && (async (name: string) => void setLibraryName(await libraries.rename(name)))
+  const shell = { location: props.location, libraryName, renameLibrary, switchLibrary }
   const services: Services = { backend, library, views, nav, edits, notice, plugins, background, shell }
 
   const currentWin = () => winOf(spaceOf(currentTab()))
@@ -357,7 +363,7 @@ export function App(props: AppProps) {
       <Sidebar
         class={slot.class}
         head={slot.head}
-        library={props.location?.split(/[\\/]/).at(-1) ?? 'ライブラリ'}
+        library={libraryName()}
         onLibrary={switchLibrary}
         places={places()}
         pinned={pinned()}

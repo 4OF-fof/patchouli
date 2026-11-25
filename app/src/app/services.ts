@@ -12,6 +12,10 @@ import type { createViews } from './view'
 export interface Shell {
   /** 開いているライブラリの場所 */
   location?: string
+  /** 開いているライブラリの名前 */
+  libraryName?: () => string
+  /** 開いているライブラリの名前を変える。変えられない環境では undefined */
+  renameLibrary?: (name: string) => Promise<void>
   /** ライブラリを切り替える。切り替えられない環境では undefined */
   switchLibrary?: () => void
 }

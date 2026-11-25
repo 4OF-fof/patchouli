@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use crate::Core;
 
 use crate::library::Library;
+use crate::library::identity::Identity;
 use crate::plugin::{Registry, Runner};
 use crate::settings;
 
@@ -22,6 +23,8 @@ impl Current {
 pub struct Session {
     /// 素材を読み直すたびに変わる。裏の突き合わせが、読み直す前の結果を持ち込まないようにする。
     pub id: u64,
+    /// ライブラリの ID と名前。CLI や外部アプリが指定したライブラリと突き合わせる
+    pub library: Identity,
     pub lib: Library,
     pub thumbs: PathBuf,
     /// アーカイブの目次と、取り出したファイルの置き場。

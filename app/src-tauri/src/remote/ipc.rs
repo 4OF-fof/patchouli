@@ -8,6 +8,7 @@ use crate::remote::clients::{self, Ask};
 use crate::remote::proto::HOST;
 use crate::remote::{ops, setup};
 use patchouli_core::Core;
+use patchouli_core::library::api as libraries;
 use patchouli_core::settings::{self, RemoteClient};
 
 #[derive(Serialize)]
@@ -31,6 +32,16 @@ pub(crate) struct RemoteStatus {
     skills: Vec<SkillPlace>,
     extensions: Vec<String>,
     clients: Vec<RemoteClient>,
+    /// CLI の既定のライブラリの ID
+    library: Option<String>,
+    /// CLI の既定にできるライブラリ
+    libraries: Vec<LibraryChoice>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct LibraryChoice {
+    id: String,
+    name: String,
 }
 
 #[tauri::command]
@@ -62,6 +73,24 @@ pub(crate) async fn remote_status(app: AppHandle) -> Result<RemoteStatus, String
         skills,
         extensions: r.extensions,
         clients,
+        library: r.library,
+        libraries: libraries::libraries(&app.state::<Core>())?
+            .into_iter()
+            .filter_map(|l| {
+                Some(LibraryChoice {
+                    id: l.id?,
+                    name: l.name,
+                })
+            })
+            .collect(),
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn set_remote_library(app: AppHandle, id: Option<String>) -> Result<(), String> {
+    settings::update_remote(&app.state::<Core>(), |r| {
+        r.library = id;
+        Ok(())
     })
 }
 

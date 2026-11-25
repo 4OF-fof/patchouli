@@ -79,6 +79,15 @@ pub async fn switch_library(core: State<'_, Core>, path: std::path::PathBuf) -> 
 }
 
 #[tauri::command]
+pub async fn rename_library(
+    core: State<'_, Core>,
+    name: String,
+) -> Result<patchouli_core::library::identity::Identity, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::rename_library(&core, &name)).await
+}
+
+#[tauri::command]
 pub async fn forget_library(core: State<'_, Core>, path: std::path::PathBuf) -> Result<(), String> {
     let core = core.inner().clone();
     run(move || patchouli_core::library::api::forget_library(&core, path)).await

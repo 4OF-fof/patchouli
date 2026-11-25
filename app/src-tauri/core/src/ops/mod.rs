@@ -128,6 +128,7 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                 .map_err(|e| format!("クリップボードにコピーできません：{e}"));
         }
         "export.file" => return export_file(core, p),
+        "libraries.list" => return known_libraries(core),
         _ => {}
     }
     wait_open(core)?;
@@ -427,13 +428,33 @@ fn changed(core: &Core, items: Vec<StoredItem>, removed: Vec<String>) {
     );
 }
 
+/// 外から指定できるライブラリ。ID のないものは指定できないので除く。
+fn known_libraries(core: &Core) -> Result<Value, String> {
+    let default = settings::remote(core)?.library;
+    let list: Vec<Value> = crate::library::api::libraries(core)?
+        .into_iter()
+        .filter_map(|l| {
+            let id = l.id?;
+            Some(json!({
+                "default": default.as_deref() == Some(id.as_str()),
+                "id": id,
+                "name": l.name,
+                "path": l.path,
+                "current": l.current,
+            }))
+        })
+        .collect();
+    Ok(json!(list))
+}
+
 fn info(cur: &Current) -> Result<Value, String> {
-    let s = with(cur, |l| l.snapshot())?;
+    let (s, ident) = with_session(cur, |s| Ok((s.lib.snapshot()?, s.library.clone())))?;
     let notes = s.items.iter().filter(|i| i.note).count();
     let tags: HashSet<&String> = s.items.iter().flat_map(|i| &i.tags).collect();
     Ok(json!({
+        "id": ident.id,
         "root": s.root,
-        "name": s.root.file_name().map(|n| n.to_string_lossy()),
+        "name": ident.name,
         "assets": s.items.len() - notes,
         "notes": notes,
         "projects": s.projects.len(),

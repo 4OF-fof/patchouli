@@ -550,6 +550,7 @@ export function tauriBackend(): Backend {
       list: () => invoke<KnownLibrary[]>('libraries'),
       switch: (path) => invoke('switch_library', { path }),
       forget: (path) => invoke('forget_library', { path }),
+      rename: async (name) => (await invoke<{ id: string; name: string }>('rename_library', { name })).name,
     },
     tidy: {
       usage: () => invoke<CacheUsage>('cache_usage'),
@@ -574,6 +575,7 @@ export function tauriBackend(): Backend {
     remote: {
       status: () => invoke<RemoteStatus>('remote_status'),
       setPath: (on) => invoke('set_remote_path', { on }),
+      setLibrary: (id) => invoke('set_remote_library', { id: id ?? null }),
       installSkill: (dir) => invoke('install_skill', { dir }),
       removeSkill: (dir) => invoke('remove_skill', { dir }),
       pickSkillDir: async () => (await invoke<string | null>('pick_skill_dir')) ?? undefined,

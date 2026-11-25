@@ -75,6 +75,8 @@ export interface Orphan {
 export interface Opened {
   lib: Library
   location?: string
+  /** ライブラリの名前。ないときは場所のフォルダ名を出す */
+  libraryName?: string
   pinnedProjects: string[]
   pinnedTags: string[]
   orphans?: Orphan[]
@@ -167,6 +169,8 @@ export interface InspectSection {
 }
 
 export interface KnownLibrary {
+  /** まだ開いていないライブラリにはない */
+  id?: string
   path: string
   name: string
   opened: number
@@ -178,6 +182,8 @@ export interface LibraryActions {
   list(): Promise<KnownLibrary[]>
   switch(path: string): Promise<void>
   forget(path: string): Promise<void>
+  /** 開いているライブラリの名前を変える。変えたあとの名前を返す */
+  rename(name: string): Promise<string>
 }
 
 export type CacheKind = 'library' | 'thumbs' | 'all'
@@ -283,11 +289,17 @@ export interface RemoteStatus {
   /** Native Messaging でつないでよい拡張機能の ID */
   extensions: string[]
   clients: RemoteClient[]
+  /** CLI の既定のライブラリの ID */
+  library?: string
+  /** CLI の既定にできるライブラリ */
+  libraries: { id: string; name: string }[]
 }
 
 export interface RemoteActions {
   status(): Promise<RemoteStatus>
   setPath(on: boolean): Promise<void>
+  /** CLI の既定のライブラリ。undefined なら未設定にする */
+  setLibrary(id: string | undefined): Promise<void>
   installSkill(dir: string): Promise<void>
   removeSkill(dir: string): Promise<void>
   pickSkillDir(): Promise<string | undefined>

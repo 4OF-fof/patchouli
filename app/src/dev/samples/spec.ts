@@ -30,6 +30,8 @@ export type SpecItem = Omit<Item, 'media' | 'excerpt' | 'links'> & {
 }
 
 export interface Spec {
+  /** library.json に書く ID と名前 */
+  library: { id: string; name: string }
   items: SpecItem[]
   projects: Project[]
   groups: Group[]
@@ -769,7 +771,16 @@ export function sampleSpec(): Spec {
   const projects = PROJECTS.map((p) => projectOf(p, withId, byName))
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = [...PROJECTS.flatMap((p) => p.pinNames), ...PINNED_ITEMS].flatMap((n) => byName.get(n)?.id ?? [])
-  return { items, projects, groups, tagCovers, pins, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS }
+  return {
+    library: { id: '5a3f0c1e8b2d4f6a9c7e1b3d5f7a9c0e', name: '動作確認用' },
+    items,
+    projects,
+    groups,
+    tagCovers,
+    pins,
+    pinnedProjects: PINNED_PROJECTS,
+    pinnedTags: PINNED_TAGS,
+  }
 }
 
 /** 見本では [[名前]] で書き、ファイルの形の [名前](patchouli:ID) に直す。ない名前は、リンク切れの見本として使う */
@@ -1069,6 +1080,7 @@ export function stressSpec(): Spec {
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = Array.from({ length: 30 }, () => pick(items).id)
   return {
+    library: { id: '9e1d7b3f5a0c4e2b8d6f0a2c4e6b8d1f', name: '負荷検証用' },
     items,
     projects: raw.map((p) => projectOf(p, withId, byName)),
     groups,

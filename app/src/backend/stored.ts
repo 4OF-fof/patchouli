@@ -62,6 +62,8 @@ export interface StoredGroup {
 
 export interface StoredLibrary<I extends StoredItem = StoredItem> {
   root: string
+  /** ライブラリの ID と名前 */
+  library?: { id: string; name: string }
   items: I[]
   projects: StoredProject[]
   groups: StoredGroup[]
@@ -189,6 +191,7 @@ export function toOpened<I extends StoredItem>(s: StoredLibrary<I>, today: Date,
     pinnedTags: s.state.pinnedTags ?? [],
     orphans: s.orphans,
     location: s.root,
+    libraryName: s.library?.name,
     problems: s.problems,
   }
 }
