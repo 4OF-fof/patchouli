@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from 'solid-js'
+import { For, Show, type Signal, createMemo, createSignal } from 'solid-js'
 import { useLibrary, usePlugins } from '../../app/services'
 import { ON } from '../../plugins/labels'
 import type { CommandStatus, PluginStatus } from '../../plugins/types'
@@ -23,6 +23,7 @@ import {
   missingTools,
   needs,
 } from './format'
+import type { PluginsView } from '.'
 import { createPluginsState } from './state'
 import styles from './PluginsPage.module.css'
 
@@ -41,13 +42,21 @@ const meta = (p: PluginStatus) =>
     .filter(Boolean)
     .join('・')
 
+// 開いている種類。画面を作り直しても戻らないよう、View ごとに持つ
+const groups = new WeakMap<PluginsView, Signal<Group>>()
+const groupOf = (v: PluginsView) => {
+  const g = groups.get(v) ?? createSignal<Group>('all')
+  groups.set(v, g)
+  return g
+}
+
 /** プラグインと外部ツールの一覧。カードを押すと詳細の page を開く。 */
-export function PluginsPage() {
+export function PluginsPage(props: { view: PluginsView }) {
   const page = usePage()
   const s = createPluginsState()
   const { screens } = useLibrary()
   const { cardHost } = usePlugins()
-  const [group, setGroup] = createSignal<Group>('all')
+  const [picked, setGroup] = groupOf(props.view)
   const plugins = () => s.report()?.plugins ?? []
   const commands = () => s.report()?.commands ?? []
 
@@ -57,6 +66,8 @@ export function PluginsPage() {
     ),
     ...(commands().length ? [{ key: 'tools' as const, label: TOOLS, count: commands().length }] : []),
   ])
+  // 読み直して選んでいた種類がなくなったら、すべてを出す
+  const group = (): Group => (tabs().some((t) => t.key === picked()) ? picked() : 'all')
   const shown = () => {
     const g = GROUPS.find((x) => x.key === group())
     return g ? plugins().filter(g.has) : []
