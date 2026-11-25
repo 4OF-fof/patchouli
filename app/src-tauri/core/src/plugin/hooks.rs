@@ -41,7 +41,11 @@ pub fn queue_items(core: &Core, event: HookEvent, items: &[StoredItem]) {
 }
 
 /// ids のうち、event のフックのあるものを待ち行列に入れる。同じものを同じときで待っていれば、足さない。
+/// 取り込んだものと中身を変えたものは、inspect にも渡す。
 pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
+    if matches!(event, HookEvent::Added | HookEvent::Changed) {
+        super::inspect::plan_ids(core, ids);
+    }
     let Ok((session, jobs)) = with_session(core.current(), |s| {
         if !s.plugins.has_hooks() {
             return Ok((s.id, Vec::new()));

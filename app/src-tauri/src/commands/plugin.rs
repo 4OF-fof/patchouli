@@ -144,6 +144,48 @@ pub async fn render_code(
 }
 
 #[tauri::command]
+pub async fn page_call(
+    core: State<'_, Core>,
+    plugin: String,
+    method: String,
+    args: String,
+) -> Result<String, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::plugin::api::call::page_call(&core, plugin, method, args)).await
+}
+
+#[tauri::command]
+pub async fn item_inspections(
+    core: State<'_, Core>,
+    id: String,
+) -> Result<Vec<patchouli_core::plugin::inspect::Section>, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::plugin::api::call::item_inspections(&core, id)).await
+}
+
+#[tauri::command]
+pub async fn start_job(
+    core: State<'_, Core>,
+    plugin: String,
+    name: String,
+    args: String,
+    place: patchouli_core::library::Place,
+) -> Result<u64, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::plugin::api::call::start_job(&core, plugin, name, args, place)).await
+}
+
+#[tauri::command]
+pub fn stop_job(core: State<'_, Core>, id: u64) -> Result<(), String> {
+    patchouli_core::plugin::api::call::stop_job(&core, id)
+}
+
+#[tauri::command]
+pub fn jobs() -> Vec<patchouli_core::plugin::jobs::JobStatus> {
+    patchouli_core::plugin::api::call::jobs()
+}
+
+#[tauri::command]
 pub async fn plugin_data(
     core: State<'_, Core>,
     plugin: String,

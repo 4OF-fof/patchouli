@@ -451,7 +451,9 @@ fn has_tag(it: &StoredItem, tag: &str) -> bool {
 }
 
 fn list(cur: &Current, p: &Value) -> Result<Value, String> {
-    let s = with(cur, |l| l.snapshot())?;
+    let (s, cache, plugins) = with_session(cur, |s| {
+        Ok((s.lib.snapshot()?, s.lib.cache(), Arc::clone(&s.plugins)))
+    })?;
     let groups: HashMap<String, String> = s.groups.into_iter().map(|g| (g.id, g.name)).collect();
     let words: Vec<String> = opt_text(p, "query")
         .unwrap_or_default()
@@ -459,6 +461,17 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
         .split_whitespace()
         .map(str::to_owned)
         .collect();
+    // プラグインの inspect が返した文も照らし合わせる。いま使っているプラグインのものだけ
+    let inspected = if words.is_empty() {
+        HashMap::new()
+    } else {
+        let names = plugins.inspect_names();
+        let mut texts = cache.inspect_texts(None)?;
+        for v in texts.values_mut() {
+            v.retain(|(plugin, _)| names.contains_key(plugin));
+        }
+        texts
+    };
     let tags = texts(p, "tags");
     let exts: Vec<String> = texts(p, "exts")
         .into_iter()
@@ -506,6 +519,13 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
             ]
             .into_iter()
             .chain(it.aliases.iter().flatten().map(String::as_str))
+            .chain(
+                inspected
+                    .get(&it.file)
+                    .into_iter()
+                    .flatten()
+                    .map(|(_, t)| t.as_str()),
+            )
             .collect::<Vec<_>>()
             .join("\n")
             .to_lowercase();

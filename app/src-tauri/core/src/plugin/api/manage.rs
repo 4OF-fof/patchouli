@@ -22,6 +22,8 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
     let (root, old) = with_session(cur, |s| {
         Ok((s.lib.root().to_owned(), Arc::clone(&s.plugins)))
     })?;
+    plugin::jobs::stop_all(core);
+    plugin::inspect::stop();
     if !wait {
         old.stop();
     }
@@ -44,6 +46,7 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
     let job = plan_thumbs(&plugins, &thumbs, &cache, &mut opened.items);
     let all_found = job.2;
     spawn_thumbs(core, &plugins, &cache, &thumbs, job, all_found, since);
+    plugin::inspect::plan(core);
     opened.problems.extend(problems);
     Ok(opened)
 }
@@ -53,21 +56,27 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
 pub struct Work {
     thumbnails: Vec<String>,
     waveforms: Vec<String>,
+    inspections: Vec<String>,
 }
 
 pub fn plugin_work() -> Work {
     Work {
         thumbnails: thumb::pending_items(),
         waveforms: thumb::pending_waves(),
+        inspections: plugin::inspect::pending(),
     }
 }
 
-/// part がなければ、サムネイルと波形の両方を止める。
+/// part がなければ、サムネイル・波形・inspect のすべてを止める。
 pub fn stop_plugin_work(part: Option<Part>) {
     match part {
         Some(Part::Thumbnail) => thumb::stop_thumbs(),
         Some(Part::Waveform) => thumb::stop_waves(),
-        _ => thumb::stop(),
+        Some(Part::Inspect) => plugin::inspect::stop(),
+        _ => {
+            thumb::stop();
+            plugin::inspect::stop();
+        }
     }
 }
 

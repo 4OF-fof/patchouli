@@ -235,6 +235,49 @@ pub fn render_code(
     })
 }
 
+/// page の画面とカードのスクリプトから、WASM の page-call を呼ぶ。
+pub fn page_call(
+    core: &Core,
+    plugin: String,
+    method: String,
+    args: String,
+) -> Result<String, String> {
+    let cur = core.current();
+    let (runner, plugins) =
+        with_session(cur, |s| Ok((Arc::clone(&s.runner), Arc::clone(&s.plugins))))?;
+    let call = |r: &mut Runner| r.page_call(&plugin, &method, &args);
+    match runner.try_lock() {
+        Ok(mut r) => call(&mut r),
+        Err(_) => call(&mut Runner::new(plugins)),
+    }
+}
+
+/// 素材の詳細欄に足す、プラグインの inspect の節。
+pub fn item_inspections(core: &Core, id: String) -> Result<Vec<plugin::inspect::Section>, String> {
+    let cur = core.current();
+    let t = Target::of(cur, &id)?;
+    let cache = with_session(cur, |s| Ok(s.lib.cache()))?;
+    t.runner(|r| plugin::inspect::sections(r, &cache, &t.ext, &t.path))
+}
+
+pub fn start_job(
+    core: &Core,
+    plugin: String,
+    name: String,
+    args: String,
+    place: crate::library::Place,
+) -> Result<u64, String> {
+    plugin::jobs::start(core, plugin, name, args, place)
+}
+
+pub fn stop_job(core: &Core, id: u64) -> Result<(), String> {
+    plugin::jobs::stop(core, id)
+}
+
+pub fn jobs() -> Vec<plugin::jobs::JobStatus> {
+    plugin::jobs::list()
+}
+
 pub fn plugin_data(core: &Core, plugin: String, key: String) -> Result<Option<String>, String> {
     let cur = core.current();
     with_session(cur, |s| s.plugins.data_of(&plugin, &key))

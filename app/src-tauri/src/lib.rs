@@ -59,6 +59,11 @@ pub fn run() {
             commands::plugin::plugin_read,
             commands::plugin::plugin_call,
             commands::plugin::render_code,
+            commands::plugin::page_call,
+            commands::plugin::item_inspections,
+            commands::plugin::start_job,
+            commands::plugin::stop_job,
+            commands::plugin::jobs,
             commands::plugin::plugin_data,
             commands::plugin::set_plugin_data,
             commands::plugin::plugin_settings,
@@ -217,7 +222,9 @@ pub fn run() {
             } if tray::keep_running(app) => api.prevent_exit(),
             tauri::RunEvent::Exit => {
                 patchouli_core::library::api::close_notes(&app.state::<Core>());
+                patchouli_core::plugin::jobs::stop_all(&app.state::<Core>());
                 patchouli_core::plugin::hooks::wait(tray::QUIT_WAIT);
+                patchouli_core::plugin::jobs::wait(tray::QUIT_WAIT);
                 patchouli_core::ai::embed::shutdown();
             }
             #[cfg(target_os = "macos")]

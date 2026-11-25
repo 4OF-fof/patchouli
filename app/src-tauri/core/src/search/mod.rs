@@ -1,10 +1,11 @@
-//! 項目の検索。名前・別名・タグ・メモ・場所・本文・形式を、表記をそろえて探す。
+//! 項目の検索。名前・別名・タグ・メモ・場所・本文・形式と、プラグインの inspect が返した文を、表記をそろえて探す。
 //! 本文を平文にしてそろえたものを索引に持ち、写しの番号で変わった項目だけを作り直す。
 
 mod fold;
 mod query;
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,8 @@ struct Doc {
     project: Option<String>,
     group: Option<String>,
     ext: String,
+    /// プラグインの inspect が返した文。プラグインの ID と文。
+    inspect: Vec<(String, String)>,
     f: Folded,
 }
 
@@ -41,12 +44,16 @@ struct Folded {
     memo: String,
     body: String,
     ext: String,
+    inspect: Vec<String>,
 }
 
-fn doc_of(r: Row) -> (String, Doc) {
+type Texts = HashMap<PathBuf, Vec<(String, String)>>;
+
+fn doc_of(r: Row, texts: &mut Texts) -> (String, Doc) {
     let it = r.item;
     let plain = it.body.as_deref().map(text::plain_text).unwrap_or_default();
     let aliases = it.aliases.unwrap_or_default();
+    let inspect = texts.remove(&it.file).unwrap_or_default();
     let f = Folded {
         name: fold(&it.name),
         aliases: aliases.iter().map(|a| fold(a)).collect(),
@@ -54,6 +61,7 @@ fn doc_of(r: Row) -> (String, Doc) {
         memo: fold(&it.memo),
         body: fold(&plain),
         ext: fold(&it.ext),
+        inspect: inspect.iter().map(|(_, t)| fold(t)).collect(),
     };
     (
         it.id,
@@ -67,6 +75,7 @@ fn doc_of(r: Row) -> (String, Doc) {
             project: it.project,
             group: it.group,
             ext: it.ext,
+            inspect,
             f,
         },
     )
@@ -90,11 +99,19 @@ impl Index {
                 for id in &ids {
                     self.docs.remove(id);
                 }
+                let rows = cache.rows_by_id(&ids)?;
+                let paths: Vec<PathBuf> = rows.iter().map(|r| r.item.file.clone()).collect();
+                let mut texts = cache.inspect_texts(Some(&paths))?;
                 self.docs
-                    .extend(cache.rows_by_id(&ids)?.into_iter().map(doc_of));
+                    .extend(rows.into_iter().map(|r| doc_of(r, &mut texts)));
             }
             None => {
-                self.docs = cache.rows()?.into_values().map(doc_of).collect();
+                let mut texts = cache.inspect_texts(None)?;
+                self.docs = cache
+                    .rows()?
+                    .into_values()
+                    .map(|r| doc_of(r, &mut texts))
+                    .collect();
             }
         }
         self.generation = Some(now);
@@ -134,7 +151,7 @@ pub struct Hit {
     /// 所属の名前。プロジェクトとグループの名前を「 / 」でつないだもの。
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<String>,
-    /// 所属とタグからは分からない当たり（別名・メモ・本文）。
+    /// 所属とタグからは分からない当たり（別名・メモ・本文・inspect の文）。
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<String>,
     marks: Marks,
@@ -149,6 +166,7 @@ enum Field {
     Place,
     Body,
     Ext,
+    Inspect,
 }
 
 impl Field {
@@ -158,9 +176,17 @@ impl Field {
             Field::Tag => 4.0,
             Field::Memo => 3.0,
             Field::Place => 2.0,
-            Field::Body | Field::Ext => 1.0,
+            Field::Body | Field::Ext | Field::Inspect => 1.0,
         }
     }
+}
+
+/// inspect の文のうち、いま使っているプラグインのもので t を含むものの番号。
+fn inspect_hit(d: &Doc, t: &str, names: &HashMap<String, String>) -> Option<usize> {
+    d.f.inspect
+        .iter()
+        .zip(&d.inspect)
+        .position(|(f, (plugin, _))| names.contains_key(plugin) && f.contains(t))
 }
 
 fn best(fs: &[String], t: &str) -> f64 {
@@ -233,23 +259,24 @@ impl Places {
     }
 }
 
-fn contains(d: &Doc, place: &str, t: &str) -> bool {
+fn contains(d: &Doc, place: &str, t: &str, names: &HashMap<String, String>) -> bool {
     [&d.f.name, &d.f.memo, &d.f.body, &d.f.ext]
         .into_iter()
         .chain(&d.f.aliases)
         .chain(&d.f.tags)
         .any(|f| f.contains(t))
         || place.contains(t)
+        || inspect_hit(d, t, names).is_some()
 }
 
-fn fits(d: &Doc, place: &str, label: &str, l: &Loose) -> bool {
+fn fits(d: &Doc, place: &str, label: &str, l: &Loose, names: &HashMap<String, String>) -> bool {
     if l.text.is_empty() {
         return true;
     }
     match l.kind {
         Kind::Tag => d.f.tags.iter().any(|t| t.contains(&l.text)),
         Kind::Place => place.contains(&l.text),
-        Kind::Not => !contains(d, place, &l.text),
+        Kind::Not => !contains(d, place, &l.text, names),
         Kind::Ext => d.f.ext.starts_with(&l.text) || label.contains(&l.text),
     }
 }
@@ -289,7 +316,7 @@ fn around(text: &str, at: usize, part: &str, t: &str) -> Option<String> {
     Some(format!("…{}…", &text[head..tail]))
 }
 
-fn why_of(d: &Doc, hits: &[(Field, String)]) -> Option<String> {
+fn why_of(d: &Doc, hits: &[(Field, String)], names: &HashMap<String, String>) -> Option<String> {
     let why: Vec<String> = hits
         .iter()
         .filter_map(|(field, t)| match field {
@@ -300,6 +327,15 @@ fn why_of(d: &Doc, hits: &[(Field, String)]) -> Option<String> {
                 .find(|(_, f)| f.contains(t.as_str()))
                 .map(|(a, _)| format!("別名 {a}")),
             Field::Memo => Some(format!("メモ {}", snippet(&d.memo, t, &d.f.memo))),
+            Field::Inspect => {
+                let i = inspect_hit(d, t, names)?;
+                let (plugin, text) = &d.inspect[i];
+                Some(format!(
+                    "{} {}",
+                    names.get(plugin)?,
+                    snippet(text, t, &d.f.inspect[i])
+                ))
+            }
             _ => Some(format!("本文 {}", snippet(&d.plain, t, &d.f.body))),
         })
         .collect();
@@ -324,6 +360,7 @@ pub fn search(
         .into_iter()
         .map(|f| (f.ext, fold(&f.name)))
         .collect();
+    let names = plugins.inspect_names();
     let in_groups: HashMap<&str, HashSet<String>> = chips
         .iter()
         .filter_map(|c| match c {
@@ -361,7 +398,7 @@ pub fn search(
             Chip::Place {
                 place: ChipPlace { project, .. },
             } => &d.project == project,
-        }) && nots.iter().all(|t| !contains(d, place_f, t));
+        }) && nots.iter().all(|t| !contains(d, place_f, t, &names));
         if !chip_ok {
             continue;
         }
@@ -373,7 +410,7 @@ pub fn search(
                 .cloned()
                 .unwrap_or_else(|| fold(&d.ext.to_uppercase()))
         };
-        if !q.loose.iter().all(|l| fits(d, place_f, &label, l)) {
+        if !q.loose.iter().all(|l| fits(d, place_f, &label, l, &names)) {
             continue;
         }
         let mut score = 0.0;
@@ -394,6 +431,14 @@ pub fn search(
                     },
                 ),
                 (Field::Ext, strength(&d.f.ext, t)),
+                (
+                    Field::Inspect,
+                    if inspect_hit(d, t, &names).is_some() {
+                        1.0
+                    } else {
+                        0.0
+                    },
+                ),
             ];
             let (field, s) = by.into_iter().fold(by[0], |a, b| {
                 if b.0.weight() * b.1 > a.0.weight() * a.1 {
@@ -406,7 +451,10 @@ pub fn search(
                 return false;
             }
             score += field.weight() * s;
-            if matches!(field, Field::Alias | Field::Memo | Field::Body) {
+            if matches!(
+                field,
+                Field::Alias | Field::Memo | Field::Body | Field::Inspect
+            ) {
                 hits.push((field, t.clone()));
             }
             true
@@ -419,7 +467,7 @@ pub fn search(
     Ok(found
         .into_iter()
         .map(|(id, d, score, hits, place)| {
-            let why = why_of(d, &hits);
+            let why = why_of(d, &hits, &names);
             let marks = Marks {
                 name: marks(&d.name, &mark_terms),
                 place: place

@@ -4,6 +4,7 @@ pub mod commands;
 pub mod files;
 pub mod github;
 pub mod hooks;
+pub mod inspect;
 pub mod install;
 pub mod jobs;
 pub mod record;
@@ -1333,6 +1334,18 @@ impl Registry {
                         .any(|h| h.eq_ignore_ascii_case(ext))
             })
             .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// inspect を使っているプラグインの ID と名前。
+    pub fn inspect_names(&self) -> HashMap<String, String> {
+        self.plugins
+            .iter()
+            .filter(|p| {
+                p.uses(Type::Inspect)
+                    && p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Inspect))
+            })
+            .map(|p| (p.manifest.id.clone(), p.manifest.name.clone()))
             .collect()
     }
 

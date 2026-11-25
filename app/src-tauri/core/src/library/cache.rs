@@ -12,7 +12,7 @@ use crate::plugin::Reads;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 8;
+const VERSION: i32 = 9;
 
 /// この版から、波形から描いたサムネイルをジャケットと別の場所に置く。
 const WAVE_THUMBS_APART: i32 = 5;
@@ -42,6 +42,18 @@ impl Sig {
             meta: if note { 0.0 } else { meta },
         }
     }
+
+    /// ファイルの更新日時。
+    pub fn file(&self) -> f64 {
+        self.file
+    }
+}
+
+/// プラグインの inspect の結果 1 つ。json は Inspected か null。
+pub struct Inspection {
+    pub plugin: String,
+    pub sig: String,
+    pub json: String,
 }
 
 #[derive(Debug, Clone)]
@@ -176,7 +188,8 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
     if v != VERSION {
         c.execute_batch(
             "DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS projects; DROP TABLE IF EXISTS groups; DROP TABLE IF EXISTS state;
-            DROP TABLE IF EXISTS tag_covers; DROP TABLE IF EXISTS thumb_reads; DROP TABLE IF EXISTS thumb_info;",
+            DROP TABLE IF EXISTS tag_covers; DROP TABLE IF EXISTS thumb_reads; DROP TABLE IF EXISTS thumb_info;
+            DROP TABLE IF EXISTS inspections;",
         )?;
         c.pragma_update(None, "user_version", VERSION)?;
     }
@@ -194,7 +207,15 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
         CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 0), state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS tag_covers (id INTEGER PRIMARY KEY CHECK (id = 0), covers TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS thumb_reads (path TEXT PRIMARY KEY, reads TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS thumb_info (path TEXT PRIMARY KEY, info TEXT NOT NULL);",
+        CREATE TABLE IF NOT EXISTS thumb_info (path TEXT PRIMARY KEY, info TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS inspections (
+            path TEXT NOT NULL,
+            plugin TEXT NOT NULL,
+            sig TEXT NOT NULL,
+            json TEXT NOT NULL,
+            text TEXT,
+            PRIMARY KEY (path, plugin)
+        );",
     )?;
     Ok((c, mixed))
 }
@@ -513,6 +534,7 @@ impl Cache {
                     "DELETE FROM items WHERE path = ?1",
                     "DELETE FROM thumb_reads WHERE path = ?1",
                     "DELETE FROM thumb_info WHERE path = ?1",
+                    "DELETE FROM inspections WHERE path = ?1",
                 ] {
                     tx.execute(sql, [p.to_string_lossy()])
                         .map_err(|e| e.to_string())?;
@@ -525,6 +547,118 @@ impl Cache {
         let mut g = self.2.lock().unwrap_or_else(PoisonError::into_inner);
         for id in rows.iter().map(|r| &r.item.id).chain(&gone_ids) {
             g.ids.insert(id.clone(), at);
+        }
+        Ok(())
+    }
+
+    /// path の素材の、プラグインごとの inspect の結果。
+    pub fn inspections(&self, path: &Path) -> Result<Vec<Inspection>, String> {
+        self.with("読めない", |c| {
+            let mut st = c
+                .prepare_cached("SELECT plugin, sig, json FROM inspections WHERE path = ?1")
+                .map_err(|e| e.to_string())?;
+            let it = st
+                .query_map([path.to_string_lossy()], |r| {
+                    Ok(Inspection {
+                        plugin: r.get(0)?,
+                        sig: r.get(1)?,
+                        json: r.get(2)?,
+                    })
+                })
+                .map_err(|e| e.to_string())?;
+            it.collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    /// 素材とプラグインごとの、inspect の結果の印。
+    pub fn inspection_sigs(&self) -> Result<HashMap<(PathBuf, String), String>, String> {
+        self.with("読めない", |c| {
+            let mut st = c
+                .prepare("SELECT path, plugin, sig FROM inspections")
+                .map_err(|e| e.to_string())?;
+            let it = st
+                .query_map([], |r| {
+                    Ok((
+                        (PathBuf::from(r.get::<_, String>(0)?), r.get::<_, String>(1)?),
+                        r.get::<_, String>(2)?,
+                    ))
+                })
+                .map_err(|e| e.to_string())?;
+            it.collect::<rusqlite::Result<HashMap<_, _>>>()
+                .map_err(|e| e.to_string())
+        })
+    }
+
+    /// 検索に使う、inspect の文。素材ごとに、プラグインの ID と文。paths を渡せば、その素材のものだけ。
+    pub fn inspect_texts(
+        &self,
+        paths: Option<&[PathBuf]>,
+    ) -> Result<HashMap<PathBuf, Vec<(String, String)>>, String> {
+        const SQL: &str = "SELECT path, plugin, text FROM inspections WHERE text IS NOT NULL";
+        fn add(
+            out: &mut HashMap<PathBuf, Vec<(String, String)>>,
+            mut rows: rusqlite::Rows,
+        ) -> rusqlite::Result<()> {
+            while let Some(r) = rows.next()? {
+                out.entry(PathBuf::from(r.get::<_, String>(0)?))
+                    .or_default()
+                    .push((r.get(1)?, r.get(2)?));
+            }
+            Ok(())
+        }
+        self.with("読めない", |c| {
+            let mut out = HashMap::new();
+            match paths {
+                None => {
+                    let mut st = c.prepare(SQL).map_err(|e| e.to_string())?;
+                    add(&mut out, st.query([]).map_err(|e| e.to_string())?)
+                        .map_err(|e| e.to_string())?;
+                }
+                Some(paths) => {
+                    let mut st = c
+                        .prepare_cached(&format!("{SQL} AND path = ?1"))
+                        .map_err(|e| e.to_string())?;
+                    for p in paths {
+                        let rows = st
+                            .query([p.to_string_lossy()])
+                            .map_err(|e| e.to_string())?;
+                        add(&mut out, rows).map_err(|e| e.to_string())?;
+                    }
+                }
+            }
+            Ok(out)
+        })
+    }
+
+    /// inspect の結果を残し、検索の索引に知らせる。
+    pub fn put_inspection(
+        &self,
+        path: &Path,
+        plugin: &str,
+        sig: &str,
+        json: &str,
+        text: Option<&str>,
+    ) -> Result<(), String> {
+        let id = self.with("書けない", |c| {
+            let p = path.to_string_lossy();
+            c.execute(
+                "INSERT OR REPLACE INTO inspections (path, plugin, sig, json, text) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![p, plugin, sig, json, text],
+            )
+            .map_err(|e| e.to_string())?;
+            c.query_row(
+                "SELECT json_extract(item, '$.id') FROM items WHERE path = ?1",
+                [p],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(|e| e.to_string())
+        })?;
+        if let Some(id) = id {
+            let at = next_generation();
+            let mut g = self.2.lock().unwrap_or_else(PoisonError::into_inner);
+            g.ids.insert(id, at);
         }
         Ok(())
     }

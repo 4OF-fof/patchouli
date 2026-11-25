@@ -129,6 +129,9 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     if !checking && settings::auto_tag(core).unwrap_or(false) {
         content::collect(core, &plugins, &opened.items, &thumbs);
     }
+    if !checking {
+        crate::plugin::inspect::plan(core);
+    }
     if checking {
         CHECKING.fetch_add(1, Ordering::Relaxed);
         let core = core.clone();
@@ -240,6 +243,7 @@ pub fn check(
         content::collect(core, plugins, &items, thumbs);
     }
     spawn_thumbs(core, plugins, cache, thumbs, job, all_found, since);
+    crate::plugin::inspect::plan(core);
 }
 
 pub fn inspect_drop(core: &Core, paths: Vec<PathBuf>) -> Result<import::DropInfo, String> {
