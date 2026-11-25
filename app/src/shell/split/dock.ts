@@ -2,16 +2,17 @@ import { type Space, isSplit, panesOf } from './spaces'
 import { viewportOf } from '../../window/viewport'
 import { type PaneDir, type Rect, rectsOf } from './split'
 
-/** ペインの端からこの割合までに落とすと、その側に並べる。 */
+/** ペインの端からこの割合までに落とすと、その側に並べる。内側は中央とする。 */
 const EDGE = 0.25
 /** 分割した面の縁からこれだけ（px）までに落とすと、ワークスペースの全体の側に並べる。 */
 const RIM = 24
+const ALL: Rect = { x: 0, y: 0, w: 1, h: 1 }
 
-/** タブを落とす先。hint は落とす前に出す印の場所。 */
+/** タブを落とす先。side がなければペインの中央で、hint は面の全体。hint は落とす前に出す印の場所。 */
 export interface DockAt {
   space: number
   pane: number
-  side: PaneDir
+  side?: PaneDir
   /** side を、ペインではなくワークスペースの全体の側にする。 */
   whole?: boolean
   hint: Rect
@@ -59,10 +60,9 @@ function dockIn(s: Space, x: number, y: number, rim?: { x: number; y: number }):
   for (const p of panesOf(s)) {
     const r = rects.get(p.id)
     if (!r || x < r.x || y < r.y || x > r.x + r.w || y > r.y + r.h) continue
-    if (outer)
-      return { space: s.id, pane: p.id, side: outer, whole: true, hint: hintOf({ x: 0, y: 0, w: 1, h: 1 }, outer) }
+    if (outer) return { space: s.id, pane: p.id, side: outer, whole: true, hint: hintOf(ALL, outer) }
     const side = zoneOf(r, x, y)
-    return side && { space: s.id, pane: p.id, side, hint: hintOf(r, side) }
+    return { space: s.id, pane: p.id, side, hint: side ? hintOf(r, side) : ALL }
   }
   return undefined
 }

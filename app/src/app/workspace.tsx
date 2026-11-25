@@ -280,6 +280,8 @@ export function createWorkspace(d: WorkspaceDeps) {
     const p = t && paneOf(t)
     return !at.whole && p?.id === at.pane && p.tabs.length === 1
   }
+  /** 別のウィンドウのタブを、本体の窓のタブの列の末尾に戻す。 */
+  const back = (id: number, whole = false) => apart(id, MAIN_WIN, spacesIn(MAIN_WIN).length, whole)
   /** 別のウィンドウを開く。大きさは本体の窓に合わせ、at があれば、その画面の上の位置に置く。 */
   const openPopup = (at?: { x: number; y: number }) => {
     const w = Math.round(innerWidth * 0.6)
@@ -370,13 +372,19 @@ export function createWorkspace(d: WorkspaceDeps) {
     return within(window, x, y) ? [MAIN_WIN, window] : undefined
   }
   const stageIn = (k: number) => (k === MAIN_WIN ? mainStage() : popStages().get(k))
-  /** 画面の上の位置に落としたときの先。 */
-  const dockAt = (id: number, x: number, y: number) => {
+  /**
+   * 画面の上の位置に落としたときの先。ペインの中央は、別のウィンドウのタブを本体の窓に戻すときだけ使う。
+   * whole ならワークスペースごと運んでいるので、ペインの横には並べない
+   */
+  const dockAt = (id: number, x: number, y: number, whole = false) => {
     const w = winAt(x, y)
     const st = w && stageIn(w[0])
     const s = w && shownSpace(w[0])
     const at = w && st && s ? dockOn(w[1], st, s, x, y) : undefined
-    return at && !useless(id, at) ? at : undefined
+    const t = pool.get(id)
+    if (!w || !at || !t) return undefined
+    if (!at.side) return w[0] === MAIN_WIN && isAway(spaceOf(t)) ? at : undefined
+    return whole || useless(id, at) ? undefined : at
   }
   const outside = (x: number, y: number) => !winAt(x, y)
   // 窓ごとのサイドバーのタブの列。ペインのタブを運んでくると、独立したタブとして入れる
@@ -416,13 +424,13 @@ export function createWorkspace(d: WorkspaceDeps) {
     setCurrentTab(t)
   }
   let marked: TabSlots | undefined
-  /** id のタブを運んでいるあいだの、落とす先の印。ペインに落とせないときは undefined を渡す。 */
-  const hintDrag = (id: number | undefined, x: number, y: number) => {
+  /** id のタブを運んでいるあいだの、落とす先の印。whole ならワークスペースごと運んでいる。 */
+  const hintDrag = (id: number, x: number, y: number, whole: boolean) => {
     const slot = slotAt(x, y)
     if (marked !== slot?.slots) marked?.mark(undefined)
     marked = slot?.slots
     marked?.mark(slot?.at)
-    const at = id === undefined || slot ? undefined : dockAt(id, x, y)
+    const at = slot ? undefined : dockAt(id, x, y, whole)
     setPaneHint(at && { space: at.space, rect: at.hint })
   }
   const clearHint = () => {
@@ -430,30 +438,22 @@ export function createWorkspace(d: WorkspaceDeps) {
     marked = undefined
     setPaneHint(undefined)
   }
-  const dragAway = (id: number | undefined, at: { x: number; y: number } | undefined) => {
-    if (at) hintDrag(id, at.x, at.y)
+  const dragAway = (id: number, at: { x: number; y: number } | undefined, whole = false) => {
+    if (at) hintDrag(id, at.x, at.y, whole)
     else clearHint()
   }
-  /** 画面の上の位置にある窓が、id のタブのある窓と別なら、その窓。 */
-  const otherWinAt = (id: number, x: number, y: number) => {
-    const w = winAt(x, y)
-    const t = pool.get(id)
-    return w && t && w[0] !== winOf(spaceOf(t)) ? w[0] : undefined
-  }
-  /** 別の窓の page の上に落としたら、その窓のタブの列の末尾に入れる。 */
-  const intoWin = (id: number, x: number, y: number, whole = false) => {
-    const k = otherWinAt(id, x, y)
-    if (k !== undefined) apart(id, k, spacesIn(k).length, whole)
-  }
-  /** タブの列から引き出した id のタブを、画面の上の位置で離したとき。ペインの横、タブの列、別の窓、または窓の外へ動かす。 */
-  const dropTab = (id: number, x: number, y: number) => {
+  /**
+   * タブの列から引き出した id のタブを、画面の上の位置で離したとき。タブの列、ペインの横、窓の外へ動かす。
+   * 別のウィンドウのタブを本体の窓の page の中央で離したら、本体の窓に戻す。whole ならワークスペースごと動かす
+   */
+  const dropTab = (id: number, x: number, y: number, whole = false) => {
     clearHint()
     const slot = slotAt(x, y)
-    const at = slot ? undefined : dockAt(id, x, y)
-    if (slot) apart(id, slot.win, slot.at)
-    else if (at) dock(id, at.pane, at.side, at.whole)
-    else if (outside(x, y)) openWindow(id, { x, y })
-    else intoWin(id, x, y)
+    const at = slot ? undefined : dockAt(id, x, y, whole)
+    if (slot) apart(id, slot.win, slot.at, whole)
+    else if (at?.side) dock(id, at.pane, at.side, at.whole)
+    else if (at) back(id, whole)
+    else if (outside(x, y)) openWindow(id, { x, y }, whole)
   }
   const [paneMenu, setPaneMenu] = createSignal<{
     tab: Tab
@@ -527,7 +527,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   }
   /**
    * k の窓のサイドバーに並べる、ワークスペースごとのタブ。分割したものは、ペインごとに出しているタブを 1 行に並べる。
-   * タブが 1 つだけのものはペインに落とせる。2 つ以上あるものは、ほかの窓のタブの列か窓の外へ、ワークスペースごと動かす
+   * タブが 1 つだけのものはペインに落とせる。2 つ以上あるものは、ほかの窓のタブの列か本体の窓の page の中央、または窓の外へ、ワークスペースごと動かす
    */
   const tabStrip = (k: number): TabStripProps => ({
     tabs: spacesIn(k).flatMap((s) => {
@@ -565,18 +565,8 @@ export function createWorkspace(d: WorkspaceDeps) {
       const b = before === undefined ? undefined : pool.get(before)
       if (s) moveSpace(s.id, b && spaceOf(b)?.id)
     },
-    onDragAway: (id, at) => dragAway(loneTab(id)?.id, at),
-    onDropAway: (id, x, y) => {
-      if (loneTab(id)) {
-        dropTab(id, x, y)
-        return
-      }
-      clearHint()
-      const slot = slotAt(x, y)
-      if (slot) apart(id, slot.win, slot.at, true)
-      else if (outside(x, y)) openWindow(id, { x, y }, true)
-      else intoWin(id, x, y, true)
-    },
+    onDragAway: (id, at) => dragAway(id, at, !loneTab(id)),
+    onDropAway: (id, x, y) => dropTab(id, x, y, !loneTab(id)),
     slots: slotsIn(k),
   })
   /** ペインの上端に出す、そのペインのタブ。 */
