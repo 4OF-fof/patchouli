@@ -118,6 +118,7 @@ export default definePlugin<Csv>({
 | `items()`・`item(id)`                           | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(name)` | 項目・タグ・プロジェクトを開く。`{ newTab: true }` で新しいタブで開く          |
+| `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
 | `call`・`jobs`・`openScreen`・`inspection`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
 `items()` が返す項目には、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。

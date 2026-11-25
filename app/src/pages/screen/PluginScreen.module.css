@@ -12,6 +12,10 @@
   overflow: auto;
 }
 
+.band {
+  display: contents;
+}
+
 .none {
   flex: 1;
   display: grid;

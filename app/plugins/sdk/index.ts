@@ -297,6 +297,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   open(id: string, opts?: OpenOptions): void
   openTag(tag: string, opts?: OpenOptions): void
   openProject(name: string, opts?: OpenOptions): void
+  /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
+  band: { meta: HTMLElement; tools: HTMLElement }
 }
 
 /** アプリに追加するカスタム画面 1 つ。ホームや「すべて」と並べてナビゲーションメニューやコマンドから開ける。plugin.json の page の type が必要。 */

@@ -5,6 +5,7 @@ import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
 import { libraryItemOf } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
+import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { type ScreenView, screenOfView } from '.'
@@ -40,6 +41,9 @@ export function PluginScreen(props: { view: ScreenView }) {
     return it
   }
   const own = backend.ownApi?.(v.plugin) ?? NO_OWN
+  const band = { meta: document.createElement('span'), tools: document.createElement('span') }
+  band.meta.className = styles.band
+  band.tools.className = styles.band
   const api: ScreenApi = {
     ...own,
     ...plugins.pageOf(v.plugin),
@@ -62,9 +66,11 @@ export function PluginScreen(props: { view: ScreenView }) {
       if (!lib().projectBy.has(name)) throw new Error(`プロジェクト「${name}」が見つかりません`)
       page.open({ s: 'project', name }, opts)
     },
+    band,
   }
   return (
     <section class={styles.root} aria-label={info()?.label ?? '画面'}>
+      <PageBar meta={band.meta}>{band.tools}</PageBar>
       <Show
         when={url()}
         fallback={
