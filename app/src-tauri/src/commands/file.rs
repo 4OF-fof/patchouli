@@ -35,7 +35,9 @@ fn serve(path: &Path, req: &Request<Vec<u8>>) -> Result<Response<Vec<u8>>, Strin
             patchouli_core::plugin::files::mime_of(path),
         )
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
-        .header(header::ACCEPT_RANGES, "bytes");
+        .header(header::ACCEPT_RANGES, "bytes")
+        // 復号した中身を WebView のディスクのキャッシュに残さない
+        .header(header::CACHE_CONTROL, "no-store");
     let asked = req
         .headers()
         .get(header::RANGE)
