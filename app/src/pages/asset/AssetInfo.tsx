@@ -1,8 +1,12 @@
-import { For, Show } from 'solid-js'
+import { For, Show, createEffect, createSignal } from 'solid-js'
+import type { InspectApi } from '../../../plugins/sdk'
 import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
+import type { InspectSection } from '../../backend'
+import { PluginView } from '../../media/PluginView/PluginView'
 import { isEntry } from '../../model/archive'
 import { type Item, SHORTCUT_EXT } from '../../model/library'
 import { bytes } from '../../model/units'
+import { NO_OWN } from '../../plugins/ops'
 import { usePage } from '../../shell/page'
 import { IconButton } from '../../ui/Button/IconButton'
 import {
@@ -37,7 +41,7 @@ export interface AssetInfoProps {
   onOpenDefault?: () => void
 }
 
-/** 素材の詳細の右の列。見出しの行で名前の変更と前後の移動、節に所属・タグ・メモ・URL・ファイル・リンクを並べる。 */
+/** 素材の詳細の右の列。見出しの行で名前の変更と前後の移動、節に所属・タグ・メモ・URL・ファイル・プラグインの解析・リンクを並べる。 */
 export function AssetInfo(props: AssetInfoProps) {
   const { lib } = useLibrary()
   const backend = useBackend()
@@ -128,9 +132,60 @@ export function AssetInfo(props: AssetInfoProps) {
         </Show>
       </InfoSection>
       <Show when={!entry()}>
+        <InspectSections item={props.item} />
         <LinksSection item={props.item} />
       </Show>
     </InfoPane>
+  )
+}
+
+/** 折り返して下に広げる値の長さ */
+const LONG = 40
+
+/** プラグインの inspect が足す節。スクリプトの inspect.mount があればそれで描き、なければ rows を並べる */
+function InspectSections(props: { item: Item }) {
+  const backend = useBackend()
+  const [sections, setSections] = createSignal<InspectSection[]>([])
+  createEffect(
+    () => props.item.id,
+    (id) => {
+      let live = true
+      setSections([])
+      void backend.itemInspections?.(id).then(
+        (s) => live && setSections(s.filter((x) => x.ui || x.rows.length)),
+        (e: unknown) => console.warn('inspect の節を読めない', e),
+      )
+      return () => {
+        live = false
+      }
+    },
+  )
+  return <For each={sections()}>{(s) => <InspectPart item={props.item} section={s} />}</For>
+}
+
+function InspectPart(props: { item: Item; section: InspectSection }) {
+  const backend = useBackend()
+  const plugins = usePlugins()
+  const s = props.section
+  const url = () => s.ui && backend.uiUrl?.(s.ui)
+  const api = (): InspectApi => ({
+    ...(backend.ownApi?.(s.plugin) ?? NO_OWN),
+    ...plugins.pageOf(s.plugin),
+    item: { id: props.item.id, name: props.item.name, ext: props.item.ext, url: props.item.src },
+    rows: s.rows,
+    data: s.data,
+  })
+  return (
+    <InfoSection title={s.label}>
+      <Show
+        when={url()}
+        fallback={
+          <FileRows rows={s.rows.map((r) => ({ ...r, wrap: r.value.length > LONG || r.value.includes('\n') }))} />
+        }
+      >
+        {(u) => <PluginView url={u()} api={api()} inspect />}
+      </Show>
+    </InfoSection>
   )
 }
 

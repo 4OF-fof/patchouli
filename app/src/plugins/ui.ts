@@ -38,6 +38,12 @@ const isCode = (v: unknown) =>
     ))
 const isSlash = (v: unknown) =>
   v === undefined || (Array.isArray(v) && v.every((s: unknown) => isText(s, 'label') && isText(s, 'insert')))
+const isInspect = (v: unknown) =>
+  v === undefined ||
+  (typeof v === 'object' &&
+    v !== null &&
+    typeof Reflect.get(v, 'mount') === 'function' &&
+    (Reflect.get(v, 'label') === undefined || isText(v, 'label')))
 const isModule = (m: unknown): m is UiModule =>
   typeof m === 'object' &&
   m !== null &&
@@ -46,7 +52,8 @@ const isModule = (m: unknown): m is UiModule =>
   isMounts(Reflect.get(m, 'screens')) &&
   isCode(Reflect.get(m, 'code')) &&
   isMounts(Reflect.get(m, 'covers')) &&
-  isSlash(Reflect.get(m, 'slash'))
+  isSlash(Reflect.get(m, 'slash')) &&
+  isInspect(Reflect.get(m, 'inspect'))
 
 export const loadUi = (url: string): Promise<UiModule> => {
   let m = loaded.get(url)
@@ -55,7 +62,7 @@ export const loadUi = (url: string): Promise<UiModule> => {
       const mod: unknown = typeof ns === 'object' && ns !== null ? Reflect.get(ns, 'default') : undefined
       if (!isModule(mod))
         throw new Error(
-          `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens と covers の label・mount、code の render・update、slash の label・insert のいずれかの形が正しくありません`,
+          `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens と covers の label・mount、code の render・update、slash の label・insert、inspect の label・mount のいずれかの形が正しくありません`,
         )
       return mod
     })

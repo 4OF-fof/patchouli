@@ -26,7 +26,7 @@ import type {
   ScreenInfo,
   UiRef,
 } from '../plugins/types'
-import type { CodeImage, FetchInit, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
+import type { CodeImage, Detail, FetchInit, Fetched, Job, LinkApi, OwnApi, PageApi } from '../../plugins/sdk'
 import type { OpCall } from '../plugins/ops'
 import type { SearchFn } from '../model/search'
 import type { Page } from '../plugins/links'
@@ -133,6 +133,37 @@ export interface HookFailed {
   plugin: string
   item: string
   message: string
+}
+
+/** job 1 件。label はプラグインの名前。 */
+export interface JobStatus extends Job {
+  plugin: string
+  label: string
+}
+
+/** job が失敗したこと。plugin はプラグインの名前。 */
+export interface JobFailed {
+  plugin: string
+  name: string
+  message: string
+}
+
+/** すべてのプラグインの job。 */
+export interface JobActions {
+  list(): Promise<JobStatus[]>
+  stop(id: number): Promise<void>
+  onChange(fn: (jobs: JobStatus[]) => void): () => void
+  onFailed(fn: (f: JobFailed) => void): () => void
+}
+
+/** 素材の詳細欄に足す、プラグインの inspect の節。label はスクリプトの inspect.label か、プラグインの名前。 */
+export interface InspectSection {
+  plugin: string
+  label: string
+  rows: Detail[]
+  data?: string
+  /** スクリプトの inspect.mount で描くとき。 */
+  ui?: UiRef
 }
 
 export interface KnownLibrary {
@@ -358,6 +389,8 @@ export interface PluginWork {
   waveforms: string[]
   /** フックを待っているもの。 */
   hooks: string[]
+  /** inspect を待っているもの。 */
+  inspections: string[]
 }
 
 export interface ArchiveEntry {
@@ -463,8 +496,9 @@ export interface Backend {
   plugins(): Promise<PluginReport>
   pluginActions?: PluginActions
   pluginWork?(): Promise<PluginWork>
-  stopPluginWork?(part?: 'thumbnail' | 'waveform' | 'hook'): Promise<void>
+  stopPluginWork?(part?: 'thumbnail' | 'waveform' | 'hook' | 'inspect'): Promise<void>
   onHookFailed?(fn: (f: HookFailed) => void): () => void
+  jobs?: JobActions
   /** 画面に見えている作成待ちの項目。サムネイルをこれから先に作る。 */
   seenThumbs?(ids: string[]): void
   checking?(): Promise<boolean>
@@ -472,6 +506,7 @@ export interface Backend {
   /** image の url が blob のときは、使い終わったら呼び出し元で revoke する。 */
   itemView?: (id: string) => Promise<ItemView | null>
   itemDetails?: (id: string) => Promise<ItemDetails>
+  itemInspections?: (id: string) => Promise<InspectSection[]>
   revealItem?: (id: string) => Promise<void>
   openItemDefault?: (id: string) => Promise<void>
   /** 保存先を選んでもらってファイルに書き出し、書き出した場所を返す。選ぶのをやめたら undefined。 */
@@ -485,6 +520,8 @@ export interface Backend {
   uiApi?: (item: UiItem, part: CapPart, plugin: string) => UiApi
   /** プラグインの、ライブラリの操作と、自分の設定と残した値の窓口。 */
   ownApi?: (plugin: string) => OwnApi
+  /** プラグインの page の WASM の窓口。画面を開く openScreen は画面の側で足す。 */
+  pageApi?: (plugin: string) => Omit<PageApi, 'openScreen'>
   /** コアの操作の一覧（src-tauri/core/src/ops/list.rs）にある操作を、スクリプトとして呼ぶ。 */
   op?: OpCall
   /** ノートに足すもの（コードブロックを描くものと / の項目）。プラグインを読み直すと変わる。 */

@@ -54,6 +54,7 @@ export function PluginCard(props: PluginCardProps) {
   const own = props.host.own(props.part.plugin)
   const api: CoverApi = {
     ...own,
+    ...props.host.page(props.part.plugin),
     name: props.name,
     id: props.part.id,
     get value() {

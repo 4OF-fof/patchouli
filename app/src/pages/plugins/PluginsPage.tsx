@@ -70,6 +70,7 @@ export function PluginsPage() {
     return [
       ...more(p.formats, (f) => `.${f}`),
       ...more(p.links),
+      ...more(p.inspects, (f) => `.${f} の解析`),
       ...p.code.map((l) => `${l} コードブロック`),
       ...p.on.map((o) => ON[o]),
       ...pages,

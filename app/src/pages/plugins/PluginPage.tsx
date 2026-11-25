@@ -246,6 +246,10 @@ export function PluginPage(props: { view: PluginView }) {
           <Heading>対応機能</Heading>
           <Chips list={[...new Set(p().caps.map((c) => PART[c.part]))]} />
         </Show>
+        <Show when={p().inspects.length}>
+          <Heading>解析対象</Heading>
+          <Chips list={p().inspects.map((f) => `.${f}`)} />
+        </Show>
         <Show when={p().links.length}>
           <Heading>対応 URL</Heading>
           <Chips list={p().links} />

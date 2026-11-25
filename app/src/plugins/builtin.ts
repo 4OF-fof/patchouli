@@ -40,7 +40,7 @@ const SCRIPTS = new Set(['patchouli.youtube', 'patchouli.mermaid'])
 
 const SCRIPT = 'script.js'
 
-const TYPES: readonly Type[] = ['format', 'link', 'note', 'page', 'action']
+const TYPES: readonly Type[] = ['format', 'link', 'note', 'page', 'action', 'inspect']
 const EXCLUSIVE: readonly ConflictType[] = ['format', 'link', 'note']
 
 /** 本体が読むショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
@@ -106,6 +106,17 @@ const depsOf = (m: Manifest): Deps => {
   return { commands, plugins }
 }
 
+/** src-tauri/core/src/plugin/mod.rs の Manifest::fetch と合わせる。 */
+const fetchOf = (m: Manifest) => [
+  ...new Set(
+    Object.values(m.types).flatMap((c) =>
+      (c?.fetch ?? []).map((f) =>
+        typeof f === 'string' ? f : `設定：${m.settings?.find((s) => s.key === f.setting)?.label ?? f.setting}`,
+      ),
+    ),
+  ),
+]
+
 const permissionsOf = (m: Manifest): Permission[] => [
   ...new Set([
     ...(m.types.format ? (['read.asset'] as const) : []),
@@ -128,12 +139,13 @@ export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
   caps: (WASM_PARTS[m.id] ?? []).map((part) => ({ part, by: 'wasm' })),
   formats: owned('format', m),
   links: owned('link', m),
+  inspects: handlesOf(m, 'inspect'),
   code: owned('note', m),
   ...(m.types.action && { actions: m.types.action.handles ?? [] }),
   on: m.types.action?.on ?? [],
   permissions: permissionsOf(m),
   script: SCRIPTS.has(m.id),
-  fetch: [...new Set(Object.values(m.types).flatMap((c) => c?.fetch ?? []))],
+  fetch: fetchOf(m),
   settings: [],
   problems: [],
 })

@@ -1,6 +1,17 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { Deps, Detail, LinkApi, On, OpenOptions, OwnApi, Permission, SettingValue, Type } from '../../plugins/sdk'
+import type {
+  Deps,
+  Detail,
+  LinkApi,
+  On,
+  OpenOptions,
+  OwnApi,
+  PageApi,
+  Permission,
+  SettingValue,
+  Type,
+} from '../../plugins/sdk'
 import type { Item } from '../model/library'
 import type { ToastLevel } from '../ui/Toast/toaster'
 import type { UiApi } from './ui'
@@ -39,7 +50,15 @@ export type MenuOutput =
   | { screen: { id: string } }
 
 /** 受け持つもの。formats の Part に、右クリックメニューと link の WASM が受け持つものを足したもの。 */
-export type CapPart = Part | 'menu' | 'link-thumbnail' | 'link-details' | 'link-excerpt'
+export type CapPart =
+  | Part
+  | 'menu'
+  | 'link-thumbnail'
+  | 'link-details'
+  | 'link-excerpt'
+  | 'inspect'
+  | 'page-call'
+  | 'job'
 
 export interface Cap {
   part: CapPart
@@ -167,6 +186,8 @@ export interface PluginStatus {
   formats: string[]
   /** 受け持つ URL のホスト名。 */
   links: string[]
+  /** inspect の対象の拡張子。 */
+  inspects: string[]
   /** 描くコードブロックの言語。 */
   code: string[]
   /** 右クリックメニューとフックの対象。 */
@@ -177,7 +198,7 @@ export interface PluginStatus {
   permissions: Permission[]
   /** スクリプトを持つか。持つものは本体と同じ権限で動く。 */
   script: boolean
-  /** plugin.json の fetch に書いたホスト名。 */
+  /** plugin.json の fetch に書いたホスト名と、接続先にする設定（「設定：{ラベル}」）。 */
   fetch: string[]
   settings: Setting[]
   problems: Problem[]
@@ -203,6 +224,7 @@ export interface CardHost {
   /** カードを描くスクリプトの URL。描けない環境では undefined。 */
   url: (ui: UiRef) => string | undefined
   own: (plugin: string) => OwnApi
+  page: (plugin: string) => PageApi
   open: (id: string, opts?: OpenOptions) => void
   openTag: (tag: string, opts?: OpenOptions) => void
 }

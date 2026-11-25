@@ -1,5 +1,5 @@
 import { type Accessor, createMemo, createSignal } from 'solid-js'
-import type { OpenOptions } from '../../plugins/sdk'
+import type { OpenOptions, PageApi } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
@@ -9,7 +9,7 @@ import type { ToastLevel } from '../ui/Toast/toaster'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
-import { NO_OWN } from '../plugins/ops'
+import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
 import type { View } from './view'
@@ -112,6 +112,15 @@ export function createPlugins(d: PluginsDeps) {
 
   const openScreen = (s: ScreenInfo, targets: string[]) =>
     go({ s: 'screen', plugin: s.plugin, id: s.id, ...(targets.length && { targets }) })
+  /** プラグインの page の WASM と、そのプラグインの画面を開く口。 */
+  const pageOf = (plugin: string): PageApi => ({
+    ...(backend.pageApi?.(plugin) ?? NO_PAGE),
+    openScreen: (id, opts) => {
+      const s = screens().find((x) => x.plugin === plugin && x.id === id)
+      if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
+      openWith(opts, () => openScreen(s, opts?.targets ?? []))
+    },
+  })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),
     view: backend.itemView,
@@ -154,6 +163,7 @@ export function createPlugins(d: PluginsDeps) {
       cards: backend.covers?.() ?? [],
       url: (ui) => backend.uiUrl?.(ui),
       own: (p) => backend.ownApi?.(p) ?? NO_OWN,
+      page: pageOf,
       open: (id, o) => openWith(o, () => openItem(id)),
       openTag: (tag, o) => openWith(o, () => go({ s: 'tag', tag })),
     }
@@ -294,6 +304,7 @@ export function createPlugins(d: PluginsDeps) {
     urlPreviewOf,
     noteSyntax,
     cardHost,
+    pageOf,
     plugged,
     reloading,
     reloadPlugins,

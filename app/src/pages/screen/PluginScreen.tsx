@@ -1,6 +1,6 @@
 import { Show, createEffect, createMemo } from 'solid-js'
 import type { LibraryItem, ScreenApi } from '../../../plugins/sdk'
-import { useBackend, useLibrary, useNav } from '../../app/services'
+import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
 import { libraryItemOf } from '../../plugins/libraryItem'
@@ -15,6 +15,7 @@ export function PluginScreen(props: { view: ScreenView }) {
   const { lib, screens } = useLibrary()
   const backend = useBackend()
   const nav = useNav()
+  const plugins = usePlugins()
   const page = usePage()
   const v = props.view
   const info = () => screenOfView(screens(), v)
@@ -41,6 +42,7 @@ export function PluginScreen(props: { view: ScreenView }) {
   const own = backend.ownApi?.(v.plugin) ?? NO_OWN
   const api: ScreenApi = {
     ...own,
+    ...plugins.pageOf(v.plugin),
     targets: () => (v.targets ?? []).flatMap((id) => api.item(id) ?? []),
     items: Object.assign(() => items(), own.items),
     item: (id) => {

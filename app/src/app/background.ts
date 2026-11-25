@@ -1,5 +1,5 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js'
-import type { Backend, Dropped, Imported, Orphan } from '../backend'
+import type { Backend, Dropped, Imported, JobStatus, Orphan } from '../backend'
 import type { IconName } from '../ui/Icon/Icon'
 import type { NoteEditorApi } from '../editor/NoteEditor'
 import { watchSeen } from './seen'
@@ -51,6 +51,8 @@ export interface Activity {
   label: string
   done?: number
   total?: number
+  /** 進み具合（0〜1）。件数で数えられないもの */
+  rate?: number
   onStop?: () => void
 }
 
@@ -200,11 +202,43 @@ export function createBackground(d: BackgroundDeps) {
   const making = progress()
   const waves = progress()
   const hooking = progress()
+  const inspecting = progress()
   const stopHookFailed =
     backend.onHookFailed?.((f) =>
       notify(`プラグイン「${f.plugin}」が「${f.item}」を処理できませんでした：${f.message}`, 'error'),
     ) ?? (() => {})
   onCleanup(stopHookFailed)
+  const [jobs, setJobs] = createSignal<JobStatus[]>([])
+  if (backend.jobs) {
+    const j = backend.jobs
+    void j.list().then(setJobs, (e: unknown) => console.warn('job を読めない', e))
+    onCleanup(j.onChange(setJobs))
+    onCleanup(j.onFailed((f) => notify(`プラグイン「${f.plugin}」の処理に失敗しました：${f.message}`, 'error')))
+  }
+  const stopJob = (id: number) =>
+    void backend.jobs?.stop(id).catch((e: unknown) => console.warn('job を止められない', e))
+  const jobActivities = (): Activity[] =>
+    jobs().flatMap((x) => {
+      if (x.state === 'waiting')
+        return [
+          {
+            key: `job-${x.id}`,
+            icon: 'plugin',
+            label: `プラグイン「${x.label}」の処理を待機中`,
+            onStop: () => stopJob(x.id),
+          },
+        ]
+      if (x.state !== 'running') return []
+      return [
+        {
+          key: `job-${x.id}`,
+          icon: 'plugin',
+          label: x.text ? `プラグイン「${x.label}」：${x.text}` : `プラグイン「${x.label}」で処理中`,
+          rate: x.value,
+          onStop: () => stopJob(x.id),
+        },
+      ]
+    })
   const seenThumbs = backend.seenThumbs && watchSeen((ids) => backend.seenThumbs?.(ids))
   const [checking, setChecking] = createSignal(false)
   if (backend.pluginWork || backend.checking) {
@@ -213,12 +247,19 @@ export function createBackground(d: BackgroundDeps) {
         making.update(w.thumbnails)
         waves.update(w.waveforms)
         hooking.update(w.hooks)
+        inspecting.update(w.inspections)
       })
       void backend.checking?.().then(setChecking)
     }, 1000)
     onCleanup(() => clearInterval(poll))
   }
-  const working = (key: string, icon: IconName, label: string, p: Progress, part: 'thumbnail' | 'waveform' | 'hook') =>
+  const working = (
+    key: string,
+    icon: IconName,
+    label: string,
+    p: Progress,
+    part: 'thumbnail' | 'waveform' | 'hook' | 'inspect',
+  ) =>
     p.ids().size
       ? [{ key, icon, label, done: p.done(), total: p.total(), onStop: () => void backend.stopPluginWork?.(part) }]
       : []
@@ -227,6 +268,8 @@ export function createBackground(d: BackgroundDeps) {
     ...working('thumbs', 'image', 'サムネイルを作成中', making, 'thumbnail'),
     ...working('waves', 'audio', '音声を解析中', waves, 'waveform'),
     ...working('hooks', 'plugin', 'プラグインで処理中', hooking, 'hook'),
+    ...working('inspect', 'plugin', 'プラグインで解析中', inspecting, 'inspect'),
+    ...jobActivities(),
     ...(importing() ? [{ key: 'import', icon: 'import' as const, label: 'ファイルを取り込み中' }] : []),
   ]
   const flatSub = () => {

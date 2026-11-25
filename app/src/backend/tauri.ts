@@ -37,8 +37,9 @@ import type {
   ScriptInfo,
   SettingValue,
   SlashInfo,
+  UiRef,
 } from '../plugins/types'
-import type { Caller, FetchInit, Fetched, LinkApi, OwnApi } from '../../plugins/sdk'
+import type { Caller, Detail, FetchInit, Fetched, LinkApi, OwnApi, PageApi } from '../../plugins/sdk'
 import { type OpCall, opsOf } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
 import { type UiApi, type UiItem, type UiModule, loadUi } from '../plugins/ui'
@@ -57,8 +58,13 @@ import type {
   Dropped,
   FileDrag,
   HookFailed,
+  InspectSection,
+  JobActions,
+  JobFailed,
+  JobStatus,
   KnownLibrary,
   MenuResult,
+  PluginWork,
   ThumbApplied,
   PageAt,
   RemoteAsk,
@@ -165,7 +171,27 @@ async function fromScripts(scripts: ScriptInfo[]) {
     const fns = mods.get(l.plugin)?.links ?? {}
     return { ...l, parts: LINK_PARTS.flatMap(([p, fn]) => (typeof Reflect.get(fns, fn) === 'function' ? [p] : [])) }
   }
-  return { screens, covers, slash, codeOf, linkOf }
+  const inspects = new Map(
+    scripts.flatMap((s): [string, ShownInspect][] => {
+      const i = modOf(s, 'inspect')?.inspect
+      return i ? [[s.plugin, { label: i.label, ui: { plugin: s.plugin, module: s.module } }]] : []
+    }),
+  )
+  return { screens, covers, slash, codeOf, linkOf, inspects }
+}
+
+/** スクリプトが inspect を書き出しているプラグインの、節の見出しと描くもの。 */
+interface ShownInspect {
+  label?: string
+  ui: UiRef
+}
+
+/** src-tauri/core/src/plugin/inspect.rs の Section と合わせる。 */
+interface TauriInspection {
+  plugin: string
+  name: string
+  rows: Detail[]
+  data?: string
 }
 
 /** 受け持つものと、links の書き出しの名前。 */
@@ -223,6 +249,32 @@ const ops = opsOf(op)
 const setSetting = (plugin: string, key: string, value: SettingValue) =>
   invoke<void>('set_plugin_setting', { id: plugin, key, value })
 
+const unlistenOf = (off: Promise<() => void>) => () => void off.then((f) => f())
+
+const jobs: JobActions = {
+  list: () => invoke<JobStatus[]>('jobs'),
+  stop: (id) => invoke('stop_job', { id }),
+  onChange: (fn) => unlistenOf(listen<JobStatus[]>('plugin-jobs', (e) => fn(e.payload))),
+  onFailed: (fn) => unlistenOf(listen<JobFailed>('job-failed', (e) => fn(e.payload))),
+}
+
+const pageApi = (plugin: string): Omit<PageApi, 'openScreen'> => {
+  const mine = (all: JobStatus[]) => all.filter((j) => j.plugin === plugin)
+  return {
+    call: async (method: string, ...args: unknown[]) => {
+      const r = await invoke<string>('page_call', { plugin, method, args: JSON.stringify(args[0] ?? null) })
+      return r === '' ? undefined : JSON.parse(r)
+    },
+    jobs: {
+      start: (name, args, place) =>
+        invoke<number>('start_job', { plugin, name, args: JSON.stringify(args ?? null), place: place ?? {} }),
+      stop: (id) => jobs.stop(id),
+      list: async () => mine(await jobs.list()),
+      onChange: (fn) => jobs.onChange((all) => fn(mine(all))),
+    },
+  }
+}
+
 export function tauriBackend(): Backend {
   // 開いた直後からサムネイルが届くので、画面が受け取れるようになるまで溜めておく
   const ready: [string, Thumbnail][] = []
@@ -274,6 +326,7 @@ export function tauriBackend(): Backend {
   let links = new Map<string, ShownLink>()
   let notes: NotesInfo = { code: [], slash: [] }
   let covers: CoverInfo[] = []
+  let inspects = new Map<string, ShownInspect>()
   // 前に開いていた画面が出した外のページは、読み直すと持ち主がいなくなる
   void invoke('browser_close_all').catch((e: unknown) => console.warn('外のページを閉じられない', e))
 
@@ -339,6 +392,7 @@ export function tauriBackend(): Backend {
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
     notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
     covers = from.covers
+    inspects = from.inspects
     return { ...toOpened(s, new Date(), urlsOf), screens: from.screens }
   }
   let archiveJob = 0
@@ -413,13 +467,11 @@ export function tauriBackend(): Backend {
       return openedOf(await invoke<TauriLibrary>('open_library'))
     },
     async pluginWork() {
-      const work = await invoke<{ thumbnails: string[]; waveforms: string[] }>('plugin_work')
+      const work = await invoke<Omit<PluginWork, 'hooks'>>('plugin_work')
       return { ...work, hooks: await invoke<string[]>('hook_work') }
     },
-    onHookFailed(fn) {
-      const off = listen<HookFailed>('hook-failed', (e) => fn(e.payload))
-      return () => void off.then((f) => f())
-    },
+    onHookFailed: (fn) => unlistenOf(listen<HookFailed>('hook-failed', (e) => fn(e.payload))),
+    jobs,
     async stopPluginWork(part) {
       if (part === 'hook') return invoke('stop_hooks')
       await invoke('stop_plugin_work', { part: part ?? null })
@@ -660,6 +712,13 @@ export function tauriBackend(): Backend {
       return viewOf(await invoke<TauriView | null>('item_view', { id }))
     },
     itemDetails: (id) => invoke<ItemDetails>('item_details', { id }),
+    async itemInspections(id) {
+      const got = await invoke<TauriInspection[]>('item_inspections', { id })
+      return got.map(({ name, ...s }): InspectSection => {
+        const i = inspects.get(s.plugin)
+        return { ...s, label: i?.label ?? name, ...(i && { ui: i.ui }) }
+      })
+    },
     revealItem: (id) => invoke('reveal_item', { id }),
     openItemDefault: (id) => invoke('open_item_default', { id }),
     exportFile: async (name, data) =>
@@ -676,6 +735,7 @@ export function tauriBackend(): Backend {
     },
     uiApi,
     ownApi,
+    pageApi,
     op,
     notes: () => notes,
     covers: () => covers,

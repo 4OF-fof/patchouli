@@ -14,6 +14,9 @@ export const PART: Record<CapPart, string> = {
   'link-thumbnail': 'URL のサムネイル',
   'link-details': 'URL の詳細',
   'link-excerpt': 'URL の内容の読み取り',
+  inspect: 'ファイルの解析',
+  'page-call': '画面からの処理',
+  job: 'バックグラウンド処理',
 }
 
 export const STATE_LABEL: Partial<Record<PluginStatus['state'], string>> = {

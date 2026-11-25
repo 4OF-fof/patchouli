@@ -1,5 +1,5 @@
 /* スクリプトの API の、ライブラリを操作する口。名前は src-tauri/core/src/ops/list.rs の method を . で分けた階層にする。 */
-import type { Ops, OwnApi } from '../../plugins/sdk'
+import type { Ops, OwnApi, PageApi } from '../../plugins/sdk'
 
 /** コアの操作を呼ぶ。戻り値の形は呼ぶ側が決める。 */
 export type OpCall = <T>(method: string, params: object) => Promise<T>
@@ -65,4 +65,17 @@ export const NO_OWN: OwnApi = {
   setSetting: async () => {},
   getData: async () => undefined,
   setData: async () => {},
+}
+
+const noWasm = () => Promise.reject(new Error('この環境では plugin.wasm を呼び出せません'))
+
+/** page の WASM を呼べない環境（見本・Storybook）の窓口。 */
+export const NO_PAGE: Omit<PageApi, 'openScreen'> = {
+  call: noWasm,
+  jobs: {
+    start: noWasm,
+    stop: noWasm,
+    list: async () => [],
+    onChange: () => () => {},
+  },
 }

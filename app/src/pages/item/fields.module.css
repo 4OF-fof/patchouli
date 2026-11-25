@@ -130,6 +130,12 @@
   white-space: nowrap;
 }
 
+.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .actions {
   display: flex;
   padding-top: var(--space-8);

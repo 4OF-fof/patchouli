@@ -110,6 +110,7 @@ export function Sidebar(props: SidebarProps) {
               <span class={styles.label}>
                 {a.label}
                 <Show when={a.total}>{(total) => `（${a.done ?? 0} / ${total()}）`}</Show>
+                <Show when={a.rate !== undefined}>{`（${Math.round((a.rate ?? 0) * 100)}%）`}</Show>
               </span>
               <Show when={a.onStop}>
                 {(stop) => <IconButton icon="stop" size="sm" label="中止" onClick={() => stop()()} />}

@@ -110,6 +110,8 @@ export interface FileRow {
   value: string
   /** 押して開ける値（素材が指す URL） */
   open?: () => void
+  /** 値を下に広げて折り返す（長い文） */
+  wrap?: boolean
 }
 
 /** ライブラリの項目のファイルの情報。種類・プラグインが足す詳細・URL かサイズ・更新日 */
@@ -132,8 +134,8 @@ export function FileRows(props: { rows: FileRow[] }) {
   return (
     <For each={props.rows}>
       {(r) => (
-        <InfoRow label={r.label}>
-          <span class={styles.clip} title={r.value}>
+        <InfoRow label={r.label} stack={r.wrap}>
+          <span class={r.wrap ? styles.wrap : styles.clip} title={r.wrap ? undefined : r.value}>
             <Show when={r.open} fallback={r.value}>
               {(open) => <TextButton onClick={() => open()()}>{r.value}</TextButton>}
             </Show>

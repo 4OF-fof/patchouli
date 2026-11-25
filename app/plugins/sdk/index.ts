@@ -47,7 +47,7 @@ export type Token =
 export type * from './manifest.ts'
 export type * from './ops.ts'
 
-import type { Ops } from './ops.ts'
+import type { OpPlace, Ops } from './ops.ts'
 
 /** スクリプトに渡される素材情報。 */
 export interface Item {
@@ -60,12 +60,16 @@ export interface Item {
 }
 
 /**
- * プラグインごとの型定義。definePlugin に型引数として渡すと call と settings に型が付く。
+ * プラグインごとの型定義。definePlugin に型引数として渡すと call・jobs と settings に型が付く。
  * - methods: WASM の call で呼び出せる関数（名前 → 関数型、引数は 0 個または 1 個）。引数と戻り値は JSON として受け渡される
+ * - pages: WASM の page-call で呼び出せる関数。書き方は methods と同じ
+ * - jobs: WASM の job の名前 → 関数型（引数は 0 個または 1 個）。引数は JSON として渡される
  * - settings: 設定のキー → 値の型。plugin.json の settings の key と合わせる
  */
 export interface PluginTypes {
   methods?: object
+  pages?: object
+  jobs?: object
   settings?: object
 }
 
@@ -73,6 +77,8 @@ export interface PluginTypes {
 export type AnyMethods = Record<string, (args?: unknown) => unknown>
 
 type MethodsOf<T> = T extends { methods: infer M extends object } ? M : AnyMethods
+type PagesOf<T> = T extends { pages: infer M extends object } ? M : AnyMethods
+type JobsOf<T> = T extends { jobs: infer M extends object } ? M : AnyMethods
 type SettingsOf<T> = T extends { settings: infer S extends object } ? S : Record<string, SettingValue>
 type ArgsOf<F> = F extends (...args: infer A) => unknown ? A : never
 type ResultOf<F> = F extends (...args: never[]) => infer R ? Awaited<R> : never
@@ -223,8 +229,56 @@ export interface OpenOptions {
   newTab?: boolean
 }
 
+/** プラグインの画面を開く際のオプション。 */
+export interface ScreenOptions extends OpenOptions {
+  /** 開いた画面の api.targets() に渡す項目の ID。 */
+  targets?: string[]
+}
+
+/** job の状態。 */
+export type JobState = 'waiting' | 'running' | 'done' | 'failed' | 'stopped'
+
+/** job 1 件。 */
+export interface Job {
+  id: number
+  name: string
+  state: JobState
+  /** 進み具合（0〜1）。WASM の task の progress で渡したもの。 */
+  value?: number
+  /** WASM の task の progress で渡した文。 */
+  text: string
+  /** WASM の task の progress で渡した途中の画像の data URL。 */
+  preview?: string
+  /** WASM の job の run が返した文。 */
+  result?: string
+  error?: string
+  /** job の中で取り込んだ項目の ID。 */
+  items: string[]
+}
+
+/** WASM の job を動かす API。job はプラグインごとに 1 つずつ順に動く。 */
+export interface Jobs<J extends object = AnyMethods> {
+  /** job を待ち行列に入れ、ID を返す。args は JSON に変換して渡す。job で作ったものは place に置く（省略時は所属なし）。 */
+  start<K extends keyof J & string>(name: K, args?: ArgsOf<J[K]>[0], place?: OpPlace): Promise<number>
+  /** 待っている job は外し、動いている job には止めるよう頼む。 */
+  stop(id: number): Promise<void>
+  /** このプラグインの job。古いものから。終わったものも含む。 */
+  list(): Promise<Job[]>
+  /** job の状態が変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
+  onChange(fn: (jobs: Job[]) => void): () => void
+}
+
+/** page の WASM を呼び出す API。plugin.json の page と、plugin.wasm の page-call・job の export が必要。 */
+export interface PageApi<T extends PluginTypes = PluginTypes> {
+  /** WASM の page-call を呼び出す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
+  call<K extends keyof PagesOf<T> & string>(method: K, ...args: ArgsOf<PagesOf<T>[K]>): Promise<ResultOf<PagesOf<T>[K]>>
+  jobs: Jobs<JobsOf<T>>
+  /** このプラグインの画面を開く。 */
+  openScreen(id: string, opts?: ScreenOptions): void
+}
+
 /** カスタム画面用の API。 */
-export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
+export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
   /** 右クリックメニューから開いた際に選択されていた項目。メニュー以外から開いた場合は空配列。 */
   targets(): LibraryItem[]
   /** items() は現在のライブラリ内の全項目。items.list などはライブラリの操作（Ops）。 */
@@ -250,7 +304,7 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
 }
 
 /** プロジェクトの概要欄に配置されたカード 1 枚に対する API。 */
-export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
+export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
   /** プロジェクト名。 */
   name: string
   /** カードの ID。同じ概要欄に同種のカードを複数配置した際の識別に使える。 */
@@ -298,6 +352,23 @@ export interface SlashItem {
   insert: string
 }
 
+/** 素材の詳細欄の節に対する API。call と jobs を使うには、plugin.json の page も必要。 */
+export interface InspectApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
+  item: Item
+  /** WASM の inspect が返した rows。 */
+  rows: Detail[]
+  /** WASM の inspect が返した data。 */
+  data?: string
+}
+
+/** plugin.json の inspect の handles に書いた拡張子の素材の、詳細欄に足す節。 */
+export interface InspectModule<T extends PluginTypes = PluginTypes> {
+  /** 節の見出し。省略時はプラグインの名前。 */
+  label?: string
+  /** 節の中身を el 内に描画する。WASM の inspect が none を返した素材では呼ばれない。戻り値の関数は詳細欄を閉じるときに呼ばれる。 */
+  mount(el: HTMLElement, api: InspectApi<T>): void | (() => void)
+}
+
 /** mount の戻り値。関数は画面を閉じるときに呼ばれる。false は「扱わない」。 */
 export type Mounted = void | (() => void) | false
 
@@ -328,6 +399,8 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
   covers?: Record<string, CoverModule<T>>
   /** ノートの / メニューに追加する項目。 */
   slash?: SlashItem[]
+  /** inspect の節の実装。省略時は WASM の inspect が返した rows を表で表示する。 */
+  inspect?: InspectModule<T>
 }
 
 /**

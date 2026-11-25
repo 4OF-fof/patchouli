@@ -1,5 +1,5 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
-import type { CodeApi, CodeModule, CoverApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
+import type { CodeApi, CodeModule, CoverApi, InspectApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
 import { type UiApi, loadUi } from '../../plugins/ui'
 import { Menu } from '../../ui/Menu/Menu'
 import { message } from '../../model/busy'
@@ -15,15 +15,17 @@ export type PluginViewProps = {
   /** mount が false を返したとき。 */
   onDecline?: () => void
 } & (
-  | { api: UiApi; link?: false; screen?: undefined; code?: undefined; cover?: undefined }
+  | { api: UiApi; link?: false; screen?: undefined; code?: undefined; cover?: undefined; inspect?: false }
   /** links の関数で、URL を描く */
-  | { api: LinkApi; link: true; screen?: undefined; code?: undefined; cover?: undefined }
+  | { api: LinkApi; link: true; screen?: undefined; code?: undefined; cover?: undefined; inspect?: false }
   /** screens の mount で、画面を描く */
-  | { api: ScreenApi; link?: false; screen: string; code?: undefined; cover?: undefined }
+  | { api: ScreenApi; link?: false; screen: string; code?: undefined; cover?: undefined; inspect?: false }
   /** code の render で、ノートのコードブロックを描く。api.source が変わると update を呼ぶ */
-  | { api: CodeApi; link?: false; screen?: undefined; code: string; cover?: undefined }
+  | { api: CodeApi; link?: false; screen?: undefined; code: string; cover?: undefined; inspect?: false }
   /** covers の mount で、概要のカードを描く */
-  | { api: CoverApi; link?: false; screen?: undefined; code?: undefined; cover: string }
+  | { api: CoverApi; link?: false; screen?: undefined; code?: undefined; cover: string; inspect?: false }
+  /** inspect の mount で、詳細欄の節を描く */
+  | { api: InspectApi; link?: false; screen?: undefined; code?: undefined; cover?: undefined; inspect: true }
 )
 
 /** 素の select が一覧を開くキー。 */
@@ -129,6 +131,11 @@ export function PluginView(props: PluginViewProps) {
           unmount = cover.mount(el, props.api) ?? undefined
           return
         }
+        if (props.inspect) {
+          if (!mod.inspect) throw new Error('詳細欄の関数（inspect.mount）が見つかりません')
+          unmount = mod.inspect.mount(el, props.api) ?? undefined
+          return
+        }
         if (props.link) {
           const fn = mod.links?.[draw]
           if (!fn) throw new Error(`URL の${what}の関数（links.${draw}）が見つかりません`)
@@ -154,7 +161,7 @@ export function PluginView(props: PluginViewProps) {
     <div ref={root} class={`${styles.root} ${props.class ?? ''}`}>
       {/* 埋め込みは中身の高さで並べるので、本文のスクロールを止めないよう送る枠にしない */}
       <Show
-        when={props.draw === 'embed' || props.code !== undefined || props.cover !== undefined}
+        when={props.draw === 'embed' || props.code !== undefined || props.cover !== undefined || props.inspect}
         fallback={<div ref={el} class={[styles.mount, styles.scroll]} />}
       >
         <div ref={el} class={styles.mount} />
