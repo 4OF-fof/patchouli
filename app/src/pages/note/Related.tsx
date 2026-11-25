@@ -21,8 +21,8 @@ export interface RelatedProps {
 type Shown = 'graph' | 'list'
 
 const VIEWS: ChoiceOption<Shown>[] = [
-  { value: 'graph', label: '図' },
   { value: 'list', label: '一覧' },
+  { value: 'graph', label: '図' },
 ]
 
 const DIRS: Record<Dir, { icon: IconName; label: string }> = {

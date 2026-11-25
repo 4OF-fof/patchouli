@@ -30,7 +30,7 @@ const added = (p: PluginStatus) => !p.dev && !p.builtin
 export type Group = 'all' | 'core' | 'format' | 'link' | 'other' | 'dev' | 'tools'
 
 export const GROUPS: { key: Exclude<Group, 'tools'>; label: string; has: (p: PluginStatus) => boolean }[] = [
-  { key: 'all', label: 'すべて', has: () => true },
+  { key: 'all', label: 'すべて', has: (p) => !p.builtin },
   { key: 'core', label: 'コア機能', has: (p) => p.builtin },
   { key: 'format', label: 'ファイル形式', has: (p) => added(p) && p.formats.length > 0 },
   { key: 'link', label: 'URL', has: (p) => added(p) && p.formats.length === 0 && p.links.length > 0 },

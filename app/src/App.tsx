@@ -551,17 +551,7 @@ export function App(props: AppProps) {
                         <For each={[plugged()]}>
                           {() => <For each={tabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>}
                         </For>
-                        <For each={[...popped().keys()]}>
-                          {(k) => (
-                            <PopoutWindow
-                              win={k}
-                              ws={workspace}
-                              sidebar={(slot) => sidebarFor(k, slot)}
-                              sidebarOpen={sidebarOpen()}
-                              onSidebar={setSidebarOpen}
-                            />
-                          )}
-                        </For>
+                        <For each={[...popped().keys()]}>{(k) => <PopoutWindow win={k} ws={workspace} />}</For>
                         <Show when={paneMenu()} keyed>
                           {(m) => (
                             <HostProvider value={() => hostOfTab(m.tab)}>

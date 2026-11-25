@@ -201,11 +201,10 @@ export const splitPinned = (items: Item[], pins: readonly string[]) => {
   return { pinned, rest: items.filter((it) => !on.has(it.id)) }
 }
 
-/** 段の見出し。名前と件数を中央に置き、左右に罫線を引く。 */
+/** 段の見出し。名前と件数を左に置き、右に罫線を引く。 */
 export function Heading(props: { label: string; count: number; class?: string }) {
   return (
     <div class={[styles.heading, props.class]}>
-      <span class={styles.rule} aria-hidden="true" />
       <h2 class={styles.title}>
         {props.label}
         <span class={styles.count}>{props.count}</span>

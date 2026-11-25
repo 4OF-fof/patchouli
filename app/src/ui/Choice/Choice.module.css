@@ -56,12 +56,12 @@
 }
 
 .switch[aria-checked='true'] {
-  background: var(--accent-strong);
+  background: var(--accent);
 }
 
 .switch[aria-checked='true'] .knob {
   translate: calc(var(--h-lg) - var(--h-sm)) 0;
-  background: var(--on-accent-strong);
+  background: var(--paper);
 }
 
 .switch:disabled {

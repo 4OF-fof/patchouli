@@ -16,10 +16,12 @@ export interface SidebarSlot {
 }
 
 export interface FrameProps {
-  sidebar: (slot: SidebarSlot) => JSX.Element
+  /** ない窓では、サイドバーと開閉のボタンを出さず、左上の角に start を置く */
+  sidebar?: (slot: SidebarSlot) => JSX.Element
   /** 固定して左のペインに出しているか */
-  sidebarOpen: boolean
-  onSidebar: (open: boolean) => void
+  sidebarOpen?: boolean
+  onSidebar?: (open: boolean) => void
+  start?: JSX.Element
   window?: WindowControls
   toast?: JSX.Element
   children?: JSX.Element
@@ -38,7 +40,8 @@ export function Frame(props: FrameProps) {
   const toast = children(() => props.toast)
   const [hover, setHover] = createSignal(false)
   const [closing, setClosing] = createSignal(false)
-  const mode = (): Mode | undefined => (props.sidebarOpen ? 'pane' : hover() ? 'hover' : undefined)
+  const mode = (): Mode | undefined =>
+    !props.sidebar ? undefined : props.sidebarOpen ? 'pane' : hover() ? 'hover' : undefined
   const floating = () => mode() === 'hover'
   let timer: ReturnType<typeof setTimeout> | undefined
   const later = (name: `--delay-${string}`, f: () => void) => {
@@ -103,20 +106,24 @@ export function Frame(props: FrameProps) {
       label="サイドバー"
       keys="Ctrl \"
       pressed={props.sidebarOpen}
-      onClick={() => props.onSidebar(!props.sidebarOpen)}
+      onClick={() => props.onSidebar?.(!props.sidebarOpen)}
     />
   )
   const buttons = () => !!(props.window ?? fromFrame)
   return (
     <div class={styles.root} data-pinned={mode() === 'pane' || undefined} data-buttons={buttons() || undefined}>
-      <Slide open={mode() === 'pane'} from="left">
-        {props.sidebar({ class: styles.pane, head: toggle() })}
-      </Slide>
+      <Show when={props.sidebar}>
+        {(sidebar) => (
+          <Slide open={mode() === 'pane'} from="left">
+            {sidebar()({ class: styles.pane, head: toggle() })}
+          </Slide>
+        )}
+      </Show>
       <div class={styles.body}>
         {props.children}
         <Show when={mode() !== 'pane'}>
           <div class={styles.start} data-tauri-drag-region>
-            {toggle()}
+            {props.sidebar ? toggle() : props.start}
           </div>
         </Show>
         <Show when={buttons()}>
@@ -133,10 +140,10 @@ export function Frame(props: FrameProps) {
               if (e.target === e.currentTarget && closing()) finish()
             }}
           >
-            {props.sidebar({ class: styles.overlay })}
+            {props.sidebar?.({ class: styles.overlay })}
           </div>
         </Show>
-        <Show when={!mode()}>
+        <Show when={props.sidebar && !mode()}>
           <div
             class={styles.edge}
             aria-hidden="true"

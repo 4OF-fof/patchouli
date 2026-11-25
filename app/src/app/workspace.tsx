@@ -190,13 +190,13 @@ export function createWorkspace(d: WorkspaceDeps) {
   const keepMain = (list: Space[], opened?: number) =>
     list.every((s) => isAway(s) || (opened !== undefined && s.win === opened)) ? [...list, spaceFor(makeTab())] : list
   // 新しいタブは、分割したワークスペースなら操作しているペインの裏に、分割していないものならタブの列のすぐ後ろに開く。
-  // 同じタブから続けて開いたものは、開いた順に並べる
+  // 同じタブから続けて開いたものは、開いた順に並べる。別のウィンドウにはタブの列がないので、本体の窓の末尾に開く
   const openTab = (views: View[]) => {
     const cur = currentTab()
     const t = makeTab(views, cur)
     const s = spaceOf(cur)
     const p = paneOf(cur)
-    if (!s || !p) {
+    if (!s || !p || (isAway(s) && !isSplit(s))) {
       setSpaces([...spaces(), spaceFor(t)])
       return
     }
@@ -204,7 +204,7 @@ export function createWorkspace(d: WorkspaceDeps) {
       const list = spaces()
       let at = list.indexOf(s) + 1
       while (list[at] && !isSplit(list[at]) && pool.get(tabsOf(list[at])[0] ?? -1)?.from === cur) at++
-      setSpaces(list.toSpliced(at, 0, spaceFor(t, winOf(s))))
+      setSpaces(list.toSpliced(at, 0, spaceFor(t)))
       return
     }
     let after = cur.id
@@ -214,10 +214,10 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     setSpaces(intoPane(spaces(), p.id, t.id, after, false))
   }
-  /** k の窓のタブの列の末尾に、新しいタブを開く。 */
-  const addSpace = (k: number) => {
+  /** 本体の窓のタブの列の末尾に、新しいタブを開く。 */
+  const addSpace = () => {
     const t = makeTab()
-    setSpaces([...spaces(), spaceFor(t, k)])
+    setSpaces([...spaces(), spaceFor(t)])
     setCurrentTab(t)
   }
   const addInPane = (pane: number) => {
@@ -265,26 +265,20 @@ export function createWorkspace(d: WorkspaceDeps) {
     if (at >= 0) setSpaces(rest.toSpliced(at, 0, s))
   }
   /**
-   * id のタブを、target のペインの side の側に新しいペインを作って並べる。side がなければ target のペインに入れる。
+   * id のタブを、target のペインの side の側に新しいペインを作って並べる。
    * whole なら、target のペインのあるワークスペースの全体の side の側に並べる
    */
-  const dock = (id: number, target: number, side?: PaneDir, whole = false) => {
+  const dock = (id: number, target: number, side: PaneDir, whole = false) => {
     const t = pool.get(id)
-    if (!t || (!side && paneOf(t)?.id === target)) return
-    setSpaces(
-      keepMain(
-        side
-          ? (whole ? besideAll : besidePane)(spaces(), target, id, side, nextPane())
-          : intoPane(spaces(), target, id),
-      ),
-    )
+    if (!t) return
+    setSpaces(keepMain((whole ? besideAll : besidePane)(spaces(), target, id, side, nextPane())))
     setCurrentTab(t)
   }
-  /** 落としても何も変わらないところ。もとのペインの中か、タブが 1 つだけのもとのペインの横。 */
+  /** 落としても何も変わらないところ。タブが 1 つだけのもとのペインの横。 */
   const useless = (id: number, at: DockAt) => {
     const t = pool.get(id)
     const p = t && paneOf(t)
-    return !at.whole && p?.id === at.pane && (!at.side || p.tabs.length === 1)
+    return !at.whole && p?.id === at.pane && p.tabs.length === 1
   }
   /** 別のウィンドウを開く。大きさは本体の窓に合わせ、at があれば、その画面の上の位置に置く。 */
   const openPopup = (at?: { x: number; y: number }) => {
@@ -440,7 +434,18 @@ export function createWorkspace(d: WorkspaceDeps) {
     if (at) hintDrag(id, at.x, at.y)
     else clearHint()
   }
-  /** タブの列から引き出した id のタブを、画面の上の位置で離したとき。ペインの横か中、タブの列、または窓の外へ動かす。 */
+  /** 画面の上の位置にある窓が、id のタブのある窓と別なら、その窓。 */
+  const otherWinAt = (id: number, x: number, y: number) => {
+    const w = winAt(x, y)
+    const t = pool.get(id)
+    return w && t && w[0] !== winOf(spaceOf(t)) ? w[0] : undefined
+  }
+  /** 別の窓の page の上に落としたら、その窓のタブの列の末尾に入れる。 */
+  const intoWin = (id: number, x: number, y: number, whole = false) => {
+    const k = otherWinAt(id, x, y)
+    if (k !== undefined) apart(id, k, spacesIn(k).length, whole)
+  }
+  /** タブの列から引き出した id のタブを、画面の上の位置で離したとき。ペインの横、タブの列、別の窓、または窓の外へ動かす。 */
   const dropTab = (id: number, x: number, y: number) => {
     clearHint()
     const slot = slotAt(x, y)
@@ -448,6 +453,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     if (slot) apart(id, slot.win, slot.at)
     else if (at) dock(id, at.pane, at.side, at.whole)
     else if (outside(x, y)) openWindow(id, { x, y })
+    else intoWin(id, x, y)
   }
   const [paneMenu, setPaneMenu] = createSignal<{
     tab: Tab
@@ -550,7 +556,7 @@ export function createWorkspace(d: WorkspaceDeps) {
         flush()
       }
     },
-    onNew: () => addSpace(k),
+    onNew: addSpace,
     onAction: tabAction,
     actions: (e) => (loneTab(e.id) ? tabActions(e.id) : []),
     onMove: (id, before) => {
@@ -569,6 +575,7 @@ export function createWorkspace(d: WorkspaceDeps) {
       const slot = slotAt(x, y)
       if (slot) apart(id, slot.win, slot.at, true)
       else if (outside(x, y)) openWindow(id, { x, y }, true)
+      else intoWin(id, x, y, true)
     },
     slots: slotsIn(k),
   })

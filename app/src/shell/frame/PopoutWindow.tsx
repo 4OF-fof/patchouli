@@ -1,28 +1,28 @@
-import { untrack } from 'solid-js'
-import type { JSX } from '@solidjs/web'
+import { Show, untrack } from 'solid-js'
 import { useViews } from '../../app/services'
 import type { Workspace } from '../../app/workspace'
 import { Popout } from '../../window/Popout'
-import type { SidebarSlot } from './Frame'
+import { TabGrip } from '../tabs/TabGrip'
 
 export interface PopoutWindowProps {
   /** 窓の番号 */
   win: number
   ws: Workspace
-  sidebar: (slot: SidebarSlot) => JSX.Element
-  sidebarOpen: boolean
-  onSidebar: (open: boolean) => void
 }
 
-/** タブを出した別のウィンドウ。タブの画面を置く面を作り、操作したらこの窓のタブを操作中にする。 */
+/**
+ * タブを出した別のウィンドウ。サイドバーは出さず、左上の角にタブのつまみを置く。
+ * タブの画面を置く面を作り、操作したらこの窓のタブを操作中にする。
+ */
 export function PopoutWindow(props: PopoutWindowProps) {
   const { win: k, ws } = untrack(() => ({ win: props.win, ws: props.ws }))
-  const { labelOf } = useViews()
+  const { labelOf, iconOf } = useViews()
   const shown = () => ws.shownSpace(k)
   const p = untrack(() => ws.popped().get(k))
+  const top = () => ws.tabIn(k)?.stack().at(-1)
   const title = () => {
-    const f = ws.tabIn(k)
-    return f ? labelOf(f.stack().at(-1) ?? { s: 'all' }) : 'Patchouli'
+    const v = top()
+    return v ? labelOf(v) : 'Patchouli'
   }
   return (
     p && (
@@ -30,9 +30,18 @@ export function PopoutWindow(props: PopoutWindowProps) {
         win={p.win}
         frame={p.frame}
         title={title()}
-        sidebar={props.sidebar}
-        sidebarOpen={props.sidebarOpen}
-        onSidebar={props.onSidebar}
+        start={
+          <Show when={ws.tabIn(k)}>
+            {(t) => (
+              <TabGrip
+                icon={iconOf(top() ?? { s: 'all' })}
+                label={title()}
+                onAway={(at) => ws.tabStrip(k).onDragAway?.(t().id, at)}
+                onDropAway={(x, y) => ws.tabStrip(k).onDropAway?.(t().id, x, y)}
+              />
+            )}
+          </Show>
+        }
         onStage={(el) =>
           ws.setPopStages((m) => {
             const n = new Map(m)

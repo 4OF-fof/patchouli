@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { Frame, type SidebarSlot } from '../shell/frame/Frame'
+import { Frame } from '../shell/frame/Frame'
 import { Stage } from '../shell/split/Stage'
 import { ScrollbarHost } from '../ui/Scrollbar/Scrollbar'
 import { TooltipHost } from '../ui/Tooltip/Tooltip'
@@ -85,9 +85,8 @@ export interface PopoutProps {
   /** デスクトップでの、その窓。窓のボタンと、帯の空きでのドラッグに使う。 */
   frame?: Promise<TauriWindow | null>
   title: string
-  sidebar: (slot: SidebarSlot) => JSX.Element
-  sidebarOpen: boolean
-  onSidebar: (open: boolean) => void
+  /** 左上の角に置くもの。 */
+  start?: JSX.Element
   /** タブの画面を置く面ができたとき。窓の中身が作り直されたら、また呼ぶ。 */
   onStage: (el: HTMLElement | undefined) => void
   onFocus: () => void
@@ -160,12 +159,7 @@ export function Popout(props: PopoutProps) {
         return (
           <Portal mount={h.doc.body}>
             <HostProvider value={() => h}>
-              <Frame
-                window={frame?.controls}
-                sidebar={props.sidebar}
-                sidebarOpen={props.sidebarOpen}
-                onSidebar={props.onSidebar}
-              >
+              <Frame window={frame?.controls} start={props.start}>
                 <Stage ref={(el) => props.onStage(el)}>{props.children}</Stage>
               </Frame>
               <TooltipHost />
