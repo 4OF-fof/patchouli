@@ -82,12 +82,13 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
 }
+/* 重ねたサイドバーと上下をそろえる。はみ出た所にカーソルがあると、開いてはサイドバーの外として閉じるのを繰り返す */
 .edge {
   position: absolute;
   z-index: var(--z-sidebar);
   left: 0;
-  top: var(--h-lg);
-  bottom: 0;
+  top: calc(var(--h-lg) + var(--space-4));
+  bottom: var(--space-8);
   width: var(--space-16);
 }
 .toast {

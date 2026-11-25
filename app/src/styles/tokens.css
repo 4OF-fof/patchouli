@@ -168,6 +168,7 @@
   --delay-hover-close: 200ms;
   --delay-sidebar-open: 100ms;
   --delay-tooltip: 600ms;
+  --delay-busy: 500ms;
 }
 
 /* ノートの本文。設定の倍率（--note-scale）をかける */

@@ -77,10 +77,16 @@ export function Frame(props: FrameProps) {
   // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
   let float: HTMLDivElement | undefined
   let leaving = false
+  // 滑り込んでいるあいだも、開き終えた位置で見る
+  const inFloat = (x: number, y: number) => {
+    const p = float?.offsetParent?.getBoundingClientRect()
+    if (!float || !p) return false
+    const top = p.top + float.offsetTop
+    return x <= p.left + float.offsetLeft + float.offsetWidth && y >= top && y <= top + float.offsetHeight
+  }
   const at = (x: number, y: number) => {
     if (closing()) return
-    const r = float?.getBoundingClientRect()
-    if (r && x <= r.right && y >= r.top && y <= r.bottom) {
+    if (inFloat(x, y)) {
       leaving = false
       clearTimeout(timer)
     } else if (!leaving) {

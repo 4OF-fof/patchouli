@@ -5,6 +5,7 @@ import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
 import { asNewTab } from '../shell/tabs/newTab'
 import { Toast } from '../ui/Toast/Toast'
+import { delayOf } from '../ui/tokens'
 import type { ToastLevel } from '../ui/Toast/toaster'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
@@ -207,7 +208,17 @@ export function createPlugins(d: PluginsDeps) {
       answer = undefined
       wait = a === 'wait'
     }
-    setReloading({ step: wait && work > 0 ? 'wait' : 'load', quiet })
+    setReloading({ step: wait && work > 0 ? 'wait' : 'load', quiet: true })
+    // すぐ終わる読み込みで画面を暗くしないよう、読み込んでいるあいだの表示は時間がかかったときだけ出す
+    const slow = quiet
+      ? undefined
+      : window.setTimeout(
+          () => {
+            const r = reloading()
+            if (r?.step === 'load') setReloading({ ...r, quiet: false })
+          },
+          delayOf(document.documentElement, '--delay-busy'),
+        )
     const poll = window.setInterval(() => {
       if (reloading()?.step === 'wait')
         void backend
@@ -230,6 +241,7 @@ export function createPlugins(d: PluginsDeps) {
     } catch (e) {
       notify(`プラグインの読み込みに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
     } finally {
+      clearTimeout(slow)
       clearInterval(poll)
       setReloading(undefined)
     }
