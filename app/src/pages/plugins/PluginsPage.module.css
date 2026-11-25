@@ -5,9 +5,12 @@
   flex-direction: column;
 }
 
+/* 1120px はカードが 4 列までになる幅。タブと一覧をこの幅で中央にそろえる */
 .tabs {
   flex: none;
-  padding: 0 var(--pad-page);
+  width: 1120px;
+  max-width: calc(100% - var(--pad-page) * 2);
+  margin: 0 auto;
 }
 
 .main {
@@ -38,7 +41,8 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: var(--space-12);
-  margin: 0;
+  max-width: 1120px;
+  margin: 0 auto;
   padding: 0;
   list-style: none;
 }

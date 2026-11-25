@@ -11,7 +11,9 @@
 
 .tabs {
   flex: none;
-  padding: 0 var(--pad-page);
+  width: 640px;
+  max-width: calc(100% - var(--pad-page) * 2);
+  margin: 0 auto;
 }
 
 .main {
@@ -19,6 +21,7 @@
   min-height: 0;
   overflow-y: auto;
   display: flex;
+  justify-content: center;
   padding: var(--space-8) var(--pad-page) var(--space-24);
 }
 
