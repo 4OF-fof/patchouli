@@ -49,10 +49,14 @@ export interface Activity {
   key: string
   icon: IconName
   label: string
+  /** 名前の下に出す、いま何をしているか */
+  detail?: string
   done?: number
   total?: number
   /** 進み具合（0〜1）。件数で数えられないもの */
   rate?: number
+  /** 同じプラグインで順番を待っている job の数 */
+  waiting?: number
   onStop?: () => void
 }
 
@@ -217,28 +221,25 @@ export function createBackground(d: BackgroundDeps) {
   }
   const stopJob = (id: number) =>
     void backend.jobs?.stop(id).catch((e: unknown) => console.warn('job を止められない', e))
-  const jobActivities = (): Activity[] =>
-    jobs().flatMap((x) => {
-      if (x.state === 'waiting')
-        return [
-          {
-            key: `job-${x.id}`,
-            icon: 'plugin',
-            label: `プラグイン「${x.label}」の処理を待機中`,
-            onStop: () => stopJob(x.id),
-          },
-        ]
-      if (x.state !== 'running') return []
-      return [
-        {
-          key: `job-${x.id}`,
-          icon: 'plugin',
-          label: x.text ? `プラグイン「${x.label}」：${x.text}` : `プラグイン「${x.label}」で処理中`,
-          rate: x.value,
-          onStop: () => stopJob(x.id),
-        },
-      ]
+  // job はプラグインごとに 1 つずつ動くので、プラグインごとに 1 行にまとめ、待っている数を添える
+  const jobActivities = (): Activity[] => {
+    const byPlugin = new Map<string, JobStatus[]>()
+    for (const x of jobs())
+      if (x.state === 'waiting' || x.state === 'running') byPlugin.set(x.plugin, [...(byPlugin.get(x.plugin) ?? []), x])
+    return [...byPlugin.values()].map((xs) => {
+      const run = xs.find((x) => x.state === 'running')
+      const head = run ?? xs[0]
+      return {
+        key: `job-${head.plugin}`,
+        icon: 'plugin',
+        label: head.label,
+        detail: run ? run.text || undefined : '待機中',
+        rate: run?.value,
+        waiting: xs.length - 1,
+        onStop: () => stopJob(head.id),
+      }
     })
+  }
   const seenThumbs = backend.seenThumbs && watchSeen((ids) => backend.seenThumbs?.(ids))
   const [checking, setChecking] = createSignal(false)
   if (backend.pluginWork || backend.checking) {
