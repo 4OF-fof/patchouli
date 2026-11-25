@@ -31,12 +31,12 @@ wasmtime::component::bindgen!({
 });
 
 pub use exports::patchouli::plugin::hook::HookEvent;
-use patchouli::plugin::commands::{CommandArg, CommandOutput};
+use patchouli::plugin::commands::{CommandArg, CommandOutput, Spawned};
 use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 14, 1);
+const WIT_VERSION: (u64, u64, u64) = (0, 14, 2);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -497,6 +497,14 @@ impl HostState {
         })
     }
 
+    fn owner(&self) -> Result<String, String> {
+        let reg = self
+            .reg
+            .as_ref()
+            .ok_or("現在は外部ツールを実行できません")?;
+        Ok(reg.plugins[self.index].manifest.id.clone())
+    }
+
     fn created(&self, f: &File) -> Result<&Path, String> {
         if !self.created.contains(&f.handle) {
             return Err("files の create で用意したファイルではありません".into());
@@ -729,6 +737,37 @@ impl patchouli::plugin::commands::Host for HostState {
             stdout: out.stdout,
             stderr: out.stderr,
         })
+    }
+
+    fn spawn(&mut self, name: String, args: Vec<String>) -> Result<(), String> {
+        let path = self.command(&name)?;
+        let owner = self.owner()?;
+        let args: Vec<_> = args.into_iter().map(std::ffi::OsString::from).collect();
+        let reg = self.reg.clone();
+        commands::spawn(&owner, &name, &path, &args, || {
+            reg.as_ref().is_none_or(|r| r.stopped())
+        })
+    }
+
+    fn status(&mut self, name: String) -> Spawned {
+        let Ok(owner) = self.owner() else {
+            return Spawned::None;
+        };
+        match commands::status(&owner, &name) {
+            commands::Spawned::None => Spawned::None,
+            commands::Spawned::Running => Spawned::Running,
+            commands::Spawned::Exited(out) => Spawned::Exited(CommandOutput {
+                code: out.code,
+                stdout: out.stdout,
+                stderr: out.stderr,
+            }),
+        }
+    }
+
+    fn stop(&mut self, name: String) {
+        if let Ok(owner) = self.owner() {
+            commands::stop(&owner, &name);
+        }
     }
 }
 

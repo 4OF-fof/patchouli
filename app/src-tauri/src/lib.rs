@@ -237,6 +237,7 @@ pub fn run() {
             tauri::RunEvent::Exit => {
                 patchouli_core::library::api::close_notes(&app.state::<Core>());
                 patchouli_core::plugin::jobs::stop_all(&app.state::<Core>());
+                patchouli_core::plugin::commands::stop_resident();
                 patchouli_core::plugin::hooks::wait(tray::QUIT_WAIT);
                 patchouli_core::plugin::jobs::wait(tray::QUIT_WAIT);
                 patchouli_core::ai::embed::shutdown();

@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.14.1;
+package patchouli:plugin@0.14.2;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -300,6 +300,25 @@ interface commands {
 
   /// 標準入力は空にし、timeout-ms（none なら 30 秒）で終わらなければ止める。長さに上限はない。
   run: func(name: string, args: list<command-arg>, timeout-ms: option<u32>) -> result<command-output, string>;
+
+  /// spawn で起動したコマンドの状態。
+  variant spawned {
+    /// 起動していない。stop で止めたときもこれになる。
+    none,
+    running,
+    /// 終了した。stdout と stderr は末尾の 64 KB まで。
+    exited(command-output),
+  }
+
+  /// コマンドを常駐させる。標準入力は空にし、終わるのを待たずに返る。
+  /// 同じ name のコマンドが動いていれば何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了のときに、
+  /// コマンドが起動したプロセスごと止める。
+  spawn: func(name: string, args: list<string>) -> result<_, string>;
+
+  status: func(name: string) -> spawned;
+
+  /// spawn で起動したコマンドを、起動したプロセスごと止める。
+  stop: func(name: string);
 }
 
 /// targets の項目を読んだり変えたりする。関数ごとに、書いた権限が plugin.json の permissions に要る。

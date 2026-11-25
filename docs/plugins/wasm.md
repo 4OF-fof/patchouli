@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.14.1;
-            include patchouli:plugin/call-role@0.14.1;
+            include patchouli:plugin/thumbnail-role@0.14.2;
+            include patchouli:plugin/call-role@0.14.2;
         }
     ",
     path: "patchouli/wit",
@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.14.1` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.14.2` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - `Cargo.toml` の `crate-type` には `cdylib` を指定する。必須の依存クレートは `wit-bindgen` のみ
 
 ## ロール一覧
@@ -191,6 +191,7 @@ export!(Csv);
 | `socket`   | `connect(url, headers)`：WebSocket の接続。返した `connection` の `send(m)`・`receive(timeout-ms)` で送受信する | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
 | `task`     | `progress(value, text, preview)`・`stopping()`・`sleep(ms)`：進み具合の通知・中止の確認・待機 | job の中で使用する                               |
 | `commands` | `available(name)`・`run(name, args, timeout-ms)`：外部コマンドの確認と実行                 | `dependencies` の `commands`                     |
+| `commands` | `spawn(name, args)`・`status(name)`・`stop(name)`：外部コマンドの常駐・状態の取得・停止    | `dependencies` の `commands`                     |
 | `items`    | `get(f)`：ID・名前・ノートかどうか・プロジェクト・タグ・メモの取得                         | `read.metadata`                                  |
 | `items`    | `rename(f, name)`・`set-tags(f, tags)`：名前とタグの変更                                   | `write.metadata`                                 |
 | `items`    | `import(f, name)`：`files::create` で用意したファイルを素材として追加                      | `create.asset`                                   |
@@ -206,6 +207,7 @@ export!(Csv);
 - `host::fetch` は `fetched { status, url, headers, content-type, body }` を返す。`url` はリダイレクト解決後の URL であり、リダイレクト先も `fetch` に指定したホストに制限される。レスポンスボディは最大 16 MB。ステータスコードが 200 以外でも `Ok` として返る。`get` では `body` を送れない
 - `socket::connect` は `ws`・`wss` の URL を受け付け、接続先は `fetch` に指定したホストに制限される。`Sec-WebSocket-Protocol` 以外のハンドシェイクのヘッダー（`Host`・`Upgrade`・`Sec-WebSocket-*` など）は指定できない。`receive` は `timeout-ms` のあいだに届かなければ `none` を返し、相手が閉じた場合は `Err` を返す。`connection` を破棄すると接続を閉じる
 - `commands::run` の引数に `file` を指定すると実ファイルパスに展開されてコマンドに渡される。標準入力は空で、`timeout-ms` 省略時は 30 秒でタイムアウトする
+- `commands::spawn` は終了を待たずに返る。同じ `name` のコマンドが動いている間は何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了時に、コマンドが起動したプロセスごと停止する。Windows ではアプリが異常終了した場合も停止する。`status` は `none`・`running`・`exited` を返し、`exited` には終了コードと標準出力・標準エラー出力の末尾 64 KB が入る
 - `items`・`notes`・`export` による変更は、`run-menu` または `hook` が `Ok` を返した後にアプリ本体側で反映される。`Err` を返した場合は破棄される。job の中の `items::import` と `notes::create` は呼び出した時点で反映される
 - `export` は `run-menu` 内でのみ使用できる。`export::file` は 1 回の `run-menu` につき 1 ファイルのみ書き出せる。保存先はファイル保存ダイアログでユーザーが選択する
 - 作成したノートと追加した素材は、`targets` の先頭項目と同じ所属（プロジェクト・グループ）に配置される。job では `api.jobs.start` に渡した `place` に配置される

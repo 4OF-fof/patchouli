@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::{Mutex, OnceLock, RwLock};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -236,4 +236,228 @@ pub fn run(
         stdout,
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
+}
+
+/// spawn で常駐させたコマンドの出力のうち、残しておく末尾の長さ。
+const TAIL: usize = 64 * 1024;
+
+type Tail = Arc<Mutex<VecDeque<u8>>>;
+
+fn tail(r: Option<impl Read + Send + 'static>) -> Tail {
+    let buf: Tail = Arc::default();
+    if let Some(mut r) = r {
+        let b = Arc::clone(&buf);
+        std::thread::spawn(move || {
+            let mut chunk = [0u8; 8192];
+            while let Ok(n) = r.read(&mut chunk) {
+                if n == 0 {
+                    break;
+                }
+                let mut b = b.lock().unwrap_or_else(|e| e.into_inner());
+                b.extend(&chunk[..n]);
+                let over = b.len().saturating_sub(TAIL);
+                b.drain(..over);
+            }
+        });
+    }
+    buf
+}
+
+fn take(t: &Tail) -> Vec<u8> {
+    t.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .copied()
+        .collect()
+}
+
+/// 子プロセスと、その子プロセスが起動したプロセスをまとめて止めるためのジョブ。ハンドルを閉じるとジョブごと止まる。
+#[cfg(windows)]
+struct Job(usize);
+
+#[cfg(windows)]
+impl Job {
+    fn bind(child: &Child) -> Option<Job> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::JobObjects::{
+            AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+            SetInformationJobObject,
+        };
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return None;
+            }
+            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                std::ptr::from_ref(&info).cast(),
+                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            ) != 0
+                && AssignProcessToJobObject(job, child.as_raw_handle()) != 0;
+            if !ok {
+                CloseHandle(job);
+                return None;
+            }
+            Some(Job(job as usize))
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Job {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(
+                self.0 as windows_sys::Win32::Foundation::HANDLE,
+            );
+        }
+    }
+}
+
+struct Resident {
+    child: Child,
+    #[cfg(windows)]
+    job: Option<Job>,
+    stdout: Tail,
+    stderr: Tail,
+    /// 終わったときの番号。終わっていなければ None。
+    exited: Option<Option<i32>>,
+}
+
+impl Resident {
+    fn poll(&mut self) -> Option<Option<i32>> {
+        if self.exited.is_none() {
+            match self.child.try_wait() {
+                Ok(Some(s)) => self.exited = Some(s.code()),
+                Ok(None) => {}
+                Err(_) => self.exited = Some(None),
+            }
+        }
+        self.exited
+    }
+}
+
+impl Drop for Resident {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        drop(self.job.take());
+        #[cfg(unix)]
+        {
+            let _ = Command::new("kill")
+                .args(["-TERM", "--", &format!("-{}", self.child.id())])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+pub enum Spawned {
+    None,
+    Running,
+    Exited(Output),
+}
+
+/// (プラグインの ID, コマンドの名前) → 常駐させたコマンド。
+fn residents() -> std::sync::MutexGuard<'static, HashMap<(String, String), Resident>> {
+    static RESIDENTS: OnceLock<Mutex<HashMap<(String, String), Resident>>> = OnceLock::new();
+    RESIDENTS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// 同じものが動いていれば何もしない。unloaded が true なら起動しない（stop_resident と入れ違いにならないよう、表の鍵の中で確かめる）。
+pub fn spawn(
+    owner: &str,
+    name: &str,
+    path: &Path,
+    args: &[OsString],
+    unloaded: impl Fn() -> bool,
+) -> Result<(), String> {
+    let mut all = residents();
+    let key = (owner.to_owned(), name.to_owned());
+    if all.get_mut(&key).is_some_and(|r| r.poll().is_none()) {
+        return Ok(());
+    }
+    if unloaded() {
+        return Err(format!(
+            "プラグインを再読み込みしているため、外部ツール「{name}」を起動できません"
+        ));
+    }
+    let old = all.remove(&key);
+    let mut c = Command::new(path);
+    c.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        c.process_group(0);
+    }
+    let mut child = c
+        .spawn()
+        .map_err(|e| format!("外部ツール「{name}」の起動に失敗しました：{e}"))?;
+    #[cfg(windows)]
+    let job = Job::bind(&child);
+    #[cfg(windows)]
+    if job.is_none() {
+        log::warn!("外部ツール「{name}」をジョブに入れられない");
+    }
+    let stdout = tail(child.stdout.take());
+    let stderr = tail(child.stderr.take());
+    all.insert(
+        key,
+        Resident {
+            child,
+            #[cfg(windows)]
+            job,
+            stdout,
+            stderr,
+            exited: None,
+        },
+    );
+    drop(all);
+    drop(old);
+    Ok(())
+}
+
+pub fn status(owner: &str, name: &str) -> Spawned {
+    let mut all = residents();
+    let Some(r) = all.get_mut(&(owner.to_owned(), name.to_owned())) else {
+        return Spawned::None;
+    };
+    match r.poll() {
+        None => Spawned::Running,
+        Some(code) => Spawned::Exited(Output {
+            code,
+            stdout: take(&r.stdout),
+            stderr: String::from_utf8_lossy(&take(&r.stderr)).into_owned(),
+        }),
+    }
+}
+
+pub fn stop(owner: &str, name: &str) {
+    let r = residents().remove(&(owner.to_owned(), name.to_owned()));
+    drop(r);
+}
+
+/// 常駐させたコマンドをすべて止める。プラグインを読み直すとき・ライブラリを切り替えるとき・アプリを終えるとき。
+pub fn stop_resident() {
+    let all = std::mem::take(&mut *residents());
+    drop(all);
 }

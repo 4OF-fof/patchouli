@@ -31,6 +31,7 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     old.stop();
+    plugin::commands::stop_resident();
     let (plugins, problems) =
         Registry::open(&root, &plugin_dir(core, &root)?, dev_places(core).as_ref());
     let plugins = Arc::new(plugins);

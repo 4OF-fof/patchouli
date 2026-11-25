@@ -148,6 +148,9 @@ pub fn open(core: &Core) -> Result<Opened, String> {
             library::watch::start(core, id, &root)
         },
     });
+    if prev.as_ref().is_some_and(|p| *p != root) {
+        crate::plugin::commands::stop_resident();
+    }
     // 切り替える前の秘匿ライブラリは、鍵を手放して閉じる
     if let Some(prev) = prev.filter(|p| *p != root && vault::mounted(p)) {
         seal::lock(&prev);

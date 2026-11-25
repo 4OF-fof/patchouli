@@ -57,6 +57,7 @@ fn close_for_clearing(core: &Core) -> Result<(), String> {
     let closed = core.current().lock().take();
     if let Some(s) = closed {
         s.plugins.stop();
+        crate::plugin::commands::stop_resident();
     }
     // 閉じる前に始まったものを待つ。閉じたあとは、新しく始まらない
     if !background::wait(LIMIT) {
