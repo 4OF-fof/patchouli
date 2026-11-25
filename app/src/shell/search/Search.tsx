@@ -30,6 +30,8 @@ export interface SearchProps {
   /** at は、内容での検索で当たった区間の始まり（秒） */
   onOpenItem: (id: string, at?: number) => void
   onCreate: (name?: string) => void
+  /** 選んだものを開く処理を包む。新しいタブを開くときに、開く先を新しいタブにする */
+  open?: (open: () => void) => void
   onClose: () => void
 }
 
@@ -156,24 +158,29 @@ export function Search(props: SearchProps) {
   })
   const shownRows = () => (mode() === 'prompt' ? hitRows() : rows())
 
+  const via = (open: () => void) => (props.open ? props.open(open) : open())
   const openPage = (c: Candidate) => {
     const f = c.filter
     if (f.kind === 'ext' || f.kind === 'not') return q.commit(c)
     props.onClose()
-    if (f.kind === 'tag') props.onOpenTag(f.tag)
-    else if (f.place.group) props.onOpenGroup(f.place.group)
-    else if (f.place.project) props.onOpenProject(f.place.project)
+    via(() => {
+      if (f.kind === 'tag') props.onOpenTag(f.tag)
+      else if (f.place.group) props.onOpenGroup(f.place.group)
+      else if (f.place.project) props.onOpenProject(f.place.project)
+    })
   }
   const run = (r: Row | undefined) => {
     if (!r) return
     if (r.type === 'filter') return q.commit(r.c)
     props.onClose()
-    if (r.type === 'action') r.a.run()
-    else if (r.type === 'proj') props.onOpenProject(r.p.name)
-    else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id)
-    else if (r.type === 'hit') props.onOpenItem(r.it.id, r.at)
-    else if (r.type === 'tag') props.onOpenTag(r.tag)
-    else props.onCreate(r.q)
+    via(() => {
+      if (r.type === 'action') r.a.run()
+      else if (r.type === 'proj') props.onOpenProject(r.p.name)
+      else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id)
+      else if (r.type === 'hit') props.onOpenItem(r.it.id, r.at)
+      else if (r.type === 'tag') props.onOpenTag(r.tag)
+      else props.onCreate(r.q)
+    })
   }
 
   // 先頭の「>」で操作の検索に、「?」で AI での検索に入る。日本語入力の全角の記号も同じに扱う
@@ -208,7 +215,7 @@ export function Search(props: SearchProps) {
         if (sel?.type === 'filter') return openPage(sel.c)
         const text = q.query().trim()
         props.onClose()
-        props.onCreate(text || undefined)
+        via(() => props.onCreate(text || undefined))
       } else run(sel)
     }
   }

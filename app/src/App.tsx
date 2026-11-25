@@ -26,7 +26,7 @@ import { type Library, hasTag, tagClash } from './model/library'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './media/HoverPreview/HoverPreview'
-import { asNewTab, inNewTab } from './shell/tabs/newTab'
+import { type Into, asNewTab, inNewTab } from './shell/tabs/newTab'
 import { PaneMenu } from './shell/split/PaneMenu'
 import { swappedIn } from './shell/split/spaces'
 import { Stage } from './shell/split/Stage'
@@ -124,7 +124,8 @@ export function App(props: AppProps) {
   }
   const workspace = createWorkspace({
     start: startKey === 'last' ? undefined : (startAt(startKey) ?? startAt('all')),
-    onBlank: () => openSearch(),
+    home: () => startAt('all'),
+    onNew: (into) => openSearch('search', undefined, into),
     labelOf,
     iconOf,
     notify,
@@ -392,9 +393,10 @@ export function App(props: AppProps) {
     },
   )
 
-  const [searching, setSearching] = createSignal<{ mode: SearchMode; host: Host }>()
-  const openSearch = (mode: SearchMode = 'search', host?: Host) =>
-    setSearching({ mode, host: host ?? untrack(() => hostOfTab(currentTab())) })
+  // into があれば、選んだものを新しいタブに開く
+  const [searching, setSearching] = createSignal<{ mode: SearchMode; host: Host; into?: Into }>()
+  const openSearch = (mode: SearchMode = 'search', host?: Host, into?: Into) =>
+    setSearching({ mode, host: host ?? untrack(() => hostOfTab(currentTab())), into })
   onSettled(() =>
     actions.add({
       page: false,
@@ -801,11 +803,12 @@ export function App(props: AppProps) {
                             )
                           }}
                         </Presence>
-                        <Presence when={searching()}>
+                        {/* 検索から「新しいタブを開く」などで開き直したときは、入力を残さず作り直す */}
+                        <Presence when={searching()} keyed>
                           {(s) => (
-                            <HostProvider value={() => s().host}>
+                            <HostProvider value={() => s.host}>
                               <Search
-                                mode={s().mode}
+                                mode={s.mode}
                                 lib={lib()}
                                 search={backend.search}
                                 actions={actions.actions}
@@ -817,6 +820,11 @@ export function App(props: AppProps) {
                                 onOpenTag={(tag) => go({ s: 'tag', tag })}
                                 onOpenItem={(id, at) => openItem(id, undefined, at)}
                                 onCreate={(name) => void createNote(name)}
+                                open={(f) => {
+                                  const into = s.into
+                                  if (into) asNewTab(f, into)
+                                  else f()
+                                }}
                                 onClose={() => setSearching(undefined)}
                               />
                             </HostProvider>

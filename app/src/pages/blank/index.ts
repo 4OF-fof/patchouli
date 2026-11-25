@@ -1,7 +1,7 @@
 import { type Page, definePage } from '../../shell/page'
 import { BlankPage } from './BlankPage'
 
-/** 新しいタブ。ほかの画面を開くと、この段は外す。 */
+/** 本体の窓のタブがなくなったときに置いておく、空のタブの段。画面には出さず、ほかの画面を開くとこの段は外す。 */
 export interface BlankView {
   s: 'blank'
 }

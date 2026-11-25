@@ -34,7 +34,7 @@ import {
   tabsOf,
   withoutTab,
 } from '../shell/split/spaces'
-import { asNewTab } from '../shell/tabs/newTab'
+import { type Into, asNewTab } from '../shell/tabs/newTab'
 import type { TabAction } from '../shell/tabs/TabMenu'
 import type { TabEntry, TabStripProps } from '../shell/tabs/TabStrip'
 import type { TabSlots } from '../shell/tabs/row'
@@ -66,8 +66,10 @@ const NOT_EMPTY =
 export interface WorkspaceDeps {
   /** 起動したときに出す場所。key は場所の名前。 */
   start?: { key: string; view: View }
-  /** 新しく作った空のタブを操作するタブにしたとき。 */
-  onBlank: () => void
+  /** 本体の窓のタブがなくなり、それまでに出した場所もないときに出す場所。 */
+  home: () => { key: string; view: View } | undefined
+  /** 新しいタブを開くとき。選んだ画面を into で新しいタブに開く。 */
+  onNew: (into: Into) => void
   labelOf: (v: View) => string
   iconOf: (v: View) => IconName
   notify: (message: string, level: ToastLevel) => void
@@ -77,7 +79,7 @@ export interface WorkspaceDeps {
 
 /** タブ・ペイン・ワークスペースと、タブを出す別のウィンドウ。 */
 export function createWorkspace(d: WorkspaceDeps) {
-  const { onBlank, labelOf, iconOf, notify, onTabGone } = d
+  const { onNew, labelOf, iconOf, notify, onTabGone } = d
   let tabSeq = 0
   // タブは、ワークスペースのペインから id で引く
   const pool = new Map<number, Tab>()
@@ -157,6 +159,8 @@ export function createWorkspace(d: WorkspaceDeps) {
   const [placeTabs, setPlaceTabs] = createSignal<Tab[]>(firstPlace ? [firstPlace] : [])
   /** 本体の窓に出している場所。 */
   const [mainPlace, setMainPlace] = createSignal(firstPlace)
+  /** 最後に出した場所。本体の窓のタブがなくなったら、ここに戻る。 */
+  const [lastPlace, setLastPlace] = createSignal(firstPlace)
   const placeKey = () => {
     const t = mainPlace()
     return t && placeKeys.get(t.id)
@@ -197,8 +201,10 @@ export function createWorkspace(d: WorkspaceDeps) {
   createEffect(
     () => currentTab(),
     (t) => {
-      if (isPlace(t)) setMainPlace(t)
-      else if (!isAway(spaceOf(t))) setMainPlace(undefined)
+      if (isPlace(t)) {
+        setMainPlace(t)
+        setLastPlace(t)
+      } else if (!isAway(spaceOf(t))) setMainPlace(undefined)
     },
   )
   const makePlace = (key: string, view: View) => {
@@ -208,6 +214,13 @@ export function createWorkspace(d: WorkspaceDeps) {
   }
   /** 場所を出す。初めてなら view で作る。 */
   const showPlace = (key: string, view: View) => setCurrentTab(placeByKey.get(key) ?? makePlace(key, view))
+  /** 本体の窓のタブがなくなったときに戻る場所。 */
+  const backPlace = () => {
+    const last = lastPlace()
+    if (last) return last
+    const h = d.home()
+    return h && (placeByKey.get(h.key) ?? makePlace(h.key, h.view))
+  }
   // ワークスペースの名前と、選び直したときに操作するタブに、最後に操作したタブを使うため、操作した順を覚えておく
   const [seen, setSeen] = createSignal<ReadonlyMap<number, number>>(new Map())
   let seenSeq = 0
@@ -234,9 +247,15 @@ export function createWorkspace(d: WorkspaceDeps) {
   const eachStack = (f: (s: View[]) => View[]) => {
     for (const t of tabs()) t.setStack(f(t.stack()))
   }
-  /** list に本体の窓に出すワークスペースがなければ、新しいタブを 1 つ作って足す。opened は、いま開いた別のウィンドウ。 */
-  const keepMain = (list: Space[], opened?: number) =>
-    list.every((s) => isAway(s) || (opened !== undefined && s.win === opened)) ? [...list, spaceFor(makeTab())] : list
+  /**
+   * list に本体の窓に出すワークスペースがなければ、空のタブを 1 つ作って足す。opened は、いま開いた別のウィンドウ。
+   * 空のタブは画面に出さず、本体の窓には最後に出した場所を出す
+   */
+  const keepMain = (list: Space[], opened?: number) => {
+    const main = list.filter((s) => !isAway(s) && !(opened !== undefined && s.win === opened))
+    coverMain(main)
+    return main.length ? list : [...list, spaceFor(makeTab())]
+  }
   // 新しいタブは、分割したワークスペースなら操作しているペインの裏に、分割していないものならタブの列のすぐ後ろに開く。
   // 同じタブから続けて開いたものは、開いた順に並べる。別のウィンドウにはタブの列がないので、本体の窓の末尾に開く。
   // 場所から開いたものは、場所の段を外して本体の窓の末尾に開く
@@ -264,27 +283,47 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     setSpaces(intoPane(spaces(), p.id, t.id, after, false))
   }
-  /** まだ何も開いていない、新しいタブ。 */
+  /** 本体の窓のタブがなくなったときに置いておく、空のタブ。画面には出さない。 */
   const isBlank = (t: Tab | undefined) => !!t && t.stack().length === 1 && t.stack()[0]?.s === 'blank'
-  /** 空のタブだけを置いたワークスペース。出していなければタブの列に並べない。 */
+  /** 空のタブだけを置いたワークスペース。タブの列には並べない。 */
   const blankSpace = (s: Space) => !isSplit(s) && tabsOf(s).length === 1 && isBlank(pool.get(tabsOf(s)[0] ?? -1))
-  /** 本体の窓のタブの列の末尾に、新しいタブを開く。並べていない空のタブがあれば、それを末尾に出す。 */
-  const addSpace = () => {
+  const realSpace = (s: Space) => !blankSpace(s)
+  /** 本体の窓のワークスペース main が空のタブだけなら、最後に出した場所を出す。 */
+  const coverMain = (main: Space[]) => {
+    if (!mainPlace() && main.every(blankSpace)) setMainPlace(backPlace())
+  }
+  /** 本体の窓で次に出すもの。出している場所、出しているワークスペースのタブ、最後に出した場所の順に探し、空のタブは出さない。 */
+  const mainNext = (here: Space[]) => {
+    const real = here.filter(realSpace)
+    return (
+      mainPlace() ??
+      faceTab(real.find((x) => x.id === shownIds().get(MAIN_WIN)) ?? real[0]) ??
+      backPlace() ??
+      faceTab(here[0])
+    )
+  }
+  /** 本体の窓のタブの列の末尾に、views を開いた新しいタブを開く。並べていない空のタブがあれば、それに開く。 */
+  const addSpace = (views: View[]) => {
     const old = spacesIn(MAIN_WIN).find(blankSpace)
-    const t = (old && faceTab(old)) ?? makeTab()
-    setSpaces([...spaces().filter((s) => s !== old), old ?? spaceFor(t)])
+    const reused = old && faceTab(old)
+    if (old && reused) {
+      reused.setStack(views)
+      setSpaces([...spaces().filter((s) => s !== old), old])
+      setCurrentTab(reused)
+      return
+    }
+    const t = makeTab(views)
+    setSpaces([...spaces(), spaceFor(t)])
     setCurrentTab(t)
-    onBlank()
   }
   const paneById = (pane: number) =>
     spaces()
       .flatMap((s) => s.panes)
       .find((x) => x.id === pane)
-  const addInPane = (pane: number) => {
-    const t = makeTab()
+  const addInPane = (pane: number, views: View[]) => {
+    const t = makeTab(views)
     setSpaces(intoPane(spaces(), pane, t.id, paneById(pane)?.active))
     setCurrentTab(t)
-    onBlank()
   }
   const closeTab = (id: number) => {
     const t = pool.get(id)
@@ -293,14 +332,13 @@ export function createWorkspace(d: WorkspaceDeps) {
     onTabGone(id)
     const pane = paneWith(s, id)?.id
     const k = winOf(s)
-    const at = spacesIn(k).indexOf(s)
+    const at = spacesIn(k).filter(realSpace).indexOf(s)
     let next = withoutTab(spaces(), id)
     const left = next.find((x) => x.id === s.id)
-    const near = next.filter((x) => winOf(x) === k)
+    const near = next.filter((x) => winOf(x) === k && realSpace(x))
     const here = next.filter((x) => !isAway(x))
-    const blank = here.length ? undefined : makeTab()
-    if (blank) {
-      const own = spaceFor(blank)
+    if (!here.length) {
+      const own = spaceFor(makeTab())
       next = [...next, own]
       here.push(own)
     }
@@ -310,13 +348,10 @@ export function createWorkspace(d: WorkspaceDeps) {
       pool.get(left?.panes.find((p) => p.id === pane)?.active ?? -1) ??
       faceTab(left) ??
       faceTab(near[Math.min(at, near.length - 1)]) ??
-      mainPlace() ??
-      faceTab(here.find((x) => x.id === shownIds().get(MAIN_WIN)) ?? here[0])
+      mainNext(here)
     setSpaces(next)
-    if (currentTab() === t && after) {
-      setCurrentTab(after)
-      if (after === blank || isBlank(after)) onBlank()
-    }
+    if (currentTab() === t && after) setCurrentTab(after)
+    else coverMain(here)
     pool.delete(id)
   }
   /** ワークスペースを before の前に動かす。 */
@@ -387,11 +422,8 @@ export function createWorkspace(d: WorkspaceDeps) {
     rest: p.tabs.reduce(withoutTab, spaces()),
     own: { ...soleSpace(nextSpace(), nextPane(), p.tabs), win: k === MAIN_WIN ? undefined : k },
   })
-  /** 新しいタブを開いた別のウィンドウを開く。 */
-  const openNewWindow = () => {
-    const t = makeTab()
-    openWindow(t.id)
-  }
+  /** 選んだ画面を、新しい別のウィンドウに開く。 */
+  const openNewWindow = () => onNew((views) => openWindow(makeTab(views).id))
   // 窓を閉じたら、中のタブも閉じる。操作していたタブがそこにあったら、本体の窓に出しているものに移る
   const dropPopped = (k: number) => {
     const ids = new Set(spaces().flatMap((s) => (s.win === k ? tabsOf(s) : [])))
@@ -402,9 +434,7 @@ export function createWorkspace(d: WorkspaceDeps) {
       rest = [...rest, own]
       here.push(own)
     }
-    const after = ids.has(currentTab().id)
-      ? (mainPlace() ?? faceTab(here.find((s) => s.id === shownIds().get(MAIN_WIN)) ?? here[0]))
-      : undefined
+    const after = ids.has(currentTab().id) ? mainNext(here) : undefined
     if (ids.size) setRawSpaces(rest)
     if (after) setCurrentTab(after)
     for (const id of ids) {
@@ -679,7 +709,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   const tabStrip = (k: number): TabStripProps => ({
     tabs: spacesIn(k).flatMap((s) => {
       const f = faceTab(s)
-      if (!f || (blankSpace(s) && tabIn(k) !== f)) return []
+      if (!f || blankSpace(s)) return []
       const panes = isSplit(s)
         ? panesOf(s).flatMap((p) => {
             const t = pool.get(p.active)
@@ -703,7 +733,7 @@ export function createWorkspace(d: WorkspaceDeps) {
         flush()
       }
     },
-    onNew: addSpace,
+    onNew: () => onNew(addSpace),
     onAction: tabAction,
     actions: (e) => (loneTab(e.id) ? tabActions(e.id) : []),
     onMove: (id, before) => {
@@ -728,7 +758,7 @@ export function createWorkspace(d: WorkspaceDeps) {
       if (t) setCurrentTab(t)
     },
     onClose: closeTab,
-    onNew: () => addInPane(p.id),
+    onNew: () => onNew((views) => addInPane(p.id, views)),
     onAction: tabAction,
     actions: (e: TabEntry) => tabActions(e.id),
     onMove: (id, before) => setSpaces(movedInPane(spaces(), id, before)),
@@ -758,7 +788,12 @@ export function createWorkspace(d: WorkspaceDeps) {
     const list = made.flatMap((t) => t ?? [])
     const at = typeof s?.current === 'number' ? s.current : 0
     const shown = made[at] ?? list[Math.min(Math.max(0, at), list.length - 1)]
-    if (!shown) return
+    if (!shown) {
+      // 前回の状態に戻すタブがなければ、空のタブの代わりに場所を出す
+      const place = isBlank(currentTab()) && backPlace()
+      if (place) setCurrentTab(place)
+      return
+    }
     const used = new Set<number>()
     const readSpace = (v: unknown): Space[] => {
       const x = recordOf(v)

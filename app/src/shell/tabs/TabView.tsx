@@ -56,7 +56,9 @@ export function TabView(props: TabViewProps) {
     active: () => t === ws.currentTab(),
     open: (v, o) => {
       const to = [...t.stack(), v]
-      if (o?.newTab || inNewTab()) ws.openTab(to)
+      const into = inNewTab()
+      if (typeof into === 'function') into([v])
+      else if (o?.newTab || into) ws.openTab(to)
       else t.setStack(to)
     },
     back: () => t.back(),

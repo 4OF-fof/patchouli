@@ -30,6 +30,7 @@ import {
   withToggledPin,
   withoutProject,
 } from '../model/library'
+import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
 
@@ -280,8 +281,13 @@ export function createEdits(d: EditsDeps) {
     }
   }
   const createNote = async (name?: string) => {
+    // 作り終えるのを待つあいだに新しいタブで開く印が外れるので、取っておいて開くときに立て直す
+    const into = inNewTab()
     const it = await addNote(name, ROOT)
-    if (it) go({ s: 'note', id: it.id })
+    if (!it) return
+    const open = () => go({ s: 'note', id: it.id })
+    if (into) asNewTab(open, into)
+    else open()
   }
 
   const renameTag = (from: string, to: string, keepFrom = false) => {

@@ -74,7 +74,12 @@ export function createNavigation(d: NavigationDeps) {
   const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, showPlace, persist, failLoad } = d
   const view = () => stack().at(-1) ?? { s: 'all' }
 
-  const go = (v: View) => (inNewTab() ? openTab([...stack(), v]) : setStack([...stack(), v]))
+  const go = (v: View) => {
+    const into = inNewTab()
+    if (typeof into === 'function') into([v])
+    else if (into) openTab([...stack(), v])
+    else setStack([...stack(), v])
+  }
   const itemView = (id: string, list?: string[], at?: number): View | undefined => {
     const it = lib().byId.get(id)
     if (!it) return undefined
