@@ -15,12 +15,11 @@
   display: flex;
   gap: var(--gap);
 }
-.row[data-last]::after {
-  content: '';
-  flex: 999 1 0;
-}
 .row > * {
   --thumb-ar: var(--ar, 1);
   flex: var(--ar, 1) var(--ar, 1) calc(var(--ar, 1) * var(--hh));
   min-width: 0;
+}
+.row[data-last] > * {
+  flex: 0 0 calc(var(--ar, 1) * var(--row-h));
 }

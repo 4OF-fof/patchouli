@@ -24,14 +24,12 @@ interface Row<T> {
   items: T[]
   /** サムネイルの高さ。名前などの分は描いてから測る */
   h: number
-  /** 最後の段は、幅いっぱいまで伸ばさない */
+  /** 最後の段で、幅いっぱいまで伸ばさないもの。上の段と同じ高さで左に寄せる */
   last: boolean
 }
 
 /** 見えている所の上下に、この画面数分だけ描いておく */
 const AHEAD = 1
-/** 最後の段の残りを埋めるもの（.row の ::after）の伸びる割合 */
-const FILL = 999
 
 const ID = 'justified'
 
@@ -91,9 +89,10 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     let ars = 0
     const flush = (end: boolean) => {
       const n = line.length
-      const free = w - basis - g * n
-      const last = end && free >= 0
-      const h = last ? hh + free / (ars + FILL) : (w - g * (n - 1)) / ars
+      // 最後の段は上の段と同じ高さにする。その高さで幅に収まらなければ、ほかの段と同じく幅いっぱいに広げる
+      const top = out.at(-1)?.h ?? hh
+      const last = end && ars * top + g * (n - 1) < w
+      const h = last ? top : (w - g * (n - 1)) / ars
       const old = reuse.get(line[0])
       const same =
         old && old.last === last && old.h === h && old.items.length === n && old.items.every((x, i) => x === line[i])
@@ -293,7 +292,12 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       <div class={styles.rows} style={{ top: `${offsets()[range()[0]] ?? 0}px` }}>
         <For each={shown()}>
           {(r) => (
-            <div ref={watch(r)} class={styles.row} data-last={r.last || undefined}>
+            <div
+              ref={watch(r)}
+              class={styles.row}
+              data-last={r.last || undefined}
+              style={r.last ? { '--row-h': `${r.h}px` } : undefined}
+            >
               <For each={r.items}>{(it) => props.children(it)}</For>
             </div>
           )}
