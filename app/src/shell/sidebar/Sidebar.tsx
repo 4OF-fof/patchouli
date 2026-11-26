@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js'
+import { For, Show, createEffect, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import type { Activity } from '../../app/background'
 import { IconButton } from '../../ui/Button/IconButton'
@@ -69,6 +69,28 @@ function Bar(props: { value?: number }) {
   )
 }
 
+/** 処理の説明。1 行に収め、収まらないときだけカーソルを合わせると全文を出す */
+function Detail(props: { text: string }) {
+  const [el, setEl] = createSignal<HTMLSpanElement>()
+  const [cut, setCut] = createSignal(false)
+  createEffect(
+    () => ({ e: el(), text: props.text }),
+    ({ e }) => {
+      if (!e) return undefined
+      const check = () => setCut(e.scrollWidth > e.clientWidth + 1)
+      check()
+      const ro = new ResizeObserver(check)
+      ro.observe(e)
+      return () => ro.disconnect()
+    },
+  )
+  return (
+    <span ref={setEl} class={styles.detail} data-tip={cut() ? props.text : undefined}>
+      {props.text}
+    </span>
+  )
+}
+
 function ActivityRow(props: { activity: Activity }) {
   const a = () => props.activity
   return (
@@ -81,7 +103,7 @@ function ActivityRow(props: { activity: Activity }) {
           {(stop) => <IconButton icon="stop" size="sm" label="中止" onClick={() => stop()()} />}
         </Show>
       </div>
-      <Show when={a().detail}>{(d) => <span class={styles.detail}>{d()}</span>}</Show>
+      <Show when={a().detail}>{(d) => <Detail text={d()} />}</Show>
       <Bar value={progressOf(a())} />
       <Show when={a().waiting}>{(n) => <span class={styles.waiting}>ほか {n()} 件が待機中</span>}</Show>
     </div>

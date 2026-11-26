@@ -178,6 +178,11 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-tight);
 }
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .waiting {
   color: var(--faint);
 }
