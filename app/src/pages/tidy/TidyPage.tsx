@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal, createStore } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, createStore } from 'solid-js'
 import type { TidyDecision } from '../../app/edits'
 import { useEdits, useLibrary } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
@@ -11,7 +11,7 @@ import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
 import { Detail } from './Detail'
-import { morph } from './motion'
+import { enter, morph } from './motion'
 import { byLabel, timeOf } from './format'
 import type { TidyView } from '.'
 import shared from '../collection/Collection.module.css'
@@ -54,13 +54,35 @@ export function TidyPage(props: { view: TidyView }) {
   const [steps, setSteps] = createSignal<Item[]>([])
   const [sel, setSel] = createSignal(props.view.id)
   let grid: HTMLDivElement | undefined
-  const motion = (f: () => void) => morph(grid, f)
+  let moving = false
+  const motion = (f: () => void, swap?: { from: string; to: string }) => {
+    moving = true
+    try {
+      morph(grid, f, swap)
+    } finally {
+      moving = false
+    }
+  }
   const select = (id: string) => motion(() => setSel(id))
 
   const waiting = createMemo(() =>
     lib()
       .pending()
       .filter((it) => !done().has(it.id)),
+  )
+  // 開いているあいだに提案が届いた項目の行を広げて出す。承認や元に戻すときの出入りは motion で動かす
+  let known: ReadonlySet<string> | undefined
+  createEffect(
+    () => waiting().map((it) => it.id),
+    (ids) => {
+      const prev = known
+      known = new Set(ids)
+      if (prev && !moving)
+        enter(
+          grid,
+          ids.filter((id) => !prev.has(id)),
+        )
+    },
   )
   const c = createCollection({ kind: 'tidy', items: waiting, facets: ['kinds', 'projects', 'ages'] })
   const rows = createMemo(() => {
@@ -71,15 +93,21 @@ export function TidyPage(props: { view: TidyView }) {
         o === 'name' ? a.name.localeCompare(b.name, 'ja') : o === 'new' ? atOf(b) - atOf(a) : atOf(a) - atOf(b),
       )
   })
-  const current = createMemo(() => rows().find((it) => it.id === sel()) ?? rows()[0])
+  // 選んでいない項目が上に加わっても、開いている行を移さない
+  const current = createMemo((prev?: Item) => {
+    const r = rows()
+    return r.find((it) => it.id === sel()) ?? r.find((it) => it.id === prev?.id) ?? r[0]
+  })
 
-  // 書き換えていない項目の下書き。読むたびに作り直すと、タグの行が描き直される
-  const initial = new WeakMap<Item, Draft>()
+  // 書き換えていない項目の下書き。読むたびに作り直すと、タグの行が描き直される。
+  // ライブラリが変わると項目も提案も作り直されるので、同じ時刻の提案のあいだは同じ下書きを使う
+  const initial = new Map<string, Draft>()
   const draftOf = (it: Item) => {
     const d = drafts[it.id]
     if (d) return d
-    let f = initial.get(it)
-    if (!f) initial.set(it, (f = fresh(it)))
+    const key = `${it.id} ${atOf(it)}`
+    let f = initial.get(key)
+    if (!f) initial.set(key, (f = fresh(it)))
     return f
   }
   const edit = (it: Item, f: (d: Draft) => void) =>
@@ -93,15 +121,20 @@ export function TidyPage(props: { view: TidyView }) {
     return chosen(d).length > 0 || (!!d.place && !samePlace(d.place, placeOf(it)))
   }
 
-  const finish = (it: Item, d: TidyDecision) =>
-    motion(() => {
-      const r = rows()
-      const i = r.indexOf(it)
-      setSel((r[i + 1] ?? r[i - 1])?.id)
-      setSteps([...steps(), it])
-      setDone(new Set([...done(), it.id]))
-      edits.approveTags(it.id, d)
-    })
+  const finish = (it: Item, d: TidyDecision) => {
+    const r = rows()
+    const i = r.indexOf(it)
+    const next = (r[i + 1] ?? r[i - 1])?.id
+    motion(
+      () => {
+        setSel(next)
+        setSteps([...steps(), it])
+        setDone(new Set([...done(), it.id]))
+        edits.approveTags(it.id, d)
+      },
+      next ? { from: it.id, to: next } : undefined,
+    )
+  }
   const approve = (it: Item) => {
     if (!changes(it)) return
     const d = draftOf(it)
@@ -121,12 +154,16 @@ export function TidyPage(props: { view: TidyView }) {
   const undo = () => {
     const before = steps().at(-1)
     if (!before) return
-    motion(() => {
-      setSteps(steps().slice(0, -1))
-      setDone(new Set([...done()].filter((id) => id !== before.id)))
-      setSel(before.id)
-      edits.undoTags(before)
-    })
+    const open = current()?.id
+    motion(
+      () => {
+        setSteps(steps().slice(0, -1))
+        setDone(new Set([...done()].filter((id) => id !== before.id)))
+        setSel(before.id)
+        edits.undoTags(before)
+      },
+      open ? { from: open, to: before.id } : undefined,
+    )
   }
   const move = (by: number) => {
     const r = rows()
@@ -204,49 +241,50 @@ export function TidyPage(props: { view: TidyView }) {
                   <span role="columnheader">提案元</span>
                   <span role="columnheader">時刻</span>
                 </div>
-                <For each={rows()}>
+                {/* ライブラリが変わると項目は作り直されるので、行は項目の ID で使い回し、サムネイルを読み込み直さない */}
+                <For each={rows()} keyed={(it) => it.id}>
                   {(it) => (
                     <Show
-                      when={it.id === current()?.id}
+                      when={it().id === current()?.id}
                       fallback={
                         <div
                           role="row"
                           tabindex="-1"
                           aria-selected="false"
-                          data-row={it.id}
+                          data-row={it().id}
                           class={styles.row}
-                          onClick={() => select(it.id)}
+                          onClick={() => select(it().id)}
                           onKeyDown={(e) => {
                             if (e.key !== ' ') return
                             e.preventDefault()
-                            select(it.id)
+                            select(it().id)
                           }}
                         >
                           <div role="gridcell" class={styles.item}>
                             <span class={styles.thumb}>
-                              <Thumb {...thumbOf(it, 'S')} />
+                              <Thumb {...thumbOf(it(), 'S')} />
                             </span>
-                            <span class={styles.name}>{it.name}</span>
+                            <span class={styles.name}>{it().name}</span>
                           </div>
                           <div role="gridcell" class={styles.chips}>
-                            {proposal(it)}
+                            {proposal(it())}
                           </div>
                           <span role="gridcell" class={styles.meta}>
-                            {byLabel(it.suggestion?.by ?? 'ai')}
+                            {byLabel(it().suggestion?.by ?? 'ai')}
                           </span>
                           <span role="gridcell" class={styles.meta}>
-                            {timeOf(lib().today, atOf(it))}
+                            {timeOf(lib().today, atOf(it()))}
                           </span>
                         </div>
                       }
                     >
                       <Detail
-                        item={it}
-                        draft={draftOf(it)}
-                        canApprove={changes(it)}
-                        onEdit={(f) => edit(it, f)}
-                        onApprove={() => approve(it)}
-                        onReject={() => reject(it)}
+                        item={it()}
+                        draft={draftOf(it())}
+                        canApprove={changes(it())}
+                        onEdit={(f) => edit(it(), f)}
+                        onApprove={() => approve(it())}
+                        onReject={() => reject(it())}
                       />
                     </Show>
                   )}
