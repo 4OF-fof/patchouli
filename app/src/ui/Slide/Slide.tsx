@@ -40,8 +40,8 @@ function freeze(box: HTMLElement) {
 
 /**
  * 開け閉めで、端から滑らせて出し入れする列。描き始めは動かさない。
- * 横の page の幅を毎フレーム変えると中身が並び直してがたつくので、動いているあいだは横の要素の幅を止め、終わってから 1 回だけ並べ直す。
- * 左から出すときは横の要素をそのまま押し出し、右から出すときは横の要素に重ねて広げる。
+ * 横の page の幅を毎フレーム変えると中身が並び直してがたつくので、動いているあいだは横の要素の幅を止め、並べ直すのは 1 回だけにする。
+ * 左の列は横の要素をそのまま押し出して出し入れし、右の列は横の要素に重ねて広げ、重ねたまま縮める。
  */
 export function Slide(props: SlideProps) {
   let last = untrack(() => props.open)
@@ -77,13 +77,12 @@ export function Slide(props: SlideProps) {
       setClosing(false)
       return
     }
-    const over = open && props.from === 'right'
-    let w = el.offsetWidth
+    const over = props.from === 'right'
+    // 横の要素は、開くときも閉じるときも列を閉じたときの幅で止める。閉じるときは動き始めに並べ直し、空いたところを空けたままにしない
+    el.style.width = '0px'
     thaw = freeze(el)
-    if (open) {
-      el.style.removeProperty('width')
-      w = el.offsetWidth
-    }
+    el.style.removeProperty('width')
+    const w = el.offsetWidth
     if (over) el.dataset.over = ''
     const shut: Keyframe = over ? { width: '0px', marginLeft: '0px' } : { width: '0px' }
     const full: Keyframe = over ? { width: `${w}px`, marginLeft: `${-w}px` } : { width: `${w}px` }
