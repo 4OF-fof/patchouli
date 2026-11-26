@@ -29,8 +29,10 @@ import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
 import { Button } from '../../ui/Button/Button'
 import { Chip } from '../../ui/Chip/Chip'
+import { delayOf } from '../../ui/tokens'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
+import { createViews } from './views'
 
 export type ViewHost = NonNullable<Services['plugins']['viewHost']>
 
@@ -40,6 +42,8 @@ export interface StageProps {
   start?: number
   /** アーカイブの中のファイルなど、ライブラリの外のものを表示するとき。編集とライブラリの操作は出さない */
   outside?: { host?: ViewHost; openDefault?: () => Promise<void> }
+  /** 次に出しそうな前後の素材。先に読んでおく */
+  near?: Item[]
 }
 
 /** 表示するもの。同じ素材でも、これが変わったら読み直す。 */
@@ -77,7 +81,8 @@ export function Stage(props: StageProps) {
   let root!: HTMLDivElement
   const it = () => props.item
 
-  const unsupported = () => !lib().formats.has(it().ext) && !isNoteEntry(it())
+  const supported = (a: Item) => lib().formats.has(a.ext) || isNoteEntry(a)
+  const unsupported = () => !supported(it())
   const blockerOf = createMemo(() => (unsupported() ? it().ext : undefined))
   const blocker = createMemo<Blocker | null | undefined>((prev) => {
     const ext = blockerOf()
@@ -88,26 +93,23 @@ export function Stage(props: StageProps) {
         )
       : prev
   })
+  const views = host && createViews(host.view)
+  onCleanup(() => views?.clear())
   const viewOf = createMemo(() => (host && !unsupported() ? it().id : undefined))
   const view = createMemo<ItemView | null | undefined>((prev) => {
     const id = viewOf()
-    return id && host
-      ? host.view(id).then(
-          (v) => v ?? null,
-          () => null,
-        )
-      : prev
+    return id && views ? views.view(id) : prev
   })
   const viewReady = createMemo(() => (isPending(() => view()) ? undefined : latest(view)))
-  let viewShown: ItemView | null | undefined
+  // 前後の素材は、いまの素材の表示方法が届いてから読み、いまの素材を待たせない
   createEffect(
-    () => latest(view),
-    (v) => {
-      if (viewShown !== v) revokeView(viewShown)
-      viewShown = v
+    () => props.near,
+    (near) => {
+      const id = viewOf()
+      if (!views || !near?.length) return
+      void (id ? views.view(id) : Promise.resolve()).then(() => views.warm(near.filter(supported)))
     },
   )
-  onCleanup(() => revokeView(viewShown))
   /** スクリプトの mount が扱わなかった素材と、代わりに出すもの。 */
   const [declined, setDeclined] = createSignal<{ id: string; view: ItemView | null }>()
   createEffect(
@@ -150,6 +152,8 @@ export function Stage(props: StageProps) {
   })
   /** いまの素材について決まったもの。決まるまでは、前の素材のものもサムネイルも出さない。 */
   const settled = () => !host || viewReady() !== undefined
+  /** サムネイルを出す素材。次の素材の表示方法が決まるまでは、前の素材のものを出しておく。 */
+  const thumbItem = createMemo<Item | undefined>((prev) => (settled() ? it() : prev))
   const look = createMemo<Look | undefined>(
     () => {
       const a = it()
@@ -168,15 +172,34 @@ export function Stage(props: StageProps) {
     },
     { equals: sameLook },
   )
-  /** 先頭が出しているもの、2 つ目が裏で読んでいるもの。同じ素材のまま変わったときは、読めるまで前のものを出しておく。 */
+  /**
+   * 先頭が出しているもの、2 つ目が裏で読んでいるもの。表示方法が決まるまでと、次の画像を読めるまでは、前の素材のものを出しておく。
+   * 画像以外は前のものを鳴らし続けないよう、決まったらすぐに替える。
+   */
   const [looks, setLooks] = createSignal<Look[]>([])
   createEffect(look, (next) => {
     const [now] = looks()
-    setLooks(!next ? [] : now?.id !== next.id || sameLook(now, next) ? [next] : [now, next])
+    if (!next) {
+      if (!now || settled()) setLooks([])
+      return
+    }
+    const swap = !now || sameLook(now, next) || (now.id !== next.id && next.kind !== 'image')
+    setLooks(swap ? [next] : [now, next])
   })
   const ready = (l: Look) => {
     if (looks()[1] === l) setLooks([l])
   }
+  // 裏で読んでいるものが手間取るときだけ、待っていることを示す
+  const [slow, setSlow] = createSignal(false)
+  createEffect(
+    () => looks().length > 1,
+    (waiting) => {
+      setSlow(false)
+      if (!waiting) return undefined
+      const t = window.setTimeout(() => setSlow(true), delayOf(root, '--delay-busy'))
+      return () => clearTimeout(t)
+    },
+  )
   /** WebView のデコーダーで読めなかったものの src。 */
   const [broken, setBroken] = createSignal<string>()
   const undecoded = () => {
@@ -284,13 +307,17 @@ export function Stage(props: StageProps) {
       <Switch
         fallback={
           <Loading>
-            <Show when={settled()}>
-              <Thumb {...thumbOf(it(), 'L')} class={styles.box} menu={!props.outside} />
-              <Show when={!props.outside && lib().formats.get(it().ext)?.archive}>
-                <Button class={styles.archive} onClick={openArchive}>
-                  内容を表示
-                </Button>
-              </Show>
+            <Show when={thumbItem()}>
+              {(a) => (
+                <>
+                  <Thumb {...thumbOf(a(), 'L')} class={styles.box} menu={!props.outside} />
+                  <Show when={!props.outside && lib().formats.get(a().ext)?.archive}>
+                    <Button class={styles.archive} onClick={openArchive}>
+                      内容を表示
+                    </Button>
+                  </Show>
+                </>
+              )}
             </Show>
           </Loading>
         }
@@ -331,7 +358,7 @@ export function Stage(props: StageProps) {
               </div>
             )}
           </For>
-          <Show when={looks().length > 1}>
+          <Show when={slow()}>
             <div class={styles.veil}>
               <Spinner size={28} />
             </div>

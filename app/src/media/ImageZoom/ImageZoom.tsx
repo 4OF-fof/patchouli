@@ -117,8 +117,13 @@ export function ImageZoom(props: ImageZoomProps) {
             transform: `translate(${shown().x}px, ${shown().y}px) scale(${scale()})`,
           }}
           onLoad={(e) => {
-            setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })
-            props.onReady?.()
+            const img = e.currentTarget
+            setNatural({ w: img.naturalWidth, h: img.naturalHeight })
+            // 裏で読んでから見せるときに、展開が済んでいない空のフレームを出さない
+            void img.decode().then(
+              () => props.onReady?.(),
+              () => props.onReady?.(),
+            )
           }}
           onError={() => {
             props.onUnsupported?.()

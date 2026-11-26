@@ -1,6 +1,7 @@
-import { Show, flush } from 'solid-js'
+import { Show, createMemo, flush } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
+import type { Item } from '../../model/library'
 import { prefs, setPrefs } from '../../model/prefs'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '../../shell/band/PageBar'
@@ -9,6 +10,7 @@ import { Slide } from '../../ui/Slide/Slide'
 import { AssetInfo } from './AssetInfo'
 import { assetIndexOf } from './position'
 import { Stage } from './Stage'
+import { AHEAD, BEHIND } from './views'
 import type { EntryView } from '../entry'
 import { createEntrySource } from '../entry/source'
 import type { AssetView } from '.'
@@ -30,15 +32,33 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   const outside = entries && createEntrySource(entries)
   const [index, setIndex] = assetIndexOf(v)
   const count = () => (v.s === 'entry' ? v.items.length : v.list.length)
-  const it = () => (v.s === 'entry' ? v.items[index()] : lib().byId.get(v.list[index()] ?? ''))
+  const itemAt = (i: number) => (v.s === 'entry' ? v.items[i] : lib().byId.get(v.list[i] ?? ''))
+  const it = () => itemAt(index())
   const pinned = () => {
     const a = it()
     return !!a && lib().pins.includes(a.id)
   }
   const canStep = (d: -1 | 1) => (prefs().wrap ? count() > 1 : index() + d >= 0 && index() + d < count())
+  let heading: -1 | 1 = 1
   const step = (d: -1 | 1) => {
-    if (canStep(d)) setIndex((index() + d + count()) % count())
+    if (!canStep(d)) return
+    heading = d
+    setIndex((index() + d + count()) % count())
   }
+  /** 進んでいる向きの先と、反対の向きの手前の素材。Stage が先に読んでおく */
+  const near = createMemo(() => {
+    const at = index()
+    const n = count()
+    const out: Item[] = []
+    const add = (k: number) => {
+      const i = prefs().wrap ? (((at + k) % n) + n) % n : at + k
+      const a = i >= 0 && i < n && i !== at ? itemAt(i) : undefined
+      if (a && !out.includes(a)) out.push(a)
+    }
+    for (let k = 1; k <= AHEAD; k++) add(heading * k)
+    for (let k = 1; k <= BEHIND; k++) add(-heading * k)
+    return out
+  })
   // 開いたときの素材だけ、指定の秒から再生する
   const start = () => (v.s === 'asset' && index() === v.index ? v.at : undefined)
 
@@ -93,6 +113,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
             <Stage
               item={a()}
               start={start()}
+              near={near()}
               outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
             />
             <Slide open={infoShown()} from="right">
