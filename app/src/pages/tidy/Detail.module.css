@@ -137,6 +137,10 @@
   white-space: nowrap;
 }
 
+.add {
+  display: inline-flex;
+}
+
 .candidates {
   display: flex;
   flex-wrap: wrap;

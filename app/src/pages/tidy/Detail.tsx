@@ -8,10 +8,10 @@ import { IconButton } from '../../ui/Button/IconButton'
 import { Chip } from '../../ui/Chip/Chip'
 import { Icon } from '../../ui/Icon/Icon'
 import { Kbd } from '../../ui/Kbd/Kbd'
+import { TagPicker } from '../../ui/TagPicker/TagPicker'
 import { kindOf, useDetails } from '../item/fields'
 import { byLabel, pct, timeOf } from './format'
 import { PlacePicker } from './PlacePicker'
-import { TagAdd } from './TagAdd'
 import type { Draft } from './TidyPage'
 import styles from './Detail.module.css'
 
@@ -42,7 +42,9 @@ export function Detail(props: DetailProps) {
   const edits = useEdits()
   const details = useDetails(() => props.item.id)
   const [picking, setPicking] = createSignal(false)
+  const [tagging, setTagging] = createSignal(false)
   let placeButton!: HTMLButtonElement
+  let add!: HTMLSpanElement
   const s = () => props.item.suggestion
   const facts = () => {
     const d = details()
@@ -150,12 +152,22 @@ export function Detail(props: DetailProps) {
               </div>
             )}
           </For>
-          <TagAdd
+          <div class={styles.line}>
+            <span ref={add} class={styles.add}>
+              <Chip kind="candidate" onClick={() => setTagging(!tagging())}>
+                追加
+              </Chip>
+            </span>
+          </div>
+          <TagPicker
+            open={tagging()}
+            onClose={() => setTagging(false)}
+            anchor={add}
             tags={edits.allTags()}
-            candidates={off()}
-            chosen={on().map((t) => t.tag)}
-            count={(t) => lib().tagGroups().get(t)?.length ?? 0}
-            onAdd={(t) => setTag(t, true)}
+            recent={edits.recentTags()}
+            suggested={props.draft.tags.filter((t) => !t.manual).map((t) => t.tag)}
+            state={(t) => (on().some((x) => x.tag === t) ? 'on' : 'off')}
+            onToggle={setTag}
           />
         </div>
         <Show when={off().length}>
