@@ -73,7 +73,7 @@ export function Detail(props: DetailProps) {
     })
 
   return (
-    <div role="row" aria-selected="true" aria-expanded="true" class={styles.root}>
+    <div role="row" aria-selected="true" aria-expanded="true" data-row={props.item.id} class={styles.root}>
       <div role="gridcell" class={styles.summary}>
         <div class={styles.big}>
           <Thumb {...thumbOf(props.item, 'L')} fit="contain" />

@@ -115,6 +115,14 @@
   background:
     linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / var(--p) 100%,
     var(--line-strong);
+  transition: background-size var(--dur) var(--ease);
+  animation: bar-fill var(--dur) var(--ease) backwards;
+}
+
+@keyframes bar-fill {
+  from {
+    background-size: 0 100%;
+  }
 }
 
 .bar[data-none] {

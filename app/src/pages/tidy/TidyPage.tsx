@@ -11,6 +11,7 @@ import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
 import { Detail } from './Detail'
+import { morph } from './motion'
 import { byLabel, timeOf } from './format'
 import type { TidyView } from '.'
 import shared from '../collection/Collection.module.css'
@@ -52,6 +53,9 @@ export function TidyPage(props: { view: TidyView }) {
   const [done, setDone] = createSignal<ReadonlySet<string>>(new Set())
   const [steps, setSteps] = createSignal<Item[]>([])
   const [sel, setSel] = createSignal(props.view.id)
+  let grid: HTMLDivElement | undefined
+  const motion = (f: () => void) => morph(grid, f)
+  const select = (id: string) => motion(() => setSel(id))
 
   const waiting = createMemo(() =>
     lib()
@@ -89,14 +93,15 @@ export function TidyPage(props: { view: TidyView }) {
     return chosen(d).length > 0 || (!!d.place && !samePlace(d.place, placeOf(it)))
   }
 
-  const finish = (it: Item, d: TidyDecision) => {
-    const r = rows()
-    const i = r.indexOf(it)
-    setSel((r[i + 1] ?? r[i - 1])?.id)
-    setSteps([...steps(), it])
-    setDone(new Set([...done(), it.id]))
-    edits.approveTags(it.id, d)
-  }
+  const finish = (it: Item, d: TidyDecision) =>
+    motion(() => {
+      const r = rows()
+      const i = r.indexOf(it)
+      setSel((r[i + 1] ?? r[i - 1])?.id)
+      setSteps([...steps(), it])
+      setDone(new Set([...done(), it.id]))
+      edits.approveTags(it.id, d)
+    })
   const approve = (it: Item) => {
     if (!changes(it)) return
     const d = draftOf(it)
@@ -116,16 +121,18 @@ export function TidyPage(props: { view: TidyView }) {
   const undo = () => {
     const before = steps().at(-1)
     if (!before) return
-    setSteps(steps().slice(0, -1))
-    setDone(new Set([...done()].filter((id) => id !== before.id)))
-    setSel(before.id)
-    edits.undoTags(before)
+    motion(() => {
+      setSteps(steps().slice(0, -1))
+      setDone(new Set([...done()].filter((id) => id !== before.id)))
+      setSel(before.id)
+      edits.undoTags(before)
+    })
   }
   const move = (by: number) => {
     const r = rows()
     const cur = current()
     const next = r[Math.max(0, Math.min(r.length - 1, (cur ? r.indexOf(cur) : -1) + by))]
-    if (next) setSel(next.id)
+    if (next && next !== cur) select(next.id)
   }
 
   const on = (f: (it: Item) => void) => () => {
@@ -177,7 +184,7 @@ export function TidyPage(props: { view: TidyView }) {
                 fallback={<EmptyState class={shared.empty} icon="tag" text="確認待ちの項目はありません" />}
               >
                 <EmptyState
-                  class={shared.empty}
+                  class={`${shared.empty} ${styles.done}`}
                   icon="check"
                   text="すべての確認が完了しました"
                   action={
@@ -190,7 +197,7 @@ export function TidyPage(props: { view: TidyView }) {
             }
           >
             <Show when={rows().length} fallback={<NoMatch c={c} />}>
-              <div role="grid" aria-label="分類の提案" class={styles.grid}>
+              <div ref={grid} role="grid" aria-label="分類の提案" class={styles.grid}>
                 <div role="row" class={[styles.row, styles.head]}>
                   <span role="columnheader">項目</span>
                   <span role="columnheader">提案</span>
@@ -206,12 +213,13 @@ export function TidyPage(props: { view: TidyView }) {
                           role="row"
                           tabindex="-1"
                           aria-selected="false"
+                          data-row={it.id}
                           class={styles.row}
-                          onClick={() => setSel(it.id)}
+                          onClick={() => select(it.id)}
                           onKeyDown={(e) => {
                             if (e.key !== ' ') return
                             e.preventDefault()
-                            setSel(it.id)
+                            select(it.id)
                           }}
                         >
                           <div role="gridcell" class={styles.item}>
