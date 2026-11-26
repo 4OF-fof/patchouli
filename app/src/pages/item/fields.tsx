@@ -351,7 +351,7 @@ export function TagField(props: { item: Item }) {
   }
   return (
     <div class={styles.tags}>
-      <For each={props.item.tags}>
+      <For each={props.item.tags.toSorted((a, b) => a.localeCompare(b, 'ja'))}>
         {(t) => (
           <span class={styles.chip} {...middleClick(() => open(t))}>
             <Chip
