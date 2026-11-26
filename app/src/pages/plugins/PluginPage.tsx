@@ -1,5 +1,6 @@
 import { type Accessor, For, Show, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { useLibrary } from '../../app/services'
 import { CONFLICT_TYPE, ON, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../../plugins/labels'
 import type { Conflict, PluginStatus, Setting } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
@@ -72,6 +73,16 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
     const x = s()
     return x.kind === 'number' ? x : undefined
   }
+  const { lib } = useLibrary()
+  /** 先頭が空文字列の none。保存した名前のプロジェクトがなくなっていても、その名前を出す */
+  const projects = () => {
+    const x = s()
+    if (x.kind !== 'project') return []
+    const names = lib().projects.map((p) => p.name)
+    const v = String(x.value)
+    const all = v && !names.includes(v) ? [v, ...names] : names
+    return [{ value: '', label: x.none ?? '所属なし' }, ...all.map((n) => ({ value: n, label: n }))]
+  }
   return (
     <Row name={s().label} help={s().help}>
       <Show when={s().kind === 'toggle'}>
@@ -102,6 +113,15 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
             onChange={(v) => props.onChange(v)}
           />
         </Show>
+      </Show>
+      <Show when={s().kind === 'project'}>
+        <Select
+          label={s().label}
+          options={projects()}
+          value={String(s().value)}
+          disabled={props.disabled}
+          onChange={(v) => props.onChange(v)}
+        />
       </Show>
       <Show when={s().kind === 'number' || s().kind === 'text' || s().kind === 'secret'}>
         <Input
