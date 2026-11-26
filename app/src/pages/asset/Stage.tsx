@@ -289,8 +289,8 @@ export function Stage(props: StageProps) {
     const a = ownerOf(l)
     const onReady = () => ready(l)
     const onUnsupported = () => setBroken(l.src)
-    // 裏で読み直しているものは、出しているものと重ねて鳴らさない
-    const autoplay = looks()[0] === l
+    // 裏で読み直しているものは鳴らさない。looks はプレーヤーが読むときに調べる。ここで読むと替えるたびにビューが作り直される
+    const autoplay = () => looks()[0] === l
     if (l.kind === 'ui')
       return (
         <PluginView url={l.src} api={l.api()} class={styles.fill} onReady={onReady} onDecline={() => decline(l.id)} />
@@ -328,7 +328,7 @@ export function Stage(props: StageProps) {
           name={a().name}
           class={styles.fill}
           start={props.start}
-          autoplay={autoplay}
+          autoplay={autoplay()}
           autoHide={false}
           stage
           fullscreen={() => root}
@@ -352,7 +352,7 @@ export function Stage(props: StageProps) {
         jacket={jacketOf(a())}
         class={styles.audio}
         start={props.start}
-        autoplay={autoplay}
+        autoplay={autoplay()}
         onReady={onReady}
         onUnsupported={onUnsupported}
       >
