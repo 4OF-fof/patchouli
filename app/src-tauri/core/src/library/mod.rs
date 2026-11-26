@@ -1,6 +1,7 @@
 pub mod api;
 pub mod cache;
 pub mod cover;
+pub mod export;
 pub mod identity;
 pub mod import;
 pub mod merge;

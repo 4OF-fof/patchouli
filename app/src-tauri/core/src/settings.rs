@@ -255,6 +255,12 @@ pub struct AppSettings {
     pub close_to_tray: bool,
     #[serde(default = "yes")]
     pub thumb_as_jacket: bool,
+    /// ノートを書き出すとき、リンクしている素材を「名前_assets」に入れる
+    #[serde(default = "yes")]
+    pub export_note_assets: bool,
+    /// ノートを書き出すとき、リンクしているノートを「名前_assets」に入れる
+    #[serde(default)]
+    pub export_linked_notes: bool,
 }
 
 fn wave_limit() -> u32 {
@@ -275,6 +281,8 @@ impl Default for AppSettings {
             wave_limit: wave_limit(),
             close_to_tray: yes(),
             thumb_as_jacket: yes(),
+            export_note_assets: yes(),
+            export_linked_notes: false,
         }
     }
 }

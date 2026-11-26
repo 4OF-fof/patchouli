@@ -51,6 +51,7 @@ export interface ItemMenuProps {
   onThumbPick?: () => void
   onThumbPaste?: () => void
   onThumbClear?: () => void
+  onExport?: () => void
   onPlugin?: (plugin: string, entry: string) => void
   onDelete?: () => void
   onClose: () => void
@@ -152,6 +153,11 @@ export function ItemMenu(props: ItemMenuProps) {
       },
       props.onCopyPath && { label: 'パスをコピー', icon: 'copy', onSelect: props.onCopyPath },
       { label: '名前をコピー', icon: 'copy', onSelect: props.onCopyName },
+      props.onExport && {
+        label: it ? 'エクスポート' : `${n()} 件をエクスポート`,
+        icon: 'export',
+        onSelect: props.onExport,
+      },
     ])
     const plugins = (props.plugins ?? []).flatMap((g) =>
       section(

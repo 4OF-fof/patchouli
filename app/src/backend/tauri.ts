@@ -745,6 +745,7 @@ export function tauriBackend(): Backend {
       (await invoke<string | null>('export_data', new TextEncoder().encode(data), {
         headers: { name: asciiJson(name) },
       })) ?? undefined,
+    exportItems: async (ids) => (await invoke<string | null>('export_items', { ids })) ?? undefined,
     get itemPath() {
       return sealed ? undefined : (id: string) => invoke<string>('item_path', { id })
     },

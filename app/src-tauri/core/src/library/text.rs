@@ -36,6 +36,18 @@ pub fn links_of(body: &str) -> Vec<String> {
     out
 }
 
+/// 本文のリンクと埋め込みのうち、to が返した ID のリンク先を、返した値に書き換える。
+pub fn relink(body: &str, to: impl Fn(&str) -> Option<String>) -> String {
+    LINK.replace_all(body, |c: &regex::Captures| match to(&c[2]) {
+        Some(dest) => {
+            let bang = if c[0].starts_with('!') { "!" } else { "" };
+            format!("{bang}[{}]({dest})", &c[1])
+        }
+        None => c[0].to_owned(),
+    })
+    .into_owned()
+}
+
 fn inline_text(s: &str) -> String {
     let s = IMAGE.replace_all(s, "");
     let s = ANCHOR.replace_all(&s, "$1");

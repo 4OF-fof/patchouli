@@ -841,6 +841,53 @@ export function SettingsPage(props: { view: SettingsView }) {
         </Row>
       ),
     },
+    ...grouped(
+      'エクスポート',
+      backend.appSettings && backend.exportItems
+        ? [
+            {
+              tab: 'note',
+              words: 'エクスポート 書き出し リンクしている素材を含める assets',
+              body: () => (
+                <Show when={app()}>
+                  {(a) => (
+                    <Row
+                      name="リンクしている素材を含める"
+                      help="ノートをエクスポートするとき、リンクしている素材を「ノート名_assets」フォルダにまとめ、本文のリンクをそのフォルダへの相対パスにします"
+                    >
+                      <Switch
+                        label="リンクしている素材を含める"
+                        checked={a().exportNoteAssets}
+                        onChange={(on) => setAppPart({ exportNoteAssets: on }, 'エクスポートの設定を変更しています')}
+                      />
+                    </Row>
+                  )}
+                </Show>
+              ),
+            },
+            {
+              tab: 'note',
+              words: 'エクスポート 書き出し リンクしているノートを含める assets',
+              body: () => (
+                <Show when={app()}>
+                  {(a) => (
+                    <Row
+                      name="リンクしているノートを含める"
+                      help="ノートをエクスポートするとき、リンクしているノートも「ノート名_assets」フォルダにまとめます"
+                    >
+                      <Switch
+                        label="リンクしているノートを含める"
+                        checked={a().exportLinkedNotes}
+                        onChange={(on) => setAppPart({ exportLinkedNotes: on }, 'エクスポートの設定を変更しています')}
+                      />
+                    </Row>
+                  )}
+                </Show>
+              ),
+            },
+          ]
+        : [],
+    ),
     ...library(),
     ...(backend.autoTag
       ? [

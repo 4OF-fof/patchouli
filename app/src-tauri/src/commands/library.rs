@@ -35,6 +35,16 @@ pub fn checking() -> bool {
     patchouli_core::library::api::checking()
 }
 
+/// 保存先を選んでもらって項目を書き出し、書き出した場所を返す。選ぶのをやめたら None。
+#[tauri::command]
+pub async fn export_items(
+    core: State<'_, Core>,
+    ids: Vec<String>,
+) -> Result<Option<std::path::PathBuf>, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::export::export_items(&core, &ids)).await
+}
+
 #[tauri::command]
 pub async fn inspect_drop(
     core: State<'_, Core>,

@@ -54,7 +54,7 @@ import { createNavigation, placeViewOf } from './app/navigation'
 import { createNotice, messageOf } from './app/notice'
 import { type Services, ServicesProvider } from './app/services'
 import { ActionsProvider, createActions } from './shell/actions'
-import { OverlayHost, OverlayProvider, createOverlay } from './shell/overlay'
+import { OverlayHost, OverlayProvider, confirmOn, createOverlay } from './shell/overlay'
 import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
@@ -103,6 +103,28 @@ export function App(props: AppProps) {
         applied && notify(applied === 'jacket' ? 'ジャケットを変更しました' : 'サムネイルを変更しました', 'success'),
       (e: unknown) => notify(`サムネイルの変更に失敗しました：${messageOf(e)}`, 'error'),
     )
+  const exportItems = async (ids: string[], host: Host) => {
+    const run = backend.exportItems
+    if (!run) return
+    const ok =
+      !backend.sealed ||
+      (await confirmOn(
+        overlay,
+        {
+          title: ids.length > 1 ? `${ids.length} 件の項目をエクスポートしますか？` : '項目をエクスポートしますか？',
+          description: '秘匿ライブラリの項目を復号して書き出します。書き出したファイルは暗号化されません。',
+          confirmLabel: 'エクスポート',
+        },
+        () => host,
+      ))
+    if (!ok) return
+    try {
+      const to = await run(ids)
+      if (to) notify(`「${to}」に書き出しました`, 'success')
+    } catch (e) {
+      notify(`エクスポートに失敗しました：${messageOf(e)}`, 'error')
+    }
+  }
   const library = createLibraryState({
     lib: props.lib,
     screens: props.screens,
@@ -793,6 +815,7 @@ export function App(props: AppProps) {
                                           notify(`サムネイルの変更に失敗しました：${messageOf(e)}`, 'error'),
                                         ))
                                     }
+                                    onExport={backend.exportItems && (() => void exportItems(ids(), host))}
                                     onPlugin={(plugin, entry) => void runPlugin(ids(), plugin, entry)}
                                     onDelete={backend.deleteItem && (() => deleteItems(ids()))}
                                     onClose={() => menu() === m && setMenu(undefined)}

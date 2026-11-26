@@ -246,6 +246,10 @@ export interface AppSettings {
   closeToTray: boolean
   /** 音声に設定したサムネイルの画像をジャケットにも適用する */
   thumbAsJacket: boolean
+  /** ノートを書き出すとき、リンクしている素材を「名前_assets」に入れる */
+  exportNoteAssets: boolean
+  /** ノートを書き出すとき、リンクしているノートを「名前_assets」に入れる */
+  exportLinkedNotes: boolean
 }
 
 export type ThumbApplied = 'thumbnail' | 'jacket'
@@ -536,6 +540,8 @@ export interface Backend {
   openItemDefault?: (id: string) => Promise<void>
   /** 保存先を選んでもらってファイルに書き出し、書き出した場所を返す。選ぶのをやめたら undefined。 */
   exportFile?: (name: string, data: string) => Promise<string | undefined>
+  /** 保存先を選んでもらって項目を書き出し、書き出した場所を返す。2 件以上は ZIP にまとめる。選ぶのをやめたら undefined。 */
+  exportItems?: (ids: string[]) => Promise<string | undefined>
   itemPath?: (id: string) => Promise<string>
   /** プラグインが右クリックメニューに足す項目。ids は選んでいるものすべて。項目のないプラグインは含めない。 */
   itemMenu?: (ids: string[]) => Promise<MenuGroup[]>

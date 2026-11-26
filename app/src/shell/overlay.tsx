@@ -41,6 +41,13 @@ const Context = createContext<OverlayState | undefined>(undefined)
 
 export const OverlayProvider = Context
 
+/** 確定したら true。キャンセルしたときと、ほかの確認に置き換わったときは false */
+export const confirmOn = (s: OverlayState, req: ConfirmRequest, host: Accessor<Host>) =>
+  new Promise<boolean>((resolve) => {
+    s.confirm()?.resolve(false)
+    s.setConfirm({ req, host, resolve })
+  })
+
 /** メニュー・確認・通知を出す。描くのは骨組みの OverlayHost。 */
 export function useOverlay() {
   const s = useContext(Context)
@@ -48,12 +55,7 @@ export function useOverlay() {
   const host = useHost()
   return {
     menu: (req: MenuRequest) => s.setMenu({ req, host }),
-    /** 確定したら true。キャンセルしたときと、ほかの確認に置き換わったときは false */
-    confirm: (req: ConfirmRequest) =>
-      new Promise<boolean>((resolve) => {
-        s.confirm()?.resolve(false)
-        s.setConfirm({ req, host, resolve })
-      }),
+    confirm: (req: ConfirmRequest) => confirmOn(s, req, host),
     toast: (t: ToastInit) => s.toaster.show(t),
   }
 }

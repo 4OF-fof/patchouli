@@ -18,6 +18,7 @@ pub fn run() {
             commands::library::open_library,
             commands::library::choose_library,
             commands::library::checking,
+            commands::library::export_items,
             commands::library::inspect_drop,
             commands::library::import_files,
             commands::library::import_data,
