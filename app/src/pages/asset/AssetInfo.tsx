@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal } from 'solid-js'
+import { For, Show } from 'solid-js'
 import type { InspectApi } from '../../../plugins/sdk'
 import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { InspectSection } from '../../backend'
@@ -26,6 +26,7 @@ import {
   itemFileRows,
   kindOf,
   useDetails,
+  useLoaded,
 } from '../item/fields'
 import styles from './AssetInfo.module.css'
 
@@ -147,22 +148,18 @@ const LONG = 40
 /** プラグインの inspect が足す節。スクリプトの inspect.mount があればそれで描き、なければ rows を並べる */
 function InspectSections(props: { item: Item }) {
   const backend = useBackend()
-  const [sections, setSections] = createSignal<InspectSection[]>([])
-  createEffect(
+  const sections = useLoaded(
     () => props.item.id,
-    (id) => {
-      let live = true
-      setSections([])
-      void backend.itemInspections?.(id).then(
-        (s) => live && setSections(s.filter((x) => x.ui || x.rows.length)),
-        (e: unknown) => console.warn('inspect の節を読めない', e),
-      )
-      return () => {
-        live = false
-      }
-    },
+    (id) =>
+      backend.itemInspections?.(id).then(
+        (s) => s.filter((x) => x.ui || x.rows.length),
+        (e: unknown): InspectSection[] => {
+          console.warn('inspect の節を読めない', e)
+          return []
+        },
+      ),
   )
-  return <For each={sections()}>{(s) => <InspectPart item={props.item} section={s} />}</For>
+  return <For each={sections() ?? []}>{(s) => <InspectPart item={props.item} section={s} />}</For>
 }
 
 function InspectPart(props: { item: Item; section: InspectSection }) {

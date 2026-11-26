@@ -20,23 +20,43 @@ import styles from './fields.module.css'
 export const kindOf = (lib: Library, it: Item) =>
   it.note ? NOTE_LABEL : [it.ext.toUpperCase(), lib.formats.get(it.ext)?.name].filter(Boolean).join(' ')
 
-/** ファイルの大きさと、プラグインが足す詳細。取れない環境では undefined のまま */
-export function useDetails(id: () => string | undefined) {
-  const backend = useBackend()
-  const [details, setDetails] = createSignal<ItemDetails>()
+/** 前の項目の値を残す長さ。読み終えるまで空にすると、送るたびに欄が消えて点滅する */
+const KEEP_MS = 200
+
+/** 項目ごとに読む値。読み終えるまでは前の項目の値を残し、KEEP_MS を過ぎたら空にする */
+export function useLoaded<T>(id: () => string | undefined, load: (id: string) => Promise<T> | undefined) {
+  const [value, setValue] = createSignal<T>()
+  let clear: ReturnType<typeof setTimeout> | undefined
+  const settle = (v: T | undefined) => {
+    clearTimeout(clear)
+    clear = undefined
+    setValue(() => v)
+  }
   createEffect(id, (i) => {
     let live = true
-    setDetails(undefined)
-    if (i === undefined) return undefined
-    void backend.itemDetails?.(i).then(
-      (d) => live && setDetails(d),
-      () => undefined,
+    const got = i === undefined ? undefined : load(i)
+    if (!got) {
+      settle(undefined)
+      return undefined
+    }
+    // 続けて送っている間は、最初に送ったときから数える
+    clear ??= setTimeout(() => settle(undefined), KEEP_MS)
+    void got.then(
+      (v) => live && settle(v),
+      () => live && settle(undefined),
     )
     return () => {
       live = false
     }
   })
-  return details
+  onCleanup(() => clearTimeout(clear))
+  return value
+}
+
+/** ファイルの大きさと、プラグインが足す詳細。取れない環境では undefined のまま */
+export function useDetails(id: () => string | undefined) {
+  const backend = useBackend()
+  return useLoaded<ItemDetails>(id, (i) => backend.itemDetails?.(i))
 }
 
 /** 項目の page の右に置く情報の列。上に見出しの行、下に節を並べる */
