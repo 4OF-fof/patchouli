@@ -11,6 +11,9 @@ import styles from './Toast.module.css'
 
 const LIFETIME = 4000
 
+/** 閉じるボタンを押すまで残す通知。 */
+const lasting = (t: ToastInit) => t.level === 'warning' || t.level === 'error'
+
 const LEVEL_ICON: Record<ToastLevel, IconName> = {
   info: 'info',
   success: 'success',
@@ -72,11 +75,12 @@ export interface ToastAreaProps {
   anchor?: Element
 }
 
-/** 通知を並べる層。カーソルを合わせている間とフォーカスがある間は閉じるのを待つ。 */
+/** 通知を並べる層。warning と error 以外は時間で閉じ、カーソルを合わせている間とフォーカスがある間は閉じるのを待つ。 */
 export function ToastArea(props: ToastAreaProps) {
   const host = useHost()
   let el!: HTMLDivElement
   let held = false
+  const shown = new Set<number>()
   const timers = new Map<number, ReturnType<typeof setTimeout>>()
 
   const arm = (id: number) => {
@@ -126,13 +130,17 @@ export function ToastArea(props: ToastAreaProps) {
     () => ({ toasts: props.toasts, anchor: props.anchor }),
     ({ toasts, anchor }) => {
       const ids = toasts.map((t) => t.id)
-      const fresh = ids.filter((id) => !timers.has(id))
-      for (const [id, t] of timers)
+      const fresh = toasts.filter((t) => !shown.has(t.id))
+      for (const id of shown)
         if (!ids.includes(id)) {
-          clearTimeout(t)
+          clearTimeout(timers.get(id))
           timers.delete(id)
+          shown.delete(id)
         }
-      for (const id of fresh) arm(id)
+      for (const t of fresh) {
+        shown.add(t.id)
+        if (!lasting(t)) arm(t.id)
+      }
       const left = kept.filter((t) => !ids.includes(t.id) && !out.has(t.id))
       const next = [...kept, ...toasts.filter((t) => !kept.some((k) => k.id === t.id))]
       settle(next, left.length ? new Set([...out, ...left.map((t) => t.id)]) : out)

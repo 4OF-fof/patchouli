@@ -281,7 +281,7 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   toast(message: string, level?: ToastLevel): void
 }
 
-/** 通知の重要度。色とアイコンが変わる。 */
+/** 通知の重要度。色とアイコンが変わる。info と success は 4 秒で閉じ、warning と error は閉じるまで残る。 */
 export type ToastLevel = 'info' | 'success' | 'warning' | 'error'
 
 /** WASM の inspect が返したもの。 */

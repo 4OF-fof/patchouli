@@ -160,7 +160,7 @@ export default definePlugin<Csv>({
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順、終わったものを含む）と、状態が変わったときに呼ばれるリスナー |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を渡すと、画面の `api.targets()` で受け取れる。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
-| `toast(message, level?)`         | アプリ本体の通知を表示する。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる |
+| `toast(message, level?)`         | アプリ本体の通知を表示する。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される |
 
 `jobs.list()` が返す job は次のプロパティを持つ。
 
