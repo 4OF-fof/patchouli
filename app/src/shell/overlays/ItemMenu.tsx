@@ -4,7 +4,7 @@ import { Button } from '../../ui/Button/Button'
 import { Chip } from '../../ui/Chip/Chip'
 import { Dialog } from '../../ui/Dialog/Dialog'
 import { Icon, type IconName } from '../../ui/Icon/Icon'
-import { Input, TextArea } from '../../ui/Input/Input'
+import { Input } from '../../ui/Input/Input'
 import { Menu, type MenuAction, type MenuEntry } from '../../ui/Menu/Menu'
 import { TagPicker } from '../../ui/TagPicker/TagPicker'
 import { commonPlace, placeMenu } from '../selection/places'
@@ -43,7 +43,6 @@ export interface ItemMenuProps {
   openDefaultDisabled?: boolean
   onReveal?: () => void
   onRename: (name: string) => void
-  onMemo: (memo: string) => void
   onMove: (place: Place) => void
   onTag: (tag: string, on: boolean) => void
   onPin: (on: boolean) => void
@@ -59,7 +58,7 @@ export interface ItemMenuProps {
 
 const pick = (xs: (MenuAction | false | undefined)[]) => xs.filter((x): x is MenuAction => !!x)
 
-type Next = 'tags' | 'rename' | 'memo'
+type Next = 'tags' | 'rename'
 
 const iconOf = (it: Item): IconName =>
   it.note
@@ -143,16 +142,6 @@ export function ItemMenu(props: ItemMenuProps) {
             },
           ]
         : []),
-      ...pick([
-        page &&
-          it && {
-            label: 'メモを編集',
-            icon: 'note',
-            onSelect: () => {
-              next = 'memo'
-            },
-          },
-      ]),
       ...(thumb ? [thumb] : []),
     ]
     const copies = pick([
@@ -193,11 +182,6 @@ export function ItemMenu(props: ItemMenuProps) {
   const rename = () => {
     if (!renamable()) return
     props.onRename(name().trim())
-    props.onClose()
-  }
-  const [memo, setMemo] = createSignal(one()?.memo ?? '')
-  const saveMemo = () => {
-    if (memo() !== one()?.memo) props.onMemo(memo())
     props.onClose()
   }
   const at = () => (props.anchor ? undefined : { x: props.x, y: props.y })
@@ -258,23 +242,6 @@ export function ItemMenu(props: ItemMenuProps) {
           onToggle={props.onTag}
           onClose={props.onClose}
         />
-      </Match>
-      <Match when={step() === 'memo'}>
-        <Dialog
-          open
-          title="メモを編集"
-          onClose={props.onClose}
-          actions={
-            <>
-              <Button onClick={() => props.onClose()}>キャンセル</Button>
-              <Button variant="primary" onClick={saveMemo}>
-                保存
-              </Button>
-            </>
-          }
-        >
-          <TextArea label="メモ" value={memo()} autofocus onInput={setMemo} />
-        </Dialog>
       </Match>
       <Match when={step() === 'rename'}>
         <Dialog
