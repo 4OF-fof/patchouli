@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 
@@ -200,9 +201,14 @@ fn show_custom(it: &mut StoredItem, (path, custom): (PathBuf, CustomThumb)) {
 
 /// 裏でサムネイルと波形を作り、できたものから画面へ知らせる。
 /// プラグインが画像を作らなかったもので、波形がもうあれば、波形をサムネイルにする。
+/// 自動分類はサムネイルから内容を読むので、作り終えたらベクトルを作り直す。
 pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Vec<thumb::Job>) {
     let wave_limit = settings::app_settings(core).map_or(0, |s| s.wave_limit);
+    let thumbed = AtomicBool::new(false);
     thumb::make_all(plugins, jobs, wave_limit, |j, p| {
+        if j.work != thumb::Work::Wave {
+            thumbed.store(true, Ordering::Relaxed);
+        }
         let made = match j.work {
             thumb::Work::Thumbnail => {
                 thumb::end_making(&j.src);
@@ -230,7 +236,10 @@ pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Ve
         if let Err(e) = made {
             log::warn!("波形をサムネイルにできない: {e}");
         }
-    })
+    });
+    if thumbed.into_inner() {
+        crate::ai::api::collect_current(core);
+    }
 }
 
 /// プラグインが返した出し方を残し、変わっていれば画面へ知らせる。

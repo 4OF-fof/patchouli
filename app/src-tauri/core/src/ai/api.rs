@@ -72,18 +72,25 @@ pub fn set_auto_tag(core: &Core, on: bool) -> Result<(), String> {
             })?;
         }
         settings::set_auto_tag(core, true)?;
-        let cur = core.current();
-        let open = with_session(cur, |s| {
-            Ok((
-                Arc::clone(&s.plugins),
-                s.lib.snapshot()?.items,
-                s.thumbs.clone(),
-            ))
-        });
-        if let Ok((plugins, items, thumbs)) = open {
-            content::collect(core, &plugins, &items, &thumbs);
-        }
+        collect_current(core);
         Ok(())
+    }
+}
+
+/// 開いているライブラリの全項目で、変わったもののベクトルを作り直す。自動分類が無効なら何もしない。
+pub fn collect_current(core: &Core) {
+    if !settings::auto_tag(core).unwrap_or(false) {
+        return;
+    }
+    let open = with_session(core.current(), |s| {
+        Ok((
+            Arc::clone(&s.plugins),
+            s.lib.snapshot()?.items,
+            s.thumbs.clone(),
+        ))
+    });
+    if let Ok((plugins, items, thumbs)) = open {
+        content::collect(core, &plugins, &items, &thumbs);
     }
 }
 
