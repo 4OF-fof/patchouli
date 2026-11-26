@@ -1,8 +1,7 @@
 import { For, Show, createSignal } from 'solid-js'
-import { Button } from '../../ui/Button/Button'
 import { Icon } from '../../ui/Icon/Icon'
 import { Input } from '../../ui/Input/Input'
-import { type CollectionFilter, type Facet, type FacetKey, NO_FILTER, filtering } from './filter'
+import type { CollectionFilter, Facet, FacetKey } from './filter'
 import styles from './FilterColumn.module.css'
 
 export interface FilterColumnProps {
@@ -64,11 +63,6 @@ export function FilterColumn(props: FilterColumnProps) {
           )
         }}
       </For>
-      <Show when={filtering(props.filter)}>
-        <Button variant="quiet" size="sm" class={styles.clear} onClick={() => props.onFilter(NO_FILTER)}>
-          絞り込みを解除
-        </Button>
-      </Show>
     </aside>
   )
 }

@@ -66,7 +66,7 @@ function Body(props: { project: Project; editing: boolean }) {
   )
   const split = createMemo(() => splitPinned(items(), lib().pins))
   const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
-  const meta = () => `${c.narrowed() ? `${all().filter(c.match()).length} / ${all().length}` : all().length} 件`
+  const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
 
   const cover = () => props.project.cover
   const save = (next: CoverPart[]) => edits.saveProjectCover(name(), next)
@@ -184,7 +184,7 @@ function Body(props: { project: Project; editing: boolean }) {
           />
         </header>
         <SelectArea class={shared.content} order={order}>
-          <FilterChips c={c} />
+          <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
           <Show
             when={all().length || folders().length}
             fallback={<EmptyState class={shared.empty} icon="project" text="まだ項目がありません" />}

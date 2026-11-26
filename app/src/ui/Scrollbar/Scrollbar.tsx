@@ -34,8 +34,8 @@ const GAP = 2
 
 const scrolls = (v: string) => v === 'auto' || v === 'scroll'
 const TOP_LAYER = ':popover-open, dialog'
-/** タブの列はスクロールバーを出さない */
-const BARE = '[role="tablist"]'
+/** タブの列と、data-scrollbar="none" を付けた要素はスクロールバーを出さない */
+const BARE = '[role="tablist"], [data-scrollbar="none"]'
 
 const layerOf = (el: Element) => el.closest(TOP_LAYER) ?? undefined
 

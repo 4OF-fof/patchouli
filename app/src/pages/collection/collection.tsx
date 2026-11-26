@@ -123,11 +123,12 @@ export function FilterSide(props: { c: Collection }) {
   )
 }
 
-/** 絞り込みの条件の札。 */
-export function FilterChips(props: { c: Collection }) {
+/** 絞り込みの条件の札。左に絞り込んだ件数を、右端に解除のボタンを並べる。 */
+export function FilterChips(props: { c: Collection; shown: number; total: number }) {
   return (
-    <Show when={props.c.chips().length}>
+    <Show when={props.c.narrowed()}>
       <div class={styles.chips}>
+        <span class={styles.count}>{`${props.shown} / ${props.total} 件`}</span>
         <For each={props.c.chips()}>
           {(x) => (
             <Chip kind={x.kind} onRemove={x.remove} removeLabel={`「${x.label}」を解除`}>
@@ -135,6 +136,9 @@ export function FilterChips(props: { c: Collection }) {
             </Chip>
           )}
         </For>
+        <Chip kind="action" onClick={() => props.c.setFilter(NO_FILTER)}>
+          絞り込みを解除
+        </Chip>
       </div>
     </Show>
   )

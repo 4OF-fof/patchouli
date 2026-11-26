@@ -71,7 +71,7 @@ export function TagPage(props: { view: TagView }) {
   })
   const split = createMemo(() => splitPinned(items(), lib().pins))
   const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
-  const meta = () => `${c.narrowed() ? `${all().filter(c.match()).length} / ${all().length}` : all().length} 件`
+  const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
 
   const desc = () => {
     const d = lib()
@@ -163,7 +163,7 @@ export function TagPage(props: { view: TagView }) {
           </Show>
         </header>
         <SelectArea ref={(e) => (content = e)} class={shared.content} order={order}>
-          <FilterChips c={c} />
+          <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
           <Show
             when={all().length}
             fallback={<EmptyState class={shared.empty} icon="hash" text="このタグが付いた項目はありません" />}

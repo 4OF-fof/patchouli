@@ -50,7 +50,7 @@ export function AllPage() {
   )
   const order = createMemo(() => [...pinned(), ...rest()].map((it) => it.id))
   const total = () => lib().items.length
-  const meta = () => `${c.narrowed() ? `${lib().items.filter(c.match()).length} / ${total()}` : total()} 件`
+  const meta = () => (c.narrowed() ? undefined : `${total()} 件`)
 
   const open = (it: Item) => {
     const v = nav.itemView(it.id, order())
@@ -72,7 +72,7 @@ export function AllPage() {
       </PageBar>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
-          <FilterChips c={c} />
+          <FilterChips c={c} shown={lib().items.filter(c.match()).length} total={total()} />
           <Show when={total()} fallback={<EmptyState class={styles.empty} icon="grid" text="まだ項目がありません" />}>
             <Show when={pinned().length || folders().length || rest().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>

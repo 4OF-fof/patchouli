@@ -1,7 +1,8 @@
+/* page の帯に重ならないよう、帯の高さだけ下げて出す。余白は帯を押せるよう margin で空ける */
 .area {
   position: fixed;
   inset: auto;
-  margin: 0;
+  margin: var(--h-lg) 0 0;
   padding: var(--space-8) 0 0;
   overflow: visible;
   border: 0;

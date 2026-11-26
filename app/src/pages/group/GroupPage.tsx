@@ -51,7 +51,7 @@ function Body(props: { group: Group }) {
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
   const order = createMemo(() => items().map((it) => it.id))
-  const meta = () => `${c.narrowed() ? `${all().filter(c.match()).length} / ${all().length}` : all().length} 件`
+  const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
 
   const open = (it: Item) => {
     const v = nav.itemView(it.id, order())
@@ -73,7 +73,7 @@ function Body(props: { group: Group }) {
       </PageBar>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
-          <FilterChips c={c} />
+          <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
           <Show
             when={all().length || folders().length}
             fallback={<EmptyState class={styles.empty} icon="group" text="まだ項目がありません" />}

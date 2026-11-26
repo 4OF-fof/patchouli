@@ -25,8 +25,14 @@
 .chips {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--space-6);
+}
+.count {
+  margin-right: var(--space-4);
+  color: var(--muted);
+  font-size: var(--fs-meta);
 }
 .section {
   display: flex;
