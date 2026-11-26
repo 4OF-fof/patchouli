@@ -100,21 +100,28 @@ export function TidyPage(props: { view: TidyView }) {
   })
 
   // 書き換えていない項目の下書き。読むたびに作り直すと、タグの行が描き直される。
-  // ライブラリが変わると項目も提案も作り直されるので、同じ時刻の提案のあいだは同じ下書きを使う
-  const initial = new Map<string, Draft>()
+  // ライブラリが変わると項目も提案も作り直されるので、提案の中身が同じあいだは同じ下書きを使う。
+  // 提案の時刻は作り直しても前の時刻を引き継ぐため、中身で見分ける
+  const initial = new Map<string, { key: string; draft: Draft }>()
   const draftOf = (it: Item) => {
     const d = drafts[it.id]
     if (d) return d
-    const key = `${it.id} ${atOf(it)}`
-    let f = initial.get(key)
-    if (!f) initial.set(key, (f = fresh(it)))
-    return f
+    const s = it.suggestion
+    const key = JSON.stringify([s?.tags, s?.places])
+    const had = initial.get(it.id)
+    if (had?.key === key) return had.draft
+    const draft = fresh(it)
+    initial.set(it.id, { key, draft })
+    return draft
   }
-  const edit = (it: Item, f: (d: Draft) => void) =>
+  // 画面に出している下書きから書き換える
+  const edit = (it: Item, f: (d: Draft) => void) => {
+    const shown = draftOf(it)
     setDrafts((s) => {
-      const d = (s[it.id] ??= fresh(it))
+      const d = (s[it.id] ??= structuredClone(shown))
       f(d)
     })
+  }
   const chosen = (d: Draft) => d.tags.filter((t) => t.on).map((t) => t.tag)
   const changes = (it: Item) => {
     const d = draftOf(it)
