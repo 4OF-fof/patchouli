@@ -35,7 +35,7 @@ export default definePlugin<Csv>({
 | `links`          | `link`   | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                 |
 | `code`           | `note`   | 言語名 → `{ render(el, api), update?(el, api) }`                                                       |
 | `slash`          | `note`   | ノートの `/` メニューに追加する項目の配列                                                              |
-| `screens`        | `page`   | 画面 ID → `{ label, icon?, place?, mount(el, api) }`                                                   |
+| `screens`        | `page`   | 画面 ID → `{ label, icon?, nav?, tab?, mount(el, api) }`                                                 |
 | `covers`         | `page`   | カード ID → `{ label, note?, multiple?, mount(el, api) }`                                              |
 | `inspect`        | `inspect` | `{ label?, mount(el, api) }`。素材の詳細欄の節                                                        |
 
@@ -106,9 +106,12 @@ export default definePlugin<Csv>({
 | ------- | ----------------------------------------------------------------------------------- |
 | `label` | ナビゲーションメニューやタブに表示する名前                                          |
 | `icon`  | アプリ本体のアイコン名（`home`・`grid`・`note` など）。省略時はプラグインのアイコン |
-| `place` | ナビゲーションメニュー・コマンド・起動時の画面の選択肢に表示するか。既定は `true`   |
+| `nav`   | ナビ・コマンド・起動時の画面の選択肢に表示するか。既定は `true`                     |
+| `tab`   | タブで開けるか。既定は `true`                                                       |
 
-画面はタブとして開く。`place` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen` から開く。
+ナビはナビゲーションメニュー上部のアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`nav` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen` から開く。
+
+`run-menu` の結果や `api.openScreen` から開いた画面は、`tab` が `true` ならタブとして開く。`tab` が `false` なら、ナビから選んだときと同じ 1 つだけの画面を作り直して出し、`newTab` の指定は無視する。生成の画面のように、複数を同時に開くと困る画面に使う。
 
 画面の `mount(el, api)` に渡される `el` は画面全体の領域を持ち、溢れた内容はスクロール可能になる。`api` は `ScreenApi`。
 

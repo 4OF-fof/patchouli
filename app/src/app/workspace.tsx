@@ -140,12 +140,16 @@ export function createWorkspace(d: WorkspaceDeps) {
   // サイドバーの場所。タブの列には入れず、場所ごとに画面を 1 つ持って、本体の窓のワークスペースの代わりに出す
   const placeKeys = new Map<number, string>()
   const placeByKey = new Map<string, Tab>()
+  /** 場所の画面を view で作り直す。 */
+  const placeReset = new Map<string, (view: View) => void>()
   const isPlace = (t: Tab | undefined) => !!t && placeKeys.has(t.id)
   /** 場所の画面。中から開いたものは、場所の段を外して新しいタブにし、本体の窓のタブの列の末尾に出す。 */
   const newPlace = (key: string, view: View) => {
     const t = makeTab([view])
+    const own = t.setStack
+    placeReset.set(key, (v) => own([v]))
     t.setStack = (s) => {
-      const rest = sameView(s[0], view) ? s.slice(1) : s
+      const rest = sameView(s[0], t.stack()[0]) ? s.slice(1) : s
       if (s === t.stack() || !rest.length) return
       const n = makeTab(rest)
       setSpaces([...spaces(), spaceFor(n)])
@@ -212,8 +216,12 @@ export function createWorkspace(d: WorkspaceDeps) {
     setPlaceTabs([...placeTabs(), t])
     return t
   }
-  /** 場所を出す。初めてなら view で作る。 */
-  const showPlace = (key: string, view: View) => setCurrentTab(placeByKey.get(key) ?? makePlace(key, view))
+  /** 場所を出す。初めてなら view で作る。fresh なら、すでにある場所も view で作り直す。 */
+  const showPlace = (key: string, view: View, fresh = false) => {
+    const t = placeByKey.get(key)
+    if (t && fresh) placeReset.get(key)?.(view)
+    setCurrentTab(t ?? makePlace(key, view))
+  }
   /** 本体の窓のタブがなくなったときに戻る場所。 */
   const backPlace = () => {
     const last = lastPlace()

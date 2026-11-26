@@ -25,7 +25,7 @@ export const screenPage: Page<ScreenView> = definePage({
   restore: (x, { screens }) => {
     const [plugin, id] = [str(x.plugin), str(x.id)]
     const targets = Array.isArray(x.targets) ? x.targets.filter((t): t is string => typeof t === 'string') : []
-    return screens().some((s) => s.plugin === plugin && s.id === id) && plugin && id
+    return screens().some((s) => s.plugin === plugin && s.id === id && s.tab) && plugin && id
       ? { s: 'screen', plugin, id, ...(targets.length && { targets }) }
       : undefined
   },

@@ -8,7 +8,7 @@ import { type Item, type Library, samePlace } from '../model/library'
 import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
-import { screenIcon } from '../pages/screen'
+import { screenIcon, screenOfView } from '../pages/screen'
 import { type ScreenPlace, type Tab, type View, sameView } from './view'
 
 /** パンくずの段から切り替えられる、同じ種類の仲間。 */
@@ -28,8 +28,8 @@ export interface NavigationDeps {
   setStack: (s: View[]) => void
   eachStack: (f: (s: View[]) => View[]) => void
   openTab: (views: View[]) => void
-  /** サイドバーの場所を出す。key は場所の名前、v は初めて出すときの画面。 */
-  showPlace: (key: string, v: View) => void
+  /** サイドバーの場所を出す。key は場所の名前、v は初めて出すときの画面。fresh なら、すでにある場所も v で作り直す。 */
+  showPlace: (key: string, v: View, fresh?: boolean) => void
   persist: (job: () => Promise<void>) => void
   failLoad: (e: unknown) => void
 }
@@ -75,6 +75,11 @@ export function createNavigation(d: NavigationDeps) {
   const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View) => {
+    // タブで開けない画面は、ナビと同じく 1 つだけ持つ画面を作り直して出す
+    if (v.s === 'screen' && screenOfView(screens(), v)?.tab === false) {
+      showPlace(screenStart(v.plugin, v.id), v, true)
+      return
+    }
     const into = inNewTab()
     if (typeof into === 'function') into([v])
     else if (into) openTab([...stack(), v])
@@ -279,7 +284,7 @@ export function createNavigation(d: NavigationDeps) {
 
   const screenPlaces = (): ScreenPlace[] =>
     screens()
-      .filter((s) => s.place)
+      .filter((s) => s.nav)
       .map((s) => ({ place: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
 
   const placeView = (key: string) => placeViewOf(key, lib(), screens())

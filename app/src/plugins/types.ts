@@ -137,7 +137,10 @@ export interface ScreenInfo extends UiRef {
   id: string
   label: string
   icon?: string
-  place: boolean
+  /** ナビに出すか。 */
+  nav: boolean
+  /** タブで開けるか。false ならナビと同じく画面を 1 つだけ持つ。 */
+  tab: boolean
 }
 
 export interface Problem {

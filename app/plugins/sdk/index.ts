@@ -312,8 +312,10 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   label: string
   /** アプリ本体のアイコン名（home・grid・note など）。省略時や未定義の名前はプラグインのアイコンになる。 */
   icon?: string
-  /** ナビゲーションメニュー・コマンド・起動時の画面の選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
-  place?: boolean
+  /** ナビ（ナビゲーションメニュー上部のアイコン）・コマンド・起動時の画面の選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
+  nav?: boolean
+  /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、ナビと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブで開く指定は無視する。 */
+  tab?: boolean
   /** el 内に画面を描画する。el は画面全体の領域を持ち、溢れた内容はスクロール可能になる。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount(el: HTMLElement, api: ScreenApi<T>): void | (() => void)
 }
