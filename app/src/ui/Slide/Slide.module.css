@@ -4,29 +4,14 @@
   display: flex;
   min-height: 0;
   overflow: hidden;
-  interpolate-size: allow-keywords;
 }
 
 .root[data-from='left'] {
   justify-content: flex-end;
 }
 
-.root[data-moving='in'] {
-  animation: slide-open var(--dur) var(--ease);
-}
-
-.root[data-moving='out'] {
-  animation: slide-shut var(--dur) var(--ease) forwards;
-}
-
-@keyframes slide-open {
-  from {
-    width: 0;
-  }
-}
-
-@keyframes slide-shut {
-  to {
-    width: 0;
-  }
+/* 横の要素に重ねて広げているあいだは、その上に描き、下を透かさない */
+.root[data-over] {
+  position: relative;
+  background: var(--paper);
 }
