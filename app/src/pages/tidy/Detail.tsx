@@ -1,5 +1,5 @@
 import { For, Show, createSignal } from 'solid-js'
-import { useEdits, useLibrary } from '../../app/services'
+import { useEdits, useLibrary, useNav } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, placeOf, samePlace, thumbOf } from '../../model/library'
 import { bytes } from '../../model/units'
@@ -40,6 +40,7 @@ function Bar(props: { p?: number | null }) {
 export function Detail(props: DetailProps) {
   const { lib } = useLibrary()
   const edits = useEdits()
+  const nav = useNav()
   const details = useDetails(() => props.item.id)
   const [picking, setPicking] = createSignal(false)
   const [tagging, setTagging] = createSignal(false)
@@ -77,9 +78,17 @@ export function Detail(props: DetailProps) {
   return (
     <div role="row" aria-selected="true" aria-expanded="true" data-row={props.item.id} class={styles.root}>
       <div role="gridcell" class={styles.summary}>
-        <div class={styles.big}>
+        <button
+          type="button"
+          class={styles.big}
+          aria-label={`「${props.item.name}」を重ねて表示`}
+          onClick={() => {
+            nav.setPeekUrl(undefined)
+            nav.setPeek(props.item.id)
+          }}
+        >
           <Thumb {...thumbOf(props.item, 'L')} fit="contain" />
-        </div>
+        </button>
         <span class={styles.name}>{props.item.name}</span>
         <span class={styles.facts}>{facts()}</span>
       </div>

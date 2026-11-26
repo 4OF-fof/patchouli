@@ -20,6 +20,12 @@
 
 .big {
   --thumb-h: 168px;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  cursor: zoom-in;
 }
 
 .name {
