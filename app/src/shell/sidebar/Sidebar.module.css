@@ -17,10 +17,13 @@
   margin-left: calc(-1 * var(--space-2));
   user-select: none;
 }
+/* 幅をそろえて --cols 個ずつ折り返し、数の少ない最後の段は中央に寄せる */
 .places {
+  --cols: 1;
   flex: none;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(var(--space-48), 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-6);
   margin-top: var(--space-4);
   padding-bottom: var(--space-8);
@@ -30,7 +33,9 @@
   margin-top: var(--space-8);
 }
 .place {
+  width: calc((100% - (var(--cols) - 1) * var(--space-6)) / var(--cols));
   height: var(--h-lg);
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
