@@ -3,7 +3,7 @@ import type { Item, Library, Place } from '../../model/library'
 import { Button } from '../../ui/Button/Button'
 import { Chip } from '../../ui/Chip/Chip'
 import { Dialog } from '../../ui/Dialog/Dialog'
-import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { ICON_NAMES, Icon, type IconName } from '../../ui/Icon/Icon'
 import { Input } from '../../ui/Input/Input'
 import { Menu, type MenuAction, type MenuEntry } from '../../ui/Menu/Menu'
 import { TagPicker } from '../../ui/TagPicker/TagPicker'
@@ -13,7 +13,7 @@ import styles from './ItemMenu.module.css'
 /** プラグイン 1 つが追加する項目。 */
 export interface ItemMenuGroup {
   plugin: string
-  items: { id: string; label: string }[]
+  items: { id: string; label: string; icon?: string }[]
 }
 
 export interface ItemMenuProps {
@@ -157,7 +157,7 @@ export function ItemMenu(props: ItemMenuProps) {
       section(
         g.items.map((e): MenuEntry => ({
           label: e.label,
-          icon: 'plugin',
+          icon: ICON_NAMES.find((n) => n === e.icon) ?? 'plugin',
           onSelect: () => props.onPlugin?.(g.plugin, e.id),
         })),
       ),

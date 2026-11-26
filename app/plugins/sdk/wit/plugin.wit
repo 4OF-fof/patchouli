@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.14.3;
+package patchouli:plugin@0.15.0;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -180,6 +180,8 @@ interface types {
     /// 選ばれたときに run-menu に渡す。
     id: string,
     label: string,
+    /// アプリ本体のアイコン名。省略したときや、ない名前のときはプラグインのアイコンを出す。
+    icon: option<string>,
   }
 
   /// 設定の値。choice の設定は、選んだものの value を text で持つ。

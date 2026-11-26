@@ -406,12 +406,14 @@ pub fn export_data(core: &Core, raw: Raw) -> Result<Option<PathBuf>, String> {
 pub struct MenuEntry {
     id: String,
     label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    icon: Option<String>,
 }
 
-fn entries_of(items: Vec<(String, String)>) -> Vec<MenuEntry> {
+fn entries_of(items: Vec<(String, String, Option<String>)>) -> Vec<MenuEntry> {
     items
         .into_iter()
-        .map(|(id, label)| MenuEntry { id, label })
+        .map(|(id, label, icon)| MenuEntry { id, label, icon })
         .collect()
 }
 

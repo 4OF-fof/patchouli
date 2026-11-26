@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.14.3;
-            include patchouli:plugin/call-role@0.14.3;
+            include patchouli:plugin/thumbnail-role@0.15.0;
+            include patchouli:plugin/call-role@0.15.0;
         }
     ",
     path: "patchouli/wit",
@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.14.3` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.15.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - `Cargo.toml` の `crate-type` には `cdylib` を指定する。必須の依存クレートは `wit-bindgen` のみ
 
 ## ロール一覧
@@ -129,7 +129,7 @@ export!(Csv);
 
 ### menu と run-menu
 
-`menu` はメニュー項目（`menu-item { id, label }`）の配列を返す。`targets` には選択中の全項目が `target { format, file }` で渡されるため、件数に応じて単一選択時のみの項目などを出し分けられる。`format` は拡張子で、ノートなら `md`。項目が選択されると、同じ `targets` と選択された項目の `id` が `run-menu` に渡される。
+`menu` はメニュー項目（`menu-item { id, label, icon }`）の配列を返す。`icon` はアプリ本体のアイコン名（`sparkles`・`rename`・`image` など）で、省略時や未定義の名前はプラグインのアイコンになる。`targets` には選択中の全項目が `target { format, file }` で渡されるため、件数に応じて単一選択時のみの項目などを出し分けられる。`format` は拡張子で、ノートなら `md`。項目が選択されると、同じ `targets` と選択された項目の `id` が `run-menu` に渡される。
 
 | `menu-output`              | 表示方法                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------ |

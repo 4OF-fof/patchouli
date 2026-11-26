@@ -305,6 +305,8 @@ export interface ItemDetails {
 export interface MenuEntry {
   id: string
   label: string
+  /** アプリ本体のアイコン名 */
+  icon?: string
 }
 
 /** プラグイン 1 つが右クリックメニューに足す項目。 */

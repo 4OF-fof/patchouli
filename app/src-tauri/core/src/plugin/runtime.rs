@@ -36,7 +36,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 14, 3);
+const WIT_VERSION: (u64, u64, u64) = (0, 15, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -2224,12 +2224,12 @@ impl Runner {
         &mut self,
         plugin: &str,
         files: &[TargetFile],
-    ) -> Result<Vec<(String, String)>, String> {
+    ) -> Result<Vec<(String, String, Option<String>)>, String> {
         let i = self.menu_index(plugin, files)?;
         let (items, _) = self.call_targets(i, files, Context::Menu, MENU_LIMIT, |p, s, ts| {
             p.call_menu(s, &ts)
         })?;
-        Ok(items?.into_iter().map(|m| (m.id, m.label)).collect())
+        Ok(items?.into_iter().map(|m| (m.id, m.label, m.icon)).collect())
     }
 
     /// 失敗したときは、頼まれたことを捨てる。
