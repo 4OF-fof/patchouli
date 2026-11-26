@@ -1,3 +1,5 @@
+import { ms } from './tokens'
+
 const FROM = {
   /** 下から少しせり上げる。画面やタブの中身 */
   rise: (r: number): Keyframe => ({ opacity: 0, translate: `0 ${r}px` }),
@@ -16,7 +18,7 @@ export function enter(el: Element | undefined, how: keyof typeof FROM) {
   const css = win.getComputedStyle(doc.documentElement)
   const num = (name: string) => Number.parseFloat(css.getPropertyValue(name)) || 0
   el.animate([FROM[how](num('--rise')), { opacity: 1, translate: '0 0' }], {
-    duration: num('--dur'),
+    duration: ms(css.getPropertyValue('--dur')),
     easing: css.getPropertyValue('--ease'),
   })
 }

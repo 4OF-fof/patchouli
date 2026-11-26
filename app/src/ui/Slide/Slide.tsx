@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type Reflow, reflow } from '../reflow'
+import { ms } from '../tokens'
 import styles from './Slide.module.css'
 
 export interface SlideProps {
@@ -55,7 +56,7 @@ export function Slide(props: SlideProps) {
     el.style.removeProperty('width')
     const css = win.getComputedStyle(el)
     const timing = {
-      duration: full ? ((Number.parseFloat(css.getPropertyValue('--dur')) || 0) * Math.abs(to - from)) / full : 0,
+      duration: full ? (ms(css.getPropertyValue('--dur')) * Math.abs(to - from)) / full : 0,
       easing: css.getPropertyValue('--ease') || 'ease',
     }
     const a = el.animate([{ width: `${from}px` }, { width: `${to}px` }], { ...timing, fill: 'both' })

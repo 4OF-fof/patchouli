@@ -1,4 +1,5 @@
 import { createEffect } from 'solid-js'
+import { ms } from '../../ui/tokens'
 
 const ITEM = ':scope > [data-tab]'
 
@@ -7,7 +8,7 @@ const still = (el: Element) =>
 
 const timing = (el: Element): KeyframeAnimationOptions => {
   const s = getComputedStyle(el)
-  return { duration: parseFloat(s.getPropertyValue('--dur')) || 200, easing: s.getPropertyValue('--ease').trim() }
+  return { duration: ms(s.getPropertyValue('--dur')) || 200, easing: s.getPropertyValue('--ease').trim() }
 }
 
 /** 並びの向きに縮める寸法と、後ろの余白・列の gap */
