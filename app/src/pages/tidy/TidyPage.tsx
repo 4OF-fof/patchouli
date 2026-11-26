@@ -225,7 +225,7 @@ export function TidyPage(props: { view: TidyView }) {
                   icon="check"
                   text="すべての確認が完了しました"
                   action={
-                    <Button variant="quiet" onClick={undo}>
+                    <Button icon="undo" onClick={undo}>
                       直前の判断を元に戻す
                     </Button>
                   }
