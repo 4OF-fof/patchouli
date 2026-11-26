@@ -29,7 +29,7 @@ import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
 import { Button } from '../../ui/Button/Button'
 import { Chip } from '../../ui/Chip/Chip'
-import { delayOf } from '../../ui/tokens'
+import { delayOf, ms } from '../../ui/tokens'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
 import { createViews } from './views'
@@ -44,6 +44,8 @@ export interface StageProps {
   outside?: { host?: ViewHost; openDefault?: () => Promise<void> }
   /** 次に出しそうな前後の素材。先に読んでおく */
   near?: Item[]
+  /** 前後のどちらへ移ったか。素材が替わるときはこの向きに流す。なければそのまま差し替える */
+  heading?: () => -1 | 1
 }
 
 /** 表示するもの。同じ素材でも、これが変わったら読み直す。 */
@@ -154,21 +156,29 @@ export function Stage(props: StageProps) {
   const settled = () => !host || viewReady() !== undefined
   /** サムネイルを出す素材。次の素材の表示方法が決まるまでは、前の素材のものを出しておく。 */
   const thumbItem = createMemo<Item | undefined>((prev) => (settled() ? it() : prev))
+  const lookOf = (a: Item): Look | undefined => {
+    const d = declined()
+    const v = d && d.id === a.id ? d.view : viewReady()
+    if (!v) return undefined
+    if (v.kind === 'ui') {
+      const make = host?.ui
+      const item = { id: a.id, name: a.name, ext: a.ext, url: a.src }
+      return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, 'view', v.plugin) }
+    }
+    if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }
+    if (v.kind === 'note') return { id: a.id, kind: 'note', src: '', text: v.text }
+    const src = (v.kind === 'image' && v.url) || a.src
+    return src ? { id: a.id, kind: v.kind, src } : undefined
+  }
+  /** 表示するものごとの素材。押し出している前の素材は自分の素材で表示する */
+  const owners = new WeakMap<Look, Item>()
+  const ownerOf = (l: Look) => () => (it().id === l.id ? it() : (owners.get(l) ?? it()))
   const look = createMemo<Look | undefined>(
     () => {
       const a = it()
-      const d = declined()
-      const v = d && d.id === a.id ? d.view : viewReady()
-      if (!v) return undefined
-      if (v.kind === 'ui') {
-        const make = host?.ui
-        const item = { id: a.id, name: a.name, ext: a.ext, url: a.src }
-        return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, 'view', v.plugin) }
-      }
-      if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }
-      if (v.kind === 'note') return { id: a.id, kind: 'note', src: '', text: v.text }
-      const src = (v.kind === 'image' && v.url) || a.src
-      return src ? { id: a.id, kind: v.kind, src } : undefined
+      const l = lookOf(a)
+      if (l) owners.set(l, a)
+      return l
     },
     { equals: sameLook },
   )
@@ -177,17 +187,72 @@ export function Stage(props: StageProps) {
    * 画像以外は前のものを鳴らし続けないよう、決まったらすぐに替える。
    */
   const [looks, setLooks] = createSignal<Look[]>([])
+  /** 押し出している前の素材。流し終えたら外す */
+  const [gone, setGone] = createSignal<Look[]>([])
+  /** 帯に並べる位置。いまの素材を 0 に置き、次の素材を進む向きの隣に置いて帯ごと流す */
+  const [slots, setSlots] = createSignal(new Map<Look, number>())
+  const panels = new WeakMap<Look, HTMLElement>()
+  let strip: HTMLDivElement | undefined
+  let flow: Animation | undefined
+  const settle = (now: Look | undefined) => {
+    flow?.cancel()
+    flow = undefined
+    setGone([])
+    setSlots(new Map(now ? [[now, 0]] : []))
+  }
+  /** 帯のいまのずれ（幅に対する %） */
+  const offset = () => {
+    if (!strip || !flow) return 0
+    const r = strip.getBoundingClientRect()
+    return r.width ? ((r.left - root.getBoundingClientRect().left) / r.width) * 100 : 0
+  }
+  /** 出している素材を was から now に替えるときは帯を進む向きに流す。流している途中ならいまのずれから続ける */
+  const move = (was: Look | undefined, now: Look | undefined) => {
+    const d = props.heading?.()
+    const win = root.ownerDocument.defaultView
+    if (!was || !now || was.id === now.id || !d || !strip || !win) return settle(now)
+    if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return settle(now)
+    const at = offset()
+    const to = (slots().get(was) ?? 0) + d
+    const end = -to * 100
+    const lo = Math.min(at, end)
+    const hi = Math.max(at, end)
+    // 流し終えるまでに一度も見えないものと、次の素材を置く位置にあるものは外す
+    const kept = [...gone(), was].filter((l) => {
+      const s = (slots().get(l) ?? 0) * 100
+      return s !== to * 100 && s + lo < 100 && s + hi > -100
+    })
+    for (const m of panels.get(was)?.querySelectorAll<HTMLMediaElement>('video, audio') ?? []) m.pause()
+    setGone(kept)
+    setSlots(new Map([...kept.map((l) => [l, slots().get(l) ?? 0] as const), [now, to]]))
+    flow?.cancel()
+    const css = win.getComputedStyle(root)
+    const a = strip.animate([{ translate: `${at}% 0` }, { translate: `${end}% 0` }], {
+      duration: ms(css.getPropertyValue('--dur')),
+      easing: css.getPropertyValue('--ease') || 'ease',
+      fill: 'forwards',
+    })
+    flow = a
+    a.onfinish = () => {
+      if (flow === a) settle(looks()[0])
+    }
+  }
+  const put = (list: Look[]) => {
+    const [was] = looks()
+    if (list[0] !== was) move(was, list[0])
+    setLooks(list)
+  }
   createEffect(look, (next) => {
     const [now] = looks()
     if (!next) {
-      if (!now || settled()) setLooks([])
+      if (!now || settled()) put([])
       return
     }
     const swap = !now || sameLook(now, next) || (now.id !== next.id && next.kind !== 'image')
-    setLooks(swap ? [next] : [now, next])
+    put(swap ? [next] : [now, next])
   })
   const ready = (l: Look) => {
-    if (looks()[1] === l) setLooks([l])
+    if (looks()[1] === l) put([l])
   }
   // 裏で読んでいるものが手間取るときだけ、待っていることを示す
   const [slow, setSlow] = createSignal(false)
@@ -220,7 +285,8 @@ export function Stage(props: StageProps) {
   }
   onCleanup(() => clearTimeout(timer))
 
-  const lookView = (l: Look, a: () => Item) => {
+  const lookView = (l: Look) => {
+    const a = ownerOf(l)
     const onReady = () => ready(l)
     const onUnsupported = () => setBroken(l.src)
     // 裏で読み直しているものは、出しているものと重ねて鳴らさない
@@ -270,10 +336,17 @@ export function Stage(props: StageProps) {
           onUnsupported={onUnsupported}
         />
       )
+    // 波形はいまの素材の分だけを持つ。押し出しているあいだは届いていた波形を出し続ける
+    let heard: Uint8Array | null = null
+    const wave = () => {
+      const w = shownWave()
+      if (w?.id === l.id) heard = w.wave
+      return heard
+    }
     return (
       <AudioPlayer
         src={l.src}
-        wave={shownWave()?.wave ?? null}
+        wave={wave()}
         name={a().name}
         look="stage"
         jacket={jacketOf(a())}
@@ -351,13 +424,21 @@ export function Stage(props: StageProps) {
           />
         </Match>
         <Match when={looks().length}>
-          <For each={looks()}>
-            {(l, n) => (
-              <div class={styles.look} data-next={n() > 0 || undefined}>
-                {lookView(l, it)}
-              </div>
-            )}
-          </For>
+          <div ref={strip} class={styles.strip}>
+            <For each={[...gone(), ...looks()]}>
+              {(l) => (
+                <div
+                  ref={(el) => panels.set(l, el)}
+                  class={styles.look}
+                  data-next={looks()[1] === l || undefined}
+                  inert={gone().includes(l)}
+                  style={{ translate: `${(slots().get(l) ?? 0) * 100}% 0` }}
+                >
+                  {lookView(l)}
+                </div>
+              )}
+            </For>
+          </div>
           <Show when={slow()}>
             <div class={styles.veil}>
               <Spinner size={28} />

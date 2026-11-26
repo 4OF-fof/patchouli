@@ -114,6 +114,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
               item={a()}
               start={start()}
               near={near()}
+              heading={() => heading}
               outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
             />
             <Slide open={infoShown()} from="right">

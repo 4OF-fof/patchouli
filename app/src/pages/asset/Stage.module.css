@@ -16,6 +16,11 @@
   --player-events: none;
 }
 
+.strip {
+  position: absolute;
+  inset: 0;
+}
+
 .look {
   position: absolute;
   inset: 0;
