@@ -232,7 +232,9 @@ export function Section(props: { label: string; count: number; children?: JSX.El
 export function FolderSection(props: { label: string; count: number; children?: JSX.Element }) {
   return (
     <Section label={props.label} count={props.count}>
-      <div class={styles.folders}>{props.children}</div>
+      <div class={styles.folders} data-reflow>
+        {props.children}
+      </div>
     </Section>
   )
 }

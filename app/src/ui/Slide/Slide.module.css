@@ -9,9 +9,3 @@
 .root[data-from='left'] {
   justify-content: flex-end;
 }
-
-/* 横の要素に重ねて広げているあいだは、その上に描き、下を透かさない */
-.root[data-over] {
-  position: relative;
-  background: var(--paper);
-}

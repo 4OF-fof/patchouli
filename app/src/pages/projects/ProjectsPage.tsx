@@ -50,7 +50,7 @@ export function ProjectsPage() {
   }
 
   const grid = (list: Project[]) => (
-    <div class={styles.grid}>
+    <div class={styles.grid} data-reflow>
       <For each={list}>{(p) => <Card project={p} onOpen={() => open(p.name)} />}</For>
     </div>
   )

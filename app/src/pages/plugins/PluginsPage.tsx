@@ -210,13 +210,13 @@ export function PluginsPage(props: { view: PluginsView }) {
                 when={shown().length}
                 fallback={<EmptyState class={styles.empty} icon="plugin" text="プラグインはまだありません" />}
               >
-                <ul class={styles.grid} aria-label="プラグイン">
+                <ul class={styles.grid} aria-label="プラグイン" data-reflow>
                   <For each={shown()}>{pluginCard}</For>
                 </ul>
               </Show>
             }
           >
-            <ul class={styles.grid} aria-label={TOOLS}>
+            <ul class={styles.grid} aria-label={TOOLS} data-reflow>
               <For each={commands()}>{toolCard}</For>
             </ul>
           </Show>

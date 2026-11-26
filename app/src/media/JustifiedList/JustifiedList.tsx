@@ -1,5 +1,6 @@
 import { For, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { onReflow } from '../../ui/reflow'
 import styles from './JustifiedList.module.css'
 
 export interface JustifiedListProps<T> {
@@ -142,6 +143,8 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
   }
   onSettled(() => {
+    // 列の開け閉めで幅を止めたときは、止めた幅ですぐに並べ直す
+    onReflow(root, update)
     update()
     const s = props.scroll()
     if (!s) return undefined
@@ -171,6 +174,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     <div
       ref={root}
       class={styles.root}
+      data-reflow
       style={{
         height: `${total()}px`,
         '--hh': `${props.height}px`,
