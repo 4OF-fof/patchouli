@@ -51,7 +51,7 @@
   transition-property: height;
 }
 
-.root[data-active] .thumb::before {
+.root[data-axis='y'][data-active] .thumb::before {
   width: 7px;
 }
 
