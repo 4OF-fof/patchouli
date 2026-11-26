@@ -1,9 +1,10 @@
 import { type Accessor, For, Show, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { useLibrary } from '../../app/services'
 import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
 import { sorter } from '../../model/filter'
-import { type Item, NOTE_LABEL } from '../../model/library'
+import { type Item, type Library, NOTE_LABEL } from '../../model/library'
 import { CARD_SIZES, type Sort, cardGapOf, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import { Button } from '../../ui/Button/Button'
@@ -177,11 +178,16 @@ export interface ItemGridProps {
 /** 縦横比を保って段に並べたカード。 */
 export function ItemGrid(props: ItemGridProps) {
   const preview = useHoverPreview()
+  const { lib } = useLibrary()
+  // ひとつ前のライブラリ。そこになかった項目を、新しく加わった項目とする
+  const libs = createMemo((p?: readonly [Library | undefined, Library]) => [p?.[1], lib()] as const)
   return (
     <JustifiedList
       scroll={props.scroll}
       items={props.items}
       ratio={(it) => it.ratio}
+      key={(it) => it.id}
+      fresh={(it) => !libs()[0]?.byId.has(it.id)}
       height={props.c.size()}
       gap={cardGapOf(props.c.size())}
     >

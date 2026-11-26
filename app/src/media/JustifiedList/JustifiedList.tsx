@@ -1,6 +1,7 @@
-import { For, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { onReflow } from '../../ui/reflow'
+import { ms } from '../../ui/tokens'
 import styles from './JustifiedList.module.css'
 
 export interface JustifiedListProps<T> {
@@ -12,6 +13,10 @@ export interface JustifiedListProps<T> {
   /** 段の高さの目安 */
   height: number
   gap?: number
+  /** 項目を見分ける値。渡すと、項目が加わったときや縦横比が変わったときに、カードを前の位置から動かす */
+  key?: (it: T) => string
+  /** 一覧の外から新しく加わった項目か。前の一覧になかった項目がすべてこれに当たるときだけ動かす */
+  fresh?: (it: T) => boolean
   children: (it: T) => JSX.Element
 }
 
@@ -28,6 +33,33 @@ const AHEAD = 1
 /** 最後の段の残りを埋めるもの（.row の ::after）の伸びる割合 */
 const FILL = 999
 
+const ID = 'justified'
+
+interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** 前の項目がすべて同じ順のまま残り、新しい項目が加わったか中身が変わったか。絞り込みや並び順を変えたときは動かさない */
+function grows<T>(old: readonly T[], next: readonly T[], key: (it: T) => string, fresh?: (it: T) => boolean) {
+  if (old.length === next.length && old.every((x, i) => x === next[i])) return false
+  const at = new Map(next.map((it, i) => [key(it), i]))
+  const had = new Set<string>()
+  let last = -1
+  for (const it of old) {
+    const k = key(it)
+    const i = at.get(k)
+    if (i === undefined || i < last) return false
+    last = i
+    had.add(k)
+  }
+  return !fresh || next.every((it) => had.has(key(it)) || fresh(it))
+}
+
+const calm = (el: Element) => !!el.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches
+
 /**
  * 縦横比を保ったまま段の幅いっぱいに並べ、見えている所の近くの段だけを描く。
  * 段の分け方は flex-wrap と同じ規則で求め、段の中の幅は CSS の flex に任せる。
@@ -38,10 +70,18 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   const gap = () => props.gap ?? 8
   const [width, setWidth] = createSignal(0)
   const [view, setView] = createSignal({ top: 0, bottom: 0 })
+  let seen: readonly T[] | undefined
+  let before: Map<string, Box> | undefined
 
   const rows = createMemo((prev: Row<T>[] = []) => {
     const w = width()
     if (!w) return []
+    // 並べ直す前の DOM が残っているうちに、カードの位置を覚える
+    if (props.items !== seen) {
+      if (seen && props.key && elRows.size && !calm(root) && grows(seen, props.items, props.key, props.fresh))
+        before ??= positions()
+      seen = props.items
+    }
     const hh = props.height
     const g = gap()
     const reuse = new Map(prev.map((r) => [r.items[0], r]))
@@ -133,6 +173,75 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       ro.observe(e)
     }
   }
+
+  /** 描いている段のカード。段の子は項目と同じ順に並ぶ */
+  const cards = () => {
+    const key = props.key
+    const out: (readonly [string, HTMLElement])[] = []
+    if (!key) return out
+    for (const [el, r] of elRows)
+      r.items.forEach((it, i) => {
+        const c = el.children[i]
+        if (c instanceof HTMLElement) out.push([key(it), c])
+      })
+    return out
+  }
+  /** カードのいまの位置。動いている途中なら、その途中の位置を覚えて動きを止める */
+  const positions = () => {
+    const at = root.getBoundingClientRect()
+    const out = new Map<string, Box>()
+    for (const [k, el] of cards()) {
+      const r = el.getBoundingClientRect()
+      out.set(k, { x: r.left - at.left, y: r.top - at.top, w: r.width, h: r.height })
+      for (const a of el.getAnimations()) if (a.id === ID) a.cancel()
+    }
+    return out
+  }
+  // 並べ直したあと、カードを覚えた位置から動かす。新しく加わったカードはフェードして出す
+  createEffect(
+    () => rows(),
+    () => {
+      const from = before
+      before = undefined
+      if (!from || !root.isConnected) return
+      const css = getComputedStyle(root)
+      const timing = {
+        duration: ms(css.getPropertyValue('--dur')),
+        easing: css.getPropertyValue('--ease').trim() || 'ease',
+        id: ID,
+      }
+      const at = root.getBoundingClientRect()
+      for (const [k, el] of cards()) {
+        const r = el.getBoundingClientRect()
+        if (!r.width || !r.height) continue
+        const b = from.get(k)
+        if (!b) {
+          el.animate(
+            [
+              { opacity: 0, transform: 'scale(0.9)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            timing,
+          )
+          continue
+        }
+        const x = b.x - (r.left - at.left)
+        const y = b.y - (r.top - at.top)
+        if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5 && Math.abs(b.w - r.width) < 0.5 && Math.abs(b.h - r.height) < 0.5)
+          continue
+        el.animate(
+          [
+            {
+              transformOrigin: '0 0',
+              transform: `translate(${x}px, ${y}px) scale(${b.w / r.width}, ${b.h / r.height})`,
+            },
+            { transformOrigin: '0 0', transform: 'none' },
+          ],
+          timing,
+        )
+      }
+    },
+  )
 
   const update = () => {
     const s = props.scroll()
