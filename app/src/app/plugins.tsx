@@ -126,6 +126,7 @@ export function createPlugins(d: PluginsDeps) {
       const s = (await backend.itemInspections?.(id))?.find((x) => x.plugin === plugin)
       return s && { rows: s.rows, ...(s.data !== undefined && { data: s.data }) }
     },
+    toast: (message, level) => notify(message, level ?? 'info'),
   })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),

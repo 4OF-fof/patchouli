@@ -277,7 +277,12 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   openScreen(id: string, opts?: ScreenOptions): void
   /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の inspect が必要。 */
   inspection(id: string): Promise<Inspection | undefined>
+  /** アプリ本体の通知を表示する。level を省略すると info。 */
+  toast(message: string, level?: ToastLevel): void
 }
+
+/** 通知の重要度。色とアイコンが変わる。 */
+export type ToastLevel = 'info' | 'success' | 'warning' | 'error'
 
 /** WASM の inspect が返したもの。 */
 export interface Inspection {

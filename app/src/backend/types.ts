@@ -545,7 +545,7 @@ export interface Backend {
   uiApi?: (item: UiItem, part: CapPart, plugin: string) => UiApi
   /** プラグインの、ライブラリの操作と、自分の設定と残した値の窓口。 */
   ownApi?: (plugin: string) => OwnApi
-  /** プラグインの page の WASM の窓口。openScreen と inspection は画面の側で足す。 */
+  /** プラグインの page の WASM の窓口。openScreen・inspection・toast は画面の側で足す。 */
   pageApi?: (plugin: string) => Pick<PageApi, 'call' | 'jobs'>
   /** コアの操作の一覧（src-tauri/core/src/ops/list.rs）にある操作を、スクリプトとして呼ぶ。 */
   op?: OpCall

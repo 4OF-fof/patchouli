@@ -119,7 +119,7 @@ export default definePlugin<Csv>({
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(name)` | 項目・タグ・プロジェクトを開く。`{ newTab: true }` で新しいタブで開く          |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
-| `call`・`jobs`・`openScreen`・`inspection`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
+| `call`・`jobs`・`openScreen`・`inspection`・`toast`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
 `items()` が返す項目には、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
@@ -144,7 +144,7 @@ export default definePlugin<Csv>({
 | `items()`                   | プロジェクトの全項目（サブフォルダ内を含む）                                                   |
 | `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                         |
 | `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                        |
-| `call`・`jobs`・`openScreen`・`inspection` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
+| `call`・`jobs`・`openScreen`・`inspection`・`toast` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
 
 `onEditing`・`onChange` は戻り値の関数でリスナーを解除する。
 
@@ -160,6 +160,7 @@ export default definePlugin<Csv>({
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順、終わったものを含む）と、状態が変わったときに呼ばれるリスナー |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を渡すと、画面の `api.targets()` で受け取れる。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
+| `toast(message, level?)`         | アプリ本体の通知を表示する。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる |
 
 `jobs.list()` が返す job は次のプロパティを持つ。
 
@@ -186,7 +187,7 @@ export default definePlugin<Csv>({
 | ----------------------------- | --------------------------------------------------------------------- |
 | `item`                        | `{ id, name, ext, url? }`                                             |
 | `rows`・`data`                | WASM の `inspect` が返した `rows` と `data`                           |
-| `call`・`jobs`・`openScreen`・`inspection` | [page の WASM と画面](#page-の-wasm-と画面)              |
+| `call`・`jobs`・`openScreen`・`inspection`・`toast` | [page の WASM と画面](#page-の-wasm-と画面)              |
 
 ## ライブラリの操作
 
