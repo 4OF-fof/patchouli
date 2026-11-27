@@ -1,16 +1,22 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { useEdits, useLibrary } from '../../app/services'
+import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Project, coverOf, coverTile, newestMoved } from '../../model/library'
 import { PageBar } from '../../shell/band/PageBar'
+import { RenameDialog } from '../../shell/dialogs/RenameDialog'
+import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Button } from '../../ui/Button/Button'
 import { SortButton } from '../../shell/band/SortButton'
 import { EmptyState } from '../../ui/EmptyState/EmptyState'
 import { Icon } from '../../ui/Icon/Icon'
+import type { MenuAction } from '../../ui/Menu/Menu'
+import { Presence } from '../../ui/Presence/Presence'
 import { Heading } from '../collection/collection'
 import { nextDue, taskCount } from '../project/due'
+import { useRemoveProject } from '../project/remove'
+import { screenIcon } from '../screen'
 import shared from '../collection/Collection.module.css'
 import styles from './ProjectsPage.module.css'
 
@@ -27,9 +33,13 @@ const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, 'ja')
 /** プロジェクト一覧。ピン留めとその他に分けてカードを並べる。 */
 export function ProjectsPage() {
   const page = usePage()
-  const { lib, pinnedProjects } = useLibrary()
+  const backend = useBackend()
+  const { lib, pinnedProjects, screens } = useLibrary()
   const edits = useEdits()
+  const overlay = useOverlay()
+  const removeProject = useRemoveProject()
   const [sortBy, setSortBy] = createSignal<ProjectSort>('moved')
+  const [renaming, setRenaming] = createSignal<string>()
 
   const sorted = createMemo(() => {
     const l = lib()
@@ -48,10 +58,49 @@ export function ProjectsPage() {
   const open = (name: string, newTab = false) => {
     page.open({ s: 'project', name }, { newTab })
   }
+  const openMenu = (e: MouseEvent, name: string) => {
+    e.preventDefault()
+    const tools = screens().flatMap((s): MenuAction[] =>
+      s.project
+        ? [
+            {
+              label: s.project,
+              icon: screenIcon(s),
+              onSelect: () => page.open({ s: 'screen', plugin: s.plugin, id: s.id, project: name }),
+            },
+          ]
+        : [],
+    )
+    overlay.menu({
+      label: `プロジェクト「${name}」`,
+      at: { x: e.clientX, y: e.clientY },
+      items: [
+        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => open(name, true) },
+        {
+          label: 'サイドバーにピン留め',
+          icon: 'pin',
+          checked: pinnedProjects().includes(name),
+          onSelect: () => edits.toggleProjectPin(name),
+        },
+        { label: '名前を変更', icon: 'rename', disabled: !backend.renameProject, onSelect: () => setRenaming(name) },
+        ...(tools.length ? ['separator' as const, ...tools] : []),
+        'separator',
+        {
+          label: '削除',
+          icon: 'trash',
+          danger: true,
+          disabled: !backend.deleteProject,
+          onSelect: () => void removeProject(name),
+        },
+      ],
+    })
+  }
 
   const grid = (list: Project[]) => (
     <div class={styles.grid} data-reflow>
-      <For each={list}>{(p) => <Card project={p} onOpen={() => open(p.name)} />}</For>
+      <For each={list}>
+        {(p) => <Card project={p} onOpen={() => open(p.name)} onMenu={(e) => openMenu(e, p.name)} />}
+      </For>
     </div>
   )
 
@@ -80,11 +129,20 @@ export function ProjectsPage() {
           </Show>
         </div>
       </div>
+      <Presence when={renaming()} keyed>
+        {(name) => (
+          <RenameDialog
+            name={name}
+            onRename={(to) => edits.renameProject(name, to)}
+            onClose={() => setRenaming(undefined)}
+          />
+        )}
+      </Presence>
     </div>
   )
 }
 
-function Card(props: { project: Project; onOpen: () => void }) {
+function Card(props: { project: Project; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
   const name = () => props.project.name
   const items = () => lib().inProject(name())
@@ -97,7 +155,13 @@ function Card(props: { project: Project; onOpen: () => void }) {
   const tasks = () => taskCount(props.project.cover)
   const faces = () => coverOf(lib(), props.project, 5).map(coverTile)
   return (
-    <button type="button" class={styles.card} onClick={() => props.onOpen()} {...middleClick(() => props.onOpen())}>
+    <button
+      type="button"
+      class={styles.card}
+      onClick={() => props.onOpen()}
+      {...middleClick(() => props.onOpen())}
+      onContextMenu={(e) => props.onMenu(e)}
+    >
       <span class={styles.faces} data-n={faces().length} aria-hidden="true">
         <Show when={faces().length} fallback={<Icon name="project" size={24} />}>
           <For each={faces()}>

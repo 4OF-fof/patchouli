@@ -141,6 +141,8 @@ export interface ScreenInfo extends UiRef {
   nav: boolean
   /** タブで開けるか。false ならナビと同じく画面を 1 つだけ持つ。 */
   tab: boolean
+  /** プロジェクトの右クリックメニューに出す項目名。 */
+  project?: string
 }
 
 export interface Problem {

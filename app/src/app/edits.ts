@@ -346,7 +346,13 @@ export function createEdits(d: EditsDeps) {
       await rename(from, to)
       setLib(withRenamedProject(lib(), from, to))
       setPinnedProjects(pinnedProjects().map((n) => (n === from ? to : n)))
-      eachStack((s) => s.map((v) => (v.s === 'project' && v.name === from ? { s: 'project', name: to } : v)))
+      eachStack((s) =>
+        s.map((v) => {
+          if (v.s === 'project' && v.name === from) return { s: 'project', name: to }
+          if (v.s === 'screen' && v.project === from) return { ...v, project: to }
+          return v
+        }),
+      )
       saveState()
     })
   }

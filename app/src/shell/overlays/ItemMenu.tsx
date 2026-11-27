@@ -1,12 +1,10 @@
 import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Library, Place } from '../../model/library'
-import { Button } from '../../ui/Button/Button'
 import { Chip } from '../../ui/Chip/Chip'
-import { Dialog } from '../../ui/Dialog/Dialog'
 import { ICON_NAMES, Icon, type IconName } from '../../ui/Icon/Icon'
-import { Input } from '../../ui/Input/Input'
 import { Menu, type MenuAction, type MenuEntry } from '../../ui/Menu/Menu'
 import { TagPicker } from '../../ui/TagPicker/TagPicker'
+import { RenameDialog } from '../dialogs/RenameDialog'
 import { commonPlace, placeMenu } from '../selection/places'
 import styles from './ItemMenu.module.css'
 
@@ -183,13 +181,6 @@ export function ItemMenu(props: ItemMenuProps) {
   }
 
   const countOf = (t: string) => props.items.filter((i) => i.tags.includes(t)).length
-  const [name, setName] = createSignal(one()?.name ?? '')
-  const renamable = () => !!name().trim() && name().trim() !== one()?.name
-  const rename = () => {
-    if (!renamable()) return
-    props.onRename(name().trim())
-    props.onClose()
-  }
   const at = () => (props.anchor ? undefined : { x: props.x, y: props.y })
   // 一覧から 1 つだけ出したときは、何の操作かを名前・種類・タグで示す
   const head = () => {
@@ -250,27 +241,7 @@ export function ItemMenu(props: ItemMenuProps) {
         />
       </Match>
       <Match when={step() === 'rename'}>
-        <Dialog
-          open
-          title="名前を変更"
-          onClose={props.onClose}
-          actions={
-            <>
-              <Button onClick={() => props.onClose()}>キャンセル</Button>
-              <Button variant="primary" disabled={!renamable()} onClick={rename}>
-                変更
-              </Button>
-            </>
-          }
-        >
-          <Input
-            aria-label="新しい名前"
-            value={name()}
-            autofocus
-            onInput={setName}
-            onKeyDown={(e) => e.key === 'Enter' && !e.isComposing && rename()}
-          />
-        </Dialog>
+        <RenameDialog name={one()?.name ?? ''} onRename={props.onRename} onClose={props.onClose} />
       </Match>
     </Switch>
   )

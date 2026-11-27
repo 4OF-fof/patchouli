@@ -8,6 +8,8 @@ export interface ScreenView {
   plugin: string
   id: string
   targets?: string[]
+  /** プロジェクトの右クリックメニューから開いたときのプロジェクト名。 */
+  project?: string
 }
 
 export const screenIcon = (s: ScreenInfo): IconName => ICON_NAMES.find((n) => n === s.icon) ?? 'plugin'
@@ -25,8 +27,9 @@ export const screenPage: Page<ScreenView> = definePage({
   restore: (x, { screens }) => {
     const [plugin, id] = [str(x.plugin), str(x.id)]
     const targets = Array.isArray(x.targets) ? x.targets.filter((t): t is string => typeof t === 'string') : []
+    const project = str(x.project)
     return screens().some((s) => s.plugin === plugin && s.id === id && s.tab) && plugin && id
-      ? { s: 'screen', plugin, id, ...(targets.length && { targets }) }
+      ? { s: 'screen', plugin, id, ...(targets.length && { targets }), ...(project && { project }) }
       : undefined
   },
   component: PluginScreen,

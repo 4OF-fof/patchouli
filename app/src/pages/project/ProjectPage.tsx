@@ -25,6 +25,7 @@ import {
 import { FolderCard } from '../collection/FolderCard'
 import { NameField } from '../item/fields'
 import { Cover } from './Cover'
+import { useRemoveProject } from './remove'
 import type { ProjectView } from '.'
 import shared from '../collection/Collection.module.css'
 import head from '../collection/Head.module.css'
@@ -87,16 +88,8 @@ function Body(props: { project: Project; editing: boolean }) {
     title?.select()
   }
   const pinned = () => pinnedProjects().includes(name())
-  const remove = async () => {
-    const n = name()
-    const ok = await overlay.confirm({
-      title: `プロジェクト「${n}」を削除しますか？`,
-      description: `中の項目（${all().length} 件）とフォルダは所属なしに移動し、概要はごみ箱に移動します。`,
-      confirmLabel: '削除',
-      danger: true,
-    })
-    if (ok) edits.deleteProject(n)
-  }
+  const removeProject = useRemoveProject()
+  const remove = () => removeProject(name())
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
     overlay.menu({
       label: 'その他',
