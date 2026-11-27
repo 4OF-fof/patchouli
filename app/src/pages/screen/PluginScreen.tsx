@@ -67,6 +67,10 @@ export function PluginScreen(props: { view: ScreenView }) {
       if (!lib().projectBy.has(name)) throw new Error(`プロジェクト「${name}」が見つかりません`)
       page.open({ s: 'project', name }, opts)
     },
+    openGroup: (id, opts) => {
+      if (!lib().groupBy.has(id)) throw new Error(`グループ「${id}」が見つかりません`)
+      page.open({ s: 'group', id }, opts)
+    },
     band,
   }
   return (
