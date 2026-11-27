@@ -242,11 +242,46 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     },
   )
 
+  // 幅が変わって並べ直すときは、見えている所の先頭の段の最初の項目を同じ位置に保つ。
+  // 項目は幅が変わる前に覚えておく。幅が変わるときには、上にある一覧がすでに並び直していることがあるため。
+  // スクロールしていなければ、最初に覚えた項目を使い続ける。
+  // 並べ直すたびに段の先頭の項目で覚え直すと、列の開け閉めをくり返すうちに前へずれていく
+  let anchor: { item: T; d: number; top: number; items: readonly T[] } | undefined
+  let keep = false
+  const visibleTop = (s: HTMLElement) => s.getBoundingClientRect().top - root.getBoundingClientRect().top
+  const anchorAt = (s: HTMLElement) => {
+    const vt = visibleTop(s)
+    if (vt <= 0) return undefined
+    const o = offsets()
+    const rs = rows()
+    let a = 0
+    while (a < rs.length && (o[a + 1] ?? 0) <= vt) a++
+    const it = rs[a]?.items[0]
+    return it === undefined ? undefined : { item: it, d: (o[a] ?? 0) - vt, top: s.scrollTop, items: props.items }
+  }
+  createEffect(
+    () => offsets(),
+    (o) => {
+      if (!keep) return
+      keep = false
+      const s = props.scroll()
+      const k = anchor
+      if (!s || !k || !root.isConnected) return
+      const i = rows().findIndex((r) => r.items.includes(k.item))
+      if (i < 0) return
+      s.scrollTop += (o[i] ?? 0) - k.d - visibleTop(s)
+      k.top = s.scrollTop
+    },
+  )
+
   const update = () => {
     const s = props.scroll()
     if (!s) return
-    setWidth(root.clientWidth)
-    const top = s.getBoundingClientRect().top - root.getBoundingClientRect().top
+    const w = root.clientWidth
+    if (w !== width() && rows().length) keep = !!anchor
+    else if (!anchor || anchor.top !== s.scrollTop || anchor.items !== props.items) anchor = anchorAt(s)
+    setWidth(w)
+    const top = visibleTop(s)
     const h = s.clientHeight
     setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
   }

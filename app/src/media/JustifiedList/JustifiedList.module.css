@@ -2,6 +2,7 @@
   --thumb-h: auto;
   --card-why: none;
   position: relative;
+  overflow-anchor: none;
 }
 .rows {
   position: absolute;

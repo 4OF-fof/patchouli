@@ -145,12 +145,16 @@ export function ScrollbarHost() {
     if (!e.relatedTarget) setNear(false)
   }
   const hide = () => show(undefined)
+  // 列の開け閉めなどで要素の大きさが変わったら、つまみを要素の端に合わせ直す
+  let sized: ResizeObserver | undefined
 
   createEffect(host, ({ doc, win }) => {
     doc.addEventListener('scroll', onScroll, { capture: true, passive: true })
     doc.addEventListener('pointermove', onMove, { passive: true })
     doc.addEventListener('pointerout', onLeave)
     win.addEventListener('resize', hide)
+    const ro = new ResizeObserver(() => show(bar()))
+    sized = ro
     return () => {
       clearTimeout(idle)
       cancelAnimationFrame(frame)
@@ -158,8 +162,18 @@ export function ScrollbarHost() {
       doc.removeEventListener('pointermove', onMove)
       doc.removeEventListener('pointerout', onLeave)
       win.removeEventListener('resize', hide)
+      ro.disconnect()
     }
   })
+  createEffect(
+    () => bar()?.el,
+    (t) => {
+      const ro = sized
+      if (!ro || !t) return undefined
+      ro.observe(t)
+      return () => ro.unobserve(t)
+    },
+  )
   onCleanup(() => clearTimeout(idle))
 
   const y = () => bar()?.axis !== 'x'
