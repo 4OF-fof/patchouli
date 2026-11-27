@@ -79,6 +79,12 @@ const near = (keys: string[], a: string, b: string) => {
 const calm = (grid: HTMLElement | undefined) =>
   !grid?.isConnected || !!grid.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** スクロールする枠の見えている所にかかるか */
+const seen = (port: HTMLElement, ...rs: (DOMRect | undefined)[]) => {
+  const p = port.getBoundingClientRect()
+  return rs.some((r) => r && r.bottom > p.top && r.top < p.bottom)
+}
+
 /** 重ねている前の中身を外す。動きの途中で次の動きを始めるときは、先に外してから測る */
 const fades = new WeakMap<HTMLElement, () => void>()
 
@@ -127,8 +133,14 @@ function crossfade(el: HTMLElement, old: HTMLElement, at: DOMRect, timing: Keyfr
  * 表から外れた行は元の位置に残して縮めながら消し、表に加わった行は高さ 0 から広げる。
  * swap を渡すと、to の項目の行が from の項目の行を引き継ぐ。承認して次の項目を開くとき、開いた枠をその場に残すのに使う。
  * 動いている途中で書き換えたときは、その高さから続ける。
+ * port の見えている所に書き換えの前後どちらでもかからない行は、動かさずにすぐ変える。見えている所の位置は change の中で保つ。
  */
-export function morph(grid: HTMLElement | undefined, change: () => void, swap?: { from: string; to: string }) {
+export function morph(
+  grid: HTMLElement | undefined,
+  port: HTMLElement,
+  change: () => void,
+  swap?: { from: string; to: string },
+) {
   if (!grid || calm(grid)) return change()
   const timing = timingOf(grid)
   const before = rowsOf(grid)
@@ -161,7 +173,7 @@ export function morph(grid: HTMLElement | undefined, change: () => void, swap?: 
   const order = [...before.keys()]
   order.forEach((k, i) => {
     const el = before.get(k)!
-    if (heir.has(k) || el.isConnected) return
+    if (heir.has(k) || el.isConnected || !seen(port, rects.get(k))) return
     const next = order
       .slice(i + 1)
       .map((x) => heir.get(x))
@@ -181,6 +193,7 @@ export function morph(grid: HTMLElement | undefined, change: () => void, swap?: 
   })
   for (const [k, el] of after) {
     const p = from.get(k)
+    if (!seen(port, el.getBoundingClientRect(), p === undefined ? undefined : rects.get(p))) continue
     const to = boxOf(el)
     if (p === undefined) {
       el.animate(
@@ -206,14 +219,14 @@ export function morph(grid: HTMLElement | undefined, change: () => void, swap?: 
   }
 }
 
-/** 表に加わった行を高さ 0 から広げる。 */
-export function enter(grid: HTMLElement | undefined, keys: string[]) {
+/** 表に加わった行のうち、port の見えている所にかかるものを高さ 0 から広げる。 */
+export function enter(grid: HTMLElement | undefined, port: HTMLElement, keys: string[]) {
   if (!grid || calm(grid) || keys.length === 0) return
   const timing = timingOf(grid)
   const rows = rowsOf(grid)
   for (const k of keys) {
     const el = rows.get(k)
-    if (!el) continue
+    if (!el || !seen(port, el.getBoundingClientRect())) continue
     el.animate(
       [
         { ...frame(NONE), opacity: 0 },

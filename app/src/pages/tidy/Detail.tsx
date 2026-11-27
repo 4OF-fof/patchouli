@@ -17,6 +17,8 @@ import styles from './Detail.module.css'
 
 export interface DetailProps {
   item: Item
+  /** 表の中の行の番号（aria-rowindex） */
+  index: number
   draft: Draft
   canApprove: boolean
   onEdit: (f: (d: Draft) => void) => void
@@ -76,7 +78,14 @@ export function Detail(props: DetailProps) {
     })
 
   return (
-    <div role="row" aria-selected="true" aria-expanded="true" data-row={props.item.id} class={styles.root}>
+    <div
+      role="row"
+      aria-selected="true"
+      aria-expanded="true"
+      aria-rowindex={props.index}
+      data-row={props.item.id}
+      class={styles.root}
+    >
       <div role="gridcell" class={styles.summary}>
         <button
           type="button"
