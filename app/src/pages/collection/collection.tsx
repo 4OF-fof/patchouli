@@ -1,16 +1,26 @@
-import { type Accessor, For, Show, createMemo, createSignal } from 'solid-js'
+import { type Accessor, Show, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useLibrary } from '../../app/services'
 import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
+import {
+  type Condition,
+  type Facts,
+  type Field,
+  NO_CONDITION,
+  matcher,
+  narrowing,
+  simpleOf,
+} from '../../model/condition'
 import { sorter } from '../../model/filter'
 import { type Item, type Library, NOTE_LABEL } from '../../model/library'
 import { CARD_SIZES, type Sort, cardGapOf, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import { Button, Chip, EmptyState, IconButton, Slide, Slider } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
+import { ConditionChips } from './ConditionChips'
 import { FilterColumn } from './FilterColumn'
-import { type CollectionFilter, type FacetKey, NO_FILTER, chipLabel, facetsOf, filtering, matcher } from './filter'
+import { choicesOf, chipsOf, facetsOf } from './filter'
 import { Tile } from './Tile'
 import styles from './Collection.module.css'
 
@@ -20,52 +30,45 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'kind', label: '種類順' },
 ]
 
-const CHIP_KIND = { kinds: 'state', tags: 'tag', projects: 'project', ages: 'state', states: 'state' } as const
-
 export interface CollectionOpts {
   /** カードのサイズを覚える page の種類 */
   kind: string
   /** 絞り込みの候補を数える項目 */
   items: Accessor<Item[]>
-  facets: FacetKey[]
+  facets: Field[]
   /** 並び順の初期値。なければ設定の並び順 */
   sort?: Sort
+  /** 絞り込みの初期値 */
+  filter?: Condition
+}
+
+/** 種類と重複の見分け方。条件を当てるときに使う */
+export function useFacts(): Facts {
+  const formats = useFormats()
+  const { lib } = useLibrary()
+  return {
+    kindOf: (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? 'その他')),
+    isDup: (it: Item) => lib().dups().has(it.id),
+  }
 }
 
 /** 一覧系の page の並び順・カードのサイズ・絞り込み。 */
 export function createCollection(o: CollectionOpts) {
-  const formats = useFormats()
-  const { lib } = useLibrary()
-  const isDup = (it: Item) => lib().dups().has(it.id)
-  const kindOf = (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? 'その他'))
+  const facts = useFacts()
   const [sortBy, setSortBy] = createSignal<Sort>(o.sort ?? prefs().sort)
-  const [filter, setFilter] = createSignal<CollectionFilter>(NO_FILTER)
+  const [filter, setFilter] = createSignal<Condition>(o.filter ?? NO_CONDITION)
   const [filterOpen, setFilterOpen] = createSignal(false)
+  // 普段の列で表せない条件で開いたときだけ、詳細な絞り込みで開く。切り替えはタブを閉じるまで覚える
+  const [detailed, setDetailed] = createSignal(!simpleOf(o.filter ?? NO_CONDITION))
   // 動かしているあいだの段の高さ。動かし終えたら設定に保存する
   const [sliding, setSliding] = createSignal<number>()
-  const match = createMemo(() => matcher(filter(), kindOf, isDup))
-  const facets = createMemo(() => facetsOf(o.items(), kindOf, isDup, filter()).filter((f) => o.facets.includes(f.key)))
-  const values = (key: FacetKey): readonly string[] => filter()[key]
-  const chips = createMemo(() => {
-    const f = filter()
-    const name = f.name.trim()
-    return [
-      ...(name
-        ? [{ id: 'name', kind: 'state' as const, label: `名前：${name}`, remove: () => setFilter({ ...f, name: '' }) }]
-        : []),
-      ...o.facets.flatMap((key) =>
-        values(key).map((v) => ({
-          id: `${key}:${v}`,
-          kind: CHIP_KIND[key],
-          label: chipLabel(key, v),
-          remove: () => setFilter({ ...f, [key]: values(key).filter((x) => x !== v) }),
-        })),
-      ),
-    ]
-  })
+  const match = createMemo(() => matcher(filter(), facts))
+  const facets = createMemo(() => facetsOf(o.items(), facts, filter(), o.facets))
+  const chips = createMemo(() => chipsOf(filter(), setFilter))
   return {
     kind: o.kind,
-    kindOf,
+    kindOf: facts.kindOf,
+    facts,
     sortBy,
     setSortBy,
     /** 段の高さ（px） */
@@ -78,11 +81,16 @@ export function createCollection(o: CollectionOpts) {
     filter,
     setFilter,
     filterOpen,
+    setFilterOpen,
     toggleFilter: () => setFilterOpen(!filterOpen()),
-    narrowed: () => filtering(filter()),
+    detailed,
+    setDetailed,
+    narrowed: () => narrowing(filter()),
     match,
+    /** 詳細な絞り込みで値を選ぶ候補 */
+    choices: (f: Field) => choicesOf(o.items(), facts, filter(), f),
     /** 絞り込みに当たるものを並び順に並べる */
-    arrange: (items: Item[]) => items.filter(match()).toSorted(sorter(sortBy(), kindOf)),
+    arrange: (items: Item[]) => items.filter(match()).toSorted(sorter(sortBy(), facts.kindOf)),
     facets,
     chips,
   }
@@ -112,11 +120,28 @@ export function FilterToggle(props: { c: Collection }) {
   return <IconButton icon="filter" label="絞り込み" pressed={props.c.filterOpen()} onClick={props.c.toggleFilter} />
 }
 
+export interface FilterSideProps {
+  c: Collection
+  /** 列の見出しの右に置くボタン */
+  tools?: JSX.Element
+  /** 列の下端に置くもの */
+  foot?: JSX.Element
+}
+
 /** 右に開く絞り込みの列。 */
-export function FilterSide(props: { c: Collection }) {
+export function FilterSide(props: FilterSideProps) {
   return (
     <Slide open={props.c.filterOpen()} from="right">
-      <FilterColumn filter={props.c.filter()} onFilter={props.c.setFilter} facets={props.c.facets()} />
+      <FilterColumn
+        filter={props.c.filter()}
+        onFilter={props.c.setFilter}
+        facets={props.c.facets()}
+        choices={props.c.choices}
+        detailed={props.c.detailed()}
+        onDetailed={props.c.setDetailed}
+        tools={props.tools}
+        foot={props.foot}
+      />
     </Slide>
   )
 }
@@ -127,14 +152,8 @@ export function FilterChips(props: { c: Collection; shown: number; total: number
     <Show when={props.c.narrowed()}>
       <div class={styles.chips}>
         <span class={styles.count}>{`${props.shown} / ${props.total} 件`}</span>
-        <For each={props.c.chips()}>
-          {(x) => (
-            <Chip kind={x.kind} onRemove={x.remove} removeLabel={`「${x.label}」を解除`}>
-              {x.label}
-            </Chip>
-          )}
-        </For>
-        <Chip kind="action" onClick={() => props.c.setFilter(NO_FILTER)}>
+        <ConditionChips chips={props.c.chips()} removable />
+        <Chip kind="action" onClick={() => props.c.setFilter(NO_CONDITION)}>
           絞り込みを解除
         </Chip>
       </div>
@@ -154,7 +173,7 @@ export function NoMatch(props: { c: Collection }) {
         icon="filter"
         text="一致する項目がありません"
         action={
-          <Button variant="quiet" onClick={() => props.c.setFilter(NO_FILTER)}>
+          <Button variant="quiet" onClick={() => props.c.setFilter(NO_CONDITION)}>
             絞り込みを解除
           </Button>
         }

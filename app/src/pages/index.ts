@@ -10,6 +10,7 @@ import { projectPage } from './project'
 import { collectionsPage } from './collections'
 import { screenPage } from './screen'
 import { settingsPage } from './settings'
+import { smartPage } from './smart'
 import { pluginPage, pluginsPage, toolPage } from './plugins'
 import { tagPage } from './tag'
 import { tagsPage } from './tags'
@@ -23,6 +24,7 @@ export const PAGES = {
   project: projectPage,
   group: groupPage,
   clist: collectionsPage,
+  smart: smartPage,
   tlist: tagsPage,
   tag: tagPage,
   note: notePage,

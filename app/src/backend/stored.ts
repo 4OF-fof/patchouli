@@ -12,6 +12,7 @@ import {
   frameRatio,
   touchedLabel,
 } from '../model/library'
+import { smartFoldersOf } from '../model/smartFolder'
 import { isSiteIcon } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
 import type { Changed, LibraryState, Opened, Orphan } from './types'
@@ -61,6 +62,9 @@ export interface StoredGroup {
   mtime: number
 }
 
+/** スマートフォルダはファイルから読んだままなので、確かめてから使う */
+export type StoredState = Partial<Omit<LibraryState, 'smartFolders'> & { smartFolders: unknown }>
+
 export interface StoredLibrary<I extends StoredItem = StoredItem> {
   root: string
   /** ライブラリの ID と名前 */
@@ -68,7 +72,7 @@ export interface StoredLibrary<I extends StoredItem = StoredItem> {
   items: I[]
   projects: StoredProject[]
   groups: StoredGroup[]
-  state: Partial<LibraryState>
+  state: StoredState
   tagCovers: Record<string, TagCoverPart[]>
   orphans: Orphan[]
   formats: FormatInfo[]
@@ -80,7 +84,7 @@ export interface StoredChanged<I extends StoredItem = StoredItem> {
   removed: string[]
   projects?: StoredProject[]
   groups?: StoredGroup[]
-  state?: Partial<LibraryState>
+  state?: StoredState
   tagCovers?: Record<string, TagCoverPart[]>
   orphans?: Orphan[]
   problems: string[]
@@ -191,12 +195,18 @@ export function toOpened<I extends StoredItem>(s: StoredLibrary<I>, today: Date,
     ),
     pinnedProjects: s.state.pinnedProjects ?? [],
     pinnedTags: s.state.pinnedTags ?? [],
+    smartFolders: smartFoldersOf(s.state.smartFolders),
     orphans: s.orphans,
     location: s.root,
     libraryName: s.library?.name,
     problems: s.problems,
   }
 }
+
+const stateOf = ({ smartFolders, ...rest }: StoredState): Partial<LibraryState> => ({
+  ...rest,
+  ...(smartFolders !== undefined && { smartFolders: smartFoldersOf(smartFolders) }),
+})
 
 export const toChanged = <I extends StoredItem>(
   s: StoredChanged<I>,
@@ -210,7 +220,7 @@ export const toChanged = <I extends StoredItem>(
     projects: s.projects.toSorted((a, b) => b.mtime - a.mtime).map((p) => toProject(p, today)),
   }),
   ...(s.groups && { groups: s.groups.map((g) => toGroup(g, today)) }),
-  ...(s.state && { state: s.state }),
+  ...(s.state && { state: stateOf(s.state) }),
   ...(s.tagCovers && { tagCovers: toTagCovers(s.tagCovers) }),
   ...(s.orphans && { orphans: s.orphans }),
   problems: s.problems,

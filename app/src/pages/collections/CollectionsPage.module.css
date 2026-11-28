@@ -173,3 +173,92 @@
   border-radius: var(--radius-full);
   background: var(--accent);
 }
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.srow {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-6) var(--space-12) var(--space-6) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-meta);
+  text-align: left;
+  cursor: pointer;
+  transition: scale var(--dur-fast) var(--ease);
+}
+
+.srow:hover {
+  --thumb-zoom: var(--scale-hover);
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+
+.srow:active {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.srow:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.srowFaces {
+  --thumb-h: 100%;
+  width: 132px;
+  height: var(--h-lg);
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.srowMain {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.srowName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+}
+
+.srowName > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.srowCond {
+  color: var(--muted);
+}
+
+.ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srowCount {
+  flex: none;
+  color: var(--muted);
+}

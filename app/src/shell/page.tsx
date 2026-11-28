@@ -2,6 +2,7 @@ import { type Accessor, type Component, createContext, useContext } from 'solid-
 import type { JSX } from '@solidjs/web'
 import type { Tab } from '../app/view'
 import type { Library } from '../model/library'
+import type { SmartFolder } from '../model/smartFolder'
 import type { View } from '../pages'
 import type { ScreenInfo } from '../plugins/types'
 import type { IconName } from '@patchouli/ui'
@@ -9,6 +10,7 @@ import type { IconName } from '@patchouli/ui'
 export interface PageEnv {
   lib: Accessor<Library>
   screens: Accessor<ScreenInfo[]>
+  smartFolders: Accessor<SmartFolder[]>
 }
 
 export interface PageDef<V extends { s: string }> {

@@ -173,6 +173,8 @@ pub struct LibraryState {
     pub pins: Vec<String>,
     pub pinned_projects: Vec<String>,
     pub pinned_tags: Vec<String>,
+    /// スマートフォルダ。条件の形は本体が決め、コアは中身を見ずに保存する
+    pub smart_folders: Vec<Value>,
 }
 
 #[derive(Debug, Serialize)]

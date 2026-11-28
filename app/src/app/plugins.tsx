@@ -12,6 +12,7 @@ import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
+import type { SmartFolder } from '../model/smartFolder'
 import type { View } from './view'
 import { noteSyntax as syntaxFor } from '../editor/codeView'
 import { embedOf as embedFor } from '../editor/embed'
@@ -32,6 +33,7 @@ export interface PluginsDeps {
   setScreens: (s: ScreenInfo[]) => void
   setPinnedProjects: (n: string[]) => void
   setPinnedTags: (t: string[]) => void
+  setSmartFolders: (f: SmartFolder[]) => void
   selection: Selection
   go: (v: View) => void
   openItem: (id: string) => void
@@ -54,7 +56,7 @@ export interface MenuAt {
 
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
-  const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, selection } = d
+  const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, setSmartFolders, selection } = d
   const { go, openItem, notify, failOpen } = d
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
@@ -232,6 +234,7 @@ export function createPlugins(d: PluginsDeps) {
       setScreens(o.screens ?? [])
       setPinnedProjects(o.pinnedProjects)
       setPinnedTags(o.pinnedTags)
+      setSmartFolders(o.smartFolders)
       setPlugged(plugged() + 1)
       if (stale() !== 'app') setStale('screens')
       if (o.problems.length) {

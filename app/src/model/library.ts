@@ -649,11 +649,10 @@ const faceRank = (lib: Library, it: Item) =>
   it.note ? 2 : it.thumb ? 0 : lib.formats.get(it.ext)?.thumbnail && !it.thumbFailed ? 1 : 3
 
 /** グループの束に重ねて見せる項目。表紙に向くものを先に、新しい順で 3 件まで */
-export const facesOf = (lib: Library, groupId: string) =>
-  lib
-    .inGroup(groupId)
-    .toSorted((a, b) => faceRank(lib, a) - faceRank(lib, b) || newerFirst(a, b))
-    .slice(0, 3)
+export const facesIn = (lib: Library, items: readonly Item[]) =>
+  items.toSorted((a, b) => faceRank(lib, a) - faceRank(lib, b) || newerFirst(a, b)).slice(0, 3)
+
+export const facesOf = (lib: Library, groupId: string) => facesIn(lib, lib.inGroup(groupId))
 
 export const daysBefore = (today: Date, t: Date) => Math.max(0, Math.round((startOfDay(today) - startOfDay(t)) / DAY))
 

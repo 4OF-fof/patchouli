@@ -88,7 +88,7 @@ export function sampleBackend(): Backend {
       },
     },
     async open() {
-      return { lib, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS, problems: [] }
+      return { lib, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS, smartFolders: [], problems: [] }
     },
     async saveItem(id, patch) {
       change(id, (old) => ({

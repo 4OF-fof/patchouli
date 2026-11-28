@@ -31,6 +31,8 @@ import {
   withoutProject,
 } from '../model/library'
 import { resolvePath } from '../shell/places/places'
+import { type Condition, pruned, withValues } from '../model/condition'
+import { type SmartFolder, newSmartFolderId, newSmartFolderName } from '../model/smartFolder'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
@@ -55,6 +57,8 @@ export interface EditsDeps {
   setPinnedProjects: (n: string[]) => void
   pinnedTags: Accessor<string[]>
   setPinnedTags: (t: string[]) => void
+  smartFolders: Accessor<SmartFolder[]>
+  setSmartFolders: (f: SmartFolder[]) => void
   saveState: () => void
   selection: Selection
   eachStack: (f: (s: View[]) => View[]) => void
@@ -70,6 +74,7 @@ export interface EditsDeps {
 /** 項目・タグ・プロジェクトを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
   const { backend, lib, setLib, pinnedProjects, setPinnedProjects, pinnedTags, setPinnedTags, saveState } = d
+  const { smartFolders, setSmartFolders } = d
   const { selection, eachStack, go, forget, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
@@ -332,6 +337,7 @@ export function createEdits(d: EditsDeps) {
     const re = retag(from, to)
     setLib(withRenamedTag(lib(), from, to, keepFrom))
     setPinnedTags([...new Set(pinnedTags().map(re))])
+    setSmartFolders(smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'tag', re) })))
     eachStack((s) => s.map((v) => (v.s === 'tag' ? { ...v, tag: re(v.tag) } : v)))
     persist(() => backend.renameTag(from, to, keepFrom))
     saveState()
@@ -384,6 +390,9 @@ export function createEdits(d: EditsDeps) {
       await rename(from, to)
       setLib(withRenamedProject(lib(), from, to))
       setPinnedProjects(pinnedProjects().map((n) => (n === from ? to : n)))
+      setSmartFolders(
+        smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'project', (v) => (v === from ? to : v)) })),
+      )
       eachStack((s) =>
         s.map((v) => {
           if (v.s === 'project' && v.name === from) return { s: 'project', name: to }
@@ -408,6 +417,48 @@ export function createEdits(d: EditsDeps) {
       saveState()
       notify(`プロジェクト「${name}」を削除し、中の項目を所属なしに移動しました`, 'success')
     })
+  }
+  const smartFolderNamed = (name: string, except?: string) =>
+    smartFolders().some((f) => f.name === name && f.id !== except)
+  const createSmartFolder = (filter: Condition, name = newSmartFolderName(smartFolders())) => {
+    if (smartFolderNamed(name)) {
+      notify(`スマートフォルダ「${name}」はすでに存在します`, 'error')
+      return undefined
+    }
+    const f: SmartFolder = { id: newSmartFolderId(), name, filter: pruned(filter) }
+    setSmartFolders([...smartFolders(), f])
+    saveState()
+    return f
+  }
+  /** 条件なしのスマートフォルダを作り、名前を入力できるようにして開く */
+  const newSmartFolder = (filter: Condition) => {
+    const f = createSmartFolder(filter)
+    if (f) go({ s: 'smart', id: f.id, editing: true })
+  }
+  const renameSmartFolder = (id: string, to: string) => {
+    const name = to.trim()
+    if (!name || smartFolders().find((f) => f.id === id)?.name === name) return
+    if (smartFolderNamed(name, id)) {
+      notify(`スマートフォルダ「${name}」はすでに存在します`, 'error')
+      return
+    }
+    setSmartFolders(smartFolders().map((f) => (f.id === id ? { ...f, name } : f)))
+    saveState()
+  }
+  const saveSmartFolder = (id: string, filter: Condition) => {
+    setSmartFolders(smartFolders().map((f) => (f.id === id ? { ...f, filter: pruned(filter) } : f)))
+    saveState()
+  }
+  const deleteSmartFolder = (id: string) => {
+    const f = smartFolders().find((x) => x.id === id)
+    if (!f) return
+    setSmartFolders(smartFolders().filter((x) => x.id !== id))
+    eachStack((s) => {
+      const rest = s.filter((v) => !(v.s === 'smart' && v.id === id))
+      return rest.length ? rest : [{ s: 'clist' }]
+    })
+    saveState()
+    notify(`スマートフォルダ「${f.name}」を削除しました`, 'success')
   }
   const [orphans, setOrphans] = createSignal(d.orphans ?? [])
   const [orphansHeld, setOrphansHeld] = createSignal(false)
@@ -478,6 +529,11 @@ export function createEdits(d: EditsDeps) {
     saveProjectCover,
     renameProject,
     deleteProject,
+    createSmartFolder,
+    newSmartFolder,
+    renameSmartFolder,
+    saveSmartFolder,
+    deleteSmartFolder,
     orphans,
     setOrphans,
     orphansHeld,

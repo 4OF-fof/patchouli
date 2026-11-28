@@ -101,7 +101,7 @@ export function TidyPage(props: { view: TidyView }) {
       .pending()
       .filter((it) => !done().has(it.id)),
   )
-  const c = createCollection({ kind: 'tidy', items: waiting, facets: ['kinds', 'projects', 'ages'] })
+  const c = createCollection({ kind: 'tidy', items: waiting, facets: ['kind', 'project', 'age'] })
   const rows = createMemo(() => {
     const o = order()
     return waiting()

@@ -36,6 +36,7 @@ import {
 import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
 import { type Library, hasTag, tagClash } from './model/library'
+import type { SmartFolder } from './model/smartFolder'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './media/HoverPreview/HoverPreview'
@@ -72,6 +73,7 @@ export interface AppProps {
   backend: Backend
   pinnedProjects?: string[]
   pinnedTags?: string[]
+  smartFolders?: SmartFolder[]
   orphans?: Orphan[]
   location?: string
   libraryName?: string
@@ -135,12 +137,24 @@ export function App(props: AppProps) {
     screens: props.screens,
     pinnedProjects: props.pinnedProjects,
     pinnedTags: props.pinnedTags,
+    smartFolders: props.smartFolders,
     backend,
     persist,
   })
-  const { lib, setLib, screens, setScreens, pinnedProjects, setPinnedProjects, pinnedTags, setPinnedTags, saveState } =
-    library
-  const views = createViews({ lib, screens })
+  const {
+    lib,
+    setLib,
+    screens,
+    setScreens,
+    pinnedProjects,
+    setPinnedProjects,
+    pinnedTags,
+    setPinnedTags,
+    smartFolders,
+    setSmartFolders,
+    saveState,
+  } = library
+  const views = createViews({ lib, screens, smartFolders })
   const { labelOf, iconOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
   // 起動時に出す行き先。前回の状態なら、タブを読んでから決める
@@ -239,6 +253,8 @@ export function App(props: AppProps) {
     setPinnedProjects,
     pinnedTags,
     setPinnedTags,
+    smartFolders,
+    setSmartFolders,
     saveState,
     selection,
     eachStack,
@@ -279,6 +295,7 @@ export function App(props: AppProps) {
     setLib,
     setPinnedProjects,
     setPinnedTags,
+    setSmartFolders,
     setOrphans,
     setOrphansHeld,
     currentTab,
@@ -299,6 +316,7 @@ export function App(props: AppProps) {
     setScreens,
     setPinnedProjects,
     setPinnedTags,
+    setSmartFolders,
     selection,
     go,
     openItem,

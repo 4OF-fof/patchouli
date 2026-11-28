@@ -17,6 +17,7 @@ import {
   createCollection,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
+import { SaveSmartFolder } from '../collection/SaveSmartFolder'
 import styles from '../collection/Collection.module.css'
 
 /** すべての項目の一覧。フォルダ・ピン留めした項目・フォルダに入っていない項目の順に並べる。 */
@@ -27,7 +28,7 @@ export function AllPage() {
   const c = createCollection({
     kind: 'all',
     items: () => lib().items,
-    facets: ['kinds', 'tags', 'projects', 'ages', 'states'],
+    facets: ['kind', 'tag', 'project', 'age', 'state'],
   })
   const [flat, setFlat] = createSignal(false)
 
@@ -105,7 +106,7 @@ export function AllPage() {
           </Show>
         </SelectArea>
       </div>
-      <FilterSide c={c} />
+      <FilterSide c={c} tools={<SaveSmartFolder c={c} />} />
     </div>
   )
 }

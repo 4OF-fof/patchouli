@@ -25,7 +25,7 @@
 /* 本体だけが使う大きさ・重なり・動き */
 :root {
   --w-info: 300px;
-  --w-filter: 230px;
+  --w-filter: 320px;
   --blur: 12px;
   --z-peek: 10;
   --scale-hover: 1.04;

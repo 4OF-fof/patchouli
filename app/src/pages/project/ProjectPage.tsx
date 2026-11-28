@@ -44,7 +44,7 @@ function Body(props: { project: Project; editing: boolean }) {
   const overlay = useOverlay()
   const name = () => props.project.name
   const all = () => lib().inProject(name())
-  const c = createCollection({ kind: 'project', items: all, facets: ['kinds', 'tags', 'ages', 'states'] })
+  const c = createCollection({ kind: 'project', items: all, facets: ['kind', 'tag', 'age', 'state'] })
   const [flat, setFlat] = createSignal(false)
   const [editing, setEditing] = createSignal(props.editing)
 

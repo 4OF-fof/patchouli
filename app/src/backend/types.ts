@@ -31,11 +31,13 @@ import type { OpCall } from '../plugins/ops'
 import type { SearchFn } from '../model/search'
 import type { Page } from '../plugins/links'
 import type { UiApi, UiItem } from '../plugins/ui'
+import type { SmartFolder } from '../model/smartFolder'
 
 export interface LibraryState {
   pins: string[]
   pinnedProjects: string[]
   pinnedTags: string[]
+  smartFolders: SmartFolder[]
 }
 
 /** タブごとの、いまの場所までの画面の並び。中身はファイルから読むので、確かめてから使う。 */
@@ -79,6 +81,7 @@ export interface Opened {
   libraryName?: string
   pinnedProjects: string[]
   pinnedTags: string[]
+  smartFolders: SmartFolder[]
   orphans?: Orphan[]
   /** プラグインが足す画面。 */
   screens?: ScreenInfo[]

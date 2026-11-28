@@ -1,7 +1,9 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
-import { type Project, coverOf, coverTile, newestMoved } from '../../model/library'
+import { NO_CONDITION, describe, matcher } from '../../model/condition'
+import { type Item, type Project, coverOf, coverTile, facesIn, newestMoved, thumbOf } from '../../model/library'
+import type { SmartFolder } from '../../model/smartFolder'
 import { PageBar } from '@patchouli/frame'
 import { RenameDialog } from '../../shell/dialogs/RenameDialog'
 import { useOverlay } from '../../shell/overlay'
@@ -10,10 +12,11 @@ import { middleClick } from '../../shell/tabs/newTab'
 import { Button, EmptyState, Icon, type MenuAction } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
 import { Presence } from '@patchouli/motion'
-import { Heading } from '../collection/collection'
+import { Heading, useFacts } from '../collection/collection'
 import { nextDue, taskCount } from '../project/due'
 import { useRemoveProject } from '../project/remove'
 import { screenIcon } from '../screen'
+import { useRemoveSmartFolder } from '../smart/remove'
 import shared from '../collection/Collection.module.css'
 import styles from './CollectionsPage.module.css'
 
@@ -25,18 +28,77 @@ const SORTS: { value: ProjectSort; label: string }[] = [
   { value: 'count', label: '件数順' },
 ]
 
-const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, 'ja')
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'ja')
 
-/** プロジェクト一覧。ピン留めとその他に分けてカードを並べる。 */
+interface SmartEntry {
+  folder: SmartFolder
+  /** ライブラリ全体で条件に一致する項目 */
+  items: Item[]
+  /** 一致する項目のうち、最も新しい更新が何日前か */
+  moved: number
+}
+
+type Renaming = { kind: 'project'; name: string } | { kind: 'smart'; id: string; name: string }
+
+/** コレクション。ピン留め・プロジェクトのカード・スマートフォルダの行の順に並べる。 */
 export function CollectionsPage() {
   const page = usePage()
   const backend = useBackend()
-  const { lib, pinnedProjects, screens } = useLibrary()
+  const { lib, pinnedProjects, screens, smartFolders } = useLibrary()
   const edits = useEdits()
   const overlay = useOverlay()
+  const facts = useFacts()
   const removeProject = useRemoveProject()
+  const removeSmartFolder = useRemoveSmartFolder()
   const [sortBy, setSortBy] = createSignal<ProjectSort>('moved')
-  const [renaming, setRenaming] = createSignal<string>()
+  const [renaming, setRenaming] = createSignal<Renaming>()
+
+  const smart = createMemo(() => {
+    const entries = smartFolders().map((folder): SmartEntry => {
+      const items = lib().items.filter(matcher(folder.filter, facts))
+      return { folder, items, moved: newestMoved(items, 999) }
+    })
+    const name = (a: SmartEntry, b: SmartEntry) => byName(a.folder, b.folder)
+    return entries.toSorted(
+      sortBy() === 'name'
+        ? name
+        : sortBy() === 'count'
+          ? (a, b) => b.items.length - a.items.length || name(a, b)
+          : (a, b) => a.moved - b.moved || name(a, b),
+    )
+  })
+  const openSmart = (id: string, newTab = false) => page.open({ s: 'smart', id }, { newTab })
+  const openSmartMenu = (e: MouseEvent, f: SmartFolder) => {
+    e.preventDefault()
+    overlay.menu({
+      label: `スマートフォルダ「${f.name}」`,
+      at: { x: e.clientX, y: e.clientY },
+      items: [
+        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => openSmart(f.id, true) },
+        {
+          label: '名前を変更',
+          icon: 'rename',
+          onSelect: () => setRenaming({ kind: 'smart', id: f.id, name: f.name }),
+        },
+        'separator',
+        { label: '削除', icon: 'trash', danger: true, onSelect: () => void removeSmartFolder(f.id) },
+      ],
+    })
+  }
+  const openCreate = (anchor: HTMLElement) =>
+    overlay.menu({
+      label: 'コレクションを作成',
+      anchor,
+      items: [
+        {
+          label: 'プロジェクト',
+          icon: 'project',
+          disabled: !backend.createProject,
+          onSelect: () => void edits.createProject(),
+        },
+        { label: 'スマートフォルダ', icon: 'smartFolder', onSelect: () => edits.newSmartFolder(NO_CONDITION) },
+      ],
+    })
 
   const sorted = createMemo(() => {
     const l = lib()
@@ -79,7 +141,12 @@ export function CollectionsPage() {
           checked: pinnedProjects().includes(name),
           onSelect: () => edits.toggleProjectPin(name),
         },
-        { label: '名前を変更', icon: 'rename', disabled: !backend.renameProject, onSelect: () => setRenaming(name) },
+        {
+          label: '名前を変更',
+          icon: 'rename',
+          disabled: !backend.renameProject,
+          onSelect: () => setRenaming({ kind: 'project', name }),
+        },
         ...(tools.length ? ['separator' as const, ...tools] : []),
         'separator',
         {
@@ -101,41 +168,91 @@ export function CollectionsPage() {
     </div>
   )
 
+  const total = () => lib().projects.length + smartFolders().length
+
   return (
     <div class={shared.root}>
-      <PageBar meta={`${lib().projects.length} 件`}>
-        <Button variant="quiet" icon="plus" onClick={() => void edits.createProject()}>
-          プロジェクトを作成
+      <PageBar meta={`${total()} 件`}>
+        <Button variant="quiet" icon="plus" aria-haspopup="menu" onClick={(e) => openCreate(e.currentTarget)}>
+          コレクションを作成
         </Button>
         <SortButton options={SORTS} value={sortBy()} onChange={setSortBy} />
       </PageBar>
       <div class={shared.main}>
         <div class={styles.content}>
           <Show
-            when={lib().projects.length}
-            fallback={<EmptyState class={shared.empty} icon="project" text="まだプロジェクトがありません" />}
+            when={total()}
+            fallback={<EmptyState class={shared.empty} icon="collection" text="まだコレクションがありません" />}
           >
-            <Show when={pinned().length} fallback={grid(others)}>
+            <Show when={pinned().length}>
               <Heading class={styles.heading} label="ピン留め" count={pinned().length} />
               {grid(pinned)}
-              <Show when={others().length}>
-                <Heading class={styles.heading} label="その他" count={others().length} />
-                {grid(others)}
-              </Show>
+            </Show>
+            <Show when={others().length}>
+              <Heading class={styles.heading} label="プロジェクト" count={others().length} />
+              {grid(others)}
+            </Show>
+            <Show when={smart().length}>
+              <Heading class={styles.heading} label="スマートフォルダ" count={smart().length} />
+              <div class={styles.rows}>
+                <For each={smart()} keyed={(x) => x.folder.id}>
+                  {(x) => (
+                    <SmartRow
+                      entry={x()}
+                      onOpen={() => openSmart(x().folder.id)}
+                      onMenu={(e) => openSmartMenu(e, x().folder)}
+                    />
+                  )}
+                </For>
+              </div>
             </Show>
           </Show>
         </div>
       </div>
       <Presence when={renaming()} keyed>
-        {(name) => (
+        {(r) => (
           <RenameDialog
-            name={name}
-            onRename={(to) => edits.renameProject(name, to)}
+            name={r.name}
+            onRename={(to) =>
+              r.kind === 'smart' ? edits.renameSmartFolder(r.id, to) : edits.renameProject(r.name, to)
+            }
             onClose={() => setRenaming(undefined)}
           />
         )}
       </Presence>
     </div>
+  )
+}
+
+function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
+  const { lib } = useLibrary()
+  const faces = () => facesIn(lib(), props.entry.items).map((it) => thumbOf(it, 'S'))
+  return (
+    <button
+      type="button"
+      class={styles.srow}
+      onClick={() => props.onOpen()}
+      {...middleClick(() => props.onOpen())}
+      onContextMenu={(e) => props.onMenu(e)}
+    >
+      <span class={styles.srowFaces} aria-hidden="true">
+        <For each={[0, 1, 2]}>
+          {(i) => (
+            <span class={styles.face}>
+              <Show when={faces()[i]}>{(f) => <Thumb {...f()} menu={false} />}</Show>
+            </span>
+          )}
+        </For>
+      </span>
+      <span class={styles.srowMain}>
+        <span class={styles.srowName}>
+          <Icon name="smartFolder" size={14} />
+          <span class={styles.ell}>{props.entry.folder.name}</span>
+        </span>
+        <span class={[styles.srowCond, styles.ell]}>{describe(props.entry.folder.filter) || '条件なし'}</span>
+      </span>
+      <span class={styles.srowCount}>{props.entry.items.length} 件</span>
+    </button>
   )
 }
 
