@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { CodeApi, CodeModule, CoverApi, InspectApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
-import { type UiApi, holdStyle, loadUi } from '../../plugins/ui'
+import { type UiApi, holdStyle, loadUi, scriptFailed } from '../../plugins/ui'
 import { Menu, useHost } from '@patchouli/ui'
 import { message } from '../../model/busy'
 import styles from './PluginView.module.css'
@@ -102,6 +102,7 @@ export function PluginView(props: PluginViewProps) {
           unmount = c.render(el, api, host) ?? undefined
         }
       } catch (e) {
+        scriptFailed(props.url, e)
         setError(`プラグインの表示に失敗しました：${message(e)}`)
       }
     },
@@ -123,8 +124,10 @@ export function PluginView(props: PluginViewProps) {
   onSettled(() => {
     const draw = props.draw ?? 'mount'
     const what = draw === 'mount' ? '詳細表示' : '埋め込み表示'
+    let loaded = false
     loadUi(props.url)
       .then(async (mod) => {
+        loaded = true
         if (closed) return
         release = holdStyle(props.url)
         if (props.code !== undefined) {
@@ -161,7 +164,11 @@ export function PluginView(props: PluginViewProps) {
         if (!fn) throw new Error(`${what}の関数（${draw}）が見つかりません`)
         await settle(fn(el, props.api, host))
       })
-      .catch((e: unknown) => setError(`プラグインの表示に失敗しました：${message(e)}`))
+      .catch((e: unknown) => {
+        // 読み込みの失敗は loadUi が知らせる
+        if (loaded) scriptFailed(props.url, e)
+        setError(`プラグインの表示に失敗しました：${message(e)}`)
+      })
       .finally(() => closed || props.onReady?.())
   })
   onCleanup(() => {

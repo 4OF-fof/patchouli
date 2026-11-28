@@ -172,6 +172,20 @@ export interface JobActions {
   onFailed(fn: (f: JobFailed) => void): () => void
 }
 
+/** プラグインのログ 1 行。 */
+export interface PluginLog {
+  /** UNIX 時間（ミリ秒）。 */
+  time: number
+  level: 'info' | 'warn'
+  text: string
+}
+
+/** プラグインごとの直近のログ。開発者モードのとき、プラグインの詳細画面に出す。 */
+export interface PluginLogActions {
+  list(plugin: string): Promise<PluginLog[]>
+  clear(plugin: string): Promise<void>
+}
+
 /** 素材の詳細欄に足す、プラグインの inspect の節。label はスクリプトの inspect.label か、プラグインの名前。 */
 export interface InspectSection {
   plugin: string
@@ -539,6 +553,7 @@ export interface Backend {
   stopPluginWork?(part?: 'thumbnail' | 'waveform' | 'hook' | 'inspect'): Promise<void>
   onHookFailed?(fn: (f: HookFailed) => void): () => void
   jobs?: JobActions
+  pluginLogs?: PluginLogActions
   /** 画面に見えている作成待ちの項目。サムネイルをこれから先に作る。 */
   seenThumbs?(ids: string[]): void
   checking?(): Promise<boolean>

@@ -1,6 +1,7 @@
-import { type Accessor, For, Show, createSignal } from 'solid-js'
+import { type Accessor, For, Show, createEffect, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { useLibrary } from '../../app/services'
+import { useBackend, useLibrary } from '../../app/services'
+import type { PluginLog } from '../../backend/types'
 import { CONFLICT_TYPE, ON, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../../plugins/labels'
 import type { Conflict, PluginStatus, Setting } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
@@ -134,6 +135,54 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
         />
       </Show>
     </Row>
+  )
+}
+
+const clock = (t: number) => new Date(t).toLocaleTimeString('ja-JP', { hour12: false })
+
+/** 開発者モードのとき、プラグインの直近のログを出す。開いているあいだは読み直し続ける。 */
+function Logs(props: { plugin: string }) {
+  const backend = useBackend()
+  const logs = backend.pluginLogs
+  const [dev, setDev] = createSignal(false)
+  const [lines, setLines] = createSignal<PluginLog[]>([])
+  if (logs)
+    void backend.developer?.get().then(
+      (d) => setDev(d.enabled),
+      () => {},
+    )
+  const load = () => void logs?.list(props.plugin).then(setLines, () => {})
+  createEffect(dev, (on) => {
+    if (!on) return undefined
+    load()
+    const t = window.setInterval(load, 1000)
+    return () => clearInterval(t)
+  })
+  const clear = async () => {
+    await logs?.clear(props.plugin)
+    load()
+  }
+  return (
+    <Show when={dev()}>
+      <Heading>ログ</Heading>
+      <Show when={lines().length} fallback={<p class={styles.noLogs}>ログはまだありません</p>}>
+        <ol class={styles.logs}>
+          <For keyed={false} each={lines()}>
+            {(l) => (
+              <li data-level={l().level}>
+                <span class={styles.logTime}>{clock(l().time)}</span>
+                {l().text}
+              </li>
+            )}
+          </For>
+        </ol>
+        <div class={styles.logActions}>
+          <Button size="sm" onClick={() => void clear()}>
+            ログを削除
+          </Button>
+        </div>
+      </Show>
+    </Show>
   )
 }
 
@@ -384,6 +433,7 @@ export function PluginPage(props: { view: PluginView }) {
           )}
         </For>
       </Show>
+      <Logs plugin={p().id} />
     </>
   )
 

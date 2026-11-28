@@ -42,7 +42,7 @@ import type {
 import type { Caller, Detail, FetchInit, Fetched, LinkApi, OwnApi, PageApi } from '../../plugins/sdk'
 import { type OpCall, opsOf } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
-import { type UiApi, type UiItem, type UiModule, loadUi, retireStyles } from '../plugins/ui'
+import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, retireStyles } from '../plugins/ui'
 import type {
   ArchiveActions,
   ArchiveEntry,
@@ -63,6 +63,7 @@ import type {
   JobFailed,
   JobStatus,
   KnownLibrary,
+  PluginLogActions,
   MenuResult,
   PluginWork,
   ThumbApplied,
@@ -271,6 +272,19 @@ const jobs: JobActions = {
   onFailed: (fn) => unlistenOf(listen<JobFailed>('job-failed', (e) => fn(e.payload))),
 }
 
+const pluginLogs: PluginLogActions = {
+  list: (plugin) => invoke('plugin_logs', { plugin }),
+  clear: (plugin) => invoke('clear_plugin_logs', { plugin }),
+}
+
+/** pluginUrl で作った URL のプラグインの ID。 */
+const pluginOfUrl = (url: string) => {
+  const base = convertFileSrc('', 'plugin')
+  if (!url.startsWith(base)) return undefined
+  const id = url.slice(base.length).split(/[/?]/)[0]
+  return id ? decodeURIComponent(id) : undefined
+}
+
 const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs'> => {
   const mine = (all: JobStatus[]) => all.filter((j) => j.plugin === plugin)
   return {
@@ -295,6 +309,11 @@ const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs'> => {
 }
 
 export function tauriBackend(): Backend {
+  onScriptError((url, e) => {
+    const plugin = pluginOfUrl(url)
+    const text = e instanceof Error ? (e.stack ?? e.message) : String(e)
+    if (plugin) invoke('plugin_log', { plugin, text: `スクリプト：${text}` }).catch(() => {})
+  })
   // 開いた直後からサムネイルが届くので、画面が受け取れるようになるまで溜めておく
   const ready: [string, Thumbnail][] = []
   const subs = new Set<(id: string, thumb: Thumbnail) => void>()
@@ -492,6 +511,7 @@ export function tauriBackend(): Backend {
     },
     onHookFailed: (fn) => unlistenOf(listen<HookFailed>('hook-failed', (e) => fn(e.payload))),
     jobs,
+    pluginLogs,
     async stopPluginWork(part) {
       if (part === 'hook') return invoke('stop_hooks')
       await invoke('stop_plugin_work', { part: part ?? null })

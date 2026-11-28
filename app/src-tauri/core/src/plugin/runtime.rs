@@ -17,7 +17,7 @@ use wasmtime::component::{
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use super::{Fit, Manifest, Media, Part, Reads, Registry, Type, UiRef, commands};
+use super::{Fit, Manifest, Media, Part, Reads, Registry, Type, UiRef, commands, logs};
 use crate::ai::{embed, search};
 use crate::net;
 use crate::ops::{self, Caller};
@@ -949,6 +949,7 @@ impl patchouli::plugin::host::Host for HostState {
 
     fn log(&mut self, message: String) {
         log::info!("[{}] {message}", self.current);
+        logs::push(&self.current, logs::Level::Info, &message);
     }
 }
 
@@ -1908,35 +1909,68 @@ impl Runner {
         &self.reg
     }
 
-    fn call<R>(
+    fn call<T>(
         &mut self,
         ext: &str,
         part: Part,
         path: &Path,
         limit: Budget,
-        f: impl FnOnce(&Plugin, &mut Store<HostState>, &str, File) -> wasmtime::Result<R>,
-    ) -> Option<Result<R, String>> {
+        f: impl FnOnce(
+            &Plugin,
+            &mut Store<HostState>,
+            &str,
+            File,
+        ) -> wasmtime::Result<Result<T, String>>,
+    ) -> Option<Result<Result<T, String>, String>> {
         let (i, format) = self.reg.slot(ext, part)?;
         let format = format.to_owned();
         Some(self.run(i, Type::Format, &format, (ext, path, READ_ASSET), limit, f))
     }
 
-    fn run<R>(
+    fn run<T>(
         &mut self,
         i: usize,
         kind: Type,
         format: &str,
         file: Input,
         limit: Budget,
-        f: impl FnOnce(&Plugin, &mut Store<HostState>, &str, File) -> wasmtime::Result<R>,
-    ) -> Result<R, String> {
+        f: impl FnOnce(
+            &Plugin,
+            &mut Store<HostState>,
+            &str,
+            File,
+        ) -> wasmtime::Result<Result<T, String>>,
+    ) -> Result<Result<T, String>, String> {
         self.run_files(i, kind, &[file], limit, |p, s, mut files| {
             f(p, s, format, files.remove(0))
         })
     }
 
     /// files の順に handle を 0 から振って渡す。kind は動かす機能の type で、使える権限が決まる。
-    fn run_files<R>(
+    /// 失敗はプラグインのログにも残す。
+    fn run_files<T>(
+        &mut self,
+        i: usize,
+        kind: Type,
+        files: &[Input],
+        limit: Budget,
+        f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<Result<T, String>>,
+    ) -> Result<Result<T, String>, String> {
+        let id = self.reg.plugins[i].manifest.id.clone();
+        let at = files
+            .first()
+            .and_then(|(_, p, _)| p.file_name())
+            .map(|n| format!("{}: ", n.to_string_lossy()))
+            .unwrap_or_default();
+        let r = self.run_files_raw(i, kind, files, limit, f);
+        match &r {
+            Ok(Err(e)) | Err(e) => logs::warn(&id, &format!("{at}{e}")),
+            Ok(Ok(_)) => {}
+        }
+        r
+    }
+
+    fn run_files_raw<R>(
         &mut self,
         i: usize,
         kind: Type,
@@ -2184,14 +2218,18 @@ impl Runner {
     }
 
     /// files を targets として渡す。頼まれたことと作業用の置き場も返す。
-    fn call_targets<R>(
+    fn call_targets<T>(
         &mut self,
         i: usize,
         files: &[TargetFile],
         context: Context,
         limit: Budget,
-        f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<types::Target>) -> wasmtime::Result<R>,
-    ) -> Result<(R, Ran), String> {
+        f: impl FnOnce(
+            &Plugin,
+            &mut Store<HostState>,
+            Vec<types::Target>,
+        ) -> wasmtime::Result<Result<T, String>>,
+    ) -> Result<(Result<T, String>, Ran), String> {
         let paths: Vec<Input> = files
             .iter()
             .map(|m| (m.ext, m.path, if m.note { READ_NOTE } else { READ_ASSET }))

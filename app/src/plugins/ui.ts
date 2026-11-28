@@ -105,6 +105,15 @@ export const retireStyles = () => {
   }
 }
 
+let report: (url: string, e: unknown) => void = () => {}
+
+/** スクリプトの読み込みと描画の失敗を知らせる先を決める。 */
+export const onScriptError = (fn: (url: string, e: unknown) => void) => {
+  report = fn
+}
+
+export const scriptFailed = (url: string, e: unknown) => report(url, e)
+
 export const loadUi = (url: string): Promise<UiModule> => {
   let m = loaded.get(url)
   if (!m) {
@@ -125,7 +134,10 @@ export const loadUi = (url: string): Promise<UiModule> => {
       return mod
     })
     loaded.set(url, m)
-    m.catch(() => loaded.delete(url))
+    m.catch((e: unknown) => {
+      loaded.delete(url)
+      report(url, e)
+    })
   }
   return m
 }

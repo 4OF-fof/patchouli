@@ -7,6 +7,7 @@ pub mod hooks;
 pub mod inspect;
 pub mod install;
 pub mod jobs;
+pub mod logs;
 pub mod record;
 mod runtime;
 

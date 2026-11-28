@@ -172,3 +172,42 @@
 .text {
   width: 220px;
 }
+.logs {
+  max-height: 320px;
+  overflow-y: auto;
+  margin: var(--space-8) 0 0;
+  padding: var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  list-style: none;
+  font-family: var(--f-mono);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+
+.logs li {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.logs li[data-level='warn'] {
+  color: var(--project);
+}
+
+.logTime {
+  margin-right: var(--space-8);
+  color: var(--muted);
+}
+
+.noLogs {
+  margin: var(--space-8) 0 0;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.logActions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--space-8);
+}

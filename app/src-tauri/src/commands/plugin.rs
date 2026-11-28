@@ -190,6 +190,22 @@ pub fn jobs() -> Vec<patchouli_core::plugin::jobs::JobStatus> {
 }
 
 #[tauri::command]
+pub fn plugin_logs(plugin: String) -> Vec<patchouli_core::plugin::logs::LogLine> {
+    patchouli_core::plugin::logs::list(&plugin)
+}
+
+#[tauri::command]
+pub fn clear_plugin_logs(plugin: String) {
+    patchouli_core::plugin::logs::clear(&plugin);
+}
+
+/// スクリプトの読み込みや描画の失敗を、プラグインのログに残す。
+#[tauri::command]
+pub fn plugin_log(plugin: String, text: String) {
+    patchouli_core::plugin::logs::warn(&plugin, &text);
+}
+
+#[tauri::command]
 pub async fn plugin_data(
     core: State<'_, Core>,
     plugin: String,

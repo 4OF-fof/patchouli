@@ -202,7 +202,7 @@ crate-type = ["cdylib"]
 | `host`     | `setting(key)`：プラグイン設定値の取得                                                     |                                                  |
 | `host`     | `get-data(key)`・`set-data(key, value)`：ライブラリごとに保存するデータの取得・更新        |                                                  |
 | `host`     | `fetch(req)`：HTTP リクエスト（`get`・`post`・`put`・`patch`・`delete`）                   | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
-| `host`     | `log(message)`：ログ出力                                                                   |                                                  |
+| `host`     | `log(message)`：ログ出力。開発者モードのとき、プラグインの詳細画面の「ログ」に表示される   |                                                  |
 | `socket`   | `connect(url, headers)`：WebSocket の接続。返した `connection` の `send(m)`・`receive(timeout-ms)` で送受信する | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
 | `task`     | `progress(value, text, preview)`・`stopping()`・`sleep(ms)`：進み具合の通知・中止の確認・待機 | job の中で使用する。`progress`・`sleep` は job の外では何もせずに戻る |
 | `commands` | `available(name)`・`run(name, args, timeout-ms)`：外部コマンドの確認と実行                 | `dependencies` の `commands`                     |

@@ -278,6 +278,7 @@ interface host {
   /// 待っているあいだに止めるよう頼まれたら（job の中止・プラグインの再読み込み・アプリの終了など）、応答を待たずにエラーを返す。
   fetch: func(req: request) -> result<fetched, string>;
 
+  /// ログに書く。開発者モードのとき、プラグインの詳細画面の「ログ」に出る。
   log: func(message: string);
 }
 
