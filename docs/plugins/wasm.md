@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.16.0;
-            include patchouli:plugin/call-role@0.16.0;
+            include patchouli:plugin/thumbnail-role@0.16.1;
+            include patchouli:plugin/call-role@0.16.1;
         }
     ",
     path: "patchouli/wit",
@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.16.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.16.1` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - 必須の依存クレートは `wit-bindgen` のみ。`Cargo.toml` は次のように書く
 
 ```toml
@@ -168,13 +168,15 @@ crate-type = ["cdylib"]
 
 `page-call` の `call` はファイルを受け取らない点を除いて `format` の `call` と同じ。画面・カード・詳細欄の節のスクリプトの `api.call` から呼ばれる。
 
-`job` の `run` はスクリプトの `api.jobs.start(name, args, place, { lane })` で待ち行列に入れた job を実行する。job はプラグインの列ごとに 1 つずつ順に裏で動き、列どうしは同時に動く。`lane` を省略した job は既定の列に入る。`run` には列の名前は渡されない。
+`job` の `run` はスクリプトの `api.jobs.start(name, args, place, { lane, items })` で待ち行列に入れた job を実行する。job はプラグインの列ごとに 1 つずつ順に裏で動き、列どうしは同時に動く。`lane` を省略した job は既定の列に入る。`run` には列の名前は渡されない。
+
+- `items` に渡した項目の ID は `task::targets` が `target { format, file }` の配列で返す。中身を `host::read` などで読むには、素材は `read.asset`、ノートは `read.note` の権限が要る。`items::get` も使える
 
 - 列どうしは同時に動くため、別の列の job と `host::set-data` のデータ・`commands::spawn` で起動したコマンドを共有する。同じキーのデータを列をまたいで読み書きする場合や、別の列が使っているコマンドを止める場合は、プラグインの側で順序に注意する
 - 返した文はスクリプトの `api.jobs.list()` の `result` で受け取れる。`Err` を返した場合はエラー通知が表示される
 - `task::progress` で渡した `text` と `value` はサイドバーの列ごとの行に表示され、`preview` はスクリプトの `api.jobs` の `preview` に data URL で渡される
 - サイドバーかスクリプトから中止されると `task::stopping` が `true` を返し、`task::sleep`・`host::fetch`・`socket` の `receive` は待機を切り上げて戻る。中止されてから 10 秒以内に戻らない場合は強制終了する
-- job の中の `items::import` と `notes::create` は呼び出した時点でライブラリに追加する。置き場は `api.jobs.start` の `place`
+- job の中の `items::import` と `notes::create` は呼び出した時点でライブラリに追加する。置き場は `api.jobs.start` の `place`。`items::rename`・`set-tags`・`replace` と `notes::write` は使えない
 - プラグインの再読み込みとアプリの終了で、すべての列の待っている job と動いている job は中止される
 
 ### inspect
@@ -204,9 +206,9 @@ crate-type = ["cdylib"]
 | `host`     | `fetch(req)`：HTTP リクエスト（`get`・`post`・`put`・`patch`・`delete`）                   | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
 | `host`     | `log(message)`：ログ出力。開発者モードのとき、プラグインの詳細画面の「ログ」に表示される   |                                                  |
 | `socket`   | `connect(url, headers)`：WebSocket の接続。返した `connection` の `send(m)`・`receive(timeout-ms)` で送受信する | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
-| `task`     | `progress(value, text, preview)`・`stopping()`・`sleep(ms)`：進み具合の通知・中止の確認・待機 | job の中で使用する。`progress`・`sleep` は job の外では何もせずに戻る |
+| `task`     | `progress(value, text, preview)`・`stopping()`・`sleep(ms)`・`targets()`：進み具合の通知・中止の確認・待機・job に渡された項目の取得 | job の中で使用する。job の外では `progress`・`sleep` は何もせずに戻り、`targets` は空を返す |
 | `commands` | `available(name)`・`run(name, args, timeout-ms)`：外部コマンドの確認と実行                 | `dependencies` の `commands`                     |
-| `commands` | `spawn(name, args)`・`status(name)`・`stop(name)`：外部コマンドの常駐・状態の取得・停止    | `dependencies` の `commands`                     |
+| `commands` | `spawn(name, args)`・`status(name)`・`output(name)`・`stop(name)`：外部コマンドの常駐・状態と出力の取得・停止 | `dependencies` の `commands`                     |
 | `commands` | `temp-dir()`：常駐させるコマンドに渡す一時フォルダの取得                                   | `dependencies` の `commands`                     |
 | `items`    | `get(f)`：ID・名前・ノートかどうか・プロジェクト・タグ・メモの取得                         | `read.metadata`                                  |
 | `items`    | `rename(f, name)`・`set-tags(f, tags)`：名前とタグの変更                                   | `write.metadata`                                 |
@@ -222,8 +224,8 @@ crate-type = ["cdylib"]
 - `format` と `inspect` は `read.asset` を指定しなくても渡されたファイルを読み取れる
 - `host::fetch` は `fetched { status, url, headers, content-type, body }` を返す。`url` はリダイレクト解決後の URL であり、リダイレクト先も `fetch` に指定したホストに制限される。レスポンスボディは最大 16 MB。ステータスコードが 200 以外でも `Ok` として返る。`get` では `body` を送れない。`request` の `timeout-ms` は送信開始から受信完了までの時間の上限（ミリ秒）。省略時は 20 秒で、10 分を超える値は 10 分として扱う。待機中に停止を求められると（job の中止・プラグインの再読み込み・アプリの終了など）応答を待たずに `Err` を返す
 - `socket::connect` は `ws`・`wss` の URL を受け付け、接続先は `fetch` に指定したホストに制限される。`Sec-WebSocket-Protocol` 以外のハンドシェイクのヘッダー（`Host`・`Upgrade`・`Sec-WebSocket-*` など）は指定できない。`receive` は `timeout-ms` のあいだに届かなければ `none` を返し、相手が閉じた場合は `Err` を返す。`connection` を破棄すると接続を閉じる
-- `commands::run` の引数に `file` を指定すると実ファイルパスに展開されてコマンドに渡される。標準入力は空で、`timeout-ms` 省略時は 30 秒でタイムアウトする
-- `commands::spawn` は終了を待たずに返る。同じ `name` のコマンドが動いている間は何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了時に、コマンドが起動したプロセスごと停止する。Windows ではアプリが異常終了した場合も停止する。`status` は `none`・`running`・`exited` を返し、`exited` には終了コードと標準出力・標準エラー出力の末尾 64 KB が入る
+- `commands::run` の引数に `file` を指定すると実ファイルパスに展開されてコマンドに渡される。標準入力は空で、`timeout-ms` 省略時は 30 秒でタイムアウトする。10 分を超える値は 10 分として扱う。標準出力・標準エラー出力はすべて返す
+- `commands::spawn` は終了を待たずに返る。同じ `name` のコマンドが動いている間は何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了時に、コマンドが起動したプロセスごと停止する。Windows ではアプリが異常終了した場合も停止する。`status` は `none`・`running`・`exited` を返し、`exited` には終了コードと標準出力・標準エラー出力の末尾 64 KB が入る。`output` は動いているあいだも末尾 64 KB を返し、動いているあいだは `code` が `none` になる。起動していないか `stop` で止めた場合は `none` を返す
 - `commands::temp-dir` はプラグインごとに 1 つのフォルダの絶対パスを返し、なければ作る。`stop` でプラグインのコマンドがすべて止まったとき・プラグインの再読み込み・ライブラリの切り替え・アプリの終了と、アプリの起動時に中身ごと削除される
 - `items`・`notes`・`export` による変更は、`run-menu` または `hook` が `Ok` を返した後にアプリ本体側で反映される。`Err` を返した場合は破棄される。job の中の `items::import` と `notes::create` は呼び出した時点で反映される
 - `export` は `run-menu` 内でのみ使用できる。`export::file` は 1 回の `run-menu` につき 1 ファイルのみ書き出せる。保存先はファイル保存ダイアログでユーザーが選択する

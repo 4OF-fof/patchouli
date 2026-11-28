@@ -171,10 +171,19 @@ pub async fn start_job(
     args: String,
     place: patchouli_core::library::Place,
     lane: Option<String>,
+    items: Option<Vec<String>>,
 ) -> Result<u64, String> {
     let core = core.inner().clone();
     run(move || {
-        patchouli_core::plugin::api::call::start_job(&core, plugin, name, args, place, lane)
+        patchouli_core::plugin::api::call::start_job(
+            &core,
+            plugin,
+            name,
+            args,
+            place,
+            lane,
+            items.unwrap_or_default(),
+        )
     })
     .await
 }

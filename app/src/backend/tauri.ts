@@ -300,6 +300,7 @@ const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs'> => {
           args: JSON.stringify(args ?? null),
           place: place ?? {},
           lane: opts?.lane ?? null,
+          items: opts?.items ?? null,
         }),
       stop: (id) => jobs.stop(id),
       list: async () => mine(await jobs.list()),

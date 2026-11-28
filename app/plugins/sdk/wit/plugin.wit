@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.16.0;
+package patchouli:plugin@0.16.1;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -304,7 +304,7 @@ interface commands {
   /// コマンドが見つかり、版の下限を満たすか。
   available: func(name: string) -> bool;
 
-  /// 標準入力は空にし、timeout-ms（none なら 30 秒）で終わらなければ止める。長さに上限はない。
+  /// 標準入力は空にし、timeout-ms（none なら 30 秒、10 分まで）で終わらなければ止める。出力はすべて返す。
   run: func(name: string, args: list<command-arg>, timeout-ms: option<u32>) -> result<command-output, string>;
 
   /// spawn で起動したコマンドの状態。
@@ -322,6 +322,10 @@ interface commands {
   spawn: func(name: string, args: list<string>) -> result<_, string>;
 
   status: func(name: string) -> spawned;
+
+  /// spawn で起動したコマンドのここまでの出力。stdout と stderr は末尾の 64 KB まで。動いているあいだは code が none。
+  /// 起動していないか、stop で止めたときは none。
+  output: func(name: string) -> option<command-output>;
 
   /// spawn で起動したコマンドを、起動したプロセスごと止める。
   stop: func(name: string);
@@ -409,8 +413,10 @@ interface files {
   write: func(f: file, data: list<u8>) -> result<_, string>;
 }
 
-/// job の進み具合を伝える。job の中でだけ使える。job の外では progress と sleep は何もせずに戻る。
+/// job の進み具合と、job に渡された項目。job の中でだけ使える。job の外では progress と sleep は何もせずに戻り、targets は空を返す。
 interface task {
+  use types.{target};
+
   /// value は 0〜1 で、わからなければ none。text はサイドバーの処理中の欄に出す短い文。
   /// preview は途中の画像（PNG・JPEG・WebP）で、画面のスクリプトが受け取れる。
   progress: func(value: option<f32>, text: string, preview: option<list<u8>>);
@@ -420,6 +426,10 @@ interface task {
 
   /// ms ミリ秒待つ。止めるよう頼まれたら途中で戻る。待つ時間は制限時間に含めない。
   sleep: func(ms: u32);
+
+  /// 画面のスクリプトが jobs.start の items で渡した項目。順番はそのまま。
+  /// host の read などで読むには、素材は read.asset、ノートは read.note の権限が要る。items の get などでも使える。
+  targets: func() -> list<target>;
 }
 
 /// WebSocket。行けるホストと使える機能は host の fetch と同じ。

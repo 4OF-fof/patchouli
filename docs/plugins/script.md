@@ -245,7 +245,7 @@ export default definePlugin({
 | メソッド                         | 内容                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `call(method, args?)`            | WASM の `page-call` を呼び出す。引数と戻り値の扱いは `format` の `call` と同じ                         |
-| `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を指定する（後述） |
+| `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を、`opts.items` で WASM に渡す項目の ID を指定する（後述） |
 | `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を渡すと、画面の `api.targets()` で受け取れる。`{ newTab: true }` で新しいタブで開く |
@@ -258,6 +258,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 - 待っているか動いている job を持てる列は、既定の列を含めて 4 つまで。5 つ目の列に入れようとすると `jobs.start` は失敗する
 - サイドバーには列ごとに 1 行表示され、中止ボタンはその列の動いている job を止める（待っている job は残る）。動いている job がなければ、待っている先頭の job を取り消す
 - 列どうしはプラグインのデータと WASM が起動したコマンドを共有する（[wasm.md](wasm.md#page-call-と-job)）
+- `opts.items` に素材やノートの ID を渡すと、WASM は `task::targets` でファイルとして受け取り、`host::read` で読める（`plugin.json` の `permissions` に素材は `read.asset`、ノートは `read.note` が要る）。存在しない ID があると `jobs.start` は失敗する
 
 `jobs.list()` が返す job は次のプロパティを持つ。
 

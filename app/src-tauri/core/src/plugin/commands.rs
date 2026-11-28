@@ -109,7 +109,7 @@ pub fn older(a: &str, b: &str) -> bool {
 
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 /// プラグインが指定できる長さの上限。
-pub const TIMEOUT_MAX: Duration = Duration::from_secs(120);
+pub const TIMEOUT_MAX: Duration = Duration::from_secs(600);
 
 /// コマンドの名前に使えるのは、英数字と「. _ + -」だけ（パスは書けない）。
 pub fn valid(name: &str) -> bool {
@@ -531,6 +531,17 @@ pub fn status(owner: &str, name: &str) -> Spawned {
             stderr: String::from_utf8_lossy(&take(&r.stderr)).into_owned(),
         }),
     }
+}
+
+/// 常駐させたコマンドのここまでの出力。動いているあいだは code が None。
+pub fn output(owner: &str, name: &str) -> Option<Output> {
+    let mut all = residents();
+    let r = all.get_mut(&(owner.to_owned(), name.to_owned()))?;
+    Some(Output {
+        code: r.poll().flatten(),
+        stdout: take(&r.stdout),
+        stderr: String::from_utf8_lossy(&take(&r.stderr)).into_owned(),
+    })
 }
 
 pub fn stop(owner: &str, name: &str) {

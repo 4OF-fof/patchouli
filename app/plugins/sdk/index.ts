@@ -283,6 +283,8 @@ export interface JobOptions {
    * job は列ごとに 1 つずつ順に動き、列どうしは同時に動く。待っているか動いている job を持てる列は、既定の列を含めて 4 つまで。
    */
   lane?: string
+  /** WASM に渡す項目の ID。WASM は task の targets で受け取る。中身を読むには、素材は read.asset、ノートは read.note の権限が要る。 */
+  items?: string[]
 }
 
 /** WASM の job を動かす API。job はプラグインの列ごとに 1 つずつ順に動く。 */

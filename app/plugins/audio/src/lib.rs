@@ -3,10 +3,10 @@ wit_bindgen::generate!({
         package local:audio;
 
         world audio {
-            include patchouli:plugin/thumbnail-role@0.16.0;
-            include patchouli:plugin/details-role@0.16.0;
-            include patchouli:plugin/excerpt-role@0.16.0;
-            include patchouli:plugin/waveform-role@0.16.0;
+            include patchouli:plugin/thumbnail-role@0.16.1;
+            include patchouli:plugin/details-role@0.16.1;
+            include patchouli:plugin/excerpt-role@0.16.1;
+            include patchouli:plugin/waveform-role@0.16.1;
         }
     ",
     path: "../sdk/wit",

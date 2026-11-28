@@ -36,7 +36,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 16, 0);
+const WIT_VERSION: (u64, u64, u64) = (0, 16, 1);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -402,6 +402,8 @@ pub struct HostState {
     /// 書ききった出力先の番号を知らせる先。
     finished: Option<SyncSender<usize>>,
     job: Option<JobCtx>,
+    /// job に渡された項目。
+    job_targets: Vec<types::Target>,
     /// job に止めるよう頼んだのに気づいた時刻。
     stop_seen: Option<Instant>,
     /// 秘匿ライブラリのファイルを、メディアの読み込みやコマンドに渡すために復号したもの。handle ごと。
@@ -439,6 +441,7 @@ impl HostState {
             outputs: HashMap::new(),
             finished: None,
             job: None,
+            job_targets: Vec::new(),
             stop_seen: None,
             locals: HashMap::new(),
         }
@@ -495,6 +498,14 @@ impl HostState {
             commands::Unmet::Old(v) => format!("{name} のバージョン（{v}）が古すぎます"),
             commands::Unmet::Unknown(e) => format!("{name} のバージョンを確認できません：{e}"),
         })
+    }
+
+    /// targets を書き換える頼みは右クリックメニューとフックの後で起こすので、job の中では受けない。
+    fn outside_job(&self, what: &str) -> Result<(), String> {
+        if self.job.is_some() {
+            return Err(format!("{what} は job の中では使えません"));
+        }
+        Ok(())
     }
 
     fn owner(&self) -> Result<String, String> {
@@ -764,6 +775,15 @@ impl patchouli::plugin::commands::Host for HostState {
         }
     }
 
+    fn output(&mut self, name: String) -> Option<CommandOutput> {
+        let out = commands::output(&self.owner().ok()?, &name)?;
+        Some(CommandOutput {
+            code: out.code,
+            stdout: out.stdout,
+            stderr: out.stderr,
+        })
+    }
+
     fn stop(&mut self, name: String) {
         if let Ok(owner) = self.owner() {
             commands::stop(&owner, &name);
@@ -966,6 +986,7 @@ impl patchouli::plugin::items::Host for HostState {
     }
 
     fn rename(&mut self, f: File, name: String) -> Result<(), String> {
+        self.outside_job("items の rename")?;
         let target = self.target(&f)?;
         self.allow("items.rename", self.id_of(target))?;
         library::check_name(&name)?;
@@ -974,6 +995,7 @@ impl patchouli::plugin::items::Host for HostState {
     }
 
     fn set_tags(&mut self, f: File, tags: Vec<String>) -> Result<(), String> {
+        self.outside_job("items の set-tags")?;
         let target = self.target(&f)?;
         self.allow("items.setTags", self.id_of(target))?;
         let mut out: Vec<String> = Vec::new();
@@ -1007,6 +1029,7 @@ impl patchouli::plugin::items::Host for HostState {
     }
 
     fn replace(&mut self, target: File, source: File) -> Result<(), String> {
+        self.outside_job("items の replace")?;
         let target = self.asset_target(&target)?;
         self.allow("items.replace", self.id_of(target))?;
         let path = self.created(&source)?.to_owned();
@@ -1034,6 +1057,7 @@ impl patchouli::plugin::notes::Host for HostState {
     }
 
     fn write(&mut self, f: File, body: String) -> Result<(), String> {
+        self.outside_job("notes の write")?;
         let target = self.note_target(&f)?;
         self.allow("notes.write", self.id_of(target))?;
         let base = match self.bases.get(&target) {
@@ -1111,6 +1135,10 @@ impl patchouli::plugin::task::Host for HostState {
             std::thread::sleep(left.min(Duration::from_millis(50)));
         }
         self.outside += begun.elapsed();
+    }
+
+    fn targets(&mut self) -> Vec<types::Target> {
+        self.job_targets.clone()
     }
 }
 
@@ -2455,24 +2483,43 @@ impl Runner {
     }
 
     /// WASM の job を動かす。作ったものと進み具合は ctx の受け手に渡す。
+    /// files は jobs.start の items で渡された項目で、task の targets で受け取れる。
     pub fn job(
         &mut self,
         plugin: &str,
         name: &str,
         args: &str,
+        files: &[TargetFile],
         ctx: JobCtx,
     ) -> Result<Option<String>, String> {
         let i = self.reg.page_wasm(plugin, true)?;
+        let paths: Vec<Input> = files
+            .iter()
+            .map(|m| (m.ext, m.path, if m.note { READ_NOTE } else { READ_ASSET }))
+            .collect();
         let st = self.store.data_mut();
         st.job = Some(ctx);
         st.stop_seen = None;
         st.context = Context::Job;
         st.env.clone_from(&self.env);
-        let r = self.run_files(i, Type::Page, &[], JOB_LIMIT, |p, s, _| {
+        st.items = files.iter().map(|m| m.info.clone()).collect();
+        st.targets = files.len();
+        let r = self.run_files(i, Type::Page, &paths, JOB_LIMIT, |p, s, handles| {
+            s.data_mut().job_targets = files
+                .iter()
+                .zip(handles)
+                .map(|(m, file)| types::Target {
+                    format: m.ext.to_owned(),
+                    file,
+                })
+                .collect();
             p.call_job(s, name, args)
         });
         let st = self.store.data_mut();
         st.job = None;
+        st.job_targets.clear();
+        st.items.clear();
+        st.targets = 0;
         st.stop_seen = None;
         st.context = Context::Other;
         st.env = None;

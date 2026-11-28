@@ -13,9 +13,9 @@ use serde::Serialize;
 
 use crate::Core;
 use crate::library::Place;
-use crate::plugin::api::env_of;
 use crate::plugin::api::menu::{add_from_job, named};
-use crate::plugin::{JobCtx, JobSink, Runner};
+use crate::plugin::api::{env_of, info_of};
+use crate::plugin::{JobCtx, JobSink, Runner, TargetFile};
 use crate::session::with_session;
 
 /// 終わった job を、プラグインの列ごとに残しておく数。
@@ -73,6 +73,8 @@ struct Entry {
     status: JobStatus,
     session: u64,
     args: String,
+    /// WASM に task の targets で渡す項目の ID。
+    targets: Vec<String>,
     place: Place,
     stop: Arc<AtomicBool>,
 }
@@ -174,6 +176,7 @@ fn check_lane(lane: &str) -> Result<(), String> {
 }
 
 /// plugin の job の name を列 lane（none なら既定の列）の待ち行列に入れる。作ったものは place に置く。
+/// targets の項目は WASM が task の targets で受け取る。
 pub fn start(
     core: &Core,
     plugin: String,
@@ -181,12 +184,16 @@ pub fn start(
     args: String,
     place: Place,
     lane: Option<String>,
+    targets: Vec<String>,
 ) -> Result<u64, String> {
     if let Some(l) = &lane {
         check_lane(l)?;
     }
     let (session, label) = with_session(core.current(), |s| {
         let i = s.plugins.page_wasm(&plugin, true)?;
+        for id in &targets {
+            s.lib.file(id)?;
+        }
         Ok((s.id, s.plugins.plugin_name(i).to_owned()))
     })?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -221,6 +228,7 @@ pub fn start(
             },
             session,
             args,
+            targets,
             place,
             stop: Arc::new(AtomicBool::new(false)),
         });
@@ -291,6 +299,7 @@ struct Next {
     id: u64,
     name: String,
     args: String,
+    targets: Vec<String>,
     place: Place,
     session: u64,
     stop: Arc<AtomicBool>,
@@ -313,6 +322,7 @@ fn work(core: &Core, key: &LaneKey) {
                         id: e.status.id,
                         name: e.status.name.clone(),
                         args: e.args.clone(),
+                        targets: e.targets.clone(),
                         place: e.place.clone(),
                         session: e.session,
                         stop: Arc::clone(&e.stop),
@@ -367,12 +377,29 @@ fn work(core: &Core, key: &LaneKey) {
 }
 
 fn run(core: &Core, plugin: &str, job: &Next) -> Result<Option<String>, String> {
-    let (reg, thumbs) = with_session(core.current(), |s| {
+    let (reg, thumbs, found) = with_session(core.current(), |s| {
         if s.id != job.session {
             return Err("ライブラリを開き直したため、実行できませんでした".into());
         }
-        Ok((Arc::clone(&s.plugins), s.thumbs.clone()))
+        let found = job
+            .targets
+            .iter()
+            .map(|id| {
+                let (path, ext, note) = s.lib.file(id)?;
+                Ok((path.to_owned(), ext, note, s.lib.stored(id)?.map(info_of)))
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok((Arc::clone(&s.plugins), s.thumbs.clone(), found))
     })?;
+    let files: Vec<TargetFile> = found
+        .iter()
+        .map(|(path, ext, note, info)| TargetFile {
+            ext,
+            note: *note,
+            path,
+            info: info.clone(),
+        })
+        .collect();
     let mut runner = Runner::new(reg);
     runner.set_env(Some(env_of(core, &thumbs)));
     let sink = Arc::new(Sink {
@@ -385,7 +412,7 @@ fn run(core: &Core, plugin: &str, job: &Next) -> Result<Option<String>, String> 
         sink,
         stop: Arc::clone(&job.stop),
     };
-    runner.job(plugin, &job.name, &job.args, ctx)
+    runner.job(plugin, &job.name, &job.args, &files, ctx)
 }
 
 /// job が作ったものと進み具合を受け取り、画面に知らせる。
