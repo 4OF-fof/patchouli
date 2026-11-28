@@ -4,7 +4,7 @@ import type { Media } from '../../plugins/types'
 import { withBody } from '../notes'
 import { TODAY, sampleSpec } from './spec'
 
-export { PINNED_PROJECTS, PINNED_TAGS, TODAY } from './spec'
+export { PINNED_PROJECTS, PINNED_TAGS, SMART_FOLDERS, TODAY } from './spec'
 
 const MEDIA: readonly string[] = ['image', 'video', 'audio'] satisfies Media[]
 const isMedia = (m: string): m is Media => MEDIA.includes(m)

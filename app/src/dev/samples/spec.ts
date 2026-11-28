@@ -4,11 +4,52 @@
  * 中身も、ここで決める。スクリプトは Node が TS をそのまま読むので、ここでは型のほかは何も import しない。
  */
 import type { CoverPart, Group, Item, Project, Suggestion, TagCoverPart } from '../../model/library'
+import type { SmartFolder } from '../../model/smartFolder'
 
 export const TODAY = new Date(2026, 9, 22, 12)
 
 export const PINNED_PROJECTS = ['秋の企画', '日記']
 export const PINNED_TAGS = ['写真', 'UI', '参考']
+
+/** 普段の列で表せる条件と、詳細な絞り込みでしか表せない条件（まとまり・いずれも含まない）の両方を入れる */
+export const SMART_FOLDERS: SmartFolder[] = [
+  {
+    id: '3c8e1a5f7b20',
+    name: '秋の企画の写真',
+    filter: {
+      name: '',
+      match: 'all',
+      rules: [
+        { field: 'project', op: 'any', values: ['秋の企画'] },
+        { field: 'tag', op: 'any', values: ['写真'] },
+      ],
+    },
+  },
+  {
+    id: '9d4b6f2e0a71',
+    name: '未分類',
+    filter: { name: '', match: 'all', rules: [{ field: 'state', op: 'any', values: ['unsorted'] }] },
+  },
+  {
+    id: '5e0c7a3d9b14',
+    name: '最近の参考',
+    filter: {
+      name: '',
+      match: 'all',
+      rules: [
+        { field: 'tag', op: 'any', values: ['参考'] },
+        { field: 'tag', op: 'none', values: ['UI'] },
+        {
+          match: 'any',
+          rules: [
+            { field: 'age', op: 'any', values: ['week', 'month'] },
+            { field: 'state', op: 'any', values: ['dup'] },
+          ],
+        },
+      ],
+    },
+  },
+]
 
 export type Media = 'image' | 'video' | 'audio' | 'note' | 'link' | 'archive' | 'other'
 
@@ -41,6 +82,7 @@ export interface Spec {
   pins: string[]
   pinnedProjects: string[]
   pinnedTags: string[]
+  smartFolders: SmartFolder[]
 }
 
 const MEDIA_OF: Record<string, Media> = {
@@ -790,6 +832,7 @@ export function sampleSpec(): Spec {
     pins,
     pinnedProjects: PINNED_PROJECTS,
     pinnedTags: PINNED_TAGS,
+    smartFolders: SMART_FOLDERS,
   }
 }
 
@@ -1098,5 +1141,17 @@ export function stressSpec(): Spec {
     pins: [...new Set(pins)],
     pinnedProjects: names.slice(0, 5),
     pinnedTags: STRESS_TOPICS.slice(0, 5),
+    smartFolders: STRESS_TOPICS.slice(0, 5).map((t, i) => ({
+      id: `57e55f01de${String(i).padStart(2, '0')}`,
+      name: t,
+      filter: {
+        name: '',
+        match: 'any',
+        rules: [
+          { field: 'tag', op: 'any', values: [t] },
+          { field: 'state', op: 'any', values: ['dup'] },
+        ],
+      },
+    })),
   }
 }

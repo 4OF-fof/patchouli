@@ -201,6 +201,7 @@ fs.writeFileSync(
     pins: spec.pins,
     pinnedProjects: spec.pinnedProjects,
     pinnedTags: spec.pinnedTags,
+    smartFolders: spec.smartFolders,
   }),
 )
 for (const d of [pluginDir, zipDir]) fs.rmSync(d, { recursive: true, force: true })

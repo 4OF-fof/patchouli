@@ -43,31 +43,39 @@ export function FilterColumn(props: FilterColumnProps) {
   }
   return (
     <aside class={styles.root} aria-label="絞り込み">
-      <div class={styles.head}>
-        <h2 class={styles.title}>{props.detailed ? '詳細な絞り込み' : '絞り込み'}</h2>
-        <IconButton size="sm" icon="sliders" label="詳細な絞り込み" pressed={props.detailed} onClick={toggleDetailed} />
-        {props.tools}
-      </div>
-      <Input
-        icon="search"
-        aria-label="名前で絞り込み"
-        placeholder="名前で絞り込み"
-        value={props.filter.name}
-        onInput={(name) => props.onFilter({ ...props.filter, name })}
-      />
-      <Show
-        when={props.detailed}
-        fallback={
-          <Facets filter={props.filter} onFilter={props.onFilter} facets={props.facets} onDetail={toggleDetailed} />
-        }
-      >
-        <Rules
-          filter={props.filter}
-          onFilter={props.onFilter}
-          fields={props.facets.map((f) => f.key)}
-          choices={props.choices}
+      <div class={styles.body}>
+        <div class={styles.head}>
+          <h2 class={styles.title}>{props.detailed ? '詳細な絞り込み' : '絞り込み'}</h2>
+          <IconButton
+            size="sm"
+            icon="sliders"
+            label="詳細な絞り込み"
+            pressed={props.detailed}
+            onClick={toggleDetailed}
+          />
+          {props.tools}
+        </div>
+        <Input
+          icon="search"
+          aria-label="名前で絞り込み"
+          placeholder="名前で絞り込み"
+          value={props.filter.name}
+          onInput={(name) => props.onFilter({ ...props.filter, name })}
         />
-      </Show>
+        <Show
+          when={props.detailed}
+          fallback={
+            <Facets filter={props.filter} onFilter={props.onFilter} facets={props.facets} onDetail={toggleDetailed} />
+          }
+        >
+          <Rules
+            filter={props.filter}
+            onFilter={props.onFilter}
+            fields={props.facets.map((f) => f.key)}
+            choices={props.choices}
+          />
+        </Show>
+      </div>
       <Show when={props.foot}>
         <div class={styles.foot}>{props.foot}</div>
       </Show>

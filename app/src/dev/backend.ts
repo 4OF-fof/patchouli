@@ -1,7 +1,7 @@
 import { entryId } from '../model/archive'
 import { type Item, type Library, buildLibrary, emptyNote, emptyProject } from '../model/library'
 import { searchSample, withBody } from './notes'
-import { PINNED_PROJECTS, PINNED_TAGS, sampleBodies, sampleLibrary } from './samples/library'
+import { PINNED_PROJECTS, PINNED_TAGS, SMART_FOLDERS, sampleBodies, sampleLibrary } from './samples/library'
 import { BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
 import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
@@ -88,7 +88,13 @@ export function sampleBackend(): Backend {
       },
     },
     async open() {
-      return { lib, pinnedProjects: PINNED_PROJECTS, pinnedTags: PINNED_TAGS, smartFolders: [], problems: [] }
+      return {
+        lib,
+        pinnedProjects: PINNED_PROJECTS,
+        pinnedTags: PINNED_TAGS,
+        smartFolders: SMART_FOLDERS,
+        problems: [],
+      }
     },
     async saveItem(id, patch) {
       change(id, (old) => ({

@@ -60,7 +60,12 @@ export function SaveSmartFolder(props: { c: Collection }) {
             aria-label="名前"
             value={name()}
             onInput={setName}
-            onKeyDown={(e) => e.key === 'Enter' && !e.isComposing && save()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.isComposing) return
+              // 閉じたあとにフォーカスが戻る保存のボタンへ Enter が届き、開き直さないようにする
+              e.preventDefault()
+              save()
+            }}
           />
         </div>
         <Show when={taken()}>
