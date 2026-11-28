@@ -35,12 +35,13 @@ export default definePlugin<Csv>({
 | `links`                | `link`    | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                       |
 | `code`                 | `note`    | 言語名 → `{ render(el, api, host), update?(el, api) }`                                                       |
 | `slash`                | `note`    | ノートの `/` メニューに追加する項目の配列                                                                    |
-| `screens`              | `page`    | 画面 ID → `{ label, icon?, app?, tab?, mount(el, api, host) }`                                               |
+| `screens`              | `page`    | 画面 ID → `{ label, icon?, app?, tab?, project?, mount(el, api, host) }`                                     |
 | `covers`               | `page`    | カード ID → `{ label, note?, multiple?, mount(el, api, host) }`                                              |
 | `inspect`              | `inspect` | `{ label?, mount(el, api, host) }`。素材の詳細欄の節                                                         |
 
 - 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
 - `host` は描画領域のある窓（`Host`）を返す関数。タブを別のウィンドウに出すと返す窓が変わる。`@patchouli/ui` のポップオーバー・ダイアログ・ツールチップなどをその窓に出すには、描く根を `HostProvider` で包む（[Solid で描く](#solid-で描く)）。包まない部品はアプリ本体の窓に出る
+- 描画領域の外に要素を置くときや、フォーカス・選択範囲を調べるときは、グローバルの `document` でなく `host().doc` を使う。別のウィンドウに出したタブでは `document` がアプリ本体の窓を指す
 - `script.ts` から `css` という名前を export することはできない（build が `.module.css` を渡すのに使う）
 - `hover` はカーソルを合わせているサムネイル 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能
 - `embed` の `el` はノート本文の幅になり、高さは描画内容に合わせて決まる
@@ -194,7 +195,7 @@ export default definePlugin({
 
 アプリはサイドバー上段に「すべて」「コレクション」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `project` を指定したプロジェクトの右クリックメニューから開く。
 
-`run-menu` の結果や `api.openScreen` から開いた画面は、`tab` が `true` ならタブとして開く。`tab` が `false` なら、アプリから選んだときと同じ 1 つだけの画面を作り直して出し、`newTab` の指定は無視する。生成の画面のように、複数を同時に開くと困る画面に使う。
+`run-menu` の結果や `api.openScreen` から開いた画面は、`tab` が `true` ならタブとして開く。`tab` が `false` なら、アプリから選んだときと同じ 1 つだけの画面を作り直して出し、`newTab` の指定は無視する。状態を 1 つだけ持つ画面のように、複数を同時に開くと困る画面に使う。
 
 画面の `mount(el, api)` に渡される `el` は画面全体の領域を持ち、溢れた内容はスクロール可能になる。`api` は `ScreenApi`。
 
@@ -209,6 +210,8 @@ export default definePlugin({
 | `call`・`jobs`・`openScreen`・`inspection`・`toast`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
 `items()` が返す項目には、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
+
+`items()`・`item(id)` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
 
 ## covers
 
@@ -253,7 +256,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 
 - 列の名前は英数字と `-`・`_` で 32 文字まで、先頭は英数字。`lane` を省略すると既定の列に入る
 - 待っているか動いている job を持てる列は、既定の列を含めて 4 つまで。5 つ目の列に入れようとすると `jobs.start` は失敗する
-- サイドバーには列ごとに 1 行表示され、中止ボタンはその列の動いている job を止める（待っている job は残る）
+- サイドバーには列ごとに 1 行表示され、中止ボタンはその列の動いている job を止める（待っている job は残る）。動いている job がなければ、待っている先頭の job を取り消す
 - 列どうしはプラグインのデータと WASM が起動したコマンドを共有する（[wasm.md](wasm.md#page-call-と-job)）
 
 `jobs.list()` が返す job は次のプロパティを持つ。

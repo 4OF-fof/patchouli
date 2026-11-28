@@ -72,6 +72,16 @@ node patchouli/cli.ts build [フォルダ] [--out <dir>] [--no-wasm]
 node patchouli/cli.ts zip [フォルダ] [--out <file>]
 ```
 
+## SDK の更新
+
+1. 最新の patchouli-plugin-template の `patchouli/` を、自分のプラグインの `patchouli/` に置き換える。
+2. `package.json` の `solid-js`・`@solidjs/web`・`@solidjs/compiler` の版をテンプレートにそろえ、`pnpm install` する。
+3. WIT のバージョン（`patchouli/wit/plugin.wit` の `package patchouli:plugin@…`）が変わっていれば、`src/lib.rs` の `include` の `@…` を合わせる。
+4. ビルドし直す。
+
+- アプリは、同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下の WIT でビルドした WASM を読み込む。マイナーバージョンが上がったら WASM をビルドし直す
+- パッチバージョンの変更は関数などを足しただけなので、前のパッチバージョンでビルドした WASM もそのまま読み込める
+
 ## インストールと更新
 
 - プラグインの実体はアプリデータフォルダ内の `plugins/` 下にライブラリごとに保存される。ライブラリ側の `.patchouli/library.json` の `plugins` にはバージョン・取得元・ハッシュ・GitHub のリリースタグのみが記録される

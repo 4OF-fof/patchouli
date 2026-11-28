@@ -408,7 +408,7 @@ interface files {
   write: func(f: file, data: list<u8>) -> result<_, string>;
 }
 
-/// job の進み具合を伝える。job の中でだけ使える。
+/// job の進み具合を伝える。job の中でだけ使える。job の外では progress と sleep は何もせずに戻る。
 interface task {
   /// value は 0〜1 で、わからなければ none。text はサイドバーの処理中の欄に出す短い文。
   /// preview は途中の画像（PNG・JPEG・WebP）で、画面のスクリプトが受け取れる。
