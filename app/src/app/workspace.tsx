@@ -49,6 +49,8 @@ const ALL: Rect = { x: 0, y: 0, w: 1, h: 1 }
 const BLANK: View = { s: 'blank' }
 /** 新しいタブの空の段は、ほかの画面を開いたら外す。 */
 const opened = (vs: View[]) => (vs.length > 1 && vs[0]?.s === 'blank' ? vs.slice(1) : vs)
+/** 本体の窓のタブがなくなったときに置いておく、空のタブ。画面には出さない。 */
+const isBlank = (t: Tab | undefined) => !!t && t.stack().length === 1 && t.stack()[0]?.s === 'blank'
 export const splitSpace = (s: Space | undefined) => (s && isSplit(s) ? s : undefined)
 /** 本体の窓の番号。別のウィンドウは、これより大きい番号にする。 */
 export const MAIN_WIN = 0
@@ -256,11 +258,11 @@ export function createWorkspace(d: WorkspaceDeps) {
     for (const t of tabs()) t.setStack(f(t.stack()))
   }
   /**
-   * list に本体の窓に出すワークスペースがなければ、空のタブを 1 つ作って足す。opened は、いま開いた別のウィンドウ。
+   * list に本体の窓に出すワークスペースがなければ、空のタブを 1 つ作って足す。newWin は、いま開いた別のウィンドウ。
    * 空のタブは画面に出さず、本体の窓には最後に出した行き先を出す
    */
-  const keepMain = (list: Space[], opened?: number) => {
-    const main = list.filter((s) => !isAway(s) && !(opened !== undefined && s.win === opened))
+  const keepMain = (list: Space[], newWin?: number) => {
+    const main = list.filter((s) => !isAway(s) && !(newWin !== undefined && s.win === newWin))
     coverMain(main)
     return main.length ? list : [...list, spaceFor(makeTab())]
   }
@@ -291,8 +293,6 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     setSpaces(intoPane(spaces(), p.id, t.id, after, false))
   }
-  /** 本体の窓のタブがなくなったときに置いておく、空のタブ。画面には出さない。 */
-  const isBlank = (t: Tab | undefined) => !!t && t.stack().length === 1 && t.stack()[0]?.s === 'blank'
   /** 空のタブだけを置いたワークスペース。タブの列には並べない。 */
   const blankSpace = (s: Space) => !isSplit(s) && tabsOf(s).length === 1 && isBlank(pool.get(tabsOf(s)[0] ?? -1))
   const realSpace = (s: Space) => !blankSpace(s)

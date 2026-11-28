@@ -64,6 +64,9 @@ function Proposal(props: { draft: Draft }) {
   )
 }
 
+// 高さを変えながら動いている行は測らない
+const still = (el: HTMLElement | null | undefined) => (el && !el.getAnimations().length ? el : undefined)
+
 /** 分類の確認。提案を表に並べ、選んだ行だけを展開して所属とタグを決める。 */
 export function TidyPage(props: { view: TidyView }) {
   const { lib } = useLibrary()
@@ -177,8 +180,6 @@ export function TidyPage(props: { view: TidyView }) {
     const by = a < top ? a - top : b > top + h ? Math.min(b - top - h, a - top) : 0
     if (by) scroll.scrollTop += by
   }
-  // 高さを変えながら動いている行は測らない
-  const still = (el: HTMLElement | null | undefined) => (el && !el.getAnimations().length ? el : undefined)
   const update = () => {
     const l = lead
     if (!l?.isConnected) return
@@ -251,9 +252,9 @@ export function TidyPage(props: { view: TidyView }) {
   }
   // 画面に出している下書きから書き換える
   const edit = (it: Item, f: (d: Draft) => void) => {
-    const shown = draftOf(it)
+    const draft = draftOf(it)
     setDrafts((s) => {
-      const d = (s[it.id] ??= structuredClone(shown))
+      const d = (s[it.id] ??= structuredClone(draft))
       f(d)
     })
   }
@@ -296,7 +297,7 @@ export function TidyPage(props: { view: TidyView }) {
   const undo = () => {
     const before = steps().at(-1)
     if (!before) return
-    const open = current()?.id
+    const from = current()?.id
     motion(
       () => {
         setSteps(steps().slice(0, -1))
@@ -304,7 +305,7 @@ export function TidyPage(props: { view: TidyView }) {
         setSel(before.id)
         edits.undoTags(before)
       },
-      open ? { from: open, to: before.id } : undefined,
+      from ? { from, to: before.id } : undefined,
     )
   }
   const move = (by: number) => {

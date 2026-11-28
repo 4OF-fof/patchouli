@@ -161,7 +161,7 @@ export function ItemMenu(props: ItemMenuProps) {
       section(
         g.items.map((e): MenuEntry => ({
           label: e.label,
-          icon: ICON_NAMES.find((n) => n === e.icon) ?? 'plugin',
+          icon: ICON_NAMES.find((name) => name === e.icon) ?? 'plugin',
           onSelect: () => props.onPlugin?.(g.plugin, e.id),
         })),
       ),
