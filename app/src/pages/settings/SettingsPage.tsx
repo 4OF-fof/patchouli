@@ -212,7 +212,7 @@ export function SettingsPage(props: { view: SettingsView }) {
   const startOptions = () => [
     { value: LAST, label: '前回の状態' },
     { value: 'all', label: 'すべて（既定）' },
-    { value: 'projects', label: 'プロジェクト一覧' },
+    { value: 'collections', label: 'コレクション' },
     { value: 'tags', label: 'タグ一覧' },
     ...screens()
       .filter((s) => s.app)
@@ -460,7 +460,7 @@ export function SettingsPage(props: { view: SettingsView }) {
     ...grouped('起動', [
       {
         tab: 'general',
-        words: '起動時に開くアプリ 前回の状態 すべて プロジェクト一覧 タグ一覧 ピン留め',
+        words: '起動時に開くアプリ 前回の状態 すべて コレクション タグ一覧 ピン留め',
         body: () => (
           <Row
             name="起動時に開くアプリ"

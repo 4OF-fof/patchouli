@@ -348,7 +348,7 @@ export function App(props: AppProps) {
     const apps = (): SidebarEntry[] => {
       const all: Pick<SidebarEntry, 'id' | 'label' | 'icon'>[] = [
         { id: 'all', label: 'すべて', icon: 'grid' },
-        { id: 'projects', label: 'プロジェクト', icon: 'project' },
+        { id: 'collections', label: 'コレクション', icon: 'collection' },
         { id: 'tags', label: 'タグ', icon: 'hash' },
         ...appScreens().map((s) => ({ id: s.key, label: s.label, icon: s.icon })),
       ]
@@ -437,7 +437,7 @@ export function App(props: AppProps) {
         { id: 'search', label: '検索', icon: 'search', keys: 'Ctrl P', run: () => openSearch() },
         { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => goDest('tidy') },
         { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => goDest('all') },
-        { id: 'projects', label: 'プロジェクト一覧を開く', icon: 'project', run: () => goDest('projects') },
+        { id: 'collections', label: 'コレクションを開く', icon: 'collection', run: () => goDest('collections') },
         { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => goDest('tags') },
         ...appScreens().map((s) => ({
           id: `screen:${s.key}`,
@@ -540,7 +540,7 @@ export function App(props: AppProps) {
   )
 
   /** 引数のない種類は、同じ種類の段を重ねても page を作り直さない */
-  const NO_ARGS = new Set<string>(['all', 'blank', 'plist', 'tlist', 'settings', 'plugins'])
+  const NO_ARGS = new Set<string>(['all', 'blank', 'clist', 'tlist', 'settings', 'plugins'])
   const screenOf = (tab: Tab) => {
     const top = createMemo((): View => tab.stack().at(-1) ?? { s: 'all' }, {
       equals: (a, b) => a === b || (a.s === b.s && NO_ARGS.has(a.s)),

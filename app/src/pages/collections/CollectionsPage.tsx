@@ -15,7 +15,7 @@ import { nextDue, taskCount } from '../project/due'
 import { useRemoveProject } from '../project/remove'
 import { screenIcon } from '../screen'
 import shared from '../collection/Collection.module.css'
-import styles from './ProjectsPage.module.css'
+import styles from './CollectionsPage.module.css'
 
 type ProjectSort = 'moved' | 'name' | 'count'
 
@@ -28,7 +28,7 @@ const SORTS: { value: ProjectSort; label: string }[] = [
 const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, 'ja')
 
 /** プロジェクト一覧。ピン留めとその他に分けてカードを並べる。 */
-export function ProjectsPage() {
+export function CollectionsPage() {
   const page = usePage()
   const backend = useBackend()
   const { lib, pinnedProjects, screens } = useLibrary()

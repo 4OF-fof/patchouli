@@ -30,7 +30,7 @@ const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/'))
 
 const FIXED_DESTS: Partial<Record<string, View>> = {
   all: { s: 'all' },
-  projects: { s: 'plist' },
+  collections: { s: 'clist' },
   tags: { s: 'tlist' },
   tidy: { s: 'tidy' },
 }
