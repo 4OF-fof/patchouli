@@ -7,8 +7,8 @@ import type { PageEnv } from '../shell/page'
 export type { View } from '../pages'
 
 /** プラグインが足す画面。 */
-export interface ScreenPlace {
-  place: ScreenStart
+export interface AppScreen {
+  key: ScreenStart
   label: string
   icon: IconName
 }

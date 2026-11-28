@@ -35,16 +35,16 @@ export function TabView(props: TabViewProps) {
     const s = ws.spaceOf(t)
     return ws.rectOfPane(s, s && paneWith(s, t.id)?.id)
   }
-  // 本体の窓に場所を出しているあいだは、本体の窓のワークスペースを隠す
+  // 本体の窓に行き先を出しているあいだは、本体の窓のワークスペースを隠す
   const shown = () => {
-    if (ws.isPlace(t)) return ws.mainPlace() === t
+    if (ws.isDest(t)) return ws.mainDest() === t
     const s = ws.spaceOf(t)
     const k = ws.winOf(s)
     return (
       !!s &&
       paneWith(s, t.id)?.active === t.id &&
       s === ws.shownSpace(k) &&
-      (k === MAIN_WIN ? !ws.mainPlace() : ws.popStages().has(k))
+      (k === MAIN_WIN ? !ws.mainDest() : ws.popStages().has(k))
     )
   }
   const host = createMemo(() => ws.hostOfTab(t), { equals: (a, b) => a.doc === b.doc })

@@ -212,7 +212,7 @@ export function SettingsPage(props: { view: SettingsView }) {
     })
   }
 
-  // 起動時に出す場所。ピン留めを外した場所は選択肢にないので、既定の場所として出す
+  // 起動時に出す行き先。ピン留めを外した行き先は選択肢にないので、既定の行き先として出す
   const startOptions = () => [
     { value: LAST, label: '前回の状態' },
     { value: 'all', label: 'すべて（既定）' },

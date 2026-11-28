@@ -11,7 +11,7 @@ export type ScreenStart = `screen:${string}`
 
 /** この端末の画面まわりの設定。 */
 export interface Prefs {
-  /** 起動したときに出すサイドバーの場所の名前。last なら前に出していたタブか場所 */
+  /** 起動したときに出すサイドバーの行き先の名前。last なら前に出していたタブか行き先 */
   start: string
   /** 前後の項目への移動で、端まで来たら反対の端に回るか */
   wrap: boolean

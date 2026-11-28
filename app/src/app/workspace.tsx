@@ -64,9 +64,9 @@ const NOT_EMPTY =
   'input, textarea, select, button, a, [role="button"], [role="menuitem"], [contenteditable="true"], img, video, audio, canvas, iframe'
 
 export interface WorkspaceDeps {
-  /** 起動したときに出す場所。key は場所の名前。 */
+  /** 起動したときに出す行き先。key は行き先の名前。 */
   start?: { key: string; view: View }
-  /** 本体の窓のタブがなくなり、それまでに出した場所もないときに出す場所。 */
+  /** 本体の窓のタブがなくなり、それまでに出した行き先もないときに出す行き先。 */
   home: () => { key: string; view: View } | undefined
   /** 新しいタブを開くとき。選んだ画面を into で新しいタブに開く。 */
   onNew: (into: Into) => void
@@ -137,17 +137,17 @@ export function createWorkspace(d: WorkspaceDeps) {
     return s ? paneWith(s, t.id) : undefined
   }
   const spaceById = (id: number) => spaces().find((s) => s.id === id)
-  // サイドバーの場所。タブの列には入れず、場所ごとに画面を 1 つ持って、本体の窓のワークスペースの代わりに出す
-  const placeKeys = new Map<number, string>()
-  const placeByKey = new Map<string, Tab>()
-  /** 場所の画面を view で作り直す。 */
-  const placeReset = new Map<string, (view: View) => void>()
-  const isPlace = (t: Tab | undefined) => !!t && placeKeys.has(t.id)
-  /** 場所の画面。中から開いたものは、場所の段を外して新しいタブにし、本体の窓のタブの列の末尾に出す。 */
-  const newPlace = (key: string, view: View) => {
+  // サイドバーの行き先。タブの列には入れず、行き先ごとに画面を 1 つ持って、本体の窓のワークスペースの代わりに出す
+  const destKeys = new Map<number, string>()
+  const destByKey = new Map<string, Tab>()
+  /** 行き先の画面を view で作り直す。 */
+  const destReset = new Map<string, (view: View) => void>()
+  const isDest = (t: Tab | undefined) => !!t && destKeys.has(t.id)
+  /** 行き先の画面。中から開いたものは、行き先の段を外して新しいタブにし、本体の窓のタブの列の末尾に出す。 */
+  const newDest = (key: string, view: View) => {
     const t = makeTab([view])
     const own = t.setStack
-    placeReset.set(key, (v) => own([v]))
+    destReset.set(key, (v) => own([v]))
     t.setStack = (s) => {
       const rest = sameView(s[0], t.stack()[0]) ? s.slice(1) : s
       if (s === t.stack() || !rest.length) return
@@ -155,22 +155,22 @@ export function createWorkspace(d: WorkspaceDeps) {
       setSpaces([...spaces(), spaceFor(n)])
       setCurrentTab(n)
     }
-    placeKeys.set(t.id, key)
-    placeByKey.set(key, t)
+    destKeys.set(t.id, key)
+    destByKey.set(key, t)
     return t
   }
-  const firstPlace = d.start && newPlace(d.start.key, d.start.view)
-  const [placeTabs, setPlaceTabs] = createSignal<Tab[]>(firstPlace ? [firstPlace] : [])
-  /** 本体の窓に出している場所。 */
-  const [mainPlace, setMainPlace] = createSignal(firstPlace)
-  /** 最後に出した場所。本体の窓のタブがなくなったら、ここに戻る。 */
-  const [lastPlace, setLastPlace] = createSignal(firstPlace)
-  const placeKey = () => {
-    const t = mainPlace()
-    return t && placeKeys.get(t.id)
+  const firstDest = d.start && newDest(d.start.key, d.start.view)
+  const [destTabs, setDestTabs] = createSignal<Tab[]>(firstDest ? [firstDest] : [])
+  /** 本体の窓に出している行き先。 */
+  const [mainDest, setMainDest] = createSignal(firstDest)
+  /** 最後に出した行き先。本体の窓のタブがなくなったら、ここに戻る。 */
+  const [lastDest, setLastDest] = createSignal(firstDest)
+  const destKey = () => {
+    const t = mainDest()
+    return t && destKeys.get(t.id)
   }
   // いま操作しているタブ。別のウィンドウにあるタブのこともある
-  const [currentTab, setCurrentTab] = createSignal(firstPlace ?? startTab)
+  const [currentTab, setCurrentTab] = createSignal(firstDest ?? startTab)
   // 操作するタブは、そのペインで出す
   createEffect(
     () => currentTab(),
@@ -205,29 +205,29 @@ export function createWorkspace(d: WorkspaceDeps) {
   createEffect(
     () => currentTab(),
     (t) => {
-      if (isPlace(t)) {
-        setMainPlace(t)
-        setLastPlace(t)
-      } else if (!isAway(spaceOf(t))) setMainPlace(undefined)
+      if (isDest(t)) {
+        setMainDest(t)
+        setLastDest(t)
+      } else if (!isAway(spaceOf(t))) setMainDest(undefined)
     },
   )
-  const makePlace = (key: string, view: View) => {
-    const t = newPlace(key, view)
-    setPlaceTabs([...placeTabs(), t])
+  const makeDest = (key: string, view: View) => {
+    const t = newDest(key, view)
+    setDestTabs([...destTabs(), t])
     return t
   }
-  /** 場所を出す。初めてなら view で作る。fresh なら、すでにある場所も view で作り直す。 */
-  const showPlace = (key: string, view: View, fresh = false) => {
-    const t = placeByKey.get(key)
-    if (t && fresh) placeReset.get(key)?.(view)
-    setCurrentTab(t ?? makePlace(key, view))
+  /** 行き先を出す。初めてなら view で作る。fresh なら、すでにある行き先も view で作り直す。 */
+  const showDest = (key: string, view: View, fresh = false) => {
+    const t = destByKey.get(key)
+    if (t && fresh) destReset.get(key)?.(view)
+    setCurrentTab(t ?? makeDest(key, view))
   }
-  /** 本体の窓のタブがなくなったときに戻る場所。 */
-  const backPlace = () => {
-    const last = lastPlace()
+  /** 本体の窓のタブがなくなったときに戻る行き先。 */
+  const backDest = () => {
+    const last = lastDest()
     if (last) return last
     const h = d.home()
-    return h && (placeByKey.get(h.key) ?? makePlace(h.key, h.view))
+    return h && (destByKey.get(h.key) ?? makeDest(h.key, h.view))
   }
   // ワークスペースの名前と、選び直したときに操作するタブに、最後に操作したタブを使うため、操作した順を覚えておく
   const [seen, setSeen] = createSignal<ReadonlyMap<number, number>>(new Map())
@@ -257,7 +257,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   }
   /**
    * list に本体の窓に出すワークスペースがなければ、空のタブを 1 つ作って足す。opened は、いま開いた別のウィンドウ。
-   * 空のタブは画面に出さず、本体の窓には最後に出した場所を出す
+   * 空のタブは画面に出さず、本体の窓には最後に出した行き先を出す
    */
   const keepMain = (list: Space[], opened?: number) => {
     const main = list.filter((s) => !isAway(s) && !(opened !== undefined && s.win === opened))
@@ -266,10 +266,10 @@ export function createWorkspace(d: WorkspaceDeps) {
   }
   // 新しいタブは、分割したワークスペースなら操作しているペインの裏に、分割していないものならタブの列のすぐ後ろに開く。
   // 同じタブから続けて開いたものは、開いた順に並べる。別のウィンドウにはタブの列がないので、本体の窓の末尾に開く。
-  // 場所から開いたものは、場所の段を外して本体の窓の末尾に開く
+  // 行き先から開いたものは、行き先の段を外して本体の窓の末尾に開く
   const openTab = (views: View[]) => {
     const cur = currentTab()
-    const base = isPlace(cur) ? cur.stack()[0] : undefined
+    const base = isDest(cur) ? cur.stack()[0] : undefined
     const t = makeTab(base && views.length > 1 && sameView(views[0], base) ? views.slice(1) : views, cur)
     const s = spaceOf(cur)
     const p = paneOf(cur)
@@ -296,17 +296,17 @@ export function createWorkspace(d: WorkspaceDeps) {
   /** 空のタブだけを置いたワークスペース。タブの列には並べない。 */
   const blankSpace = (s: Space) => !isSplit(s) && tabsOf(s).length === 1 && isBlank(pool.get(tabsOf(s)[0] ?? -1))
   const realSpace = (s: Space) => !blankSpace(s)
-  /** 本体の窓のワークスペース main が空のタブだけなら、最後に出した場所を出す。 */
+  /** 本体の窓のワークスペース main が空のタブだけなら、最後に出した行き先を出す。 */
   const coverMain = (main: Space[]) => {
-    if (!mainPlace() && main.every(blankSpace)) setMainPlace(backPlace())
+    if (!mainDest() && main.every(blankSpace)) setMainDest(backDest())
   }
-  /** 本体の窓で次に出すもの。出している場所、出しているワークスペースのタブ、最後に出した場所の順に探し、空のタブは出さない。 */
+  /** 本体の窓で次に出すもの。出している行き先、出しているワークスペースのタブ、最後に出した行き先の順に探し、空のタブは出さない。 */
   const mainNext = (here: Space[]) => {
     const real = here.filter(realSpace)
     return (
-      mainPlace() ??
+      mainDest() ??
       faceTab(real.find((x) => x.id === shownIds().get(MAIN_WIN)) ?? real[0]) ??
-      backPlace() ??
+      backDest() ??
       faceTab(here[0])
     )
   }
@@ -467,7 +467,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   }
   const stageOfTab = (t: Tab) => {
     const s = spaceOf(t)
-    if (!s) return isPlace(t) ? mainStage() : undefined
+    if (!s) return isDest(t) ? mainStage() : undefined
     return isAway(s) ? popStages().get(winOf(s)) : mainStage()
   }
   // ペインを動かすときやタブを落とすときに、行き先に重ねる印
@@ -485,7 +485,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   /**
    * 画面の上の位置に落としたときの先。ペインの中央は、別のウィンドウのタブを本体の窓に戻すときだけ使う。
    * whole ならワークスペースごと運んでいるので、ペインの横には並べない。pane はペインごと運んでいるときの、そのペイン。
-   * 本体の窓に場所を出しているあいだは、ペインの横には並べず、全体を戻す先にする
+   * 本体の窓に行き先を出しているあいだは、ペインの横には並べず、全体を戻す先にする
    */
   const dockAt = (id: number, x: number, y: number, whole = false, pane?: number): DockAt | undefined => {
     const w = winAt(x, y)
@@ -495,7 +495,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     const t = pool.get(id)
     if (!w || !at || !t) return undefined
     const away = w[0] === MAIN_WIN && isAway(spaceOf(t))
-    if (w[0] === MAIN_WIN && mainPlace()) return away ? { space: at.space, pane: at.pane, hint: ALL } : undefined
+    if (w[0] === MAIN_WIN && mainDest()) return away ? { space: at.space, pane: at.pane, hint: ALL } : undefined
     if (!at.side) return away ? at : undefined
     if (pane !== undefined) return !at.whole && at.pane === pane ? undefined : at
     return whole || useless(id, at) ? undefined : at
@@ -695,11 +695,11 @@ export function createWorkspace(d: WorkspaceDeps) {
   }
   /**
    * k の窓で操作しているタブ。操作しているタブがほかの窓にあるときは、その窓に出しているワークスペースで最後に操作したもの。
-   * 本体の窓に場所を出しているときは、その場所
+   * 本体の窓に行き先を出しているときは、その行き先
    */
   const tabIn = (k: number) => {
-    const place = k === MAIN_WIN ? mainPlace() : undefined
-    if (place) return place
+    const dest = k === MAIN_WIN ? mainDest() : undefined
+    if (dest) return dest
     const t = currentTab()
     const s = shownSpace(k)
     return spaceOf(t) === s ? t : faceTab(s)
@@ -777,13 +777,13 @@ export function createWorkspace(d: WorkspaceDeps) {
   const firstTab = tabs()[0]
   const firstStack = firstTab?.stack()
   /**
-   * 保存したタブを戻す。readView は保存した 1 段を読み、開けないものは undefined を返す。placeView は場所の名前の画面。
-   * 起動時に開くものが前回の状態なら、前に出していたタブか場所を出す
+   * 保存したタブを戻す。readView は保存した 1 段を読み、開けないものは undefined を返す。destView は行き先の名前の画面。
+   * 起動時に開くものが前回の状態なら、前に出していたタブか行き先を出す
    */
   const restoreTabs = (
     s: SavedTabs | undefined,
     readView: (v: unknown, from?: View) => View | undefined,
-    placeView: (key: string) => View | undefined,
+    destView: (key: string) => View | undefined,
   ) => {
     const made = (Array.isArray(s?.tabs) ? s.tabs : [])
       .map((vs) =>
@@ -797,9 +797,9 @@ export function createWorkspace(d: WorkspaceDeps) {
     const at = typeof s?.current === 'number' ? s.current : 0
     const shown = made[at] ?? list[Math.min(Math.max(0, at), list.length - 1)]
     if (!shown) {
-      // 前回の状態に戻すタブがなければ、空のタブの代わりに場所を出す
-      const place = isBlank(currentTab()) && backPlace()
-      if (place) setCurrentTab(place)
+      // 前回の状態に戻すタブがなければ、空のタブの代わりに行き先を出す
+      const dest = isBlank(currentTab()) && backDest()
+      if (dest) setCurrentTab(dest)
       return
     }
     const used = new Set<number>()
@@ -833,20 +833,20 @@ export function createWorkspace(d: WorkspaceDeps) {
     ]
     // 読み終える前にタブを操作していたら、そのタブは後ろに残して、表に出したままにする
     const cur = currentTab()
-    const touched = tabs().length > 1 || (cur !== firstTab && !isPlace(cur)) || firstTab?.stack() !== firstStack
+    const touched = tabs().length > 1 || (cur !== firstTab && !isDest(cur)) || firstTab?.stack() !== firstStack
     if (touched) {
       setSpaces([...read, ...spaces()])
       return
     }
     const old = tabs()
     setSpaces(read)
-    const key = prefs().start === 'last' && typeof s?.place === 'string' ? s.place : undefined
-    const place = key && placeView(key)
-    if (isPlace(cur) || (key && place)) {
-      // 場所の下に出しておくワークスペース
+    const key = prefs().start === 'last' && typeof s?.dest === 'string' ? s.dest : undefined
+    const dest = key && destView(key)
+    if (isDest(cur) || (key && dest)) {
+      // 行き先の下に出しておくワークスペース
       const under = read.find((x) => tabsOf(x).includes(shown.id))
       if (under) setShownIds((m) => new Map(m).set(MAIN_WIN, under.id))
-      if (!isPlace(cur) && key && place) showPlace(key, place)
+      if (!isDest(cur) && key && dest) showDest(key, dest)
     } else setCurrentTab(shown)
     for (const t of old) pool.delete(t.id)
   }
@@ -858,7 +858,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     return {
       tabs: list.map((t) => t.stack().map(savedView)),
       current: list.indexOf(currentTab()),
-      place: placeKey(),
+      dest: destKey(),
       spaces: spaces().map((x) => ({
         tree: savedSplit(x.tree, (id) => x.panes.findIndex((p) => p.id === id)),
         panes: x.panes.map((p) => ({ tabs: p.tabs.map(index), active: index(p.active) })),
@@ -870,11 +870,11 @@ export function createWorkspace(d: WorkspaceDeps) {
     const h = paneHint()
     return s && h?.space === s.id ? h.rect : undefined
   }
-  /** 窓の面に、タブの画面と一緒に重ねるもの。本体の窓に場所を出しているあいだは、ペインの境目を出さない。 */
+  /** 窓の面に、タブの画面と一緒に重ねるもの。本体の窓に行き先を出しているあいだは、ペインの境目を出さない。 */
   const paneLayers = (s: () => Space | undefined) => (
     <>
       <Show when={hintIn(s())}>{(r) => <PaneHint rect={r()} />}</Show>
-      <Show when={!(mainPlace() && winOf(s()) === MAIN_WIN) && splitSpace(s())}>
+      <Show when={!(mainDest() && winOf(s()) === MAIN_WIN) && splitSpace(s())}>
         {(sp) => (
           <Seams node={sp().tree} onSizes={(path, sizes) => setSpaces(resizedIn(spaces(), sp().id, path, sizes))} />
         )}
@@ -909,11 +909,11 @@ export function createWorkspace(d: WorkspaceDeps) {
     dropPane,
     unsplitPane,
     closePane,
-    placeTabs,
-    isPlace,
-    mainPlace,
-    placeKey,
-    showPlace,
+    destTabs,
+    isDest,
+    mainDest,
+    destKey,
+    showDest,
     paneMenu,
     setPaneMenu,
     openPaneMenu,

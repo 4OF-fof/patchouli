@@ -22,9 +22,9 @@ export interface SidebarProps {
   head?: JSX.Element
   library: string
   onLibrary?: () => void
-  /** アイコンだけで並べる場所。名前はツールチップで出す。 */
-  places: SidebarEntry[]
-  /** ピン留めした場所。 */
+  /** アイコンだけで並べるアプリ。名前はツールチップで出す。 */
+  apps: SidebarEntry[]
+  /** ピン留めした行き先。 */
   pinned: SidebarEntry[]
   /** この窓のタブの列。 */
   tabs: JSX.Element
@@ -155,14 +155,14 @@ function Activities(props: { activities: Activity[] }) {
   )
 }
 
-/** 場所のアイコンを 1 段に並べる上限。サイドバーの幅に入る数。 */
-const PLACES_PER_ROW = 4
+/** アプリのアイコンを 1 段に並べる上限。サイドバーの幅に入る数。 */
+const APPS_PER_ROW = 4
 
 /** 段の数を変えずに、各段の数がそろう列の数。5 個なら 3 列にして 3+2 にする。 */
-const placeColumns = (n: number) => Math.ceil(n / Math.max(1, Math.ceil(n / PLACES_PER_ROW)))
+const appColumns = (n: number) => Math.ceil(n / Math.max(1, Math.ceil(n / APPS_PER_ROW)))
 
 /**
- * 窓の左のサイドバー。上から場所のアイコン、ピン留めした場所、この窓のタブを並べる。
+ * 窓の左のサイドバー。上からアプリのアイコン、ピン留めした行き先、この窓のタブを並べる。
  * 上端の行は窓をつかんで動かす所を兼ねる。下端のライブラリ名から、ライブラリの切り替え・プラグイン・設定を開く。
  */
 export function Sidebar(props: SidebarProps) {
@@ -190,12 +190,12 @@ export function Sidebar(props: SidebarProps) {
           {props.head}
         </div>
       </Show>
-      <div class={styles.places} style={{ '--cols': placeColumns(props.places.length) }}>
-        <For each={props.places}>
+      <div class={styles.apps} style={{ '--cols': appColumns(props.apps.length) }}>
+        <For each={props.apps}>
           {(p) => (
             <button
               type="button"
-              class={styles.place}
+              class={styles.app}
               aria-label={p.label}
               aria-current={p.current ? 'page' : undefined}
               data-tip={p.label}

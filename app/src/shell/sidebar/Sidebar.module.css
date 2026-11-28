@@ -18,7 +18,7 @@
   user-select: none;
 }
 /* 幅をそろえて --cols 個ずつ折り返し、数の少ない最後の段は中央に寄せる */
-.places {
+.apps {
   --cols: 1;
   flex: none;
   display: flex;
@@ -29,10 +29,10 @@
   padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--line);
 }
-.places:first-child {
+.apps:first-child {
   margin-top: var(--space-8);
 }
-.place {
+.app {
   width: calc((100% - (var(--cols) - 1) * var(--space-6)) / var(--cols));
   height: var(--h-lg);
   flex: none;
@@ -45,11 +45,11 @@
   color: var(--ink-2);
   cursor: pointer;
 }
-.place:hover {
+.app:hover {
   background: linear-gradient(var(--hover), var(--hover)), var(--hover);
   color: var(--ink);
 }
-.place[aria-current='page'] {
+.app[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--ink);
 }

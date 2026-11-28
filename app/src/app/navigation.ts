@@ -9,7 +9,7 @@ import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
 import { screenIcon, screenOfView } from '../pages/screen'
-import { type ScreenPlace, type Tab, type View, sameView } from './view'
+import { type AppScreen, type Tab, type View, sameView } from './view'
 
 /** パンくずの段から切り替えられる、同じ種類の仲間。 */
 export interface Sibling {
@@ -28,24 +28,24 @@ export interface NavigationDeps {
   setStack: (s: View[]) => void
   eachStack: (f: (s: View[]) => View[]) => void
   openTab: (views: View[]) => void
-  /** サイドバーの場所を出す。key は場所の名前、v は初めて出すときの画面。fresh なら、すでにある場所も v で作り直す。 */
-  showPlace: (key: string, v: View, fresh?: boolean) => void
+  /** サイドバーの行き先を出す。key は行き先の名前、v は初めて出すときの画面。fresh なら、すでにある行き先も v で作り直す。 */
+  showDest: (key: string, v: View, fresh?: boolean) => void
   persist: (job: () => Promise<void>) => void
   failLoad: (e: unknown) => void
 }
 
 const dirOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
-const FIXED_PLACES: Partial<Record<string, View>> = {
+const FIXED_DESTS: Partial<Record<string, View>> = {
   all: { s: 'all' },
   projects: { s: 'plist' },
   tags: { s: 'tlist' },
   tidy: { s: 'tidy' },
 }
 
-/** 場所の名前の画面。プラグインの場所とピン留めしたプロジェクトは、なくなっていたら undefined。 */
-export function placeViewOf(key: string, lib: Library, screens: ScreenInfo[]): View | undefined {
-  const fixed = FIXED_PLACES[key]
+/** 行き先の名前の画面。プラグインの行き先とピン留めしたプロジェクトは、なくなっていたら undefined。 */
+export function destViewOf(key: string, lib: Library, screens: ScreenInfo[]): View | undefined {
+  const fixed = FIXED_DESTS[key]
   if (fixed) return fixed
   if (key.startsWith('project:')) {
     const name = key.slice('project:'.length)
@@ -71,13 +71,13 @@ const withoutItem = (vs: View[], id: string) =>
 
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
-  const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, showPlace, persist, failLoad } = d
+  const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, showDest, persist, failLoad } = d
   const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View) => {
     // タブで開けない画面は、アプリと同じく 1 つだけ持つ画面を作り直して出す
     if (v.s === 'screen' && screenOfView(screens(), v)?.tab === false) {
-      showPlace(screenStart(v.plugin, v.id), v, true)
+      showDest(screenStart(v.plugin, v.id), v, true)
       return
     }
     const into = inNewTab()
@@ -288,15 +288,15 @@ export function createNavigation(d: NavigationDeps) {
     selection.set(selection.ids().filter((id) => !ids.includes(id) && lib().byId.has(id)))
   }
 
-  const screenPlaces = (): ScreenPlace[] =>
+  const appScreens = (): AppScreen[] =>
     screens()
       .filter((s) => s.app)
-      .map((s) => ({ place: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
+      .map((s) => ({ key: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
 
-  const placeView = (key: string) => placeViewOf(key, lib(), screens())
-  const goPlace = (key: string) => {
-    const v = placeView(key)
-    if (v) showPlace(key, v)
+  const destView = (key: string) => destViewOf(key, lib(), screens())
+  const goDest = (key: string) => {
+    const v = destView(key)
+    if (v) showDest(key, v)
   }
   return {
     view,
@@ -314,10 +314,10 @@ export function createNavigation(d: NavigationDeps) {
     setPeekUrl,
     openRef,
     openPage,
-    placeView,
+    destView,
     opened,
     forget,
-    screenPlaces,
-    goPlace,
+    appScreens,
+    goDest,
   }
 }
