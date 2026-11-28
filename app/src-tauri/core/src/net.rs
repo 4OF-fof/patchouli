@@ -254,9 +254,7 @@ pub fn connect(
             .map_err(|e| format!("ヘッダー「{k}」の値が正しくありません：{e}"))?;
         req.headers_mut().append(name, value);
     }
-    let addrs = u
-        .socket_addrs(|| None)
-        .map_err(|e| format!("{url}: {e}"))?;
+    let addrs = u.socket_addrs(|| None).map_err(|e| format!("{url}: {e}"))?;
     let tcp = addrs
         .iter()
         .find_map(|a| std::net::TcpStream::connect_timeout(a, TIMEOUT).ok())

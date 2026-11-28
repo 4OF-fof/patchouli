@@ -2229,7 +2229,10 @@ impl Runner {
         let (items, _) = self.call_targets(i, files, Context::Menu, MENU_LIMIT, |p, s, ts| {
             p.call_menu(s, &ts)
         })?;
-        Ok(items?.into_iter().map(|m| (m.id, m.label, m.icon)).collect())
+        Ok(items?
+            .into_iter()
+            .map(|m| (m.id, m.label, m.icon))
+            .collect())
     }
 
     /// 失敗したときは、頼まれたことを捨てる。

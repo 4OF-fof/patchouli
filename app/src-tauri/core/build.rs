@@ -116,7 +116,10 @@ fn build_plugins() {
 }
 
 fn is_shared_lib(name: &str) -> bool {
-    name.ends_with(".dll") || name.ends_with(".dylib") || name.ends_with(".so") || name.contains(".so.")
+    name.ends_with(".dll")
+        || name.ends_with(".dylib")
+        || name.ends_with(".so")
+        || name.contains(".so.")
 }
 
 fn copy_changed(from: &Path, to: &Path) {
@@ -129,7 +132,11 @@ fn copy_changed(from: &Path, to: &Path) {
         return;
     }
     if let Err(e) = fs::copy(from, to) {
-        println!("cargo:warning={} を {} にコピーできない: {e}", from.display(), to.display());
+        println!(
+            "cargo:warning={} を {} にコピーできない: {e}",
+            from.display(),
+            to.display()
+        );
     }
 }
 

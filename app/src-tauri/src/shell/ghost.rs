@@ -11,7 +11,9 @@ const LABEL: &str = "drag-ghost";
 /// 本体の画面と同じオリジンの ghost.html に、描くもの（page）を # の後ろに付けたもの。
 /// 同じオリジンなので、本体の CSS とフォントをそのまま読める
 fn url_of(app: &AppHandle, page: &str) -> Result<Url, String> {
-    let main = app.get_webview_window(MAIN).ok_or("本体のウィンドウが見つかりません")?;
+    let main = app
+        .get_webview_window(MAIN)
+        .ok_or("本体のウィンドウが見つかりません")?;
     let base = main.url().map_err(|e| e.to_string())?;
     let mut url = base.join("/ghost.html").map_err(|e| e.to_string())?;
     url.set_fragment(Some(page));

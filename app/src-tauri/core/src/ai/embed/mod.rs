@@ -231,8 +231,7 @@ fn start() -> Result<Worker, String> {
 
 /// 動いている子プロセス。なければ起動する。
 fn running(g: &mut Option<Worker>) -> Result<&mut Worker, String> {
-    if g
-        .as_mut()
+    if g.as_mut()
         .is_some_and(|w| !matches!(w.child.try_wait(), Ok(None)))
     {
         *g = None;

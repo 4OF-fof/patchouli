@@ -626,7 +626,10 @@ impl SettingDecl {
                 }
                 serde_json::Number::from_f64(x).map(Value::Number)
             }
-            (SettingKind::Text | SettingKind::Secret | SettingKind::Project { .. }, Value::String(_)) => Some(v.clone()),
+            (
+                SettingKind::Text | SettingKind::Secret | SettingKind::Project { .. },
+                Value::String(_),
+            ) => Some(v.clone()),
             (SettingKind::Choice { choices }, Value::String(s)) => {
                 choices.iter().any(|c| &c.value == s).then(|| v.clone())
             }
@@ -1011,7 +1014,8 @@ impl Registry {
                 Ok(manifest) if active.contains(id) => {
                     let w = Problem {
                         level: Level::Warning,
-                        text: "同じ ID の開発版が読み込まれているため、こちらは使用していません".into(),
+                        text: "同じ ID の開発版が読み込まれているため、こちらは使用していません"
+                            .into(),
                     };
                     others.push(idle(&manifest, false, true, Some(entry), vec![w]));
                 }
@@ -1332,7 +1336,9 @@ impl Registry {
             .enumerate()
             .filter(|(_, p)| {
                 p.uses(Type::Inspect)
-                    && p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Inspect))
+                    && p.wasm
+                        .as_ref()
+                        .is_some_and(|w| w.has(runtime::Role::Inspect))
                     && p.manifest
                         .handles(Type::Inspect)
                         .iter()
@@ -1348,7 +1354,9 @@ impl Registry {
             .iter()
             .filter(|p| {
                 p.uses(Type::Inspect)
-                    && p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Inspect))
+                    && p.wasm
+                        .as_ref()
+                        .is_some_and(|w| w.has(runtime::Role::Inspect))
             })
             .map(|p| (p.manifest.id.clone(), p.manifest.name.clone()))
             .collect()
@@ -1370,7 +1378,9 @@ impl Registry {
         let i = self.index_of(plugin)?;
         let p = &self.plugins[i];
         if !p.uses(Type::Page) {
-            return Err(format!("プラグイン「{plugin}」の page は有効ではありません"));
+            return Err(format!(
+                "プラグイン「{plugin}」の page は有効ではありません"
+            ));
         }
         let (role, name) = if job {
             (runtime::Role::Job, "job")

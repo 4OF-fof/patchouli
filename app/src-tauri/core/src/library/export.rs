@@ -34,7 +34,9 @@ enum Body<'a> {
 pub fn export_items(core: &Core, ids: &[String]) -> Result<Option<PathBuf>, String> {
     let s = settings::app_settings(core)?;
     let srcs = with(core.current(), |l| {
-        ids.iter().map(|id| src_of(l, id, Some(&s))).collect::<Result<Vec<_>, _>>()
+        ids.iter()
+            .map(|id| src_of(l, id, Some(&s)))
+            .collect::<Result<Vec<_>, _>>()
     })?;
     match srcs.as_slice() {
         [] => Err("項目が選択されていません".into()),
@@ -53,8 +55,13 @@ fn src_of(l: &Library, id: &str, deps: Option<&AppSettings>) -> Result<Src, Stri
             .into_iter()
             .filter(|x| x != id)
             .filter(|x| {
-                l.file(x)
-                    .is_ok_and(|(_, _, n)| if n { s.export_linked_notes } else { s.export_note_assets })
+                l.file(x).is_ok_and(|(_, _, n)| {
+                    if n {
+                        s.export_linked_notes
+                    } else {
+                        s.export_note_assets
+                    }
+                })
             })
             .map(|x| src_of(l, &x, None))
             .collect::<Result<_, _>>()?,
@@ -84,7 +91,8 @@ fn export_one(core: &Core, src: &Src) -> Result<Option<PathBuf>, String> {
     let folder = assets_dir(split(&file).0);
     for (rel, body) in bundle(src, &file, &folder) {
         let path = rel.iter().fold(dir.to_owned(), |p, x| p.join(x));
-        let fail = |e: &dyn Display| format!("「{}」への書き出しに失敗しました：{e}", path.display());
+        let fail =
+            |e: &dyn Display| format!("「{}」への書き出しに失敗しました：{e}", path.display());
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| fail(&e))?;
         }
@@ -124,7 +132,8 @@ fn write_zip(out: BufWriter<File>, srcs: &[Src]) -> Result<(), String> {
             let at = |e: &dyn Display| format!("{entry}: {e}");
             match body {
                 Body::Text(t) => {
-                    let o = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+                    let o = SimpleFileOptions::default()
+                        .compression_method(CompressionMethod::Deflated);
                     zip.start_file(&entry, o).map_err(|e| at(&e))?;
                     zip.write_all(t.as_bytes()).map_err(|e| at(&e))?;
                 }
@@ -152,7 +161,8 @@ fn copy_to(from: &Path, out: &mut impl Write) -> io::Result<()> {
 
 /// 書き出す項目と、書き出し先の中での場所。ノートは、まとめて書き出す項目へのリンクを相対パスにする。
 fn bundle<'a>(src: &'a Src, file: &str, folder: &str) -> Vec<(Vec<String>, Body<'a>)> {
-    let mut at: HashMap<&str, Vec<String>> = HashMap::from([(src.id.as_str(), vec![file.to_owned()])]);
+    let mut at: HashMap<&str, Vec<String>> =
+        HashMap::from([(src.id.as_str(), vec![file.to_owned()])]);
     let mut taken = HashSet::new();
     for d in &src.deps {
         let name = unique(&name_of(&d.path), false, &mut taken);
@@ -161,7 +171,9 @@ fn bundle<'a>(src: &'a Src, file: &str, folder: &str) -> Vec<(Vec<String>, Body<
     let body = |s: &'a Src| match &s.text {
         Some(t) => {
             let from = &at[s.id.as_str()];
-            Body::Text(text::relink(t, |id| at.get(id).map(|to| dest(&relative(from, to)))))
+            Body::Text(text::relink(t, |id| {
+                at.get(id).map(|to| dest(&relative(from, to)))
+            }))
         }
         None => Body::File(&s.path),
     };

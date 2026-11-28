@@ -172,7 +172,8 @@ pub async fn start_job(
     place: patchouli_core::library::Place,
 ) -> Result<u64, String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::plugin::api::call::start_job(&core, plugin, name, args, place)).await
+    run(move || patchouli_core::plugin::api::call::start_job(&core, plugin, name, args, place))
+        .await
 }
 
 #[tauri::command]

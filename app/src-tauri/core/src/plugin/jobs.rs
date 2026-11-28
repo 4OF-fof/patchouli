@@ -91,7 +91,9 @@ struct JobFailed<'a> {
 }
 
 fn board() -> std::sync::MutexGuard<'static, Board> {
-    BOARD.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    BOARD
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// すべての job の状態。古いものから。
@@ -366,9 +368,7 @@ impl JobSink for Sink {
                     e.status.preview = preview;
                 }
             }
-            let due = b
-                .emitted
-                .is_none_or(|t| now.duration_since(t) >= EMIT_GAP);
+            let due = b.emitted.is_none_or(|t| now.duration_since(t) >= EMIT_GAP);
             if due {
                 b.emitted = Some(now);
             }

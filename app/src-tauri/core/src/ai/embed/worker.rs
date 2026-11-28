@@ -26,9 +26,13 @@ const IMAGE_MAX_TOKENS: i32 = 280;
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub(super) enum Request {
-    Text { text: String },
+    Text {
+        text: String,
+    },
     /// 画像か音声のファイルの中身（base64）。
-    Media { parts: Vec<String> },
+    Media {
+        parts: Vec<String>,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -102,7 +106,11 @@ fn backends_dir() -> Option<std::path::PathBuf> {
         #[cfg(target_os = "linux")]
         here.join("../lib/Patchouli"),
     ];
-    let prefix = if cfg!(windows) { "ggml-cpu" } else { "libggml-cpu" };
+    let prefix = if cfg!(windows) {
+        "ggml-cpu"
+    } else {
+        "libggml-cpu"
+    };
     dirs.into_iter().find(|d| {
         std::fs::read_dir(d).is_ok_and(|mut es| {
             es.any(|e| e.is_ok_and(|e| e.file_name().to_string_lossy().starts_with(prefix)))
@@ -407,7 +415,9 @@ impl Ai {
             }
             let n = unsafe { sys::mtmd_input_chunk_get_n_tokens(c) };
             let out = unsafe { sys::mtmd_get_output_embd(self.mtmd) };
-            rows.push(Some(unsafe { std::slice::from_raw_parts(out, n * n_embd) }.to_vec()));
+            rows.push(Some(
+                unsafe { std::slice::from_raw_parts(out, n * n_embd) }.to_vec(),
+            ));
         }
         let batch = Batch::new(self.ctx)?;
         let mut pos = 0;
