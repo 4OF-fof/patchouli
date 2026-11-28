@@ -4,6 +4,7 @@
  * 描く場所の中では、ボタンや入力欄などの素の要素に本体と同じ見た目が付き、select は本体の一覧で開く（PluginView）。
  */
 import type { Api, Item, PluginModule } from '../../plugins/sdk'
+import wit from '../../plugins/sdk/wit/plugin.wit?raw'
 import { shareModules } from './shared'
 
 export type UiApi = Api
@@ -11,6 +12,27 @@ export type UiItem = Item
 export type UiModule = PluginModule
 
 const loaded = new Map<string, Promise<UiModule>>()
+
+/** 本体の SDK バージョン。WIT のパッケージのバージョンと同じ。 */
+const SDK_VERSION = /^package patchouli:plugin@(\S+);/m.exec(wit)?.[1] ?? ''
+
+const versionOf = (v: string) => {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v)
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
+}
+
+/** WASM と同じく、同じマイナーバージョン（1.0 以降は同じメジャーバージョン）で本体以下のものを読み込む。 */
+const checkSdk = (v: unknown) => {
+  if (typeof v !== 'string') throw new Error('スクリプトに SDK バージョンが記載されていないため、読み込めません')
+  const s = versionOf(v)
+  const h = versionOf(SDK_VERSION)
+  if (!s || !h) throw new Error(`スクリプトの SDK バージョン（${v}）の形式が正しくありません`)
+  const at = s.findIndex((n, i) => n !== h[i])
+  if (at >= 0 && s[at] > h[at])
+    throw new Error(`スクリプトの SDK バージョン（${v}）がアプリ（${SDK_VERSION}）より新しいため、読み込めません`)
+  if (s[0] !== h[0] || (s[0] === 0 && s[1] !== h[1]))
+    throw new Error(`スクリプトの SDK バージョン（${v}）に互換性がないため、読み込めません`)
+}
 
 const MODULE_FNS = ['mount', 'hover', 'embed']
 const LINK_FNS = ['mount', 'hover', 'embed']
@@ -120,6 +142,7 @@ export const loadUi = (url: string): Promise<UiModule> => {
     shareModules()
     const gen = generation
     m = import(/* @vite-ignore */ url).then((ns: unknown) => {
+      checkSdk(Reflect.get(Object(ns), 'sdk'))
       const mod: unknown = typeof ns === 'object' && ns !== null ? Reflect.get(ns, 'default') : undefined
       if (!isModule(mod))
         throw new Error(

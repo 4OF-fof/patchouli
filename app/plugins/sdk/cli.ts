@@ -8,6 +8,7 @@
  * .tsx・.jsx は Solid の JSX として変換するため、それらがあれば @solidjs/compiler も要る。
  * shared.ts に挙げたモジュールはアプリ本体が置いた表から実行時に受け取る。
  * .module.css は CSS Modules として script.js に入れ、アプリ本体が読み込むときに画面に入れる。素の .css は読み込めない。
+ * script.js には SDK のバージョン（WIT と同じ）を書き込み、アプリ本体は WASM と同じ規則で照らして読み込むかを決める。
  */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -125,6 +126,16 @@ const cssPrefix = (id: string) => {
 
 /** CSS をアプリ本体に渡す、script.js の名前付きの export。 */
 const CSS_EXPORT = 'css'
+/** SDK のバージョンをアプリ本体に渡す、script.js の名前付きの export。 */
+const SDK_EXPORT = 'sdk'
+
+/** SDK のバージョン。WIT のパッケージのバージョンと同じ。 */
+function sdkVersion() {
+  const wit = fs.readFileSync(path.join(import.meta.dirname, 'wit', 'plugin.wit'), 'utf8')
+  const v = /^package patchouli:plugin@(\S+);/m.exec(wit)?.[1]
+  if (!v) throw new Error('SDK の wit/plugin.wit からバージョンを読み取れません')
+  return v
+}
 
 /** script.ts を、1 つの ES モジュールにまとめる。.module.css は CSS Modules にして、script.js の export の css に入れる。 */
 async function bundle(dir: string, entry: string, out: string, id: string) {
@@ -216,11 +227,13 @@ async function bundle(dir: string, entry: string, out: string, id: string) {
     })
   const fileOf = (r: Awaited<ReturnType<typeof run>>, ext: string) => r.outputFiles.find((f) => f.path.endsWith(ext))
   let built = await run(true)
-  const exported = Object.entries(built.metafile.outputs).some(
-    ([file, o]) => file.endsWith('.js') && o.exports.includes(CSS_EXPORT),
-  )
-  if (exported)
-    throw new Error(`${entry}: 「${CSS_EXPORT}」は .module.css を渡すのに使うので、script.ts から export できません`)
+  for (const name of [CSS_EXPORT, SDK_EXPORT]) {
+    const exported = Object.entries(built.metafile.outputs).some(
+      ([file, o]) => file.endsWith('.js') && o.exports.includes(name),
+    )
+    if (exported)
+      throw new Error(`${entry}: 「${name}」はアプリ本体に渡すのに使うので、script.ts から export できません`)
+  }
   let code = fileOf(built, '.js')?.text
   // 識別子を縮めると CSS Modules のクラス名も 1 文字になり、ほかのプラグインと重なる。
   // CSS があれば識別子を縮めずに作り直し、CSS を export に足してから JS の識別子だけを縮める
@@ -239,6 +252,7 @@ async function bundle(dir: string, entry: string, out: string, id: string) {
     ).code
   }
   if (code === undefined) throw new Error(`${entry}: ${SCRIPT} が出力されませんでした`)
+  code += `export const ${SDK_EXPORT}=${JSON.stringify(sdkVersion())};`
   fs.writeFileSync(path.join(out, SCRIPT), code)
 }
 
