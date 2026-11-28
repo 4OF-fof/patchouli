@@ -95,7 +95,7 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
                 }
                 Reach::Library if op.permission != "search.similar" => {
                     return Err(Refused::Denied(format!(
-                        "操作「{method}」はライブラリ全体に届くため、プラグインからは使えません"
+                        "操作「{method}」はライブラリ全体を対象とするため、プラグインからは使えません"
                     )));
                 }
                 Reach::Outside if op.permission == "app.window" => {

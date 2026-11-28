@@ -120,7 +120,7 @@ const CHUNK: f64 = 60.0;
 fn by_os(f: &File, count: u32) -> Result<Vec<f32>, String> {
     let secs = host::media_info(f)?.duration;
     if secs <= 0.0 {
-        return Err("音声の長さがわかりません".into());
+        return Err("音声の長さを取得できません".into());
     }
     let mut meter = Meter::new(count);
     let mut at = 0.0;

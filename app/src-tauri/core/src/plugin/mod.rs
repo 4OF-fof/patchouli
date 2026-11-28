@@ -1011,7 +1011,7 @@ impl Registry {
                 Ok(manifest) if active.contains(id) => {
                     let w = Problem {
                         level: Level::Warning,
-                        text: "同じ ID の開発版を使用しているため、使用していません".into(),
+                        text: "同じ ID の開発版が読み込まれているため、こちらは使用していません".into(),
                     };
                     others.push(idle(&manifest, false, true, Some(entry), vec![w]));
                 }
@@ -1156,7 +1156,7 @@ impl Registry {
         let owner = chosen.unwrap_or(order[0]);
         if order.len() > 1 {
             let text = format!(
-                "{}は「{}」を使用しているため、使用していません（設定で変更できます）",
+                "{}には「{}」を使用しているため、こちらは使用していません（詳細ページの「競合」で変更できます）",
                 t.subject(v),
                 self.name(owner)
             );
@@ -1860,9 +1860,9 @@ impl Registry {
                     "プラグイン「{id}」のバージョン（{v}）が古いため、{limits}（{min} 以上が必要です）"
                 ),
                 None if required => {
-                    format!("必須プラグイン「{id}」が有効でないため、{limits}")
+                    format!("必須プラグイン「{id}」が有効になっていないため、{limits}")
                 }
-                None => format!("プラグイン「{id}」が有効でないため、{limits}"),
+                None => format!("プラグイン「{id}」が有効になっていないため、{limits}"),
             };
             out.push(if required { error(text) } else { warning(text) });
         }

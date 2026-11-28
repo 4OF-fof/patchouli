@@ -26,7 +26,7 @@ export function Unsupported(props: UnsupportedProps) {
   const busy = () => working() !== undefined
   const run = (job: () => Promise<void>) => start('', job)
   const text = () => {
-    if (props.decoder) return 'このファイルの形式（コーデック）にこの環境が対応していないため、表示できません'
+    if (props.decoder) return 'この環境ではこのファイルの形式（コーデック）に対応していないため、表示できません'
     const b = props.blocker
     if (!b) return `${props.label ? `${props.label} ` : 'このファイル'}に対応したプラグインがありません`
     return b.state === 'disabled'

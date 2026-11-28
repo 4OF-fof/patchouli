@@ -326,7 +326,7 @@ pub fn import_data(core: &Core, raw: Raw) -> Result<StoredItem, String> {
     let meta: (String, Place) = (raw.head)("meta")
         .map(serde_json::from_str)
         .ok_or("ファイル名が指定されていません")?
-        .map_err(|e| format!("meta の読み込みに失敗しました：{e}"))?;
+        .map_err(|e| format!("メタ情報の読み込みに失敗しました：{e}"))?;
     let (name, place) = meta;
     let (item, thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((
@@ -438,7 +438,7 @@ pub fn find_library(core: &Core, spec: &str, secret: bool) -> Result<KnownLibrar
         [one] => Ok((*one).clone()),
         [] => Err(format!("ライブラリ「{spec}」が見つかりません")),
         many => Err(format!(
-            "「{spec}」に当たるライブラリが複数あります。ID で指定するか、名前を変えてください（{}）",
+            "「{spec}」に該当するライブラリが複数あります。ID で指定するか、名前を変えてください（{}）",
             many.iter()
                 .map(|l| l.path.display().to_string())
                 .collect::<Vec<_>>()

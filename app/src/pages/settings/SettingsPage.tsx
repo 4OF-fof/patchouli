@@ -464,14 +464,14 @@ export function SettingsPage(props: { view: SettingsView }) {
     ...grouped('起動', [
       {
         tab: 'general',
-        words: '起動時に開くナビ 前回の状態 すべて プロジェクト一覧 タグ一覧 ピン留め',
+        words: '起動時に開く画面 ナビ 前回の状態 すべて プロジェクト一覧 タグ一覧 ピン留め',
         body: () => (
           <Row
-            name="起動時に開くナビ"
-            help="サイドバーのナビとピン留めから選択します。「前回の状態」では、前回表示していたタブまたはナビを開きます"
+            name="起動時に開く画面"
+            help="サイドバーのメニューとピン留めから選択します。「前回の状態」では、前回表示していたタブまたは画面を開きます"
           >
             <Select
-              label="起動時に開くナビ"
+              label="起動時に開く画面"
               options={startOptions()}
               value={startKey()}
               onChange={(start) => setPrefs({ start })}

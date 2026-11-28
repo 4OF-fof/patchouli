@@ -68,7 +68,7 @@ fn agent() -> ureq::Agent {
 fn api(repo: &str, path: &[&str]) -> Result<Url, String> {
     let mut u = Url::parse("https://api.github.com/repos/").map_err(|e| e.to_string())?;
     u.path_segments_mut()
-        .map_err(|()| "URL を作れません".to_string())?
+        .map_err(|()| "URL を生成できません".to_string())?
         .pop_if_empty()
         .extend(repo.split('/'))
         .extend(path);

@@ -69,7 +69,7 @@ pub fn read(dir: &Path, problems: &mut Vec<String>) -> (Value, f64) {
 /// カードを書き、並びに残らなかったカードのファイルを消す。
 pub fn write(dir: &Path, cover: &Value) -> Result<(), String> {
     let Value::Array(cards) = cover else {
-        return Err("概要がカードの並びではありません".into());
+        return Err("概要のデータが配列ではありません".into());
     };
     store::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let mut ids = Vec::new();
@@ -89,7 +89,7 @@ pub fn write(dir: &Path, cover: &Value) -> Result<(), String> {
         let ty = card
             .get("type")
             .and_then(Value::as_str)
-            .ok_or("カードに種類が書かれていません")?;
+            .ok_or("カードに種類が指定されていません")?;
         let mut body = card.clone();
         body.remove("id");
         if ty == DESC {

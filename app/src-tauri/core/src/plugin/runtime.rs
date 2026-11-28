@@ -581,9 +581,9 @@ impl HostState {
     fn menu_only(&self, what: &str) -> Result<(), String> {
         match self.context {
             Context::Menu => Ok(()),
-            Context::Hook => Err(format!("{what}は、フックの中では使えません")),
-            Context::Job => Err(format!("{what}は、job の中では使えません")),
-            Context::Other => Err(format!("{what}は、右クリックメニューの中でだけ使えます")),
+            Context::Hook => Err(format!("{what} は、フックの中では使えません")),
+            Context::Job => Err(format!("{what} は、job の中では使えません")),
+            Context::Other => Err(format!("{what} は、右クリックメニューの中でだけ使えます")),
         }
     }
 
@@ -591,7 +591,7 @@ impl HostState {
         match self.context {
             Context::Menu | Context::Hook | Context::Job => Ok(()),
             Context::Other => Err(format!(
-                "{what}は、右クリックメニュー・フック・job の中でだけ使えます"
+                "{what} は、右クリックメニュー・フック・job の中でだけ使えます"
             )),
         }
     }
@@ -602,7 +602,7 @@ impl HostState {
             Ok(())
         } else {
             Err(format!(
-                "{what}は、link・action・page の機能の中でだけ使えます"
+                "{what} は、link・action・page の機能の中でだけ使えます"
             ))
         }
     }
@@ -843,7 +843,7 @@ impl patchouli::plugin::host::Host for HostState {
         let begun = Instant::now();
         let png = patchouli_media::video_frame(&path, at, edge).and_then(|fr| {
             let img = image::RgbaImage::from_raw(fr.width, fr.height, fr.rgba)
-                .ok_or("フレームの大きさが合いません")?;
+                .ok_or("フレームのサイズが一致しません")?;
             let rgb = image::DynamicImage::ImageRgba8(img).into_rgb8();
             thumb::encode(image::DynamicImage::ImageRgb8(rgb), edge)
         });
@@ -965,7 +965,7 @@ impl patchouli::plugin::items::Host for HostState {
         self.allow("items.importData", None)?;
         let path = self.created(&f)?.to_owned();
         if self.added.contains(&f.handle) {
-            return Err("このファイルはすでに登録しています".into());
+            return Err("このファイルはすでに登録されています".into());
         }
         if let Some(n) = &name {
             library::check_name(n)?;
@@ -986,7 +986,7 @@ impl patchouli::plugin::items::Host for HostState {
         self.allow("items.replace", self.id_of(target))?;
         let path = self.created(&source)?.to_owned();
         if self.added.contains(&source.handle) {
-            return Err("このファイルはすでに使っています".into());
+            return Err("このファイルはすでに使用されています".into());
         }
         self.added.push(source.handle);
         self.actions.push(Action::Replace { target, path });
@@ -1095,7 +1095,7 @@ impl patchouli::plugin::socket::Host for HostState {
         url: String,
         headers: Vec<types::Header>,
     ) -> Result<wasmtime::component::Resource<net::Socket>, String> {
-        self.connecting("socket の connect ")?;
+        self.connecting("socket の connect")?;
         let reg = Arc::clone(self.reg.as_ref().ok_or("現在は接続できません")?);
         let i = self.index;
         let headers: Vec<(String, String)> =
@@ -2352,7 +2352,7 @@ impl Runner {
                 .map(|(q, _)| q)
                 .find(|&q| self.reg.plugins[q].manifest.id == t)
                 .ok_or_else(|| {
-                    format!("プラグイン「{t}」は依存先ではないか、有効でないため呼べません")
+                    format!("プラグイン「{t}」は依存先に含まれていないか、有効になっていないため呼び出せません")
                 })?,
         };
         if !self.reg.plugins[i]

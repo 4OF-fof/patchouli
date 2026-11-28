@@ -99,7 +99,7 @@ impl Drop for Busy {
 /// ないものをダウンロードする。
 pub fn install(progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
     if BUSY.swap(true, Ordering::Relaxed) {
-        return Err("ダウンロード中です".into());
+        return Err("現在ダウンロード中です".into());
     }
     let _busy = Busy;
     CANCEL.store(false, Ordering::Relaxed);
@@ -185,7 +185,7 @@ fn download(a: &Asset, to: &Path, progress: &mut dyn FnMut(Progress)) -> Result<
     let got: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
     if got != a.sha256 {
         let _ = fs::remove_file(&part);
-        return Err(format!("ファイル「{}」のハッシュが一致しません", a.name));
+        return Err(format!("ファイル「{}」のハッシュ値が一致しません", a.name));
     }
     fs::rename(&part, to).map_err(|e| failed(&e))
 }

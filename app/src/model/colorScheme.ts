@@ -221,7 +221,7 @@ export const parseSchemeJson = (text: string, fallbackName: string): Omit<ColorS
     if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error(`「${mode}」の形式が正しくありません`)
     const out: Colors = {}
     for (const [k, c] of Object.entries(v)) {
-      if (!isKey(k)) throw new Error(`「${mode}.${k}」は指定できない色です`)
+      if (!isKey(k)) throw new Error(`「${mode}.${k}」は対応していない色の項目です`)
       if (typeof c !== 'string' || !parseColor(c))
         throw new Error(`「${mode}.${k}」には #rrggbb または oklch(L C H) を指定してください`)
       out[k] = c

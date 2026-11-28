@@ -4,7 +4,7 @@ import type { RemotePermission } from '../backend/types'
 export const REMOTE_PERMISSIONS: { id: RemotePermission; label: string }[] = [
   { id: 'read.metadata', label: '名前・タグなどの情報を読み取り' },
   { id: 'read.note', label: 'ノートの本文を読み取り' },
-  { id: 'search.similar', label: 'AI で近いものを検索' },
+  { id: 'search.similar', label: 'AI で内容の近い項目を検索' },
   { id: 'create.note', label: 'ノートを作成' },
   { id: 'write.note', label: 'ノートの本文を書き換え' },
   { id: 'write.metadata', label: '名前・タグ・プロジェクトを変更' },

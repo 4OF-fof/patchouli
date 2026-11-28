@@ -24,8 +24,8 @@ const importedNotice = (r: Imported) => {
   const n = r.items.length
   const parts = [n ? `${n} 件を取り込みました` : '取り込めるファイルがありませんでした']
   if (r.groups.length) parts.push(`グループ ${r.groups.length} 件`)
-  if (r.skipped) parts.push(`${r.skipped} 件はライブラリ内のファイルなどのためスキップ`)
-  if (r.failed.length) parts.push(`${r.failed.length} 件のコピーに失敗`)
+  if (r.skipped) parts.push(`${r.skipped} 件はライブラリ内のファイルなどのためスキップしました`)
+  if (r.failed.length) parts.push(`${r.failed.length} 件の取り込みに失敗しました`)
   return parts.join('、')
 }
 

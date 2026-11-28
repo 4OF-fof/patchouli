@@ -314,7 +314,7 @@ function InstallDialog(props: { prepared: Prepared; onInstall: () => void; onClo
         </ul>
       </Show>
       <Show when={props.prepared.clashes.length}>
-        <h3 class={styles.head}>ほかのプラグインと競合するもの</h3>
+        <h3 class={styles.head}>ほかのプラグインと競合する項目</h3>
         <ul class={styles.risks}>
           <For each={props.prepared.clashes}>
             {(c) => (
@@ -326,7 +326,7 @@ function InstallDialog(props: { prepared: Prepared; onInstall: () => void; onClo
           </For>
         </ul>
         <p class={styles.hint}>
-          {verb()}後はこのプラグインを使用します。どれを使用するかは、プラグインの詳細の「競合」で変更できます
+          {verb()}後はこのプラグインを使用します。使用するプラグインは、詳細ページの「競合」で変更できます。
         </p>
       </Show>
     </Dialog>

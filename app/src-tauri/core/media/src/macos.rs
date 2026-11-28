@@ -113,7 +113,7 @@ fn rgba(image: &CGImage) -> Result<Frame, String> {
     let w = CGImage::width(Some(image));
     let h = CGImage::height(Some(image));
     if w == 0 || h == 0 {
-        return Err("フレームの大きさがわかりません".into());
+        return Err("フレームのサイズを取得できません".into());
     }
     let mut buf = vec![0u8; w * h * 4];
     let space = CGColorSpace::new_device_rgb();
@@ -158,7 +158,7 @@ fn settings(rate: u32) -> Result<Retained<NSDictionary<NSString, AnyObject>>, St
     let keys: Vec<&NSString> = keys
         .into_iter()
         .collect::<Option<_>>()
-        .ok_or("音声の設定の名前がわかりません")?;
+        .ok_or("音声形式の名前を取得できません")?;
     let format = NSNumber::numberWithUnsignedInt(LINEAR_PCM);
     let rate = NSNumber::numberWithDouble(f64::from(rate));
     let mono = NSNumber::numberWithUnsignedInt(1);

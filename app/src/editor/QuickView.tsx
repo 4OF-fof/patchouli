@@ -49,7 +49,7 @@ export function QuickView(props: QuickViewProps) {
         <Show when={props.thumb}>{(t) => <Thumb {...t()} fit="contain" height={180} />}</Show>
         <Show when={props.image}>{(src) => <img class={styles.image} src={src()} alt="" />}</Show>
       </Show>
-      <span class={styles.hint}>Ctrl+クリックで開く</span>
+      <span class={styles.hint}>Ctrl クリックで開く</span>
     </div>
   )
 }

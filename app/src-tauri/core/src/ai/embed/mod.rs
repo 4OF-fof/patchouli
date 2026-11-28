@@ -129,14 +129,14 @@ pub fn gpus() -> Result<Vec<String>, String> {
     let out = command(worker::DEVICES_ARG)?
         .stdin(Stdio::null())
         .output()
-        .map_err(|e| format!("AI の子プロセスの起動に失敗しました：{e}"))?;
+        .map_err(|e| format!("AI エンジンの起動に失敗しました：{e}"))?;
     let v = String::from_utf8_lossy(&out.stdout)
         .lines()
         .find_map(|l| match parse(l) {
             Some(Reply::Devices(v)) => Some(v),
             _ => None,
         })
-        .ok_or("AI が使える GPU を取得できません")?;
+        .ok_or("利用可能な GPU を取得できません")?;
     *g = Some(v.clone());
     Ok(v)
 }
@@ -187,10 +187,10 @@ fn start() -> Result<Worker, String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("AI の子プロセスの起動に失敗しました：{e}"))?;
+        .map_err(|e| format!("AI エンジンの起動に失敗しました：{e}"))?;
     bind(&child);
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-        return Err("AI の子プロセスと接続できません".into());
+        return Err("AI エンジンと接続できません".into());
     };
     let (tx, replies) = mpsc::channel();
     std::thread::spawn(move || {
@@ -213,11 +213,11 @@ fn start() -> Result<Worker, String> {
         Ok(Reply::Ready) => {}
         Ok(Reply::Error(e)) => return Err(e),
         Ok(_) | Err(RecvTimeoutError::Disconnected) => {
-            return Err("AI の子プロセスが途中で終了しました".into());
+            return Err("AI エンジンが途中で終了しました".into());
         }
         Err(RecvTimeoutError::Timeout) => {
             return Err(format!(
-                "AI の子プロセスの起動が {} 秒以内に終わりませんでした",
+                "AI エンジンの起動が {} 秒以内に終わりませんでした",
                 START_LIMIT.as_secs()
             ));
         }
@@ -241,7 +241,7 @@ fn running(g: &mut Option<Worker>) -> Result<&mut Worker, String> {
         STOP.store(false, Ordering::Relaxed);
         *g = Some(start()?);
     }
-    let w = g.as_mut().ok_or("AI の子プロセスが見つかりません")?;
+    let w = g.as_mut().ok_or("AI エンジンが見つかりません")?;
     w.used = Instant::now();
     Ok(w)
 }
@@ -285,7 +285,7 @@ fn embed(req: &Request) -> Result<Vec<f32>, String> {
         Ok(Reply::Error(e)) => Err(e),
         Ok(_) | Err(RecvTimeoutError::Disconnected) => {
             *g = None;
-            Err("AI の子プロセスが途中で終了しました".into())
+            Err("AI エンジンが途中で終了しました".into())
         }
         Err(RecvTimeoutError::Timeout) => {
             *g = None;

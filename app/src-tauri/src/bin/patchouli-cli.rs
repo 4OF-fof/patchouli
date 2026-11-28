@@ -204,13 +204,13 @@ fn help(words: &[String]) {
     println!("Patchouli の CLI {VERSION}\n");
     println!("使い方: {COMMAND} <コマンド> [引数] [--library <ID か名前>] [--json]\n");
     println!(
-        "動いている Patchouli のライブラリを操作します。アプリが動いていなければ、トレイに常駐する形で起動します。"
+        "起動中の Patchouli のライブラリを操作します。アプリが起動していなければ、タスクトレイに常駐して起動します。"
     );
     println!(
         "操作するのは、アプリの設定で決めた既定のライブラリです。--library でほかのライブラリを指定できます。指定したライブラリがアプリで開かれていなければ、エラーになります。"
     );
     println!(
-        "--json を付けると、結果を JSON で表示します。文を受け取るオプションに「-」を渡すと、標準入力から読み込みます。\n"
+        "--json を付けると、結果を JSON で表示します。テキストを受け取るオプションに「-」を渡すと、標準入力から読み込みます。\n"
     );
     print!("{}", list::reference(COMMAND));
 }
@@ -237,7 +237,7 @@ fn put(m: &mut Map<String, Value>, p: &Param, v: &str) -> Result<(), String> {
         Kind::Str | Kind::Text => json!(v),
         Kind::Int => json!(
             v.parse::<u64>()
-                .map_err(|_| format!("{} には数を指定してください（指定：{v}）", flag_name(p)))?
+                .map_err(|_| format!("{} には数値を指定してください（指定：{v}）", flag_name(p)))?
         ),
         Kind::Bool => json!(v != "false"),
         Kind::List => {
@@ -484,21 +484,21 @@ fn show_item(it: &Value) {
                 "素材".into()
             },
         ),
-        ("場所", place(it)),
+        ("所属", place(it)),
         ("タグ", strs(it, "tags").join(", ")),
         ("別名", strs(it, "aliases").join(", ")),
         ("メモ", str_of(it, "memo").to_owned()),
         ("URL", str_of(it, "url").to_owned()),
         ("ファイル", str_of(it, "file").to_owned()),
         (
-            "大きさ",
+            "サイズ",
             match (it.get("width"), it.get("height")) {
                 (Some(w), Some(h)) => format!("{w} × {h}"),
                 _ => String::new(),
             },
         ),
         (
-            "更新",
+            "更新日時",
             it.get("mtime")
                 .and_then(Value::as_f64)
                 .map(utc)
@@ -602,7 +602,7 @@ fn show(op: &Op, v: &Value) {
                     marks.push("既定");
                 }
                 if l.get("current").and_then(Value::as_bool) == Some(true) {
-                    marks.push("アプリで開いている");
+                    marks.push("使用中");
                 }
                 let marks = if marks.is_empty() {
                     String::new()

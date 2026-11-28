@@ -353,7 +353,7 @@ export function Tiles(props: TilesProps) {
 export function KeyOnly(props: { actions: Action[] }) {
   return (
     <div class={styles.keys}>
-      <div class={styles.heading}>キーだけの操作</div>
+      <div class={styles.heading}>キーボード操作</div>
       <ul class={styles.keyList}>
         <For each={props.actions}>
           {(a) => (

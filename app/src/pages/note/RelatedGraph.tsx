@@ -78,7 +78,7 @@ export function RelatedGraph(props: RelatedGraphProps) {
           ...around(b, 255, 165),
           kind: 'hop',
           name: it.name,
-          sub: `2hop・${l.name} 経由`,
+          sub: `間接リンク・${l.name} 経由`,
           it,
           from: p,
         })

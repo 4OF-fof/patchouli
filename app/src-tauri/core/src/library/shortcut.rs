@@ -35,7 +35,7 @@ pub fn content(url: &str) -> String {
 /// old のリンク先を url に書き換えたもの。ほかの行（アイコンなど）と文字コードは残す。
 pub fn with_url(old: &[u8], url: &str) -> Result<Vec<u8>, String> {
     if !web(url) {
-        return Err("URL には http または https で始まる URL を入力してください".into());
+        return Err("http または https で始まる URL を入力してください".into());
     }
     let (text, enc) = decode(old);
     let nl = if text.contains("\r\n") || text.is_empty() {

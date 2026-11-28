@@ -102,7 +102,7 @@ pub async fn pick_dev_path(app: tauri::AppHandle, repo: bool) -> Result<Option<P
 pub async fn reveal_item(core: State<'_, Core>, id: String) -> Result<(), String> {
     let path = with(core.current(), |l| Ok(l.path(&id)?.to_owned()))?;
     if store::sealed(&path) {
-        return Err("秘匿ライブラリのファイルはエクスプローラーで表示できません".into());
+        return Err("秘匿ライブラリのファイルは保存先のフォルダを開けません".into());
     }
     os::reveal(&path)
 }

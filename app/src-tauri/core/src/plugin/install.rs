@@ -120,7 +120,7 @@ pub fn stage(
     if let Some(id) = update {
         if m.id != id {
             return Err(format!(
-                "ID が一致しません（更新するもの：{id}、ファイルの中身：{}）",
+                "ID が一致しません（更新対象：{id}、選択したファイル：{}）",
                 m.id
             ));
         }

@@ -180,7 +180,7 @@ pub fn video_frame(path: &Path, at: f64, _edge: u32) -> Result<Frame, String> {
         .ok_or_else(|| format!("{}: 映像がありません", path.display()))?;
     only(&r, VIDEO)?;
     let t = output(&r, VIDEO, MFMediaType_Video, MFVideoFormat_RGB32)?;
-    let (w, h) = frame_size(&t).ok_or("映像の大きさがわかりません")?;
+    let (w, h) = frame_size(&t).ok_or("映像のサイズを取得できません")?;
     let end = duration(&r);
     let at = if end > 0.0 { at.min(end) } else { at };
     seek(&r, at)?;
@@ -250,7 +250,7 @@ fn bgrx_to_rgba(s: &IMFSample, w: usize, h: usize, stride: i32) -> Result<Vec<u8
         }
     }
     if out.len() != w * h * 4 {
-        return Err("フレームの大きさが合いません".into());
+        return Err("フレームのサイズが一致しません".into());
     }
     Ok(out)
 }
@@ -272,7 +272,7 @@ pub fn decode_audio(
     let channels = unsafe { t.GetUINT32(&MF_MT_AUDIO_NUM_CHANNELS) }.map_err(err)? as usize;
     let from = unsafe { t.GetUINT32(&MF_MT_AUDIO_SAMPLES_PER_SECOND) }.map_err(err)?;
     if channels == 0 || from == 0 {
-        return Err("音声の形式がわかりません".into());
+        return Err("音声の形式を取得できません".into());
     }
     if start > 0.0 {
         seek(&r, start)?;

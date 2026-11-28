@@ -223,7 +223,7 @@ pub fn run(
         .join()
         .map_err(|_| format!("外部ツール「{name}」の出力の読み込みに失敗しました"))?;
     if halted {
-        return Err(format!("外部ツール「{name}」を中止しました"));
+        return Err(format!("外部ツール「{name}」の処理を中止しました"));
     }
     if status.is_none() {
         return Err(format!(

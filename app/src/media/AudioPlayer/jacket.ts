@@ -40,7 +40,7 @@ const canvas = (w: number, h: number) => {
 
 const context = (c: HTMLCanvasElement) => {
   const g = c.getContext('2d', { willReadFrequently: true })
-  if (!g) throw new Error('canvas の描画に失敗しました')
+  if (!g) throw new Error('画像の描画に失敗しました')
   return g
 }
 

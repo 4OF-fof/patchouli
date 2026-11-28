@@ -52,7 +52,7 @@ pub fn decode_audio(
     max: usize,
 ) -> Result<Vec<f32>, String> {
     if rate == 0 {
-        return Err("周波数は 1 以上にしてください".into());
+        return Err("サンプリング周波数は 1 以上にしてください".into());
     }
     let start = start.max(0.0);
     if end.is_some_and(|e| e <= start) {

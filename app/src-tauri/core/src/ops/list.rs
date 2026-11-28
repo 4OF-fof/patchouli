@@ -19,7 +19,7 @@ pub fn permission_label(p: &str) -> &str {
         "read.metadata" => "名前・タグなどの情報を読み取り",
         "read.note" => "ノートの本文を読み取り",
         "read.asset" => "素材のファイルを読み取り",
-        "search.similar" => "AI で近いものを検索",
+        "search.similar" => "AI で内容の近い項目を検索",
         "create.note" => "ノートを作成",
         "write.note" => "ノートの本文を書き換え",
         "write.metadata" => "名前・タグ・プロジェクトを変更",
@@ -141,7 +141,7 @@ const PROJECT: Param = opt(
     "project",
     "project",
     Kind::Str,
-    "プロジェクト名。グループを指定したときは、グループのプロジェクトになります",
+    "プロジェクト名。グループを指定したときは、そのグループが属するプロジェクトになります",
 );
 const GROUP: Param = opt("group", "group", Kind::Str, "グループの ID");
 const TAGS: Param = opt("tags", "tag", Kind::List, "付けるタグ");
@@ -258,8 +258,8 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "search.similar",
         reach: Reach::Outside,
-        summary: "文の埋め込みベクトルを計算。AI 機能が有効なときだけ使用できます",
-        params: &[arg("text", Kind::Text, "計算する文")],
+        summary: "テキストの埋め込みベクトルを計算。AI 機能が有効なときだけ使用できます",
+        params: &[arg("text", Kind::Text, "計算するテキスト")],
     },
     Op {
         method: "items.import",
@@ -277,7 +277,7 @@ pub const OPS: &[Op] = &[
                 "move",
                 "move",
                 Kind::Bool,
-                "コピーせずに移動。指定しなければ、設定の取り込み方に従います",
+                "コピーせずに移動。指定しなければ、設定の取り込み方法に従います",
             ),
         ],
     },
@@ -338,7 +338,7 @@ pub const OPS: &[Op] = &[
         reach: Reach::New,
         summary: "Base64 で受け取ったファイルを取り込み",
         params: &[
-            need("name", "name", Kind::Str, "拡張子つきのファイル名"),
+            need("name", "name", Kind::Str, "拡張子付きのファイル名"),
             need("data", "data", Kind::Text, "ファイルの中身（Base64）"),
             PROJECT,
             GROUP,
@@ -386,7 +386,7 @@ pub const OPS: &[Op] = &[
         permission: "write.note",
         reach: Reach::Item,
         summary: "ノートの本文の末尾に追記",
-        params: &[ID, arg("text", Kind::Text, "追記する文")],
+        params: &[ID, arg("text", Kind::Text, "追記するテキスト")],
     },
     Op {
         method: "items.update",
@@ -414,7 +414,7 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "write.metadata",
         reach: Reach::Item,
-        summary: "タグを、渡したものに置き換え",
+        summary: "項目のタグを指定したものに置き換え",
         params: &[ID, need("tags", "tag", Kind::List, "付けるタグ")],
     },
     Op {
@@ -430,7 +430,7 @@ pub const OPS: &[Op] = &[
         cli: &["move"],
         permission: "write.metadata",
         reach: Reach::Item,
-        summary: "素材かノートを別のプロジェクトかグループに移動。どちらも指定しなければ所属なしに移します",
+        summary: "素材かノートを別のプロジェクトかグループに移動。どちらも指定しなければ所属なしに移動します",
         params: &[ID, PROJECT, GROUP],
     },
     Op {
@@ -484,7 +484,7 @@ pub const OPS: &[Op] = &[
         cli: &["project", "delete"],
         permission: "delete.item",
         reach: Reach::Library,
-        summary: "プロジェクトを解散。中の項目は所属なしに移し、フォルダと概要はごみ箱に移動します",
+        summary: "プロジェクトを削除。中の項目は所属なしに移動し、フォルダと概要はごみ箱に移動します",
         params: &[arg("name", Kind::Str, "プロジェクトの名前")],
     },
     Op {
@@ -492,17 +492,17 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "export.clipboard",
         reach: Reach::Outside,
-        summary: "文をクリップボードにコピー",
-        params: &[arg("text", Kind::Text, "コピーする文")],
+        summary: "テキストをクリップボードにコピー",
+        params: &[arg("text", Kind::Text, "コピーするテキスト")],
     },
     Op {
         method: "export.file",
         cli: &[],
         permission: "export.file",
         reach: Reach::Outside,
-        summary: "Base64 で受け取ったファイルを、保存先を聞いてライブラリの外に書き出し",
+        summary: "Base64 で受け取ったファイルを、保存先を指定してライブラリの外に書き出し",
         params: &[
-            need("name", "name", Kind::Str, "拡張子つきのファイル名"),
+            need("name", "name", Kind::Str, "拡張子付きのファイル名"),
             need("data", "data", Kind::Text, "ファイルの中身（Base64）"),
         ],
     },
@@ -530,8 +530,8 @@ pub fn op(method: &str) -> Option<&'static Op> {
 
 fn value_label(p: &Param) -> &'static str {
     match p.kind {
-        Kind::Int => "数",
-        Kind::Text => "文",
+        Kind::Int => "整数",
+        Kind::Text => "テキスト",
         _ => "値",
     }
 }

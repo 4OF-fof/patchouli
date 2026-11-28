@@ -258,7 +258,7 @@ fn dispatch(
     if let Some(session) = session
         && current_library(&app.state::<Core>()).map(|(s, _, _)| s) != Some(session)
     {
-        return Err((FAILED, "操作のあいだにライブラリが切り替わりました".into()));
+        return Err((FAILED, "操作中にライブラリが切り替わりました".into()));
     }
     Ok(result)
 }

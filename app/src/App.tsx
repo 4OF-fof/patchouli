@@ -489,7 +489,7 @@ export function App(props: AppProps) {
     setAsks((now) => now.filter((b) => b.id !== a.id))
     void backend.remote
       ?.answer(a.id, permissions)
-      .catch((e: unknown) => notify(`接続の許可に失敗しました：${messageOf(e)}`, 'error'))
+      .catch((e: unknown) => notify(`接続設定の反映に失敗しました：${messageOf(e)}`, 'error'))
   }
 
   const [ignored, setIgnored] = createSignal<ReadonlySet<string>>(new Set())
@@ -685,7 +685,7 @@ export function App(props: AppProps) {
                                 !d().files
                                   ? 'ライブラリ内のファイルと空のフォルダは取り込めません'
                                   : d().folders.length
-                                    ? 'ドロップ後にフォルダごとの取り込み方法を選択できます'
+                                    ? 'フォルダはグループとして取り込みます'
                                     : flatSub()
                               }
                             />

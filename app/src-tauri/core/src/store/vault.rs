@@ -128,7 +128,7 @@ impl Vault {
     pub fn physical_for_write(&self, path: &Path) -> io::Result<PathBuf> {
         let parts = self.parts(path)?;
         let Some((last, dirs)) = parts.split_last() else {
-            return Err(invalid("ライブラリのフォルダそのものには書けません"));
+            return Err(invalid("ライブラリのフォルダ自体には書き込めません"));
         };
         let mut p = self.root.clone();
         for d in dirs {
@@ -208,11 +208,11 @@ pub fn plain_len(physical: &Path) -> io::Result<u64> {
     let at = head
         .windows(5)
         .position(|w| w == b"\n--- ")
-        .ok_or_else(|| broken("age の見出しがありません"))?;
+        .ok_or_else(|| broken("age ヘッダーが見つかりません"))?;
     let end = head[at + 1..]
         .iter()
         .position(|&b| b == b'\n')
-        .ok_or_else(|| broken("age の見出しが途中で切れています"))?
+        .ok_or_else(|| broken("age ヘッダーが途中で切れています"))?
         + at
         + 2;
     let payload = total.saturating_sub(end as u64 + NONCE);

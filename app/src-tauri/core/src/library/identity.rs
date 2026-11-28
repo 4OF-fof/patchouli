@@ -60,7 +60,7 @@ fn update(root: &Path, f: impl FnOnce(&mut Map<String, Value>)) -> Result<(), St
 /// ID と名前を返す。まだなければ書く。名前の既定はフォルダ名。
 pub fn ensure(root: &Path) -> Result<Identity, String> {
     if seal::is_secret(root) {
-        return read(root).ok_or_else(|| "秘匿ライブラリの見出しを読めません".into());
+        return read(root).ok_or_else(|| "秘匿ライブラリのヘッダーを読み込めません".into());
     }
     let m = read_json(&path(root))?.unwrap_or_default();
     if let (Some(id), Some(name)) = (text(&m, ID), text(&m, NAME)) {

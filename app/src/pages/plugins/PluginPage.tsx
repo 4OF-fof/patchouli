@@ -158,7 +158,7 @@ export function PluginPage(props: { view: PluginView }) {
   const uninstall = async (p: PluginStatus) => {
     const ok = await overlay.confirm({
       title: `「${p.name}」をアンインストールしますか？`,
-      description: 'ライブラリの記録とプラグインのファイルを削除します。この操作は元に戻せません',
+      description: 'ライブラリの記録とプラグインのファイルを削除します。この操作は元に戻せません。',
       confirmLabel: 'アンインストール',
       danger: true,
     })

@@ -96,7 +96,7 @@ pub struct Pages(Mutex<HashMap<String, Url>>);
 
 fn label_of(key: &str) -> Result<String, String> {
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return Err(format!("外のページの名前が正しくありません：{key}"));
+        return Err(format!("内蔵ブラウザのページ名が正しくありません：{key}"));
     }
     Ok(format!("web-{key}"))
 }
