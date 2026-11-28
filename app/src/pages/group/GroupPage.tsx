@@ -34,7 +34,7 @@ function Body(props: { group: Group }) {
   const nav = useNav()
   const id = () => props.group.id
   const all = () => lib().inGroup(id())
-  const c = createCollection({ kind: 'group', items: all, facets: ['kinds', 'tags', 'ages', 'dups'] })
+  const c = createCollection({ kind: 'group', items: all, facets: ['kinds', 'tags', 'ages', 'states'] })
   const [flat, setFlat] = createSignal(false)
 
   let scroll!: HTMLDivElement

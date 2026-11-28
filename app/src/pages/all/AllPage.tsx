@@ -28,7 +28,7 @@ export function AllPage() {
   const c = createCollection({
     kind: 'all',
     items: () => lib().items,
-    facets: ['kinds', 'tags', 'projects', 'ages', 'dups'],
+    facets: ['kinds', 'tags', 'projects', 'ages', 'states'],
   })
   const [flat, setFlat] = createSignal(false)
 

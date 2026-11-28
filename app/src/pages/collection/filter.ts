@@ -3,6 +3,9 @@ import { fold } from '../../model/search'
 
 export type Age = 'week' | 'month' | 'older'
 
+/** unsorted は未分類、dup は重複あり */
+export type State = 'unsorted' | 'dup'
+
 /** 同じ段の中はどれかに当たれば残し、段どうしはすべてに当たるものを残す。 */
 export interface CollectionFilter {
   name: string
@@ -11,12 +14,12 @@ export interface CollectionFilter {
   /** '' は所属なし */
   projects: string[]
   ages: Age[]
-  dups: string[]
+  states: State[]
 }
 
-export type FacetKey = 'kinds' | 'tags' | 'projects' | 'ages' | 'dups'
+export type FacetKey = 'kinds' | 'tags' | 'projects' | 'ages' | 'states'
 
-export const NO_FILTER: CollectionFilter = { name: '', kinds: [], tags: [], projects: [], ages: [], dups: [] }
+export const NO_FILTER: CollectionFilter = { name: '', kinds: [], tags: [], projects: [], ages: [], states: [] }
 
 export const filtering = (f: CollectionFilter) =>
   !!f.name.trim() ||
@@ -24,12 +27,19 @@ export const filtering = (f: CollectionFilter) =>
   f.tags.length > 0 ||
   f.projects.length > 0 ||
   f.ages.length > 0 ||
-  f.dups.length > 0
+  f.states.length > 0
 
 const AGE_LABELS: Record<Age, string> = { week: '今週', month: '今月', older: 'それ以前' }
 
-const DUP = 'dup'
-const DUP_LABEL = '重複あり'
+const STATE_LABELS: Record<State, string> = { unsorted: '未分類', dup: '重複あり' }
+
+/** 所属（プロジェクト・グループ）もタグもない */
+const unsorted = (it: Item) => !it.project && !it.group && !it.tags.length
+
+const statesOf = (it: Item, isDup: (it: Item) => boolean): State[] => [
+  ...(unsorted(it) ? (['unsorted'] as const) : []),
+  ...(isDup(it) ? (['dup'] as const) : []),
+]
 
 /** moved は何日前に更新したか。週は月曜から数える */
 export const ageOf = (it: Item, today = new Date()): Age =>
@@ -44,7 +54,7 @@ export const matcher = (f: CollectionFilter, kindOf: (it: Item) => string, isDup
     (!f.tags.length || f.tags.some((t) => hasTag(it, t))) &&
     (!f.projects.length || f.projects.includes(it.project ?? '')) &&
     (!f.ages.length || f.ages.includes(ageOf(it, today))) &&
-    (!f.dups.length || isDup(it))
+    (!f.states.length || statesOf(it, isDup).some((s) => f.states.includes(s)))
 }
 
 export interface FacetOption {
@@ -83,7 +93,7 @@ export const facetsOf = (
     tags: (it) => it.tags,
     projects: (it) => [it.project ?? ''],
     ages: (it) => [ageOf(it, today)],
-    dups: (it) => (isDup(it) ? [DUP] : []),
+    states: (it) => statesOf(it, isDup),
   }
   const countsOf = (key: FacetKey) => {
     const m = new Map<string, number>()
@@ -111,11 +121,18 @@ export const facetsOf = (
       '更新日',
       (['week', 'month', 'older'] as const).map((a) => ({ value: a, label: AGE_LABELS[a] })),
     ),
-    facet('dups', '重複', items.some(isDup) ? [{ value: DUP, label: DUP_LABEL }] : []),
+    facet(
+      'states',
+      '状態',
+      (['unsorted', 'dup'] as const)
+        .filter((s) => items.some((it) => statesOf(it, isDup).includes(s)))
+        .map((s) => ({ value: s, label: STATE_LABELS[s] })),
+    ),
   ]
 }
 
 const isAge = (v: string): v is Age => v in AGE_LABELS
+const isState = (v: string): v is State => v in STATE_LABELS
 
 /** 札に出す名前。タグは「# 写真」 */
 export const chipLabel = (key: FacetKey, value: string) =>
@@ -125,6 +142,6 @@ export const chipLabel = (key: FacetKey, value: string) =>
       ? value || '所属なし'
       : key === 'ages' && isAge(value)
         ? AGE_LABELS[value]
-        : key === 'dups'
-          ? DUP_LABEL
+        : key === 'states' && isState(value)
+          ? STATE_LABELS[value]
           : value

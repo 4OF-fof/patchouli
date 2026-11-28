@@ -25,7 +25,7 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'kind', label: '種類順' },
 ]
 
-const CHIP_KIND = { kinds: 'state', tags: 'tag', projects: 'project', ages: 'state', dups: 'state' } as const
+const CHIP_KIND = { kinds: 'state', tags: 'tag', projects: 'project', ages: 'state', states: 'state' } as const
 
 export interface CollectionOpts {
   /** カードのサイズを覚える page の種類 */
