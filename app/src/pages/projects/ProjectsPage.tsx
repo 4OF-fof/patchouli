@@ -96,10 +96,10 @@ export function ProjectsPage() {
     })
   }
 
-  const grid = (list: Project[]) => (
+  const grid = (list: () => Project[]) => (
     <div class={styles.grid} data-reflow>
-      <For each={list}>
-        {(p) => <Card project={p} onOpen={() => open(p.name)} onMenu={(e) => openMenu(e, p.name)} />}
+      <For each={list()} keyed={(p) => p.name}>
+        {(p) => <Card project={p()} onOpen={() => open(p().name)} onMenu={(e) => openMenu(e, p().name)} />}
       </For>
     </div>
   )
@@ -118,12 +118,12 @@ export function ProjectsPage() {
             when={lib().projects.length}
             fallback={<EmptyState class={shared.empty} icon="project" text="まだプロジェクトがありません" />}
           >
-            <Show when={pinned().length} fallback={grid(others())}>
+            <Show when={pinned().length} fallback={grid(others)}>
               <Heading class={styles.heading} label="ピン留め" count={pinned().length} />
-              {grid(pinned())}
+              {grid(pinned)}
               <Show when={others().length}>
                 <Heading class={styles.heading} label="その他" count={others().length} />
-                {grid(others())}
+                {grid(others)}
               </Show>
             </Show>
           </Show>

@@ -209,7 +209,9 @@ export function Sidebar(props: SidebarProps) {
       <div class={styles.scroll}>
         <Show when={props.pinned.length > 0}>
           <div class={styles.list} role="group" aria-label="ピン留め">
-            <For each={props.pinned}>{(p) => <Entry entry={p} />}</For>
+            <For each={props.pinned} keyed={(p) => p.id}>
+              {(p) => <Entry entry={p()} />}
+            </For>
           </div>
         </Show>
         {props.tabs}
