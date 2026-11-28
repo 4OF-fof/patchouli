@@ -64,6 +64,8 @@ export default defineConfig({
       {
         extends: true,
         plugins: [storybookTest({ configDir: path.join(import.meta.dirname, '.storybook') })],
+        // 上の server.strictPort を受け継ぐと、ほかのワークツリーで同時に流したテストとブラウザのポートを取り合って失敗するので外す
+        server: { strictPort: false },
         test: {
           name: 'storybook',
           browser: {
