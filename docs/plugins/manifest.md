@@ -95,7 +95,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 - 画面とカードはスクリプトの `screens`・`covers` で定義する（[script.md](script.md#screens)）
 - 配置されたカードはライブラリの `.patchouli/` 下に `{ "type": "plugin", "plugin": "<id>", "card": "<カード ID>", "value": … }` として保存される。`value` はスクリプトが保存した JSON 値
 - プラグインを無効化またはアンインストールするとカードは非表示になり、再度有効化すると保存された値とともに復元される
-- WASM の `page-call` はスクリプトの `api.call`、`job` は `api.jobs.start` から呼び出す（[wasm.md](wasm.md#page-call-と-job)）。job はプラグインごとに 1 つずつ順に裏で動き、進み具合はサイドバーに表示される
+- WASM の `page-call` はスクリプトの `api.call`、`job` は `api.jobs.start` から呼び出す（[wasm.md](wasm.md#page-call-と-job)）。job はプラグインの列ごとに 1 つずつ順に裏で動き、進み具合はサイドバーに表示される
 
 ## inspect
 

@@ -260,6 +260,8 @@ export type JobState = 'waiting' | 'running' | 'done' | 'failed' | 'stopped'
 export interface Job {
   id: number
   name: string
+  /** jobs.start に渡した列の名前。既定の列ならない。 */
+  lane?: string
   state: JobState
   /** 進み具合（0〜1）。WASM の task の progress で渡したもの。 */
   value?: number
@@ -274,10 +276,24 @@ export interface Job {
   items: string[]
 }
 
-/** WASM の job を動かす API。job はプラグインごとに 1 つずつ順に動く。 */
+/** job を始める際のオプション。 */
+export interface JobOptions {
+  /**
+   * 入れる列の名前。英数字と「-」「_」で 32 文字まで、先頭は英数字。省略すると既定の列。
+   * job は列ごとに 1 つずつ順に動き、列どうしは同時に動く。待っているか動いている job を持てる列は、既定の列を含めて 4 つまで。
+   */
+  lane?: string
+}
+
+/** WASM の job を動かす API。job はプラグインの列ごとに 1 つずつ順に動く。 */
 export interface Jobs<J extends object = AnyMethods> {
-  /** job を待ち行列に入れ、ID を返す。args は JSON に変換して渡す。job で作ったものは place に置く（省略時は所属なし）。 */
-  start<K extends keyof J & string>(name: K, args?: ArgsOf<J[K]>[0], place?: OpPlace): Promise<number>
+  /** job を列の待ち行列に入れ、ID を返す。args は JSON に変換して渡す。job で作ったものは place に置く（省略時は所属なし）。 */
+  start<K extends keyof J & string>(
+    name: K,
+    args?: ArgsOf<J[K]>[0],
+    place?: OpPlace,
+    opts?: JobOptions,
+  ): Promise<number>
   /** 待っている job は外し、動いている job には止めるよう頼む。 */
   stop(id: number): Promise<void>
   /** このプラグインの job。古いものから。終わったものも含む。 */

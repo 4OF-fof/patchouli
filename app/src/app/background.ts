@@ -55,7 +55,7 @@ export interface Activity {
   total?: number
   /** 進み具合（0〜1）。件数で数えられないもの */
   rate?: number
-  /** 同じプラグインで順番を待っている job の数 */
+  /** 同じプラグインの同じ列で順番を待っている job の数 */
   waiting?: number
   onStop?: () => void
 }
@@ -219,16 +219,19 @@ export function createBackground(d: BackgroundDeps) {
   }
   const stopJob = (id: number) =>
     void backend.jobs?.stop(id).catch((e: unknown) => console.warn('job を止められない', e))
-  // job はプラグインごとに 1 つずつ動くので、プラグインごとに 1 行にまとめ、待っている数を添える
+  // job はプラグインの列ごとに 1 つずつ動くので、列ごとに 1 行にまとめ、待っている数を添える
   const jobActivities = (): Activity[] => {
-    const byPlugin = new Map<string, JobStatus[]>()
+    const byLane = new Map<string, JobStatus[]>()
     for (const x of jobs())
-      if (x.state === 'waiting' || x.state === 'running') byPlugin.set(x.plugin, [...(byPlugin.get(x.plugin) ?? []), x])
-    return [...byPlugin.values()].map((xs) => {
+      if (x.state === 'waiting' || x.state === 'running') {
+        const key = `${x.plugin}/${x.lane ?? ''}`
+        byLane.set(key, [...(byLane.get(key) ?? []), x])
+      }
+    return [...byLane.entries()].map(([key, xs]) => {
       const run = xs.find((x) => x.state === 'running')
       const head = run ?? xs[0]
       return {
-        key: `job-${head.plugin}`,
+        key: `job-${key}`,
         icon: 'plugin',
         label: head.label,
         detail: run ? run.text || undefined : '待機中',

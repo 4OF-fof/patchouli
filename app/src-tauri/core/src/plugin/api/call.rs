@@ -270,8 +270,9 @@ pub fn start_job(
     name: String,
     args: String,
     place: crate::library::Place,
+    lane: Option<String>,
 ) -> Result<u64, String> {
-    plugin::jobs::start(core, plugin, name, args, place)
+    plugin::jobs::start(core, plugin, name, args, place, lane)
 }
 
 pub fn stop_job(core: &Core, id: u64) -> Result<(), String> {

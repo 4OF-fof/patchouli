@@ -242,18 +242,26 @@ export default definePlugin({
 | メソッド                         | 内容                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `call(method, args?)`            | WASM の `page-call` を呼び出す。引数と戻り値の扱いは `format` の `call` と同じ                         |
-| `jobs.start(name, args?, place?)` | WASM の `job` を待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く |
+| `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を指定する（後述） |
 | `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順、終わったものを含む）と、状態が変わったときに呼ばれるリスナー |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を渡すと、画面の `api.targets()` で受け取れる。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
 | `toast(message, level?)`         | アプリ本体の通知を表示する。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される |
 
+job はプラグインの列ごとに 1 つずつ順に動き、列どうしは同時に動く。たとえば時間のかかる生成を既定の列で動かしながら、短い job を `jobs.start('prompt', args, place, { lane: 'llm' })` で別の列に入れると、生成を待たずに動く。
+
+- 列の名前は英数字と `-`・`_` で 32 文字まで、先頭は英数字。`lane` を省略すると既定の列に入る
+- 待っているか動いている job を持てる列は、既定の列を含めて 4 つまで。5 つ目の列に入れようとすると `jobs.start` は失敗する
+- サイドバーには列ごとに 1 行表示され、中止ボタンはその列の動いている job を止める（待っている job は残る）
+- 列どうしはプラグインのデータと WASM が起動したコマンドを共有する（[wasm.md](wasm.md#page-call-と-job)）
+
 `jobs.list()` が返す job は次のプロパティを持つ。
 
 | プロパティ | 内容                                                                     |
 | ---------- | ------------------------------------------------------------------------ |
 | `id`・`name` | job の ID と、`jobs.start` に渡した名前                                |
+| `lane`     | `jobs.start` に渡した列の名前。既定の列の job にはない                   |
 | `state`    | `waiting`・`running`・`done`・`failed`・`stopped` のいずれか             |
 | `value`・`text` | WASM の `task::progress` で渡した進み具合（0〜1）と文               |
 | `preview`  | WASM の `task::progress` で渡した途中の画像の data URL                   |

@@ -1,4 +1,4 @@
-//! page の job。プラグインごとに待ち行列を持ち、プラグインごとに 1 つずつ順に動かす。
+//! page の job。プラグインの列ごとに待ち行列を持ち、列ごとに 1 つずつ順に動かす。列どうしは同時に動く。
 //! 状態が変わるたびに plugin-jobs、失敗したら job-failed で画面に知らせる。
 
 use std::path::PathBuf;
@@ -21,6 +21,10 @@ use crate::session::with_session;
 const KEEP: usize = 20;
 /// 進み具合を知らせる間隔の下限。
 const EMIT_GAP: Duration = Duration::from_millis(100);
+/// 1 つのプラグインで、待っているか動いている job を持てる列の数。既定の列を含む。
+const LANES: usize = 4;
+/// 列の名前の長さの上限。
+const LANE_LEN: usize = 32;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -46,6 +50,9 @@ pub struct JobStatus {
     /// プラグインの名前。
     pub label: String,
     pub name: String,
+    /// 列の名前。既定の列なら none。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lane: Option<String>,
     pub state: State,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<f32>,
@@ -69,10 +76,13 @@ struct Entry {
     stop: Arc<AtomicBool>,
 }
 
+/// プラグインとその列。
+type LaneKey = (String, Option<String>);
+
 struct Board {
     entries: Vec<Entry>,
-    /// job を動かしているスレッドがあるプラグイン。
-    working: Vec<String>,
+    /// job を動かしているスレッドがある列。
+    working: Vec<LaneKey>,
     emitted: Option<Instant>,
 }
 
@@ -132,27 +142,63 @@ fn trim(b: &mut Board) {
     });
 }
 
-/// plugin の job の name を待ち行列に入れる。作ったものは place に置く。
+/// 列の名前に使えるのは、英数字と「- _」だけ。先頭は英数字。
+fn check_lane(lane: &str) -> Result<(), String> {
+    let ok = (1..=LANE_LEN).contains(&lane.len())
+        && lane
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        && lane
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric());
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "列の名前「{lane}」は使えません。英数字と「-」「_」で {LANE_LEN} 文字までにし、英数字で始めてください"
+        ))
+    }
+}
+
+/// plugin の job の name を列 lane（none なら既定の列）の待ち行列に入れる。作ったものは place に置く。
 pub fn start(
     core: &Core,
     plugin: String,
     name: String,
     args: String,
     place: Place,
+    lane: Option<String>,
 ) -> Result<u64, String> {
+    if let Some(l) = &lane {
+        check_lane(l)?;
+    }
     let (session, label) = with_session(core.current(), |s| {
         let i = s.plugins.page_wasm(&plugin, true)?;
         Ok((s.id, s.plugins.plugin_name(i).to_owned()))
     })?;
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    let key = (plugin.clone(), lane.clone());
     let spawn = {
         let mut b = board();
+        let mut busy: Vec<&Option<String>> = b
+            .entries
+            .iter()
+            .filter(|e| e.status.plugin == plugin && !e.status.state.finished())
+            .map(|e| &e.status.lane)
+            .collect();
+        busy.sort();
+        busy.dedup();
+        if !busy.contains(&&lane) && busy.len() >= LANES {
+            return Err(format!("job を同時に動かせる列は {LANES} つまでです"));
+        }
         b.entries.push(Entry {
             status: JobStatus {
                 id,
-                plugin: plugin.clone(),
+                plugin,
                 label,
                 name,
+                lane,
                 state: State::Waiting,
                 value: None,
                 text: String::new(),
@@ -167,16 +213,16 @@ pub fn start(
             stop: Arc::new(AtomicBool::new(false)),
         });
         trim(&mut b);
-        let spawn = !b.working.contains(&plugin);
+        let spawn = !b.working.contains(&key);
         if spawn {
-            b.working.push(plugin.clone());
+            b.working.push(key.clone());
         }
         spawn
     };
     emit(core);
     if spawn {
         let core = core.clone();
-        std::thread::spawn(move || work(&core, &plugin));
+        std::thread::spawn(move || work(&core, &key));
     }
     Ok(id)
 }
@@ -238,14 +284,16 @@ struct Next {
     stop: Arc<AtomicBool>,
 }
 
-fn work(core: &Core, plugin: &str) {
+fn work(core: &Core, key: &LaneKey) {
+    let (plugin, lane) = key;
     loop {
         let next = {
             let mut b = board();
-            let found = b
-                .entries
-                .iter_mut()
-                .find(|e| e.status.plugin == plugin && e.status.state == State::Waiting);
+            let found = b.entries.iter_mut().find(|e| {
+                e.status.plugin == *plugin
+                    && e.status.lane == *lane
+                    && e.status.state == State::Waiting
+            });
             match found {
                 Some(e) => {
                     e.status.state = State::Running;
@@ -259,7 +307,7 @@ fn work(core: &Core, plugin: &str) {
                     }
                 }
                 None => {
-                    b.working.retain(|p| p != plugin);
+                    b.working.retain(|k| k != key);
                     return;
                 }
             }

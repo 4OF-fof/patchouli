@@ -154,13 +154,14 @@ export!(Csv);
 
 `page-call` の `call` はファイルを受け取らない点を除いて `format` の `call` と同じ。画面・カード・詳細欄の節のスクリプトの `api.call` から呼ばれる。
 
-`job` の `run` はスクリプトの `api.jobs.start(name, args, place)` で待ち行列に入れた job を実行する。job はプラグインごとに 1 つずつ順に裏で動く。
+`job` の `run` はスクリプトの `api.jobs.start(name, args, place, { lane })` で待ち行列に入れた job を実行する。job はプラグインの列ごとに 1 つずつ順に裏で動き、列どうしは同時に動く。`lane` を省略した job は既定の列に入る。`run` には列の名前は渡されない。
 
+- 列どうしは同時に動くため、別の列の job と `host::set-data` のデータ・`commands::spawn` で起動したコマンドを共有する。同じキーのデータを列をまたいで読み書きする場合や、別の列が使っているコマンドを止める場合は、プラグインの側で順序に注意する
 - 返した文はスクリプトの `api.jobs.list()` の `result` で受け取れる。`Err` を返した場合はエラー通知が表示される
-- `task::progress` で渡した `text` と `value` はサイドバーに表示され、`preview` はスクリプトの `api.jobs` の `preview` に data URL で渡される
+- `task::progress` で渡した `text` と `value` はサイドバーの列ごとの行に表示され、`preview` はスクリプトの `api.jobs` の `preview` に data URL で渡される
 - サイドバーかスクリプトから中止されると `task::stopping` が `true` を返し、`task::sleep` と `socket` の `receive` は待機を切り上げて戻る。中止されてから 10 秒以内に戻らない場合は強制終了する
 - job の中の `items::import` と `notes::create` は呼び出した時点でライブラリに追加する。置き場は `api.jobs.start` の `place`
-- プラグインの再読み込みとアプリの終了で、待っている job と動いている job は中止される
+- プラグインの再読み込みとアプリの終了で、すべての列の待っている job と動いている job は中止される
 
 ### inspect
 

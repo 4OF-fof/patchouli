@@ -279,8 +279,14 @@ const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs'> => {
       return r === '' ? undefined : JSON.parse(r)
     },
     jobs: {
-      start: (name, args, place) =>
-        invoke<number>('start_job', { plugin, name, args: JSON.stringify(args ?? null), place: place ?? {} }),
+      start: (name, args, place, opts) =>
+        invoke<number>('start_job', {
+          plugin,
+          name,
+          args: JSON.stringify(args ?? null),
+          place: place ?? {},
+          lane: opts?.lane ?? null,
+        }),
       stop: (id) => jobs.stop(id),
       list: async () => mine(await jobs.list()),
       onChange: (fn) => jobs.onChange((all) => fn(mine(all))),

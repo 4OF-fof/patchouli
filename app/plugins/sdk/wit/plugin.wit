@@ -574,7 +574,7 @@ interface page-call {
   call: func(method: string, args: string) -> result<string, string>;
 }
 
-/// 裏の仕事。page の画面とカードのスクリプトが始め、アプリがプラグインごとに 1 つずつ順に動かす。
+/// 裏の仕事。page の画面とカードのスクリプトが始め、アプリがプラグインの列ごとに 1 つずつ順に動かす。列どうしは同時に動く。
 interface job {
   /// name と args の中身はプラグインが決める。返した文はスクリプトが受け取れる。
   run: func(name: string, args: string) -> result<option<string>, string>;
