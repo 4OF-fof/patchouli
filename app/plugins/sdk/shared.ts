@@ -6,7 +6,7 @@
  */
 
 /** 本体から受け取るモジュールの名前。 */
-export const SHARED = ['solid-js', '@solidjs/web'] as const
+export const SHARED = ['solid-js', '@solidjs/web', '@patchouli/ui', '@patchouli/motion'] as const
 
 export type SharedName = (typeof SHARED)[number]
 

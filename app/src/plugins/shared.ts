@@ -4,11 +4,15 @@
  */
 import * as solid from 'solid-js'
 import * as web from '@solidjs/web'
+import * as motion from '@patchouli/motion'
+import * as ui from '@patchouli/ui'
 import { SHARED_KEY, type SharedName } from '../../plugins/sdk/shared'
 
 const modules: Record<SharedName, object> = {
   'solid-js': solid,
   '@solidjs/web': web,
+  '@patchouli/ui': ui,
+  '@patchouli/motion': motion,
 }
 
 /** 表をグローバルに置く。何度呼んでもよい。 */

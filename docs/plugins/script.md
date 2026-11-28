@@ -75,10 +75,12 @@ export default definePlugin({
 
 次のモジュールは build がアプリ本体の読み込んだものへの参照に書き換えるので、本体の画面と同じ Solid の実体で動く。
 
-| モジュール     | 内容                                                  |
-| -------------- | ----------------------------------------------------- |
-| `solid-js`     | シグナル・`For`・`Show` などの Solid の本体           |
-| `@solidjs/web` | `render` と、変換した JSX が使う DOM の関数           |
+| モジュール          | 内容                                                                |
+| ------------------- | ------------------------------------------------------------------- |
+| `solid-js`          | シグナル・`For`・`Show` などの Solid の本体                         |
+| `@solidjs/web`      | `render` と、変換した JSX が使う DOM の関数                         |
+| `@patchouli/ui`     | ボタン・メニュー・ダイアログ・入力欄など、本体の画面と同じ部品      |
+| `@patchouli/motion` | FLIP・`Presence` など、本体の画面と同じ動き                         |
 
 - `.tsx`・`.jsx` は build が `@solidjs/compiler` で Solid の JSX として変換する
 - サブパス（`solid-js/internal` など）と `@solidjs/signals` を import すると build がエラーになる
@@ -256,7 +258,7 @@ export default definePlugin({
 
 ## スタイルと UI 要素
 
-- 下の表のアプリ本体の CSS 変数を利用できる。SDK の `Token` 型も同じ一覧で、表にない変数は予告なく変わる。独自スタイルは `<style>` 要素を `el` 内に追加し、他の要素と衝突しないクラス名を付ける
+- 下の表のアプリ本体の CSS 変数を利用できる。`@patchouli/ui` の部品もこの変数で描かれる。SDK の `Token` 型も同じ一覧で、表にない変数は予告なく変わる。独自スタイルは `<style>` 要素を `el` 内に追加し、他の要素と衝突しないクラス名を付ける
 - `mount`・`embed`・`screens`・`code`・`covers`・`inspect` の描画領域内では、標準の `button`・`input`・`select`・`textarea` にアプリ本体と統一されたスタイルが適用される（プラグイン側の CSS で上書き可能）
 - `select` 要素をクリックするとアプリ本体のカスタムドロップダウンが開く。選択時は標準の `select` と同様に `value` が更新され、`input` イベントと `change` イベントが発火する
 - `data-tip` 属性を付けた要素にはアプリ本体のツールチップが表示される
