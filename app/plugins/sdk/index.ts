@@ -310,15 +310,15 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   band: { meta: HTMLElement; tools: HTMLElement }
 }
 
-/** アプリに追加するカスタム画面 1 つ。ホームや「すべて」と並べてナビゲーションメニューやコマンドから開ける。plugin.json の page の type が必要。 */
+/** アプリ本体に追加するカスタム画面 1 つ。「すべて」「プロジェクト」「タグ」と並ぶアプリとしてサイドバーの上段に置き、コマンドからも開ける。plugin.json の page の type が必要。 */
 export interface ScreenModule<T extends PluginTypes = PluginTypes> {
-  /** ナビゲーションメニューやタブに表示する名前。 */
+  /** アプリのツールチップやタブに表示する名前。 */
   label: string
   /** アプリ本体のアイコン名（home・grid・note など）。省略時や未定義の名前はプラグインのアイコンになる。 */
   icon?: string
-  /** ナビ（ナビゲーションメニュー上部のアイコン）・コマンド・起動時の画面の選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
-  nav?: boolean
-  /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、ナビと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブで開く指定は無視する。 */
+  /** アプリ（サイドバー上段のアイコン）・コマンド・起動時に開くアプリの選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
+  app?: boolean
+  /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、アプリと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブで開く指定は無視する。 */
   tab?: boolean
   /** プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、api.project() でプロジェクト名を受け取る。 */
   project?: string

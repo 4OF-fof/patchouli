@@ -219,7 +219,7 @@ export function SettingsPage(props: { view: SettingsView }) {
     { value: 'projects', label: 'プロジェクト一覧' },
     { value: 'tags', label: 'タグ一覧' },
     ...screens()
-      .filter((s) => s.nav)
+      .filter((s) => s.app)
       .map((s) => ({ value: screenStart(s.plugin, s.id), label: s.label })),
     ...pinnedProjects().map((name) => ({ value: `project:${name}`, label: `プロジェクト：${name}` })),
     ...pinnedTags().map((tag) => ({ value: `tag:${tag}`, label: `タグ：${tag}` })),
@@ -464,14 +464,14 @@ export function SettingsPage(props: { view: SettingsView }) {
     ...grouped('起動', [
       {
         tab: 'general',
-        words: '起動時に開く画面 ナビ 前回の状態 すべて プロジェクト一覧 タグ一覧 ピン留め',
+        words: '起動時に開くアプリ 前回の状態 すべて プロジェクト一覧 タグ一覧 ピン留め',
         body: () => (
           <Row
-            name="起動時に開く画面"
-            help="サイドバーのメニューとピン留めから選択します。「前回の状態」では、前回表示していたタブまたは画面を開きます"
+            name="起動時に開くアプリ"
+            help="サイドバーのアプリとピン留めから選択します。「前回の状態」では、前回表示していたタブ・アプリ・ピン留めのいずれかを開きます"
           >
             <Select
-              label="起動時に開く画面"
+              label="起動時に開くアプリ"
               options={startOptions()}
               value={startKey()}
               onChange={(start) => setPrefs({ start })}

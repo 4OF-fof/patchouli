@@ -75,7 +75,7 @@ export function createNavigation(d: NavigationDeps) {
   const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View) => {
-    // タブで開けない画面は、ナビと同じく 1 つだけ持つ画面を作り直して出す
+    // タブで開けない画面は、アプリと同じく 1 つだけ持つ画面を作り直して出す
     if (v.s === 'screen' && screenOfView(screens(), v)?.tab === false) {
       showPlace(screenStart(v.plugin, v.id), v, true)
       return
@@ -284,7 +284,7 @@ export function createNavigation(d: NavigationDeps) {
 
   const screenPlaces = (): ScreenPlace[] =>
     screens()
-      .filter((s) => s.nav)
+      .filter((s) => s.app)
       .map((s) => ({ place: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
 
   const placeView = (key: string) => placeViewOf(key, lib(), screens())

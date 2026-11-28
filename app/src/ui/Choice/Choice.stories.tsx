@@ -25,7 +25,7 @@ function All() {
       </div>
       <div style={row}>
         <Select
-          label="起動時に開く page"
+          label="起動時に開くアプリ"
           value={start()}
           onChange={setStart}
           options={[
@@ -38,7 +38,7 @@ function All() {
           ]}
         />
         <Select
-          label="起動時に開く page"
+          label="起動時に開くアプリ"
           value="last"
           onChange={() => {}}
           disabled

@@ -142,7 +142,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
       id,
       label: d.label,
       icon: d.icon,
-      nav: d.nav ?? true,
+      app: d.app ?? true,
       tab: d.tab ?? true,
       ...(typeof d.project === 'string' && d.project && { project: d.project }),
       plugin: s.plugin,
