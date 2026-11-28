@@ -136,6 +136,8 @@ export default definePlugin({
 | `settings()`・`setSetting()` | プラグイン設定の取得・更新。`secret` の値も含む                                                      |
 | `getData()`・`setData()`     | ライブラリごとに保存されるプラグイン固有データの取得・更新（WASM の `get-data`・`set-data` と共通）。`setData` の値を省略すると削除される |
 
+`getData`・`setData` のデータは設定と一緒に 1 つの JSON ファイル（`.patchouli/plugins/<id>.json`）に保存され、`setData` のたびにファイル全体を書き直す。画像の data URL のような大きな値を置くと、書き込みのたびに重くなる。
+
 ## format
 
 `mount`・`hover`・`embed` には素材 1 件に対する `Api` が渡される。
