@@ -1,6 +1,6 @@
 //! タグの候補。6 つの特徴（語の近さ・語の一致・中身の近い項目のタグ・文章の近い項目のタグ・タグ名との近さ・
 //! 同じプロジェクトのタグ）を、ロジスティック回帰でまとめる。判断が 100 件たまったら重みを学習し、
-//! 取り分けで手の重みより当たるときだけ使う。
+//! 取り分けで手の重みより当たるときだけ使う。中身・文章のどちらでも近いタグ付きの項目がなければ、タグの候補は出さない。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,8 @@ const BIAS: f32 = -3.0;
 /// これより判断が少ないうちは、手で決めた重みを使う。
 const LEARN_MIN: usize = 100;
 const NEIGHBORS: usize = 5;
+/// 近傍に数える近さの下限（中身・文章）。動作確認用ライブラリで、ほかと関係のない素材を外せる値として測った
+const NEAR_MIN: [f32; 2] = [0.85, 0.80];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TagCandidate {
@@ -189,11 +191,12 @@ impl Model {
         standardize(self.tag_sim.iter().map(|t| dot(v, t)).collect())
     }
 
-    /// keep に当たるほかの項目のうち、近い順に NEIGHBORS 件（近さ・番号）。
+    /// keep に当たるほかの項目のうち、近さが min 以上のものを近い順に NEIGHBORS 件（近さ・番号）。
     fn near(
         &self,
         i: usize,
         pick: impl Fn(&Entry) -> Option<&[f32]>,
+        min: f32,
         keep: impl Fn(&Entry) -> bool,
     ) -> Vec<(f32, usize)> {
         let Some(v) = pick(&self.entries[i]) else {
@@ -205,6 +208,7 @@ impl Model {
             .enumerate()
             .filter(|(j, o)| *j != i && keep(o))
             .filter_map(|(j, o)| pick(o).map(|w| (dot(v, w), j)))
+            .filter(|(s, _)| *s >= min)
             .collect();
         near.sort_by(|a, b| b.0.total_cmp(&a.0));
         near.truncate(NEIGHBORS);
@@ -236,8 +240,8 @@ impl Model {
             .collect();
         let tagged = |o: &Entry| !o.tags.is_empty();
         let near = [
-            self.near(i, |o| o.content.as_deref(), tagged),
-            self.near(i, |o| o.text.as_deref(), tagged),
+            self.near(i, |o| o.content.as_deref(), NEAR_MIN[0], tagged),
+            self.near(i, |o| o.text.as_deref(), NEAR_MIN[1], tagged),
         ];
         let peers: Vec<&Entry> = self
             .entries
@@ -324,21 +328,27 @@ impl Model {
             ]
             .into_iter()
             .zip(&f.near)
-            .all(|(pair, near)| match pair {
+            .zip(NEAR_MIN)
+            .all(|((pair, near), min)| match pair {
                 (Some(v), Some(w)) => {
-                    near.len() == NEIGHBORS && near.last().is_some_and(|(s, _)| dot(v, w) <= *s)
+                    let s = dot(v, w);
+                    s < min
+                        || (near.len() == NEIGHBORS && near.last().is_some_and(|(n, _)| s <= *n))
                 }
                 _ => true,
             })
         })
     }
 
-    fn scores(&self, i: usize) -> Vec<(String, f32)> {
-        let (w, b) = self.weights;
-        let f = match self.feats.get(&self.entries[i].id) {
+    fn feat(&self, i: usize) -> Arc<Feat> {
+        match self.feats.get(&self.entries[i].id) {
             Some(f) => Arc::clone(f),
             None => Arc::new(self.compute(i)),
-        };
+        }
+    }
+
+    fn scores(&self, f: &Feat) -> Vec<(String, f32)> {
+        let (w, b) = self.weights;
         let mut out: Vec<(String, f32)> = self
             .tags
             .iter()
@@ -365,8 +375,13 @@ impl Model {
             .collect()
     }
 
-    fn candidates(&self, i: usize) -> (f32, Vec<TagCandidate>) {
-        let scores = self.scores(i);
+    /// 近いタグ付きの項目がなければ None。
+    fn candidates(&self, i: usize) -> Option<(f32, Vec<TagCandidate>)> {
+        let f = self.feat(i);
+        if f.near.iter().all(Vec::is_empty) {
+            return None;
+        }
+        let scores = self.scores(&f);
         let best = scores.first().map_or(0.0, |x| x.1);
         let mut tags: Vec<TagCandidate> = scores
             .into_iter()
@@ -388,7 +403,7 @@ impl Model {
                     on: false,
                 }),
         );
-        (best, tags)
+        Some((best, tags))
     }
 
     /// どこにも入っていない項目の所属の候補。中身・文章の近い、所属のある項目の所属を、近さで重みを付けて数える。
@@ -398,8 +413,8 @@ impl Model {
         }
         let filed = |o: &Entry| o.filed;
         let near = [
-            self.near(i, |o| o.content.as_deref(), filed),
-            self.near(i, |o| o.text.as_deref(), filed),
+            self.near(i, |o| o.content.as_deref(), NEAR_MIN[0], filed),
+            self.near(i, |o| o.text.as_deref(), NEAR_MIN[1], filed),
         ];
         let mut score: HashMap<Place, f32> = HashMap::new();
         let mut kinds = 0.0;
@@ -437,9 +452,9 @@ impl Model {
     }
 
     /// タグのない、まだ確認していない項目の候補。どこにも入っていないもの、プロジェクトかグループに入っているもの、
-    /// 候補の出ないものの順に、それぞれ自信の高い順に並べる。
+    /// 候補の出ないものの順に、それぞれ自信の高い順に並べる。近いタグ付きの項目がなく、所属の候補もないものは出さない。
     fn suggest(&self) -> HashMap<String, Suggestion> {
-        let mut found: Vec<(u8, f32, usize, Vec<TagCandidate>)> = self
+        let mut found: Vec<_> = self
             .entries
             .iter()
             .enumerate()
@@ -448,24 +463,29 @@ impl Model {
                     && (e.content.is_some() || e.text.is_some())
                     && !self.reviewed.contains(&e.id)
             })
-            .map(|(i, e)| {
-                let (best, tags) = self.candidates(i);
+            .filter_map(|(i, e)| {
+                let places = self.places(i);
+                let (best, tags) = match self.candidates(i) {
+                    Some(c) => c,
+                    None if places.is_empty() => return None,
+                    None => (0.0, Vec::new()),
+                };
                 let rank = if tags.is_empty() {
                     2
                 } else {
                     u8::from(e.filed)
                 };
-                (rank, best, i, tags)
+                Some((rank, best, i, tags, places))
             })
             .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
         found
             .into_iter()
             .enumerate()
-            .map(|(order, (_, _, i, tags))| {
+            .map(|(order, (_, _, i, tags, places))| {
                 let s = Suggestion {
                     tags,
-                    places: self.places(i),
+                    places,
                     order,
                     by: "ai",
                     at: 0,
@@ -797,7 +817,7 @@ pub fn suggest_tags(id: &str) -> Vec<String> {
     };
     let has = &m.entries[i].tags;
     let mut out: Vec<String> = m
-        .scores(i)
+        .scores(&m.feat(i))
         .into_iter()
         .filter(|(t, p)| *p >= 0.1 && !has.contains(t))
         .take(5)
