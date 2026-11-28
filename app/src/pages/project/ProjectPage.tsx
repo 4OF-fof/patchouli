@@ -1,9 +1,9 @@
-import { For, Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type CoverPart, type Item, type Project, facesOf, newCardId, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
-import { PageBar } from '@patchouli/frame'
+import { PageBar, useTabShown } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { Button, EmptyState, IconButton, ariaBool } from '@patchouli/ui'
@@ -42,6 +42,7 @@ function Body(props: { project: Project; editing: boolean }) {
   const edits = useEdits()
   const plugins = usePlugins()
   const overlay = useOverlay()
+  const shown = useTabShown()
   const name = () => props.project.name
   const all = () => lib().inProject(name())
   const c = createCollection({ kind: 'project', items: all, facets: ['kind', 'tag', 'age', 'state'] })
@@ -117,12 +118,13 @@ function Body(props: { project: Project; editing: boolean }) {
     { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!backend.renameProject, run: rename },
     { id: 'edit', label: '概要を編集', run: () => setEditing(!editing()) },
   ])
-  // 作ったばかりのプロジェクトは、名前を入力できるようにして開く
+  // 作ったばかりのプロジェクトは、名前を入力できるようにして開く。新しいタブは少し遅れて見えるようになり、見えるまではフォーカスできない
+  let fresh = true
   createEffect(
-    () => props.editing,
+    () => props.editing && shown(),
     (on) => {
-      if (!on) return
-      flush()
+      if (!on || !fresh) return
+      fresh = false
       rename()
     },
   )

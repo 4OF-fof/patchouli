@@ -1,11 +1,11 @@
-import { Show, createEffect, createMemo, flush } from 'solid-js'
+import { Show, createEffect, createMemo } from 'solid-js'
 import { useEdits, useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Condition, narrowing, pruned } from '../../model/condition'
 import type { Item } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 import { useActions } from '../../shell/actions'
-import { PageBar } from '@patchouli/frame'
+import { PageBar, useTabShown } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { Button, EmptyState, Icon, IconButton } from '@patchouli/ui'
@@ -49,6 +49,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
   const nav = useNav()
   const edits = useEdits()
   const overlay = useOverlay()
+  const shown = useTabShown()
   const id = () => props.folder.id
   const all = () => lib().items
   // 列で編集するのは下書き。「保存」を押したときだけスマートフォルダに書き込む
@@ -95,13 +96,14 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
     if (v) page.open(v)
   }
   useActions(() => [{ id: 'rename', label: '名前を変更', keys: 'F2', run: rename }])
-  // 作ったばかりのスマートフォルダは、名前を入力できるようにし、絞り込みの列を開く
+  // 作ったばかりのスマートフォルダは、名前を入力できるようにし、絞り込みの列を開く。新しいタブは少し遅れて見えるようになり、見えるまではフォーカスできない
+  let fresh = true
   createEffect(
-    () => props.editing,
+    () => props.editing && shown(),
     (on) => {
-      if (!on) return
+      if (!on || !fresh) return
+      fresh = false
       c.setFilterOpen(true)
-      flush()
       rename()
     },
   )
