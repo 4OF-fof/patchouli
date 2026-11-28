@@ -18,6 +18,7 @@ export interface SpecPin {
 
 const projectPin = (name: string): SpecPin => ({ id: `project-${name}`, tabs: [{ s: 'project', name }] })
 const tagPin = (tag: string): SpecPin => ({ id: `tag-${tag}`, tabs: [{ s: 'tag', tag }] })
+const smartPin = (id: string): SpecPin => ({ id: `smart-${id}`, tabs: [{ s: 'smart', id }] })
 
 export const SIDEBAR_PINS: SpecPin[] = [
   projectPin('秋の企画'),
@@ -25,6 +26,7 @@ export const SIDEBAR_PINS: SpecPin[] = [
   tagPin('写真'),
   tagPin('UI'),
   tagPin('参考'),
+  smartPin('5e0c7a3d9b14'),
   {
     id: 'split-autumn-photo',
     tabs: [
@@ -1173,6 +1175,10 @@ export function stressSpec(): Spec {
         ],
       },
     })),
-    sidebarPins: [...names.slice(0, 5).map(projectPin), ...STRESS_TOPICS.slice(0, 5).map(tagPin)],
+    sidebarPins: [
+      ...names.slice(0, 5).map(projectPin),
+      ...STRESS_TOPICS.slice(0, 5).map(tagPin),
+      smartPin('57e55f01de00'),
+    ],
   }
 }

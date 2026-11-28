@@ -1,8 +1,8 @@
 import { Show, createSignal } from 'solid-js'
-import { useEdits, useLibrary, useNotify } from '../../app/services'
+import { useEdits, useLibrary, useNotify, usePins } from '../../app/services'
 import { newSmartFolderName } from '../../model/smartFolder'
 import { usePage } from '../../shell/page'
-import { Button, IconButton, Input, Popover } from '@patchouli/ui'
+import { Button, IconButton, Input, Popover, Switch } from '@patchouli/ui'
 import type { Collection } from './collection'
 import styles from './SaveSmartFolder.module.css'
 
@@ -12,19 +12,23 @@ export function SaveSmartFolder(props: { c: Collection }) {
   const edits = useEdits()
   const { smartFolders } = useLibrary()
   const { notify } = useNotify()
+  const pins = usePins()
   let button: HTMLButtonElement | undefined
   const [open, setOpen] = createSignal(false)
   const [name, setName] = createSignal('')
+  const [pinned, setPinned] = createSignal(false)
   const taken = () => smartFolders().some((f) => f.name === name().trim())
   const savable = () => !!name().trim() && !taken()
   const show = () => {
     setName(newSmartFolderName(smartFolders()))
+    setPinned(false)
     setOpen(true)
   }
   const save = () => {
     if (!savable()) return
     const f = edits.createSmartFolder(props.c.filter(), name().trim())
     if (!f) return
+    if (pinned()) pins.add({ s: 'smart', id: f.id })
     setOpen(false)
     notify(`スマートフォルダ「${f.name}」を保存しました`, 'success', {
       action: { label: '開く', run: () => page.open({ s: 'smart', id: f.id }) },
@@ -71,6 +75,10 @@ export function SaveSmartFolder(props: { c: Collection }) {
         <Show when={taken()}>
           <p class={styles.error}>同じ名前のスマートフォルダがすでに存在します</p>
         </Show>
+        <div class={styles.pin}>
+          <span>サイドバーにピン留め</span>
+          <Switch label="サイドバーにピン留め" checked={pinned()} onChange={setPinned} />
+        </div>
         <div class={styles.actions}>
           <Button size="sm" variant="quiet" onClick={() => setOpen(false)}>
             キャンセル

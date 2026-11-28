@@ -77,6 +77,7 @@ export function CollectionsPage() {
       at: { x: e.clientX, y: e.clientY },
       items: [
         { label: '新しいタブで開く', icon: 'newTab', onSelect: () => openSmart(f.id, true) },
+        { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'smart', id: f.id }) },
         {
           label: '名前を変更',
           icon: 'rename',
@@ -123,6 +124,13 @@ export function CollectionsPage() {
   )
   const pinned = () => sorted().filter((p) => pinnedNames().has(p.name))
   const others = () => sorted().filter((p) => !pinnedNames().has(p.name))
+  // そのスマートフォルダだけを出すピンがあるもの
+  const pinnedIds = createMemo(
+    () =>
+      new Set(pins.list().flatMap((p) => (p.views.length === 1 && p.views[0]?.s === 'smart' ? [p.views[0].id] : []))),
+  )
+  const pinnedSmart = () => smart().filter((x) => pinnedIds().has(x.folder.id))
+  const otherSmart = () => smart().filter((x) => !pinnedIds().has(x.folder.id))
   const open = (name: string, newTab = false) => {
     page.open({ s: 'project', name }, { newTab })
   }
@@ -175,6 +183,15 @@ export function CollectionsPage() {
       </For>
     </div>
   )
+  const rows = (list: () => SmartEntry[]) => (
+    <div class={styles.rows}>
+      <For each={list()} keyed={(x) => x.folder.id}>
+        {(x) => (
+          <SmartRow entry={x()} onOpen={() => openSmart(x().folder.id)} onMenu={(e) => openSmartMenu(e, x().folder)} />
+        )}
+      </For>
+    </div>
+  )
 
   const total = () => lib().projects.length + smartFolders().length
 
@@ -192,27 +209,18 @@ export function CollectionsPage() {
             when={total()}
             fallback={<EmptyState class={shared.empty} icon="collection" text="まだコレクションがありません" />}
           >
-            <Show when={pinned().length}>
-              <Heading class={styles.heading} label="ピン留め" count={pinned().length} />
-              {grid(pinned)}
+            <Show when={pinned().length + pinnedSmart().length}>
+              <Heading class={styles.heading} label="ピン留め" count={pinned().length + pinnedSmart().length} />
+              <Show when={pinned().length}>{grid(pinned)}</Show>
+              <Show when={pinnedSmart().length}>{rows(pinnedSmart)}</Show>
             </Show>
             <Show when={others().length}>
               <Heading class={styles.heading} label="プロジェクト" count={others().length} />
               {grid(others)}
             </Show>
-            <Show when={smart().length}>
-              <Heading class={styles.heading} label="スマートフォルダ" count={smart().length} />
-              <div class={styles.rows}>
-                <For each={smart()} keyed={(x) => x.folder.id}>
-                  {(x) => (
-                    <SmartRow
-                      entry={x()}
-                      onOpen={() => openSmart(x().folder.id)}
-                      onMenu={(e) => openSmartMenu(e, x().folder)}
-                    />
-                  )}
-                </For>
-              </div>
+            <Show when={otherSmart().length}>
+              <Heading class={styles.heading} label="スマートフォルダ" count={otherSmart().length} />
+              {rows(otherSmart)}
             </Show>
           </Show>
         </div>

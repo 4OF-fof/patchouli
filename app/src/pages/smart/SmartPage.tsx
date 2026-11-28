@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo } from 'solid-js'
-import { useEdits, useLibrary, useNav } from '../../app/services'
+import { useEdits, useLibrary, useNav, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Condition, narrowing, pruned } from '../../model/condition'
 import type { Item } from '../../model/library'
@@ -49,6 +49,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
   const nav = useNav()
   const edits = useEdits()
   const overlay = useOverlay()
+  const pins = usePins()
   const shown = useTabShown()
   const id = () => props.folder.id
   const all = () => lib().items
@@ -86,6 +87,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
       label: 'その他',
       anchor: e.currentTarget,
       items: [
+        { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'smart', id: id() }) },
         { label: '名前を変更', icon: 'rename', keys: 'F2', onSelect: rename },
         'separator',
         { label: '削除', icon: 'trash', danger: true, onSelect: () => void remove(id()) },
