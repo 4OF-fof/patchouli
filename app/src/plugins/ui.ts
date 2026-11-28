@@ -4,6 +4,7 @@
  * 描く場所の中では、ボタンや入力欄などの素の要素に本体と同じ見た目が付き、select は本体の一覧で開く（PluginView）。
  */
 import type { Api, Item, PluginModule } from '../../plugins/sdk'
+import { shareModules } from './shared'
 
 export type UiApi = Api
 export type UiItem = Item
@@ -58,6 +59,7 @@ const isModule = (m: unknown): m is UiModule =>
 export const loadUi = (url: string): Promise<UiModule> => {
   let m = loaded.get(url)
   if (!m) {
+    shareModules()
     m = import(/* @vite-ignore */ url).then((ns: unknown) => {
       const mod: unknown = typeof ns === 'object' && ns !== null ? Reflect.get(ns, 'default') : undefined
       if (!isModule(mod))

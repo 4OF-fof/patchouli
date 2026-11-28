@@ -5,6 +5,8 @@
  *         node cli.ts zip [フォルダ] [--out <file>]
  * フォルダの既定はいまの場所、out の既定は <フォルダ>/dist と <フォルダ>/<id>-<版>.zip。
  * Node 22.18 以上と esbuild（プラグインのフォルダから見つかるもの）が要る。Cargo.toml があれば、cargo と wasm32-wasip2 も要る。
+ * .tsx・.jsx は Solid の JSX として変換するため、それらがあれば @solidjs/compiler も要る。
+ * shared.ts に挙げたモジュールはアプリ本体が置いた表から実行時に受け取る。
  */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -13,8 +15,10 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import zlib from 'node:zlib'
 import { checkManifest, type Manifest } from './manifest.ts'
+import { SHARED, SHARED_KEY, UNSHARED } from './shared.ts'
 
 type Esbuild = typeof import('esbuild')
+type Compiler = typeof import('@solidjs/compiler')
 
 const SDK = path.join(import.meta.dirname, 'index.ts')
 
@@ -36,19 +40,32 @@ function readManifest(dir: string): Manifest {
   return manifest
 }
 
-/** esbuild を、プラグインのフォルダから、なければこのファイルの場所から探す。 */
-async function loadEsbuild(dir: string): Promise<Esbuild> {
+/** パッケージを、プラグインのフォルダから、なければこのファイルの場所から探す。 */
+async function loadPackage<T>(dir: string, name: string): Promise<T> {
   for (const from of [dir, import.meta.dirname]) {
     let found: string
     try {
-      found = createRequire(path.join(from, 'package.json')).resolve('esbuild')
+      found = createRequire(path.join(from, 'package.json')).resolve(name)
     } catch {
       continue
     }
-    const mod: Esbuild & { default?: Esbuild } = await import(pathToFileURL(found).href)
+    const mod: T & { default?: T } = await import(pathToFileURL(found).href)
     return mod.default ?? mod
   }
-  throw new Error('esbuild が見つかりません')
+  throw new Error(`${name} が見つかりません`)
+}
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+/** SHARED と UNSHARED のパッケージと、そのサブパスの import。 */
+const HOST_IMPORT = new RegExp(`^(${[...SHARED, ...UNSHARED].map(escape).join('|')})(/|$)`)
+const isShared = (spec: string) => SHARED.some((s) => s === spec)
+
+/** 本体の表から 1 つを受け取るモジュール。名前付きの import は esbuild が実行時のプロパティの読み出しに変える。 */
+const sharedModule = (name: string) => {
+  const n = JSON.stringify(name)
+  return `var m = globalThis[Symbol.for(${JSON.stringify(SHARED_KEY)})]?.[${n}]
+if (!m) throw new Error("アプリ本体が " + ${n} + " を提供していません")
+module.exports = m`
 }
 
 /** cargo で WASM のコンポーネントを作り、そのパスを返す。 */
@@ -93,7 +110,8 @@ function cargo(dir: string): Promise<string> {
 
 /** script.ts を、1 つの ES モジュールにまとめる。 */
 async function bundle(dir: string, entry: string, out: string) {
-  const esbuild = await loadEsbuild(dir)
+  const esbuild = await loadPackage<Esbuild>(dir, 'esbuild')
+  let compiler: Promise<Compiler> | undefined
   await esbuild.build({
     entryPoints: [entry],
     outfile: path.join(out, SCRIPT),
@@ -110,6 +128,32 @@ async function bundle(dir: string, entry: string, out: string) {
         name: 'patchouli',
         setup(b) {
           b.onResolve({ filter: /^@patchouli\/plugin$/ }, () => ({ path: SDK }))
+          b.onResolve({ filter: HOST_IMPORT }, (a) =>
+            isShared(a.path)
+              ? { path: a.path, namespace: 'patchouli-shared' }
+              : {
+                  errors: [
+                    {
+                      text: `${a.path} は script.js に入れられません。アプリ本体から受け取れるのは ${SHARED.join('・')} です`,
+                    },
+                  ],
+                },
+          )
+          b.onLoad({ filter: /.*/, namespace: 'patchouli-shared' }, (a) => ({
+            contents: sharedModule(a.path),
+            loader: 'js',
+          }))
+          b.onLoad({ filter: /\.[jt]sx$/ }, async (a) => {
+            compiler ??= loadPackage<Compiler>(dir, '@solidjs/compiler')
+            const { transform } = await compiler
+            const { code } = transform(await fs.promises.readFile(a.path, 'utf8'), {
+              filename: a.path,
+              generate: 'dom',
+              hydratable: false,
+              dev: false,
+            })
+            return { contents: code, loader: a.path.endsWith('.tsx') ? 'ts' : 'js' }
+          })
         },
       },
     ],
