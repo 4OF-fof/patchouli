@@ -1,10 +1,7 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import type { Activity } from '../../app/background'
-import { IconButton } from '../../ui/Button/IconButton'
-import { Icon, type IconName } from '../../ui/Icon/Icon'
-import { Popover } from '../../ui/Popover/Popover'
-import { Spinner } from '../../ui/Spinner/Spinner'
+import { Icon, IconButton, type IconName, Popover, Spinner } from '@patchouli/ui'
 import { useOverlay } from '../overlay'
 import styles from './Sidebar.module.css'
 

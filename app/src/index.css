@@ -2,6 +2,7 @@
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/600.css';
 @import '@patchouli/motion/tokens.css';
+@import '@patchouli/ui/tokens.css';
 @import './styles/tokens.css';
 
 *,

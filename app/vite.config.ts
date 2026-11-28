@@ -45,6 +45,8 @@ export default defineConfig({
     alias: [
       { find: /^@patchouli\/motion$/, replacement: path.join(import.meta.dirname, 'packages/motion/index.ts') },
       { find: /^@patchouli\/motion\/(.*)$/, replacement: path.join(import.meta.dirname, 'packages/motion/$1') },
+      { find: /^@patchouli\/ui$/, replacement: path.join(import.meta.dirname, 'packages/ui/index.ts') },
+      { find: /^@patchouli\/ui\/(.*)$/, replacement: path.join(import.meta.dirname, 'packages/ui/$1') },
     ],
   },
   // Tauri は devUrl のポートを決め打ちで開くので、ずらさない

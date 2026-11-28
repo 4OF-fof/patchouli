@@ -1,5 +1,5 @@
 import { type Accessor, createContext, createSignal, onSettled, useContext } from 'solid-js'
-import type { IconName } from '../ui/Icon/Icon'
+import type { IconName } from '@patchouli/ui'
 import { useTabActive } from './tabs/TabPane'
 
 export interface Action {

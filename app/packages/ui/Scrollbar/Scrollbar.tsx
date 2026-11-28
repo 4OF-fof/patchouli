@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { Portal } from '@solidjs/web'
-import { useHost } from '../../window/host'
+import { useHost } from '../host'
 import styles from './Scrollbar.module.css'
 
 type Axis = 'x' | 'y'

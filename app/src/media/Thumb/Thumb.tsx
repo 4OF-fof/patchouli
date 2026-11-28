@@ -3,8 +3,7 @@ import type { MenuAt } from '../../app/plugins'
 import type { Watch } from '../../app/seen'
 import { useFormats } from '../../plugins/formats'
 import type { Fit } from '../../plugins/types'
-import { Icon, type IconName } from '../../ui/Icon/Icon'
-import { Spinner } from '../../ui/Spinner/Spinner'
+import { Icon, type IconName, Spinner } from '@patchouli/ui'
 import styles from './Thumb.module.css'
 
 const Making = createContext<(id: string) => boolean>(() => false)

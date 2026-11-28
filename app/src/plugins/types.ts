@@ -13,7 +13,7 @@ import type {
   Type,
 } from '../../plugins/sdk'
 import type { Item } from '../model/library'
-import type { ToastLevel } from '../ui/Toast/toaster'
+import type { ToastLevel } from '@patchouli/ui'
 import type { UiApi } from './ui'
 
 export type {

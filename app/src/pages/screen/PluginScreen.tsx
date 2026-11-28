@@ -7,7 +7,7 @@ import { libraryItemOf } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
 import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
-import { EmptyState } from '../../ui/EmptyState/EmptyState'
+import { EmptyState } from '@patchouli/ui'
 import { type ScreenView, screenOfView } from '.'
 import styles from './PluginScreen.module.css'
 

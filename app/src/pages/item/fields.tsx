@@ -3,17 +3,14 @@ import type { JSX } from '@solidjs/web'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { type Item, NOTE_LABEL, type Library, placeOf, relDay, touchedLabel } from '../../model/library'
 import { onFlush } from '../../model/persist'
+import { fold } from '../../model/search'
 import { bytes } from '../../model/units'
 import type { ItemDetails } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { placeMenu } from '../../shell/selection/places'
 import { middleClick } from '../../shell/tabs/newTab'
-import { ariaBool } from '../../ui/aria'
-import { IconButton } from '../../ui/Button/IconButton'
-import { Chip } from '../../ui/Chip/Chip'
-import { Icon } from '../../ui/Icon/Icon'
-import { TagPicker } from '../../ui/TagPicker/TagPicker'
+import { Chip, Icon, IconButton, TagPicker, ariaBool } from '@patchouli/ui'
 import styles from './fields.module.css'
 
 /** 「JPEG 画像」のように、拡張子と受け持つプラグインの名前を並べる。ノートは「ノート」 */
@@ -379,6 +376,7 @@ export function TagField(props: { item: Item }) {
         suggested={suggested()}
         state={(t) => (props.item.tags.includes(t) ? 'on' : 'off')}
         onToggle={(t, on) => edits.tagItem(id(), t, on)}
+        fold={fold}
       />
     </div>
   )

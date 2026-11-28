@@ -3,12 +3,7 @@ import { Presence } from '@patchouli/motion'
 import type { KnownLibrary, LibraryActions } from '../../backend/types'
 import { createBusy } from '../../model/busy'
 import { touchedLabel } from '../../model/library'
-import { Button } from '../../ui/Button/Button'
-import { IconButton } from '../../ui/Button/IconButton'
-import { Switch } from '../../ui/Choice/Switch'
-import { Dialog } from '../../ui/Dialog/Dialog'
-import { Icon } from '../../ui/Icon/Icon'
-import { Input } from '../../ui/Input/Input'
+import { Button, Dialog, Icon, IconButton, Input, Switch } from '@patchouli/ui'
 import styles from './LibrariesDialog.module.css'
 
 export interface LibrariesDialogProps {

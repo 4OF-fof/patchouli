@@ -1,18 +1,11 @@
-import { type Accessor, createContext, useContext } from 'solid-js'
+import { setCover } from '@patchouli/ui'
+import { coverPage } from '../media/WebPage/layer'
 
-/** 部品を描いている窓。タブを別のウィンドウに出しても、処理は本体の窓の JS が受け持ち、DOM だけをそちらに置く。 */
-export interface Host {
-  win: Window
-  doc: Document
-  /** 本体の窓か。外のページの WebView など、本体の窓にしか置けないものがある。 */
-  main: boolean
-}
+/*
+ * 部品のライブラリへ本体の窓と外のページを渡す所。外郭を切り出すときは、ここを外郭へ移す。
+ * 本体の画面は窓の Host をここから読み、窓ごとに HostProvider で渡す。
+ */
+export { type Host, HostProvider, MAIN_HOST, useHost } from '@patchouli/ui'
 
-export const MAIN_HOST: Host = { win: window, doc: document, main: true }
-
-const HostContext = createContext<Accessor<Host>>(() => MAIN_HOST)
-
-export const HostProvider = HostContext
-
-/** タブの画面は窓のあいだを動くので、いまの窓を返す関数で受け取る。 */
-export const useHost = () => useContext(HostContext)
+/** 部品が top layer に出した要素を、外のページより前に出す。最初の描画より前に呼ぶ。 */
+export const connectUi = () => setCover(coverPage)

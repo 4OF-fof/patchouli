@@ -1,8 +1,6 @@
 import { For, Show, createSignal } from 'solid-js'
 import type { Orphan } from '../../backend/types'
-import { Button } from '../../ui/Button/Button'
-import { Select } from '../../ui/Choice/Select'
-import { Dialog } from '../../ui/Dialog/Dialog'
+import { Button, Dialog, Select } from '@patchouli/ui'
 import styles from './dialogs.module.css'
 
 const KIND: Record<Orphan['kind'], string> = { asset: '素材', project: 'プロジェクト', group: 'グループ' }

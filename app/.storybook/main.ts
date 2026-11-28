@@ -5,7 +5,7 @@ import type { Plugin, PluginOption } from 'vite-plus'
 const devLibrary = new URL('../../example/dev-library', import.meta.url)
 
 const config: StorybookConfig = {
-  stories: ['../src/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
+  stories: ['../src/**/*.stories.@(js|jsx|mjs|ts|tsx)', '../packages/**/*.stories.@(js|jsx|mjs|ts|tsx)'],
   addons: [
     '@chromatic-com/storybook',
     '@storybook/addon-vitest',

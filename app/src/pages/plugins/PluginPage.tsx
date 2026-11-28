@@ -5,12 +5,7 @@ import { CONFLICT_TYPE, ON, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../.
 import type { Conflict, PluginStatus, Setting } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
-import { Button } from '../../ui/Button/Button'
-import { Chip } from '../../ui/Chip/Chip'
-import { Segmented } from '../../ui/Choice/Segmented'
-import { Select } from '../../ui/Choice/Select'
-import { Switch } from '../../ui/Choice/Switch'
-import { Input } from '../../ui/Input/Input'
+import { Button, Chip, Input, Segmented, Select, Switch } from '@patchouli/ui'
 import { Heading, Row } from '../settings/Row'
 import type { PluginView, ToolView } from '.'
 import {

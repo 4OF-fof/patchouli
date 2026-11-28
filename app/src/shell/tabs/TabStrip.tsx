@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { Icon, type IconName } from '@patchouli/ui'
 import { type TabAction, TabMenu } from './TabMenu'
 import { TabItem } from './TabItem'
 import { animateTabs } from './motion'

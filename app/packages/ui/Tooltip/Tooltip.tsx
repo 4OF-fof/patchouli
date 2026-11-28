@@ -1,7 +1,6 @@
 import { createEffect, createSignal } from 'solid-js'
 import { Portal } from '@solidjs/web'
-import { coverPage } from '../../media/WebPage/layer'
-import { useHost } from '../../window/host'
+import { coverLayer, useHost } from '../host'
 import { place } from '../Popover/place'
 import { msOf } from '@patchouli/motion'
 import styles from './Tooltip.module.css'
@@ -117,7 +116,7 @@ export function TooltipHost() {
       <div
         ref={(e) => {
           el = e
-          if (host().main) coverPage(e)
+          if (host().main) coverLayer(e)
         }}
         popover="manual"
         role="tooltip"

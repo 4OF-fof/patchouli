@@ -1,5 +1,5 @@
 import type { Accessor } from 'solid-js'
-import type { IconName } from '../ui/Icon/Icon'
+import type { IconName } from '@patchouli/ui'
 import type { ScreenStart } from '../model/prefs'
 import { PAGES, type View, pageOf } from '../pages'
 import type { PageEnv } from '../shell/page'

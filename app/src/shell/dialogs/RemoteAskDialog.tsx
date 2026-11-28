@@ -1,8 +1,7 @@
 import { For } from 'solid-js'
 import type { RemoteAsk, RemotePermission } from '../../backend/types'
 import { REMOTE_PERMISSIONS } from '../../model/remote'
-import { Button } from '../../ui/Button/Button'
-import { Dialog } from '../../ui/Dialog/Dialog'
+import { Button, Dialog } from '@patchouli/ui'
 import styles from './dialogs.module.css'
 
 export interface RemoteAskDialogProps {

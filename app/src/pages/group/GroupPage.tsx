@@ -4,8 +4,7 @@ import { SelectArea } from '../../media/Selection/Selection'
 import { type Group, type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
-import { IconButton } from '../../ui/Button/IconButton'
-import { EmptyState } from '../../ui/EmptyState/EmptyState'
+import { EmptyState, IconButton } from '@patchouli/ui'
 import {
   FilterChips,
   FilterSide,

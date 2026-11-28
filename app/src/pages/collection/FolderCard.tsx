@@ -1,7 +1,7 @@
 import { For, Show } from 'solid-js'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
 import { middleClick } from '../../shell/tabs/newTab'
-import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { Icon, type IconName } from '@patchouli/ui'
 import styles from './FolderCard.module.css'
 
 export interface FolderCardProps {

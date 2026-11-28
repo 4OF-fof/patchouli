@@ -1,6 +1,5 @@
 import { coverPage } from '../../media/WebPage/layer'
-import type { IconName } from '../../ui/Icon/Icon'
-import { Menu } from '../../ui/Menu/Menu'
+import { type IconName, Menu } from '@patchouli/ui'
 import type { PaneDir, Rect } from './split'
 import styles from './PaneMenu.module.css'
 

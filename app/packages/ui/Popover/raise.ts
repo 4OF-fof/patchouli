@@ -1,8 +1,8 @@
-import { coverPage } from '../../media/WebPage/layer'
+import { coverLayer } from '../host'
 
 /** popover="manual" の要素を、DOM の位置はそのままで top layer に出す。ref に渡す。 */
 export function raise(el: HTMLElement) {
-  coverPage(el)
+  coverLayer(el)
   queueMicrotask(() => {
     if (el.isConnected && !el.matches(':popover-open')) el.showPopover()
   })

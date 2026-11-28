@@ -1,6 +1,8 @@
 # デザインの規則
 
-画面を作るときの決まり。値は `app/src/styles/tokens.css` にあり、CSS Modules に直接の値を書いていないかは `node scripts/check-css.ts` で確かめる。
+画面を作るときの決まり。CSS Modules に直接の値を書いていないかは `node scripts/check-css.ts` で確かめる。
+
+トークンの初期値は部品のライブラリ（`@patchouli/ui`、`app/packages/ui/tokens.css`）と動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）が持つ。本体だけが使うもの（`--mark`・`--overlay*`・`--shade`・`--focus-ring`・`--pad-page`・`--w-*`・`--z-*`・`--blur`・`--scale-hover`・`--delay-sidebar-open`・`--delay-busy`・ノートの文字）は `app/src/styles/tokens.css` にあり、ライブラリの値を変えるときもここに書いて上書きする。
 
 ## 画面の組み立て
 
@@ -10,7 +12,7 @@
 | --- | --- |
 | レイアウト | タブ・分割・別ウィンドウ。page を置く場所とサイズ |
 | page | 帯と本体。ツールやコマンドは page が自分で登録する |
-| 部品 | ボタン・メニュー・一覧・ポップオーバーなど |
+| 部品 | ボタン・メニュー・一覧・ポップオーバーなど（`@patchouli/ui`） |
 
 - page は上に帯（`--h-lg`）、その下に本体を並べる。帯は左に戻る・進むと現在の場所と件数、右に page の操作を置き、何もない所はタイトルバーとして窓を動かす。窓の左上と右上の角に来るペインの帯は、サイドバーのボタンと窓のボタンの分を空ける。検索は Ctrl P で開き、窓の上から 20% ほど下げた所に出す。項目の page はピン留めのボタンを名前のすぐ右に置く。並び順は上下の矢印のボタン（`SortButton`）にして絞り込みのボタンの左に置き、押すとメニューで選ぶ。絞り込んでいるあいだは、帯の件数を出さず、一覧の上に右寄せで絞り込んだ件数・条件の札・「絞り込みを解除」を並べる。「その他」のボタンは帯の右端に置く。ピン留めのように項目の状態を表すボタンは、押した状態を背景でなくアイコンの塗りで示す（`IconButton` の `fill`）。
 - サイドバー（`--w-sidebar`）は上から次のものを並べる。
@@ -33,7 +35,7 @@
 
 ## 色
 
-配色で変えられるのは次の色で、`app/src/model/colorScheme.ts` の `STANDARD` と同じ値にする。
+配色で変えられるのは次の色で、`app/packages/ui/tokens.css` の値と `app/src/model/colorScheme.ts` の `STANDARD` をそろえる。
 
 | トークン | 使う所 |
 | --- | --- |
@@ -125,8 +127,6 @@
 | `--scale-in`・`--rise` | ダイアログ・検索パレット・通知を出し入れするときの縮みとずれ |
 | `--focus-ring` | キーボードのフォーカス。`index.css` が `:focus-visible` に付ける |
 
-`--dur-*`・`--dur`・`--ease`・`--ease-pop`・`--rise` の初期値は動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）が持つ。値を変えるときは `src/styles/tokens.css` に書いて上書きする。
-
 - メニューとポップオーバーは開いた元（右クリックした位置やボタン）から広げて出す。Peek は押した位置から広げて出す。
 - 固定したサイドバー・情報の列・絞り込みの列は `Slide` で端から滑らせて出し入れし、幅を広げながら page を押し出す。動いているあいだ、page の一覧（`data-reflow` を付けた枠）は毎フレーム並べ直さず、開け閉めのあとの幅で 1 回だけ並べ直して、要素を前の位置から新しい位置へ動かす。タブは開くと広げ、閉じると縮めて消す。
 - ボタン・アイコンボタン・カードは、押すと `--scale-press` まで縮める。一覧のカードは、カーソルを合わせるとサムネイルを `--scale-hover` まで寄せる。寄せる倍率は置き場所の側が `--thumb-zoom` で Thumb に渡す。
@@ -179,7 +179,7 @@
 
 ## プラグインに公開するトークン
 
-プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。同じ一覧を [script.md](plugins/script.md) と SDK の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
+プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。値は `app/packages/ui/tokens.css` の「公開」の節にある。同じ一覧を [script.md](plugins/script.md) と SDK の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
 
 | 種類 | トークン |
 | --- | --- |

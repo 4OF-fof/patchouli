@@ -1,4 +1,4 @@
-import { IconButton } from '../../ui/Button/IconButton'
+import { IconButton } from '@patchouli/ui'
 import { useOverlay } from '../overlay'
 
 export interface SortOption<T extends string> {

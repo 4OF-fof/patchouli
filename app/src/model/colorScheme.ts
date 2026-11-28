@@ -88,7 +88,7 @@ const KEYS = COLOR_GROUPS.flatMap((g) => g.entries.map((e) => e.key))
 
 const isKey = (k: string): k is ColorKey => (KEYS as string[]).includes(k)
 
-/** 標準の色。tokens.css と同じ値にしておく。ほかの色は tokens.css がここから color-mix で作る。 */
+/** 標準の色。@patchouli/ui の tokens.css と同じ値にしておく。ほかの色はその tokens.css がここから color-mix で作る。 */
 export const STANDARD: Record<Mode, Record<ColorKey, string>> = {
   dark: {
     paper: 'oklch(0.239 0 0)',

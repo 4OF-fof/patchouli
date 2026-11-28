@@ -1,7 +1,6 @@
 import { Show, createEffect, createUniqueId, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { coverPage } from '../../media/WebPage/layer'
-import { useHost } from '../../window/host'
+import { coverLayer, useHost } from '../host'
 import { Button } from '../Button/Button'
 import { InLayer } from '../Popover/Popover'
 import { useLeaving } from '@patchouli/motion'
@@ -41,7 +40,7 @@ export function Dialog(props: DialogProps) {
       <dialog
         ref={(e) => {
           el = e
-          if (host().main) coverPage(e)
+          if (host().main) coverLayer(e)
         }}
         class={styles.root}
         role={props.alert ? 'alertdialog' : undefined}

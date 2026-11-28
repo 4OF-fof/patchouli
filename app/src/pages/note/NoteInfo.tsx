@@ -1,8 +1,7 @@
 import { Show } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav } from '../../app/services'
 import type { Item } from '../../model/library'
-import { IconButton } from '../../ui/Button/IconButton'
-import { TextList } from '../../ui/TextList/TextList'
+import { IconButton, TextList } from '@patchouli/ui'
 import {
   FileRows,
   InfoActions,

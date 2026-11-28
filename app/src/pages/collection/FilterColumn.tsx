@@ -1,6 +1,5 @@
 import { For, Show, createSignal } from 'solid-js'
-import { Icon } from '../../ui/Icon/Icon'
-import { Input } from '../../ui/Input/Input'
+import { Icon, Input } from '@patchouli/ui'
 import type { CollectionFilter, Facet, FacetKey } from './filter'
 import styles from './FilterColumn.module.css'
 

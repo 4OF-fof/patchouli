@@ -1,9 +1,7 @@
 import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Library, Place } from '../../model/library'
-import { Chip } from '../../ui/Chip/Chip'
-import { ICON_NAMES, Icon, type IconName } from '../../ui/Icon/Icon'
-import { Menu, type MenuAction, type MenuEntry } from '../../ui/Menu/Menu'
-import { TagPicker } from '../../ui/TagPicker/TagPicker'
+import { fold } from '../../model/search'
+import { Chip, ICON_NAMES, Icon, type IconName, Menu, type MenuAction, type MenuEntry, TagPicker } from '@patchouli/ui'
 import { RenameDialog } from '../dialogs/RenameDialog'
 import { commonPlace, placeMenu } from '../selection/places'
 import styles from './ItemMenu.module.css'
@@ -238,6 +236,7 @@ export function ItemMenu(props: ItemMenuProps) {
           }}
           onToggle={props.onTag}
           onClose={props.onClose}
+          fold={fold}
         />
       </Match>
       <Match when={step() === 'rename'}>

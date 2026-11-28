@@ -8,7 +8,7 @@ import { type Item, SHORTCUT_EXT } from '../../model/library'
 import { bytes } from '../../model/units'
 import { NO_OWN } from '../../plugins/ops'
 import { usePage } from '../../shell/page'
-import { IconButton } from '../../ui/Button/IconButton'
+import { IconButton } from '@patchouli/ui'
 import {
   type FileRow,
   FileRows,

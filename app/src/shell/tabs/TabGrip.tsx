@@ -1,4 +1,4 @@
-import { Icon, type IconName } from '../../ui/Icon/Icon'
+import { Icon, type IconName } from '@patchouli/ui'
 import { dragTab } from './row'
 import styles from './TabGrip.module.css'
 

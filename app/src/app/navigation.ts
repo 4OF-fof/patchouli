@@ -1,7 +1,7 @@
 import { type Accessor, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { Backend } from '../backend'
 import type { Selection } from './selection'
-import type { IconName } from '../ui/Icon/Icon'
+import type { IconName } from '@patchouli/ui'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { isInside } from '../model/archive'
 import { type Item, type Library, samePlace } from '../model/library'

@@ -64,21 +64,25 @@ const rules: { test: (prop: string, value: string) => string | undefined }[] = [
   },
 ]
 
-const files = fs
-  .readdirSync(src, { recursive: true, encoding: 'utf8' })
-  .filter((f) => f.endsWith('.module.css'))
+const files = [src, packages]
+  .flatMap((dir) =>
+    fs
+      .readdirSync(dir, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.module.css'))
+      .map((f) => path.relative(root, path.join(dir, f))),
+  )
   .sort()
 
 let count = 0
 for (const file of files) {
-  const lines = fs.readFileSync(path.join(src, file), 'utf8').split('\n')
+  const lines = fs.readFileSync(path.join(root, file), 'utf8').split('\n')
   lines.forEach((line, i) => {
     const m = /^\s*([\w-]+)\s*:\s*(.+?);?\s*$/.exec(line.replace(/\/\*.*?\*\//g, ''))
     if (!m || m[1].startsWith('--')) return
     for (const rule of rules) {
       const message = rule.test(m[1], m[2])
       if (!message) continue
-      console.log(`${path.join('app', 'src', file)}:${i + 1}: ${message}`)
+      console.log(`${file}:${i + 1}: ${message}`)
       count++
     }
   })

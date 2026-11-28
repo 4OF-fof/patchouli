@@ -1,6 +1,6 @@
 import { Loading, createEffect, createMemo, createSignal, createUniqueId, latest } from 'solid-js'
 import type { AutoTagActions, ContentSearch } from '../../backend/types'
-import { Spinner } from '../../ui/Spinner/Spinner'
+import { Spinner } from '@patchouli/ui'
 import type { Library } from '../../model/library'
 import { type Candidate, type Chip, type SearchFn, commandScore, fold, recentItems } from '../../model/search'
 import type { Action } from '../actions'

@@ -1,7 +1,5 @@
 import { For, createSignal } from 'solid-js'
-import { Button } from '../../ui/Button/Button'
-import { IconButton } from '../../ui/Button/IconButton'
-import { Dialog } from '../../ui/Dialog/Dialog'
+import { Button, Dialog, IconButton } from '@patchouli/ui'
 import styles from './dialogs.module.css'
 
 export interface MenuResultRow {

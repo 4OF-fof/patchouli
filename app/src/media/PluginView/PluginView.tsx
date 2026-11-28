@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { CodeApi, CodeModule, CoverApi, InspectApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
 import { type UiApi, loadUi } from '../../plugins/ui'
-import { Menu } from '../../ui/Menu/Menu'
+import { Menu } from '@patchouli/ui'
 import { message } from '../../model/busy'
 import styles from './PluginView.module.css'
 

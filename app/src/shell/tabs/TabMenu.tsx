@@ -1,5 +1,4 @@
-import type { IconName } from '../../ui/Icon/Icon'
-import { Menu } from '../../ui/Menu/Menu'
+import { type IconName, Menu } from '@patchouli/ui'
 import type { SplitSide } from '../split/split'
 
 export type TabAction = SplitSide | 'window'

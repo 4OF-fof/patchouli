@@ -1,6 +1,5 @@
 import { type Item, type Library, type Place, ROOT, placeOf } from '../../model/library'
-import type { IconName } from '../../ui/Icon/Icon'
-import type { MenuEntry } from '../../ui/Menu/Menu'
+import type { IconName, MenuEntry } from '@patchouli/ui'
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'ja')
 

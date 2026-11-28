@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { Icon } from '../../ui/Icon/Icon'
+import { Icon } from '@patchouli/ui'
 import styles from './Notices.module.css'
 import { Heading, Row } from './Row'
 

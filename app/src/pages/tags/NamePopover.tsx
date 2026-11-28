@@ -1,7 +1,6 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { fold } from '../../model/search'
-import { Input } from '../../ui/Input/Input'
-import { Popover } from '../../ui/Popover/Popover'
+import { Input, Popover } from '@patchouli/ui'
 import styles from './NamePopover.module.css'
 
 export interface NamePopoverProps {

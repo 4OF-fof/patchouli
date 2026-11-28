@@ -1,6 +1,6 @@
 import { Loading, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon } from '../../ui/Icon/Icon'
+import { Icon } from '@patchouli/ui'
 import { PlayerBar } from '../PlayerBar/PlayerBar'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'

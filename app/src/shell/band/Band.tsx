@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js'
 import type { Sibling } from '../../app/navigation'
-import { IconButton } from '../../ui/Button/IconButton'
+import { IconButton } from '@patchouli/ui'
 import { useOverlay } from '../overlay'
 import styles from './Band.module.css'
 

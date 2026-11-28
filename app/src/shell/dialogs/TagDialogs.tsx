@@ -1,8 +1,5 @@
 import { Show, createSignal } from 'solid-js'
-import { Button } from '../../ui/Button/Button'
-import { Segmented } from '../../ui/Choice/Segmented'
-import { ConfirmDialog, Dialog } from '../../ui/Dialog/Dialog'
-import { Input } from '../../ui/Input/Input'
+import { Button, ConfirmDialog, Dialog, Input, Segmented } from '@patchouli/ui'
 import styles from './dialogs.module.css'
 
 export interface TagMergeDialogProps {

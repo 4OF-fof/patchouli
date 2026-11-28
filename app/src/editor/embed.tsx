@@ -1,7 +1,7 @@
 import { createSignal, onSettled } from 'solid-js'
 import { render } from '@solidjs/web'
 import type { Embed } from './NoteEditor'
-import { Icon, type IconName } from '../ui/Icon/Icon'
+import { Icon, type IconName } from '@patchouli/ui'
 import { AudioPlayer } from '../media/AudioPlayer/AudioPlayer'
 import { PluginView } from '../media/PluginView/PluginView'
 import { VideoPlayer } from '../media/VideoPlayer/VideoPlayer'

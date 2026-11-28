@@ -5,11 +5,7 @@ import type { CommandStatus, PluginStatus } from '../../plugins/types'
 import { PageBar } from '../../shell/band/PageBar'
 import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
-import { Button } from '../../ui/Button/Button'
-import { Chip } from '../../ui/Chip/Chip'
-import { Switch } from '../../ui/Choice/Switch'
-import { EmptyState } from '../../ui/EmptyState/EmptyState'
-import { Icon } from '../../ui/Icon/Icon'
+import { Button, Chip, EmptyState, Icon, Switch } from '@patchouli/ui'
 import { Tabs } from '../collection/Tabs'
 import {
   GROUPS,

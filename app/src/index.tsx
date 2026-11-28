@@ -3,14 +3,15 @@ import { isTauri } from '@tauri-apps/api/core'
 import { type JSX, render } from '@solidjs/web'
 import { App } from './App'
 import { DesktopFrame } from './DesktopFrame'
-import { ScrollbarHost } from './ui/Scrollbar/Scrollbar'
-import { TooltipHost } from './ui/Tooltip/Tooltip'
+import { ScrollbarHost, TooltipHost } from '@patchouli/ui'
 import { type Opened, pickBackend } from './backend'
 import { applyPrefs, prefs } from './model/prefs'
 import { LibraryError } from './shell/frame/LibraryError'
+import { connectUi } from './window/host'
 import './index.css'
 
 const root = document.getElementById('root')!
+connectUi()
 
 void openMain()
 

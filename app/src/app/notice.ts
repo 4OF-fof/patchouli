@@ -1,4 +1,4 @@
-import type { ToastInit, ToastLevel } from '../ui/Toast/toaster'
+import type { ToastInit, ToastLevel } from '@patchouli/ui'
 import type { Item } from '../model/library'
 import { persist as queueJob } from '../model/persist'
 

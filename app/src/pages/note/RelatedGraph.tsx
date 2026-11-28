@@ -1,9 +1,6 @@
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js'
 import type { Item } from '../../model/library'
-import { Button } from '../../ui/Button/Button'
-import { IconButton } from '../../ui/Button/IconButton'
-import { Popover } from '../../ui/Popover/Popover'
-import { ariaBool } from '../../ui/aria'
+import { Button, IconButton, Popover, ariaBool } from '@patchouli/ui'
 import { type Hop, type Linked, type Near, nearLabel } from './links'
 import styles from './RelatedGraph.module.css'
 

@@ -11,14 +11,7 @@ import {
   schemeJson,
   uniqueName,
 } from '../../model/colorScheme'
-import { Button } from '../../ui/Button/Button'
-import { IconButton } from '../../ui/Button/IconButton'
-import { Segmented } from '../../ui/Choice/Segmented'
-import { Select } from '../../ui/Choice/Select'
-import { ConfirmDialog } from '../../ui/Dialog/Dialog'
-import { Icon } from '../../ui/Icon/Icon'
-import { Input } from '../../ui/Input/Input'
-import { Menu } from '../../ui/Menu/Menu'
+import { Button, ConfirmDialog, Icon, IconButton, Input, Menu, Segmented, Select } from '@patchouli/ui'
 import { ColorField } from './ColorField'
 import { Row } from './Row'
 import styles from './SchemeEditor.module.css'

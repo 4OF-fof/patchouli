@@ -1,7 +1,5 @@
 import { Match, Switch } from 'solid-js'
-import { Button } from '../../ui/Button/Button'
-import { Dialog } from '../../ui/Dialog/Dialog'
-import { Spinner } from '../../ui/Spinner/Spinner'
+import { Button, Dialog, Spinner } from '@patchouli/ui'
 import styles from './dialogs.module.css'
 
 export interface ReloadDialogProps {

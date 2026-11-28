@@ -1,7 +1,5 @@
 import { createSignal } from 'solid-js'
-import { Button } from '../../ui/Button/Button'
-import { Dialog } from '../../ui/Dialog/Dialog'
-import { Input } from '../../ui/Input/Input'
+import { Button, Dialog, Input } from '@patchouli/ui'
 
 export interface RenameDialogProps {
   name: string

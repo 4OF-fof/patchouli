@@ -1,8 +1,7 @@
 import { Show, createSignal } from 'solid-js'
-import { Button } from '../../ui/Button/Button'
-import { Kbd } from '../../ui/Kbd/Kbd'
+import { Button, Kbd, TagPicker, type TagPickerProps } from '@patchouli/ui'
 import { useLeaving } from '@patchouli/motion'
-import { TagPicker, type TagPickerProps } from '../../ui/TagPicker/TagPicker'
+import { fold } from '../../model/search'
 import styles from './SelectionBar.module.css'
 
 export interface SelectionBarProps {
@@ -77,6 +76,7 @@ export function SelectionBar(props: SelectionBarProps) {
         anchor={tagButton}
         side="top"
         align="center"
+        fold={fold}
       />
     </div>
   )

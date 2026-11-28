@@ -4,7 +4,7 @@ import type { Tab } from '../app/view'
 import type { Library } from '../model/library'
 import type { View } from '../pages'
 import type { ScreenInfo } from '../plugins/types'
-import type { IconName } from '../ui/Icon/Icon'
+import type { IconName } from '@patchouli/ui'
 
 export interface PageEnv {
   lib: Accessor<Library>

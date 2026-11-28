@@ -2,8 +2,7 @@ import { For, Show, createEffect, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { LeavingProvider, createPresence, enter, useLeaving } from '@patchouli/motion'
 import { Icon, type IconName } from '../Icon/Icon'
-import { coverPage } from '../../media/WebPage/layer'
-import { useHost } from '../../window/host'
+import { coverLayer, useHost } from '../host'
 import type { ToastInit, ToastItem, ToastLevel } from './toaster'
 import styles from './Toast.module.css'
 
@@ -37,7 +36,7 @@ export function Toast(props: ToastProps) {
     <div
       ref={(e) => {
         el = e
-        if (host().main) coverPage(e)
+        if (host().main) coverLayer(e)
       }}
       class={[styles.toast, styles[level()]]}
       data-leaving={leaving() || undefined}

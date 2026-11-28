@@ -1,7 +1,7 @@
 import { type Accessor, type Setter, createEffect, createSignal, onSettled } from 'solid-js'
 import type { Backend, ItemPatch, Orphan } from '../backend'
 import type { Selection } from './selection'
-import type { ToastInit, ToastLevel } from '../ui/Toast/toaster'
+import type { ToastInit, ToastLevel } from '@patchouli/ui'
 import { onFlush } from '../model/persist'
 import {
   type CoverPart,

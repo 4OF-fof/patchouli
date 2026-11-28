@@ -1,10 +1,7 @@
 import { For, Show } from 'solid-js'
 import type { RemoteActions, RemoteClient, RemotePermission, RemoteStatus } from '../../backend/types'
 import { REMOTE_PERMISSIONS } from '../../model/remote'
-import { Button } from '../../ui/Button/Button'
-import { Select } from '../../ui/Choice/Select'
-import { Switch } from '../../ui/Choice/Switch'
-import { TextList } from '../../ui/TextList/TextList'
+import { Button, Select, Switch, TextList } from '@patchouli/ui'
 import styles from './RemoteSettings.module.css'
 
 export interface RemoteSettingsProps {

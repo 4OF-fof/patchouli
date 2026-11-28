@@ -1,7 +1,6 @@
 import { createContext, createEffect, omit, onSettled, useContext } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { coverPage } from '../../media/WebPage/layer'
-import { useHost } from '../../window/host'
+import { coverLayer, useHost } from '../host'
 import { useLeaving } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
 import styles from './Popover.module.css'
@@ -201,7 +200,7 @@ export function Popover(props: PopoverProps) {
       {...rest}
       ref={(e) => {
         el = e
-        if (host().main) coverPage(e)
+        if (host().main) coverLayer(e)
         props.ref?.(e)
       }}
       popover={props.mode ?? 'auto'}

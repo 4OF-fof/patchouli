@@ -1,9 +1,8 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js'
 import type { Backend, Dropped, Imported, JobStatus, Orphan } from '../backend'
-import type { IconName } from '../ui/Icon/Icon'
+import type { IconName, ToastLevel } from '@patchouli/ui'
 import type { NoteEditorApi } from '../editor/NoteEditor'
 import { watchSeen } from './seen'
-import type { ToastLevel } from '../ui/Toast/toaster'
 import {
   type Library,
   type Place as ItemPlace,

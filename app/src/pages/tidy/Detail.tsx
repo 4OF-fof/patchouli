@@ -2,13 +2,9 @@ import { For, Show, createSignal } from 'solid-js'
 import { useEdits, useLibrary, useNav } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, placeOf, samePlace, thumbOf } from '../../model/library'
+import { fold } from '../../model/search'
 import { bytes } from '../../model/units'
-import { Button } from '../../ui/Button/Button'
-import { IconButton } from '../../ui/Button/IconButton'
-import { Chip } from '../../ui/Chip/Chip'
-import { Icon } from '../../ui/Icon/Icon'
-import { Kbd } from '../../ui/Kbd/Kbd'
-import { TagPicker } from '../../ui/TagPicker/TagPicker'
+import { Button, Chip, Icon, IconButton, Kbd, TagPicker } from '@patchouli/ui'
 import { kindOf, useDetails } from '../item/fields'
 import { byLabel, pct, timeOf } from './format'
 import { PlacePicker } from './PlacePicker'
@@ -186,6 +182,7 @@ export function Detail(props: DetailProps) {
             suggested={props.draft.tags.filter((t) => !t.manual).map((t) => t.tag)}
             state={(t) => (on().some((x) => x.tag === t) ? 'on' : 'off')}
             onToggle={setTag}
+            fold={fold}
           />
         </div>
         <Show when={off().length}>

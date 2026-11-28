@@ -19,7 +19,8 @@
     "jsxImportSource": "@solidjs/web",
     "paths": {
       "@patchouli/plugin": ["./plugins/sdk/index.ts"],
-      "@patchouli/motion": ["./packages/motion/index.ts"]
+      "@patchouli/motion": ["./packages/motion/index.ts"],
+      "@patchouli/ui": ["./packages/ui/index.ts"]
     },
 
     /* Linting */

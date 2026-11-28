@@ -1,7 +1,6 @@
 import type { Preview } from 'storybook-solidjs-vite'
 import '../src/index.css'
-import { ScrollbarHost } from '../src/ui/Scrollbar/Scrollbar'
-import { TooltipHost } from '../src/ui/Tooltip/Tooltip'
+import { ScrollbarHost, TooltipHost } from '@patchouli/ui'
 
 document.documentElement.lang = 'ja'
 

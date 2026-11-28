@@ -4,7 +4,7 @@ import { useSelectArea } from '../../media/Selection/Selection'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, thumbOf } from '../../model/library'
 import { middleClick } from '../../shell/tabs/newTab'
-import { Icon } from '../../ui/Icon/Icon'
+import { Icon } from '@patchouli/ui'
 import styles from './Tile.module.css'
 
 export interface TileProps {

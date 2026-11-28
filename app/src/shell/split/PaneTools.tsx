@@ -1,4 +1,4 @@
-import { Icon } from '../../ui/Icon/Icon'
+import { Icon } from '@patchouli/ui'
 import { dragTab } from '../tabs/row'
 import styles from './PaneTools.module.css'
 

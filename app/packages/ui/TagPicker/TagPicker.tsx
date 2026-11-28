@@ -1,5 +1,4 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { fold } from '../../model/search'
 import { Icon } from '../Icon/Icon'
 import { Input } from '../Input/Input'
 import { Popover } from '../Popover/Popover'
@@ -26,15 +25,20 @@ export interface TagPickerProps {
   suggested?: string[] | null
   state: (tag: string) => TagState
   onToggle: (tag: string, on: boolean) => void
+  /** 検索欄の文字とタグを比べる前に表記をそろえる。省くと小文字にするだけ */
+  fold?: (s: string) => string
 }
 
 const CHECKED = { on: 'true', off: 'false', mixed: 'mixed' } as const
+
+const lower = (s: string) => s.toLowerCase()
 
 /** タグを付け外しするポップオーバー。欄に入力した名前のタグがなければ作成できる。 */
 export function TagPicker(props: TagPickerProps) {
   const [query, setQuery] = createSignal('')
   let list!: HTMLDivElement
   const q = () => query().trim()
+  const fold = (s: string) => (props.fold ?? lower)(s)
   const shown = createMemo(() => {
     const f = fold(q())
     if (f) return props.tags.filter((t) => fold(t).includes(f))

@@ -1,6 +1,6 @@
 import type { ScreenInfo } from '../../plugins/types'
 import { type Page, definePage, str } from '../../shell/page'
-import { ICON_NAMES, type IconName } from '../../ui/Icon/Icon'
+import { ICON_NAMES, type IconName } from '@patchouli/ui'
 import { PluginScreen } from './PluginScreen'
 
 export interface ScreenView {

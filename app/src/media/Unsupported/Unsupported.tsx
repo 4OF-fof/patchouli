@@ -1,7 +1,6 @@
 import { Show } from 'solid-js'
 import type { Blocker } from '../../plugins/types'
-import { Icon } from '../../ui/Icon/Icon'
-import { Button } from '../../ui/Button/Button'
+import { Button, Icon } from '@patchouli/ui'
 import { createBusy } from '../../model/busy'
 import styles from './Unsupported.module.css'
 

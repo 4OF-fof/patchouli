@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onSettled } from 'solid-js'
 import styles from './ImageZoom.module.css'
-import { Icon } from '../../ui/Icon/Icon'
+import { Icon } from '@patchouli/ui'
 import { useFullscreen } from '../PlayerBar/fullscreen'
 
 export interface ImageZoomProps {

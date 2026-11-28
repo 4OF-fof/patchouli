@@ -42,9 +42,10 @@
 
 ## コードの規約
 
-- CSS は CSS Modules（`Name.module.css`）で記述する。グローバル CSS にしてよいのは `src/index.css` と `src/styles/tokens.css` のみ。
-- 色・文字サイズ・間隔・角丸・影・重なりは `src/styles/tokens.css` のトークンを使い、[docs/design.md](docs/design.md) の規則に従う。CSS を変えたら `node scripts/check-css.ts` で確かめる。
+- CSS は CSS Modules（`Name.module.css`）で記述する。グローバル CSS にしてよいのは `src/index.css`・`src/styles/tokens.css` と、ライブラリのトークンの初期値（`app/packages/*/tokens.css`）のみ。
+- 色・文字サイズ・間隔・角丸・影・重なりはトークンを使い、[docs/design.md](docs/design.md) の規則に従う。部品が使うものとプラグインに公開するものは `app/packages/ui/tokens.css`、動きは `app/packages/motion/tokens.css` が初期値を持つ。本体だけが使うものと、ライブラリの値の上書きは `src/styles/tokens.css` に書く。CSS を変えたら `node scripts/check-css.ts` で確かめる。
 - トークンのうちプラグインに公開する分を変えたら、`docs/design.md`・`docs/plugins/script.md`・SDK の `Token` 型をそろえる。
-- `app/packages/` のライブラリ（動きの `motion` など）は、あとで切り出せるように `@patchouli/<名前>` の別名で読み込む。別名は `tsconfig.app.json` の `paths` と `vite.config.ts` の `resolve.alias` にそろえて書く。ライブラリから本体のコード（`app/src/`）は参照しない。
+- `app/packages/` のライブラリ（部品の `ui`、動きの `motion` など）は、あとで切り出せるように `@patchouli/<名前>` の別名で読み込む。別名は `tsconfig.app.json` の `paths` と `vite.config.ts` の `resolve.alias` にそろえて書く。ライブラリから本体のコード（`app/src/`）は参照しない。ライブラリどうしは `ui` から `motion` への向きにだけ参照する。
+- 部品に本体の窓（`HostProvider`）と外のページ（`setCover`）を渡す処理は `src/window/host.ts` にまとめる。
 - コンポーネントをまたぐスタイル調整は `class` プロパティの受け渡しか CSS 変数で行う。他のコンポーネントのクラス名を外部から直接指定しない。
 - 特別な意図があって一般的でない実装を行っており、補足が必要な場合を除いてコメントは書かない。

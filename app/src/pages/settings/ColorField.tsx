@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from 'solid-js'
 import { type Oklch, formatOklch, inSrgb, parseColor, toHex } from '../../model/color'
-import { Popover } from '../../ui/Popover/Popover'
+import { Popover } from '@patchouli/ui'
 import styles from './ColorField.module.css'
 
 export interface ColorFieldProps {
