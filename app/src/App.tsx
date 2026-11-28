@@ -50,7 +50,7 @@ import { Frame, type SidebarSlot } from './shell/frame/Frame'
 import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
-import { createNavigation, placeViewOf } from './app/navigation'
+import { createNavigation, destViewOf } from './app/navigation'
 import { createNotice, messageOf } from './app/notice'
 import { type Services, ServicesProvider } from './app/services'
 import { ActionsProvider, createActions } from './shell/actions'
@@ -138,10 +138,10 @@ export function App(props: AppProps) {
   const views = createViews({ lib, screens })
   const { labelOf, iconOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
-  // 起動時に出す場所。前回の状態なら、タブを読んでから決める
+  // 起動時に出す行き先。前回の状態なら、タブを読んでから決める
   const startKey = untrack(prefs).start
   const startAt = (key: string) => {
-    const view = untrack(() => placeViewOf(key, lib(), screens()))
+    const view = untrack(() => destViewOf(key, lib(), screens()))
     return view && { key, view }
   }
   const workspace = createWorkspace({
@@ -179,9 +179,9 @@ export function App(props: AppProps) {
     restoreTabs,
     savedTabs,
     paneLayers,
-    placeTabs,
-    placeKey,
-    showPlace,
+    destTabs,
+    destKey,
+    showDest,
   } = workspace
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchViewport(window))
@@ -205,7 +205,7 @@ export function App(props: AppProps) {
     setStack,
     eachStack,
     openTab,
-    showPlace,
+    showDest,
     persist,
     failLoad,
   })
@@ -222,9 +222,9 @@ export function App(props: AppProps) {
     itemView,
     opened,
     forget,
-    screenPlaces,
-    placeView,
-    goPlace,
+    appScreens,
+    destView,
+    goDest,
   } = nav
   const edits = createEdits({
     backend,
@@ -339,15 +339,15 @@ export function App(props: AppProps) {
 
   const currentWin = () => winOf(spaceOf(currentTab()))
   const sidebarFor = (k: number, slot: SidebarSlot) => {
-    const place = () => (k === MAIN_WIN ? placeKey() : undefined)
-    const places = (): SidebarEntry[] => {
+    const dest = () => (k === MAIN_WIN ? destKey() : undefined)
+    const apps = (): SidebarEntry[] => {
       const all: Pick<SidebarEntry, 'id' | 'label' | 'icon'>[] = [
         { id: 'all', label: 'すべて', icon: 'grid' },
         { id: 'projects', label: 'プロジェクト', icon: 'project' },
         { id: 'tags', label: 'タグ', icon: 'hash' },
-        ...screenPlaces().map((s) => ({ id: s.place, label: s.label, icon: s.icon })),
+        ...appScreens().map((s) => ({ id: s.key, label: s.label, icon: s.icon })),
       ]
-      return all.map((p) => ({ ...p, current: place() === p.id, onSelect: () => goPlace(p.id) }))
+      return all.map((p) => ({ ...p, current: dest() === p.id, onSelect: () => goDest(p.id) }))
     }
     const pinned = (): SidebarEntry[] => {
       const pending = lib().pending().length
@@ -359,8 +359,8 @@ export function App(props: AppProps) {
                 label: '分類の確認',
                 icon: 'tag' as const,
                 count: pending,
-                current: place() === 'tidy',
-                onSelect: () => goPlace('tidy'),
+                current: dest() === 'tidy',
+                onSelect: () => goDest('tidy'),
               },
             ]
           : []),
@@ -371,16 +371,16 @@ export function App(props: AppProps) {
             label: name,
             icon: 'project' as const,
             count: lib().inProject(name).length,
-            current: place() === `project:${name}`,
-            onSelect: () => goPlace(`project:${name}`),
+            current: dest() === `project:${name}`,
+            onSelect: () => goDest(`project:${name}`),
           })),
         ...pinnedTags().map((tag) => ({
           id: `tag:${tag}`,
           label: tag,
           icon: 'hash' as const,
           count: lib().tagGroups().get(tag)?.length ?? 0,
-          current: place() === `tag:${tag}`,
-          onSelect: () => goPlace(`tag:${tag}`),
+          current: dest() === `tag:${tag}`,
+          onSelect: () => goDest(`tag:${tag}`),
         })),
       ]
     }
@@ -390,7 +390,7 @@ export function App(props: AppProps) {
         head={slot.head}
         library={libraryName()}
         onLibrary={switchLibrary}
-        places={places()}
+        apps={apps()}
         pinned={pinned()}
         tabs={<TabStrip {...tabStrip(k)} />}
         activities={activities()}
@@ -405,7 +405,7 @@ export function App(props: AppProps) {
     () =>
       void backend
         .tabs?.()
-        .then((s) => restoreTabs(s, viewOf, placeView), failLoad)
+        .then((s) => restoreTabs(s, viewOf, destView), failLoad)
         .finally(() => setTabsRead(true)),
   )
   createEffect(
@@ -426,15 +426,15 @@ export function App(props: AppProps) {
       active: () => true,
       list: () => [
         { id: 'search', label: '検索', icon: 'search', keys: 'Ctrl P', run: () => openSearch() },
-        { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => goPlace('tidy') },
-        { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => goPlace('all') },
-        { id: 'projects', label: 'プロジェクト一覧を開く', icon: 'project', run: () => goPlace('projects') },
-        { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => goPlace('tags') },
-        ...screenPlaces().map((s) => ({
-          id: `screen:${s.place}`,
+        { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => goDest('tidy') },
+        { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => goDest('all') },
+        { id: 'projects', label: 'プロジェクト一覧を開く', icon: 'project', run: () => goDest('projects') },
+        { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => goDest('tags') },
+        ...appScreens().map((s) => ({
+          id: `screen:${s.key}`,
           label: `${s.label}を開く`,
           icon: s.icon,
-          run: () => goPlace(s.place),
+          run: () => goDest(s.key),
         })),
         { id: 'newNote', label: '新しいノートを作成', icon: 'newNote', keys: 'Ctrl N', run: () => void createNote() },
         {
@@ -589,7 +589,7 @@ export function App(props: AppProps) {
                         <For each={[drawn()]}>
                           {() => (
                             <>
-                              <For each={placeTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
+                              <For each={destTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
                               <For each={tabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
                             </>
                           )}
