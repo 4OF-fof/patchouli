@@ -322,6 +322,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | 文字     | 濃い順に `--ink`・`--ink-2`・`--ink-3`・`--muted`・`--faint`・`--disabled`         |
 | 線       | `--line`（区切り）・`--line-strong`（枠）                                         |
 | 色       | `--accent`・`--accent-soft`・`--accent-ink`・`--danger`・`--ok`・`--hover`         |
+| 影       | `--shadow-popover`（メニュー・ポップオーバー）・`--shadow-dialog`（ダイアログ）・`--scrim`（モーダルの後ろの暗幕） |
 | 角丸     | `--radius-sm`・`--radius-md`・`--radius-lg`・`--radius-full`                      |
 | 間隔     | `--space-2`・`-4`・`-6`・`-8`・`-12`・`-16`・`-24`・`-32`・`-48`                  |
 | 高さ     | `--h-sm`（24px。札・キー・小さなボタン）・`--h-md`（30px。ボタン・入力欄）         |

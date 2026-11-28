@@ -89,9 +89,6 @@
   --project-bg: color-mix(in oklch, var(--project) 14%, transparent);
   --project-ink: color-mix(in oklch, var(--project) 36%, var(--ink));
   --danger-line: color-mix(in oklch, var(--danger) 45%, transparent);
-  --scrim: rgb(10 10 10 / 0.62);
-  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.5);
-  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.6);
 }
 :where(:root[data-theme='light']) {
   --raised: var(--paper);
@@ -100,6 +97,15 @@
   --tag-bg: color-mix(in oklch, var(--accent) 10%, transparent);
   --project-bg: color-mix(in oklch, var(--project) 10%, transparent);
   --danger-line: color-mix(in oklch, var(--danger) 35%, transparent);
+}
+
+/* 公開：影と暗幕 */
+:where(:root) {
+  --scrim: rgb(10 10 10 / 0.62);
+  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.6);
+}
+:where(:root[data-theme='light']) {
   --scrim: rgb(0 0 0 / 0.3);
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.12);
   --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.16);

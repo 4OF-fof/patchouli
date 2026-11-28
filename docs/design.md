@@ -188,6 +188,7 @@
 | 文字 | `--ink`・`--ink-2`・`--ink-3`・`--muted`・`--faint`・`--disabled` |
 | 線 | `--line`・`--line-strong` |
 | 色 | `--accent`・`--accent-soft`・`--accent-ink`・`--danger`・`--ok`・`--hover` |
+| 影 | `--shadow-popover`・`--shadow-dialog`・`--scrim` |
 | 角丸 | `--radius-sm`・`--radius-md`・`--radius-lg`・`--radius-full` |
 | 間隔 | `--space-2`〜`--space-48` |
 | 高さ | `--h-sm`・`--h-md` |
