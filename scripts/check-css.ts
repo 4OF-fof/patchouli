@@ -32,8 +32,8 @@ const rules: { test: (prop: string, value: string) => string | undefined }[] = [
   { test: (prop, value) => (COLOR.test(value) ? '色はトークンを使ってください' : undefined) },
   {
     test: (prop, value) =>
-      prop === 'z-index' && /^-?\d+$/.test(value) && !['-1', '0', '1'].includes(value)
-        ? 'z-index は --z-peek・--z-sidebar を使ってください'
+      prop === 'z-index' && /^-?\d+$/.test(value) && Math.abs(Number(value)) > 9
+        ? 'z-index は --z-peek・--z-sidebar を使ってください（部品の中は -9〜9）'
         : undefined,
   },
   {

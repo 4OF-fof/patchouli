@@ -11,6 +11,7 @@ function pageOf(g: HTMLElement) {
   if (!(c instanceof HTMLElement)) return ''
   c.style.transform = `translate(${PAD}px, ${PAD}px)`
   c.style.visibility = ''
+  c.removeAttribute('popover')
   const doc = g.ownerDocument
   return encodeURIComponent(
     JSON.stringify({
@@ -36,7 +37,9 @@ export function ghostOf(el: HTMLElement, r: DOMRect, grabX: number, grabY: numbe
   g.style.height = `${r.height}px`
   const dx = grabX - r.left
   const dy = grabY - r.top
+  g.popover = 'manual'
   el.ownerDocument.body.append(g)
+  g.showPopover()
   const uncover = cover(g)
   const away = floating(() => pageOf(g), r.width + PAD * 2, r.height + PAD * 2)
   return {

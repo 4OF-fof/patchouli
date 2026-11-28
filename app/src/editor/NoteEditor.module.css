@@ -181,12 +181,12 @@
   font-size: var(--fs-control);
   line-height: 1.6;
 }
-/* 選択の色は CodeMirror の層に本文より下（z-index が -1 から下）で描くので、行に地を塗ると隠れる。地はその層より下に敷く */
+/* 選択の色は CodeMirror の層に本文より下（z-index が -1 から層の数だけ下）で描くので、行に地を塗ると隠れる。地はその層より下に敷く */
 .codeLine::before {
   content: '';
   position: absolute;
   inset: 0;
-  z-index: -100;
+  z-index: -9;
   background: var(--base00);
 }
 .codeTop {
