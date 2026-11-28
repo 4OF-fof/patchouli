@@ -62,7 +62,7 @@ export function TidyPage(props: { view: TidyView }) {
   const [sel, setSel] = createSignal(props.view.id)
   let grid: HTMLDivElement | undefined
   let moving = false
-  const motion = (f: () => void, swap?: { from: string; to: string }) => {
+  const motion = (f: () => void, swap?: { from: string; to: string }, show = false) => {
     moving = true
     try {
       morph(
@@ -72,6 +72,7 @@ export function TidyPage(props: { view: TidyView }) {
           f()
           flush()
           restore()
+          if (show) reveal()
         },
         swap,
       )
@@ -79,7 +80,7 @@ export function TidyPage(props: { view: TidyView }) {
       moving = false
     }
   }
-  const select = (id: string) => motion(() => setSel(id))
+  const select = (id: string, show = false) => motion(() => setSel(id), undefined, show)
 
   const waiting = createMemo(() =>
     lib()
@@ -150,6 +151,18 @@ export function TidyPage(props: { view: TidyView }) {
     () => [rows(), open(), grow(), rowH()],
     () => restore(),
   )
+  // 開いた行を見えている所に収める。行は高さを変えながら動いている途中なので、DOM ではなく表の上の位置で測る
+  const reveal = () => {
+    const l = lead
+    const i = open()
+    if (!l?.isConnected || i < 0 || !rowH()) return
+    const top = topOf(l)
+    const a = offset(i)
+    const b = a + (openH() || rowH())
+    const h = scroll.clientHeight
+    const by = a < top ? a - top : b > top + h ? Math.min(b - top - h, a - top) : 0
+    if (by) scroll.scrollTop += by
+  }
   // 高さを変えながら動いている行は測らない
   const still = (el: HTMLElement | null | undefined) => (el && !el.getAnimations().length ? el : undefined)
   const update = () => {
@@ -284,7 +297,7 @@ export function TidyPage(props: { view: TidyView }) {
     const r = rows()
     const cur = current()
     const next = r[Math.max(0, Math.min(r.length - 1, (cur ? r.indexOf(cur) : -1) + by))]
-    if (next && next !== cur) select(next.id)
+    if (next && next !== cur) select(next.id, true)
   }
 
   const on = (f: (it: Item) => void) => () => {
