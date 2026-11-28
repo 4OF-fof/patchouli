@@ -1,9 +1,10 @@
 import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
-import type { Item, Library, Place } from '../../model/library'
+import type { Item, Place } from '../../model/library'
 import { fold } from '../../model/search'
 import { Chip, ICON_NAMES, Icon, type IconName, Menu, type MenuAction, type MenuEntry, TagPicker } from '@patchouli/ui'
 import { RenameDialog } from '../dialogs/RenameDialog'
-import { commonPlace, placeMenu } from '../selection/places'
+import { PlacePicker } from '../places/PlacePicker'
+import { placesOf } from '../places/places'
 import styles from './ItemMenu.module.css'
 
 /** プラグイン 1 つが追加する項目。 */
@@ -26,7 +27,6 @@ export interface ItemMenuProps {
   rename?: boolean
   /** items のうち、ピン留めしている数 */
   pinned: number
-  lib: Library
   tags: string[]
   recentTags: string[]
   plugins?: ItemMenuGroup[]
@@ -55,7 +55,7 @@ export interface ItemMenuProps {
 
 const pick = (xs: (MenuAction | false | undefined)[]) => xs.filter((x): x is MenuAction => !!x)
 
-type Next = 'tags' | 'rename'
+type Next = 'place' | 'tags' | 'rename'
 
 const iconOf = (it: Item): IconName =>
   it.note
@@ -70,7 +70,7 @@ const iconOf = (it: Item): IconName =>
 
 const section = (xs: MenuEntry[]): MenuEntry[] => (xs.length ? ['separator', ...xs] : [])
 
-/** 項目の右クリックメニュー。タグの追加と名前の変更は、メニューを閉じてから続きを出す。 */
+/** 項目の右クリックメニュー。所属の変更・タグの追加・名前の変更は、メニューを閉じてから続きを出す。 */
 export function ItemMenu(props: ItemMenuProps) {
   const [step, setStep] = createSignal<'menu' | Next>(untrack(() => (props.rename ? 'rename' : 'menu')))
   const key = (k: string) => (props.keys ? k : undefined)
@@ -126,9 +126,11 @@ export function ItemMenu(props: ItemMenuProps) {
       ...(page
         ? [
             {
-              label: '移動',
+              label: '所属を変更',
               icon: 'move' as const,
-              items: placeMenu(props.lib, commonPlace(props.items), props.onMove),
+              onSelect: () => {
+                next = 'place'
+              },
             },
             {
               label: 'タグを編集',
@@ -221,6 +223,16 @@ export function ItemMenu(props: ItemMenuProps) {
               else props.onClose()
             })
           }
+        />
+      </Match>
+      <Match when={step() === 'place'}>
+        <PlacePicker
+          open
+          anchor={props.anchor}
+          at={at()}
+          current={placesOf(props.items)}
+          onPick={(o) => props.onMove(o.place)}
+          onClose={props.onClose}
         />
       </Match>
       <Match when={step() === 'tags'}>

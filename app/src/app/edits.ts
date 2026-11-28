@@ -30,6 +30,7 @@ import {
   withToggledPin,
   withoutProject,
 } from '../model/library'
+import { resolvePath } from '../shell/places/places'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
@@ -283,6 +284,30 @@ export function createEdits(d: EditsDeps) {
       return undefined
     }
   }
+  /** 「プロジェクト / グループ / …」の並びのうち、まだない所属を作る。作れなければ undefined */
+  const createPlace = async (path: string[]): Promise<ItemPlace | undefined> => {
+    const { at, rest } = resolvePath(lib(), path)
+    try {
+      let place = at
+      let names = rest
+      if (!place) {
+        const [name = '', ...more] = rest
+        setLib(withProject(lib(), await backend.createProject(name)))
+        place = { project: name, group: null }
+        names = more
+      }
+      for (const name of names) {
+        if (!backend.createGroup) throw new Error('グループを作成できません')
+        const g = await backend.createGroup(name, place)
+        setLib(withGroup(lib(), g))
+        place = { project: g.project, group: g.id }
+      }
+      return place
+    } catch (e) {
+      fail(e)
+      return undefined
+    }
+  }
   const addNote = async (name: string | undefined, place: ItemPlace) => {
     try {
       const it = await backend.createNote(newNoteName(lib(), name), place)
@@ -439,6 +464,7 @@ export function createEdits(d: EditsDeps) {
     allTags,
     createProject,
     createGroup,
+    createPlace,
     addNote,
     createNote,
     renameTag,

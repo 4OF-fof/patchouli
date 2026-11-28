@@ -768,7 +768,6 @@ export function App(props: AppProps) {
                                     keys={m.list}
                                     rename={m.rename}
                                     pinned={ids().filter((id) => lib().pins.includes(id)).length}
-                                    lib={lib()}
                                     tags={allTags()}
                                     recentTags={recentTags()}
                                     plugins={menuPlugins()}

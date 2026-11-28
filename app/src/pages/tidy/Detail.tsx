@@ -7,7 +7,7 @@ import { bytes } from '../../model/units'
 import { Button, Chip, Icon, IconButton, Kbd, TagPicker } from '@patchouli/ui'
 import { kindOf, useDetails } from '../item/fields'
 import { byLabel, pct, timeOf } from './format'
-import { PlacePicker } from './PlacePicker'
+import { PlacePicker } from '../../shell/places/PlacePicker'
 import type { Draft } from './TidyPage'
 import styles from './Detail.module.css'
 
@@ -136,7 +136,7 @@ export function Detail(props: DetailProps) {
           onClose={() => setPicking(false)}
           anchor={placeButton}
           candidates={(s()?.places ?? []).map((x) => ({ place: placeOf(x), p: x.p }))}
-          current={props.draft.place ?? placeOf(props.item)}
+          current={[props.draft.place ?? placeOf(props.item)]}
           onPick={(o) =>
             props.onEdit((d) => {
               const same = samePlace(o.place, placeOf(props.item))

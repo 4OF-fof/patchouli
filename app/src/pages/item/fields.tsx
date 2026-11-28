@@ -6,9 +6,8 @@ import { onFlush } from '../../model/persist'
 import { fold } from '../../model/search'
 import { bytes } from '../../model/units'
 import type { ItemDetails } from '../../plugins/types'
-import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
-import { placeMenu } from '../../shell/selection/places'
+import { PlacePicker } from '../../shell/places/PlacePicker'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Chip, Icon, IconButton, TagPicker, ariaBool } from '@patchouli/ui'
 import styles from './fields.module.css'
@@ -298,29 +297,35 @@ export function UrlField(props: {
   )
 }
 
-/** 所属。押すと所属を変更するメニューを出す */
+/** 所属。押すと所属を変更するポップオーバーを出す */
 export function PlaceField(props: { item: Item }) {
   const { lib } = useLibrary()
   const edits = useEdits()
-  const overlay = useOverlay()
+  const [picking, setPicking] = createSignal(false)
+  let button!: HTMLButtonElement
   const name = () => lib().placeName(placeOf(props.item)) ?? '所属なし'
   return (
-    <button
-      type="button"
-      class={styles.place}
-      aria-haspopup="menu"
-      aria-label={`所属：${name()}`}
-      onClick={(e) =>
-        overlay.menu({
-          label: '所属を変更',
-          anchor: e.currentTarget,
-          items: placeMenu(lib(), placeOf(props.item), (to) => edits.moveItem(props.item.id, to)),
-        })
-      }
-    >
-      <span class={styles.placeName}>{name()}</span>
-      <Icon name="chevronDown" size={12} class={styles.chevron} />
-    </button>
+    <>
+      <button
+        ref={button}
+        type="button"
+        class={styles.place}
+        aria-haspopup="dialog"
+        aria-expanded={ariaBool(picking())}
+        aria-label={`所属：${name()}`}
+        onClick={() => setPicking(!picking())}
+      >
+        <span class={styles.placeName}>{name()}</span>
+        <Icon name="chevronDown" size={12} class={styles.chevron} />
+      </button>
+      <PlacePicker
+        open={picking()}
+        onClose={() => setPicking(false)}
+        anchor={button}
+        current={[placeOf(props.item)]}
+        onPick={(o) => edits.moveItem(props.item.id, o.place)}
+      />
+    </>
   )
 }
 

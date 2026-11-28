@@ -2,11 +2,12 @@ import { Show, createSignal } from 'solid-js'
 import { Button, Kbd, TagPicker, type TagPickerProps } from '@patchouli/ui'
 import { useLeaving } from '@patchouli/motion'
 import { fold } from '../../model/search'
+import { PlacePicker, type PlacePickerProps } from '../places/PlacePicker'
 import styles from './SelectionBar.module.css'
 
 export interface SelectionBarProps {
   count: number
-  onMove: (anchor: HTMLElement) => void
+  place: Pick<PlacePickerProps, 'current' | 'onPick'>
   tags: Pick<TagPickerProps, 'tags' | 'recent' | 'state' | 'onToggle'>
   /** ごみ箱に移せないときは渡さない */
   onDelete?: () => void
@@ -17,9 +18,11 @@ const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 }
 
 /** 項目を選んでいるあいだ、page の下に出す操作。 */
 export function SelectionBar(props: SelectionBarProps) {
+  const [placing, setPlacing] = createSignal(false)
   const [tagging, setTagging] = createSignal(false)
   const leaving = useLeaving()
   let root!: HTMLDivElement
+  let placeButton!: HTMLButtonElement
   let tagButton!: HTMLButtonElement
   // 矢印キーでボタンを移る
   const onKeyDown = (e: KeyboardEvent) => {
@@ -44,7 +47,14 @@ export function SelectionBar(props: SelectionBarProps) {
     >
       <span class={styles.count}>{props.count} 件を選択中</span>
       <span class={styles.sep} aria-hidden="true" />
-      <Button size="sm" variant="quiet" aria-haspopup="menu" onClick={(e) => props.onMove(e.currentTarget)}>
+      <Button
+        ref={placeButton}
+        size="sm"
+        variant="quiet"
+        aria-haspopup="dialog"
+        aria-expanded={placing() ? 'true' : 'false'}
+        onClick={() => setPlacing(!placing())}
+      >
         所属を変更
       </Button>
       <Button
@@ -69,6 +79,14 @@ export function SelectionBar(props: SelectionBarProps) {
         選択を解除
         <Kbd keys="Esc" />
       </Button>
+      <PlacePicker
+        {...props.place}
+        open={placing()}
+        onClose={() => setPlacing(false)}
+        anchor={placeButton}
+        side="top"
+        align="center"
+      />
       <TagPicker
         {...props.tags}
         open={tagging()}

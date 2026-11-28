@@ -51,11 +51,16 @@
   cursor: pointer;
 }
 
-.row:hover,
+.row:hover:not(:disabled),
 .row:focus-visible {
   outline: none;
   background: var(--hover);
   color: var(--ink);
+}
+
+.row:disabled {
+  color: var(--disabled);
+  cursor: default;
 }
 
 .check {
@@ -63,8 +68,19 @@
   color: transparent;
 }
 
-.row[aria-current='true'] .check {
+.row[data-state='on'] .check,
+.row[data-state='mixed'] .check {
   color: var(--accent-ink);
+}
+
+.kind {
+  flex: none;
+  color: var(--muted);
+}
+
+.add {
+  flex: none;
+  color: var(--accent);
 }
 
 .name {
@@ -75,7 +91,7 @@
   white-space: nowrap;
 }
 
-.p {
+.sub {
   flex: none;
   color: var(--muted);
   font-size: var(--fs-meta);

@@ -2,10 +2,9 @@ import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { useSelection } from '../../media/Selection/Selection'
 import { Presence } from '@patchouli/motion'
 import type { TagState } from '@patchouli/ui'
-import { useOverlay } from '../overlay'
 import { useTabActive } from '@patchouli/frame'
+import { placesOf } from '../places/places'
 import { SelectionBar } from './SelectionBar'
-import { commonPlace, placeMenu } from './places'
 
 /** 操作しているタブの下に、選択中の項目の帯を出す。 */
 export function TabSelectionBar() {
@@ -13,7 +12,6 @@ export function TabSelectionBar() {
   const { lib } = useLibrary()
   const { moveItems, tagItems, deleteItems, allTags, recentTags } = useEdits()
   const selection = useSelection()
-  const overlay = useOverlay()
   const active = useTabActive()
   const ids = () => selection?.ids() ?? []
   const items = () => ids().flatMap((id) => lib().byId.get(id) ?? [])
@@ -27,13 +25,10 @@ export function TabSelectionBar() {
       {(n) => (
         <SelectionBar
           count={n()}
-          onMove={(anchor) =>
-            overlay.menu({
-              label: '所属を変更',
-              anchor,
-              items: placeMenu(lib(), commonPlace(items()), (to) => moveItems(ids(), to)),
-            })
-          }
+          place={{
+            current: placesOf(items()),
+            onPick: (o) => moveItems(ids(), o.place),
+          }}
           tags={{
             tags: allTags(),
             recent: recentTags(),
