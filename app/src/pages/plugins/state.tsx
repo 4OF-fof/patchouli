@@ -7,6 +7,7 @@ import { PERMISSION, SCRIPT_ACCESS, clashTarget, sourceLabel } from '../../plugi
 import type { ConflictType, PluginReport, PluginStatus, Prepared, SettingValue } from '../../plugins/types'
 import { Button, Dialog, Input } from '@patchouli/ui'
 import { fromGithub, quiet } from './format'
+import { Mark } from './Mark'
 import styles from './state.module.css'
 
 /** プラグインの一覧と詳細の page が使う、レポートと導入の流れ。 */
@@ -264,6 +265,7 @@ function InstallDialog(props: { prepared: Prepared; onInstall: () => void; onClo
         </>
       }
     >
+      <Mark plugin={p()} class={styles.mark} size={16} />
       <dl class={styles.facts}>
         <dt>ID</dt>
         <dd>{p().id}</dd>

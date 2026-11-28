@@ -129,6 +129,7 @@ export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
   name: m.name,
   version: m.version,
   description: m.description ?? '',
+  ...(m.icon && { icon: m.icon }),
   builtin,
   dev: false,
   enabled: true,

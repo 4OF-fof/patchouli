@@ -13,6 +13,18 @@
   width: 460px;
 }
 
+.mark {
+  width: var(--h-md);
+  height: var(--h-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--paper);
+  font-size: var(--fs-control);
+  font-weight: var(--fw-bold);
+}
+
 .facts {
   display: grid;
   grid-template-columns: auto 1fr;

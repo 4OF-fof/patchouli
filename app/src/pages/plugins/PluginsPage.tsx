@@ -7,18 +7,8 @@ import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Button, Chip, EmptyState, Icon, Switch } from '@patchouli/ui'
 import { Tabs } from '../collection/Tabs'
-import {
-  GROUPS,
-  type Group,
-  STATE_LABEL,
-  TOOLS,
-  absent,
-  badges,
-  markColor,
-  markOf,
-  missingTools,
-  needs,
-} from './format'
+import { GROUPS, type Group, STATE_LABEL, TOOLS, absent, badges, markOf, missingTools, needs } from './format'
+import { Mark } from './Mark'
 import type { PluginsView } from '.'
 import { createPluginsState } from './state'
 import styles from './PluginsPage.module.css'
@@ -98,9 +88,7 @@ export function PluginsPage(props: { view: PluginsView }) {
   const pluginCard = (p: PluginStatus) => (
     <li class={styles.card} data-off={p.state !== 'active'} data-warn={!!warning(p)}>
       <div class={styles.top}>
-        <span class={styles.mark} style={{ background: markColor(p) }} aria-hidden="true">
-          {markOf(p.name)}
-        </span>
+        <Mark plugin={p} class={styles.mark} size={16} />
         <span class={styles.title}>
           <button
             type="button"

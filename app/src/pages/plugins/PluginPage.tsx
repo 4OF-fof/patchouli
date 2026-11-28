@@ -9,19 +9,8 @@ import { usePage } from '../../shell/page'
 import { Button, Chip, Input, Segmented, Select, Switch } from '@patchouli/ui'
 import { Heading, Row } from '../settings/Row'
 import type { PluginView, ToolView } from '.'
-import {
-  PART,
-  STATE_LABEL,
-  TOOLS,
-  absent,
-  badges,
-  fromGithub,
-  markColor,
-  markOf,
-  needLabel,
-  needs,
-  targets,
-} from './format'
+import { PART, STATE_LABEL, TOOLS, absent, badges, fromGithub, markOf, needLabel, needs, targets } from './format'
+import { Mark } from './Mark'
 import { type PluginsState, createPluginsState } from './state'
 import styles from './PluginPage.module.css'
 
@@ -213,9 +202,7 @@ export function PluginPage(props: { view: PluginView }) {
     const outdated = () => p().state === 'active' && !!p().recorded && p().recorded !== p().version
     return (
       <header class={styles.head}>
-        <span class={styles.mark} style={{ background: markColor(p()) }} aria-hidden="true">
-          {markOf(p().name)}
-        </span>
+        <Mark plugin={p()} class={styles.mark} size={20} />
         <div class={styles.title}>
           <h1 class={styles.name}>{p().name}</h1>
           <div class={styles.meta}>
