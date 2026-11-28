@@ -4,14 +4,15 @@ import { type JSX, render } from '@solidjs/web'
 import { App } from './App'
 import { DesktopFrame } from './DesktopFrame'
 import { ScrollbarHost, TooltipHost } from '@patchouli/ui'
+import { connect } from '@patchouli/frame'
 import { type Opened, pickBackend } from './backend'
+import { coverPage, pagePointer } from './media/WebPage/layer'
 import { applyPrefs, prefs } from './model/prefs'
 import { LibraryError } from './shell/frame/LibraryError'
-import { connectUi } from './window/host'
 import './index.css'
 
 const root = document.getElementById('root')!
-connectUi()
+connect({ cover: coverPage, pointer: pagePointer })
 
 void openMain()
 

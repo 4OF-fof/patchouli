@@ -1,7 +1,7 @@
 import { type Accessor, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { Backend } from '../backend'
 import type { Selection } from './selection'
-import type { IconName } from '@patchouli/ui'
+import type { BandSibling } from '@patchouli/frame'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { isInside } from '../model/archive'
 import { type Item, type Library, samePlace } from '../model/library'
@@ -10,14 +10,6 @@ import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
 import { screenIcon, screenOfView } from '../pages/screen'
 import { type AppScreen, type Tab, type View, sameView } from './view'
-
-/** パンくずの段から切り替えられる、同じ種類の仲間。 */
-export interface Sibling {
-  id: string
-  icon: IconName
-  label: string
-  current: boolean
-}
 
 export interface NavigationDeps {
   backend: Backend
@@ -152,7 +144,7 @@ export function createNavigation(d: NavigationDeps) {
     const up = aboveOf(cur)
     return [start, ...up.slice(up.findIndex((v) => sameView(v, start)) + 1), cur]
   }
-  const siblingsOf = (t: Tab, i: number): Sibling[] | undefined => {
+  const siblingsOf = (t: Tab, i: number): BandSibling[] | undefined => {
     const v = t.stack()[i]
     if (!v) return undefined
     const here =
@@ -164,7 +156,7 @@ export function createNavigation(d: NavigationDeps) {
             ? v.items[assetIndex(v)]?.id
             : undefined
     const group = v.s === 'group' ? lib().groupBy.get(v.id) : undefined
-    const list: Sibling[] | undefined =
+    const list: BandSibling[] | undefined =
       v.s === 'project'
         ? lib().projects.map((pr) => ({ id: pr.name, icon: 'project', label: pr.name, current: v.name === pr.name }))
         : v.s === 'tag'

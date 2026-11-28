@@ -1,8 +1,7 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
-import { useHost } from '../../window/host'
-import { Chip, Icon, InLayer, Kbd } from '@patchouli/ui'
+import { Chip, Icon, InLayer, Kbd, useHost } from '@patchouli/ui'
 import { useLeaving } from '@patchouli/motion'
 import styles from './Palette.module.css'
 

@@ -1,9 +1,8 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { BrowserActions } from '../../backend/types'
-import { Button, IconButton } from '@patchouli/ui'
-import { useHost } from '../../window/host'
-import { useTabDim, useTabFocus, useTabShown } from '../../shell/tabs/TabPane'
+import { Button, IconButton, useHost } from '@patchouli/ui'
+import { useTabDim, useTabFocus, useTabShown } from '@patchouli/frame'
 import { coverPage, onLayout, pagePointer, setHole } from './layer'
 import styles from './WebPage.module.css'
 

@@ -1,13 +1,13 @@
 /*
  * Patchouli のトークン。決まりと使い分けは docs/design.md。
  * 部品のトークン（色・文字・間隔・角丸・高さ・影など）は @patchouli/ui の tokens.css が、動きのトークン（--dur・--ease・--rise など）は
- * @patchouli/motion の tokens.css が初期値を持つ。ここには本体だけが使うトークンを置き、ライブラリの値を変えるときもここに書いて上書きする。
+ * @patchouli/motion の tokens.css が、外郭のトークン（--w-sidebar・--pad-page・--shade など）は @patchouli/frame の tokens.css が初期値を持つ。
+ * ここには本体だけが使うトークンを置き、ライブラリの値を変えるときもここに書いて上書きする。
  */
 
 /* 本体だけが使う色 */
 :root {
   --mark: color-mix(in oklch, var(--accent) 35%, transparent);
-  --shade: rgb(0 0 0 / 0.28);
   --overlay: color-mix(in oklch, var(--stage) 72%, transparent);
   --overlay-ink: oklch(0.93 0 0);
   --overlay-track: rgb(255 255 255 / 0.24);
@@ -16,7 +16,6 @@
 }
 :root[data-theme='light'] {
   --mark: color-mix(in oklch, var(--accent) 22%, transparent);
-  --shade: rgb(0 0 0 / 0.08);
   --overlay: color-mix(in oklch, var(--paper) 80%, transparent);
   --overlay-ink: var(--ink);
   --overlay-track: rgb(0 0 0 / 0.16);
@@ -25,15 +24,11 @@
 
 /* 本体だけが使う大きさ・重なり・動き */
 :root {
-  --pad-page: 24px;
-  --w-sidebar: 240px;
   --w-info: 300px;
   --w-filter: 230px;
   --blur: 12px;
   --z-peek: 10;
-  --z-sidebar: 20;
   --scale-hover: 1.04;
-  --delay-sidebar-open: 100ms;
   --delay-busy: 500ms;
 }
 

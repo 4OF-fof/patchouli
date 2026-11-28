@@ -1,8 +1,15 @@
-import { For, Show } from 'solid-js'
-import type { Sibling } from '../../app/navigation'
-import { IconButton } from '@patchouli/ui'
-import { useOverlay } from '../overlay'
+import { For, Show, createSignal } from 'solid-js'
+import { IconButton, type IconName, Menu } from '@patchouli/ui'
+import { Presence } from '@patchouli/motion'
 import styles from './Band.module.css'
+
+/** 最後の段を押したときに出す、同じ場所の項目 */
+export interface BandSibling {
+  id: string
+  icon: IconName
+  label: string
+  current: boolean
+}
 
 /** タブの戻る・進む */
 export interface BandHistory {
@@ -18,7 +25,7 @@ export interface BandProps {
   onCrumb: (i: number) => void
   history?: BandHistory
   /** 最後の段を押したときに出す、同じ場所の項目 */
-  siblings?: () => Sibling[] | undefined
+  siblings?: () => BandSibling[] | undefined
   onSibling?: (id: string) => void
   /** 見出しの横に、page が件数などを置く所 */
   metaRef?: (el: HTMLElement) => void
@@ -31,20 +38,10 @@ export interface BandProps {
  * 窓の角に来たときは、窓のボタンとサイドバーのボタンの分を --edge-start・--edge-end で空ける。
  */
 export function Band(props: BandProps) {
-  const overlay = useOverlay()
+  const [open, setOpen] = createSignal<{ anchor: HTMLElement; list: BandSibling[] }>()
   const openSiblings = (anchor: HTMLElement) => {
     const list = props.siblings?.()
-    if (!list?.length) return
-    overlay.menu({
-      label: '同じ場所の項目',
-      anchor,
-      items: list.map((s) => ({
-        label: s.label,
-        icon: s.icon,
-        checked: s.current,
-        onSelect: () => props.onSibling?.(s.id),
-      })),
-    })
+    if (list?.length) setOpen({ anchor, list })
   }
   return (
     <div class={styles.root} data-tauri-drag-region>
@@ -87,6 +84,24 @@ export function Band(props: BandProps) {
         <span class={styles.meta} ref={(el) => props.metaRef?.(el)} data-tauri-drag-region />
       </div>
       <span class={styles.tools} ref={(el) => props.toolsRef?.(el)} data-tauri-drag-region />
+      <Presence when={open()} keyed>
+        {(m) => (
+          <Menu
+            open
+            label="同じ場所の項目"
+            anchor={m.anchor}
+            items={m.list.map((s) => ({
+              label: s.label,
+              icon: s.icon,
+              checked: s.current,
+              onSelect: () => props.onSibling?.(s.id),
+            }))}
+            onClose={() => {
+              if (open() === m) setOpen(undefined)
+            }}
+          />
+        )}
+      </Presence>
     </div>
   )
 }

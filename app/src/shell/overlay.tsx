@@ -1,7 +1,16 @@
 import { type Accessor, createContext, createSignal, useContext } from 'solid-js'
-import { ConfirmDialog, Menu, type MenuEntry, ToastArea, type ToastInit, createToaster } from '@patchouli/ui'
+import {
+  ConfirmDialog,
+  type Host,
+  HostProvider,
+  Menu,
+  type MenuEntry,
+  ToastArea,
+  type ToastInit,
+  createToaster,
+  useHost,
+} from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
-import { type Host, HostProvider, useHost } from '../window/host'
 
 export interface MenuRequest {
   label: string

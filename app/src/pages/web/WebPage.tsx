@@ -1,7 +1,7 @@
 import { useContext } from 'solid-js'
 import { useBackend, useNotify } from '../../app/services'
 import { WebPage as Browser } from '../../media/WebPage/WebPage'
-import { BandSlotsProvider } from '../../shell/band/PageBar'
+import { BandSlotsProvider } from '@patchouli/frame'
 import type { WebView } from '.'
 import styles from './WebPage.module.css'
 

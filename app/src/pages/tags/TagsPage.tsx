@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
 import { hasTag, tagsUsed } from '../../model/library'
-import { PageBar } from '../../shell/band/PageBar'
+import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'

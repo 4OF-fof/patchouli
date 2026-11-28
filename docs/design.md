@@ -2,7 +2,7 @@
 
 画面を作るときの決まり。CSS Modules に直接の値を書いていないかは `node scripts/check-css.ts` で確かめる。
 
-トークンの初期値は部品のライブラリ（`@patchouli/ui`、`app/packages/ui/tokens.css`）と動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）が持つ。本体だけが使うもの（`--mark`・`--overlay*`・`--shade`・`--focus-ring`・`--pad-page`・`--w-*`・`--z-*`・`--blur`・`--scale-hover`・`--delay-sidebar-open`・`--delay-busy`・ノートの文字）は `app/src/styles/tokens.css` にあり、ライブラリの値を変えるときもここに書いて上書きする。
+トークンの初期値は部品のライブラリ（`@patchouli/ui`、`app/packages/ui/tokens.css`）・動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）・外郭のライブラリ（`@patchouli/frame`、`app/packages/frame/tokens.css`）が持つ。外郭のトークンは `--shade`・`--window-close-ink`・`--pad-page`・`--w-sidebar`・`--z-sidebar`・`--delay-sidebar-open`。本体だけが使うもの（`--mark`・`--overlay*`・`--focus-ring`・`--w-info`・`--w-filter`・`--z-peek`・`--blur`・`--scale-hover`・`--delay-busy`・ノートの文字）は `app/src/styles/tokens.css` にあり、ライブラリの値を変えるときもここに書いて上書きする。
 
 ## 画面の組み立て
 
@@ -10,7 +10,7 @@
 
 | 層 | 受け持つもの |
 | --- | --- |
-| レイアウト | タブ・分割・別ウィンドウ。page を置く場所とサイズ |
+| レイアウト | タブ・分割・別ウィンドウ。page を置く場所とサイズ（`@patchouli/frame`） |
 | page | 帯と本体。ツールやコマンドは page が自分で登録する |
 | 部品 | ボタン・メニュー・一覧・ポップオーバーなど（`@patchouli/ui`） |
 

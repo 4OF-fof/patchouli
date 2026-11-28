@@ -3,8 +3,8 @@ import { Presence } from '@patchouli/motion'
 import type { LibraryActions } from '../../backend/types'
 import { createBusy } from '../../model/busy'
 import { Button, EmptyState, Input, Switch } from '@patchouli/ui'
+import { WindowButtons } from '@patchouli/frame'
 import { LibrariesDialog } from '../dialogs/LibrariesDialog'
-import { WindowButtons } from './WindowButtons'
 import styles from './LibraryError.module.css'
 
 export interface LibraryErrorProps {

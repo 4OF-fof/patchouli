@@ -1,11 +1,10 @@
 import { Show, children, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { coverPage, pagePointer } from '../../media/WebPage/layer'
-import { IconButton, Slide } from '@patchouli/ui'
+import { IconButton, Slide, useHost } from '@patchouli/ui'
 import { msOf, reduced } from '@patchouli/motion'
-import { type WindowControls, useWindowControls } from '../../window/controls'
-import { useHost } from '../../window/host'
-import { relayed } from '../../window/viewport'
+import { cover, underPointer } from '../connect'
+import { type WindowControls, useWindowControls } from '../window/controls'
+import { relayed } from '../window/viewport'
 import { WindowButtons } from './WindowButtons'
 import styles from './Frame.module.css'
 
@@ -94,7 +93,7 @@ export function Frame(props: FrameProps) {
     }
   }
   const move = (e: PointerEvent) => at(e.clientX, e.clientY)
-  // 外のページの上や窓の外に出ると pointermove が来なくなるので、本体の画面から出たときも離れたとみなす
+  // 画面の下の表示（外のページなど）の上や窓の外に出ると pointermove が来なくなるので、窓の画面から出たときも離れたとみなす
   const out = (e: PointerEvent) => {
     if (e.relatedTarget || closing() || leaving) return
     leaving = true
@@ -134,9 +133,9 @@ export function Frame(props: FrameProps) {
       return () => win.removeEventListener('pointerout', away)
     },
   )
-  // 外のページの上では左端の要素にカーソルの出入りが届かないので、カーソルの位置で見る
+  // 画面の下の表示の上では左端の要素にカーソルの出入りが届かないので、カーソルの位置で見る
   let opening = false
-  createEffect(pagePointer, (p) => {
+  createEffect(underPointer, (p) => {
     if (p && floating()) return at(p.x, p.y)
     const r = p && !mode() ? edge?.getBoundingClientRect() : undefined
     const inside = !!p && !!r && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
@@ -186,7 +185,7 @@ export function Frame(props: FrameProps) {
           <div
             ref={(e) => {
               float = e
-              if (host().main) coverPage(e)
+              if (host().main) cover(e)
             }}
             class={styles.float}
             data-closing={closing() || undefined}

@@ -44,9 +44,10 @@
 ## コードの規約
 
 - CSS は CSS Modules（`Name.module.css`）で記述する。グローバル CSS にしてよいのは `src/index.css`・`src/styles/tokens.css` と、ライブラリのトークンの初期値（`app/packages/*/tokens.css`）のみ。
-- 色・文字サイズ・間隔・角丸・影・重なりはトークンを使い、[docs/design.md](docs/design.md) の規則に従う。部品が使うものとプラグインに公開するものは `app/packages/ui/tokens.css`、動きは `app/packages/motion/tokens.css` が初期値を持つ。本体だけが使うものと、ライブラリの値の上書きは `src/styles/tokens.css` に書く。CSS を変えたら `node scripts/check-css.ts` で確かめる。
+- 色・文字サイズ・間隔・角丸・影・重なりはトークンを使い、[docs/design.md](docs/design.md) の規則に従う。部品が使うものとプラグインに公開するものは `app/packages/ui/tokens.css`、動きは `app/packages/motion/tokens.css`、外郭が使うものは `app/packages/frame/tokens.css` が初期値を持つ。本体だけが使うものと、ライブラリの値の上書きは `src/styles/tokens.css` に書く。CSS を変えたら `node scripts/check-css.ts` で確かめる。
 - トークンのうちプラグインに公開する分を変えたら、`docs/design.md`・`docs/plugins/script.md`・SDK の `Token` 型をそろえる。
-- `app/packages/` のライブラリ（部品の `ui`、動きの `motion` など）は、あとで切り出せるように `@patchouli/<名前>` の別名で読み込む。別名は `tsconfig.app.json` の `paths` と `vite.config.ts` の `resolve.alias` にそろえて書く。ライブラリから本体のコード（`app/src/`）は参照しない。ライブラリどうしは `ui` から `motion` への向きにだけ参照する。
-- 部品に本体の窓（`HostProvider`）と外のページ（`setCover`）を渡す処理は `src/window/host.ts` にまとめる。
+- `app/packages/` のライブラリ（外郭の `frame`、部品の `ui`、動きの `motion` など）は、あとで切り出せるように `@patchouli/<名前>` の別名で読み込む。別名は `tsconfig.app.json` の `paths` と `vite.config.ts` の `resolve.alias` にそろえて書く。ライブラリから本体のコード（`app/src/`）は参照しない。ライブラリどうしは `frame` → `ui` → `motion` の向きにだけ参照する。`frame` は Tauri を参照してよい。
+- 外郭（`frame`）は窓の骨組み・窓のボタン・サイドバー・帯・タブ・ペイン分割・別ウィンドウを持つ。中身は props や slot で本体から渡す。
+- 部品に窓（`HostProvider`）を渡す処理は `frame` にまとめ、窓ごとの `HostProvider` は `frame` が置く。部品と外郭への外のページの受け渡しは、本体の `src/index.tsx` が最初の描画より前に `frame` の `connect` を 1 回呼んで行う。
 - コンポーネントをまたぐスタイル調整は `class` プロパティの受け渡しか CSS 変数で行う。他のコンポーネントのクラス名を外部から直接指定しない。
 - 特別な意図があって一般的でない実装を行っており、補足が必要な場合を除いてコメントは書かない。

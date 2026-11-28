@@ -1,5 +1,5 @@
 import { Show } from 'solid-js'
-import { type WindowControls, useWindowControls } from '../../window/controls'
+import { type WindowControls, useWindowControls } from '../window/controls'
 import styles from './WindowButtons.module.css'
 
 /** OS の枠を外した窓の、最小化・最大化・閉じるのボタン。Web では出さない。 */

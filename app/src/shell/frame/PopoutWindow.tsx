@@ -1,8 +1,7 @@
 import { Show, untrack } from 'solid-js'
+import { Popout, TabGrip } from '@patchouli/frame'
 import { useViews } from '../../app/services'
 import type { Workspace } from '../../app/workspace'
-import { Popout } from '../../window/Popout'
-import { TabGrip } from '../tabs/TabGrip'
 
 export interface PopoutWindowProps {
   /** 窓の番号 */

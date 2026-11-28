@@ -1,11 +1,10 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { Frame } from '../shell/frame/Frame'
-import { Stage } from '../shell/split/Stage'
-import { ScrollbarHost, TooltipHost } from '@patchouli/ui'
+import { type Host, HostProvider, ScrollbarHost, TooltipHost } from '@patchouli/ui'
+import { Frame } from '../Frame/Frame'
+import { Stage } from '../split/Stage'
 import { createPopoutControls } from './controls'
-import { type Host, HostProvider } from './host'
 import { relayed, watchViewport } from './viewport'
 
 /** 窓が閉じられたか、中身が作り直されたかを見る間隔（ms）。 */

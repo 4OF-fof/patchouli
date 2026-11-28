@@ -1,8 +1,8 @@
 import { type Accessor, createContext, createEffect, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { pagePointer } from '../../media/WebPage/layer'
 import { enter } from '@patchouli/motion'
-import { type Host, HostProvider, MAIN_HOST } from '../../window/host'
+import { type Host, HostProvider, MAIN_HOST } from '@patchouli/ui'
+import { underPointer } from '../connect'
 import type { Rect } from '../split/split'
 import styles from './TabPane.module.css'
 
@@ -17,7 +17,7 @@ export const useTabActive = () => useContext(ActiveContext)
 export const useTabShown = () => useContext(ShownContext)
 /** 分割したときに、操作していないペインとして暗くしているか。 */
 export const useTabDim = () => useContext(DimContext)
-/** このタブを操作するタブにする。本体の画面の外（外のページ）で押されたときに呼ぶ。 */
+/** このタブを操作するタブにする。窓の画面の外（画面の下の表示）で押されたときに呼ぶ。 */
 export const useTabFocus = () => useContext(FocusContext)
 
 export interface TabPaneProps {
@@ -60,9 +60,9 @@ export function TabPane(props: TabPaneProps) {
   const shown = () => props.shown ?? props.active
   const focus = () => props.onFocus?.()
   let root: HTMLDivElement | undefined
-  // 外のページの上では :hover にならないので、カーソルの位置で見る
+  // 画面の下の表示の上では :hover にならないので、カーソルの位置で見る
   const pointed = () => {
-    const p = pagePointer()
+    const p = underPointer()
     const r = p && root?.getBoundingClientRect()
     return !!r && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
   }

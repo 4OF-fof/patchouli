@@ -1,17 +1,12 @@
 import { Show, children, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { Band, BandSlotsProvider, PaneHead, PaneTools, TabPane, paneWith } from '@patchouli/frame'
 import { useNav, useViews } from '../../app/services'
 import type { Tab } from '../../app/view'
 import { MAIN_WIN, type Workspace, splitSpace } from '../../app/workspace'
-import { Band } from '../band/Band'
-import { BandSlotsProvider } from '../band/PageBar'
 import { type PageContext, PageProvider } from '../page'
 import { TabSelectionBar } from '../selection/TabSelectionBar'
-import { PaneTools } from '../split/PaneTools'
-import { paneWith } from '../split/spaces'
 import { inNewTab } from './newTab'
-import { PaneHead } from './PaneHead'
-import { TabPane } from './TabPane'
 
 export interface TabViewProps {
   tab: Tab

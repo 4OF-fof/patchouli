@@ -18,7 +18,7 @@ import type {
 import { createBusy, message } from '../../model/busy'
 import { schemes, setSchemes } from '../../model/colorScheme'
 import { prefs, screenStart, setPrefs, themeOf } from '../../model/prefs'
-import { PageBar } from '../../shell/band/PageBar'
+import { PageBar } from '@patchouli/frame'
 import { Button, type ChoiceOption, Input, Segmented, Select, Switch } from '@patchouli/ui'
 import { Tabs } from '../collection/Tabs'
 import type { SettingsView } from '.'

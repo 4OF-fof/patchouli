@@ -19,7 +19,20 @@ import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
 import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
 import { Presence } from '@patchouli/motion'
-import { Toast } from '@patchouli/ui'
+import { type Host, HostProvider, Toast } from '@patchouli/ui'
+import {
+  type SidebarEntry,
+  type SidebarSlot,
+  Frame,
+  PaneMenu,
+  Sidebar,
+  Stage,
+  TabStrip,
+  rememberBackground,
+  swappedIn,
+  watchPopouts,
+  watchViewport,
+} from '@patchouli/frame'
 import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
 import { type Library, hasTag, tagClash } from './model/library'
@@ -27,15 +40,8 @@ import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { HoverHostProvider } from './media/HoverPreview/HoverPreview'
 import { type Into, asNewTab, inNewTab } from './shell/tabs/newTab'
-import { PaneMenu } from './shell/split/PaneMenu'
-import { swappedIn } from './shell/split/spaces'
-import { Stage } from './shell/split/Stage'
-import { TabStrip } from './shell/tabs/TabStrip'
-import { type Host, HostProvider } from './window/host'
 import { Search, type SearchMode } from './shell/search/Search'
 import { PopoutWindow } from './shell/frame/PopoutWindow'
-import { rememberBackground, watchPopouts } from './window/controls'
-import { watchViewport } from './window/viewport'
 import { schemes } from './model/colorScheme'
 import { applyPrefs, paperOf, prefs, setPrefs, themeOf } from './model/prefs'
 import { flush as flushWrites } from './model/persist'
@@ -46,8 +52,7 @@ import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { hostOf } from './plugins/links'
 import { TabView } from './shell/tabs/TabView'
-import { Frame, type SidebarSlot } from './shell/frame/Frame'
-import { Sidebar, type SidebarEntry } from './shell/sidebar/Sidebar'
+import { SidebarFoot } from './shell/sidebar/SidebarFoot'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
 import { createNavigation, destViewOf } from './app/navigation'
@@ -388,14 +393,18 @@ export function App(props: AppProps) {
       <Sidebar
         class={slot.class}
         head={slot.head}
-        library={libraryName()}
-        onLibrary={switchLibrary}
         apps={apps()}
         pinned={pinned()}
         tabs={<TabStrip {...tabStrip(k)} />}
-        activities={activities()}
-        onSettings={() => go({ s: 'settings' })}
-        onPlugins={() => go({ s: 'plugins' })}
+        foot={
+          <SidebarFoot
+            library={libraryName()}
+            onLibrary={switchLibrary}
+            activities={activities()}
+            onSettings={() => go({ s: 'settings' })}
+            onPlugins={() => go({ s: 'plugins' })}
+          />
+        }
       />
     )
   }

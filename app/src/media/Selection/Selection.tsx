@@ -3,7 +3,7 @@ import type { JSX } from '@solidjs/web'
 import { type Selection, createSelection } from '../../app/selection'
 import { useActions } from '../../shell/actions'
 import { useItemMenu } from '../Thumb/Thumb'
-import { useTabActive } from '../../shell/tabs/TabPane'
+import { useTabActive } from '@patchouli/frame'
 import styles from './Selection.module.css'
 
 const Global = createContext<Selection | null>(null)

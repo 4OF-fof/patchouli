@@ -3,7 +3,7 @@ import { useSelection } from '../../media/Selection/Selection'
 import { Presence } from '@patchouli/motion'
 import type { TagState } from '@patchouli/ui'
 import { useOverlay } from '../overlay'
-import { useTabActive } from '../tabs/TabPane'
+import { useTabActive } from '@patchouli/frame'
 import { SelectionBar } from './SelectionBar'
 import { commonPlace, placeMenu } from './places'
 

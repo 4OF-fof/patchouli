@@ -1,46 +1,47 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
 import { Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
 import type { SavedTabs } from '../backend'
-import type { IconName, ToastLevel } from '@patchouli/ui'
-import { type DockAt, dockOn, within } from '../shell/split/dock'
-import { PaneHint, type PaneMove } from '../shell/split/PaneMenu'
-import { Seams } from '../shell/split/Seams'
+import { type Host, type IconName, MAIN_HOST, type ToastLevel } from '@patchouli/ui'
 import {
-  type PaneDir,
-  type Rect,
-  type SplitSide,
-  leaves,
-  neighborOf,
-  parseSplit,
-  rectsOf,
-  savedSplit,
-} from '../shell/split/split'
-import {
+  type DockAt,
   type Pane,
+  type PaneDir,
+  type PaneMove,
+  type Rect,
   type Space,
+  type SplitSide,
+  type TabAction,
+  type TabEntry,
+  type TabSlots,
+  type TabStripProps,
+  PaneHint,
+  Seams,
   activated,
   besideAll,
   besidePane,
+  dockOn,
   intoPane,
   isSplit,
+  leaves,
   movedInPane,
+  neighborOf,
+  nextPopout,
   paneBeside,
   panesOf,
   paneWith,
+  parseSplit,
+  rectsOf,
   resizedIn,
+  savedSplit,
   soleSpace,
   spread,
   tabsOf,
+  viewportOf,
+  within,
   withoutTab,
-} from '../shell/split/spaces'
+} from '@patchouli/frame'
 import { type Into, asNewTab } from '../shell/tabs/newTab'
-import type { TabAction } from '../shell/tabs/TabMenu'
-import type { TabEntry, TabStripProps } from '../shell/tabs/TabStrip'
-import type { TabSlots } from '../shell/tabs/row'
 import { prefs } from '../model/prefs'
-import { nextPopout } from '../window/controls'
-import { type Host, MAIN_HOST } from '../window/host'
-import { viewportOf } from '../window/viewport'
 import { type Tab, type View, recordOf, sameView } from './view'
 
 const PANE_DIRS: PaneDir[] = ['left', 'right', 'up', 'down']

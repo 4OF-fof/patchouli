@@ -1,51 +1,15 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
-import type { JSX } from '@solidjs/web'
 import type { Activity } from '../../app/background'
-import { Icon, IconButton, type IconName, Popover, Spinner } from '@patchouli/ui'
+import { Icon, IconButton, Popover, Spinner } from '@patchouli/ui'
 import { useOverlay } from '../overlay'
-import styles from './Sidebar.module.css'
+import styles from './SidebarFoot.module.css'
 
-export interface SidebarEntry {
-  id: string
-  label: string
-  icon: IconName
-  count?: number
-  current?: boolean
-  onSelect: () => void
-}
-
-export interface SidebarProps {
-  /** 上端の行に置くもの（サイドバーの開閉のボタン）。なければ行を出さない。 */
-  head?: JSX.Element
+export interface SidebarFootProps {
   library: string
   onLibrary?: () => void
-  /** アイコンだけで並べるアプリ。名前はツールチップで出す。 */
-  apps: SidebarEntry[]
-  /** ピン留めした行き先。 */
-  pinned: SidebarEntry[]
-  /** この窓のタブの列。 */
-  tabs: JSX.Element
   activities: Activity[]
   onSettings: () => void
   onPlugins: () => void
-  class?: string
-}
-
-function Entry(props: { entry: SidebarEntry }) {
-  return (
-    <button
-      type="button"
-      class={styles.entry}
-      aria-current={props.entry.current ? 'page' : undefined}
-      onClick={() => props.entry.onSelect()}
-    >
-      <Icon name={props.entry.icon} size={14} class={styles.icon} />
-      <span class={styles.label}>{props.entry.label}</span>
-      <Show when={props.entry.count !== undefined}>
-        <span class={styles.count}>{props.entry.count}</span>
-      </Show>
-    </button>
-  )
 }
 
 /** 0〜1。件数も割合もない処理は undefined */
@@ -152,17 +116,8 @@ function Activities(props: { activities: Activity[] }) {
   )
 }
 
-/** アプリのアイコンを 1 段に並べる上限。サイドバーの幅に入る数。 */
-const APPS_PER_ROW = 4
-
-/** 段の数を変えずに、各段の数がそろう列の数。5 個なら 3 列にして 3+2 にする。 */
-const appColumns = (n: number) => Math.ceil(n / Math.max(1, Math.ceil(n / APPS_PER_ROW)))
-
-/**
- * 窓の左のサイドバー。上からアプリのアイコン、ピン留めした行き先、この窓のタブを並べる。
- * 上端の行は窓をつかんで動かす所を兼ねる。下端のライブラリ名から、ライブラリの切り替え・プラグイン・設定を開く。
- */
-export function Sidebar(props: SidebarProps) {
+/** サイドバーの下端。実行中の処理と、ライブラリの切り替え・プラグイン・設定を開くライブラリ名のボタンを置く。 */
+export function SidebarFoot(props: SidebarFootProps) {
   const overlay = useOverlay()
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
     overlay.menu({
@@ -181,48 +136,15 @@ export function Sidebar(props: SidebarProps) {
       ],
     })
   return (
-    <nav class={[styles.root, props.class]} aria-label="サイドバー">
-      <Show when={props.head}>
-        <div class={styles.head} data-tauri-drag-region>
-          {props.head}
-        </div>
+    <>
+      <Show when={props.activities.length > 0}>
+        <Activities activities={props.activities} />
       </Show>
-      <div class={styles.apps} style={{ '--cols': appColumns(props.apps.length) }}>
-        <For each={props.apps}>
-          {(p) => (
-            <button
-              type="button"
-              class={styles.app}
-              aria-label={p.label}
-              aria-current={p.current ? 'page' : undefined}
-              data-tip={p.label}
-              onClick={() => p.onSelect()}
-            >
-              <Icon name={p.icon} />
-            </button>
-          )}
-        </For>
-      </div>
-      <div class={styles.scroll}>
-        <Show when={props.pinned.length > 0}>
-          <div class={styles.list} role="group" aria-label="ピン留め">
-            <For each={props.pinned} keyed={(p) => p.id}>
-              {(p) => <Entry entry={p()} />}
-            </For>
-          </div>
-        </Show>
-        {props.tabs}
-      </div>
-      <div class={styles.foot}>
-        <Show when={props.activities.length > 0}>
-          <Activities activities={props.activities} />
-        </Show>
-        <button type="button" class={styles.library} aria-haspopup="menu" onClick={openMenu}>
-          <Icon name="library" size={14} class={styles.icon} />
-          <span class={styles.label}>{props.library}</span>
-          <Icon name="more" size={14} class={styles.icon} />
-        </button>
-      </div>
-    </nav>
+      <button type="button" class={styles.library} aria-haspopup="menu" onClick={openMenu}>
+        <Icon name="library" size={14} class={styles.icon} />
+        <span class={styles.label}>{props.library}</span>
+        <Icon name="more" size={14} class={styles.icon} />
+      </button>
+    </>
   )
 }

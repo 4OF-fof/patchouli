@@ -20,7 +20,8 @@
     "paths": {
       "@patchouli/plugin": ["./plugins/sdk/index.ts"],
       "@patchouli/motion": ["./packages/motion/index.ts"],
-      "@patchouli/ui": ["./packages/ui/index.ts"]
+      "@patchouli/ui": ["./packages/ui/index.ts"],
+      "@patchouli/frame": ["./packages/frame/index.ts"]
     },
 
     /* Linting */

@@ -27,5 +27,5 @@
 }
 .root .close:hover {
   background: var(--danger);
-  color: var(--overlay-ink);
+  color: var(--window-close-ink);
 }

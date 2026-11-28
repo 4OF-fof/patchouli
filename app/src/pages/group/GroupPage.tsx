@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Group, type Item, facesOf, thumbOf } from '../../model/library'
-import { PageBar } from '../../shell/band/PageBar'
+import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState, IconButton } from '@patchouli/ui'
 import {

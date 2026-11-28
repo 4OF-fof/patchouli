@@ -1,7 +1,7 @@
 import { Match, Show, Switch, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon, ariaBool } from '@patchouli/ui'
-import { useTabActive } from '../../shell/tabs/TabPane'
+import { useTabActive } from '@patchouli/frame'
 import { clock } from './clock'
 import { useFullscreen } from './fullscreen'
 import { createMediaState } from './media'

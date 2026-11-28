@@ -1,46 +1,24 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { createSignal, onSettled } from 'solid-js'
+import { onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { WindowProvider } from './window/controls'
+import { DesktopWindow } from '@patchouli/frame'
 import { flush } from './model/persist'
 
-/** WebView の標準のメニューは出さない。サムネイルの上では、アプリのメニューを出す。 */
-const noMenu = (e: MouseEvent) => e.preventDefault()
-
-/** デスクトップの窓。OS の枠を外しているので、アプリの画面の右上に窓のボタンを置く。 */
+/** デスクトップの窓。閉じるときとトレイから終えるときは、待っている書き込みを終えてから閉じる。 */
 export function DesktopFrame(props: { children: JSX.Element }) {
-  const win = getCurrentWindow()
-  const [maximized, setMaximized] = createSignal(false)
-  const check = () => void win.isMaximized().then(setMaximized)
   onSettled(() => {
-    check()
-    const stop = win.onResized(check)
-    // 待っている書き込みを終えてから閉じる。ハンドラが終わると、窓が閉じる
-    const closing = win.onCloseRequested(() => flush())
+    // ハンドラが終わると、窓が閉じる
+    const closing = getCurrentWindow().onCloseRequested(() => flush())
     const quitting = listen('app-quit', async () => {
       await flush()
       await invoke('quit_app')
     })
-    document.addEventListener('contextmenu', noMenu)
     return () => {
-      void stop.then((f) => f())
       void closing.then((f) => f())
       void quitting.then((f) => f())
-      document.removeEventListener('contextmenu', noMenu)
     }
   })
-  return (
-    <WindowProvider
-      value={{
-        maximized,
-        onMinimize: () => void win.minimize(),
-        onToggleMaximize: () => void win.toggleMaximize(),
-        onClose: () => void win.close(),
-      }}
-    >
-      {props.children}
-    </WindowProvider>
-  )
+  return <DesktopWindow>{props.children}</DesktopWindow>
 }

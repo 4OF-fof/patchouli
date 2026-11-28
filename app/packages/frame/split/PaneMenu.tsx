@@ -1,5 +1,5 @@
-import { coverPage } from '../../media/WebPage/layer'
 import { type IconName, Menu } from '@patchouli/ui'
+import { cover } from '../connect'
 import type { PaneDir, Rect } from './split'
 import styles from './PaneMenu.module.css'
 
@@ -45,11 +45,11 @@ export function PaneMenu(props: PaneMenuProps) {
 
 const pct = (v: number) => `${v * 100}%`
 
-/** 入れ替える先や落とす先のペインに重ねる、半透明の印。ペインと同じ親に置き、外のページより前に出す。 */
+/** 入れ替える先や落とす先のペインに重ねる、半透明の印。ペインと同じ親に置き、画面の下の表示より前に出す。 */
 export function PaneHint(props: { rect: Rect }) {
   return (
     <div
-      ref={coverPage}
+      ref={cover}
       class={styles.hint}
       style={{
         left: pct(props.rect.x),

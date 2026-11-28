@@ -3,7 +3,7 @@ import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/
 import { SelectArea } from '../../media/Selection/Selection'
 import { type CoverPart, type Item, type Project, facesOf, newCardId, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
-import { PageBar } from '../../shell/band/PageBar'
+import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { Button, EmptyState, IconButton, ariaBool } from '@patchouli/ui'

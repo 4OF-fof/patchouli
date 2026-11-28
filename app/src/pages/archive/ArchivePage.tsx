@@ -14,7 +14,7 @@ import {
 } from '../../model/archive'
 import { type Item, thumbOf } from '../../model/library'
 import { bytes } from '../../model/units'
-import { PageBar } from '../../shell/band/PageBar'
+import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState, IconButton } from '@patchouli/ui'
 import { FolderSection, ItemSort, PinnedGrids, ViewTools, createCollection } from '../collection/collection'
