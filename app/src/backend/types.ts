@@ -35,8 +35,6 @@ import type { SmartFolder } from '../model/smartFolder'
 
 export interface LibraryState {
   pins: string[]
-  pinnedProjects: string[]
-  pinnedTags: string[]
   smartFolders: SmartFolder[]
 }
 
@@ -44,10 +42,23 @@ export interface LibraryState {
 export interface SavedTabs {
   tabs: unknown[][]
   current: number
-  /** 本体の窓に出していた行き先。 */
+  /** 本体の窓に出していた行き先。ピンは `pin:` に ID を付けたもの。 */
   dest?: string
   /** ワークスペース。tree の葉は panes の index、ペインのタブは tabs の index。 */
   spaces?: unknown[]
+  /** サイドバーのピン。並べた順。 */
+  pins?: SavedPin[]
+}
+
+/** ピン留めしたタブ。中身はファイルから読むので、確かめてから使う。 */
+export interface SavedPin {
+  id: unknown
+  /** 名前を変えたときの名前。 */
+  name?: unknown
+  /** ペインごとの画面 1 段。左上のペインから順に並べる。 */
+  tabs: unknown[]
+  /** 分割したものの木。葉は tabs の index。 */
+  tree?: unknown
 }
 
 export interface ListDiff {
@@ -79,9 +90,9 @@ export interface Opened {
   location?: string
   /** ライブラリの名前。ないときは場所のフォルダ名を出す */
   libraryName?: string
-  pinnedProjects: string[]
-  pinnedTags: string[]
   smartFolders: SmartFolder[]
+  /** 前に開いていたタブとピン。最初の描画の前に並べる。 */
+  tabs?: SavedTabs
   orphans?: Orphan[]
   /** プラグインが足す画面。 */
   screens?: ScreenInfo[]
@@ -484,8 +495,7 @@ export interface Backend {
   /** 最近開いた項目の ID。新しい順。 */
   openHistory?: () => Promise<string[]>
   saveOpenHistory?: (ids: string[]) => Promise<void>
-  /** 前に開いていたタブ。 */
-  tabs?: () => Promise<SavedTabs | undefined>
+  /** 開いているタブとピンを書き出す。読むのはライブラリを開くとき（Opened の tabs）。 */
   saveTabs?: (tabs: SavedTabs) => Promise<void>
   createNote(name: string, place: Place): Promise<Item>
   createProject(name: string): Promise<Project>

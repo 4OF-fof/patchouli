@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
-import { useEdits, useLibrary } from '../../app/services'
+import { useEdits, useLibrary, usePins } from '../../app/services'
 import { hasTag, tagsUsed } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
@@ -25,7 +25,8 @@ const byName = (a: string, b: string) => a.localeCompare(b, 'ja')
 /** タグ一覧。ピン留めしたタグを先頭に置き、名前の先頭の文字で段に分けて中央に並べる。サブタグは親の下に字下げして並べる。 */
 export function TagsPage() {
   const page = usePage()
-  const { lib, pinnedTags } = useLibrary()
+  const { lib } = useLibrary()
+  const pins = usePins()
   const edits = useEdits()
   const overlay = useOverlay()
   const [creating, setCreating] = createSignal<HTMLElement>()
@@ -38,11 +39,14 @@ export function TagsPage() {
   const sections = createMemo(() => {
     const all = tags()
     const rows = new Map<string, Row[]>()
-    const pins = pinnedTags()
-    if (pins.length)
+    // そのタグだけを出すピンがあるもの。ピンの順に並べる
+    const pinned = [
+      ...new Set(pins.list().flatMap((p) => (p.views.length === 1 && p.views[0]?.s === 'tag' ? [p.views[0].tag] : []))),
+    ]
+    if (pinned.length)
       rows.set(
         PINNED,
-        pins.map((t) => ({ tag: t, depth: 0, count: count(t) })),
+        pinned.map((t) => ({ tag: t, depth: 0, count: count(t) })),
       )
     for (const top of all.filter((t) => !t.includes('/'))) {
       const letter = letterOf(top)
@@ -92,8 +96,7 @@ export function TagsPage() {
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
-          checked: pinnedTags().includes(tag),
-          onSelect: () => edits.toggleTagPin(tag),
+          onSelect: () => pins.add({ s: 'tag', tag }),
         },
         'separator',
         {

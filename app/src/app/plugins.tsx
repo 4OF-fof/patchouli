@@ -31,8 +31,6 @@ export interface PluginsDeps {
   setLib: (l: Library) => void
   screens: Accessor<ScreenInfo[]>
   setScreens: (s: ScreenInfo[]) => void
-  setPinnedProjects: (n: string[]) => void
-  setPinnedTags: (t: string[]) => void
   setSmartFolders: (f: SmartFolder[]) => void
   selection: Selection
   go: (v: View) => void
@@ -56,7 +54,7 @@ export interface MenuAt {
 
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
-  const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, setSmartFolders, selection } = d
+  const { backend, lib, setLib, screens, setScreens, setSmartFolders, selection } = d
   const { go, openItem, notify, failOpen } = d
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
@@ -232,8 +230,6 @@ export function createPlugins(d: PluginsDeps) {
       const suggestions = d.suggestions()
       setLib(suggestions ? withSuggestions(o.lib, suggestions) : o.lib)
       setScreens(o.screens ?? [])
-      setPinnedProjects(o.pinnedProjects)
-      setPinnedTags(o.pinnedTags)
       setSmartFolders(o.smartFolders)
       setPlugged(plugged() + 1)
       if (stale() !== 'app') setStale('screens')

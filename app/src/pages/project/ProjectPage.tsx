@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
-import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
+import { useBackend, useEdits, useLibrary, useNav, usePins, usePlugins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type CoverPart, type Item, type Project, facesOf, newCardId, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
@@ -37,7 +37,8 @@ export function ProjectPage(props: { view: ProjectView }) {
 function Body(props: { project: Project; editing: boolean }) {
   const page = usePage()
   const backend = useBackend()
-  const { lib, pinnedProjects } = useLibrary()
+  const { lib } = useLibrary()
+  const pins = usePins()
   const nav = useNav()
   const edits = useEdits()
   const plugins = usePlugins()
@@ -85,7 +86,6 @@ function Body(props: { project: Project; editing: boolean }) {
     title?.focus()
     title?.select()
   }
-  const pinned = () => pinnedProjects().includes(name())
   const removeProject = useRemoveProject()
   const remove = () => removeProject(name())
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
@@ -96,8 +96,7 @@ function Body(props: { project: Project; editing: boolean }) {
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
-          checked: pinned(),
-          onSelect: () => edits.toggleProjectPin(name()),
+          onSelect: () => pins.add({ s: 'project', name: name() }),
         },
         { label: '名前を変更', icon: 'rename', keys: 'F2', disabled: !backend.renameProject, onSelect: rename },
         {

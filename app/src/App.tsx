@@ -10,7 +10,7 @@ import {
   onSettled,
   untrack,
 } from 'solid-js'
-import type { Backend, Orphan, ThumbApplied } from './backend'
+import type { Backend, Orphan, SavedTabs, ThumbApplied } from './backend'
 import type { RemoteAsk, RemotePermission } from './backend/types'
 import { RemoteAskDialog } from './shell/dialogs/RemoteAskDialog'
 import { DropZone } from './shell/overlays/DropZone'
@@ -19,7 +19,7 @@ import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
 import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
 import { Presence } from '@patchouli/motion'
-import { type Host, HostProvider, Toast } from '@patchouli/ui'
+import { type Host, HostProvider, MAIN_HOST, Toast } from '@patchouli/ui'
 import {
   type SidebarEntry,
   type SidebarSlot,
@@ -66,14 +66,15 @@ import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
 import { PageProvider } from './shell/page'
-import { MAIN_WIN, createWorkspace } from './app/workspace'
+import { MAIN_WIN, PIN_KEY, createWorkspace } from './app/workspace'
+import { RenameDialog } from './shell/dialogs/RenameDialog'
 
 export interface AppProps {
   lib: Library
   backend: Backend
-  pinnedProjects?: string[]
-  pinnedTags?: string[]
   smartFolders?: SmartFolder[]
+  /** 前に開いていたタブとピン。 */
+  tabs?: SavedTabs
   orphans?: Orphan[]
   location?: string
   libraryName?: string
@@ -135,42 +136,31 @@ export function App(props: AppProps) {
   const library = createLibraryState({
     lib: props.lib,
     screens: props.screens,
-    pinnedProjects: props.pinnedProjects,
-    pinnedTags: props.pinnedTags,
     smartFolders: props.smartFolders,
     backend,
     persist,
   })
-  const {
-    lib,
-    setLib,
-    screens,
-    setScreens,
-    pinnedProjects,
-    setPinnedProjects,
-    pinnedTags,
-    setPinnedTags,
-    smartFolders,
-    setSmartFolders,
-    saveState,
-  } = library
+  const { lib, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
   const views = createViews({ lib, screens, smartFolders })
   const { labelOf, iconOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
-  // 起動時に出す行き先。前回の状態なら、タブを読んでから決める
+  // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める
   const startKey = untrack(prefs).start
   const startAt = (key: string) => {
-    const view = untrack(() => destViewOf(key, lib(), screens()))
+    const view = untrack(() => destViewOf(key, screens()))
     return view && { key, view }
   }
   const workspace = createWorkspace({
-    start: startKey === 'last' ? undefined : (startAt(startKey) ?? startAt('all')),
+    start: startKey === 'last' || startKey.startsWith(PIN_KEY) ? undefined : (startAt(startKey) ?? startAt('all')),
     home: () => startAt('all'),
     onNew: (into) => openSearch('search', undefined, into),
     labelOf,
     iconOf,
     notify,
     onTabGone: (id) => editors.delete(id),
+    onPinOpen: (v) => setPeekView(v),
+    // 書庫の中の素材は保存したタブから戻せないので、ほかのタブと同じく次に起動するまで残す
+    opens: (v) => v.s === 'entry' || viewOf(savedView(v)) !== undefined,
   })
   const {
     tabs,
@@ -201,7 +191,27 @@ export function App(props: AppProps) {
     destTabs,
     destKey,
     showDest,
+    pins,
+    pinViews,
+    showPin,
+    removePin,
+    movePin,
+    renamePin,
+    addPinView,
+    openPinTab,
+    dragPin,
+    dropPin,
+    setPinSlots,
+    eachPin,
   } = workspace
+  /** 画面を持つタブ。行き先のタブとワークスペースのタブを 1 つの並びにして、ピン留めしても画面を作り直さない */
+  const viewTabs = () => [...destTabs(), ...tabs()]
+  /** ピンの、画面の名前。分割したものは、ペインごとの名前を「・」でつなぐ */
+  const pinAuto = (id: string) => {
+    const p = pins().find((x) => x.id === id)
+    return p ? pinViews(p).map(labelOf).join('・') : ''
+  }
+  const pinLabel = (id: string) => pins().find((x) => x.id === id)?.name ?? pinAuto(id)
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchViewport(window))
   onSettled(() => watchPopouts())
@@ -238,6 +248,8 @@ export function App(props: AppProps) {
     peekInfo,
     peekUrl,
     setPeekUrl,
+    peekView,
+    setPeekView,
     itemView,
     opened,
     forget,
@@ -249,15 +261,12 @@ export function App(props: AppProps) {
     backend,
     lib,
     setLib,
-    pinnedProjects,
-    setPinnedProjects,
-    pinnedTags,
-    setPinnedTags,
     smartFolders,
     setSmartFolders,
     saveState,
     selection,
     eachStack,
+    eachPin,
     go,
     forget,
     orphans: props.orphans,
@@ -293,8 +302,6 @@ export function App(props: AppProps) {
     backend,
     lib,
     setLib,
-    setPinnedProjects,
-    setPinnedTags,
     setSmartFolders,
     setOrphans,
     setOrphansHeld,
@@ -314,8 +321,6 @@ export function App(props: AppProps) {
     setLib,
     screens,
     setScreens,
-    setPinnedProjects,
-    setPinnedTags,
     setSmartFolders,
     selection,
     go,
@@ -358,7 +363,22 @@ export function App(props: AppProps) {
   const libraries = backend.libraries
   const renameLibrary = libraries && (async (name: string) => void setLibraryName(await libraries.rename(name)))
   const shell = { location: props.location, libraryName, renameLibrary, switchLibrary }
-  const services: Services = { backend, library, views, nav, edits, notice, plugins, background, shell }
+  const pinService = {
+    list: () => pins().map((p) => ({ id: p.id, key: PIN_KEY + p.id, label: pinLabel(p.id), views: pinViews(p) })),
+    add: addPinView,
+  }
+  const services: Services = {
+    backend,
+    library,
+    views,
+    nav,
+    edits,
+    notice,
+    plugins,
+    background,
+    shell,
+    pins: pinService,
+  }
 
   const currentWin = () => winOf(spaceOf(currentTab()))
   const sidebarFor = (k: number, slot: SidebarSlot) => {
@@ -383,28 +403,21 @@ export function App(props: AppProps) {
                 icon: 'tag' as const,
                 count: pending,
                 current: dest() === 'tidy',
+                fixed: true,
                 onSelect: () => goDest('tidy'),
               },
             ]
           : []),
-        ...pinnedProjects()
-          .filter((name) => lib().projects.some((p) => p.name === name))
-          .map((name) => ({
-            id: `project:${name}`,
-            label: name,
-            icon: 'project' as const,
-            count: lib().inProject(name).length,
-            current: dest() === `project:${name}`,
-            onSelect: () => goDest(`project:${name}`),
-          })),
-        ...pinnedTags().map((tag) => ({
-          id: `tag:${tag}`,
-          label: tag,
-          icon: 'hash' as const,
-          count: lib().tagGroups().get(tag)?.length ?? 0,
-          current: dest() === `tag:${tag}`,
-          onSelect: () => goDest(`tag:${tag}`),
-        })),
+        ...pins().map((p) => {
+          const vs = pinViews(p)
+          return {
+            id: p.id,
+            label: pinLabel(p.id),
+            icon: vs.length > 1 ? ('splitRight' as const) : iconOf(vs[0] ?? { s: 'blank' }),
+            current: dest() === PIN_KEY + p.id,
+            onSelect: () => showPin(p.id),
+          }
+        }),
       ]
     }
     return (
@@ -413,6 +426,11 @@ export function App(props: AppProps) {
         head={slot.head}
         apps={apps()}
         pinned={pinned()}
+        onPinMove={movePin}
+        onPinDragAway={dragPin}
+        onPinDropAway={dropPin}
+        onPinMenu={pinMenu}
+        pinSlots={k === MAIN_WIN ? setPinSlots : undefined}
         tabs={<TabStrip {...tabStrip(k)} />}
         foot={
           <SidebarFoot
@@ -426,14 +444,36 @@ export function App(props: AppProps) {
       />
     )
   }
-  // 前に開いていたタブを戻してから、変わるたびに書き出す
-  const [tabsRead, setTabsRead] = createSignal(!backend.tabs)
-  onSettled(
-    () =>
-      void backend
-        .tabs?.()
-        .then((s) => restoreTabs(s, viewOf, destView), failLoad)
-        .finally(() => setTabsRead(true)),
+  const [renamingPin, setRenamingPin] = createSignal<string>()
+  const pinMenu = (id: string, e: MouseEvent) =>
+    overlay.setMenu({
+      req: {
+        label: `ピン「${pinLabel(id)}」`,
+        at: { x: e.clientX, y: e.clientY },
+        items: [
+          { label: '新しいタブで開く', icon: 'newTab', onSelect: () => openPinTab(id) },
+          { label: '名前を変更', icon: 'rename', onSelect: () => setRenamingPin(id) },
+          'separator',
+          { label: 'ピン留めを外す', icon: 'pin', onSelect: () => removePin(id) },
+        ],
+      },
+      host: () => MAIN_HOST,
+    })
+  // 前に開いていたタブとピンを最初の描画の前に戻してから、変わるたびに書き出す
+  const [tabsRead, setTabsRead] = createSignal(false)
+  onSettled(() => {
+    restoreTabs(props.tabs, viewOf, destView)
+    setTabsRead(true)
+  })
+  // 起動時に開くピンを外したら、すべての項目に戻す
+  createEffect(
+    () => {
+      const start = prefs().start
+      return tabsRead() && start.startsWith(PIN_KEY) && !pins().some((p) => PIN_KEY + p.id === start)
+    },
+    (lost) => {
+      if (lost) setPrefs({ start: 'all' })
+    },
   )
   createEffect(
     () => ({ s: savedTabs(savedView), read: tabsRead() }),
@@ -524,7 +564,7 @@ export function App(props: AppProps) {
   const ignore = (id: string) => setIgnored(new Set([...ignored(), id]))
   const broken = createMemo(() => {
     const open = new Set([
-      ...tabs().flatMap((t) => {
+      ...viewTabs().flatMap((t) => {
         const v = t.stack().at(-1)
         return v?.s === 'note' ? [v.id] : []
       }),
@@ -616,8 +656,7 @@ export function App(props: AppProps) {
                         <For each={[drawn()]}>
                           {() => (
                             <>
-                              <For each={destTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
-                              <For each={tabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
+                              <For each={viewTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
                             </>
                           )}
                         </For>
@@ -692,6 +731,37 @@ export function App(props: AppProps) {
                             </Peek>
                           )}
                         </Show>
+                        <Show when={peekView()} keyed>
+                          {(v) => (
+                            <Peek
+                              label={labelOf(v)}
+                              onExpand={() => {
+                                setPeekView(undefined)
+                                const before = new Set(tabs())
+                                asNewTab(() => go(v))
+                                flush()
+                                const t = tabs().find((x) => !before.has(x))
+                                if (t) setCurrentTab(t)
+                              }}
+                              onSplit={(side) => {
+                                setPeekView(undefined)
+                                openBeside(side, () => go(v))
+                              }}
+                              onClose={() => setPeekView(undefined)}
+                            >
+                              {peekPage(v, () => setPeekView(undefined))}
+                            </Peek>
+                          )}
+                        </Show>
+                        <Presence when={renamingPin()} keyed>
+                          {(id) => (
+                            <RenameDialog
+                              name={pinLabel(id)}
+                              onRename={(to) => renamePin(id, to === pinAuto(id) ? '' : to)}
+                              onClose={() => setRenamingPin(undefined)}
+                            />
+                          )}
+                        </Presence>
                         <Presence when={reloading()?.step !== 'load' || !reloading()?.quiet ? reloading() : undefined}>
                           {(r) => (
                             <ReloadDialog

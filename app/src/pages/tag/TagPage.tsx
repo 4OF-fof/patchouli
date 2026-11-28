@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo, createSignal } from 'solid-js'
-import { useEdits, useLibrary, useNav } from '../../app/services'
+import { useEdits, useLibrary, useNav, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Item, hasTag, tagsUsed } from '../../model/library'
 import { useActions } from '../../shell/actions'
@@ -33,7 +33,8 @@ const cleanTag = (s: string) => s.replace(/^#\s*/, '').trim()
 /** タグ。見出しと説明の下にサブタグのタブを置き、付いている項目を並べる。 */
 export function TagPage(props: { view: TagView }) {
   const page = usePage()
-  const { lib, pinnedTags } = useLibrary()
+  const { lib } = useLibrary()
+  const pins = usePins()
   const nav = useNav()
   const edits = useEdits()
   const overlay = useOverlay()
@@ -94,13 +95,12 @@ export function TagPage(props: { view: TagView }) {
   createEffect(edits.merging, (m) => {
     if (!m && title && title.ownerDocument.activeElement !== title) title.value = tag()
   })
-  const pinned = () => pinnedTags().includes(tag())
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
     overlay.menu({
       label: 'その他',
       anchor: e.currentTarget,
       items: [
-        { label: 'サイドバーにピン留め', icon: 'pin', checked: pinned(), onSelect: () => edits.toggleTagPin(tag()) },
+        { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'tag', tag: tag() }) },
         { label: '名前を変更', icon: 'rename', keys: 'F2', onSelect: rename },
       ],
     })

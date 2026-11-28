@@ -42,7 +42,6 @@ pub fn run() {
             commands::library::save_tag_history,
             commands::library::open_history,
             commands::library::save_open_history,
-            commands::library::tabs,
             commands::library::save_tabs,
             commands::library::create_note,
             commands::library::create_project,

@@ -15,7 +15,7 @@ import {
 import { smartFoldersOf } from '../model/smartFolder'
 import { isSiteIcon } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
-import type { Changed, LibraryState, Opened, Orphan } from './types'
+import type { Changed, LibraryState, Opened, Orphan, SavedTabs } from './types'
 
 export interface StoredItem {
   id: string
@@ -77,6 +77,7 @@ export interface StoredLibrary<I extends StoredItem = StoredItem> {
   orphans: Orphan[]
   formats: FormatInfo[]
   problems: string[]
+  tabs?: SavedTabs
 }
 
 export interface StoredChanged<I extends StoredItem = StoredItem> {
@@ -193,9 +194,8 @@ export function toOpened<I extends StoredItem>(s: StoredLibrary<I>, today: Date,
       formats,
       s.groups.map((g) => toGroup(g, today)),
     ),
-    pinnedProjects: s.state.pinnedProjects ?? [],
-    pinnedTags: s.state.pinnedTags ?? [],
     smartFolders: smartFoldersOf(s.state.smartFolders),
+    tabs: s.tabs,
     orphans: s.orphans,
     location: s.root,
     libraryName: s.library?.name,

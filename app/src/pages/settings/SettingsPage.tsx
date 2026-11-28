@@ -2,7 +2,7 @@ import { type Component, For, type Signal, Show, createEffect, createMemo, creat
 import type { JSX } from '@solidjs/web'
 import { version } from '../../../package.json'
 import { reload } from '../../app/plugins'
-import { useBackend, useLibrary, usePlugins, useShell } from '../../app/services'
+import { useBackend, useLibrary, usePins, usePlugins, useShell } from '../../app/services'
 import type {
   AppSettings,
   AutoTag,
@@ -162,7 +162,8 @@ const keptOf = (v: SettingsView) => {
 export function SettingsPage(props: { view: SettingsView }) {
   const backend = useBackend()
   const shell = useShell()
-  const { screens, pinnedProjects, pinnedTags } = useLibrary()
+  const { screens } = useLibrary()
+  const pins = usePins()
   const plugins = usePlugins()
   const { busy, error, setError, run } = createBusy()
   const [done, setDone] = createSignal<string>()
@@ -208,7 +209,7 @@ export function SettingsPage(props: { view: SettingsView }) {
     })
   }
 
-  // 起動時に出す行き先。ピン留めを外した行き先は選択肢にないので、既定の行き先として出す
+  // 起動時に出す行き先。外したピンは選択肢にないので、既定の行き先として出す
   const startOptions = () => [
     { value: LAST, label: '前回の状態' },
     { value: 'all', label: 'すべて（既定）' },
@@ -217,8 +218,7 @@ export function SettingsPage(props: { view: SettingsView }) {
     ...screens()
       .filter((s) => s.app)
       .map((s) => ({ value: screenStart(s.plugin, s.id), label: s.label })),
-    ...pinnedProjects().map((name) => ({ value: `project:${name}`, label: `プロジェクト：${name}` })),
-    ...pinnedTags().map((tag) => ({ value: `tag:${tag}`, label: `タグ：${tag}` })),
+    ...pins.list().map((p) => ({ value: p.key, label: p.label })),
   ]
   const startKey = () => {
     const p = prefs().start

@@ -122,6 +122,10 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     opened.problems.extend(plugin_problems);
     opened.library = Some(identity.clone());
     opened.secret = secret;
+    opened.tabs = lib.tabs().unwrap_or_else(|e| {
+        opened.problems.push(e);
+        None
+    });
     let runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
     let id = next_session();
     let prev = core
@@ -183,6 +187,10 @@ fn reopen(core: &Core, root: &Path) -> Option<Result<Opened, String>> {
             o.problems = s.problems.clone();
             o.library = Some(s.library.clone());
             o.secret = vault::mounted(root);
+            o.tabs = s.lib.tabs().unwrap_or_else(|e| {
+                o.problems.push(e);
+                None
+            });
             o
         });
         (opened, Arc::clone(&s.plugins), s.thumbs.clone())
@@ -681,11 +689,6 @@ pub fn open_history(core: &Core) -> Result<Vec<String>, String> {
 pub fn save_open_history(core: &Core, ids: Vec<String>) -> Result<(), String> {
     let cur = core.current();
     with(cur, |l| l.save_open_history(&ids))
-}
-
-pub fn tabs(core: &Core) -> Result<Option<serde_json::Map<String, Value>>, String> {
-    let cur = core.current();
-    with(cur, |l| l.tabs())
 }
 
 pub fn save_tabs(core: &Core, tabs: serde_json::Map<String, Value>) -> Result<(), String> {

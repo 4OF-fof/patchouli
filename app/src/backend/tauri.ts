@@ -69,7 +69,6 @@ import type {
   PageAt,
   RemoteAsk,
   RemoteStatus,
-  SavedTabs,
   Suggestions,
   UnusedPlugin,
 } from './types'
@@ -535,7 +534,6 @@ export function tauriBackend(): Backend {
     saveTagHistory: (tags) => invoke('save_tag_history', { tags }),
     openHistory: () => invoke<string[]>('open_history'),
     saveOpenHistory: (ids) => invoke('save_open_history', { ids }),
-    tabs: async () => (await invoke<SavedTabs | null>('tabs')) ?? undefined,
     saveTabs: (tabs) => invoke('save_tabs', { tabs }),
     async createNote(name, place) {
       const it = await invoke<TauriItem>('create_note', { name, place })

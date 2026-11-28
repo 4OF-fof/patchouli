@@ -8,8 +8,32 @@ import type { SmartFolder } from '../../model/smartFolder'
 
 export const TODAY = new Date(2026, 9, 22, 12)
 
-export const PINNED_PROJECTS = ['秋の企画', '日記']
-export const PINNED_TAGS = ['写真', 'UI', '参考']
+/** サイドバーのピン。.patchouli/tabs.json に書く形で、tabs はペインごとの画面、tree は分割 */
+export interface SpecPin {
+  id: string
+  name?: string
+  tabs: Record<string, unknown>[]
+  tree?: unknown
+}
+
+const projectPin = (name: string): SpecPin => ({ id: `project-${name}`, tabs: [{ s: 'project', name }] })
+const tagPin = (tag: string): SpecPin => ({ id: `tag-${tag}`, tabs: [{ s: 'tag', tag }] })
+
+export const SIDEBAR_PINS: SpecPin[] = [
+  projectPin('秋の企画'),
+  projectPin('日記'),
+  tagPin('写真'),
+  tagPin('UI'),
+  tagPin('参考'),
+  {
+    id: 'split-autumn-photo',
+    tabs: [
+      { s: 'project', name: '秋の企画' },
+      { s: 'tag', tag: '写真' },
+    ],
+    tree: { dir: 'row', parts: [{ pane: 0 }, { pane: 1 }], sizes: [0.5, 0.5] },
+  },
+]
 
 /** 普段の列で表せる条件と、詳細な絞り込みでしか表せない条件（まとまり・いずれも含まない）の両方を入れる */
 export const SMART_FOLDERS: SmartFolder[] = [
@@ -80,9 +104,8 @@ export interface Spec {
   groups: Group[]
   tagCovers: Map<string, TagCoverPart[]>
   pins: string[]
-  pinnedProjects: string[]
-  pinnedTags: string[]
   smartFolders: SmartFolder[]
+  sidebarPins: SpecPin[]
 }
 
 const MEDIA_OF: Record<string, Media> = {
@@ -830,9 +853,8 @@ export function sampleSpec(): Spec {
     groups,
     tagCovers,
     pins,
-    pinnedProjects: PINNED_PROJECTS,
-    pinnedTags: PINNED_TAGS,
     smartFolders: SMART_FOLDERS,
+    sidebarPins: SIDEBAR_PINS,
   }
 }
 
@@ -1139,8 +1161,6 @@ export function stressSpec(): Spec {
     groups,
     tagCovers,
     pins: [...new Set(pins)],
-    pinnedProjects: names.slice(0, 5),
-    pinnedTags: STRESS_TOPICS.slice(0, 5),
     smartFolders: STRESS_TOPICS.slice(0, 5).map((t, i) => ({
       id: `57e55f01de${String(i).padStart(2, '0')}`,
       name: t,
@@ -1153,5 +1173,6 @@ export function stressSpec(): Spec {
         ],
       },
     })),
+    sidebarPins: [...names.slice(0, 5).map(projectPin), ...STRESS_TOPICS.slice(0, 5).map(tagPin)],
   }
 }

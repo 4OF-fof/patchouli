@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { useBackend, useEdits, useLibrary } from '../../app/services'
+import { useBackend, useEdits, useLibrary, usePins } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { NO_CONDITION, describe, matcher } from '../../model/condition'
 import { type Item, type Project, coverOf, coverTile, facesIn, newestMoved, thumbOf } from '../../model/library'
@@ -46,7 +46,8 @@ type Renaming = { kind: 'project'; name: string } | { kind: 'smart'; id: string;
 export function CollectionsPage() {
   const page = usePage()
   const backend = useBackend()
-  const { lib, pinnedProjects, screens, smartFolders } = useLibrary()
+  const { lib, screens, smartFolders } = useLibrary()
+  const pins = usePins()
   const edits = useEdits()
   const overlay = useOverlay()
   const facts = useFacts()
@@ -113,8 +114,15 @@ export function CollectionsPage() {
     const k = (p: Project) => key.get(p.name) ?? 0
     return l.projects.toSorted(sortBy() === 'name' ? byName : (a, b) => k(a) - k(b) || byName(a, b))
   })
-  const pinned = () => sorted().filter((p) => pinnedProjects().includes(p.name))
-  const others = () => sorted().filter((p) => !pinnedProjects().includes(p.name))
+  // そのプロジェクトだけを出すピンがあるもの
+  const pinnedNames = createMemo(
+    () =>
+      new Set(
+        pins.list().flatMap((p) => (p.views.length === 1 && p.views[0]?.s === 'project' ? [p.views[0].name] : [])),
+      ),
+  )
+  const pinned = () => sorted().filter((p) => pinnedNames().has(p.name))
+  const others = () => sorted().filter((p) => !pinnedNames().has(p.name))
   const open = (name: string, newTab = false) => {
     page.open({ s: 'project', name }, { newTab })
   }
@@ -139,8 +147,7 @@ export function CollectionsPage() {
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
-          checked: pinnedProjects().includes(name),
-          onSelect: () => edits.toggleProjectPin(name),
+          onSelect: () => pins.add({ s: 'project', name }),
         },
         {
           label: '名前を変更',

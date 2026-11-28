@@ -28,6 +28,7 @@ export function TabGrip(props: TabGripProps) {
             onDrop: () => {},
             onAway: props.onAway,
             onDropAway: props.onDropAway,
+            carry: true,
           })
         }
       >

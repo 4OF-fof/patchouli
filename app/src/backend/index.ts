@@ -17,6 +17,7 @@ export type {
   Orphan,
   PluginWork,
   Saved,
+  SavedPin,
   SavedTabs,
   ThumbApplied,
 } from './types'

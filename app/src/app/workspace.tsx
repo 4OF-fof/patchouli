@@ -1,6 +1,6 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
 import { Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
-import type { SavedTabs } from '../backend'
+import type { SavedPin, SavedTabs } from '../backend'
 import { type Host, type IconName, MAIN_HOST, type ToastLevel } from '@patchouli/ui'
 import {
   type DockAt,
@@ -9,6 +9,7 @@ import {
   type PaneMove,
   type Rect,
   type Space,
+  type SplitNode,
   type SplitSide,
   type TabAction,
   type TabEntry,
@@ -77,6 +78,32 @@ export interface WorkspaceDeps {
   notify: (message: string, level: ToastLevel) => void
   /** タブを閉じたとき。 */
   onTabGone: (id: number) => void
+  /** ピンの画面の中で別の画面に移ったとき。ピンは元の画面のまま、移った先を重ねて出す。 */
+  onPinOpen: (v: View) => void
+  /** 開ける画面か。開けなくなった画面のピンは外す。 */
+  opens: (v: View) => boolean
+}
+
+/** ピンの行き先の名前に付ける印。 */
+export const PIN_KEY = 'pin:'
+
+/** サイドバーのピン。ピン留めした時点のタブを、行き先として出す。 */
+export interface Pin {
+  id: string
+  /** 名前を変えたときの名前。なければ画面の名前を出す。 */
+  name?: string
+  /** 出すワークスペース。ペインは 1 つずつタブを持つ。境目の幅を変えると、ここだけが変わる。 */
+  space: Space
+  /** ピン留めした時点の分割。書き出すのはこちら。 */
+  tree: SplitNode
+}
+
+/** タブの、外からは触らせない段の書き換え。 */
+interface TabParts {
+  /** タブのふつうの setStack。ピンにしたタブを戻すときに使う。 */
+  plain: (s: View[]) => void
+  /** 進む先を捨てて、段を s にする。 */
+  reset: (s: View[]) => void
 }
 
 /** タブ・ペイン・ワークスペースと、タブを出す別のウィンドウ。 */
@@ -85,6 +112,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   let tabSeq = 0
   // タブは、ワークスペースのペインから id で引く
   const pool = new Map<number, Tab>()
+  const parts = new WeakMap<Tab, TabParts>()
   const makeTab = (views: View[] = [BLANK], from?: Tab): Tab => {
     const [stack, setRawStack] = createSignal(opened(views))
     const [ahead, setAhead] = createSignal<View[]>([])
@@ -113,6 +141,13 @@ export function createWorkspace(d: WorkspaceDeps) {
       },
       from,
     }
+    parts.set(t, {
+      plain: setStack,
+      reset: (s) => {
+        setAhead([])
+        setRawStack(opened(s))
+      },
+    })
     pool.set(t.id, t)
     return t
   }
@@ -139,14 +174,11 @@ export function createWorkspace(d: WorkspaceDeps) {
     return s ? paneWith(s, t.id) : undefined
   }
   const spaceById = (id: number) => spaces().find((s) => s.id === id)
-  // サイドバーの行き先。タブの列には入れず、行き先ごとに画面を 1 つ持って、本体の窓のワークスペースの代わりに出す
-  const destKeys = new Map<number, string>()
   const destByKey = new Map<string, Tab>()
   /** 行き先の画面を view で作り直す。 */
   const destReset = new Map<string, (view: View) => void>()
-  const isDest = (t: Tab | undefined) => !!t && destKeys.has(t.id)
   /** 行き先の画面。中から開いたものは、行き先の段を外して新しいタブにし、本体の窓のタブの列の末尾に出す。 */
-  const newDest = (key: string, view: View) => {
+  const destTab = (key: string, view: View) => {
     const t = makeTab([view])
     const own = t.setStack
     destReset.set(key, (v) => own([v]))
@@ -157,11 +189,30 @@ export function createWorkspace(d: WorkspaceDeps) {
       setSpaces([...spaces(), spaceFor(n)])
       setCurrentTab(n)
     }
-    destKeys.set(t.id, key)
     destByKey.set(key, t)
     return t
   }
-  const firstDest = d.start && newDest(d.start.key, d.start.view)
+  const firstDest = d.start && destTab(d.start.key, d.start.view)
+  // サイドバーの行き先（アプリとピン）。タブの列には入れず、行き先ごとに画面を持って、本体の窓のワークスペースの代わりに出す。
+  // ピンの行き先の名前は PIN_KEY にピンの ID を付けたもので、分割したピンはペインごとのタブがすべて同じ名前を持つ
+  const [destOf, setDestOf] = createSignal<ReadonlyMap<number, string>>(
+    new Map(firstDest && d.start ? [[firstDest.id, d.start.key]] : []),
+  )
+  const markDest = (list: Tab[], key?: string) =>
+    setDestOf((m) => {
+      const n = new Map(m)
+      for (const t of list) {
+        if (key) n.set(t.id, key)
+        else n.delete(t.id)
+      }
+      return n
+    })
+  const isDest = (t: Tab | undefined) => !!t && destOf().has(t.id)
+  const newDest = (key: string, view: View) => {
+    const t = destTab(key, view)
+    markDest([t], key)
+    return t
+  }
   const [destTabs, setDestTabs] = createSignal<Tab[]>(firstDest ? [firstDest] : [])
   /** 本体の窓に出している行き先。 */
   const [mainDest, setMainDest] = createSignal(firstDest)
@@ -169,8 +220,10 @@ export function createWorkspace(d: WorkspaceDeps) {
   const [lastDest, setLastDest] = createSignal(firstDest)
   const destKey = () => {
     const t = mainDest()
-    return t && destKeys.get(t.id)
+    return t && destOf().get(t.id)
   }
+  /** 本体の窓に出している行き先の画面か。分割したピンは、ペインごとのタブをすべて出す。 */
+  const shownDest = (t: Tab) => isDest(t) && destOf().get(t.id) === destKey()
   // いま操作しているタブ。別のウィンドウにあるタブのこともある
   const [currentTab, setCurrentTab] = createSignal(firstDest ?? startTab)
   // 操作するタブは、そのペインで出す
@@ -215,7 +268,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   )
   const makeDest = (key: string, view: View) => {
     const t = newDest(key, view)
-    setDestTabs([...destTabs(), t])
+    setDestTabs((l) => [...l, t])
     return t
   }
   /** 行き先を出す。初めてなら view で作る。fresh なら、すでにある行き先も view で作り直す。 */
@@ -225,9 +278,8 @@ export function createWorkspace(d: WorkspaceDeps) {
     setCurrentTab(t ?? makeDest(key, view))
   }
   /** 本体の窓のタブがなくなったときに戻る行き先。 */
-  const backDest = () => {
-    const last = lastDest()
-    if (last) return last
+  const backDest = () => lastDest() ?? homeDest()
+  const homeDest = () => {
     const h = d.home()
     return h && (destByKey.get(h.key) ?? makeDest(h.key, h.view))
   }
@@ -588,16 +640,22 @@ export function createWorkspace(d: WorkspaceDeps) {
   let marked: TabSlots | undefined
   /** id のタブを運んでいるあいだの、落とす先の印。whole ならワークスペースごと、pane があればそのペインごと運んでいる。 */
   const hintDrag = (id: number, x: number, y: number, whole: boolean, pane?: number) => {
-    const slot = slotAt(x, y)
+    const pinAt = pinSlotAt(x, y)
+    markPin(pinAt)
+    const slot = pinAt === undefined ? slotAt(x, y) : undefined
+    markSlot(slot)
+    const at = slot || pinAt !== undefined ? undefined : dockAt(id, x, y, whole, pane)
+    setPaneHint(at && { space: at.space, rect: at.hint })
+  }
+  const markSlot = (slot: ReturnType<typeof slotAt>) => {
     if (marked !== slot?.slots) marked?.mark(undefined)
     marked = slot?.slots
     marked?.mark(slot?.at)
-    const at = slot ? undefined : dockAt(id, x, y, whole, pane)
-    setPaneHint(at && { space: at.space, rect: at.hint })
   }
   const clearHint = () => {
     marked?.mark(undefined)
     marked = undefined
+    markPin(undefined)
     setPaneHint(undefined)
   }
   const dragAway = (id: number, at: { x: number; y: number } | undefined, whole = false) => {
@@ -610,6 +668,8 @@ export function createWorkspace(d: WorkspaceDeps) {
    */
   const dropTab = (id: number, x: number, y: number, whole = false) => {
     clearHint()
+    const pinAt = pinSlotAt(x, y)
+    if (pinAt !== undefined) return pinTab(id, whole, pinAt)
     const slot = slotAt(x, y)
     const at = slot ? undefined : dockAt(id, x, y, whole)
     if (slot) apart(id, slot.win, slot.at, whole)
@@ -628,12 +688,327 @@ export function createWorkspace(d: WorkspaceDeps) {
     clearHint()
     const p = paneById(pane)
     if (!p) return
+    const pinAt = pinSlotAt(x, y)
+    if (pinAt !== undefined) return pinPane(p, pinAt)
     const slot = slotAt(x, y)
     const at = slot ? undefined : dockAt(p.active, x, y, false, pane)
     if (slot) apartPane(p, slot.win, slot.at)
     else if (at?.side) dockPane(p, at.pane, at.side, at.whole)
     else if (at) apartPane(p, MAIN_WIN, spacesIn(MAIN_WIN).length)
     else if (outside(x, y)) paneWindow(p, { x, y })
+  }
+
+  // サイドバーのピン。並べた順に持つ。ピンのタブは行き先として出し、画面を持つのは初めて出したときから
+  const [pins, setPins] = createSignal<Pin[]>([])
+  const pinKey = (p: Pin) => PIN_KEY + p.id
+  const pinById = (id: string) => pins().find((p) => p.id === id)
+  /** t がピンのタブなら、そのピン。 */
+  const pinOfTab = (t: Tab) => {
+    const key = destOf().get(t.id)
+    return key?.startsWith(PIN_KEY) ? pinById(key.slice(PIN_KEY.length)) : undefined
+  }
+  /** ピンのペインごとのタブ。左上のペインから順に並べる。 */
+  const pinTabs = (p: Pin) => panesOf(p.space).flatMap((x) => pool.get(x.active) ?? [])
+  /** ピンのペインごとの画面。 */
+  const pinViews = (p: Pin) => pinTabs(p).map((t) => t.stack()[0] ?? BLANK)
+  /** 画面を作ってあるタブを出す前に、行き先の画面の並びに入れる。 */
+  const makePinPages = (list: Tab[]) => setDestTabs((l) => [...l, ...list.filter((t) => !l.includes(t))])
+  /** t をピンのタブにする。出している画面だけを残し、中で別の画面に移ったら重ねて出す。 */
+  const fixTab = (t: Tab) => {
+    parts.get(t)?.reset([t.stack().at(-1) ?? BLANK])
+    t.setStack = (s) => {
+      const v = s.at(-1)
+      if (v && !(s.length === 1 && sameView(v, t.stack()[0]))) d.onPinOpen(v)
+    }
+  }
+  /**
+   * list のタブを行き先から外す。本体の窓に出していたら、stay があればそれに、なければ本体の窓のワークスペースか前の行き先に移る。
+   * 読み直すまで値は変わらないので、外す前の値から次に出すものを決める
+   */
+  const leaveDest = (list: Tab[], stay?: Tab) => {
+    const gone = new Set(list)
+    markDest(list)
+    setDestTabs((l) => l.filter((t) => !gone.has(t)))
+    const last = lastDest()
+    const keep = last && !gone.has(last) ? last : undefined
+    if (last && !keep) setLastDest(stay)
+    const main = mainDest()
+    if (!main || !gone.has(main)) return
+    const real = spacesIn(MAIN_WIN).filter(realSpace)
+    const dest = stay ?? (real.length ? undefined : (keep ?? homeDest()))
+    setMainDest(dest)
+    if (!gone.has(currentTab())) return
+    const next = dest ?? faceTab(real.find((x) => x.id === shownIds().get(MAIN_WIN)) ?? real[0])
+    if (next) setCurrentTab(next)
+  }
+  /** space のタブをピンのタブにして、at 番目にピンを入れる。made なら、タブの画面はすでにあるので、そのまま行き先の画面にする。 */
+  const addPin = (space: Space, at: number, made = false) => {
+    const pin: Pin = { id: crypto.randomUUID(), space, tree: space.tree }
+    const list = pinTabs(pin)
+    for (const t of list) fixTab(t)
+    markDest(list, pinKey(pin))
+    if (made) makePinPages(list)
+    setPins((l) => l.toSpliced(at, 0, pin))
+    return pin
+  }
+  /** ピンにしたタブを、そのまま本体の窓に出す。操作していたタブなら操作するタブは変わらないので、出す行き先も書く。 */
+  const showNow = (t: Tab) => {
+    setCurrentTab(t)
+    setMainDest(t)
+    setLastDest(t)
+  }
+  const onePane = (t: Tab): Pane => ({ id: nextPane(), tabs: [t.id], active: t.id })
+  const pinSpace = (t: Tab) => soleSpace(nextSpace(), nextPane(), [t.id])
+  /** ids の裏のタブを、win の窓の独立したタブにする。 */
+  const loose = (ids: number[], win: number | undefined) =>
+    ids.flatMap((id) => {
+      const t = pool.get(id)
+      return t ? [spaceFor(t, win ?? MAIN_WIN)] : []
+    })
+  /**
+   * id のタブを、ピンの欄の at 番目にピン留めして、タブの列から外す。whole なら分割したワークスペースごとピン留めし、
+   * ペインの裏のタブは、ワークスペースのあった所に独立したタブとして残す。出していたタブなら、ピンを出す
+   */
+  const pinTab = (id: number, whole: boolean, at: number) => {
+    const t = pool.get(id)
+    const s = t && spaceOf(t)
+    if (!t || !s) return
+    const cur = currentTab()
+    const shown = spaceOf(cur) === s
+    if (whole && isSplit(s)) {
+      const panes = panesOf(s)
+      const behind = loose(
+        panes.flatMap((p) => p.tabs.filter((x) => x !== p.active)),
+        s.win,
+      )
+      const list = spaces()
+      addPin(
+        { id: nextSpace(), tree: s.tree, panes: panes.map((p) => ({ id: p.id, tabs: [p.active], active: p.active })) },
+        at,
+        true,
+      )
+      setSpaces(keepMain(list.toSpliced(list.indexOf(s), 1, ...behind)))
+      if (shown) showNow(cur)
+      return
+    }
+    addPin(pinSpace(t), at, true)
+    setSpaces(keepMain(withoutTab(spaces(), id)))
+    if (cur === t) showNow(t)
+  }
+  /** ペインで出しているタブをピンの欄の at 番目にピン留めして、ペインをワークスペースから外す。裏のタブは独立したタブとして残す。 */
+  const pinPane = (p: Pane, at: number) => {
+    const t = pool.get(p.active)
+    const s = spaces().find((x) => x.panes.some((y) => y.id === p.id))
+    if (!t || !s) return
+    const rest = p.tabs.reduce(withoutTab, spaces())
+    const i = rest.findIndex((x) => x.id === s.id)
+    const after = i < 0 ? Math.min(spaces().indexOf(s), rest.length) : i + 1
+    const behind = loose(
+      p.tabs.filter((x) => x !== p.active),
+      s.win,
+    )
+    addPin(pinSpace(t), at, true)
+    setSpaces(keepMain(rest.toSpliced(after, 0, ...behind)))
+    if (currentTab() === t) showNow(t)
+  }
+  /** ピンを外して、タブとして k の窓のタブの列の at 番目に入れ、そのタブを出す。 */
+  const unpinTo = (id: string, k: number, at: number) => {
+    const p = pinById(id)
+    if (!p) return
+    const list = pinTabs(p)
+    const face = faceTab(p.space)
+    for (const t of list) {
+      const plain = parts.get(t)?.plain
+      if (plain) t.setStack = plain
+    }
+    leaveDest(list)
+    setPins((l) => l.filter((x) => x.id !== id))
+    putIn(spaces(), { ...p.space, win: k === MAIN_WIN ? undefined : k }, k, spacesIn(k)[at])
+    if (face) setCurrentTab(face)
+  }
+  /** ピンの写しのワークスペース。ピンはそのまま残す。 */
+  const copyOfPin = (p: Pin): Space => {
+    const olds = panesOf(p.space)
+    const panes = olds.map((x) => onePane(makeTab([pool.get(x.active)?.stack()[0] ?? BLANK])))
+    const tree = parseSplit(
+      savedSplit(p.space.tree, (pane) => olds.findIndex((o) => o.id === pane)),
+      (i) => panes[i]?.id,
+    ) ?? { pane: panes[0]?.id ?? -1 }
+    return { id: nextSpace(), tree, panes }
+  }
+  /** ピンの写しを、本体の窓のタブの列の末尾に新しいタブとして開いて出す。 */
+  const openPinTab = (id: string) => {
+    const p = pinById(id)
+    if (!p) return
+    const s = copyOfPin(p)
+    setSpaces(keepMain([...spaces(), s]))
+    const t = pool.get(s.panes[0]?.active ?? -1)
+    if (t) setCurrentTab(t)
+  }
+  /** ピンの写しを、新しい別のウィンドウに出す。 */
+  const openPinWindow = (id: string, at?: { x: number; y: number }) => {
+    const p = pinById(id)
+    if (!p) return
+    const s = copyOfPin(p)
+    const t = pool.get(s.panes[0]?.active ?? -1)
+    if (t) popWith(at, (k) => [...spaces(), { ...s, win: k }], t)
+  }
+  /** ピンのタブを閉じる。 */
+  const dropPinTabs = (list: Tab[], stay?: Tab) => {
+    leaveDest(list, stay)
+    for (const t of list) {
+      onTabGone(t.id)
+      pool.delete(t.id)
+    }
+  }
+  const removePin = (id: string) => {
+    const p = pinById(id)
+    if (!p) return
+    setPins((l) => l.filter((x) => x.id !== id))
+    dropPinTabs(pinTabs(p))
+  }
+  /** id のピンを before の前に動かす。before がなければ末尾。 */
+  const movePin = (id: string, before: string | undefined) => {
+    const p = pinById(id)
+    if (!p) return
+    const rest = pins().filter((x) => x !== p)
+    const at = before === undefined ? rest.length : rest.findIndex((x) => x.id === before)
+    if (at >= 0) setPins(rest.toSpliced(at, 0, p))
+  }
+  /** ピンの名前を変える。空なら画面の名前に戻す。 */
+  const renamePin = (id: string, name: string) =>
+    setPins((l) => l.map((p) => (p.id === id ? { ...p, name: name.trim() || undefined } : p)))
+  /** v の画面のピンを、ピンの欄の末尾に足す。 */
+  const addPinView = (v: View) => addPin(pinSpace(makeTab([v])), pins().length)
+  /** ピンを本体の窓に出す。分割したものは、最後に操作したペインを操作する。 */
+  const showPinOf = (p: Pin) => {
+    makePinPages(pinTabs(p))
+    const t = faceTab(p.space)
+    if (t) setCurrentTab(t)
+  }
+  const showPin = (id: string) => {
+    const p = pinById(id)
+    if (p) showPinOf(p)
+  }
+  /** 本体の窓に出している、分割したピン。 */
+  const splitPin = () => {
+    const t = mainDest()
+    const p = t && pinOfTab(t)
+    return p && isSplit(p.space) ? p : undefined
+  }
+  /** 分割したピンの境目の幅を変える。書き出す分割は変えない。 */
+  const resizePin = (id: string, path: number[], sizes: number[]) =>
+    setPins((l) =>
+      l.map((p) => (p.id === id ? { ...p, space: resizedIn([p.space], p.space.id, path, sizes)[0] ?? p.space } : p)),
+    )
+  /** ピンの画面を、名前の変更などに合わせて書き換える。 */
+  const eachPin = (f: (v: View) => View) => {
+    for (const p of pins())
+      for (const t of pinTabs(p)) {
+        const v = t.stack()[0]
+        const next = v && f(v)
+        if (next && next !== v) parts.get(t)?.reset([next])
+      }
+  }
+  // 開けなくなった画面はピンから外し、ペインがなくなったピンは外す。出している分割したピンのペインが外れたら、残ったペインを出す
+  createEffect(
+    () => pins().flatMap((p) => pinTabs(p).filter((t) => !d.opens(t.stack()[0] ?? BLANK))),
+    (dead) => {
+      if (!dead.length) return
+      const ids = dead.map((t) => t.id)
+      const main = mainDest()
+      let stay: Tab | undefined
+      const next = pins().flatMap((p) => {
+        if (!pinTabs(p).some((t) => ids.includes(t.id))) return [p]
+        const space = ids.reduce(withoutTab, [p.space])[0]
+        const tree = ids.reduce(withoutTab, [{ ...p.space, tree: p.tree }])[0]?.tree
+        if (!space || !tree) return []
+        if (main && ids.includes(main.id) && pinTabs(p).includes(main)) stay = faceTab(space)
+        return [{ ...p, space, tree }]
+      })
+      setPins(next)
+      dropPinTabs(dead, stay)
+    },
+  )
+  // ピンの欄。本体の窓のサイドバーにだけある
+  let pinSlots: TabSlots | undefined
+  let pinMarked = false
+  const setPinSlots = (s: TabSlots | undefined) => {
+    pinSlots = s
+  }
+  /** 画面の上の位置がピンの欄の上なら、そこで離したときに入る番号。 */
+  const pinSlotAt = (x: number, y: number) => {
+    const w = winAt(x, y)
+    if (!w || w[0] !== MAIN_WIN || !pinSlots) return undefined
+    const v = viewportOf(w[1])
+    return pinSlots.slotAt(x - v.x, y - v.y)
+  }
+  const markPin = (i: number | undefined) => {
+    if (i !== undefined || pinMarked) pinSlots?.mark(i)
+    pinMarked = i !== undefined
+  }
+  /** ピンを欄の外へ運んでいるあいだ。タブの列の上なら、入る所に印を出す。 */
+  const dragPin = (_id: string, at: { x: number; y: number } | undefined) => {
+    if (!at) return clearHint()
+    markSlot(pinSlotAt(at.x, at.y) === undefined ? slotAt(at.x, at.y) : undefined)
+  }
+  /** ピンを欄の外で離したとき。タブの列なら外してタブにし、窓の外ならピンは残して別のウィンドウに出す。 */
+  const dropPin = (id: string, x: number, y: number) => {
+    clearHint()
+    if (pinSlotAt(x, y) !== undefined) return
+    const slot = slotAt(x, y)
+    if (slot) unpinTo(id, slot.win, slot.at)
+    else if (outside(x, y)) openPinWindow(id, { x, y })
+  }
+  /** タブの画面を置く位置。分割したピンのタブは、ピンの分割の中の位置。 */
+  const rectOf = (t: Tab) => {
+    const p = pinOfTab(t)
+    if (p) return isSplit(p.space) ? rectsOf(p.space.tree).get(paneWith(p.space, t.id)?.id ?? -1) : undefined
+    const s = spaceOf(t)
+    return rectOfPane(s, s && paneWith(s, t.id)?.id)
+  }
+  /** 同じワークスペースか、同じ行き先のタブか。 */
+  const together = (a: Tab, b: Tab) =>
+    isDest(a) || isDest(b) ? destOf().get(a.id) === destOf().get(b.id) : spaceOf(a) === spaceOf(b)
+  /** 書き出すピン。 */
+  const savedPins = (savedView: (v: View) => unknown): SavedPin[] =>
+    pins().map((p) => {
+      const panes = panesOf(p.space)
+      const index = (pane: number) => panes.findIndex((x) => x.id === pane)
+      return {
+        id: p.id,
+        ...(p.name && { name: p.name }),
+        tabs: panes.map((x) => savedView(pool.get(x.active)?.stack()[0] ?? BLANK)),
+        ...(!('pane' in p.tree) && { tree: savedSplit(p.tree, index) }),
+      }
+    })
+  /** 保存したピンを読む。readView は保存した 1 段を読み、開けないものは undefined を返す。 */
+  const readPins = (list: unknown, readView: (v: unknown) => View | undefined) => {
+    const ids = new Set<string>()
+    const read = (Array.isArray(list) ? list : []).flatMap((x): Pin[] => {
+      const r = recordOf(x)
+      const id = typeof r.id === 'string' && r.id && !ids.has(r.id) ? r.id : undefined
+      if (!id) return []
+      ids.add(id)
+      const panes = (Array.isArray(r.tabs) ? r.tabs : []).map((v) => {
+        const view = readView(v)
+        return view && onePane(makeTab([view]))
+      })
+      const first = panes.find((p) => p !== undefined)
+      const tree = parseSplit(r.tree, (i) => panes[i]?.id) ?? (first && { pane: first.id })
+      const kept = tree ? leaves(tree) : []
+      for (const p of panes) if (p && !kept.includes(p.id)) pool.delete(p.active)
+      if (!tree) return []
+      const used = panes.flatMap((p) => (p && kept.includes(p.id) ? [p] : []))
+      const name = typeof r.name === 'string' && r.name ? r.name : undefined
+      const pin: Pin = { id, ...(name && { name }), space: { id: nextSpace(), tree, panes: used }, tree }
+      const own = pinTabs(pin)
+      for (const t of own) fixTab(t)
+      markDest(own, pinKey(pin))
+      return [pin]
+    })
+    setPins(read)
+    return read
   }
   const [paneMenu, setPaneMenu] = createSignal<{
     tab: Tab
@@ -785,6 +1160,12 @@ export function createWorkspace(d: WorkspaceDeps) {
     readView: (v: unknown, from?: View) => View | undefined,
     destView: (key: string) => View | undefined,
   ) => {
+    const pinsRead = readPins(s?.pins, (v) => readView(v))
+    const pinFor = (key: unknown) => pinsRead.find((p) => pinKey(p) === key)
+    const start = prefs().start
+    // 起動時に開くピンがなくなっていたら、すべての項目を出す
+    const startPin = start.startsWith(PIN_KEY) ? pinFor(start) : start === 'last' ? pinFor(s?.dest) : undefined
+    const lost = start.startsWith(PIN_KEY) && !startPin
     const made = (Array.isArray(s?.tabs) ? s.tabs : [])
       .map((vs) =>
         (Array.isArray(vs) ? vs : []).reduce<View[]>((out, v) => {
@@ -798,7 +1179,9 @@ export function createWorkspace(d: WorkspaceDeps) {
     const shown = made[at] ?? list[Math.min(Math.max(0, at), list.length - 1)]
     if (!shown) {
       // 前回の状態に戻すタブがなければ、空のタブの代わりに行き先を出す
-      const dest = isBlank(currentTab()) && backDest()
+      if (!isBlank(currentTab())) return
+      if (startPin) return showPinOf(startPin)
+      const dest = backDest()
       if (dest) setCurrentTab(dest)
       return
     }
@@ -840,13 +1223,16 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     const old = tabs()
     setSpaces(read)
-    const key = prefs().start === 'last' && typeof s?.dest === 'string' ? s.dest : undefined
+    const key = start === 'last' && typeof s?.dest === 'string' && !s.dest.startsWith(PIN_KEY) ? s.dest : undefined
     const dest = key && destView(key)
-    if (isDest(cur) || (key && dest)) {
+    const home = lost ? homeDest() : undefined
+    if (isDest(cur) || startPin || home || (key && dest)) {
       // 行き先の下に出しておくワークスペース
       const under = read.find((x) => tabsOf(x).includes(shown.id))
       if (under) setShownIds((m) => new Map(m).set(MAIN_WIN, under.id))
-      if (!isDest(cur) && key && dest) showDest(key, dest)
+      if (startPin) showPinOf(startPin)
+      else if (home) setCurrentTab(home)
+      else if (!isDest(cur) && key && dest) showDest(key, dest)
     } else setCurrentTab(shown)
     for (const t of old) pool.delete(t.id)
   }
@@ -863,6 +1249,7 @@ export function createWorkspace(d: WorkspaceDeps) {
         tree: savedSplit(x.tree, (id) => x.panes.findIndex((p) => p.id === id)),
         panes: x.panes.map((p) => ({ tabs: p.tabs.map(index), active: index(p.active) })),
       })),
+      pins: savedPins(savedView),
     }
   }
 
@@ -878,6 +1265,9 @@ export function createWorkspace(d: WorkspaceDeps) {
         {(sp) => (
           <Seams node={sp().tree} onSizes={(path, sizes) => setSpaces(resizedIn(spaces(), sp().id, path, sizes))} />
         )}
+      </Show>
+      <Show when={winOf(s()) === MAIN_WIN && splitPin()}>
+        {(p) => <Seams node={p().space.tree} onSizes={(path, sizes) => resizePin(p().id, path, sizes)} />}
       </Show>
     </>
   )
@@ -911,9 +1301,26 @@ export function createWorkspace(d: WorkspaceDeps) {
     closePane,
     destTabs,
     isDest,
+    shownDest,
     mainDest,
     destKey,
     showDest,
+    pins,
+    pinOfTab,
+    pinViews,
+    showPin,
+    removePin,
+    movePin,
+    renamePin,
+    addPinView,
+    openPinTab,
+    openPinWindow,
+    dragPin,
+    dropPin,
+    setPinSlots,
+    eachPin,
+    rectOf,
+    together,
     paneMenu,
     setPaneMenu,
     openPaneMenu,

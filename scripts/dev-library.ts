@@ -199,11 +199,10 @@ fs.writeFileSync(
     id: spec.library.id,
     name: spec.library.name,
     pins: spec.pins,
-    pinnedProjects: spec.pinnedProjects,
-    pinnedTags: spec.pinnedTags,
     smartFolders: spec.smartFolders,
   }),
 )
+fs.writeFileSync(path.join(state, 'tabs.json'), json({ tabs: [], current: 0, pins: spec.sidebarPins }))
 for (const d of [pluginDir, zipDir]) fs.rmSync(d, { recursive: true, force: true })
 
 const jobs: (() => Promise<void>)[] = []

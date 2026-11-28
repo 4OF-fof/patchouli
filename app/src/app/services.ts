@@ -6,7 +6,7 @@ import type { createNavigation } from './navigation'
 import type { createNotice } from './notice'
 import type { createPlugins } from './plugins'
 import type { createLibraryState } from './state'
-import type { createViews } from './view'
+import type { View, createViews } from './view'
 
 /** 骨組みが受け持つもののうち、page から使うもの */
 export interface Shell {
@@ -20,6 +20,14 @@ export interface Shell {
   switchLibrary?: () => void
 }
 
+/** サイドバーのピンのうち、page から使うもの */
+export interface Pins {
+  /** 並べた順のピン。key は起動時に開くものに使う名前、views はペインごとの画面、label は出す名前 */
+  list: () => { id: string; key: string; label: string; views: View[] }[]
+  /** v の画面のピンを末尾に足す */
+  add: (v: View) => void
+}
+
 export interface Services {
   backend: Backend
   shell: Shell
@@ -30,6 +38,7 @@ export interface Services {
   notice: ReturnType<typeof createNotice>
   plugins: ReturnType<typeof createPlugins>
   background: ReturnType<typeof createBackground>
+  pins: Pins
 }
 
 const Context = createContext<Partial<Services>>({})
@@ -52,3 +61,4 @@ export const useEdits = () => need('edits')
 export const useNotify = () => need('notice')
 export const usePlugins = () => need('plugins')
 export const useBackground = () => need('background')
+export const usePins = () => need('pins')

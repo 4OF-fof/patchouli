@@ -247,14 +247,6 @@ pub async fn save_open_history(core: State<'_, Core>, ids: Vec<String>) -> Resul
 }
 
 #[tauri::command]
-pub async fn tabs(
-    core: State<'_, Core>,
-) -> Result<Option<serde_json::Map<String, serde_json::Value>>, String> {
-    let core = core.inner().clone();
-    run(move || patchouli_core::library::api::tabs(&core)).await
-}
-
-#[tauri::command]
 pub async fn save_tabs(
     core: State<'_, Core>,
     tabs: serde_json::Map<String, serde_json::Value>,

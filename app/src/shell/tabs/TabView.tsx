@@ -26,13 +26,10 @@ export function TabView(props: TabViewProps) {
   const route = createMemo(() => routeOf(t.stack()))
   // 前後の項目へ移るときは中身を動かさないよう、画面の種類と深さだけで見る
   const turn = () => `${t.stack().length}:${t.stack().at(-1)?.s ?? ''}`
-  const rect = () => {
-    const s = ws.spaceOf(t)
-    return ws.rectOfPane(s, s && paneWith(s, t.id)?.id)
-  }
+  const rect = () => ws.rectOf(t)
   // 本体の窓に行き先を出しているあいだは、本体の窓のワークスペースを隠す
   const shown = () => {
-    if (ws.isDest(t)) return ws.mainDest() === t
+    if (ws.isDest(t)) return ws.shownDest(t)
     const s = ws.spaceOf(t)
     const k = ws.winOf(s)
     return (
@@ -63,7 +60,7 @@ export function TabView(props: TabViewProps) {
       active={t === ws.currentTab()}
       shown={shown()}
       rect={rect()}
-      dim={!!rect() && shown() && t !== ws.currentTab() && ws.spaceOf(ws.currentTab()) === ws.spaceOf(t)}
+      dim={!!rect() && shown() && t !== ws.currentTab() && ws.together(ws.currentTab(), t)}
       host={host}
       turn={turn()}
       onFocus={() => ws.currentTab() !== t && ws.setCurrentTab(t)}

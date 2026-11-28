@@ -13,6 +13,10 @@ const swallow = (c: MouseEvent) => {
   c.preventDefault()
 }
 
+const [carried, setCarried] = createSignal(false)
+/** タブを運んでいるあいだ true。どの窓のタブの列・ペインのタブ・つまみから運んでも立つ。 */
+export const carrying = carried
+
 export interface Drag {
   /** つかんだタブの番号。 */
   from: number
@@ -33,20 +37,26 @@ export interface DragHandlers {
   onAway?: (at: { x: number; y: number } | undefined) => void
   /** 列の外か窓の外で離したとき。位置は画面の上の位置 */
   onDropAway?: (x: number, y: number) => void
+  /** タブを運ぶドラッグ。動かしているあいだ carrying を立てる */
+  carry?: boolean
+  /** 並びの向きにも、列の端から離れたら引き出したとみなす。すぐ外に別の受け口がある短い列（ピンの欄）に使う */
+  bounded?: boolean
 }
 
 const rectsOf = (list: HTMLElement) =>
   [...list.querySelectorAll(':scope > [data-tab]')].map((el) => el.getBoundingClientRect())
 
-/** 列と直角の向きに、列から離れているか。 */
-const offList = (list: HTMLElement, axis: 'x' | 'y', x: number, y: number) => {
+/** 列と直角の向きに、列から離れているか。bounded なら、並びの向きに端から離れたときも。 */
+const offList = (list: HTMLElement, axis: 'x' | 'y', x: number, y: number, bounded = false) => {
   const r = list.getBoundingClientRect()
-  return axis === 'x' ? y < r.top - AWAY || y > r.bottom + AWAY : x < r.left - AWAY || x > r.right + AWAY
+  const offY = y < r.top - AWAY || y > r.bottom + AWAY
+  const offX = x < r.left - AWAY || x > r.right + AWAY
+  return (axis === 'x' ? offY : offX) || (bounded && (axis === 'x' ? offX : offY))
 }
 
-/** ほかのタブの列の上にあるか。列どうしが近いと、離れたとみなす幅が隣の列にかかるため。 */
+/** ほかのタブの列か、タブを受ける所（ピンの欄）の上にあるか。列どうしが近いと、離れたとみなす幅が隣の列にかかるため。 */
 const overOther = (list: HTMLElement, x: number, y: number) => {
-  const at = list.ownerDocument.elementFromPoint(x, y)?.closest('[role="tablist"]')
+  const at = list.ownerDocument.elementFromPoint(x, y)?.closest('[role="tablist"], [data-tab-drop]')
   return !!at && at !== list
 }
 
@@ -73,8 +83,11 @@ export function dragTab(e: PointerEvent, from: number, list: HTMLElement, axis: 
   const size = hi(self) - lo(self) + (a && b ? lo(b) - hi(a) : 0)
   let d: Drag | undefined
   let ghost: ReturnType<typeof ghostOf> | undefined
+  const edge = () => lo(list.getBoundingClientRect())
+  const base = edge()
   const at = (p: PointerEvent) => {
-    const now = pos(p)
+    // 運び始めてから列が動いたら（空のピンの欄が開いたときなど）、その分を差し引いて押した時の位置と比べる
+    const now = pos(p) - (edge() - base)
     const to = rects.filter((r, i) => i !== from && now > (lo(r) + hi(r)) / 2).length
     return { from, to, by: now - start, size }
   }
@@ -88,11 +101,16 @@ export function dragTab(e: PointerEvent, from: number, list: HTMLElement, axis: 
   const move = (m: PointerEvent) => {
     if (!d && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) < SLOP) return
     // 押したときに捕まえると、離したときの click が中のボタンに届かなくなるので、動かしてから捕まえる
-    if (!d) el.setPointerCapture(e.pointerId)
+    if (!d) {
+      el.setPointerCapture(e.pointerId)
+      if (h.carry) setCarried(true)
+    }
     d = at(m)
     if (
       h.onAway &&
-      (offWindow(win, m) || offList(list, axis, m.clientX, m.clientY) || overOther(list, m.clientX, m.clientY))
+      (offWindow(win, m) ||
+        offList(list, axis, m.clientX, m.clientY, h.bounded) ||
+        overOther(list, m.clientX, m.clientY))
     ) {
       if (!lifted) ghost = ghostOf(el, self, e.clientX, e.clientY)
       lifted = true
@@ -108,6 +126,7 @@ export function dragTab(e: PointerEvent, from: number, list: HTMLElement, axis: 
     win.removeEventListener('pointermove', move)
     win.removeEventListener('pointerup', up)
     win.removeEventListener('pointercancel', cancel)
+    if (h.carry) setCarried(false)
   }
   const cancel = () => {
     stop()
@@ -172,6 +191,7 @@ export function createTabRow(props: TabStripProps, axis: 'x' | 'y', list: () => 
       },
       onAway: props.onDragAway && ((at) => props.onDragAway?.(id, at)),
       onDropAway: props.onDropAway && ((x, y) => props.onDropAway?.(id, x, y)),
+      carry: true,
     })
   }
   /** i 番目のタブに付ける transform。ドラッグしていないときは付けない。 */

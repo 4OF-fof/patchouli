@@ -171,8 +171,6 @@ pub struct Place {
 #[serde(rename_all = "camelCase", default)]
 pub struct LibraryState {
     pub pins: Vec<String>,
-    pub pinned_projects: Vec<String>,
-    pub pinned_tags: Vec<String>,
     /// スマートフォルダ。条件の形は本体が決め、コアは中身を見ずに保存する
     pub smart_folders: Vec<Value>,
 }
@@ -196,6 +194,9 @@ pub struct Opened {
     pub library: Option<identity::Identity>,
     /// 秘匿ライブラリか。画面は、ファイルを専用の読み込み口から読む
     pub secret: bool,
+    /// 開いていたタブとピン。最初の描画の前に並べられるよう、開くときに一緒に渡す
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Map<String, Value>>,
 }
 
 pub struct Scan {
@@ -410,6 +411,7 @@ impl Library {
             problems: vec![],
             library: None,
             secret: false,
+            tabs: None,
         })
     }
 
@@ -514,6 +516,7 @@ impl Library {
                 problems: vec![],
                 library: None,
                 secret: false,
+                tabs: None,
             },
         ))
     }
@@ -650,6 +653,7 @@ impl Library {
             problems: scan.problems,
             library: None,
             secret: false,
+            tabs: None,
         }
     }
 

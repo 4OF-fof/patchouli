@@ -1,6 +1,7 @@
-import { For, Show } from 'solid-js'
+import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon, type IconName } from '@patchouli/ui'
+import { type Drag, type TabSlots, carrying, dragTab, shiftOf } from '../tabs/row'
 import styles from './Sidebar.module.css'
 
 export interface SidebarEntry {
@@ -9,6 +10,8 @@ export interface SidebarEntry {
   icon: IconName
   count?: number
   current?: boolean
+  /** ピンの欄で、つかめない行。先頭に並べ、ほかのピンはこの後ろに入る。 */
+  fixed?: boolean
   onSelect: () => void
 }
 
@@ -19,28 +22,21 @@ export interface SidebarProps {
   apps: SidebarEntry[]
   /** ピン留めした行き先。 */
   pinned: SidebarEntry[]
+  /** id のピンを before の前に動かす。before がなければ末尾。なければピンはつかめない。 */
+  onPinMove?: (id: string, before: string | undefined) => void
+  /** id のピンを欄の外へ運んでいるあいだ。位置は画面の上の位置で、欄に戻ったら undefined。 */
+  onPinDragAway?: (id: string, at: { x: number; y: number } | undefined) => void
+  /** id のピンを欄の外か窓の外で離したとき。位置は画面の上の位置。 */
+  onPinDropAway?: (id: string, x: number, y: number) => void
+  /** つかめるピンを右クリックしたとき。 */
+  onPinMenu?: (id: string, e: MouseEvent) => void
+  /** 運んできたタブをピンの欄で受けられるようになったら、その受け口を渡す。番号はつかめるピンの中での位置。 */
+  pinSlots?: (s: TabSlots | undefined) => void
   /** この窓のタブの列。 */
   tabs?: JSX.Element
   /** 下端に置くもの。 */
   foot?: JSX.Element
   class?: string
-}
-
-function Entry(props: { entry: SidebarEntry }) {
-  return (
-    <button
-      type="button"
-      class={styles.entry}
-      aria-current={props.entry.current ? 'page' : undefined}
-      onClick={() => props.entry.onSelect()}
-    >
-      <Icon name={props.entry.icon} size={14} class={styles.icon} />
-      <span class={styles.label}>{props.entry.label}</span>
-      <Show when={props.entry.count !== undefined}>
-        <span class={styles.count}>{props.entry.count}</span>
-      </Show>
-    </button>
-  )
 }
 
 /** アプリのアイコンを 1 段に並べる上限。サイドバーの幅に入る数。 */
@@ -49,11 +45,70 @@ const APPS_PER_ROW = 4
 /** 段の数を変えずに、各段の数がそろう列の数。5 個なら 3 列にして 3+2 にする。 */
 const appColumns = (n: number) => Math.ceil(n / Math.max(1, Math.ceil(n / APPS_PER_ROW)))
 
+const PIN = ':scope > [data-tab]'
+
+const entry = (p: SidebarEntry) => (
+  <>
+    <Icon name={p.icon} size={14} class={styles.icon} />
+    <span class={styles.label}>{p.label}</span>
+    <Show when={p.count !== undefined}>
+      <span class={styles.count}>{p.count}</span>
+    </Show>
+  </>
+)
+
 /**
- * 窓の左のサイドバー。上からアプリのアイコン、ピン留めした行き先、この窓のタブを並べ、下端に foot を置く。
- * 上端の行は窓をつかんで動かす所を兼ねる。
+ * 窓の左のサイドバー。上からアプリのアイコン、ピン、この窓のタブを並べ、下端に foot を置く。
+ * 上端の行は窓をつかんで動かす所を兼ねる。ピンはドラッグで並べ替え、欄の外へ運べる。運んできたタブも受ける
  */
 export function Sidebar(props: SidebarProps) {
+  let list: HTMLDivElement | undefined
+  const fixed = () => props.pinned.filter((p) => p.fixed)
+  const movable = () => props.pinned.filter((p) => !p.fixed)
+  const [drag, setDrag] = createSignal<Drag>()
+  const [incoming, setIncoming] = createSignal<number>()
+  const startDrag = (i: number, e: PointerEvent) => {
+    const id = movable()[i]?.id
+    if (id === undefined || !list || !props.onPinMove) return
+    dragTab(e, i, list, 'y', {
+      onDrag: setDrag,
+      onDrop: (d) => {
+        if (d.to === d.from) return
+        const others = movable().filter((_, j) => j !== d.from)
+        props.onPinMove?.(id, others[d.to]?.id)
+      },
+      onAway: props.onPinDragAway && ((at) => props.onPinDragAway?.(id, at)),
+      onDropAway: props.onPinDropAway && ((x, y) => props.onPinDropAway?.(id, x, y)),
+      bounded: true,
+    })
+  }
+  const shift = (i: number) => {
+    const d = drag()
+    const by = d && shiftOf(d, i)
+    return by ? `translateY(${by}px)` : undefined
+  }
+  /** 運んできたタブが入る印。i 番目のつかめるピンの前（last なら後ろ）。 */
+  const dropAt = (i: number) => {
+    const n = incoming()
+    if (n === i) return 'before'
+    return n === movable().length && i === movable().length - 1 ? 'after' : undefined
+  }
+  const slots: TabSlots = {
+    slotAt: (x, y) => {
+      if (!list) return undefined
+      const r = list.getBoundingClientRect()
+      if (!r.height || x < r.left || x > r.right || y < r.top || y > r.bottom) return undefined
+      return [...list.querySelectorAll(PIN)].filter((el) => {
+        const b = el.getBoundingClientRect()
+        return y > (b.top + b.bottom) / 2
+      }).length
+    },
+    mark: setIncoming,
+  }
+  onSettled(() => {
+    props.pinSlots?.(slots)
+  })
+  onCleanup(() => props.pinSlots?.(undefined))
   return (
     <nav class={[styles.root, props.class]} aria-label="サイドバー">
       <Show when={props.head}>
@@ -78,13 +133,56 @@ export function Sidebar(props: SidebarProps) {
         </For>
       </div>
       <div class={styles.scroll}>
-        <Show when={props.pinned.length > 0}>
-          <div class={styles.list} role="group" aria-label="ピン留め">
-            <For each={props.pinned} keyed={(p) => p.id}>
-              {(p) => <Entry entry={p()} />}
-            </For>
-          </div>
-        </Show>
+        <div
+          ref={list}
+          class={styles.list}
+          role="group"
+          aria-label="ピン留め"
+          hidden={!props.pinned.length && !carrying()}
+          data-tab-drop
+          data-dragging={drag() !== undefined || undefined}
+        >
+          <For each={fixed()} keyed={(p) => p.id}>
+            {(p) => (
+              <button
+                type="button"
+                class={styles.entry}
+                aria-current={p().current ? 'page' : undefined}
+                onClick={() => p().onSelect()}
+              >
+                {entry(p())}
+              </button>
+            )}
+          </For>
+          <For each={movable()} keyed={false}>
+            {(p, i) => (
+              <button
+                type="button"
+                class={styles.entry}
+                style={{ transform: shift(i) }}
+                aria-current={p().current ? 'page' : undefined}
+                data-tab
+                data-dragged={drag()?.from === i || undefined}
+                data-lifted={(drag()?.lifted && drag()?.from === i) || undefined}
+                data-drop={dropAt(i)}
+                onPointerDown={(e) => startDrag(i, e)}
+                onClick={() => p().onSelect()}
+                onContextMenu={(e) => {
+                  if (!props.onPinMenu) return
+                  e.preventDefault()
+                  props.onPinMenu(p().id, e)
+                }}
+              >
+                {entry(p())}
+              </button>
+            )}
+          </For>
+          <Show when={!movable().length && carrying()}>
+            <div class={styles.empty} data-over={incoming() !== undefined || undefined}>
+              ここに落としてピン留め
+            </div>
+          </Show>
+        </div>
         {props.tabs}
       </div>
       <Show when={props.foot}>

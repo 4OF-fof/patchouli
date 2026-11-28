@@ -35,15 +35,10 @@ const FIXED_DESTS: Partial<Record<string, View>> = {
   tidy: { s: 'tidy' },
 }
 
-/** 行き先の名前の画面。プラグインの行き先とピン留めしたプロジェクトは、なくなっていたら undefined。 */
-export function destViewOf(key: string, lib: Library, screens: ScreenInfo[]): View | undefined {
+/** 行き先の名前の画面。プラグインの行き先は、なくなっていたら undefined。 */
+export function destViewOf(key: string, screens: ScreenInfo[]): View | undefined {
   const fixed = FIXED_DESTS[key]
   if (fixed) return fixed
-  if (key.startsWith('project:')) {
-    const name = key.slice('project:'.length)
-    return lib.projects.some((p) => p.name === name) ? { s: 'project', name } : undefined
-  }
-  if (key.startsWith('tag:')) return { s: 'tag', tag: key.slice('tag:'.length) }
   const screen = screens.find((s) => screenStart(s.plugin, s.id) === key)
   return screen && { s: 'screen', plugin: screen.plugin, id: screen.id }
 }
@@ -199,8 +194,18 @@ export function createNavigation(d: NavigationDeps) {
   const setPeek = (id: string | undefined, o?: { info?: false }) => {
     setPeekInfo(o?.info ?? true)
     setPeekId(id)
+    if (id) setPeekViewOnly(undefined)
   }
   const [peekUrl, setPeekUrl] = createSignal<string>()
+  /** 重ねて表示した画面。ピンの中で別の画面に移ったときに出す */
+  const [peekView, setPeekViewOnly] = createSignal<View>()
+  const setPeekView = (v: View | undefined) => {
+    if (v) {
+      setPeekId(undefined)
+      setPeekUrl(undefined)
+    }
+    setPeekViewOnly(v)
+  }
   const openRef = (id: string) => {
     const how = prefs().openLink
     if (inNewTab() || how === 'here') openItem(id)
@@ -217,6 +222,7 @@ export function createNavigation(d: NavigationDeps) {
     else if (how === 'tab') asNewTab(() => go({ s: 'web', url }))
     else {
       setPeek(undefined)
+      setPeekViewOnly(undefined)
       setPeekUrl(url)
     }
   }
@@ -226,6 +232,7 @@ export function createNavigation(d: NavigationDeps) {
     () => {
       setPeek(undefined)
       setPeekUrl(undefined)
+      setPeekViewOnly(undefined)
       selection.clear()
     },
   )
@@ -276,6 +283,8 @@ export function createNavigation(d: NavigationDeps) {
     )
     const p = peek()
     if (p && ids.includes(p)) setPeek(undefined)
+    const pv = peekView()
+    if (pv && ids.reduce((vs, id) => withoutItem(vs, id), [pv])[0] !== pv) setPeekViewOnly(undefined)
     // 呼ぶ前にライブラリから消した項目は、まだ lib() に反映されていないことがある
     selection.set(selection.ids().filter((id) => !ids.includes(id) && lib().byId.has(id)))
   }
@@ -285,7 +294,7 @@ export function createNavigation(d: NavigationDeps) {
       .filter((s) => s.app)
       .map((s) => ({ key: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
 
-  const destView = (key: string) => destViewOf(key, lib(), screens())
+  const destView = (key: string) => destViewOf(key, screens())
   const goDest = (key: string) => {
     const v = destView(key)
     if (v) showDest(key, v)
@@ -304,6 +313,8 @@ export function createNavigation(d: NavigationDeps) {
     peekInfo,
     peekUrl,
     setPeekUrl,
+    peekView,
+    setPeekView,
     openRef,
     openPage,
     destView,

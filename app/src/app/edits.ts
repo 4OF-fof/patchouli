@@ -18,7 +18,6 @@ import {
   samePlace,
   tagClash,
   tagsUsed,
-  toggled,
   withChanged,
   withItem,
   withGroup,
@@ -53,15 +52,13 @@ export interface EditsDeps {
   backend: Backend
   lib: Accessor<Library>
   setLib: Setter<Library>
-  pinnedProjects: Accessor<string[]>
-  setPinnedProjects: (n: string[]) => void
-  pinnedTags: Accessor<string[]>
-  setPinnedTags: (t: string[]) => void
   smartFolders: Accessor<SmartFolder[]>
   setSmartFolders: (f: SmartFolder[]) => void
   saveState: () => void
   selection: Selection
   eachStack: (f: (s: View[]) => View[]) => void
+  /** サイドバーのピンの画面を、名前の変更に合わせて書き換える。 */
+  eachPin: (f: (v: View) => View) => void
   go: (v: View) => void
   forget: (ids: string[]) => void
   orphans?: Orphan[]
@@ -73,9 +70,8 @@ export interface EditsDeps {
 
 /** 項目・タグ・プロジェクトを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
-  const { backend, lib, setLib, pinnedProjects, setPinnedProjects, pinnedTags, setPinnedTags, saveState } = d
-  const { smartFolders, setSmartFolders } = d
-  const { selection, eachStack, go, forget, persist, notify, fail, failLoad } = d
+  const { backend, lib, setLib, smartFolders, setSmartFolders, saveState } = d
+  const { selection, eachStack, eachPin, go, forget, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
     const it = lib().byId.get(id)
@@ -336,9 +332,10 @@ export function createEdits(d: EditsDeps) {
   const renameTag = (from: string, to: string, keepFrom = false) => {
     const re = retag(from, to)
     setLib(withRenamedTag(lib(), from, to, keepFrom))
-    setPinnedTags([...new Set(pinnedTags().map(re))])
     setSmartFolders(smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'tag', re) })))
-    eachStack((s) => s.map((v) => (v.s === 'tag' ? { ...v, tag: re(v.tag) } : v)))
+    const renamed = (v: View): View => (v.s === 'tag' ? { ...v, tag: re(v.tag) } : v)
+    eachStack((s) => s.map(renamed))
+    eachPin(renamed)
     persist(() => backend.renameTag(from, to, keepFrom))
     saveState()
   }
@@ -389,17 +386,16 @@ export function createEdits(d: EditsDeps) {
     persist(async () => {
       await rename(from, to)
       setLib(withRenamedProject(lib(), from, to))
-      setPinnedProjects(pinnedProjects().map((n) => (n === from ? to : n)))
       setSmartFolders(
         smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'project', (v) => (v === from ? to : v)) })),
       )
-      eachStack((s) =>
-        s.map((v) => {
-          if (v.s === 'project' && v.name === from) return { s: 'project', name: to }
-          if (v.s === 'screen' && v.project === from) return { ...v, project: to }
-          return v
-        }),
-      )
+      const renamed = (v: View): View => {
+        if (v.s === 'project' && v.name === from) return { s: 'project', name: to }
+        if (v.s === 'screen' && v.project === from) return { ...v, project: to }
+        return v
+      }
+      eachStack((s) => s.map(renamed))
+      eachPin(renamed)
       saveState()
     })
   }
@@ -409,7 +405,6 @@ export function createEdits(d: EditsDeps) {
     persist(async () => {
       await del(name)
       setLib(withoutProject(lib(), name))
-      setPinnedProjects(pinnedProjects().filter((n) => n !== name))
       eachStack((s) => {
         const rest = s.filter((v) => !(v.s === 'project' && v.name === name))
         return rest.length ? rest : [{ s: 'all' }]
@@ -492,14 +487,6 @@ export function createEdits(d: EditsDeps) {
     setLib(next)
     saveState()
   }
-  const toggleProjectPin = (name: string) => {
-    setPinnedProjects(toggled(pinnedProjects(), name))
-    saveState()
-  }
-  const toggleTagPin = (tag: string) => {
-    setPinnedTags(toggled(pinnedTags(), tag))
-    saveState()
-  }
   return {
     editItem,
     recentTags,
@@ -542,7 +529,5 @@ export function createEdits(d: EditsDeps) {
     noteSynced,
     togglePin,
     pinItems,
-    toggleProjectPin,
-    toggleTagPin,
   }
 }
