@@ -470,7 +470,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     if (!s) return isDest(t) ? mainStage() : undefined
     return isAway(s) ? popStages().get(winOf(s)) : mainStage()
   }
-  // ペインを動かすときやタブを落とすときに、行き先に重ねる印
+  // ペインを動かすときやタブを落とすときに、落とす先に重ねる印
   const [paneHint, setPaneHint] = createSignal<{ space: number; rect: Rect }>()
   const hintOfPane = (space: number, pane: number) => {
     const rect = rectOfPane(spaceById(space), pane)
