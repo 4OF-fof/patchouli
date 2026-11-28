@@ -3,6 +3,7 @@
   "name": "音声",
   "version": "0.8.0",
   "description": "音声のジャケットと波形、再生、長さと BPM",
+  "icon": "audio",
   "types": {
     "format": {
       "handles": ["mp3", "wav", "flac"]

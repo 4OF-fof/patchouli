@@ -3,6 +3,7 @@
   "name": "動画",
   "version": "0.7.0",
   "description": "動画のサムネイルと再生、解像度と再生時間",
+  "icon": "video",
   "types": {
     "format": {
       "handles": ["mp4", "webm", "mov", "m4v"]

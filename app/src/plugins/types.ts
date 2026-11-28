@@ -179,6 +179,10 @@ export interface PluginStatus {
   recorded?: string
   source?: PluginSource
   description: string
+  /** プラグイン自体のアイコンの名前。 */
+  icon?: string
+  /** plugin.json の icons のうち使えるもの。名前 → data URL。 */
+  icons?: Record<string, string>
   builtin: boolean
   dev: boolean
   enabled: boolean

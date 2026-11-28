@@ -109,3 +109,16 @@ const picker = (embed?: boolean) => (
 )
 export const Link: Story = { name: 'リンク先を選択', render: () => picker() }
 export const Embed: Story = { name: '埋め込む素材を選択', render: () => picker(true) }
+export const PickMany: Story = {
+  name: 'プラグインが素材を複数選択',
+  render: () => (
+    <Picker
+      lib={sampleLibrary()}
+      search={sampleBackend().search}
+      pick={{ title: '参考にする画像を選択', exts: ['png', 'jpg', 'jpeg', 'webp'], multiple: true }}
+      onPick={() => {}}
+      onPickMany={() => {}}
+      onClose={() => {}}
+    />
+  ),
+}

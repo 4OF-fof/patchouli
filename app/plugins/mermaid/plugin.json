@@ -3,6 +3,7 @@
   "name": "Mermaid",
   "version": "0.2.0",
   "description": "ノートの mermaid コードブロックの図表表示",
+  "icon": "diagram",
   "types": {
     "note": {
       "handles": ["mermaid"]

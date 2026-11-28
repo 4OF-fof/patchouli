@@ -3,6 +3,7 @@
   "name": "YouTube",
   "version": "0.3.0",
   "description": "YouTube の動画 URL のサムネイルとプレーヤー表示",
+  "icon": "globe",
   "types": {
     "link": {
       "handles": ["youtube.com", "youtu.be"],

@@ -6,7 +6,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::record::Source;
-use super::{MANIFEST, Manifest, PluginStatus, SCRIPT, commands, github};
+use super::{MANIFEST, Manifest, PluginStatus, SCRIPT, commands, files, github, icons};
 
 /// id に使えるのは、英小文字・数字と「. _ -」だけ。
 pub fn check_id(id: &str) -> Result<(), String> {
@@ -80,8 +80,12 @@ impl Drop for Work {
 }
 
 impl Staged {
+    /// 入れる前に見せるもの。icons の合わない SVG は、入れたあとに読み込むときにログに出す。
     pub fn preview(&self) -> PluginStatus {
-        super::idle(&self.manifest, false, true, None, Vec::new())
+        let mut s = super::idle(&self.manifest, false, true, None, Vec::new());
+        let root = self.work.0.join("x");
+        s.icons = icons::read(&self.manifest, |rel| files::read(&root, rel)).0;
+        s
     }
 }
 

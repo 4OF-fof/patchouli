@@ -30,6 +30,8 @@ export interface PaletteProps {
   /** 右下に出す、検索の書き方の案内 */
   syntax?: string
   results?: JSX.Element
+  /** 下の帯の右端に置く操作 */
+  action?: JSX.Element
   /** 結果の終わり近くまでスクロールしたときに呼ぶ */
   onMore?: () => void
   /** composing は、日本語入力で変換を確定する前か。確定したときにも呼ぶ */
@@ -139,6 +141,7 @@ export function Palette(props: PaletteProps) {
               <Show when={props.syntax}>
                 <span class={styles.syntax}>{props.syntax}</span>
               </Show>
+              {props.action}
             </div>
           </InLayer>
         </div>

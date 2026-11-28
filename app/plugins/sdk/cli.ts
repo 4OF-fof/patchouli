@@ -309,6 +309,8 @@ function copyIcons(dir: string, m: Manifest, out: string) {
     }
   }
   const at = path.join(dir, 'plugin.json')
+  if (m.icon && host.size && !host.has(m.icon) && !m.icons?.[m.icon])
+    console.warn(`${at}: icon の「${m.icon}」は icons にもアプリ本体のアイコン名にもありません`)
   if (errors.length) throw new Error(errors.map((e) => `${at}: ${e}`).join('\n'))
 }
 

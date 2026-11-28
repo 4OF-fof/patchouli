@@ -411,6 +411,9 @@ pub struct Manifest {
     /// アイコンの名前 → パッケージ内の SVG。
     #[serde(default)]
     pub icons: BTreeMap<String, String>,
+    /// プラグイン自体のアイコン。icons の名前か、本体のアイコン名。
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 
 pub const MANIFEST: &str = "plugin.json";
@@ -765,10 +768,12 @@ pub struct CodeInfo {
     pub module: Option<String>,
 }
 
-/// プラグインが用意したアイコン。画面に渡す。icons は名前 → data URL。
+/// プラグインのアイコン。画面に渡す。icon はプラグイン自体のアイコンの名前で、icons は名前 → data URL。
 #[derive(Debug, Clone, Serialize)]
 pub struct IconSet {
     pub plugin: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     pub icons: BTreeMap<String, String>,
 }
 
@@ -831,6 +836,12 @@ pub struct PluginStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<Source>,
     pub description: String,
+    /// プラグイン自体のアイコンの名前。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// icons のうち使えるもの。名前 → data URL。
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub icons: BTreeMap<String, String>,
     pub builtin: bool,
     pub dev: bool,
     pub enabled: bool,
@@ -973,6 +984,7 @@ impl Registry {
             if off {
                 let mut s = idle(&p.manifest, false, false, None, Vec::new());
                 s.builtin = true;
+                s.icons.clone_from(&p.icons);
                 others.push(s);
             }
             !off
@@ -995,7 +1007,11 @@ impl Registry {
                         p.dev = true;
                         plugins.push(p);
                     }
-                    Ok(_) => others.push(idle(&manifest, true, false, None, Vec::new())),
+                    Ok(at) => {
+                        let mut s = idle(&manifest, true, false, None, Vec::new());
+                        s.icons = icons::load(&manifest, |rel| files::read(&at, rel));
+                        others.push(s);
+                    }
                     Err(e) => {
                         let mut s = idle(&manifest, true, enabled, None, vec![e]);
                         if enabled {
@@ -1023,7 +1039,9 @@ impl Registry {
             let at = dir.join(id);
             match Manifest::read(&at) {
                 Ok(manifest) if entry.disabled => {
-                    others.push(idle(&manifest, false, false, Some(entry), Vec::new()));
+                    let mut s = idle(&manifest, false, false, Some(entry), Vec::new());
+                    s.icons = icons::load(&manifest, |rel| files::read(&at, rel));
+                    others.push(s);
                 }
                 Ok(manifest) if active.contains(id) => {
                     let w = Problem {
@@ -1031,7 +1049,9 @@ impl Registry {
                         text: "同じ ID の開発版が読み込まれているため、こちらは使用していません"
                             .into(),
                     };
-                    others.push(idle(&manifest, false, true, Some(entry), vec![w]));
+                    let mut s = idle(&manifest, false, true, Some(entry), vec![w]);
+                    s.icons = icons::read(&manifest, |rel| files::read(&at, rel)).0;
+                    others.push(s);
                 }
                 Ok(manifest) => plugins.push(load_external(manifest, at, entry)),
                 Err(e) => others.push(PluginStatus {
@@ -1041,6 +1061,8 @@ impl Registry {
                     recorded: entry.version.clone(),
                     source: entry.source.clone(),
                     description: String::new(),
+                    icon: None,
+                    icons: BTreeMap::new(),
                     builtin: false,
                     dev: false,
                     enabled: !entry.disabled,
@@ -1279,9 +1301,10 @@ impl Registry {
     pub fn icons(&self) -> Vec<IconSet> {
         self.plugins
             .iter()
-            .filter(|p| !p.icons.is_empty())
+            .filter(|p| p.manifest.icon.is_some() || !p.icons.is_empty())
             .map(|p| IconSet {
                 plugin: p.manifest.id.clone(),
+                icon: p.manifest.icon.clone(),
                 icons: p.icons.clone(),
             })
             .collect()
@@ -1826,6 +1849,7 @@ impl Registry {
         s.builtin = p.builtin;
         s.dev = p.dev;
         s.enabled = true;
+        s.icons.clone_from(&p.icons);
         s.state = if p.blocked {
             State::Blocked
         } else {
@@ -2042,6 +2066,8 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
         recorded: None,
         source: None,
         description: m.description.clone(),
+        icon: m.icon.clone(),
+        icons: BTreeMap::new(),
         builtin: false,
         dev: false,
         enabled: false,

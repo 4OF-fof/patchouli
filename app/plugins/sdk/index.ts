@@ -25,7 +25,7 @@ export type SettingValue = boolean | number | string
 
 /**
  * アイコンの名前。plugin.json の icons に書いた名前ならそのアイコン、なければアプリ本体のアイコン（`IconName`）。
- * どちらにもない名前は既定のアイコンになり、プラグインのログに出る。
+ * どちらにもない名前はプラグイン自体のアイコン（plugin.json の icon）になり、プラグインのログに出る。
  */
 export type IconKey = IconName | (string & {})
 
@@ -272,6 +272,8 @@ export interface PickOptions {
   exts?: string[]
   /** 入力欄に表示する案内。省略時は「素材を検索」。 */
   title?: string
+  /** 複数の素材を選べるようにする。クリックと Enter で選択を切り替え、Ctrl Enter かパレットの下の「N 件を選択」で決める。 */
+  multiple?: boolean
 }
 
 /** 通知のオプション。 */
@@ -344,7 +346,7 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   inspection(id: string): Promise<Inspection | undefined>
   /** アプリ本体の通知を表示する。2 つ目の引数は level か ToastOptions。level を省略すると info。 */
   toast(message: string, opts?: ToastLevel | ToastOptions): void
-  /** アプリ本体の素材選びのパレットを開き、選んだ素材の ID を返す。閉じたときは空配列。 */
+  /** アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に返す（multiple でなければ 1 件）。閉じたときは空配列。 */
   pickItems(opts?: PickOptions): Promise<string[]>
 }
 
@@ -383,7 +385,7 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
 export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   /** アプリのツールチップやタブに表示する名前。 */
   label: string
-  /** アプリ（サイドバー）・タブ・コマンドに表示するアイコン。省略時は既定のアイコンになる。 */
+  /** アプリ（サイドバー）・タブ・コマンドに表示するアイコン。省略時はプラグイン自体のアイコン（plugin.json の icon）になる。 */
   icon?: IconKey
   /** アプリ（サイドバー上段のアイコン）・コマンド・起動時に開くアプリの選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
   app?: boolean
@@ -436,7 +438,7 @@ export interface CoverModule<T extends PluginTypes = PluginTypes> {
 export interface SlashItem {
   /** メニューに表示する名前。 */
   label: string
-  /** 省略時は既定のアイコンになる。 */
+  /** 省略時はプラグイン自体のアイコン（plugin.json の icon）になる。 */
   icon?: IconKey
   /** / メニューの絞り込みで名前のほかに一致させる検索語（空白区切り）。 */
   keys?: string

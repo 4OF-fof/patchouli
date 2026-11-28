@@ -196,7 +196,21 @@
 
 .tileThumb {
   --thumb-h: 96px;
+  position: relative;
   margin-bottom: var(--space-2);
+}
+
+.tileCheck {
+  position: absolute;
+  left: var(--space-6);
+  top: var(--space-6);
+  width: var(--h-sm);
+  height: var(--h-sm);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent-strong);
 }
 
 .tileName,

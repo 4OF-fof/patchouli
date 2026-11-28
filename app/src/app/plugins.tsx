@@ -140,8 +140,9 @@ export function createPlugins(d: PluginsDeps) {
           <Picker
             lib={lib()}
             search={backend.search}
-            pick={{ title: p.opts.title, exts: p.opts.exts }}
+            pick={{ title: p.opts.title, exts: p.opts.exts, multiple: p.opts.multiple }}
             onPick={(it) => picked([it.id])}
+            onPickMany={(its) => picked(its.map((it) => it.id))}
             onClose={() => picked([])}
           />
         </HostProvider>

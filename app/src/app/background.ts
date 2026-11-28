@@ -2,6 +2,7 @@ import { type Accessor, createSignal, onCleanup } from 'solid-js'
 import type { Backend, Dropped, Imported, JobStatus, Orphan } from '../backend'
 import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { NoteEditorApi } from '../editor/NoteEditor'
+import { ownIcon } from '../plugins/icons'
 import { watchSeen } from './seen'
 import {
   type Library,
@@ -232,7 +233,7 @@ export function createBackground(d: BackgroundDeps) {
       const head = run ?? xs[0]
       return {
         key: `job-${key}`,
-        icon: 'plugin',
+        icon: ownIcon(head.plugin),
         label: head.label,
         detail: run ? run.text || undefined : '待機中',
         rate: run?.value,

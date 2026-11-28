@@ -182,7 +182,7 @@ interface types {
     /// 選ばれたときに run-menu に渡す。
     id: string,
     label: string,
-    /// アイコンの名前。plugin.json の icons の名前か、アプリ本体のアイコン名。省略したときや、どちらにもない名前のときは既定のアイコンを出す。
+    /// アイコンの名前。plugin.json の icons の名前か、アプリ本体のアイコン名。省略したときや、どちらにもない名前のときはプラグイン自体のアイコン（plugin.json の icon）を出す。
     icon: option<string>,
   }
 

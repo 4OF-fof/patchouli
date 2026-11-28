@@ -181,7 +181,7 @@ export default definePlugin({
 | キー     | 内容                                                                                                        |
 | -------- | ----------------------------------------------------------------------------------------------------------- |
 | `label`  | メニューに表示する名前                                                                                      |
-| `icon`   | アイコンの名前（`IconKey`）。`plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`codeBlock`・`diagram` など）。省略時は既定のアイコン |
+| `icon`   | アイコンの名前（`IconKey`）。`plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`codeBlock`・`diagram` など）。省略時はプラグイン自体のアイコン（`plugin.json` の `icon`） |
 | `keys`   | `/` メニューの絞り込みで名前のほかに一致させる検索語。空白区切りで指定する                                  |
 | `insert` | 挿入するテキスト。カーソル行が空ならその行に、文字があれば次の段落として挿入し、`$0` の位置にカーソルを置く |
 
@@ -190,7 +190,7 @@ export default definePlugin({
 | キー    | 内容                                                                                |
 | ------- | ----------------------------------------------------------------------------------- |
 | `label` | アプリのツールチップやタブに表示する名前                                            |
-| `icon`  | アイコンの名前（`IconKey`）。`plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`home`・`grid` など）。省略時は既定のアイコン |
+| `icon`  | アイコンの名前（`IconKey`）。`plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`home`・`grid` など）。省略時はプラグイン自体のアイコン（`plugin.json` の `icon`） |
 | `app`   | アプリ・コマンド・起動時に開くアプリの選択肢に表示するか。既定は `true`             |
 | `tab`   | タブで開けるか。既定は `true`                                                       |
 | `project` | コレクションのページで、プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、`api.project()` でプロジェクト名を受け取る |
@@ -254,7 +254,7 @@ export default definePlugin({
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.targets()`・`api.state()` で受け取れる。`state` は開いているタブと一緒に保存される。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
 | `toast(message, opts?)`          | アプリ本体の通知を表示する。`opts` は `level` か `{ level?, action? }`。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される。`action`（`{ label, run }`）を渡すと通知にボタンが付き、押すと `run` を呼んで閉じる |
-| `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する |
+| `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する。`multiple` が `true` なら複数を選べる（クリックと Enter で選択を切り替え、Ctrl Enter かパレットの下の「N 件を選択」で決める） |
 
 job はプラグインの列ごとに 1 つずつ順に動き、列どうしは同時に動く。たとえば時間のかかる生成を既定の列で動かしながら、短い job を `jobs.start('prompt', args, place, { lane: 'llm' })` で別の列に入れると、生成を待たずに動く。
 

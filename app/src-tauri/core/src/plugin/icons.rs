@@ -12,16 +12,29 @@ use super::{Manifest, files, logs};
 /// 1 ファイルの大きさの上限（バイト）。
 pub const ICON_MAX: usize = 16 * 1024;
 
-/// icons の SVG を確かめ、名前 → data URL にする。使えないものはログに出して除く。
-pub fn load(m: &Manifest, read: impl Fn(&str) -> Option<Vec<u8>>) -> BTreeMap<String, String> {
+/// icons の SVG を確かめ、名前 → data URL にする。使えないものは除き、その理由を返す。
+pub fn read(
+    m: &Manifest,
+    read: impl Fn(&str) -> Option<Vec<u8>>,
+) -> (BTreeMap<String, String>, Vec<String>) {
     let mut out = BTreeMap::new();
+    let mut errors = Vec::new();
     for (name, rel) in &m.icons {
         match check(rel, &read) {
             Ok(url) => {
                 out.insert(name.clone(), url);
             }
-            Err(e) => logs::warn(&m.id, &format!("アイコン「{name}」：{e}")),
+            Err(e) => errors.push(format!("アイコン「{name}」：{e}")),
         }
+    }
+    (out, errors)
+}
+
+/// read と同じで、使えないものをプラグインのログに出す。
+pub fn load(m: &Manifest, read: impl Fn(&str) -> Option<Vec<u8>>) -> BTreeMap<String, String> {
+    let (out, errors) = self::read(m, read);
+    for e in errors {
+        logs::warn(&m.id, &e);
     }
     out
 }
