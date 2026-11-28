@@ -93,7 +93,7 @@ export function Detail(props: DetailProps) {
           aria-label={`「${props.item.name}」を重ねて表示`}
           onClick={() => {
             nav.setPeekUrl(undefined)
-            nav.setPeek(props.item.id)
+            nav.setPeek(props.item.id, { info: false })
           }}
         >
           <Thumb {...thumbOf(props.item, 'L')} fit="contain" />

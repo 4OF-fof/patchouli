@@ -50,6 +50,22 @@ const FIRST = 40
 
 const px = (v: string) => Number.parseFloat(v) || 0
 
+/** 閉じた行の提案。ライブラリが変わるたびに項目が作り直されても、同じタグの札は作り直さない */
+function Proposal(props: { draft: Draft }) {
+  const { lib } = useLibrary()
+  return (
+    <>
+      <Show when={props.draft.place}>{(p) => <Chip kind="project">{lib().placeName(p()) ?? '所属なし'}</Chip>}</Show>
+      <For each={props.draft.tags.filter((t) => t.on)} keyed={(t) => t.tag}>
+        {(t) => <Chip kind="tag"># {t().tag}</Chip>}
+      </For>
+      <For each={props.draft.tags.filter((t) => !t.on && t.p !== null)} keyed={(t) => t.tag}>
+        {(t) => <Chip kind="candidate"># {t().tag}</Chip>}
+      </For>
+    </>
+  )
+}
+
 /** 分類の確認。提案を表に並べ、選んだ行だけを展開して所属とタグを決める。 */
 export function TidyPage(props: { view: TidyView }) {
   const { lib } = useLibrary()
@@ -62,7 +78,7 @@ export function TidyPage(props: { view: TidyView }) {
   const [sel, setSel] = createSignal(props.view.id)
   let grid: HTMLDivElement | undefined
   let moving = false
-  const motion = (f: () => void, swap?: { from: string; to: string }) => {
+  const motion = (f: () => void, swap?: { from: string; to: string }, show = false) => {
     moving = true
     try {
       morph(
@@ -72,6 +88,7 @@ export function TidyPage(props: { view: TidyView }) {
           f()
           flush()
           restore()
+          if (show) reveal()
         },
         swap,
       )
@@ -79,7 +96,7 @@ export function TidyPage(props: { view: TidyView }) {
       moving = false
     }
   }
-  const select = (id: string) => motion(() => setSel(id))
+  const select = (id: string, show = false) => motion(() => setSel(id), undefined, show)
 
   const waiting = createMemo(() =>
     lib()
@@ -150,6 +167,18 @@ export function TidyPage(props: { view: TidyView }) {
     () => [rows(), open(), grow(), rowH()],
     () => restore(),
   )
+  // 開いた行を見えている所に収める。行は高さを変えながら動いている途中なので、DOM ではなく表の上の位置で測る
+  const reveal = () => {
+    const l = lead
+    const i = open()
+    if (!l?.isConnected || i < 0 || !rowH()) return
+    const top = topOf(l)
+    const a = offset(i)
+    const b = a + (openH() || rowH())
+    const h = scroll.clientHeight
+    const by = a < top ? a - top : b > top + h ? Math.min(b - top - h, a - top) : 0
+    if (by) scroll.scrollTop += by
+  }
   // 高さを変えながら動いている行は測らない
   const still = (el: HTMLElement | null | undefined) => (el && !el.getAnimations().length ? el : undefined)
   const update = () => {
@@ -284,7 +313,7 @@ export function TidyPage(props: { view: TidyView }) {
     const r = rows()
     const cur = current()
     const next = r[Math.max(0, Math.min(r.length - 1, (cur ? r.indexOf(cur) : -1) + by))]
-    if (next && next !== cur) select(next.id)
+    if (next && next !== cur) select(next.id, true)
   }
 
   const on = (f: (it: Item) => void) => () => {
@@ -307,17 +336,6 @@ export function TidyPage(props: { view: TidyView }) {
     { id: 'next', label: '次の提案を選択', keys: '↓', run: () => move(1) },
     { id: 'prev', label: '前の提案を選択', keys: '↑', run: () => move(-1) },
   ])
-
-  const proposal = (it: Item) => {
-    const d = draftOf(it)
-    return (
-      <>
-        <Show when={d.place}>{(p) => <Chip kind="project">{lib().placeName(p()) ?? '所属なし'}</Chip>}</Show>
-        <For each={d.tags.filter((t) => t.on)}>{(t) => <Chip kind="tag"># {t.tag}</Chip>}</For>
-        <For each={d.tags.filter((t) => !t.on && t.p !== null)}>{(t) => <Chip kind="candidate"># {t.tag}</Chip>}</For>
-      </>
-    )
-  }
 
   return (
     <div class={shared.root}>
@@ -389,7 +407,7 @@ export function TidyPage(props: { view: TidyView }) {
                             <span class={styles.name}>{it().name}</span>
                           </div>
                           <div role="gridcell" class={styles.chips}>
-                            {proposal(it())}
+                            <Proposal draft={draftOf(it())} />
                           </div>
                           <span role="gridcell" class={styles.meta}>
                             {byLabel(it().suggestion?.by ?? 'ai')}

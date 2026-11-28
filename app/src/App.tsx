@@ -216,6 +216,7 @@ export function App(props: AppProps) {
     openItem,
     peek,
     setPeek,
+    peekInfo,
     peekUrl,
     setPeekUrl,
     itemView,
@@ -634,7 +635,8 @@ export function App(props: AppProps) {
                               <Show when={id()} keyed>
                                 {(to) => {
                                   const v = itemView(to)
-                                  return v && peekPage(v, () => setPeek(undefined))
+                                  const shown = v?.s === 'asset' && !peekInfo() ? { ...v, info: false as const } : v
+                                  return shown && peekPage(shown, () => setPeek(undefined))
                                 }}
                               </Show>
                             </Peek>
