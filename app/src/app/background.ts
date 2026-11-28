@@ -1,6 +1,6 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js'
 import type { Backend, Dropped, Imported, JobStatus, Orphan } from '../backend'
-import type { IconName, ToastLevel } from '@patchouli/ui'
+import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { NoteEditorApi } from '../editor/NoteEditor'
 import { watchSeen } from './seen'
 import {
@@ -47,7 +47,7 @@ type Progress = ReturnType<typeof progress>
 /** 裏で進めている処理。帯に進み具合を出す。 */
 export interface Activity {
   key: string
-  icon: IconName
+  icon: IconRef
   label: string
   /** 名前の下に出す、いま何をしているか */
   detail?: string
@@ -257,7 +257,7 @@ export function createBackground(d: BackgroundDeps) {
   }
   const working = (
     key: string,
-    icon: IconName,
+    icon: IconRef,
     label: string,
     p: Progress,
     part: 'thumbnail' | 'waveform' | 'hook' | 'inspect',

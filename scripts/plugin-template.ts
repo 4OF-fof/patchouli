@@ -80,6 +80,19 @@ for (const [lib, names] of Object.entries(HOST_ONLY)) {
 }
 console.log(`${LIBS.map((lib) => `@patchouli/${lib}`).join('・')} の型を ${rel(types)} に書いた`)
 
+// build がプラグインの icons と本体のアイコン名の重なりを確かめるのに使う
+const iconFile = program.getSourceFiles().find((f) => f.fileName.endsWith('/packages/ui/Icon/Icon.tsx'))
+const iconName = iconFile?.statements.find(
+  (s): s is import('typescript').TypeAliasDeclaration => ts.isTypeAliasDeclaration(s) && s.name.text === 'IconName',
+)
+if (!iconName) throw new Error('app/packages/ui/Icon/Icon.tsx に IconName が見つからない')
+const iconType = program.getTypeChecker().getTypeAtLocation(iconName.name)
+const iconNames = (iconType.isUnion() ? iconType.types : [iconType])
+  .flatMap((t) => (t.isStringLiteral() ? [t.value] : []))
+  .toSorted()
+fs.writeFileSync(path.join(dest, 'icons.json'), `${JSON.stringify(iconNames, null, 2)}\n`)
+console.log(`本体のアイコン名 ${iconNames.length} 件を ${rel(path.join(dest, 'icons.json'))} に書いた`)
+
 const appPackage = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')) as {
   version: string
   dependencies: Record<string, string>

@@ -1,5 +1,5 @@
 import { fold } from '../model/search'
-import type { IconName } from '@patchouli/ui'
+import type { IconRef } from '@patchouli/ui'
 
 export type SlashAction =
   | { type: 'heading'; level: number }
@@ -9,7 +9,7 @@ export type SlashAction =
 
 export interface SlashItem {
   label: string
-  icon: IconName
+  icon: IconRef
   keys: string
   action: SlashAction
 }

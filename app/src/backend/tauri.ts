@@ -43,6 +43,7 @@ import type { Caller, Detail, FetchInit, Fetched, LinkApi, OwnApi, PageApi } fro
 import { type OpCall, opsOf } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
 import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, retireStyles } from '../plugins/ui'
+import { type IconSet, onMissingIcon, pluginIcon, setPluginIcons } from '../plugins/icons'
 import type {
   ArchiveActions,
   ArchiveEntry,
@@ -110,6 +111,7 @@ type TauriLibrary = StoredLibrary<TauriItem> & {
   secret: boolean
   links: LinkInfo[]
   scripts: ScriptInfo[]
+  icons: IconSet[]
   notes: { code: TauriCode[] }
 }
 
@@ -141,7 +143,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
     Object.entries(modOf(s, 'page')?.screens ?? {}).map(([id, d]) => ({
       id,
       label: d.label,
-      icon: d.icon,
+      icon: pluginIcon(s.plugin, d.icon),
       app: d.app ?? true,
       tab: d.tab ?? true,
       ...(typeof d.project === 'string' && d.project && { project: d.project }),
@@ -163,7 +165,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
     (modOf(s, 'note')?.slash ?? []).map((i) => ({
       plugin: s.plugin,
       label: i.label,
-      icon: i.icon,
+      icon: pluginIcon(s.plugin, i.icon),
       keys: i.keys ?? '',
       insert: i.insert,
     })),
@@ -315,6 +317,7 @@ export function tauriBackend(): Backend {
     const text = e instanceof Error ? (e.stack ?? e.message) : String(e)
     if (plugin) invoke('plugin_log', { plugin, text: `スクリプト：${text}` }).catch(() => {})
   })
+  onMissingIcon((plugin, text) => void invoke('plugin_log', { plugin, text }).catch(() => {}))
   // 開いた直後からサムネイルが届くので、画面が受け取れるようになるまで溜めておく
   const ready: [string, Thumbnail][] = []
   const subs = new Set<(id: string, thumb: Thumbnail) => void>()
@@ -428,6 +431,7 @@ export function tauriBackend(): Backend {
   const openedOf = async (s: TauriLibrary) => {
     sealed = s.secret
     formats = new Map(s.formats.map((f) => [f.ext, f]))
+    setPluginIcons(s.icons)
     const from = await fromScripts(s.scripts)
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
     notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }

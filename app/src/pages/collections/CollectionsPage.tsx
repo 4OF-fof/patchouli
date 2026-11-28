@@ -15,7 +15,6 @@ import { Presence } from '@patchouli/motion'
 import { Heading, useFacts } from '../collection/collection'
 import { nextDue, taskCount } from '../project/due'
 import { useRemoveProject } from '../project/remove'
-import { screenIcon } from '../screen'
 import { useRemoveSmartFolder } from '../smart/remove'
 import shared from '../collection/Collection.module.css'
 import styles from './CollectionsPage.module.css'
@@ -141,7 +140,7 @@ export function CollectionsPage() {
         ? [
             {
               label: s.project,
-              icon: screenIcon(s),
+              icon: s.icon,
               onSelect: () => page.open({ s: 'screen', plugin: s.plugin, id: s.id, project: name }),
             },
           ]

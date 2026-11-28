@@ -1,7 +1,7 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
 import { Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
 import type { SavedPin, SavedTabs } from '../backend'
-import { type Host, type IconName, MAIN_HOST, type ToastLevel } from '@patchouli/ui'
+import { type Host, type IconRef, MAIN_HOST, type ToastLevel } from '@patchouli/ui'
 import {
   type DockAt,
   type Pane,
@@ -74,7 +74,7 @@ export interface WorkspaceDeps {
   /** 新しいタブを開くとき。選んだ画面を into で新しいタブに開く。 */
   onNew: (into: Into) => void
   labelOf: (v: View) => string
-  iconOf: (v: View) => IconName
+  iconOf: (v: View) => IconRef
   notify: (message: string, level: ToastLevel) => void
   /** タブを閉じたとき。 */
   onTabGone: (id: number) => void

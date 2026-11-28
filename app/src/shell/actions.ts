@@ -1,11 +1,11 @@
 import { type Accessor, createContext, createSignal, onSettled, useContext } from 'solid-js'
-import type { IconName } from '@patchouli/ui'
+import type { IconRef } from '@patchouli/ui'
 import { useTabActive } from '@patchouli/frame'
 
 export interface Action {
   id: string
   label: string
-  icon?: IconName
+  icon?: IconRef
   /** 「Ctrl Shift P」のように半角スペースで区切る。矢印は ← → ↑ ↓ と書く */
   keys?: string
   /** キーでだけ実行する。検索パレットでは実行せず、「キーだけの操作」の段に並べる */

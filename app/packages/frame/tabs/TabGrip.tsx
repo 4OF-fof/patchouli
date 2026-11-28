@@ -1,9 +1,9 @@
-import { Icon, type IconName } from '@patchouli/ui'
+import { Icon, type IconRef } from '@patchouli/ui'
 import { dragTab } from './row'
 import styles from './TabGrip.module.css'
 
 export interface TabGripProps {
-  icon: IconName
+  icon: IconRef
   label: string
   /** 運んでいるあいだの位置（画面の上の位置）。運ぶのをやめたら undefined */
   onAway: (at: { x: number; y: number } | undefined) => void

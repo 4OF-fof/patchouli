@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import { Icon, type IconName } from '@patchouli/ui'
+import { Icon, type IconRef } from '@patchouli/ui'
 import { type TabAction, TabMenu } from './TabMenu'
 import { TabItem } from './TabItem'
 import { animateTabs } from './motion'
@@ -9,7 +9,7 @@ import styles from './TabStrip.module.css'
 export interface TabEntry {
   id: number
   label: string
-  icon: IconName
+  icon: IconRef
   /** 同じワークスペースに並べているタブの数。 */
   count?: number
   /** 分割したワークスペースの、ペインごとに出しているタブ。左上のペインから順に並べる。 */

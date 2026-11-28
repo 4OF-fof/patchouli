@@ -96,7 +96,7 @@ import {
   Workflow,
   X,
 } from '@lucide/solid'
-import type { Component } from 'solid-js'
+import { type Component, Show } from 'solid-js'
 import { Dynamic } from '@solidjs/web'
 import styles from './Icon.module.css'
 
@@ -212,8 +212,16 @@ const ICONS = glyphs({
 export type IconName = keyof typeof ICONS
 export const ICON_NAMES = Object.keys(ICONS).filter((n): n is IconName => n in ICONS)
 
+/** プラグインが用意したアイコン。src の SVG の形だけを使い、文字色で塗る */
+export interface IconImage {
+  src: string
+}
+
+/** 本体のアイコン名か、プラグインが用意したアイコン */
+export type IconRef = IconName | IconImage
+
 export interface IconProps {
-  name: IconName
+  name: IconRef
   size?: number
   class?: string
   /** 文字と横に並べる。字面の高さに合わせて少し下げる */
@@ -222,13 +230,34 @@ export interface IconProps {
 
 export function Icon(props: IconProps) {
   const size = () => props.size ?? 16
+  const cls = () => [props.withText && styles.withText, props.class].filter(Boolean).join(' ') || undefined
+  const glyph = () => (typeof props.name === 'string' ? props.name : undefined)
+  const src = () => (typeof props.name === 'string' ? '' : props.name.src)
   return (
-    <Dynamic
-      component={ICONS[props.name]}
-      size={size()}
-      strokeWidth={size() <= 14 ? 2 : size() >= 20 ? 1.5 : 1.75}
-      class={[props.withText && styles.withText, props.class].filter(Boolean).join(' ') || undefined}
-      aria-hidden="true"
-    />
+    <Show
+      when={glyph()}
+      fallback={
+        // 本体のアイコンと同じく svg 要素にし、外から svg に付けた色や配置が効くようにする
+        <svg
+          width={size()}
+          height={size()}
+          class={[styles.image, cls()].filter(Boolean).join(' ')}
+          style={{ 'mask-image': `url("${src()}")` }}
+          aria-hidden="true"
+        >
+          <rect width="100%" height="100%" fill="currentColor" />
+        </svg>
+      }
+    >
+      {(name) => (
+        <Dynamic
+          component={ICONS[name()]}
+          size={size()}
+          strokeWidth={size() <= 14 ? 2 : size() >= 20 ? 1.5 : 1.75}
+          class={cls()}
+          aria-hidden="true"
+        />
+      )}
+    </Show>
   )
 }

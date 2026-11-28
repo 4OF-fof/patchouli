@@ -52,6 +52,7 @@
    - `script.js` は `script.ts` を esbuild で単一の ES モジュールにバンドルしたもの。`@patchouli/plugin` は SDK に解決される
    - `.tsx`・`.jsx` は Solid の JSX として変換され、`solid-js`・`@solidjs/web` はアプリ本体の読み込んだものを参照する（[Solid で描く](script.md#solid-で描く)）
    - `.module.css` は CSS Modules として `script.js` に入る。素の `.css` は読み込めない（[独自のスタイル](script.md#独自のスタイル)）
+   - `plugin.json` の `icons` に書いた SVG は確かめてから同じパスに写す（[icons](manifest.md#icons)）
 
 6. アプリで動作確認する。設定の「開発者モード」を有効にし、次のいずれかを登録して「再読み込み」を押す。
    - 開発用プラグインのフォルダ：プラグインの親フォルダを登録する。直下のサブフォルダのうち `plugin.json` があるもの（`dist/` など）が読み込まれる

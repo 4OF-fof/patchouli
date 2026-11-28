@@ -1,6 +1,6 @@
 import { For, Show, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon, type IconName } from '../Icon/Icon'
+import { Icon, type IconRef } from '../Icon/Icon'
 import { ariaBool } from '../aria'
 import { Kbd } from '../Kbd/Kbd'
 import { Popover } from '../Popover/Popover'
@@ -10,7 +10,7 @@ import styles from './Menu.module.css'
 
 export interface MenuAction {
   label: string
-  icon?: IconName
+  icon?: IconRef
   /** 「Ctrl Shift P」のように半角スペースで区切る */
   keys?: string
   danger?: boolean
@@ -24,7 +24,7 @@ export interface MenuAction {
 
 export interface MenuGroup {
   label: string
-  icon?: IconName
+  icon?: IconRef
   disabled?: boolean
   items: MenuEntry[]
   /** あれば、この項目自体も選べる。サブメニューはカーソルを合わせるか → キーで開く */

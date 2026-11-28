@@ -143,7 +143,7 @@ crate-type = ["cdylib"]
 
 ### menu と run-menu
 
-`menu` はメニュー項目（`menu-item { id, label, icon }`）の配列を返す。`icon` はアプリ本体のアイコン名（`sparkles`・`rename`・`image` など）で、省略時や未定義の名前はプラグインのアイコンになる。`targets` には選択中の全項目が `target { format, file }` で渡されるため、件数に応じて単一選択時のみの項目などを出し分けられる。`format` は拡張子で、ノートなら `md`。項目が選択されると、同じ `targets` と選択された項目の `id` が `run-menu` に渡される。
+`menu` はメニュー項目（`menu-item { id, label, icon }`）の配列を返す。`icon` は `plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`sparkles`・`rename`・`image` など）で、省略時や、どちらにもない名前は既定のアイコンになる。`targets` には選択中の全項目が `target { format, file }` で渡されるため、件数に応じて単一選択時のみの項目などを出し分けられる。`format` は拡張子で、ノートなら `md`。項目が選択されると、同じ `targets` と選択された項目の `id` が `run-menu` に渡される。
 
 | `menu-output`              | 表示方法                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------ |

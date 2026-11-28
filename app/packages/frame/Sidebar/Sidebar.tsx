@@ -1,13 +1,13 @@
 import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon, type IconName } from '@patchouli/ui'
+import { Icon, type IconRef } from '@patchouli/ui'
 import { type Drag, type TabSlots, carrying, dragTab, shiftOf } from '../tabs/row'
 import styles from './Sidebar.module.css'
 
 export interface SidebarEntry {
   id: string
   label: string
-  icon: IconName
+  icon: IconRef
   count?: number
   current?: boolean
   /** ピンの欄で、つかめない行。先頭に並べ、ほかのピンはこの後ろに入る。 */

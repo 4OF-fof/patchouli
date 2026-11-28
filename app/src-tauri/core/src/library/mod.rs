@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 use cache::{Cache, Row, Sig};
 use orphan::Orphan;
 
-use crate::plugin::{Fit, FormatInfo, LinkInfo, Media, NotesInfo, Registry, ScriptInfo};
+use crate::plugin::{Fit, FormatInfo, IconSet, LinkInfo, Media, NotesInfo, Registry, ScriptInfo};
 use crate::store::{self, DirItem};
 
 pub const ID_KEY: &str = "patchouli-id";
@@ -188,6 +188,7 @@ pub struct Opened {
     pub formats: Vec<FormatInfo>,
     pub links: Vec<LinkInfo>,
     pub scripts: Vec<ScriptInfo>,
+    pub icons: Vec<IconSet>,
     pub notes: NotesInfo,
     pub problems: Vec<String>,
     /// ライブラリの ID と名前。開いたときに入れる
@@ -407,6 +408,7 @@ impl Library {
             formats: self.plugins.formats(),
             links: self.plugins.links(),
             scripts: self.plugins.scripts(),
+            icons: self.plugins.icons(),
             notes: self.plugins.notes(),
             problems: vec![],
             library: None,
@@ -498,6 +500,7 @@ impl Library {
         let formats = lib.plugins.formats();
         let links = lib.plugins.links();
         let scripts = lib.plugins.scripts();
+        let icons = lib.plugins.icons();
         let notes = lib.plugins.notes();
         Some((
             lib,
@@ -512,6 +515,7 @@ impl Library {
                 formats,
                 links,
                 scripts,
+                icons,
                 notes,
                 problems: vec![],
                 library: None,
@@ -649,6 +653,7 @@ impl Library {
             formats: self.plugins.formats(),
             links: self.plugins.links(),
             scripts: self.plugins.scripts(),
+            icons: self.plugins.icons(),
             notes: self.plugins.notes(),
             problems: scan.problems,
             library: None,

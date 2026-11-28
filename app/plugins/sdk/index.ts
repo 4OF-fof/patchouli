@@ -13,7 +13,7 @@
  * アプリ本体がスクリプトを読み込むときに画面に入れる。.module.css の型の宣言は css.d.ts にあり、tsconfig の include に足して使う。
  */
 
-import type { Host } from '@patchouli/ui'
+import type { Host, IconName } from '@patchouli/ui'
 
 /**
  * 描画領域がある窓。描画する関数の第 3 引数にいまの窓を返す関数（`() => Host`）が渡される。タブを別のウィンドウに出すと変わる。
@@ -22,6 +22,12 @@ import type { Host } from '@patchouli/ui'
 export type { Host }
 
 export type SettingValue = boolean | number | string
+
+/**
+ * アイコンの名前。plugin.json の icons に書いた名前ならそのアイコン、なければアプリ本体のアイコン（`IconName`）。
+ * どちらにもない名前は既定のアイコンになり、プラグインのログに出る。
+ */
+export type IconKey = IconName | (string & {})
 
 /** JSON として扱える値。 */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
@@ -377,8 +383,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
 export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   /** アプリのツールチップやタブに表示する名前。 */
   label: string
-  /** アプリ本体のアイコン名（home・grid・note など）。省略時や未定義の名前はプラグインのアイコンになる。 */
-  icon?: string
+  /** アプリ（サイドバー）・タブ・コマンドに表示するアイコン。省略時は既定のアイコンになる。 */
+  icon?: IconKey
   /** アプリ（サイドバー上段のアイコン）・コマンド・起動時に開くアプリの選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
   app?: boolean
   /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、アプリと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブで開く指定は無視する。 */
@@ -430,8 +436,8 @@ export interface CoverModule<T extends PluginTypes = PluginTypes> {
 export interface SlashItem {
   /** メニューに表示する名前。 */
   label: string
-  /** アプリ本体のアイコン名（codeBlock・diagram・math など）。省略時や未定義の名前はプラグインのアイコンになる。 */
-  icon?: string
+  /** 省略時は既定のアイコンになる。 */
+  icon?: IconKey
   /** / メニューの絞り込みで名前のほかに一致させる検索語（空白区切り）。 */
   keys?: string
   /** 挿入するテキスト。カーソル行が空ならその行に、文字があれば次の段落として挿入し、$0 の位置にカーソルを置く。 */

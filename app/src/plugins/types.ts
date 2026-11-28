@@ -13,7 +13,7 @@ import type {
   Type,
 } from '../../plugins/sdk'
 import type { Item } from '../model/library'
-import type { ToastLevel } from '@patchouli/ui'
+import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { UiApi } from './ui'
 
 export type {
@@ -113,7 +113,7 @@ export interface CodeInfo {
 export interface SlashInfo {
   plugin: string
   label: string
-  icon?: string
+  icon: IconRef
   keys: string
   insert: string
 }
@@ -136,7 +136,7 @@ export interface CoverInfo extends UiRef {
 export interface ScreenInfo extends UiRef {
   id: string
   label: string
-  icon?: string
+  icon: IconRef
   /** アプリとしてサイドバーの上段に出すか。 */
   app: boolean
   /** タブで開けるか。false ならアプリと同じく画面を 1 つだけ持つ。 */
@@ -307,7 +307,7 @@ export interface ItemDetails {
 export interface MenuEntry {
   id: string
   label: string
-  /** アプリ本体のアイコン名 */
+  /** plugin.json の icons の名前か、アプリ本体のアイコン名 */
   icon?: string
 }
 

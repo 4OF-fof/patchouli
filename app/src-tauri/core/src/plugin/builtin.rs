@@ -1,6 +1,6 @@
 use std::sync::{Arc, OnceLock};
 
-use super::{Loaded, Manifest, SCRIPT, error, files, runtime::Prepared, settings_of};
+use super::{Loaded, Manifest, SCRIPT, error, files, icons, runtime::Prepared, settings_of};
 
 const ALL: [(&str, &str, Option<&[u8]>); 6] = [
     (
@@ -88,6 +88,7 @@ pub(super) fn load() -> Vec<Loaded> {
             // コア機能のスクリプトは build.rs の UI_PLUGINS に書いたものだけビルドする
             let script = embedded(dir, SCRIPT).map(|_| SCRIPT.to_owned());
             let settings = settings_of(&manifest, &mut problems);
+            let icons = icons::load(&manifest, |rel| file(&manifest.id, rel).map(<[u8]>::to_vec));
             Loaded {
                 manifest,
                 builtin: true,
@@ -102,6 +103,7 @@ pub(super) fn load() -> Vec<Loaded> {
                 off: Default::default(),
                 dev: false,
                 installed: 0,
+                icons,
             }
         })
         .collect()

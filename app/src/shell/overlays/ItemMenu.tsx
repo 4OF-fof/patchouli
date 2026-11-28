@@ -1,7 +1,8 @@
 import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Place } from '../../model/library'
 import { fold } from '../../model/search'
-import { Chip, ICON_NAMES, Icon, type IconName, Menu, type MenuAction, type MenuEntry, TagPicker } from '@patchouli/ui'
+import { pluginIcon } from '../../plugins/icons'
+import { Chip, Icon, type IconName, Menu, type MenuAction, type MenuEntry, TagPicker } from '@patchouli/ui'
 import { RenameDialog } from '../dialogs/RenameDialog'
 import { PlacePicker } from '../places/PlacePicker'
 import { placesOf } from '../places/places'
@@ -161,7 +162,7 @@ export function ItemMenu(props: ItemMenuProps) {
       section(
         g.items.map((e): MenuEntry => ({
           label: e.label,
-          icon: ICON_NAMES.find((name) => name === e.icon) ?? 'plugin',
+          icon: pluginIcon(g.plugin, e.icon),
           onSelect: () => props.onPlugin?.(g.plugin, e.id),
         })),
       ),

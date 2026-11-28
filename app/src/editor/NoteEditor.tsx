@@ -22,7 +22,7 @@ import type { CodeInfo, NotesInfo } from '../plugins/types'
 import { EMBED_SCALES, type Item, type Library, type Place, type TextChange, hrefOf, thumbOf } from '../model/library'
 import { onFlush } from '../model/persist'
 import type { SearchFn } from '../model/search'
-import { ICON_NAMES, Icon, type IconName, raise, useHost } from '@patchouli/ui'
+import { Icon, type IconName, raise, useHost } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { Picker } from '../shell/search/Picker'
 import { QuickView } from './QuickView'
@@ -87,7 +87,7 @@ export function syntaxOf(info: NotesInfo, codeOf?: (c: CodeInfo) => CodeView | u
       MATH_SLASH,
       ...info.slash.map((s): SlashItem => ({
         label: s.label,
-        icon: ICON_NAMES.find((n) => n === s.icon) ?? 'plugin',
+        icon: s.icon,
         keys: s.keys.toLowerCase(),
         action: { type: 'insert', text: s.insert },
       })),

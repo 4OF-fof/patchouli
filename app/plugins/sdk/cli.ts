@@ -1,5 +1,5 @@
 /*
- * プラグインをビルドし、アプリに入れられる形（plugin.json・plugin.wasm・script.js）を out に並べる。zip はそれを固める。
+ * プラグインをビルドし、アプリに入れられる形（plugin.json・plugin.wasm・script.js・icons の SVG）を out に並べる。zip はそれを固める。
  * plugin.wasm は Cargo.toml から、script.js は script.ts から作る。
  * 使い方: node cli.ts build [フォルダ] [--out <dir>] [--no-wasm]
  *         node cli.ts zip [フォルダ] [--out <file>]
@@ -263,12 +263,62 @@ export interface BuildOptions {
   wasm?: boolean
 }
 
+const ICON_MAX = 16 * 1024
+
+/** ルートの要素が <svg> で、viewBox が正方形か。アプリ本体も読み込むときに同じことを確かめる。 */
+function squareSvg(text: string) {
+  let rest = text.replace(/^\uFEFF/, '')
+  for (;;) {
+    rest = rest.trimStart()
+    const skip = /^(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<![^>]*>)/.exec(rest)
+    if (!skip) break
+    rest = rest.slice(skip[0].length)
+  }
+  const head = /^<svg(?=[\s>/])([^>]*)>/.exec(rest)?.[1] ?? ''
+  const box = /(?:^|\s)viewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(head)
+  const v = (box?.[1] ?? box?.[2] ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number)
+  return v.length === 4 && v.every(Number.isFinite) && v[2] > 0 && v[2] === v[3]
+}
+
+/** アプリ本体のアイコン名。scripts/plugin-template.ts がテンプレートに写すときに書き出すので、本体のリポジトリでは空になる。 */
+function hostIcons(): string[] {
+  const file = path.join(import.meta.dirname, 'icons.json')
+  const names: unknown = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
+  return Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : []
+}
+
+/** icons の SVG を確かめて out に写す。 */
+function copyIcons(dir: string, m: Manifest, out: string) {
+  const host = new Set(hostIcons())
+  const errors: string[] = []
+  for (const [name, file] of Object.entries(m.icons ?? {})) {
+    const from = path.join(dir, file)
+    const body = fs.existsSync(from) ? fs.readFileSync(from) : undefined
+    if (host.has(name)) errors.push(`icons の「${name}」はアプリ本体のアイコン名と重複しています`)
+    else if (!body) errors.push(`icons の「${name}」の ${file} が見つかりません`)
+    else if (body.length > ICON_MAX) errors.push(`icons の「${name}」の ${file} が 16 KB を超えています`)
+    else if (!squareSvg(body.toString('utf8')))
+      errors.push(`icons の「${name}」の ${file} のルートが正方形の viewBox を持つ <svg> ではありません`)
+    else {
+      const to = path.join(out, file)
+      fs.mkdirSync(path.dirname(to), { recursive: true })
+      fs.writeFileSync(to, body)
+    }
+  }
+  const at = path.join(dir, 'plugin.json')
+  if (errors.length) throw new Error(errors.map((e) => `${at}: ${e}`).join('\n'))
+}
+
 /** dir のプラグインをビルドし、入れられる形を out に並べる。 */
 export async function build(dir: string, opts: BuildOptions = {}) {
   const m = readManifest(dir)
   const out = path.resolve(opts.out ?? path.join(dir, 'dist'))
   fs.rmSync(out, { recursive: true, force: true })
   fs.mkdirSync(out, { recursive: true })
+  copyIcons(dir, m, out)
   if (opts.wasm !== false && fs.existsSync(path.join(dir, 'Cargo.toml')))
     fs.copyFileSync(await cargo(dir), path.join(out, 'plugin.wasm'))
   const entry = path.join(dir, SCRIPT.replace(/\.js$/, '.ts'))

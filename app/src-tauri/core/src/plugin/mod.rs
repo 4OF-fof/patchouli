@@ -4,6 +4,7 @@ pub mod commands;
 pub mod files;
 pub mod github;
 pub mod hooks;
+mod icons;
 pub mod inspect;
 pub mod install;
 pub mod jobs;
@@ -407,6 +408,9 @@ pub struct Manifest {
     pub types: BTreeMap<String, Capability>,
     #[serde(default)]
     pub settings: Vec<SettingDecl>,
+    /// アイコンの名前 → パッケージ内の SVG。
+    #[serde(default)]
+    pub icons: BTreeMap<String, String>,
 }
 
 pub const MANIFEST: &str = "plugin.json";
@@ -662,6 +666,8 @@ struct Loaded {
     dev: bool,
     /// 入れた時刻（ミリ秒）。競合したときに選んでいなければ、後から入れたものを使う。
     installed: u64,
+    /// icons のうち使えるもの。名前 → data URL。
+    icons: BTreeMap<String, String>,
 }
 
 impl Loaded {
@@ -757,6 +763,13 @@ pub struct CodeInfo {
     pub wasm: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
+}
+
+/// プラグインが用意したアイコン。画面に渡す。icons は名前 → data URL。
+#[derive(Debug, Clone, Serialize)]
+pub struct IconSet {
+    pub plugin: String,
+    pub icons: BTreeMap<String, String>,
 }
 
 /// ノートに足すもの。画面に渡す。
@@ -1259,6 +1272,17 @@ impl Registry {
                     name: p.manifest.name.clone(),
                     types,
                 })
+            })
+            .collect()
+    }
+
+    pub fn icons(&self) -> Vec<IconSet> {
+        self.plugins
+            .iter()
+            .filter(|p| !p.icons.is_empty())
+            .map(|p| IconSet {
+                plugin: p.manifest.id.clone(),
+                icons: p.icons.clone(),
             })
             .collect()
     }
@@ -1900,6 +1924,7 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
     };
     let script = dir.join(SCRIPT).is_file().then(|| SCRIPT.to_owned());
     let settings = settings_of(&manifest, &mut problems);
+    let icons = icons::load(&manifest, |rel| files::read(&dir, rel));
     Loaded {
         manifest,
         builtin: false,
@@ -1914,6 +1939,7 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
         off: BTreeSet::new(),
         dev: false,
         installed: entry.installed,
+        icons,
     }
 }
 

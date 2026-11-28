@@ -8,7 +8,7 @@ import { type Item, type Library, samePlace } from '../model/library'
 import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
-import { screenIcon, screenOfView } from '../pages/screen'
+import { screenOfView } from '../pages/screen'
 import { type AppScreen, type Tab, type View, sameView } from './view'
 
 export interface NavigationDeps {
@@ -292,7 +292,7 @@ export function createNavigation(d: NavigationDeps) {
   const appScreens = (): AppScreen[] =>
     screens()
       .filter((s) => s.app)
-      .map((s) => ({ key: screenStart(s.plugin, s.id), label: s.label, icon: screenIcon(s) }))
+      .map((s) => ({ key: screenStart(s.plugin, s.id), label: s.label, icon: s.icon }))
 
   const destView = (key: string) => destViewOf(key, screens())
   const goDest = (key: string) => {

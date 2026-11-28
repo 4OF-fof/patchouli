@@ -2,3 +2,8 @@
 .withText {
   translate: 0 1px;
 }
+.image {
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}

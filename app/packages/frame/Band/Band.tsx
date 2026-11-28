@@ -1,12 +1,12 @@
 import { For, Show, createSignal } from 'solid-js'
-import { IconButton, type IconName, Menu } from '@patchouli/ui'
+import { IconButton, type IconRef, Menu } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import styles from './Band.module.css'
 
 /** 最後の段を押したときに出す、同じ場所の項目 */
 export interface BandSibling {
   id: string
-  icon: IconName
+  icon: IconRef
   label: string
   current: boolean
 }

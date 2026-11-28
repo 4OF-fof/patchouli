@@ -4,7 +4,7 @@ import { clock } from '../../media/PlayerBar/clock'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, type Library, type Project, thumbOf } from '../../model/library'
 import { type Candidate, type Hit, type Range, foldMap } from '../../model/search'
-import { Icon, type IconName, Kbd } from '@patchouli/ui'
+import { Icon, type IconName, type IconRef, Kbd } from '@patchouli/ui'
 import type { Action } from '../actions'
 import { middleClick } from '../tabs/newTab'
 import styles from './Results.module.css'
@@ -151,7 +151,7 @@ function Option(props: OptionProps) {
   )
 }
 
-const lead = (icon: IconName) => (
+const lead = (icon: IconRef) => (
   <span class={styles.lead}>
     <Icon name={icon} size={16} />
   </span>

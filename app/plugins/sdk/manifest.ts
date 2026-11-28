@@ -134,6 +134,11 @@ export interface Manifest {
   /** 機能の種類 → 機能の設定。 */
   types: Partial<Record<Type, Capability>>
   settings?: SettingDecl[]
+  /**
+   * アイコンの名前 → パッケージ内の SVG。スクリプトの画面・/ メニューの項目と、WASM の右クリックメニューの icon に名前で指定する。
+   * SVG は正方形の viewBox で 16 KB まで。形だけを使い、アプリ本体の文字色で塗る。アプリ本体のアイコン名と同じ名前は指定できない。
+   */
+  icons?: Record<string, string>
 }
 
 /** types のキーの一覧。 */
@@ -202,6 +207,11 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
           errors.push(`${t} の fetch の設定「${f.setting}」は settings の text の項目ではありません`)
       } else if (!new RegExp(rules.fetchHost).test(f.replace(/\.+$/, '').toLowerCase()))
         errors.push(`${t} の fetch の「${f}」は無効です（「example.com」のようにドメイン名を指定してください）`)
+  }
+  for (const [name, file] of Object.entries(m.icons ?? {})) {
+    if (!name.trim()) errors.push('icons の名前が空です')
+    if (!/\.svg$/i.test(file) || /^([a-z]:|[/\\])/i.test(file) || file.split(/[/\\]/).includes('..'))
+      errors.push(`icons の「${name}」は無効です（パッケージ内の .svg ファイルを指定してください）`)
   }
   const keys = new Set<string>()
   for (const s of m.settings ?? []) {

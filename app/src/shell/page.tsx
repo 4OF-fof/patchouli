@@ -5,7 +5,7 @@ import type { Library } from '../model/library'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from '../pages'
 import type { ScreenInfo } from '../plugins/types'
-import type { IconName } from '@patchouli/ui'
+import type { IconRef } from '@patchouli/ui'
 
 export interface PageEnv {
   lib: Accessor<Library>
@@ -17,7 +17,7 @@ export interface PageDef<V extends { s: string }> {
   kind: V['s']
   /** タブとパンくずに出す名前 */
   label: (v: V, env: PageEnv) => string
-  icon: (v: V, env: PageEnv) => IconName
+  icon: (v: V, env: PageEnv) => IconRef
   /** タブを書き出す形。省くとそのまま書き出す */
   save?: (v: V) => unknown
   /** 書き出した形から戻す。戻せないときは undefined。from はそのタブで 1 つ前の段 */
@@ -29,7 +29,7 @@ export interface PageDef<V extends { s: string }> {
 export interface Page<V> {
   kind: string
   label: (v: { s: string }, env: PageEnv) => string
-  icon: (v: { s: string }, env: PageEnv) => IconName
+  icon: (v: { s: string }, env: PageEnv) => IconRef
   save: (v: { s: string }) => unknown
   restore: (saved: Record<string, unknown>, env: PageEnv & { from?: View }) => V | undefined
   render: (v: { s: string }) => JSX.Element
