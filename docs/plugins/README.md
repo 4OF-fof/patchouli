@@ -50,6 +50,7 @@
    - `dist/` に `plugin.json`・`plugin.wasm`・`script.js` が出力される
    - `plugin.wasm` は `Cargo.toml` がある場合に `cargo build --release --target wasm32-wasip2` でビルドされる。WASM の SIMD（`simd128`）は有効になる
    - `script.js` は `script.ts` を esbuild で単一の ES モジュールにバンドルしたもの。`@patchouli/plugin` は SDK に解決される
+   - `.tsx`・`.jsx` は Solid の JSX として変換され、`solid-js`・`@solidjs/web` はアプリ本体の読み込んだものを参照する（[Solid で描く](script.md#solid-で描く)）
 
 6. アプリで動作確認する。設定の「開発者モード」を有効にし、次のいずれかを登録して「再読み込み」を押す。
    - 開発用プラグインのフォルダ：プラグインの親フォルダを登録する。直下のサブフォルダのうち `plugin.json` があるもの（`dist/` など）が読み込まれる

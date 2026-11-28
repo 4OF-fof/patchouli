@@ -44,6 +44,46 @@ export default definePlugin<Csv>({
 - `embed` の `el` はノート本文の幅になり、高さは描画内容に合わせて決まる
 - 画面 ID とカード ID には英数字・ハイフン・アンダースコアのみ使用できる
 
+## Solid で描く
+
+描画する関数はアプリ本体と同じ Solid で書ける。JSX は `.tsx` ファイルに書き、`@solidjs/web` の `render` の戻り値をクリーンアップ関数として返す。
+
+```tsx
+// Screen.tsx
+import type { ScreenApi } from '@patchouli/plugin'
+import { createSignal, onCleanup } from 'solid-js'
+import { render } from '@solidjs/web'
+
+function Screen(props: { api: ScreenApi }) {
+  const [items, setItems] = createSignal(props.api.items())
+  onCleanup(props.api.onChange(() => setItems(props.api.items())))
+  return <p>素材 {items().length} 件</p>
+}
+
+export const mountScreen = (el: HTMLElement, api: ScreenApi) => render(() => <Screen api={api} />, el)
+```
+
+```ts
+// script.ts
+import { definePlugin } from '@patchouli/plugin'
+import { mountScreen } from './Screen'
+
+export default definePlugin({
+  screens: { main: { label: '一覧', mount: mountScreen } },
+})
+```
+
+次のモジュールは build がアプリ本体の読み込んだものへの参照に書き換えるので、本体の画面と同じ Solid の実体で動く。
+
+| モジュール     | 内容                                                  |
+| -------------- | ----------------------------------------------------- |
+| `solid-js`     | シグナル・`For`・`Show` などの Solid の本体           |
+| `@solidjs/web` | `render` と、変換した JSX が使う DOM の関数           |
+
+- `.tsx`・`.jsx` は build が `@solidjs/compiler` で Solid の JSX として変換する
+- サブパス（`solid-js/internal` など）と `@solidjs/signals` を import すると build がエラーになる
+- 型チェックとビルドには `package.json` の `devDependencies` に `solid-js`・`@solidjs/web`（アプリ本体と同じ版）と `@solidjs/compiler` を入れ、`tsconfig.json` に `"jsx": "preserve"` と `"jsxImportSource": "@solidjs/web"` を指定する
+
 ## 共通の API
 
 どの API にもライブラリの操作（[ライブラリの操作](#ライブラリの操作)）と次のメソッドがある。
