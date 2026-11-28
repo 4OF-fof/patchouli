@@ -1,7 +1,7 @@
 import { flush } from 'solid-js'
-import { ms } from '@patchouli/motion'
+import { type Frames, type Timing, type Value, animate, linger, reduced, stopAll, timing } from '@patchouli/motion'
 
-const ID = 'tidy-row'
+const TAG = 'tidy-row'
 
 interface Box {
   h: number
@@ -16,6 +16,8 @@ interface Look {
   outline: string
   offset: string
 }
+
+type Style = Record<string, Value>
 
 const NONE: Box = { h: 0, mt: 0, mb: 0, pt: 0, pb: 0 }
 
@@ -43,7 +45,7 @@ const lookOf = (el: HTMLElement): Look => {
 }
 
 // 横は行の外へはみ出す枠線や背景を残し、縦だけ切る
-const frame = (b: Box): Keyframe => ({
+const frame = (b: Box): Style => ({
   boxSizing: 'border-box',
   overflowX: 'visible',
   overflowY: 'clip',
@@ -54,21 +56,17 @@ const frame = (b: Box): Keyframe => ({
   paddingBottom: `${b.pb}px`,
 })
 
-const look = (l: Look): Keyframe => ({ backgroundColor: l.bg, outline: l.outline, outlineOffset: l.offset })
+const look = (l: Look): Style => ({ backgroundColor: l.bg, outline: l.outline, outlineOffset: l.offset })
+
+const between = (a: Style, b: Style): Frames =>
+  Object.fromEntries(Object.entries(a).map(([k, v]) => [k, [v, b[k]] as const]))
+
+const play = (el: Element, frames: Frames, t: Timing) => animate(el, frames, { ...t, tag: TAG })
 
 const same = (a: Box, b: Box) => Math.abs(a.h - b.h) < 0.5 && a.mt === b.mt && a.mb === b.mb
 
 const rowsOf = (grid: HTMLElement) =>
   new Map([...grid.querySelectorAll<HTMLElement>(':scope > [data-row]')].map((el) => [el.dataset.row!, el]))
-
-const timingOf = (grid: HTMLElement) => {
-  const css = getComputedStyle(grid)
-  return {
-    duration: ms(css.getPropertyValue('--dur')),
-    easing: css.getPropertyValue('--ease').trim() || 'ease',
-    id: ID,
-  }
-}
 
 const near = (keys: string[], a: string, b: string) => {
   const i = keys.indexOf(a)
@@ -76,8 +74,7 @@ const near = (keys: string[], a: string, b: string) => {
   return i >= 0 && j >= 0 && Math.abs(i - j) === 1
 }
 
-const calm = (grid: HTMLElement | undefined) =>
-  !grid?.isConnected || !!grid.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches
+const calm = (grid: HTMLElement) => !grid.isConnected || reduced(grid)
 
 /** スクロールする枠の見えている所にかかるか */
 const seen = (port: HTMLElement, ...rs: (DOMRect | undefined)[]) => {
@@ -92,12 +89,9 @@ const fades = new WeakMap<HTMLElement, () => void>()
  * 行を作り直したとき、前の行の中身を新しい行に重ねて消しながら、新しい行の中身を出す。
  * 前の行の背景と枠線は新しい行の側で移すので、重ねるものからは外す。
  */
-function crossfade(el: HTMLElement, old: HTMLElement, at: DOMRect, timing: KeyframeAnimationOptions) {
-  for (const a of old.getAnimations({ subtree: true })) if (a.id === ID) a.cancel()
+function crossfade(el: HTMLElement, old: HTMLElement, at: DOMRect, t: Timing) {
+  stopAll(old, TAG, true)
   fades.get(old)?.()
-  old.removeAttribute('data-row')
-  old.setAttribute('aria-hidden', 'true')
-  old.inert = true
   const r = el.getBoundingClientRect()
   const position = el.style.position
   if (getComputedStyle(el).position === 'static') el.style.position = 'relative'
@@ -111,21 +105,21 @@ function crossfade(el: HTMLElement, old: HTMLElement, at: DOMRect, timing: Keyfr
     background: 'none',
     borderColor: 'transparent',
     outline: 'none',
-    pointerEvents: 'none',
   })
   const kids = [...el.children]
-  el.append(old)
-  for (const k of kids) k.animate([{ opacity: 0 }, { opacity: 1 }], timing)
+  const m = linger(old, { parent: el, drop: ['data-row'] }, (o) => play(o, { opacity: [1, 0] }, t))
+  for (const k of kids) play(k, { opacity: [0, 1] }, t)
   let done = false
   const end = () => {
     if (done) return
     done = true
+    m.stop()
     old.remove()
     el.style.position = position
     fades.delete(el)
   }
   fades.set(el, end)
-  old.animate([{ opacity: 1 }, { opacity: 0 }], { ...timing, fill: 'forwards' }).onfinish = end
+  void m.finished.then(end)
 }
 
 /**
@@ -142,14 +136,14 @@ export function morph(
   swap?: { from: string; to: string },
 ) {
   if (!grid || calm(grid)) return change()
-  const timing = timingOf(grid)
+  const t = timing(grid)
   const before = rowsOf(grid)
   const boxes = new Map([...before].map(([k, el]) => [k, boxOf(el)]))
   const looks = new Map([...before].map(([k, el]) => [k, lookOf(el)]))
   const rects = new Map([...before].map(([k, el]) => [k, el.getBoundingClientRect()]))
   for (const el of before.values()) {
     fades.get(el)?.()
-    for (const a of el.getAnimations({ subtree: true })) if (a.id === ID) a.cancel()
+    stopAll(el, TAG, true)
   }
   change()
   flush()
@@ -179,60 +173,34 @@ export function morph(
       .map((x) => heir.get(x))
       .find((x) => x?.isConnected)
     // Solid が外した行を、消える動きのあいだだけ元の位置に戻す
-    el.removeAttribute('data-row')
-    el.setAttribute('aria-hidden', 'true')
-    el.inert = true
-    grid.insertBefore(el, next ?? null)
-    el.animate(
-      [
-        { ...frame(boxes.get(k)!), opacity: 1 },
-        { ...frame(NONE), opacity: 0 },
-      ],
-      { ...timing, fill: 'forwards' },
-    ).onfinish = () => el.remove()
+    linger(el, { parent: grid, before: next, drop: ['data-row'] }, (row) =>
+      play(row, between({ ...frame(boxes.get(k)!), opacity: 1 }, { ...frame(NONE), opacity: 0 }), t),
+    )
   })
   for (const [k, el] of after) {
     const p = from.get(k)
     if (!seen(port, el.getBoundingClientRect(), p === undefined ? undefined : rects.get(p))) continue
     const to = boxOf(el)
     if (p === undefined) {
-      el.animate(
-        [
-          { ...frame(NONE), opacity: 0 },
-          { ...frame(to), opacity: 1 },
-        ],
-        timing,
-      )
+      play(el, between({ ...frame(NONE), opacity: 0 }, { ...frame(to), opacity: 1 }), t)
       continue
     }
     const old = before.get(p)!
     const b = boxes.get(p)!
     if (old === el && same(b, to)) continue
-    el.animate(
-      [
-        { ...frame(b), ...look(looks.get(p)!) },
-        { ...frame(to), ...look(lookOf(el)) },
-      ],
-      timing,
-    )
-    if (old !== el) crossfade(el, old, rects.get(p)!, timing)
+    play(el, between({ ...frame(b), ...look(looks.get(p)!) }, { ...frame(to), ...look(lookOf(el)) }), t)
+    if (old !== el) crossfade(el, old, rects.get(p)!, t)
   }
 }
 
 /** 表に加わった行のうち、port の見えている所にかかるものを高さ 0 から広げる。 */
 export function enter(grid: HTMLElement | undefined, port: HTMLElement, keys: string[]) {
   if (!grid || calm(grid) || keys.length === 0) return
-  const timing = timingOf(grid)
+  const t = timing(grid)
   const rows = rowsOf(grid)
   for (const k of keys) {
     const el = rows.get(k)
     if (!el || !seen(port, el.getBoundingClientRect())) continue
-    el.animate(
-      [
-        { ...frame(NONE), opacity: 0 },
-        { ...frame(boxOf(el)), opacity: 1 },
-      ],
-      timing,
-    )
+    play(el, between({ ...frame(NONE), opacity: 0 }, { ...frame(boxOf(el)), opacity: 1 }), t)
   }
 }
