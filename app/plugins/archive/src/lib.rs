@@ -5,7 +5,7 @@ wit_bindgen::generate!({
         package local:archive;
 
         world archive {
-            include patchouli:plugin/archive-role@0.15.0;
+            include patchouli:plugin/archive-role@0.16.0;
         }
     ",
     path: "../sdk/wit",

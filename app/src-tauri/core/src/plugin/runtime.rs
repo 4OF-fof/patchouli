@@ -3,7 +3,7 @@ use std::fs::{self, File as FsFile};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::SyncSender;
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -36,7 +36,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 15, 0);
+const WIT_VERSION: (u64, u64, u64) = (0, 16, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -889,25 +889,49 @@ impl patchouli::plugin::host::Host for HostState {
         self.connecting("fetch ")?;
         let reg = Arc::clone(self.reg.as_ref().ok_or("現在は接続できません")?);
         let i = self.index;
-        let allow = |u: &net::Url| reg.may_fetch_at(i, u.host_str().unwrap_or_default());
         let url = net::parse(&req.url)?;
-        allow(&url)?;
+        reg.may_fetch_at(i, url.host_str().unwrap_or_default())?;
+        let method = match req.method {
+            types::Method::Get => net::Method::Get,
+            types::Method::Post => net::Method::Post,
+            types::Method::Put => net::Method::Put,
+            types::Method::Patch => net::Method::Patch,
+            types::Method::Delete => net::Method::Delete,
+        };
         let headers: Vec<(String, String)> =
             req.headers.into_iter().map(|h| (h.name, h.value)).collect();
-        let sent = net::Request {
-            method: match req.method {
-                types::Method::Get => net::Method::Get,
-                types::Method::Post => net::Method::Post,
-                types::Method::Put => net::Method::Put,
-                types::Method::Patch => net::Method::Patch,
-                types::Method::Delete => net::Method::Delete,
-            },
-            url: &url,
-            headers: &headers,
-            body: req.body.as_deref(),
-        };
+        let body = req.body;
+        let timeout = net::timeout_of(req.timeout_ms);
+        let shown = url.to_string();
+        let (tx, rx) = mpsc::channel();
+        // 止めるよう頼まれたら応答を待たずに戻れるよう、裏のスレッドで送る。通信は打ち切りの時間まで裏に残る
+        std::thread::spawn(move || {
+            let sent = net::Request {
+                method,
+                url: &url,
+                headers: &headers,
+                body: body.as_deref(),
+                timeout,
+            };
+            let allow = |u: &net::Url| reg.may_fetch_at(i, u.host_str().unwrap_or_default());
+            let _ = tx.send(net::send(&sent, allow));
+        });
+        let stop = self.stop_probe();
         let begun = Instant::now();
-        let got = net::send(&sent, allow);
+        let got = loop {
+            match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(r) => break r,
+                Err(RecvTimeoutError::Timeout) if !stop() => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    break Err(format!(
+                        "{shown}: 止めるよう頼まれたため、応答を待つのをやめました"
+                    ));
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    break Err(format!("{shown}: 通信の処理が途中で止まりました"));
+                }
+            }
+        };
         self.outside += begun.elapsed();
         let r = got?;
         Ok(types::Fetched {

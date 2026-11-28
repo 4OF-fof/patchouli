@@ -3,8 +3,8 @@ wit_bindgen::generate!({
         package local:youtube;
 
         world youtube {
-            include patchouli:plugin/link-thumbnail-role@0.15.0;
-            include patchouli:plugin/link-details-role@0.15.0;
+            include patchouli:plugin/link-thumbnail-role@0.16.0;
+            include patchouli:plugin/link-details-role@0.16.0;
         }
     ",
     path: "../sdk/wit",
@@ -58,6 +58,7 @@ fn get(url: String) -> Result<Fetched, String> {
         url,
         headers: Vec::new(),
         body: None,
+        timeout_ms: None,
     })
 }
 

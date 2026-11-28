@@ -241,7 +241,13 @@ const framed = (head: unknown, body: Uint8Array) => {
 /** src-tauri/core/src/plugin/api/call.rs の plugin_fetch と合わせる。 */
 const fetchVia = async (plugin: string, url: string, init: FetchInit = {}): Promise<Fetched> => {
   const sent = typeof init.body === 'string' ? new TextEncoder().encode(init.body) : (init.body ?? new Uint8Array())
-  const ask = { plugin, url, method: init.method ?? 'GET', headers: Object.entries(init.headers ?? {}) }
+  const ask = {
+    plugin,
+    url,
+    method: init.method ?? 'GET',
+    headers: Object.entries(init.headers ?? {}),
+    timeout: init.timeout,
+  }
   const b = new Uint8Array(await invoke<ArrayBuffer>('plugin_fetch', framed(ask, sent)))
   const n = new DataView(b.buffer, b.byteOffset, 4).getUint32(0, true)
   const head: { status: number; url: string; type?: string; headers: Record<string, string> } = JSON.parse(

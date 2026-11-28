@@ -155,7 +155,7 @@ export default definePlugin({
 | `url`                | 対象の URL                                                                                                                                 |
 | `fetch(url, init?)`  | アプリ本体経由で HTTP リクエストを送り、`{ status, url, type?, headers, body }` を返す。CORS の制限を受けない。`plugin.json` の `fetch` に指定したホストのみ、最大 16 MB |
 
-`fetch` の `init` は `{ method?, headers?, body? }`。`method` は `GET`（既定）・`POST`・`PUT`・`PATCH`・`DELETE` のいずれかで、`GET` では `body` を送れない。
+`fetch` の `init` は `{ method?, headers?, body?, timeout? }`。`method` は `GET`（既定）・`POST`・`PUT`・`PATCH`・`DELETE` のいずれかで、`GET` では `body` を送れない。`timeout` は送信開始から受信完了までの時間の上限（ミリ秒）。省略時は 20 秒で、10 分を超える値は 10 分として扱う。
 
 `embed` はショートカットファイル（`.url`）をノートに埋め込んだ場合と、URL を直接ノートに埋め込んだ場合の両方で使われる。
 

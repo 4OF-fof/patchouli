@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.15.0;
+package patchouli:plugin@0.16.0;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -39,6 +39,8 @@ interface types {
     url: string,
     headers: list<header>,
     body: option<list<u8>>,
+    /// 送り始めてから受け取り終えるまでの時間の上限（ミリ秒）。none なら 20 秒。10 分より長い値は 10 分にする。
+    timeout-ms: option<u32>,
   }
 
   /// host の fetch で取ってきたもの。url はリダイレクトをたどったあとのもの。
@@ -273,6 +275,7 @@ interface host {
 
   /// HTTP で送り、結果を受け取る（16 MB まで）。link・action・page の機能の中でだけ使える。
   /// 行けるのは plugin.json の fetch に書いたホストだけで、リダイレクトの行き先も同じ。
+  /// 待っているあいだに止めるよう頼まれたら（job の中止・プラグインの再読み込み・アプリの終了など）、応答を待たずにエラーを返す。
   fetch: func(req: request) -> result<fetched, string>;
 
   log: func(message: string);

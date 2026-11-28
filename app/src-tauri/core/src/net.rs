@@ -7,7 +7,17 @@ pub use url::Url;
 
 /// 一度に取ってこられる大きさ。
 const LIMIT: u64 = 16 << 20;
+/// 打ち切るまでの時間を指定しないときの長さ。
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// プラグインが指定できる、打ち切るまでの時間の上限。
+const TIMEOUT_MAX: Duration = Duration::from_secs(600);
+
+/// プラグインが指定した打ち切るまでの時間（ミリ秒）。指定しなければ 20 秒にし、上限より長ければ上限にする。
+pub fn timeout_of(ms: Option<u32>) -> Duration {
+    ms.map_or(TIMEOUT, |ms| {
+        Duration::from_millis(ms.into()).min(TIMEOUT_MAX)
+    })
+}
 
 pub fn parse(url: &str) -> Result<Url, String> {
     let u = Url::parse(url).map_err(|e| format!("URL「{url}」が正しくありません：{e}"))?;
@@ -46,12 +56,13 @@ pub enum Method {
     Delete,
 }
 
-/// 送るもの。headers は名前と値。
+/// 送るもの。headers は名前と値。timeout は送り始めてから本文を受け取り終えるまでの長さ。
 pub struct Request<'a> {
     pub method: Method,
     pub url: &'a Url,
     pub headers: &'a [(String, String)],
     pub body: Option<&'a [u8]>,
+    pub timeout: Duration,
 }
 
 /// 受け取ったもの。headers は名前と値。
@@ -81,7 +92,7 @@ pub fn send(req: &Request, allow: impl Fn(&Url) -> Result<(), String>) -> Result
             return Err(format!("ヘッダー「{k}」は指定できません"));
         }
     }
-    send_within(req, allow, &Sent::default(), LIMIT, TIMEOUT)
+    send_within(req, allow, &Sent::default(), LIMIT)
 }
 
 /// 取得するときに付けるヘッダー。Cookie は最初の URL と同じホストにだけ送る。
@@ -103,8 +114,9 @@ pub fn get_within(
         url,
         headers: &[],
         body: None,
+        timeout,
     };
-    let r = send_within(&req, allow, sent, limit, timeout)?;
+    let r = send_within(&req, allow, sent, limit)?;
     Ok((r.head, r.body))
 }
 
@@ -123,11 +135,10 @@ fn send_within(
     allow: impl Fn(&Url) -> Result<(), String>,
     sent: &Sent,
     limit: u64,
-    timeout: Duration,
 ) -> Result<Reply, String> {
     let url = req.url;
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
+        .timeout_global(Some(req.timeout))
         .http_status_as_error(false)
         .max_redirects(0)
         .user_agent(concat!("Patchouli/", env!("CARGO_PKG_VERSION")))

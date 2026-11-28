@@ -139,6 +139,8 @@ export interface FetchInit {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   headers?: Record<string, string>
   body?: string | Uint8Array
+  /** 送信開始から受信完了までの時間の上限（ミリ秒）。省略時は 20 秒。10 分を超える値は 10 分として扱う。 */
+  timeout?: number
 }
 
 /** api.fetch のレスポンス。url はリダイレクト解決後の URL。 */

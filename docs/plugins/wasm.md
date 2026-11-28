@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.15.0;
-            include patchouli:plugin/call-role@0.15.0;
+            include patchouli:plugin/thumbnail-role@0.16.0;
+            include patchouli:plugin/call-role@0.16.0;
         }
     ",
     path: "patchouli/wit",
@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.15.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.16.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - `Cargo.toml` の `crate-type` には `cdylib` を指定する。必須の依存クレートは `wit-bindgen` のみ
 
 ## ロール一覧
@@ -205,7 +205,7 @@ export!(Csv);
 | `files`    | `create(name)`・`write(f, data)`：書き込み用ファイルの作成と書き込み                       | `create.asset`・`write.asset`・`export.file` のいずれか。`action` と job の中でのみ使用可能 |
 
 - `format` と `inspect` は `read.asset` を指定しなくても渡されたファイルを読み取れる
-- `host::fetch` は `fetched { status, url, headers, content-type, body }` を返す。`url` はリダイレクト解決後の URL であり、リダイレクト先も `fetch` に指定したホストに制限される。レスポンスボディは最大 16 MB。ステータスコードが 200 以外でも `Ok` として返る。`get` では `body` を送れない
+- `host::fetch` は `fetched { status, url, headers, content-type, body }` を返す。`url` はリダイレクト解決後の URL であり、リダイレクト先も `fetch` に指定したホストに制限される。レスポンスボディは最大 16 MB。ステータスコードが 200 以外でも `Ok` として返る。`get` では `body` を送れない。`request` の `timeout-ms` は送信開始から受信完了までの時間の上限（ミリ秒）。省略時は 20 秒で、10 分を超える値は 10 分として扱う。待機中に停止を求められると（job の中止・プラグインの再読み込み・アプリの終了など）応答を待たずに `Err` を返す
 - `socket::connect` は `ws`・`wss` の URL を受け付け、接続先は `fetch` に指定したホストに制限される。`Sec-WebSocket-Protocol` 以外のハンドシェイクのヘッダー（`Host`・`Upgrade`・`Sec-WebSocket-*` など）は指定できない。`receive` は `timeout-ms` のあいだに届かなければ `none` を返し、相手が閉じた場合は `Err` を返す。`connection` を破棄すると接続を閉じる
 - `commands::run` の引数に `file` を指定すると実ファイルパスに展開されてコマンドに渡される。標準入力は空で、`timeout-ms` 省略時は 30 秒でタイムアウトする
 - `commands::spawn` は終了を待たずに返る。同じ `name` のコマンドが動いている間は何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了時に、コマンドが起動したプロセスごと停止する。Windows ではアプリが異常終了した場合も停止する。`status` は `none`・`running`・`exited` を返し、`exited` には終了コードと標準出力・標準エラー出力の末尾 64 KB が入る

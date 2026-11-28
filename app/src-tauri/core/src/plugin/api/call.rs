@@ -115,6 +115,9 @@ struct FetchAsk {
     method: Option<String>,
     #[serde(default)]
     headers: Vec<(String, String)>,
+    /// 打ち切るまでの時間（ミリ秒）。スクリプトからは小数や u32 の範囲の外の値も届くので、as で範囲に収める。
+    #[serde(default)]
+    timeout: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -156,6 +159,7 @@ pub fn plugin_fetch(core: &Core, body: &[u8]) -> Result<Vec<u8>, String> {
             url: &url,
             headers: &ask.headers,
             body: (method != net::Method::Get).then_some(sent),
+            timeout: net::timeout_of(ask.timeout.map(|t| t as u32)),
         },
         allow,
     )?;
