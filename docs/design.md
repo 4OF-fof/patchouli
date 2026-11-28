@@ -179,7 +179,7 @@
 
 ## プラグインに公開するトークン
 
-プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。値は `app/packages/ui/tokens.css` の「公開」の節にある。同じ一覧を [script.md](plugins/script.md) と SDK の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
+プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。値は `app/packages/ui/tokens.css` と `app/packages/motion/tokens.css` の「公開」の節にある。同じ一覧を [script.md](plugins/script.md) と SDK の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
 
 | 種類 | トークン |
 | --- | --- |
@@ -189,5 +189,7 @@
 | 色 | `--accent`・`--accent-soft`・`--accent-ink`・`--danger`・`--ok`・`--hover` |
 | 角丸 | `--radius-sm`・`--radius-md`・`--radius-lg`・`--radius-full` |
 | 間隔 | `--space-2`〜`--space-48` |
+| 高さ | `--h-sm`・`--h-md` |
 | フォント | `--fs-tiny`〜`--fs-display`・`--f-sans`・`--f-mono` |
 | コード | `--base00`〜`--base0f` |
+| 動き | `--dur-fast`・`--dur`・`--ease` |

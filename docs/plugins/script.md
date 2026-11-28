@@ -274,5 +274,7 @@ export default definePlugin({
 | 色       | `--accent`・`--accent-soft`・`--accent-ink`・`--danger`・`--ok`・`--hover`         |
 | 角丸     | `--radius-sm`・`--radius-md`・`--radius-lg`・`--radius-full`                      |
 | 間隔     | `--space-2`・`-4`・`-6`・`-8`・`-12`・`-16`・`-24`・`-32`・`-48`                  |
+| 高さ     | `--h-sm`（24px。札・キー・小さなボタン）・`--h-md`（30px。ボタン・入力欄）         |
 | フォント | `--fs-tiny`・`-meta`・`-control`・`-body`・`-title`・`-name`・`-display`・`--f-sans`・`--f-mono` |
 | コード   | `--base00`〜`--base0f`                                                            |
+| 動き     | `--dur-fast`（ホバーと色の変化）・`--dur`（開閉と移動）・`--ease`（動き全般）     |

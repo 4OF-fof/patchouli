@@ -40,10 +40,15 @@ export type Token =
   | '--radius-lg'
   | '--radius-full'
   | `--space-${2 | 4 | 6 | 8 | 12 | 16 | 24 | 32 | 48}`
+  | '--h-sm'
+  | '--h-md'
   | `--fs-${'tiny' | 'meta' | 'control' | 'body' | 'title' | 'name' | 'display'}`
   | '--f-sans'
   | '--f-mono'
   | `--base0${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 'a' | 'b' | 'c' | 'd' | 'e' | 'f'}`
+  | '--dur-fast'
+  | '--dur'
+  | '--ease'
 
 export type * from './manifest.ts'
 export type * from './ops.ts'

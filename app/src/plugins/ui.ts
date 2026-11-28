@@ -1,6 +1,6 @@
 /*
  * 組み込み UI。プラグインの script.js の ES モジュールを、隔離せずに本体の画面で動かす。中身は default で書き出した PluginModule。
- * 本体の画面と同じ文書で動くので、SDK の Token に挙げた CSS 変数（@patchouli/ui の tokens.css の「公開」の節）を使え、
+ * 本体の画面と同じ文書で動くので、SDK の Token に挙げた CSS 変数（@patchouli/ui と @patchouli/motion の tokens.css の「公開」の節）を使え、
  * 描く場所の中では、ボタンや入力欄などの素の要素に本体と同じ見た目が付き、select は本体の一覧で開く（PluginView）。
  */
 import type { Api, Item, PluginModule } from '../../plugins/sdk'
