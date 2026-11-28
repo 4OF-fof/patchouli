@@ -1,7 +1,7 @@
 import { createSignal, onSettled } from 'solid-js'
-import { render } from '@solidjs/web'
-import type { Embed } from './NoteEditor'
-import { Icon, type IconName } from '@patchouli/ui'
+import { type JSX, render } from '@solidjs/web'
+import type { Embed, EmbedDraw } from './NoteEditor'
+import { HostProvider, Icon, type IconName } from '@patchouli/ui'
 import { AudioPlayer } from '../media/AudioPlayer/AudioPlayer'
 import { PluginView } from '../media/PluginView/PluginView'
 import { VideoPlayer } from '../media/VideoPlayer/VideoPlayer'
@@ -20,6 +20,12 @@ export interface EmbedHost {
   linkOf?: (url: string, part: Part) => LinkShown
 }
 
+/** 埋め込みは本文の外の render で描くので、エディタの窓を部品に届ける。 */
+const drawOf =
+  (view: () => JSX.Element): EmbedDraw =>
+  (el, host) =>
+    render(() => <HostProvider value={host}>{view()}</HostProvider>, el)
+
 /** URL の埋め込み。links のプラグインが受け持たなければ、ページの OGP からカードを作る。name はカードに出す名前。 */
 async function linkEmbed(url: string, host: EmbedHost, name?: string, thumb?: string): Promise<Embed> {
   const shown = host.linkOf?.(url, 'embed')
@@ -28,7 +34,7 @@ async function linkEmbed(url: string, host: EmbedHost, name?: string, thumb?: st
     return {
       kind: 'mount',
       key: `link:${ui.url}:${url}`,
-      mount: (el) => render(() => <PluginView url={ui.url} api={ui.api} link draw="embed" />, el),
+      mount: drawOf(() => <PluginView url={ui.url} api={ui.api} link draw="embed" />),
     }
   const page = await shown?.page().catch(() => undefined)
   return {
@@ -102,7 +108,7 @@ export async function embedOf(it: Item, host: EmbedHost): Promise<Embed> {
       return {
         kind: 'mount',
         key: `ui:${url}:${it.id}:${it.name}:${it.src}`,
-        mount: (el) => render(() => <PluginView url={url} api={make(item, 'embed', plugin)} draw="embed" />, el),
+        mount: drawOf(() => <PluginView url={url} api={make(item, 'embed', plugin)} draw="embed" />),
       }
   }
   const v = await host.view?.(it.id).catch(() => null)
@@ -118,11 +124,9 @@ export async function embedOf(it: Item, host: EmbedHost): Promise<Embed> {
     return {
       kind: 'mount',
       key: `video:${src}:${it.thumb}`,
-      mount: (el) =>
-        render(
-          () => <VideoPlayer src={src} poster={it.thumb} name={it.name} ratio={it.ratio} rate={false} local />,
-          el,
-        ),
+      mount: drawOf(() => (
+        <VideoPlayer src={src} poster={it.thumb} name={it.name} ratio={it.ratio} rate={false} local />
+      )),
       caption: captionOf('video', it.name, label),
     }
   if (v?.kind === 'audio' && src)
@@ -130,7 +134,7 @@ export async function embedOf(it: Item, host: EmbedHost): Promise<Embed> {
       kind: 'mount',
       // 波形はサムネイルと一緒にできるので、サムネイルが変わったら描き直す
       key: `audio:${src}:${it.thumb}`,
-      mount: (el) => render(() => <AudioEmbed it={it} waveform={host.waveform} />, el),
+      mount: drawOf(() => <AudioEmbed it={it} waveform={host.waveform} />),
       caption: captionOf('audio', it.name, label),
     }
   return card

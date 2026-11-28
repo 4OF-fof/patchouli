@@ -22,7 +22,7 @@ import type { CodeInfo, NotesInfo } from '../plugins/types'
 import { EMBED_SCALES, type Item, type Library, type Place, type TextChange, hrefOf, thumbOf } from '../model/library'
 import { onFlush } from '../model/persist'
 import type { SearchFn } from '../model/search'
-import { ICON_NAMES, Icon, type IconName, raise } from '@patchouli/ui'
+import { ICON_NAMES, Icon, type IconName, raise, useHost } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { Picker } from '../shell/search/Picker'
 import { QuickView } from './QuickView'
@@ -48,7 +48,7 @@ import { MathSyntax } from './math'
 import styles from './NoteEditor.module.css'
 import { backLayer, selectionLayer } from './selection'
 
-export type { Embed } from './live'
+export type { Embed, EmbedDraw } from './live'
 export type { CodeBlock, CodeMounted, CodeView } from './code'
 
 /** ノートの書き方のうち、プラグイン（コア機能を含む）が足すもの。 */
@@ -292,6 +292,7 @@ export function NoteEditor(props: NoteEditorProps) {
     urlEmbedOf: async (url, image) => props.urlEmbedOf?.(url, image),
     onOpenRef: (id) => props.onOpenRef?.(id),
     codeOf: (lang) => syntax().codeOf(lang),
+    host: useHost(),
     classes: styles,
   }
 

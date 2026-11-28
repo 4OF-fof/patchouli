@@ -7,6 +7,7 @@
  * Node 22.18 以上と esbuild（プラグインのフォルダから見つかるもの）が要る。Cargo.toml があれば、cargo と wasm32-wasip2 も要る。
  * .tsx・.jsx は Solid の JSX として変換するため、それらがあれば @solidjs/compiler も要る。
  * shared.ts に挙げたモジュールはアプリ本体が置いた表から実行時に受け取る。
+ * .module.css は CSS Modules として script.js に入れ、アプリ本体が読み込むときに画面に入れる。素の .css は読み込めない。
  */
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -108,56 +109,137 @@ function cargo(dir: string): Promise<string> {
   })
 }
 
-/** script.ts を、1 つの ES モジュールにまとめる。 */
-async function bundle(dir: string, entry: string, out: string) {
+const CSS_MODULES = 'patchouli-css'
+/** CSS Modules の読み込みを、ほかの onResolve に回さず esbuild の解決に任せる印。 */
+const RESOLVING = Symbol('resolving')
+
+/**
+ * CSS Modules のクラス名の頭に付ける、プラグインごとの印。esbuild は読み込んだパスのファイル名からクラス名を作り、
+ * 名前の付け方を変えられないので、ファイル名の頭にこれを足して、ほかのプラグインと重ならないようにする。
+ * 頭の数字は名前から落ちるので、数字で始まる ID には文字を足す。
+ */
+const cssPrefix = (id: string) => {
+  const name = id.replace(/[^a-z0-9]/g, '_')
+  return /^[a-z]/.test(name) ? name : `p${name}`
+}
+
+/** CSS をアプリ本体に渡す、script.js の名前付きの export。 */
+const CSS_EXPORT = 'css'
+
+/** script.ts を、1 つの ES モジュールにまとめる。.module.css は CSS Modules にして、script.js の export の css に入れる。 */
+async function bundle(dir: string, entry: string, out: string, id: string) {
   const esbuild = await loadPackage<Esbuild>(dir, 'esbuild')
   let compiler: Promise<Compiler> | undefined
-  await esbuild.build({
-    entryPoints: [entry],
-    outfile: path.join(out, SCRIPT),
-    absWorkingDir: dir,
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2023',
-    minify: true,
-    charset: 'utf8',
-    logLevel: 'warning',
-    plugins: [
-      {
-        name: 'patchouli',
-        setup(b) {
-          b.onResolve({ filter: /^@patchouli\/plugin$/ }, () => ({ path: SDK }))
-          b.onResolve({ filter: HOST_IMPORT }, (a) =>
-            isShared(a.path)
-              ? { path: a.path, namespace: 'patchouli-shared' }
-              : {
+  const prefix = cssPrefix(id)
+  const target = 'es2023'
+  const run = (minifyIdentifiers: boolean) =>
+    esbuild.build({
+      entryPoints: [entry],
+      outfile: path.join(out, SCRIPT),
+      absWorkingDir: dir,
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      target,
+      minifyWhitespace: true,
+      minifySyntax: true,
+      minifyIdentifiers,
+      charset: 'utf8',
+      logLevel: 'warning',
+      write: false,
+      metafile: true,
+      plugins: [
+        {
+          name: 'patchouli',
+          setup(b) {
+            b.onResolve({ filter: /\.css$/ }, async (a) => {
+              if (a.pluginData === RESOLVING) return undefined
+              if (!a.path.endsWith('.module.css'))
+                return {
                   errors: [
                     {
-                      text: `${a.path} は script.js に入れられません。アプリ本体から受け取れるのは ${SHARED.join('・')} です`,
+                      text: `${a.path} は読み込めません。CSS は .module.css に書いてください（クラス名をほかのプラグインや本体と重ならない名前にするため）`,
                     },
                   ],
-                },
-          )
-          b.onLoad({ filter: /.*/, namespace: 'patchouli-shared' }, (a) => ({
-            contents: sharedModule(a.path),
-            loader: 'js',
-          }))
-          b.onLoad({ filter: /\.[jt]sx$/ }, async (a) => {
-            compiler ??= loadPackage<Compiler>(dir, '@solidjs/compiler')
-            const { transform } = await compiler
-            const { code } = transform(await fs.promises.readFile(a.path, 'utf8'), {
-              filename: a.path,
-              generate: 'dom',
-              hydratable: false,
-              dev: false,
+                }
+              const r = await b.resolve(a.path, {
+                kind: a.kind,
+                importer: a.importer,
+                resolveDir: a.resolveDir,
+                pluginData: RESOLVING,
+              })
+              if (r.errors.length) return { errors: r.errors }
+              return {
+                path: path.join(path.dirname(r.path), `${prefix}.${path.basename(r.path)}`),
+                namespace: CSS_MODULES,
+                pluginData: r.path,
+              }
             })
-            return { contents: code, loader: a.path.endsWith('.tsx') ? 'ts' : 'js' }
-          })
+            b.onLoad({ filter: /.*/, namespace: CSS_MODULES }, async (a) => {
+              const file: string = a.pluginData
+              return {
+                contents: await fs.promises.readFile(file, 'utf8'),
+                loader: 'local-css',
+                resolveDir: path.dirname(file),
+              }
+            })
+            b.onResolve({ filter: /^@patchouli\/plugin$/ }, () => ({ path: SDK }))
+            b.onResolve({ filter: HOST_IMPORT }, (a) =>
+              isShared(a.path)
+                ? { path: a.path, namespace: 'patchouli-shared' }
+                : {
+                    errors: [
+                      {
+                        text: `${a.path} は script.js に入れられません。アプリ本体から受け取れるのは ${SHARED.join('・')} です`,
+                      },
+                    ],
+                  },
+            )
+            b.onLoad({ filter: /.*/, namespace: 'patchouli-shared' }, (a) => ({
+              contents: sharedModule(a.path),
+              loader: 'js',
+            }))
+            b.onLoad({ filter: /\.[jt]sx$/ }, async (a) => {
+              compiler ??= loadPackage<Compiler>(dir, '@solidjs/compiler')
+              const { transform } = await compiler
+              const { code } = transform(await fs.promises.readFile(a.path, 'utf8'), {
+                filename: a.path,
+                generate: 'dom',
+                hydratable: false,
+                dev: false,
+              })
+              return { contents: code, loader: a.path.endsWith('.tsx') ? 'ts' : 'js' }
+            })
+          },
         },
-      },
-    ],
-  })
+      ],
+    })
+  const fileOf = (r: Awaited<ReturnType<typeof run>>, ext: string) => r.outputFiles.find((f) => f.path.endsWith(ext))
+  let built = await run(true)
+  const exported = Object.entries(built.metafile.outputs).some(
+    ([file, o]) => file.endsWith('.js') && o.exports.includes(CSS_EXPORT),
+  )
+  if (exported)
+    throw new Error(`${entry}: 「${CSS_EXPORT}」は .module.css を渡すのに使うので、script.ts から export できません`)
+  let code = fileOf(built, '.js')?.text
+  // 識別子を縮めると CSS Modules のクラス名も 1 文字になり、ほかのプラグインと重なる。
+  // CSS があれば識別子を縮めずに作り直し、CSS を export に足してから JS の識別子だけを縮める
+  if (fileOf(built, '.css')) {
+    built = await run(false)
+    const css = fileOf(built, '.css')?.text ?? ''
+    const js = fileOf(built, '.js')?.text ?? ''
+    code = (
+      await esbuild.transform(`${js}export const ${CSS_EXPORT}=${JSON.stringify(css)};`, {
+        loader: 'js',
+        format: 'esm',
+        target,
+        minify: true,
+        charset: 'utf8',
+      })
+    ).code
+  }
+  if (code === undefined) throw new Error(`${entry}: ${SCRIPT} が出力されませんでした`)
+  fs.writeFileSync(path.join(out, SCRIPT), code)
 }
 
 export interface BuildOptions {
@@ -176,7 +258,7 @@ export async function build(dir: string, opts: BuildOptions = {}) {
   if (opts.wasm !== false && fs.existsSync(path.join(dir, 'Cargo.toml')))
     fs.copyFileSync(await cargo(dir), path.join(out, 'plugin.wasm'))
   const entry = path.join(dir, SCRIPT.replace(/\.js$/, '.ts'))
-  if (fs.existsSync(entry)) await bundle(dir, entry, out)
+  if (fs.existsSync(entry)) await bundle(dir, entry, out, m.id)
   fs.copyFileSync(path.join(dir, 'plugin.json'), path.join(out, 'plugin.json'))
   return { manifest: m, out }
 }

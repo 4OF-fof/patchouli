@@ -5,11 +5,12 @@ import { prefs } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import type { Fit, HoverHost } from '../../plugins/types'
 import { loadUi } from '../../plugins/ui'
+import { type Host as UiHost, useHost } from '@patchouli/ui'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
 import styles from './HoverPreview.module.css'
 
-type Draw = (el: HTMLElement) => void | (() => void)
+type Draw = (el: HTMLElement, host: () => UiHost) => void | (() => void)
 
 const Host = createContext<HoverHost>({})
 
@@ -41,7 +42,7 @@ export function useHoverPreview() {
           <PluginHover
             draw={async () => {
               const mod = await loadUi(p.url)
-              return mod.hover && ((el) => mod.hover?.(el, p.api))
+              return mod.hover && ((el, win) => mod.hover?.(el, p.api, win))
             }}
             fallback={media}
           />
@@ -55,7 +56,7 @@ export function useHoverPreview() {
             const p = await link(it)
             if (!p) return undefined
             const mod = await loadUi(p.url)
-            return mod.links?.hover && ((el) => mod.links?.hover?.(el, p.api))
+            return mod.links?.hover && ((el, win) => mod.links?.hover?.(el, p.api, win))
           }}
         />
       )
@@ -151,13 +152,14 @@ function PluginHover(props: { draw: () => Promise<Draw | undefined>; fallback?: 
   let el!: HTMLSpanElement
   let off: (() => void) | undefined
   let closed = false
+  const host = useHost()
   const [fallen, setFallen] = createSignal(false)
   onSettled(() => {
     props
       .draw()
       .then((draw) => {
         if (closed) return
-        if (draw) off = draw(el) ?? undefined
+        if (draw) off = draw(el, host) ?? undefined
         else setFallen(true)
       })
       .catch((e: unknown) => console.warn('ホバー表示を描けない', e))

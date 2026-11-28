@@ -27,40 +27,66 @@ export default definePlugin<Csv>({
 
 `default` エクスポートに、`plugin.json` の `types` に書いた種類のプロパティを定義する。
 
-| プロパティ       | `types`  | 内容                                                                                                   |
-| ---------------- | -------- | ------------------------------------------------------------------------------------------------------ |
-| `mount(el, api)` | `format` | 詳細表示を描画する。`false` を返すと WASM の `view` の画像か、アプリ本体が読める形式ならその表示に切り替わる |
-| `hover(el, api)` | `format` | サムネイルにカーソルを合わせたときのホバー表示を描画する                                               |
-| `embed(el, api)` | `format` | ノートへの埋め込み表示を描画する                                                                       |
-| `links`          | `link`   | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                 |
-| `code`           | `note`   | 言語名 → `{ render(el, api), update?(el, api) }`                                                       |
-| `slash`          | `note`   | ノートの `/` メニューに追加する項目の配列                                                              |
-| `screens`        | `page`   | 画面 ID → `{ label, icon?, app?, tab?, mount(el, api) }`                                                 |
-| `covers`         | `page`   | カード ID → `{ label, note?, multiple?, mount(el, api) }`                                              |
-| `inspect`        | `inspect` | `{ label?, mount(el, api) }`。素材の詳細欄の節                                                        |
+| プロパティ             | `types`   | 内容                                                                                                         |
+| ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
+| `mount(el, api, host)` | `format`  | 詳細表示を描画する。`false` を返すと WASM の `view` の画像か、アプリ本体が読める形式ならその表示に切り替わる |
+| `hover(el, api, host)` | `format`  | サムネイルにカーソルを合わせたときのホバー表示を描画する                                                     |
+| `embed(el, api, host)` | `format`  | ノートへの埋め込み表示を描画する                                                                             |
+| `links`                | `link`    | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                       |
+| `code`                 | `note`    | 言語名 → `{ render(el, api, host), update?(el, api) }`                                                       |
+| `slash`                | `note`    | ノートの `/` メニューに追加する項目の配列                                                                    |
+| `screens`              | `page`    | 画面 ID → `{ label, icon?, app?, tab?, mount(el, api, host) }`                                               |
+| `covers`               | `page`    | カード ID → `{ label, note?, multiple?, mount(el, api, host) }`                                              |
+| `inspect`              | `inspect` | `{ label?, mount(el, api, host) }`。素材の詳細欄の節                                                         |
 
 - 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
+- `host` は描画領域のある窓（`Host`）を返す関数。タブを別のウィンドウに出すと返す窓が変わる。`@patchouli/ui` のポップオーバー・ダイアログ・ツールチップなどをその窓に出すには、描く根を `HostProvider` で包む（[Solid で描く](#solid-で描く)）。包まない部品はアプリ本体の窓に出る
+- `script.ts` から `css` という名前を export することはできない（build が `.module.css` を渡すのに使う）
 - `hover` はカーソルを合わせているサムネイル 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能
 - `embed` の `el` はノート本文の幅になり、高さは描画内容に合わせて決まる
 - 画面 ID とカード ID には英数字・ハイフン・アンダースコアのみ使用できる
 
 ## Solid で描く
 
-描画する関数はアプリ本体と同じ Solid で書ける。JSX は `.tsx` ファイルに書き、`@solidjs/web` の `render` の戻り値をクリーンアップ関数として返す。
+描画する関数はアプリ本体と同じ Solid で書ける。JSX は `.tsx` ファイルに書き、`@solidjs/web` の `render` の戻り値をクリーンアップ関数として返す。`render` の根はアプリ本体と別なので、`@patchouli/ui` の部品を使うときは根を `HostProvider` で包み、第 3 引数の `host` を渡す。
 
 ```tsx
 // Screen.tsx
-import type { ScreenApi } from '@patchouli/plugin'
+import type { Host, ScreenApi } from '@patchouli/plugin'
+import { Button, HostProvider } from '@patchouli/ui'
 import { createSignal, onCleanup } from 'solid-js'
 import { render } from '@solidjs/web'
+import styles from './Screen.module.css'
 
 function Screen(props: { api: ScreenApi }) {
   const [items, setItems] = createSignal(props.api.items())
   onCleanup(props.api.onChange(() => setItems(props.api.items())))
-  return <p>素材 {items().length} 件</p>
+  return (
+    <div class={styles.root}>
+      <p>素材 {items().length} 件</p>
+      <Button onClick={() => props.api.toast('押しました')}>押す</Button>
+    </div>
+  )
 }
 
-export const mountScreen = (el: HTMLElement, api: ScreenApi) => render(() => <Screen api={api} />, el)
+export const mountScreen = (el: HTMLElement, api: ScreenApi, host: () => Host) =>
+  render(
+    () => (
+      <HostProvider value={host}>
+        <Screen api={api} />
+      </HostProvider>
+    ),
+    el,
+  )
+```
+
+```css
+/* Screen.module.css */
+.root {
+  display: flex;
+  gap: var(--space-8);
+  align-items: center;
+}
 ```
 
 ```ts
@@ -86,7 +112,19 @@ export default definePlugin({
 - サブパス（`solid-js/internal` など）と `@solidjs/signals` を import すると build がエラーになる
 - 型チェックとビルドには `package.json` の `devDependencies` に `solid-js`・`@solidjs/web`（アプリ本体と同じ版）と `@solidjs/compiler` を入れ、`tsconfig.json` に `"jsx": "preserve"` と `"jsxImportSource": "@solidjs/web"` を指定する
 - `@patchouli/ui` と `@patchouli/motion` の型の宣言は SDK の `patchouli/types/` にある。`tsconfig.json` の `paths` で `@patchouli/ui` を `./patchouli/types/ui/index.d.ts`、`@patchouli/motion` を `./patchouli/types/motion/index.d.ts` に向ける
-- テンプレート（patchouli-plugin-template）には、ここまでの設定が入っている
+- テンプレート（patchouli-plugin-template）には、ここまでの設定と次の節の設定が入っている
+
+### 独自のスタイル
+
+部品にない見た目は CSS Modules（`Name.module.css`）に書き、`import styles from './Name.module.css'` で読み込んで `class={styles.root}` のように使う。Solid を使わないスクリプトでも同じように読み込める。
+
+- build はクラス名を、プラグイン ID とファイル名を頭に付けた名前（`sample_Card_root` など）にして、ほかのプラグインやアプリ本体と重ならないようにする。`composes` と `:global(...)` も使える
+- CSS は `script.js` に入り、アプリ本体がスクリプトを読み込むときにアプリの画面に入れる。別のウィンドウに出したタブにも効き、`@patchouli/ui` のポップオーバーのように描画領域の外に出る要素にも効く
+- 描画領域の外にも効くため、要素のセレクタ（`button` など）や `:global(...)` で書いたものはアプリ本体の画面にも効く。クラスで書く
+- 部品の `class` プロパティに渡したクラスは、部品のクラスより後に読み込まれるため、同じ詳細度なら部品の見た目を上書きできる
+- 素の `.css`（`.module.css` でないもの）を import すると build がエラーになる
+- プラグインを読み直すと前の CSS は外れる。読み直す前から開いている画面の分は、その画面を閉じるまで残る
+- 型の宣言は SDK の `patchouli/css.d.ts` にある。`tsconfig.json` の `include` に `"patchouli/css.d.ts"` を足す
 
 ## 共通の API
 
@@ -260,7 +298,7 @@ export default definePlugin({
 
 ## スタイルと UI 要素
 
-- 下の表のアプリ本体の CSS 変数を利用できる。`@patchouli/ui` の部品もこの変数で描かれる。SDK の `Token` 型も同じ一覧で、表にない変数は予告なく変わる。独自スタイルは `<style>` 要素を `el` 内に追加し、他の要素と衝突しないクラス名を付ける
+- 下の表のアプリ本体の CSS 変数を利用できる。`@patchouli/ui` の部品もこの変数で描かれる。SDK の `Token` 型も同じ一覧で、表にない変数は予告なく変わる。独自スタイルは CSS Modules で書く（[独自のスタイル](#独自のスタイル)）
 - `mount`・`embed`・`screens`・`code`・`covers`・`inspect` の描画領域内では、標準の `button`・`input`・`select`・`textarea` にアプリ本体と統一されたスタイルが適用される（プラグイン側の CSS で上書き可能）
 - `select` 要素をクリックするとアプリ本体のカスタムドロップダウンが開く。選択時は標準の `select` と同様に `value` が更新され、`input` イベントと `change` イベントが発火する
 - `data-tip` 属性を付けた要素にはアプリ本体のツールチップが表示される

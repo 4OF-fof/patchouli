@@ -42,7 +42,7 @@ import type {
 import type { Caller, Detail, FetchInit, Fetched, LinkApi, OwnApi, PageApi } from '../../plugins/sdk'
 import { type OpCall, opsOf } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
-import { type UiApi, type UiItem, type UiModule, loadUi } from '../plugins/ui'
+import { type UiApi, type UiItem, type UiModule, loadUi, retireStyles } from '../plugins/ui'
 import type {
   ArchiveActions,
   ArchiveEntry,
@@ -490,6 +490,7 @@ export function tauriBackend(): Backend {
     async reloadPlugins(wait) {
       const s = await invoke<TauriLibrary>('reload_plugins', { wait })
       uiVersion++
+      retireStyles()
       return openedOf(s)
     },
     async saveItem(id, patch) {

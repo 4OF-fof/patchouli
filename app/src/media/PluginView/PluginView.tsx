@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { CodeApi, CodeModule, CoverApi, InspectApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
-import { type UiApi, loadUi } from '../../plugins/ui'
-import { Menu } from '@patchouli/ui'
+import { type UiApi, holdStyle, loadUi } from '../../plugins/ui'
+import { Menu, useHost } from '@patchouli/ui'
 import { message } from '../../model/busy'
 import styles from './PluginView.module.css'
 
@@ -37,6 +37,8 @@ const optionsOf = (s: HTMLSelectElement) =>
 export function PluginView(props: PluginViewProps) {
   let root!: HTMLDivElement
   let el!: HTMLDivElement
+  // プラグインの描く根は本体と別の render なので、部品を出す窓は描く関数に渡す
+  const host = useHost()
   const [error, setError] = createSignal<string>()
   // プラグインが描いた素の select は、OS の一覧の代わりに本体の一覧で開く。値と input・change は素の select と同じに扱う
   const [picking, setPicking] = createSignal<HTMLSelectElement>()
@@ -82,6 +84,7 @@ export function PluginView(props: PluginViewProps) {
     root.addEventListener('keydown', onSelectKey, true)
   })
   let unmount: (() => void) | undefined
+  let release: (() => void) | undefined
   let closed = false
   const [code, setCode] = createSignal<CodeModule>()
   const codeApi = () => (props.code !== undefined ? props.api : undefined)
@@ -96,7 +99,7 @@ export function PluginView(props: PluginViewProps) {
         else {
           unmount?.()
           el.replaceChildren()
-          unmount = c.render(el, api) ?? undefined
+          unmount = c.render(el, api, host) ?? undefined
         }
       } catch (e) {
         setError(`プラグインの表示に失敗しました：${message(e)}`)
@@ -123,39 +126,40 @@ export function PluginView(props: PluginViewProps) {
     loadUi(props.url)
       .then(async (mod) => {
         if (closed) return
+        release = holdStyle(props.url)
         if (props.code !== undefined) {
           const c = mod.code?.[props.code]
           if (!c) throw new Error(`コードブロックの関数（code.${props.code}.render）が見つかりません`)
-          unmount = c.render(el, props.api) ?? undefined
+          unmount = c.render(el, props.api, host) ?? undefined
           setCode(() => c)
           return
         }
         if (props.screen !== undefined) {
           const screen = mod.screens?.[props.screen]
           if (!screen) throw new Error(`画面の関数（screens.${props.screen}.mount）が見つかりません`)
-          unmount = screen.mount(el, props.api) ?? undefined
+          unmount = screen.mount(el, props.api, host) ?? undefined
           return
         }
         if (props.cover !== undefined) {
           const cover = mod.covers?.[props.cover]
           if (!cover) throw new Error(`カードの関数（covers.${props.cover}.mount）が見つかりません`)
-          unmount = cover.mount(el, props.api) ?? undefined
+          unmount = cover.mount(el, props.api, host) ?? undefined
           return
         }
         if (props.inspect) {
           if (!mod.inspect) throw new Error('詳細欄の関数（inspect.mount）が見つかりません')
-          unmount = mod.inspect.mount(el, props.api) ?? undefined
+          unmount = mod.inspect.mount(el, props.api, host) ?? undefined
           return
         }
         if (props.link) {
           const fn = mod.links?.[draw]
           if (!fn) throw new Error(`URL の${what}の関数（links.${draw}）が見つかりません`)
-          unmount = fn(el, props.api) ?? undefined
+          unmount = fn(el, props.api, host) ?? undefined
           return
         }
         const fn = mod[draw]
         if (!fn) throw new Error(`${what}の関数（${draw}）が見つかりません`)
-        await settle(fn(el, props.api))
+        await settle(fn(el, props.api, host))
       })
       .catch((e: unknown) => setError(`プラグインの表示に失敗しました：${message(e)}`))
       .finally(() => closed || props.onReady?.())
@@ -167,6 +171,7 @@ export function PluginView(props: PluginViewProps) {
     } catch (e) {
       console.warn('プラグインの表示を閉じられない', e)
     }
+    release?.()
   })
   return (
     <div ref={root} class={`${styles.root} ${props.class ?? ''}`}>

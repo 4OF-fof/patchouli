@@ -3,6 +3,7 @@ import { render } from '@solidjs/web'
 import type { CodeApi, CodeImage, FetchInit, Fetched, OwnApi } from '../../plugins/sdk'
 import { type CodeView, type NoteSyntax, syntaxOf } from './NoteEditor'
 import { PluginView } from '../media/PluginView/PluginView'
+import { HostProvider } from '@patchouli/ui'
 import { message } from '../model/busy'
 import { cleanSvg } from '../plugins/svg'
 import type { CodeInfo, NotesInfo, UiRef } from '../plugins/types'
@@ -24,7 +25,7 @@ function scriptView(c: CodeInfo, url: string, host: CodeHost): CodeView {
   return {
     interactive: true,
     class: styles.script,
-    mount(el, block) {
+    mount(el, block, win) {
       const [source, setSource] = createSignal(block.source)
       const api: CodeApi = {
         ...host.own(c.plugin),
@@ -37,7 +38,14 @@ function scriptView(c: CodeInfo, url: string, host: CodeHost): CodeView {
           renderCode ? renderCode(c.plugin, c.lang, source()) : unavailable(' WASM による描画を利用できません'),
         fetch: (u, init) => (fetch ? fetch(c.plugin, u, init) : unavailable('データを取得できません')),
       }
-      const dispose = render(() => <PluginView url={url} api={api} code={c.lang} />, el)
+      const dispose = render(
+        () => (
+          <HostProvider value={win}>
+            <PluginView url={url} api={api} code={c.lang} />
+          </HostProvider>
+        ),
+        el,
+      )
       return { update: (b) => setSource(b.source), destroy: dispose }
     },
   }

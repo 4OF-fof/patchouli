@@ -12,6 +12,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { GFM, parser as markdownParser } from '@lezer/markdown'
+import type { Host } from '@patchouli/ui'
 import { targetOf } from '../model/library'
 import { type CodeView, CodeWidget, fenceOf } from './code'
 import { MathSyntax, MathView, mathElement, mathSource } from './math'
@@ -24,18 +25,18 @@ export const escapeLabel = (s: string) => s.replace(/[\\[\]]/g, '\\$&')
 /** Ctrl+クリックで開ける外の URL。 */
 export const WEB = /^https?:\/\//i
 
-/** 渡された要素に描き、消すときに呼ぶ関数を返す */
-type Draw = (el: HTMLElement) => () => void
+/** 渡された要素に描き、消すときに呼ぶ関数を返す。本文の外で描くので、部品を出す窓（host）もここで受け取る */
+export type EmbedDraw = (el: HTMLElement, host: () => Host) => () => void
 
 export type Embed =
   /** caption があれば、下に名前などを添える */
-  | { kind: 'image'; src: string; caption?: Draw }
+  | { kind: 'image'; src: string; caption?: EmbedDraw }
   /** error があれば、埋め込めないことを知らせるカードにする。label は名前の後ろに添える。name があれば、素材の名前の代わりに出す */
   | { kind: 'card'; thumb?: string; name?: string; label?: string; error?: string }
   /** 外のページ。画像に名前を重ね、下に site を添える */
   | { kind: 'page'; image?: string; title: string; site: string }
   /** 中身を mount で描く。key が同じあいだは描き直さない */
-  | { kind: 'mount'; key: string; mount: Draw; caption?: Draw }
+  | { kind: 'mount'; key: string; mount: EmbedDraw; caption?: EmbedDraw }
 
 export interface LiveHooks {
   nameOf: (id: string) => string | undefined
@@ -45,6 +46,8 @@ export interface LiveHooks {
   onOpenRef: (id: string) => void
   /** コードブロックの言語（小文字）ごとの描き方。なければコードのまま見せる。 */
   codeOf?: (lang: string) => CodeView | undefined
+  /** エディタのある窓。埋め込みとコードブロックに渡す。 */
+  host: () => Host
   classes: Record<string, string | undefined>
 }
 
@@ -423,25 +426,25 @@ class EmbedView extends WidgetType {
 
   /** 中身を描く。同じ中身を描いてあれば false を返す。 */
   private show(dom: HTMLElement, view: EditorView, e: Embed, name: string) {
-    const { classes } = this.hooks
+    const { classes, host } = this.hooks
     const sig = e.kind === 'mount' ? `mount:${e.key}` : JSON.stringify(e)
     if (drawn.get(dom)?.sig === sig) return false
     unmount(dom)
     delete dom.dataset.wide
     const off: (() => void)[] = []
     drawn.set(dom, { sig, off })
-    const caption = (put: Draw | undefined) => {
+    const caption = (put: EmbedDraw | undefined) => {
       if (!put) return
       const el = spanOf(classes.caption, '')
       dom.append(el)
-      off.push(put(el))
+      off.push(put(el, host))
     }
     if (e.kind === 'mount') {
       const box = document.createElement('span')
       box.className = classes.mounted ?? ''
       dom.dataset.wide = 'true'
       dom.replaceChildren(box)
-      off.push(e.mount(box))
+      off.push(e.mount(box, host))
       caption(e.caption)
       return true
     }
@@ -849,10 +852,13 @@ function build(state: EditorState, h: LiveHooks, version: number, embeds: Embeds
           const body = fence?.body
           const widget =
             view && body
-              ? new CodeWidget(view, lang, body.from <= body.to ? state.sliceDoc(body.from, body.to) : '', {
-                  view: cls('codeView'),
-                  edit: cls('codeEdit'),
-                })
+              ? new CodeWidget(
+                  view,
+                  lang,
+                  body.from <= body.to ? state.sliceDoc(body.from, body.to) : '',
+                  { view: cls('codeView'), edit: cls('codeEdit') },
+                  h.host,
+                )
               : undefined
           if (widget) {
             if (!show) {

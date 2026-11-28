@@ -56,16 +56,72 @@ const isModule = (m: unknown): m is UiModule =>
   isSlash(Reflect.get(m, 'slash')) &&
   isInspect(Reflect.get(m, 'inspect'))
 
+/**
+ * スクリプトの CSS（build が .module.css をまとめ、名前付きの export の css に入れたもの）。
+ * 本体の窓の head に置き、別のウィンドウには frame の mirror が写す。
+ * プラグインを読み直すと古くなり、描いている画面がなくなったものから外す。
+ */
+interface Sheet {
+  css: string
+  el?: HTMLStyleElement
+  users: number
+  stale: boolean
+}
+
+const sheets = new Map<string, Sheet>()
+/** 読み直した回数。読み直す前に読み始めたスクリプトの CSS は、古いものとして扱う。 */
+let generation = 0
+
+const putSheet = (s: Sheet) => {
+  if (s.el) return
+  s.el = document.createElement('style')
+  s.el.textContent = s.css
+  document.head.append(s.el)
+}
+
+const dropSheet = (s: Sheet) => {
+  s.el?.remove()
+  s.el = undefined
+}
+
+/** url のスクリプトで描いているあいだ、その CSS を外さない。戻り値の関数で放す。 */
+export const holdStyle = (url: string) => {
+  const s = sheets.get(url)
+  if (!s) return () => {}
+  s.users++
+  putSheet(s)
+  return () => {
+    s.users--
+    if (s.stale && !s.users) dropSheet(s)
+  }
+}
+
+/** プラグインを読み直したとき。それまでのスクリプトの CSS を、描いている画面がないものから外す。 */
+export const retireStyles = () => {
+  generation++
+  for (const s of sheets.values()) {
+    s.stale = true
+    if (!s.users) dropSheet(s)
+  }
+}
+
 export const loadUi = (url: string): Promise<UiModule> => {
   let m = loaded.get(url)
   if (!m) {
     shareModules()
+    const gen = generation
     m = import(/* @vite-ignore */ url).then((ns: unknown) => {
       const mod: unknown = typeof ns === 'object' && ns !== null ? Reflect.get(ns, 'default') : undefined
       if (!isModule(mod))
         throw new Error(
           `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens と covers の label・mount、code の render・update、slash の label・insert、inspect の label・mount のいずれかの形が正しくありません`,
         )
+      const css: unknown = Reflect.get(Object(ns), 'css')
+      if (typeof css === 'string' && css && !sheets.has(url)) {
+        const s = { css, users: 0, stale: gen !== generation }
+        sheets.set(url, s)
+        if (!s.stale) putSheet(s)
+      }
       return mod
     })
     loaded.set(url, m)

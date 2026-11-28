@@ -31,5 +31,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src", "packages", "plugins", ".storybook/*.ts", ".storybook/*.tsx"],
-  "exclude": ["plugins/sdk/cli.ts"]
+  "exclude": ["plugins/sdk/cli.ts", "plugins/sdk/css.d.ts"]
 }
