@@ -57,6 +57,27 @@ for (const file of fs.readdirSync(types, { recursive: true, encoding: 'utf8' }).
   const stripped = text.replace(/^import '[^']+\.css';\r?\n/gm, '')
   if (stripped !== text) fs.writeFileSync(full, stripped)
 }
+// 本体が画面を組み立てるのに使うものは、プラグインに型を出さない（実行時に渡す名前空間には残る）
+const HOST_ONLY: Record<string, string[]> = {
+  ui: ['setCover', 'raise', 'ScrollbarHost', 'TooltipHost', 'ToastArea', 'ToastAreaProps', 'createToaster', 'Toaster', 'ToastItem'],
+}
+for (const [lib, names] of Object.entries(HOST_ONLY)) {
+  const index = path.join(types, lib, 'index.d.ts')
+  const text = fs.readFileSync(index, 'utf8')
+  const hidden = new Set(names)
+  const out = text.replace(/^export \{([^}]*)\} from ('[^']+');?\r?\n/gm, (_, list: string, from: string) => {
+    const kept = list
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => x && !hidden.has(x.replace(/^type /, '')))
+    return kept.length ? `export { ${kept.join(', ')} } from ${from};\n` : ''
+  })
+  for (const n of names) {
+    const named = new RegExp(`\\b${n}\\b`)
+    if (!named.test(text) || named.test(out)) throw new Error(`${rel(index)} から ${n} を外せない`)
+  }
+  fs.writeFileSync(index, out)
+}
 console.log(`${LIBS.map((lib) => `@patchouli/${lib}`).join('・')} の型を ${rel(types)} に書いた`)
 
 const appPackage = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')) as {
