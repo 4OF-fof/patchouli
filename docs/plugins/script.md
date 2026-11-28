@@ -85,6 +85,8 @@ export default definePlugin({
 - `.tsx`・`.jsx` は build が `@solidjs/compiler` で Solid の JSX として変換する
 - サブパス（`solid-js/internal` など）と `@solidjs/signals` を import すると build がエラーになる
 - 型チェックとビルドには `package.json` の `devDependencies` に `solid-js`・`@solidjs/web`（アプリ本体と同じ版）と `@solidjs/compiler` を入れ、`tsconfig.json` に `"jsx": "preserve"` と `"jsxImportSource": "@solidjs/web"` を指定する
+- `@patchouli/ui` と `@patchouli/motion` の型の宣言は SDK の `patchouli/types/` にある。`tsconfig.json` の `paths` で `@patchouli/ui` を `./patchouli/types/ui/index.d.ts`、`@patchouli/motion` を `./patchouli/types/motion/index.d.ts` に向ける
+- テンプレート（patchouli-plugin-template）には、ここまでの設定が入っている
 
 ## 共通の API
 

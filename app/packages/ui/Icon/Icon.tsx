@@ -92,10 +92,16 @@ import {
   Workflow,
   X,
 } from '@lucide/solid'
+import type { Component } from 'solid-js'
 import { Dynamic } from '@solidjs/web'
 import styles from './Icon.module.css'
 
-const ICONS = {
+type Glyph = Component<{ size: number; strokeWidth: number; class?: string; 'aria-hidden': 'true' }>
+
+// プラグインに渡す型の宣言に @lucide/solid の型を出さないよう、値の型を Glyph にそろえる
+const glyphs = <K extends string>(icons: Record<K, Glyph>) => icons
+
+const ICONS = glyphs({
   box: Package,
   chevron: ChevronRight,
   chevronDown: ChevronDown,
@@ -193,7 +199,7 @@ const ICONS = {
   splitRight: Columns2,
   splitDown: Rows2,
   workspace: LayoutDashboard,
-}
+})
 
 export type IconName = keyof typeof ICONS
 export const ICON_NAMES = Object.keys(ICONS).filter((n): n is IconName => n in ICONS)

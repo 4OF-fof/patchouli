@@ -1,19 +1,85 @@
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
-const sdk = path.join(root, 'app', 'plugins', 'sdk')
+const app = path.join(root, 'app')
+const sdk = path.join(app, 'plugins', 'sdk')
 const template = path.join(root, '..', 'patchouli-plugin', 'patchouli-plugin-template')
 const dest = path.join(template, 'patchouli')
+const rel = (p: string) => path.relative(process.cwd(), p)
 
 fs.rmSync(dest, { recursive: true, force: true })
 fs.cpSync(sdk, dest, { recursive: true })
-console.log(`${path.relative(process.cwd(), sdk)} を ${path.relative(process.cwd(), dest)} に写した`)
+console.log(`${rel(sdk)} を ${rel(dest)} に写した`)
 
-const { version } = JSON.parse(fs.readFileSync(path.join(root, 'app', 'package.json'), 'utf8')) as { version: string }
+// 部品と動きのライブラリはプラグインに同梱せず実行時に本体から受け取るので、SDK には型の宣言だけを入れる
+const LIBS = ['ui', 'motion']
+const ts = createRequire(path.join(app, 'package.json'))('typescript') as typeof import('typescript')
+const config = ts.getParsedCommandLineOfConfigFile(
+  path.join(app, 'tsconfig.app.json'),
+  {},
+  {
+    ...ts.sys,
+    onUnRecoverableConfigFileDiagnostic: (d) => {
+      throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n'))
+    },
+  },
+)
+if (!config) throw new Error('app/tsconfig.app.json を読めない')
+const types = path.join(dest, 'types')
+const program = ts.createProgram(
+  LIBS.map((lib) => path.join(app, 'packages', lib, 'index.ts')),
+  {
+    ...config.options,
+    noEmit: false,
+    declaration: true,
+    emitDeclarationOnly: true,
+    rootDir: path.join(app, 'packages'),
+    outDir: types,
+    incremental: false,
+    tsBuildInfoFile: undefined,
+  },
+)
+const emitted = program.emit(undefined, undefined, undefined, true)
+const errors = [...ts.getPreEmitDiagnostics(program), ...emitted.diagnostics].filter(
+  (d) => d.category === ts.DiagnosticCategory.Error,
+)
+if (errors.length) {
+  const host = { getCanonicalFileName: (f: string) => f, getCurrentDirectory: () => process.cwd(), getNewLine: () => '\n' }
+  console.error(ts.formatDiagnostics(errors, host))
+  process.exit(1)
+}
+// CSS の import は型には要らず、プラグインの側にはファイルがないので消す
+for (const file of fs.readdirSync(types, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.d.ts'))) {
+  const full = path.join(types, file)
+  const text = fs.readFileSync(full, 'utf8')
+  const stripped = text.replace(/^import '[^']+\.css';\r?\n/gm, '')
+  if (stripped !== text) fs.writeFileSync(full, stripped)
+}
+console.log(`${LIBS.map((lib) => `@patchouli/${lib}`).join('・')} の型を ${rel(types)} に書いた`)
+
+const appPackage = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')) as {
+  version: string
+  dependencies: Record<string, string>
+  devDependencies: Record<string, string>
+}
+const { version } = appPackage
 const manifest = path.join(template, 'plugin.json')
 const plugin = JSON.parse(fs.readFileSync(manifest, 'utf8')) as { version: string }
 if (plugin.version !== version) {
   fs.writeFileSync(manifest, `${JSON.stringify({ ...plugin, version }, null, 2)}\n`)
-  console.log(`${path.relative(process.cwd(), manifest)} の版を ${version} にした`)
+  console.log(`${rel(manifest)} の版を ${version} にした`)
+}
+
+// 型の宣言と JSX の変換に使うパッケージは、本体と同じ版にする
+const SOLID = ['solid-js', '@solidjs/web', '@solidjs/compiler']
+const packageFile = path.join(template, 'package.json')
+const pkg = JSON.parse(fs.readFileSync(packageFile, 'utf8')) as { devDependencies?: Record<string, string> }
+const want = Object.fromEntries(SOLID.map((n) => [n, appPackage.dependencies[n] ?? appPackage.devDependencies[n]]))
+if (SOLID.some((n) => pkg.devDependencies?.[n] !== want[n])) {
+  const deps = { ...pkg.devDependencies, ...want }
+  pkg.devDependencies = Object.fromEntries(Object.keys(deps).sort().map((n) => [n, deps[n]]))
+  fs.writeFileSync(packageFile, `${JSON.stringify(pkg, null, 2)}\n`)
+  console.log(`${rel(packageFile)} の ${SOLID.join('・')} を本体と同じ版にした`)
 }

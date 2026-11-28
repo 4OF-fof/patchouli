@@ -20,6 +20,7 @@
 ## プラグインの SDK とテンプレート
 
 - SDK（型定義・`definePlugin`・build / zip の CLI・WIT）の元ファイルは `app/plugins/sdk/` にある。編集したら `node scripts/plugin-template.ts` で別リポジトリのテンプレート（`../patchouli-plugin/patchouli-plugin-template/patchouli/`）にコピーする。このときテンプレートの `plugin.json` の `version` も本体の版に書き換わり、push するとその版でテンプレートがリリースされる。コピー先は直接編集しない。
+- `node scripts/plugin-template.ts` は、プラグインに渡す部品（`app/packages/ui/`）と動き（`app/packages/motion/`）の型の宣言も `patchouli/types/` に書き出し、テンプレートの `solid-js`・`@solidjs/web`・`@solidjs/compiler` の版を本体にそろえる。ui や motion の公開する型を変えたときも実行する。公開する型に依存先のパッケージ（`@lucide/solid`・`animejs` など）の型を出さない（プラグインの側にはない）。
 - npm には公開しない。外部のプラグイン作成者は SDK を同梱した [patchouli-plugin-template](https://github.com/4OF-fof/patchouli-plugin-template) をコピーして使用する。
 - `plugin.json` の `types`（`format`・`link`・`note`・`page`・`action`）に書いた機能のうち、サムネイルなどの生成とライブラリの操作は権限を制限した WASM（`plugin.wasm`）、画面への描画はアプリと同じ WebView で動作する TypeScript（スクリプト、`script.js`）が処理する。スクリプトから `api.call` で WASM の `call` を呼び出せる。
 - スクリプトはコア機能も外部プラグインも `script.ts` に TypeScript で実装し、`@patchouli/plugin` から import する。
