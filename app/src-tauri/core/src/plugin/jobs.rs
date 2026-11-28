@@ -1,6 +1,7 @@
 //! page の job。プラグインの列ごとに待ち行列を持ち、列ごとに 1 つずつ順に動かす。列どうしは同時に動く。
 //! 状態が変わるたびに plugin-jobs、失敗したら job-failed で画面に知らせる。
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -17,7 +18,7 @@ use crate::plugin::api::menu::{add_from_job, named};
 use crate::plugin::{JobCtx, JobSink, Runner};
 use crate::session::with_session;
 
-/// 終わった job を残しておく数。
+/// 終わった job を、プラグインの列ごとに残しておく数。
 const KEEP: usize = 20;
 /// 進み具合を知らせる間隔の下限。
 const EMIT_GAP: Duration = Duration::from_millis(100);
@@ -127,22 +128,30 @@ fn emit(core: &Core) {
     core.emit("plugin-jobs", list());
 }
 
-/// 終わったものを、新しいほうから KEEP 件だけ残す。
+/// 終わったものを、プラグインの列ごとに新しいほうから KEEP 件だけ残す。
 fn trim(b: &mut Board) {
-    let finished = b
-        .entries
-        .iter()
-        .filter(|e| e.status.state.finished())
-        .count();
-    let mut over = finished.saturating_sub(KEEP);
-    b.entries.retain(|e| {
-        if over > 0 && e.status.state.finished() {
-            over -= 1;
-            false
-        } else {
-            true
-        }
-    });
+    let drop: Vec<bool> = {
+        let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
+        let mut drop: Vec<bool> = b
+            .entries
+            .iter()
+            .rev()
+            .map(|e| {
+                if !e.status.state.finished() {
+                    return false;
+                }
+                let n = seen
+                    .entry((&e.status.plugin, e.status.lane.as_deref()))
+                    .or_default();
+                *n += 1;
+                *n > KEEP
+            })
+            .collect();
+        drop.reverse();
+        drop
+    };
+    let mut drop = drop.into_iter();
+    b.entries.retain(|_| !drop.next().unwrap_or(false));
 }
 
 /// 列の名前に使えるのは、英数字と「- _」だけ。先頭は英数字。
@@ -322,6 +331,7 @@ fn work(core: &Core, key: &LaneKey) {
             let mut failed = None;
             if let Some(e) = b.entries.iter_mut().find(|e| e.status.id == next.id) {
                 let s = &mut e.status;
+                s.preview = None;
                 if next.stop.load(Ordering::Relaxed) {
                     s.state = State::Stopped;
                 } else {

@@ -247,7 +247,7 @@ export default definePlugin({
 | `call(method, args?)`            | WASM の `page-call` を呼び出す。引数と戻り値の扱いは `format` の `call` と同じ                         |
 | `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を指定する（後述） |
 | `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
-| `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順、終わったものを含む）と、状態が変わったときに呼ばれるリスナー |
+| `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を渡すと、画面の `api.targets()` で受け取れる。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
 | `toast(message, level?)`         | アプリ本体の通知を表示する。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される |
@@ -267,7 +267,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `lane`     | `jobs.start` に渡した列の名前。既定の列の job にはない                   |
 | `state`    | `waiting`・`running`・`done`・`failed`・`stopped` のいずれか             |
 | `value`・`text` | WASM の `task::progress` で渡した進み具合（0〜1）と文               |
-| `preview`  | WASM の `task::progress` で渡した途中の画像の data URL                   |
+| `preview`  | WASM の `task::progress` で渡した途中の画像の data URL。動いているあいだだけ持つ |
 | `result`・`error` | WASM の `run` が返した文とエラー                                  |
 | `items`    | job の中で追加した項目の ID                                              |
 

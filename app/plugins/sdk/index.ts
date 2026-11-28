@@ -267,7 +267,7 @@ export interface Job {
   value?: number
   /** WASM の task の progress で渡した文。 */
   text: string
-  /** WASM の task の progress で渡した途中の画像の data URL。 */
+  /** WASM の task の progress で渡した途中の画像の data URL。動いているあいだだけ持つ。 */
   preview?: string
   /** WASM の job の run が返した文。 */
   result?: string
@@ -296,7 +296,7 @@ export interface Jobs<J extends object = AnyMethods> {
   ): Promise<number>
   /** 待っている job は外し、動いている job には止めるよう頼む。 */
   stop(id: number): Promise<void>
-  /** このプラグインの job。古いものから。終わったものも含む。 */
+  /** このプラグインの job。古いものから。終わったものは列ごとに新しい 20 件まで。 */
   list(): Promise<Job[]>
   /** job の状態が変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onChange(fn: (jobs: Job[]) => void): () => void
