@@ -25,8 +25,10 @@
   min-height: 0;
   isolation: isolate;
 }
+/* 中の部品が visibility: visible を指定すると hidden を上書きして表に透けるので、opacity でも隠す */
 .root:not([data-active]) {
   visibility: hidden;
+  opacity: 0;
 }
 /* 操作していないペインは暗くする。ペインの操作の札はその上に出す */
 .root[data-dim]::before {
