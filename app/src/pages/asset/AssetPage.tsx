@@ -16,8 +16,7 @@ import { createEntrySource } from '../entry/source'
 import type { AssetView } from '.'
 import styles from './AssetPage.module.css'
 
-const infoShown = () => prefs().assetInfo
-const toggleInfo = () => setPrefs({ assetInfo: !infoShown() })
+const toggleInfo = () => setPrefs({ assetInfo: !prefs().assetInfo })
 
 /**
  * 素材の詳細。中央に素材を表示し、右の列で前後の項目へ移動しながら情報を編集する。
@@ -28,6 +27,8 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   const edits = useEdits()
   const itemMenu = useItemMenu()
   const v = props.view
+  const bare = v.s === 'asset' && v.info === false
+  const infoShown = () => !bare && prefs().assetInfo
   const entries = v.s === 'entry' ? v.items : undefined
   const outside = entries && createEntrySource(entries)
   const [index, setIndex] = assetIndexOf(v)
@@ -74,8 +75,8 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   useActions(() => [
     { id: 'prev', label: '前の項目', keys: '←', enabled: () => canStep(-1), run: () => step(-1) },
     { id: 'next', label: '次の項目', keys: '→', enabled: () => canStep(1), run: () => step(1) },
-    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: toggleInfo },
-    { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!it() && !outside, run: rename },
+    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', enabled: () => !bare, run: toggleInfo },
+    { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !bare && !!it() && !outside, run: rename },
   ])
 
   return (
@@ -95,7 +96,9 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
           </Show>
         }
       >
-        <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
+        <Show when={!bare}>
+          <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
+        </Show>
         <Show when={!outside && it()}>
           {(a) => (
             <IconButton

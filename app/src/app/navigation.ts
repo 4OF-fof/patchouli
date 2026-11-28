@@ -201,7 +201,13 @@ export function createNavigation(d: NavigationDeps) {
                 )
     if (to) t.setStack([...t.stack().slice(0, i), to])
   }
-  const [peek, setPeek] = createSignal<string>()
+  const [peek, setPeekId] = createSignal<string>()
+  /** 重ねて表示した素材の、右の情報欄を出すか */
+  const [peekInfo, setPeekInfo] = createSignal(true)
+  const setPeek = (id: string | undefined, o?: { info?: false }) => {
+    setPeekInfo(o?.info ?? true)
+    setPeekId(id)
+  }
   const [peekUrl, setPeekUrl] = createSignal<string>()
   const openRef = (id: string) => {
     const how = prefs().openLink
@@ -303,6 +309,7 @@ export function createNavigation(d: NavigationDeps) {
     toSibling,
     peek,
     setPeek,
+    peekInfo,
     peekUrl,
     setPeekUrl,
     openRef,

@@ -11,6 +11,8 @@ export interface AssetView {
   list: string[]
   index: number
   at?: number
+  /** false なら右の情報欄と、その表示の切り替えを出さない */
+  info?: false
 }
 
 /** 開き直した素材の前後に並べるもの。来た画面の項目を、既定の順に並べる。 */
