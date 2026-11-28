@@ -25,7 +25,11 @@ export function AllPage() {
   const page = usePage()
   const { lib } = useLibrary()
   const nav = useNav()
-  const c = createCollection({ kind: 'all', items: () => lib().items, facets: ['kinds', 'tags', 'projects', 'ages'] })
+  const c = createCollection({
+    kind: 'all',
+    items: () => lib().items,
+    facets: ['kinds', 'tags', 'projects', 'ages', 'dups'],
+  })
   const [flat, setFlat] = createSignal(false)
 
   let scroll!: HTMLDivElement

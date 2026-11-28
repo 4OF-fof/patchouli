@@ -25,7 +25,7 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'kind', label: '種類順' },
 ]
 
-const CHIP_KIND = { kinds: 'state', tags: 'tag', projects: 'project', ages: 'state' } as const
+const CHIP_KIND = { kinds: 'state', tags: 'tag', projects: 'project', ages: 'state', dups: 'state' } as const
 
 export interface CollectionOpts {
   /** カードのサイズを覚える page の種類 */
@@ -40,14 +40,16 @@ export interface CollectionOpts {
 /** 一覧系の page の並び順・カードのサイズ・絞り込み。 */
 export function createCollection(o: CollectionOpts) {
   const formats = useFormats()
+  const { lib } = useLibrary()
+  const isDup = (it: Item) => lib().dups().has(it.id)
   const kindOf = (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? 'その他'))
   const [sortBy, setSortBy] = createSignal<Sort>(o.sort ?? prefs().sort)
   const [filter, setFilter] = createSignal<CollectionFilter>(NO_FILTER)
   const [filterOpen, setFilterOpen] = createSignal(false)
   // 動かしているあいだの段の高さ。動かし終えたら設定に保存する
   const [sliding, setSliding] = createSignal<number>()
-  const match = createMemo(() => matcher(filter(), kindOf))
-  const facets = createMemo(() => facetsOf(o.items(), kindOf, filter()).filter((f) => o.facets.includes(f.key)))
+  const match = createMemo(() => matcher(filter(), kindOf, isDup))
+  const facets = createMemo(() => facetsOf(o.items(), kindOf, isDup, filter()).filter((f) => o.facets.includes(f.key)))
   const values = (key: FacetKey): readonly string[] => filter()[key]
   const chips = createMemo(() => {
     const f = filter()

@@ -211,6 +211,7 @@ const archives: { it: SpecItem; file: string }[] = []
 // 負荷を調べるライブラリでは、形の同じ素材を 1 つだけ作り、ほかはそれを複製する
 const bases = new Map<string, string>()
 const copies: { from: string; to: string }[] = []
+const fileBy = new Map<string, string>()
 for (const it of spec.items) {
   const dir = dirOf(it)
   if (it.media === 'note') {
@@ -220,6 +221,7 @@ for (const it of spec.items) {
     continue
   }
   const file = path.join(dir, `${it.name}.${it.ext}`)
+  fileBy.set(it.name, file)
   const meta = `${file}.meta`
   const url = it.media !== 'link' && it.url ? { url: it.url } : {}
   fs.writeFileSync(meta, json({ [ID_KEY]: it.id, tags: it.tags, memo: it.memo, ...url }))
@@ -229,7 +231,9 @@ for (const it of spec.items) {
     fs.mkdirSync(path.dirname(out), { recursive: true })
     jobs.push(() => run(customThumbArgs(it, out)))
   }
-  if (it.media === 'other') fs.writeFileSync(file, '')
+  const original = it.copyOf && fileBy.get(it.copyOf)
+  if (original) copies.push({ from: original, to: file })
+  else if (it.media === 'other') fs.writeFileSync(file, it.id)
   else if (it.media === 'archive') archives.push({ it, file })
   else if (it.media === 'link') fs.writeFileSync(file, `[InternetShortcut]\r\nURL=${it.link ?? ''}\r\n`)
   else if (stress && !it.heavy) {

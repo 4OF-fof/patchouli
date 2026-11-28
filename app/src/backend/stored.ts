@@ -37,6 +37,7 @@ export interface StoredItem {
   media?: Media
   waveThumb?: boolean
   customThumb?: CustomThumb
+  print?: string
 }
 
 export interface CustomThumb {
@@ -129,6 +130,7 @@ export function toItem(
     ratio: ratioOf(s, formats),
     ...(s.fit && { fit: s.fit }),
     ...(s.media && { media: s.media }),
+    ...(s.print && { print: s.print }),
     ext: s.ext,
     memo: s.memo,
     ...(s.url && { url: s.url }),

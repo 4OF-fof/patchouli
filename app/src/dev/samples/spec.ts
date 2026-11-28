@@ -27,6 +27,8 @@ export type SpecItem = Omit<Item, 'media' | 'excerpt' | 'links'> & {
   link?: string
   /** zip に入れるもの。パス → 中身の文字列か、入れる素材の名前 */
   archive?: Record<string, string | { item: string }>
+  /** 中身をそのまま写す素材の名前。重複の見本に使う */
+  copyOf?: string
 }
 
 export interface Spec {
@@ -733,6 +735,14 @@ export function sampleSpec(): Spec {
   }
   add({ name: 'ref-a', ext: 'jpg', tags: ['参考'], project: null, group: null, moved: 26, hue: 40, sat: 18 })
   add({ name: 'ref-b', ext: 'jpg', tags: ['参考'], project: null, group: null, moved: 26, hue: 44, sat: 18 })
+  const copy = (of: string, name: string, project: string | null, moved: number) => {
+    const o = items.find((i) => i.name === of)
+    if (!o) return
+    const it = add({ name, ext: o.ext, tags: [], project, group: null, moved, hue: o.hue, sat: o.sat, copyOf: of })
+    o.print = it.print = `sample:${o.id}`
+  }
+  copy('ref-a', 'ref-a (1)', '秋の企画', 2)
+  copy('ref-a', 'ref-a (2)', null, 1)
   add({ name: 'ポスター案', ext: 'psd', tags: [], project: '秋の企画', group: null, moved: 3, hue: 28, sat: 20 })
   add({ name: 'ロゴ原図', ext: 'ai', tags: [], project: '秋の企画', group: null, moved: 5, hue: 200, sat: 12 })
   add({

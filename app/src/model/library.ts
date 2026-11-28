@@ -69,6 +69,8 @@ export interface Item {
   fit?: Fit
   /** 本体がそのまま出す種類。WASM の thumbnail が返す */
   media?: Media
+  /** 大きさと先頭・末尾のハッシュ。同じものを重複とする */
+  print?: string
 }
 
 /** 本文の書き換え。位置は UTF-16 で、書き換える前の本文のもの。 */
@@ -260,6 +262,8 @@ export interface Library {
   /** 「プロジェクト / グループ / …」の形の名前。どこにも属さなければ null */
   placeName: (place: Place) => string | null
   tagGroups: () => Map<string, Item[]>
+  /** ほかの素材と print が同じ素材の ID */
+  dups: () => Set<string>
   pending: () => Item[]
   formats: ReadonlyMap<string, FormatInfo>
   formatLabel: (it: Item) => string
@@ -335,6 +339,11 @@ export function buildLibrary(
       }
     return m
   })
+  const dups = once(() => {
+    const ids = new Set<string>()
+    for (const [print, l] of bucket(items, (i) => i.print)) if (print && l.length > 1) for (const i of l) ids.add(i.id)
+    return ids
+  })
   const inGroups = new Map<string, Item[]>()
   return {
     today,
@@ -371,6 +380,7 @@ export function buildLibrary(
       return names.length ? names.join(' / ') : null
     },
     tagGroups: byTag,
+    dups,
     pending: () =>
       items
         .filter((i) => i.suggestion && !i.tags.length)
