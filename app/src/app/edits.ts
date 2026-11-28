@@ -34,6 +34,9 @@ import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
 
+/** まとめて移動するとき、結果を画面に反映する間隔（ms）。 */
+const MOVE_SHOW_MS = 150
+
 /** 分類の確認で 1 項目に下した判断。 */
 export interface TidyDecision {
   tags: string[]
@@ -126,7 +129,8 @@ export function createEdits(d: EditsDeps) {
     const it = lib().byId.get(id)
     if (it && !samePlace(it, to)) changeFile(id, { ...to }, placeOf(it), () => backend.moveItem(id, to))
   }
-  // 1 件ずつ動かし、動かせなかったものは元に戻して名前を知らせる
+  // 1 件ずつ動かし、動かせなかったものは元に戻して名前を知らせる。
+  // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、結果は一定の間隔でまとめて反映する
   const moveItems = (ids: string[], to: ItemPlace) => {
     const its = ids.flatMap((id) => lib().byId.get(id) ?? []).filter((it) => !samePlace(it, to))
     if (its.length <= 1) {
@@ -143,16 +147,25 @@ export function createEdits(d: EditsDeps) {
     selection.clear()
     persist(async () => {
       const failed: Item[] = []
+      let changed: Item[] = []
+      let shown = performance.now()
+      const show = () => {
+        if (changed.length) setLib(withChanged(lib(), changed, []))
+        changed = []
+        shown = performance.now()
+      }
       for (const it of its) {
         try {
           const done = await backend.moveItem(it.id, to)
-          if (done) setLib(withChanged(lib(), [done], []))
+          if (done) changed.push(done)
         } catch {
           const now = lib().byId.get(it.id)
-          if (now) setLib(withChanged(lib(), [{ ...now, ...placeOf(it) }], []))
+          if (now) changed.push({ ...now, ...placeOf(it) })
           failed.push(it)
         }
+        if (performance.now() - shown >= MOVE_SHOW_MS) show()
       }
+      show()
       const place = `「${lib().placeName(to) ?? '所属なし'}」へ`
       const moved = its.length - failed.length
       if (failed.length)
