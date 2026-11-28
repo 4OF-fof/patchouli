@@ -40,6 +40,13 @@ export default defineConfig({
   },
   // 開発サーバーでは既定で Performance パネル用の記録を取る。反応のたびに performance.measure を呼び、操作が数倍重くなるので切る
   plugins: lazyPlugins(() => [solid({ performanceTracks: false })]),
+  // app/packages/ のライブラリは、あとで切り出せるようにパッケージ名で読み込む。tsconfig.app.json の paths とそろえる
+  resolve: {
+    alias: [
+      { find: /^@patchouli\/motion$/, replacement: path.join(import.meta.dirname, 'packages/motion/index.ts') },
+      { find: /^@patchouli\/motion\/(.*)$/, replacement: path.join(import.meta.dirname, 'packages/motion/$1') },
+    ],
+  },
   // Tauri は devUrl のポートを決め打ちで開くので、ずらさない
   server: {
     strictPort: true,

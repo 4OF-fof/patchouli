@@ -3,7 +3,7 @@ import type { JSX } from '@solidjs/web'
 import { coverPage, pagePointer } from '../../media/WebPage/layer'
 import { IconButton } from '../../ui/Button/IconButton'
 import { Slide } from '../../ui/Slide/Slide'
-import { delayOf } from '../../ui/tokens'
+import { msOf, reduced } from '@patchouli/motion'
 import { type WindowControls, useWindowControls } from '../../window/controls'
 import { useHost } from '../../window/host'
 import { relayed } from '../../window/viewport'
@@ -47,7 +47,7 @@ export function Frame(props: FrameProps) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const later = (name: `--delay-${string}`, f: () => void) => {
     clearTimeout(timer)
-    timer = setTimeout(f, delayOf(host().doc.documentElement, name))
+    timer = setTimeout(f, msOf(host().doc.documentElement, name))
   }
   onCleanup(() => clearTimeout(timer))
   const finish = () => {
@@ -59,7 +59,7 @@ export function Frame(props: FrameProps) {
   const close = () => {
     clearTimeout(timer)
     if (!hover() || closing()) return
-    if (host().win.matchMedia('(prefers-reduced-motion: reduce)').matches) finish()
+    if (reduced(host().win)) finish()
     else setClosing(true)
   }
   createEffect(

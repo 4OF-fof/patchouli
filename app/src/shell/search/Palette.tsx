@@ -6,7 +6,7 @@ import { Chip } from '../../ui/Chip/Chip'
 import { Icon } from '../../ui/Icon/Icon'
 import { Kbd } from '../../ui/Kbd/Kbd'
 import { InLayer } from '../../ui/Popover/Popover'
-import { useLeaving } from '../../ui/Presence/Presence'
+import { useLeaving } from '@patchouli/motion'
 import styles from './Palette.module.css'
 
 /** 下の案内。キーと、そのキーでできること */

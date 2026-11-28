@@ -1,7 +1,7 @@
 import { Show, createSignal } from 'solid-js'
 import { Button } from '../../ui/Button/Button'
 import { Kbd } from '../../ui/Kbd/Kbd'
-import { useLeaving } from '../../ui/Presence/Presence'
+import { useLeaving } from '@patchouli/motion'
 import { TagPicker, type TagPickerProps } from '../../ui/TagPicker/TagPicker'
 import styles from './SelectionBar.module.css'
 

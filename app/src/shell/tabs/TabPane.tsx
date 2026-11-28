@@ -1,7 +1,7 @@
 import { type Accessor, createContext, createEffect, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { pagePointer } from '../../media/WebPage/layer'
-import { enter } from '../../ui/motion'
+import { enter } from '@patchouli/motion'
 import { type Host, HostProvider, MAIN_HOST } from '../../window/host'
 import type { Rect } from '../split/split'
 import styles from './TabPane.module.css'

@@ -144,7 +144,10 @@
   --radius-full: 999px;
 }
 
-/* 内部：文字の太さと行の高さ・大きさ・重なり・動き */
+/*
+ * 内部：文字の太さと行の高さ・大きさ・重なり・動き
+ * 動きの長さ・イージング・せり上げる量（--dur・--ease・--rise など）は @patchouli/motion の tokens.css が初期値を持つ。変えるときはここで上書きする
+ */
 :root {
   --fw-regular: 400;
   --fw-medium: 500;
@@ -162,16 +165,9 @@
   --blur: 12px;
   --z-peek: 10;
   --z-sidebar: 20;
-  --dur-press: 60ms;
-  --dur-fast: 120ms;
-  --dur-out: 150ms;
-  --dur: 200ms;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
-  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
   --scale-press: 0.97;
   --scale-hover: 1.04;
   --scale-in: 0.96;
-  --rise: 8px;
   --delay-hover-close: 200ms;
   --delay-sidebar-open: 100ms;
   --delay-tooltip: 600ms;

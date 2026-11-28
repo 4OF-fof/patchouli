@@ -1,7 +1,6 @@
 import { Show, createEffect, createSignal, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { type Reflow, reflow } from '../reflow'
-import { ms } from '../tokens'
+import { type Motion, type Reflow, animate, reduced, reflow, timing } from '@patchouli/motion'
 import styles from './Slide.module.css'
 
 export interface SlideProps {
@@ -22,11 +21,11 @@ export function Slide(props: SlideProps) {
   const [closing, setClosing] = createSignal(false)
   let box: HTMLDivElement | undefined
   let entering = false
-  let run: { a: Animation; r: Reflow } | undefined
+  let run: { m: Motion; r: Reflow } | undefined
 
   const stop = () => {
     if (!run) return
-    run.a.cancel()
+    run.m.stop()
     run.r.end()
     run = undefined
   }
@@ -35,9 +34,8 @@ export function Slide(props: SlideProps) {
   const slide = (open: boolean) => {
     const el = box
     if (!el) return
-    const win = el.ownerDocument.defaultView
     // 動きを減らす設定では、すぐに出し入れする
-    if (!win || win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (reduced(el)) {
       stop()
       el.style.removeProperty('width')
       if (!open) setShown(false)
@@ -54,22 +52,18 @@ export function Slide(props: SlideProps) {
     el.style.width = `${to}px`
     r.measure()
     el.style.removeProperty('width')
-    const css = win.getComputedStyle(el)
-    const timing = {
-      duration: full ? (ms(css.getPropertyValue('--dur')) * Math.abs(to - from)) / full : 0,
-      easing: css.getPropertyValue('--ease') || 'ease',
-    }
-    const a = el.animate([{ width: `${from}px` }, { width: `${to}px` }], { ...timing, fill: 'both' })
-    r.play(timing, a)
-    run = { a, r }
-    a.onfinish = () => {
-      if (run?.a !== a) return
+    const t = timing(el)
+    const scaled = { duration: full ? (t.duration * Math.abs(to - from)) / full : 0, easing: t.easing }
+    const m = animate(el, { width: [`${from}px`, `${to}px`] }, scaled)
+    r.play(scaled, m)
+    run = { m, r }
+    void m.finished.then((done) => {
+      if (!done || run?.m !== m) return
       run = undefined
       r.end()
-      if (last) a.cancel()
-      else setShown(false)
+      if (!last) setShown(false)
       setClosing(false)
-    }
+    })
   }
 
   createEffect(

@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
-import { Presence } from '../../ui/Presence/Presence'
+import { Presence } from '@patchouli/motion'
 import { useBackend, usePlugins } from '../../app/services'
 import type { AppSettings } from '../../backend/types'
 import { createBusy, message } from '../../model/busy'

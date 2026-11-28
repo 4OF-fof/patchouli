@@ -3,7 +3,7 @@ import { Portal } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import { place } from '../Popover/place'
-import { delayOf } from '../tokens'
+import { msOf } from '@patchouli/motion'
 import styles from './Tooltip.module.css'
 
 const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta'])
@@ -37,7 +37,7 @@ export function TooltipHost() {
         setLabel(text)
         setTip({ text, target: t })
       },
-      delayOf(t, '--delay-tooltip'),
+      msOf(t, '--delay-tooltip'),
     )
   }
 

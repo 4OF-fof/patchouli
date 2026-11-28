@@ -4,7 +4,7 @@ import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import { Button } from '../Button/Button'
 import { InLayer } from '../Popover/Popover'
-import { useLeaving } from '../Presence/Presence'
+import { useLeaving } from '@patchouli/motion'
 import styles from './Dialog.module.css'
 
 // 中のキー操作を、後ろの画面のショートカットに渡さない

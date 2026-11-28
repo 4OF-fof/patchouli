@@ -1,7 +1,6 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { onReflow } from '../../ui/reflow'
-import { ms } from '../../ui/tokens'
+import { type Box, type Frames, flip, measure, onReflow, reduced, timing } from '@patchouli/motion'
 import styles from './JustifiedList.module.css'
 
 export interface JustifiedListProps<T> {
@@ -31,14 +30,8 @@ interface Row<T> {
 /** 見えている所の上下に、この画面数分だけ描いておく */
 const AHEAD = 1
 
-const ID = 'justified'
-
-interface Box {
-  x: number
-  y: number
-  w: number
-  h: number
-}
+/** 加わったカードを出す動き */
+const APPEAR: Frames = { opacity: [0, 1], transform: ['scale(0.9)', 'none'] }
 
 /** 前の項目がすべて同じ順のまま残り、新しい項目が加わったか中身が変わったか。絞り込みや並び順を変えたときは動かさない */
 function grows<T>(old: readonly T[], next: readonly T[], key: (it: T) => string, fresh?: (it: T) => boolean) {
@@ -55,8 +48,6 @@ function grows<T>(old: readonly T[], next: readonly T[], key: (it: T) => string,
   }
   return !fresh || next.every((it) => had.has(key(it)) || fresh(it))
 }
-
-const calm = (el: Element) => !!el.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
  * 縦横比を保ったまま段の幅いっぱいに並べ、見えている所の近くの段だけを描く。
@@ -76,8 +67,8 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     if (!w) return []
     // 並べ直す前の DOM が残っているうちに、カードの位置を覚える
     if (props.items !== seen) {
-      if (seen && props.key && elRows.size && !calm(root) && grows(seen, props.items, props.key, props.fresh))
-        before ??= positions()
+      if (seen && props.key && elRows.size && !reduced(root) && grows(seen, props.items, props.key, props.fresh))
+        before ??= measure(cards(), root)
       seen = props.items
     }
     const hh = props.height
@@ -185,60 +176,13 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       })
     return out
   }
-  /** カードのいまの位置。動いている途中なら、その途中の位置を覚えて動きを止める */
-  const positions = () => {
-    const at = root.getBoundingClientRect()
-    const out = new Map<string, Box>()
-    for (const [k, el] of cards()) {
-      const r = el.getBoundingClientRect()
-      out.set(k, { x: r.left - at.left, y: r.top - at.top, w: r.width, h: r.height })
-      for (const a of el.getAnimations()) if (a.id === ID) a.cancel()
-    }
-    return out
-  }
   // 並べ直したあと、カードを覚えた位置から動かす。新しく加わったカードはフェードして出す
   createEffect(
     () => rows(),
     () => {
       const from = before
       before = undefined
-      if (!from || !root.isConnected) return
-      const css = getComputedStyle(root)
-      const timing = {
-        duration: ms(css.getPropertyValue('--dur')),
-        easing: css.getPropertyValue('--ease').trim() || 'ease',
-        id: ID,
-      }
-      const at = root.getBoundingClientRect()
-      for (const [k, el] of cards()) {
-        const r = el.getBoundingClientRect()
-        if (!r.width || !r.height) continue
-        const b = from.get(k)
-        if (!b) {
-          el.animate(
-            [
-              { opacity: 0, transform: 'scale(0.9)' },
-              { opacity: 1, transform: 'none' },
-            ],
-            timing,
-          )
-          continue
-        }
-        const x = b.x - (r.left - at.left)
-        const y = b.y - (r.top - at.top)
-        if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5 && Math.abs(b.w - r.width) < 0.5 && Math.abs(b.h - r.height) < 0.5)
-          continue
-        el.animate(
-          [
-            {
-              transformOrigin: '0 0',
-              transform: `translate(${x}px, ${y}px) scale(${b.w / r.width}, ${b.h / r.height})`,
-            },
-            { transformOrigin: '0 0', transform: 'none' },
-          ],
-          timing,
-        )
-      }
+      if (from && root.isConnected) flip(cards(), root, from, { ...timing(root), appear: APPEAR })
     },
   )
 
@@ -286,8 +230,8 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
   }
   onSettled(() => {
-    // 列の開け閉めで幅を止めたときは、止めた幅ですぐに並べ直す
-    onReflow(root, update)
+    // 列の開け閉めで幅を止めたときは、止めた幅ですぐに並べ直す。並べ直すとカードを作り直すので、カードは項目で対応させる
+    onReflow(root, { lock: update, items: cards })
     update()
     const s = props.scroll()
     if (!s) return undefined

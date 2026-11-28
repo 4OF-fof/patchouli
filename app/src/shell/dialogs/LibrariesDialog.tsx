@@ -1,5 +1,5 @@
 import { For, Show, createSignal, onSettled } from 'solid-js'
-import { Presence } from '../../ui/Presence/Presence'
+import { Presence } from '@patchouli/motion'
 import type { KnownLibrary, LibraryActions } from '../../backend/types'
 import { createBusy } from '../../model/busy'
 import { touchedLabel } from '../../model/library'

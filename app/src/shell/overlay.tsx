@@ -1,7 +1,7 @@
 import { type Accessor, createContext, createSignal, useContext } from 'solid-js'
 import { ConfirmDialog } from '../ui/Dialog/Dialog'
 import { Menu, type MenuEntry } from '../ui/Menu/Menu'
-import { Presence } from '../ui/Presence/Presence'
+import { Presence } from '@patchouli/motion'
 import { ToastArea } from '../ui/Toast/Toast'
 import { type ToastInit, createToaster } from '../ui/Toast/toaster'
 import { type Host, HostProvider, useHost } from '../window/host'

@@ -4,9 +4,8 @@ import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
 import { asNewTab } from '../shell/tabs/newTab'
-import { Presence } from '../ui/Presence/Presence'
+import { Presence, msOf } from '@patchouli/motion'
 import { Toast } from '../ui/Toast/Toast'
-import { delayOf } from '../ui/tokens'
 import type { ToastLevel } from '../ui/Toast/toaster'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
@@ -219,7 +218,7 @@ export function createPlugins(d: PluginsDeps) {
             const r = reloading()
             if (r?.step === 'load') setReloading({ ...r, quiet: false })
           },
-          delayOf(document.documentElement, '--delay-busy'),
+          msOf(document.documentElement, '--delay-busy'),
         )
     const poll = window.setInterval(() => {
       if (reloading()?.step === 'wait')
