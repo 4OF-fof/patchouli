@@ -50,6 +50,22 @@ const FIRST = 40
 
 const px = (v: string) => Number.parseFloat(v) || 0
 
+/** 閉じた行の提案。ライブラリが変わるたびに項目が作り直されても、同じタグの札は作り直さない */
+function Proposal(props: { draft: Draft }) {
+  const { lib } = useLibrary()
+  return (
+    <>
+      <Show when={props.draft.place}>{(p) => <Chip kind="project">{lib().placeName(p()) ?? '所属なし'}</Chip>}</Show>
+      <For each={props.draft.tags.filter((t) => t.on)} keyed={(t) => t.tag}>
+        {(t) => <Chip kind="tag"># {t().tag}</Chip>}
+      </For>
+      <For each={props.draft.tags.filter((t) => !t.on && t.p !== null)} keyed={(t) => t.tag}>
+        {(t) => <Chip kind="candidate"># {t().tag}</Chip>}
+      </For>
+    </>
+  )
+}
+
 /** 分類の確認。提案を表に並べ、選んだ行だけを展開して所属とタグを決める。 */
 export function TidyPage(props: { view: TidyView }) {
   const { lib } = useLibrary()
@@ -321,17 +337,6 @@ export function TidyPage(props: { view: TidyView }) {
     { id: 'prev', label: '前の提案を選択', keys: '↑', run: () => move(-1) },
   ])
 
-  const proposal = (it: Item) => {
-    const d = draftOf(it)
-    return (
-      <>
-        <Show when={d.place}>{(p) => <Chip kind="project">{lib().placeName(p()) ?? '所属なし'}</Chip>}</Show>
-        <For each={d.tags.filter((t) => t.on)}>{(t) => <Chip kind="tag"># {t.tag}</Chip>}</For>
-        <For each={d.tags.filter((t) => !t.on && t.p !== null)}>{(t) => <Chip kind="candidate"># {t.tag}</Chip>}</For>
-      </>
-    )
-  }
-
   return (
     <div class={shared.root}>
       <PageBar meta={`未確認 ${waiting().length} 件`}>
@@ -402,7 +407,7 @@ export function TidyPage(props: { view: TidyView }) {
                             <span class={styles.name}>{it().name}</span>
                           </div>
                           <div role="gridcell" class={styles.chips}>
-                            {proposal(it())}
+                            <Proposal draft={draftOf(it())} />
                           </div>
                           <span role="gridcell" class={styles.meta}>
                             {byLabel(it().suggestion?.by ?? 'ai')}
