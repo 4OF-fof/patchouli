@@ -84,12 +84,15 @@ struct Board {
     /// job を動かしているスレッドがある列。
     working: Vec<LaneKey>,
     emitted: Option<Instant>,
+    /// 間引いた進み具合を、あとで知らせる予定があるか。
+    deferred: bool,
 }
 
 static BOARD: Mutex<Board> = Mutex::new(Board {
     entries: Vec::new(),
     working: Vec::new(),
     emitted: None,
+    deferred: false,
 });
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
@@ -407,7 +410,7 @@ impl JobSink for Sink {
     fn progress(&self, value: Option<f32>, text: String, preview: Option<Vec<u8>>) {
         let preview = preview.as_deref().and_then(data_url);
         let now = Instant::now();
-        let due = {
+        let (due, defer) = {
             let mut b = board();
             if let Some(e) = b.entries.iter_mut().find(|e| e.status.id == self.id) {
                 e.status.value = value;
@@ -416,14 +419,31 @@ impl JobSink for Sink {
                     e.status.preview = preview;
                 }
             }
-            let due = b.emitted.is_none_or(|t| now.duration_since(t) >= EMIT_GAP);
+            let since = b.emitted.map(|t| now.duration_since(t));
+            let due = since.is_none_or(|d| d >= EMIT_GAP);
             if due {
                 b.emitted = Some(now);
             }
-            due
+            let defer = since.filter(|_| !due && !b.deferred);
+            if defer.is_some() {
+                b.deferred = true;
+            }
+            (due, defer)
         };
         if due {
             emit(&self.core);
+        } else if let Some(since) = defer {
+            // 続けて届いた最後の進み具合が、次の知らせまで画面に出ないままにならないよう、間引いた分をあとで知らせる
+            let core = self.core.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(EMIT_GAP.saturating_sub(since));
+                {
+                    let mut b = board();
+                    b.deferred = false;
+                    b.emitted = Some(Instant::now());
+                }
+                emit(&core);
+            });
         }
     }
 
