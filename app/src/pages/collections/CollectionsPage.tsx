@@ -38,6 +38,8 @@ interface SmartEntry {
   moved: number
 }
 
+const byFolderName = (a: SmartEntry, b: SmartEntry) => byName(a.folder, b.folder)
+
 type Renaming = { kind: 'project'; name: string } | { kind: 'smart'; id: string; name: string }
 
 /** コレクション。ピン留め・プロジェクトのカード・スマートフォルダの行の順に並べる。 */
@@ -58,13 +60,12 @@ export function CollectionsPage() {
       const items = lib().items.filter(matcher(folder.filter, facts))
       return { folder, items, moved: newestMoved(items, 999) }
     })
-    const name = (a: SmartEntry, b: SmartEntry) => byName(a.folder, b.folder)
     return entries.toSorted(
       sortBy() === 'name'
-        ? name
+        ? byFolderName
         : sortBy() === 'count'
-          ? (a, b) => b.items.length - a.items.length || name(a, b)
-          : (a, b) => a.moved - b.moved || name(a, b),
+          ? (a, b) => b.items.length - a.items.length || byFolderName(a, b)
+          : (a, b) => a.moved - b.moved || byFolderName(a, b),
     )
   })
   const openSmart = (id: string, newTab = false) => page.open({ s: 'smart', id }, { newTab })

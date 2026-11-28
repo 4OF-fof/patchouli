@@ -13,6 +13,19 @@ export interface ConditionChipsProps {
   unsaved?: (x: ChipLeaf) => boolean
 }
 
+const joined = <T extends ChipNode>(match: Match, xs: T[], node: (x: T) => JSX.Element) => (
+  <For each={xs}>
+    {(x, i) => (
+      <>
+        <Show when={match === 'any' && i() > 0}>
+          <span class={styles.or}>または</span>
+        </Show>
+        {node(x)}
+      </>
+    )}
+  </For>
+)
+
 /** 条件の札。まとまりは枠で囲み、match が any のところは「または」でつなぐ。 */
 export function ConditionChips(props: ConditionChipsProps) {
   const leaf = (x: ChipLeaf) => (
@@ -24,18 +37,6 @@ export function ConditionChips(props: ConditionChipsProps) {
     >
       {x.label}
     </Chip>
-  )
-  const joined = <T extends ChipNode>(match: Match, xs: T[], node: (x: T) => JSX.Element) => (
-    <For each={xs}>
-      {(x, i) => (
-        <>
-          <Show when={match === 'any' && i() > 0}>
-            <span class={styles.or}>または</span>
-          </Show>
-          {node(x)}
-        </>
-      )}
-    </For>
   )
   return joined(props.chips.match, props.chips.nodes, (x) =>
     isChipGroup(x) ? <span class={styles.group}>{joined(x.match, x.chips, leaf)}</span> : leaf(x),

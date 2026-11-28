@@ -141,20 +141,14 @@ export function matcher(c: Condition, facts: Facts) {
   }
 }
 
-/** 普段の絞り込みの列の形。段ごとに選んだ値（in）と除外した値（out） */
-export type Simple = Record<Field, { in: string[]; out: string[] }>
+/** 普段の絞り込みの列の形。段ごとに選んだ値 */
+export type Simple = Record<Field, string[]>
 
-const emptySimple = (): Simple => ({
-  kind: { in: [], out: [] },
-  tag: { in: [], out: [] },
-  project: { in: [], out: [] },
-  age: { in: [], out: [] },
-  state: { in: [], out: [] },
-})
+const emptySimple = (): Simple => ({ kind: [], tag: [], project: [], age: [], state: [] })
 
 /**
  * 普段の列で表せるなら、その形にする。全体が「すべて」で、段ごとに「いずれか」の行が 1 つまでのとき表せる。
- * 行が 1 つのまとまりと、値が 1 つの「すべて」は、同じ意味の行として扱う
+ * 行が 1 つのまとまりと、値が 1 つの「すべて」は、同じ意味の行として扱う。「いずれでもない」の行があると表せない
  */
 export function simpleOf(c: Condition): Simple | undefined {
   const { match, rules } = pruned(c)
@@ -162,11 +156,8 @@ export function simpleOf(c: Condition): Simple | undefined {
   const s = emptySimple()
   for (const e of rules) {
     const r = isGroup(e) ? (e.rules.length === 1 ? e.rules[0] : undefined) : e
-    if (!r) return undefined
-    const at = s[r.field]
-    if (r.op === 'none') at.out = [...new Set([...at.out, ...r.values])]
-    else if ((r.op === 'any' || r.values.length === 1) && !at.in.length) at.in = r.values
-    else return undefined
+    if (!r || r.op === 'none' || (r.op === 'all' && r.values.length > 1) || s[r.field].length) return undefined
+    s[r.field] = r.values
   }
   return s
 }
@@ -174,10 +165,7 @@ export function simpleOf(c: Condition): Simple | undefined {
 export const fromSimple = (name: string, s: Simple): Condition => ({
   name,
   match: 'all',
-  rules: FIELDS.flatMap((field): Rule[] => [
-    ...(s[field].in.length ? [{ field, op: 'any' as const, values: s[field].in }] : []),
-    ...(s[field].out.length ? [{ field, op: 'none' as const, values: s[field].out }] : []),
-  ]),
+  rules: FIELDS.flatMap((field): Rule[] => (s[field].length ? [{ field, op: 'any', values: s[field] }] : [])),
 })
 
 /** 詳細な絞り込みの行 1 つの札。any は値を並べ、all は「をすべて含む」を添え、none は「除外：」を付ける */
@@ -186,22 +174,14 @@ export const ruleLabel = (r: Rule) => {
   return r.op === 'none' ? `除外：${vs}` : r.op === 'all' && r.values.length > 1 ? `${vs} をすべて含む` : vs
 }
 
+const joined = (m: Match, xs: string[]) => xs.join(m === 'any' ? ' または ' : '・')
+
 /** 条件を 1 行の文にする。コレクションの行に出す */
 export function describe(c: Condition): string {
   const name = c.name.trim() ? [`名前：${c.name.trim()}`] : []
-  const s = simpleOf(c)
-  if (s)
-    return [
-      ...name,
-      ...FIELDS.flatMap((f) => [
-        ...s[f].in.map((v) => valueLabel(f, v)),
-        ...s[f].out.map((v) => `除外：${valueLabel(f, v)}`),
-      ]),
-    ].join('・')
-  const join = (m: Match, xs: string[]) => xs.join(m === 'any' ? ' または ' : '・')
   const { match, rules } = pruned(c)
-  const parts = rules.map((e) => (isGroup(e) ? `（${join(e.match, e.rules.map(ruleLabel))}）` : ruleLabel(e)))
-  return [...name, join(match, parts)].filter(Boolean).join('・')
+  const parts = rules.map((e) => (isGroup(e) ? `（${joined(e.match, e.rules.map(ruleLabel))}）` : ruleLabel(e)))
+  return [...name, joined(match, parts)].filter(Boolean).join('・')
 }
 
 /** 値の付け替え。タグとプロジェクトの名前を変えたときに使う */

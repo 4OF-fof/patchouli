@@ -2,11 +2,11 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import {
   type Condition,
+  type Entry,
   type Field,
   type Match,
   NO_CONDITION,
   type Rule,
-  type RuleGroup,
   FIELD_LABELS,
   isGroup,
   opLabel,
@@ -17,8 +17,7 @@ import {
 } from '../../model/condition'
 import { fold } from '../../model/search'
 import { Button, Chip, Icon, IconButton, Input, Menu, Popover } from '@patchouli/ui'
-import { ConditionChips } from './ConditionChips'
-import { type Facet, type FacetOption, chipKindOf, chipsOf, cycled } from './filter'
+import { type Facet, type FacetOption, chipKindOf, toggled } from './filter'
 import styles from './FilterColumn.module.css'
 
 export interface FilterColumnProps {
@@ -86,14 +85,10 @@ interface FacetsProps {
   onDetail: () => void
 }
 
-/** 普段の表示。候補を押すたびに、選択・除外・解除と切り替える */
+/** 普段の表示。段の中はいずれか、段どうしはすべてに一致する */
 function Facets(props: FacetsProps) {
   const [expanded, setExpanded] = createSignal<ReadonlySet<Field>>(new Set())
   const simple = createMemo(() => simpleOf(props.filter))
-  const stateOf = (f: Field, v: string) => {
-    const s = simple()?.[f]
-    return s?.in.includes(v) ? 'in' : s?.out.includes(v) ? 'out' : undefined
-  }
   const expand = (key: Field) => setExpanded((s) => new Set([...s, key]))
   return (
     <>
@@ -103,10 +98,6 @@ function Facets(props: FacetsProps) {
             <Icon name="sliders" size={14} />
             詳細な条件で絞り込んでいます
           </p>
-          <p class={styles.meta}>この条件は通常の表示では編集できません。</p>
-          <div class={styles.noticeChips}>
-            <ConditionChips chips={chipsOf({ ...props.filter, name: '' }, props.onFilter)} />
-          </div>
           <div class={styles.actions}>
             <Button size="sm" variant="primary" onClick={props.onDetail}>
               詳細な絞り込みで編集
@@ -126,25 +117,24 @@ function Facets(props: FacetsProps) {
                 <h3 class={styles.heading}>{f.label}</h3>
                 <For each={shown()}>
                   {(o) => {
-                    const state = () => stateOf(f.key, o.value)
+                    const on = () => !!simple()?.[f.key].includes(o.value)
                     return (
-                      <label class={styles.option} data-state={state()} data-none={o.count === 0 || undefined}>
+                      <label
+                        class={styles.option}
+                        data-state={on() ? 'in' : undefined}
+                        data-none={o.count === 0 || undefined}
+                      >
                         <input
                           type="checkbox"
                           class={styles.input}
-                          checked={state() === 'in'}
-                          onChange={(e) => {
-                            const next = cycled(props.filter, f.key, o.value)
-                            // 除外から解除に戻すときは checked の値が変わらず、押した分の切り替えが残るため戻す
-                            e.currentTarget.checked = !!simpleOf(next)?.[f.key].in.includes(o.value)
-                            props.onFilter(next)
-                          }}
+                          checked={on()}
+                          onChange={() => props.onFilter(toggled(props.filter, f.key, o.value))}
                         />
                         <span class={styles.box} aria-hidden="true">
-                          <Icon name={state() === 'out' ? 'minus' : 'check'} size={10} />
+                          <Icon name="check" size={10} />
                         </span>
                         <span class={styles.name}>{o.label}</span>
-                        <span class={styles.count}>{state() === 'out' ? '除外' : o.count}</span>
+                        <span class={styles.count}>{o.count}</span>
                       </label>
                     )
                   }}
@@ -159,9 +149,6 @@ function Facets(props: FacetsProps) {
           }}
         </For>
       </div>
-      <Show when={simple()}>
-        <p class={[styles.meta, styles.hint]}>選択中の候補をもう一度クリックすると除外します。</p>
-      </Show>
     </>
   )
 }
@@ -235,6 +222,9 @@ interface RulesProps {
   choices: (f: Field) => FacetOption[]
 }
 
+const groupOf = (e: Entry) => (isGroup(e) ? e : undefined)
+const ruleOf = (e: Entry) => (isGroup(e) ? undefined : e)
+
 /** 詳細な絞り込み。行とまとまりを組み立てる */
 function Rules(props: RulesProps) {
   const c = () => props.filter
@@ -246,15 +236,19 @@ function Rules(props: RulesProps) {
       <For each={c().rules} keyed={false}>
         {(e, i) => (
           <Show
-            when={isGroup(e()) && (e() as RuleGroup)}
+            when={groupOf(e())}
             fallback={
-              <RuleBox
-                rule={e() as Rule}
-                fields={props.fields}
-                choices={props.choices}
-                onChange={(r) => set(c().rules.with(i, r))}
-                onRemove={() => set(c().rules.toSpliced(i, 1))}
-              />
+              <Show when={ruleOf(e())}>
+                {(r) => (
+                  <RuleBox
+                    rule={r()}
+                    fields={props.fields}
+                    choices={props.choices}
+                    onChange={(x) => set(c().rules.with(i, x))}
+                    onRemove={() => set(c().rules.toSpliced(i, 1))}
+                  />
+                )}
+              </Show>
             }
           >
             {(g) => (

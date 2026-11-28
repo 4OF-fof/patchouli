@@ -10,7 +10,6 @@ import {
   type Match,
   type Rule,
   STATES,
-  type Simple,
   fromSimple,
   isGroup,
   matcher,
@@ -80,8 +79,6 @@ export function choicesOf(items: Item[], facts: Facts, c: Condition, f: Field): 
   }))
 }
 
-const NONE: Simple[Field] = { in: [], out: [] }
-
 /**
  * 普段の絞り込みの列の段。件数は、ほかの段と名前で絞ったあとの項目で数える。
  * 条件が普段の列で表せないときは、絞り込む前の項目で数える
@@ -89,7 +86,7 @@ const NONE: Simple[Field] = { in: [], out: [] }
 export function facetsOf(items: Item[], facts: Facts, c: Condition, fields: readonly Field[]): Facet[] {
   const s = simpleOf(c)
   const countsOf = (f: Field) => {
-    const rest = s ? fromSimple(c.name, { ...s, [f]: NONE }) : undefined
+    const rest = s ? fromSimple(c.name, { ...s, [f]: [] }) : undefined
     return countsIn(rest ? items.filter(matcher(rest, facts)) : items, facts, f)
   }
   return fields.map((key) => {
@@ -128,6 +125,14 @@ const CHIP_KIND = { kind: 'state', tag: 'tag', project: 'project', age: 'state',
 
 export const chipKindOf = (f: Field) => CHIP_KIND[f]
 
+const leaf = (r: Rule, id: string, remove: () => void): ChipLeaf => ({
+  id,
+  kind: CHIP_KIND[r.field],
+  label: ruleLabel(r),
+  excluded: r.op === 'none',
+  remove,
+})
+
 /**
  * 条件の札。普段の列で表せる条件は値ごとに 1 枚、表せない条件は行ごとに 1 枚にし、まとまりは ChipGroup にまとめる。
  * match が any のときは札のあいだを「または」でつなぐ
@@ -138,30 +143,21 @@ export function chipsOf(c: Condition, set: (c: Condition) => void): { match: Mat
     ? [{ id: 'name', kind: 'state', label: `名前：${name}`, remove: () => set({ ...c, name: '' }) }]
     : []
   const s = simpleOf(c)
-  if (s) {
-    const leaf = (f: Field, v: string, excluded: boolean): ChipLeaf => ({
-      id: `${f}:${excluded ? '-' : ''}${v}`,
-      kind: CHIP_KIND[f],
-      label: excluded ? `除外：${valueLabel(f, v)}` : valueLabel(f, v),
-      excluded,
-      remove: () =>
-        set(
-          fromSimple(c.name, {
-            ...s,
-            [f]: excluded
-              ? { ...s[f], out: s[f].out.filter((x) => x !== v) }
-              : { ...s[f], in: s[f].in.filter((x) => x !== v) },
-          }),
-        ),
-    })
+  if (s)
     return {
       match: 'all',
       nodes: [
         ...nameChip,
-        ...FIELDS.flatMap((f) => [...s[f].in.map((v) => leaf(f, v, false)), ...s[f].out.map((v) => leaf(f, v, true))]),
+        ...FIELDS.flatMap((f) =>
+          s[f].map((v): ChipLeaf => ({
+            id: `${f}:${v}`,
+            kind: CHIP_KIND[f],
+            label: valueLabel(f, v),
+            remove: () => set(fromSimple(c.name, { ...s, [f]: s[f].filter((x) => x !== v) })),
+          })),
+        ),
       ],
     }
-  }
   const p = pruned(c)
   const without = (i: number, j?: number): Condition => ({
     ...p,
@@ -171,13 +167,6 @@ export function chipsOf(c: Condition, set: (c: Condition) => void): { match: Mat
       const rules = e.rules.filter((_, x) => x !== j)
       return rules.length ? [{ ...e, rules }] : []
     }),
-  })
-  const leaf = (r: Rule, id: string, remove: () => void): ChipLeaf => ({
-    id,
-    kind: CHIP_KIND[r.field],
-    label: ruleLabel(r),
-    excluded: r.op === 'none',
-    remove,
   })
   return {
     match: p.match,
@@ -196,15 +185,10 @@ export function chipsOf(c: Condition, set: (c: Condition) => void): { match: Mat
   }
 }
 
-/** 普段の列で候補を押したとき。選んでいなければ選び、選んでいれば除外し、除外していれば外す */
-export function cycled(c: Condition, f: Field, value: string): Condition {
+/** 普段の列で候補を押したとき。選んでいなければ選び、選んでいれば外す */
+export function toggled(c: Condition, f: Field, value: string): Condition {
   const s = simpleOf(c)
   if (!s) return c
   const at = s[f]
-  const next = at.in.includes(value)
-    ? { in: at.in.filter((v) => v !== value), out: [...at.out, value] }
-    : at.out.includes(value)
-      ? { in: at.in, out: at.out.filter((v) => v !== value) }
-      : { in: [...at.in, value], out: at.out }
-  return fromSimple(c.name, { ...s, [f]: next })
+  return fromSimple(c.name, { ...s, [f]: at.includes(value) ? at.filter((v) => v !== value) : [...at, value] })
 }

@@ -28,9 +28,6 @@
   color: var(--muted);
   font-size: var(--fs-meta);
 }
-.hint {
-  margin-top: auto;
-}
 .foot {
   margin-top: auto;
   display: flex;
@@ -38,9 +35,6 @@
   gap: var(--space-8);
   padding-top: var(--space-12);
   border-top: 1px solid var(--line);
-}
-.hint + .foot {
-  margin-top: 0;
 }
 .facets {
   display: flex;
@@ -106,18 +100,6 @@
 .option[data-state='in'] .name {
   color: var(--ink);
 }
-.option[data-state='out'] .box {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--on-accent-strong);
-}
-.option[data-state='out'] .name {
-  color: var(--danger);
-  text-decoration: line-through;
-}
-.option[data-state='out'] .count {
-  color: var(--danger);
-}
 .input:focus-visible + .box {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -165,17 +147,10 @@
   color: var(--ink);
   font-weight: var(--fw-medium);
 }
-.noticeChips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-}
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-8);
-  margin-top: var(--space-4);
 }
 .match {
   display: flex;
