@@ -49,6 +49,7 @@ export function PluginScreen(props: { view: ScreenView }) {
     ...plugins.pageOf(v.plugin),
     targets: () => (v.targets ?? []).flatMap((id) => api.item(id) ?? []),
     project: () => v.project,
+    state: () => v.state,
     items: Object.assign(() => items(), own.items),
     item: (id) => {
       const it = lib().byId.get(id)

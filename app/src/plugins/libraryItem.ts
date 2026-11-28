@@ -8,6 +8,7 @@ export const libraryItemOf = (it: Item, pins: ReadonlySet<string>): LibraryItem 
   name: it.name,
   ext: it.ext,
   project: it.project,
+  group: it.group,
   tags: it.tags,
   ...(it.excerpt && { excerpt: it.excerpt }),
   ...(it.links && { links: it.links }),

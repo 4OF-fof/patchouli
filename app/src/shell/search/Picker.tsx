@@ -10,6 +10,8 @@ export interface PickerProps {
   search: SearchFn
   /** 埋め込む素材を選ぶとき。サムネイルを大きく並べ、ノートは出さない */
   embed?: boolean
+  /** プラグインに素材を選ばせるとき。埋め込みと同じく並べ、title は入力欄に出す。exts があれば、その拡張子の素材だけを出す */
+  pick?: { title?: string; exts?: string[] }
   /** この所属の項目を先に出す */
   place?: Place
   /** 出さない項目（リンク元のノート） */
@@ -43,7 +45,10 @@ export function Picker(props: PickerProps) {
       setShown(PAGE)
     },
   )
-  const ok = (it: Item) => it.id !== props.exclude && (!props.embed || !it.note)
+  const tiles = () => !!props.embed || !!props.pick
+  const exts = () => props.pick?.exts?.map((e) => e.toLowerCase())
+  const ok = (it: Item) =>
+    it.id !== props.exclude && (!tiles() || !it.note) && (!exts() || !!exts()?.includes(it.ext.toLowerCase()))
   const near = (it: Item) => (props.place && samePlace(it, props.place) ? 0 : 1)
   const found = createMemo(() => {
     const asked = q.query().trim() || q.chips().length
@@ -55,7 +60,7 @@ export function Picker(props: PickerProps) {
           .map((it) => ({ it, hit: undefined }))
     return list.toSorted((a, b) => near(a.it) - near(b.it))
   })
-  const items = createMemo(() => found().slice(0, props.embed ? shown() : LINK))
+  const items = createMemo(() => found().slice(0, tiles() ? shown() : LINK))
   const rows = createMemo<Row[]>(() => {
     const out: Row[] = q.typed().map((c) => ({ type: 'filter', c }))
     for (const f of items()) out.push({ type: 'item', it: f.it, hit: f.hit })
@@ -63,9 +68,9 @@ export function Picker(props: PickerProps) {
     if (text && props.onCreate && !q.parsed().loose.length && !q.chips().length) out.push({ type: 'create', q: text })
     return out
   })
-  const count = () => (props.embed ? (peek(items)?.length ?? 0) : (peek(rows)?.length ?? 0))
+  const count = () => (tiles() ? (peek(items)?.length ?? 0) : (peek(rows)?.length ?? 0))
   const more = () => {
-    if (props.embed && shown() < found().length) setShown(shown() + PAGE)
+    if (tiles() && shown() < found().length) setShown(shown() + PAGE)
   }
 
   const run = (r: Row | undefined) => {
@@ -92,16 +97,16 @@ export function Picker(props: PickerProps) {
       q.commit(c)
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
-      const step = props.embed ? COLUMNS : 1
+      const step = tiles() ? COLUMNS : 1
       moveBy(e.key === 'ArrowDown' ? step : -step)
-    } else if (props.embed && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !q.query()) {
+    } else if (tiles() && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !q.query()) {
       e.preventDefault()
       moveBy(e.key === 'ArrowRight' ? 1 : -1)
     } else if (e.key === 'Enter') {
       e.preventDefault()
       const text = q.query().trim()
-      if ((e.ctrlKey || e.metaKey) && text && props.onCreate && !props.embed) props.onCreate(text)
-      else if (props.embed) {
+      if ((e.ctrlKey || e.metaKey) && text && props.onCreate && !tiles()) props.onCreate(text)
+      else if (tiles()) {
         const it = peek(items)?.[idx()]?.it
         if (it) props.onPick(it)
       } else run(peek(rows)?.[idx()])
@@ -109,10 +114,10 @@ export function Picker(props: PickerProps) {
   }
 
   const hints = (): Hint[] =>
-    props.embed
+    tiles()
       ? [
           ['↑ ↓ ← →', '選択'],
-          ['Enter', '埋め込む'],
+          ['Enter', props.pick ? '決定' : '埋め込む'],
           ['Esc', '閉じる'],
         ]
       : [
@@ -124,19 +129,25 @@ export function Picker(props: PickerProps) {
   return (
     <Loading>
       <Palette
-        label={props.embed ? '埋め込む素材を選択' : 'リンク先を選択'}
-        badge={props.embed ? '埋め込み' : 'リンク'}
-        placeholder={props.embed ? '埋め込む素材を検索' : 'リンクするノートや素材を検索'}
+        label={props.pick ? (props.pick.title ?? '素材を選択') : props.embed ? '埋め込む素材を選択' : 'リンク先を選択'}
+        badge={props.pick ? undefined : props.embed ? '埋め込み' : 'リンク'}
+        placeholder={
+          props.pick
+            ? (props.pick.title ?? '素材を検索')
+            : props.embed
+              ? '埋め込む素材を検索'
+              : 'リンクするノートや素材を検索'
+        }
         chips={q.chips().map((c) => ({ label: c.label, kind: chipKind(c) }))}
         onRemoveChip={q.removeChip}
         query={q.query()}
         listId={listId}
         activeId={count() ? optionId(listId, idx()) : undefined}
-        wide={props.embed}
+        wide={tiles()}
         hints={hints()}
         syntax="# タグ　@ 場所　. 種類　- 除外"
         results={
-          props.embed ? (
+          tiles() ? (
             <Tiles
               id={listId}
               lib={lib()}

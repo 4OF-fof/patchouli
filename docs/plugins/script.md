@@ -203,13 +203,14 @@ export default definePlugin({
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |
 | `targets()`                                     | 右クリックメニューから開いた際に選択されていた項目の配列。それ以外の経路では空 |
 | `project()`                                     | プロジェクトの右クリックメニューから開いた際のプロジェクト名。それ以外の経路では `undefined` |
+| `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
 | `items()`・`item(id)`                           | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(name)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。`{ newTab: true }` で新しいタブで開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
-| `call`・`jobs`・`openScreen`・`inspection`・`toast`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
+| `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
-`items()` が返す項目には、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
+`items()` が返す項目には、所属するグループの ID（`group`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
 `items()`・`item(id)` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
 
@@ -234,7 +235,7 @@ export default definePlugin({
 | `items()`                   | プロジェクトの全項目（サブフォルダ内を含む）                                                   |
 | `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                         |
 | `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                        |
-| `call`・`jobs`・`openScreen`・`inspection`・`toast` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
+| `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
 
 `onEditing`・`onChange` は戻り値の関数でリスナーを解除する。
 
@@ -248,9 +249,10 @@ export default definePlugin({
 | `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を、`opts.items` で WASM に渡す項目の ID を指定する（後述） |
 | `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
-| `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を渡すと、画面の `api.targets()` で受け取れる。`{ newTab: true }` で新しいタブで開く |
+| `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.targets()`・`api.state()` で受け取れる。`state` は開いているタブと一緒に保存される。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
-| `toast(message, level?)`         | アプリ本体の通知を表示する。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される |
+| `toast(message, opts?)`          | アプリ本体の通知を表示する。`opts` は `level` か `{ level?, action? }`。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される。`action`（`{ label, run }`）を渡すと通知にボタンが付き、押すと `run` を呼んで閉じる |
+| `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する |
 
 job はプラグインの列ごとに 1 つずつ順に動き、列どうしは同時に動く。たとえば時間のかかる生成を既定の列で動かしながら、短い job を `jobs.start('prompt', args, place, { lane: 'llm' })` で別の列に入れると、生成を待たずに動く。
 
@@ -286,7 +288,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | ----------------------------- | --------------------------------------------------------------------- |
 | `item`                        | `{ id, name, ext, url? }`                                             |
 | `rows`・`data`                | WASM の `inspect` が返した `rows` と `data`                           |
-| `call`・`jobs`・`openScreen`・`inspection`・`toast` | [page の WASM と画面](#page-の-wasm-と画面)              |
+| `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)              |
 
 ## ライブラリの操作
 

@@ -328,6 +328,7 @@ export function App(props: AppProps) {
     suggestions,
     notify,
     failOpen,
+    hostNow: () => untrack(() => hostOfTab(currentTab())),
   })
   const {
     copy,
@@ -340,6 +341,7 @@ export function App(props: AppProps) {
     runPlugin,
     drawn,
     reloadNotice,
+    itemPicker,
     reloading,
     answerReload,
     hoverHost,
@@ -950,6 +952,7 @@ export function App(props: AppProps) {
                             </HostProvider>
                           )}
                         </Presence>
+                        {itemPicker()}
                         <Presence when={choosing() && backend.libraries}>
                           {(l) => (
                             <LibrariesDialog

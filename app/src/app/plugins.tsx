@@ -1,11 +1,12 @@
 import { type Accessor, createMemo, createSignal } from 'solid-js'
-import type { OpenOptions, PageApi } from '../../plugins/sdk'
+import type { Json, OpenOptions, PageApi, PickOptions } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
 import { asNewTab } from '../shell/tabs/newTab'
 import { Presence, msOf } from '@patchouli/motion'
-import { Toast, type ToastLevel } from '@patchouli/ui'
+import { type Host, HostProvider, Toast, type ToastInit, type ToastLevel } from '@patchouli/ui'
+import { Picker } from '../shell/search/Picker'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
@@ -37,8 +38,10 @@ export interface PluginsDeps {
   openItem: (id: string) => void
   /** 読み込み直したライブラリに重ねる自動分類の提案。 */
   suggestions: () => Record<string, Suggestion> | undefined
-  notify: (message: string, level: ToastLevel) => void
+  notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'action'>) => void
   failOpen: (e: unknown) => void
+  /** いま操作しているウィンドウ。プラグインが出す素材選びをそこに出す。 */
+  hostNow: () => Host
 }
 
 /** anchor はメニューを開いたボタン。開いている間にもう一度押すと閉じる。 */
@@ -110,21 +113,58 @@ export function createPlugins(d: PluginsDeps) {
     )
   }
 
-  const openScreen = (s: ScreenInfo, targets: string[]) =>
-    go({ s: 'screen', plugin: s.plugin, id: s.id, ...(targets.length && { targets }) })
+  const openScreen = (s: ScreenInfo, targets: string[], state?: Json) =>
+    go({
+      s: 'screen',
+      plugin: s.plugin,
+      id: s.id,
+      ...(targets.length && { targets }),
+      ...(state !== undefined && { state }),
+    })
+  const [picking, setPicking] = createSignal<{ opts: PickOptions; host: Host; resolve: (ids: string[]) => void }>()
+  const pickItems = (opts?: PickOptions) =>
+    new Promise<string[]>((resolve) => {
+      picking()?.resolve([])
+      setPicking({ opts: opts ?? {}, host: d.hostNow(), resolve })
+    })
+  const picked = (ids: string[]) => {
+    const p = picking()
+    setPicking(undefined)
+    p?.resolve(ids)
+  }
+  /** プラグインの api.pickItems で出す素材選び。 */
+  const itemPicker = () => (
+    <Presence when={picking()} keyed>
+      {(p) => (
+        <HostProvider value={() => p.host}>
+          <Picker
+            lib={lib()}
+            search={backend.search}
+            pick={{ title: p.opts.title, exts: p.opts.exts }}
+            onPick={(it) => picked([it.id])}
+            onClose={() => picked([])}
+          />
+        </HostProvider>
+      )}
+    </Presence>
+  )
   /** プラグインの page の WASM と、そのプラグインの画面を開く口。 */
   const pageOf = (plugin: string): PageApi => ({
     ...(backend.pageApi?.(plugin) ?? NO_PAGE),
     openScreen: (id, opts) => {
       const s = screens().find((x) => x.plugin === plugin && x.id === id)
       if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
-      openWith(opts, () => openScreen(s, opts?.targets ?? []))
+      openWith(opts, () => openScreen(s, opts?.targets ?? [], opts?.state))
     },
+    pickItems,
     inspection: async (id) => {
       const s = (await backend.itemInspections?.(id))?.find((x) => x.plugin === plugin)
       return s && { rows: s.rows, ...(s.data !== undefined && { data: s.data }) }
     },
-    toast: (message, level) => notify(message, level ?? 'info'),
+    toast: (message, opts) => {
+      const o = typeof opts === 'object' ? opts : { level: opts }
+      notify(message, o.level ?? 'info', o.action && { action: o.action })
+    },
   })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),
@@ -342,6 +382,7 @@ export function createPlugins(d: PluginsDeps) {
     plugged,
     drawn,
     reloadNotice,
+    itemPicker,
     reloading,
     reloadPlugins,
     answerReload: (a: 'wait' | 'stop') => answer?.(a),
