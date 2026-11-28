@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { enter } from '../../ui/motion'
+import { enter } from '@patchouli/motion'
 import styles from './Tabs.module.css'
 
 export interface TabItem {

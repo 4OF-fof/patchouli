@@ -1,5 +1,5 @@
 import { flush } from 'solid-js'
-import { ms } from '../../ui/tokens'
+import { ms } from '@patchouli/motion'
 
 const ID = 'tidy-row'
 

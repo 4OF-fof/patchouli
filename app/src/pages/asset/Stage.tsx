@@ -29,7 +29,7 @@ import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
 import { Button } from '../../ui/Button/Button'
 import { Chip } from '../../ui/Chip/Chip'
-import { delayOf, ms } from '../../ui/tokens'
+import { type Motion, animate, msOf, reduced, timing } from '@patchouli/motion'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
 import { createViews } from './views'
@@ -193,9 +193,9 @@ export function Stage(props: StageProps) {
   const [slots, setSlots] = createSignal(new Map<Look, number>())
   const panels = new WeakMap<Look, HTMLElement>()
   let strip: HTMLDivElement | undefined
-  let flow: Animation | undefined
+  let flow: Motion | undefined
   const settle = (now: Look | undefined) => {
-    flow?.cancel()
+    flow?.stop()
     flow = undefined
     setGone([])
     setSlots(new Map(now ? [[now, 0]] : []))
@@ -209,9 +209,7 @@ export function Stage(props: StageProps) {
   /** 出している素材を was から now に替えるときは帯を進む向きに流す。流している途中ならいまのずれから続ける */
   const move = (was: Look | undefined, now: Look | undefined) => {
     const d = props.heading?.()
-    const win = root.ownerDocument.defaultView
-    if (!was || !now || was.id === now.id || !d || !strip || !win) return settle(now)
-    if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return settle(now)
+    if (!was || !now || was.id === now.id || !d || !strip || reduced(root)) return settle(now)
     const at = offset()
     const to = (slots().get(was) ?? 0) + d
     const end = -to * 100
@@ -225,17 +223,12 @@ export function Stage(props: StageProps) {
     for (const m of panels.get(was)?.querySelectorAll<HTMLMediaElement>('video, audio') ?? []) m.pause()
     setGone(kept)
     setSlots(new Map([...kept.map((l) => [l, slots().get(l) ?? 0] as const), [now, to]]))
-    flow?.cancel()
-    const css = win.getComputedStyle(root)
-    const a = strip.animate([{ translate: `${at}% 0` }, { translate: `${end}% 0` }], {
-      duration: ms(css.getPropertyValue('--dur')),
-      easing: css.getPropertyValue('--ease') || 'ease',
-      fill: 'forwards',
+    flow?.stop()
+    const m = animate(strip, { translate: [`${at}% 0`, `${end}% 0`] }, timing(root))
+    flow = m
+    void m.finished.then((done) => {
+      if (done && flow === m) settle(looks()[0])
     })
-    flow = a
-    a.onfinish = () => {
-      if (flow === a) settle(looks()[0])
-    }
   }
   const put = (list: Look[]) => {
     const [was] = looks()
@@ -261,7 +254,7 @@ export function Stage(props: StageProps) {
     (waiting) => {
       setSlow(false)
       if (!waiting) return undefined
-      const t = window.setTimeout(() => setSlow(true), delayOf(root, '--delay-busy'))
+      const t = window.setTimeout(() => setSlow(true), msOf(root, '--delay-busy'))
       return () => clearTimeout(t)
     },
   )

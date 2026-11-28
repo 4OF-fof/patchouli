@@ -1,15 +1,7 @@
 import { createEffect } from 'solid-js'
-import { ms } from '../../ui/tokens'
+import { type Frames, animate, linger, reduced, reverse, timing } from '@patchouli/motion'
 
 const ITEM = ':scope > [data-tab]'
-
-const still = (el: Element) =>
-  el.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches ?? true
-
-const timing = (el: Element): KeyframeAnimationOptions => {
-  const s = getComputedStyle(el)
-  return { duration: ms(s.getPropertyValue('--dur')) || 200, easing: s.getPropertyValue('--ease').trim() }
-}
 
 /** 並びの向きに縮める寸法と、後ろの余白・列の gap */
 const SIDES = {
@@ -30,32 +22,27 @@ const grow = (el: HTMLElement, axis: 'x' | 'y', back = false) => {
   const s = SIDES[axis]
   const size = `${el.getBoundingClientRect()[s.size]}px`
   const m = shut(el, axis)
-  const frames = [
-    { [s.min]: '0px', [s.max]: '0px', [s.margin]: m.shut, opacity: 0 },
-    { [s.min]: '0px', [s.max]: size, [s.margin]: m.open, opacity: 1 },
-  ]
-  return el.animate(back ? frames.toReversed() : frames, timing(el))
+  const frames: Frames = {
+    [s.min]: ['0px', '0px'],
+    [s.max]: ['0px', size],
+    [s.margin]: [m.shut, m.open],
+    opacity: [0, 1],
+  }
+  return animate(el, back ? reverse(frames) : frames, timing(el))
 }
 
 const enter = (el: HTMLElement, axis: 'x' | 'y') => {
   el.style.overflow = 'hidden'
-  const a = grow(el, axis)
-  const done = () => el.style.removeProperty('overflow')
-  void a.finished.then(done, done)
+  void grow(el, axis).finished.then(() => el.style.removeProperty('overflow'))
 }
 
 const leave = (list: HTMLElement, face: HTMLElement, before: Node | null, axis: 'x' | 'y') => {
-  for (const k of ['data-tab', 'data-drop', 'data-dragged', 'data-lifted']) face.removeAttribute(k)
   for (const r of face.querySelectorAll('[role]')) r.removeAttribute('role')
-  face.setAttribute('aria-hidden', 'true')
-  face.inert = true
   face.style.transform = ''
   face.style.overflow = 'hidden'
-  face.style.pointerEvents = 'none'
-  list.insertBefore(face, before)
-  const a = grow(face, axis, true)
-  const done = () => face.remove()
-  void a.finished.then(done, done)
+  linger(face, { parent: list, before, drop: ['data-tab', 'data-drop', 'data-dragged', 'data-lifted'] }, (el) =>
+    grow(el, axis, true),
+  )
 }
 
 /**
@@ -80,7 +67,7 @@ export function animateTabs(
       // 初めて並べたときと、ワークスペースを切り替えて並びがすべて入れ替わったときは動かさない。
       // 空の列に開いたタブと、最後のタブを閉じたときは動かす
       const swapped = prev.length > 0 && next.length > 0 && !prev.some((id) => next.includes(id))
-      if (!first && !swapped && !still(el)) {
+      if (!first && !swapped && !reduced(el)) {
         prev.forEach((id, i) => {
           const face = faces.get(id)
           if (next.includes(id) || !face) return

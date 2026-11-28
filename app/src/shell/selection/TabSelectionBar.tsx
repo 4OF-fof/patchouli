@@ -1,6 +1,6 @@
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { useSelection } from '../../media/Selection/Selection'
-import { Presence } from '../../ui/Presence/Presence'
+import { Presence } from '@patchouli/motion'
 import type { TagState } from '../../ui/TagPicker/TagPicker'
 import { useOverlay } from '../overlay'
 import { useTabActive } from '../tabs/TabPane'

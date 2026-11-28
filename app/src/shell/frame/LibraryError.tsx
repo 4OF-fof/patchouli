@@ -1,5 +1,5 @@
 import { Show, createSignal, onSettled } from 'solid-js'
-import { Presence } from '../../ui/Presence/Presence'
+import { Presence } from '@patchouli/motion'
 import type { LibraryActions } from '../../backend/types'
 import { createBusy } from '../../model/busy'
 import { Button } from '../../ui/Button/Button'

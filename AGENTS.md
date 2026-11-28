@@ -45,5 +45,6 @@
 - CSS は CSS Modules（`Name.module.css`）で記述する。グローバル CSS にしてよいのは `src/index.css` と `src/styles/tokens.css` のみ。
 - 色・文字サイズ・間隔・角丸・影・重なりは `src/styles/tokens.css` のトークンを使い、[docs/design.md](docs/design.md) の規則に従う。CSS を変えたら `node scripts/check-css.ts` で確かめる。
 - トークンのうちプラグインに公開する分を変えたら、`docs/design.md`・`docs/plugins/script.md`・SDK の `Token` 型をそろえる。
+- `app/packages/` のライブラリ（動きの `motion` など）は、あとで切り出せるように `@patchouli/<名前>` の別名で読み込む。別名は `tsconfig.app.json` の `paths` と `vite.config.ts` の `resolve.alias` にそろえて書く。ライブラリから本体のコード（`app/src/`）は参照しない。
 - コンポーネントをまたぐスタイル調整は `class` プロパティの受け渡しか CSS 変数で行う。他のコンポーネントのクラス名を外部から直接指定しない。
 - 特別な意図があって一般的でない実装を行っており、補足が必要な場合を除いてコメントは書かない。

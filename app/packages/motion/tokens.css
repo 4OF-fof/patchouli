@@ -1,0 +1,10 @@
+/* 動きのトークンの初期値。使う側が :root で書けば上書きできるよう、:where で詳細度を 0 にする */
+:where(:root) {
+  --dur-press: 60ms;
+  --dur-fast: 120ms;
+  --dur-out: 150ms;
+  --dur: 200ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --rise: 8px;
+}

@@ -2,7 +2,7 @@ import { createContext, createEffect, omit, onSettled, useContext } from 'solid-
 import { type JSX, Portal } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
-import { useLeaving } from '../Presence/Presence'
+import { useLeaving } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
 import styles from './Popover.module.css'
 

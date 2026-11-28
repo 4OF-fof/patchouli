@@ -1,9 +1,7 @@
-import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
+import { For, Show, createEffect, onSettled } from 'solid-js'
 import { Portal } from '@solidjs/web'
+import { LeavingProvider, createPresence, enter, useLeaving } from '@patchouli/motion'
 import { Icon, type IconName } from '../Icon/Icon'
-import { enter } from '../motion'
-import { LeavingProvider, useLeaving } from '../Presence/Presence'
-import { delayOf } from '../tokens'
 import { coverPage } from '../../media/WebPage/layer'
 import { useHost } from '../../window/host'
 import type { ToastInit, ToastItem, ToastLevel } from './toaster'
@@ -111,20 +109,18 @@ export function ToastArea(props: ToastAreaProps) {
   }
 
   // 外れた通知も、閉じる動きのあいだは並べておく
-  let kept: ToastItem[] = []
-  let out: ReadonlySet<number> = new Set()
-  const [list, setList] = createSignal(kept)
-  const [gone, setGone] = createSignal(out)
-  const settle = (next: ToastItem[], nextOut: ReadonlySet<number>) => {
-    kept = next
-    out = nextOut
-    setList(next)
-    setGone(nextOut)
-    if (!next.length && el.matches(':popover-open')) {
+  const list = createPresence(
+    () => props.toasts,
+    (t) => t.id,
+  )
+  createEffect(
+    () => list.items().length === 0,
+    (empty) => {
+      if (!empty || !el.matches(':popover-open')) return
       held = false
       el.hidePopover()
-    }
-  }
+    },
+  )
 
   createEffect(
     () => ({ toasts: props.toasts, anchor: props.anchor }),
@@ -141,19 +137,7 @@ export function ToastArea(props: ToastAreaProps) {
         shown.add(t.id)
         if (!lasting(t)) arm(t.id)
       }
-      const left = kept.filter((t) => !ids.includes(t.id) && !out.has(t.id))
-      const next = [...kept, ...toasts.filter((t) => !kept.some((k) => k.id === t.id))]
-      settle(next, left.length ? new Set([...out, ...left.map((t) => t.id)]) : out)
-      if (left.length)
-        setTimeout(
-          () =>
-            settle(
-              kept.filter((t) => !left.includes(t)),
-              new Set([...out].filter((id) => !left.some((t) => t.id === id))),
-            ),
-          delayOf(el, '--dur-out'),
-        )
-      if (!next.length) return
+      if (!toasts.length && !list.items().length) return
       // あとから開いたダイアログやメニューの下にならないよう、増えたら出し直して上に重ねる
       if (fresh.length) {
         if (el.matches(':popover-open')) el.hidePopover()
@@ -180,9 +164,9 @@ export function ToastArea(props: ToastAreaProps) {
           if (!(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) queueMicrotask(release)
         }}
       >
-        <For each={list()}>
+        <For each={list.items()}>
           {(t) => (
-            <LeavingProvider value={() => gone().has(t.id)}>
+            <LeavingProvider value={() => list.leaving(t)}>
               <Toast toast={t} onDismiss={(acted) => props.onDismiss(t.id, acted)} />
             </LeavingProvider>
           )}

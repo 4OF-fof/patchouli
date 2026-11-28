@@ -3,7 +3,15 @@ import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
 const src = path.join(root, 'app', 'src')
-const tokens = fs.readFileSync(path.join(src, 'styles', 'tokens.css'), 'utf8')
+// 本体のトークンと、初期値を持つライブラリ（app/packages/*）のトークン
+const packages = path.join(root, 'app', 'packages')
+const tokens = [
+  path.join(src, 'styles', 'tokens.css'),
+  ...fs.readdirSync(packages).map((p) => path.join(packages, p, 'tokens.css')),
+]
+  .filter((f) => fs.existsSync(f))
+  .map((f) => fs.readFileSync(f, 'utf8'))
+  .join('\n')
 const defined = new Set([...tokens.matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]))
 
 const TOKEN_PREFIX = /^--(fs|fw|lh|space|pad|radius|shadow|z|h|w|dur|delay)-/

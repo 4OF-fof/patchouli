@@ -5,7 +5,7 @@ import { ariaBool } from '../aria'
 import { Kbd } from '../Kbd/Kbd'
 import { Popover } from '../Popover/Popover'
 import type { Align, Side } from '../Popover/place'
-import { delayOf } from '../tokens'
+import { msOf } from '@patchouli/motion'
 import styles from './Menu.module.css'
 
 export interface MenuAction {
@@ -115,7 +115,7 @@ function MenuList(props: MenuListProps) {
     if (i !== undefined) return openSub(i, false)
     if (sub() === undefined) return
     clearTimeout(closing)
-    closing = setTimeout(() => setSub(undefined), delayOf(el, '--delay-hover-close'))
+    closing = setTimeout(() => setSub(undefined), msOf(el, '--delay-hover-close'))
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
