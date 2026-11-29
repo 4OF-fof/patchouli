@@ -212,6 +212,7 @@ export function NameField(props: {
       }}
       class={[styles.name, props.class]}
       type="text"
+      autocomplete="off"
       aria-label="名前"
       spellcheck={false}
       onKeyDown={(e) => {
@@ -269,6 +270,7 @@ export function UrlField(props: {
         ref={el}
         class={styles.urlInput}
         type="text"
+        autocomplete="off"
         inputmode="url"
         spellcheck={false}
         placeholder="URL を入力"

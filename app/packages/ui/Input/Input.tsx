@@ -29,6 +29,7 @@ export function Input(props: InputProps) {
         <span class={[styles.box, { [styles.invalid]: !!props.error }]}>
           <Show when={props.icon}>{(name) => <Icon name={name()} size={14} class={styles.icon} />}</Show>
           <input
+            autocomplete="off"
             {...rest}
             id={props.id ?? id}
             class={styles.input}

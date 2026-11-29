@@ -290,6 +290,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
                           <span class={styles.colorName}>{e.label}</span>
                           <input
                             class={styles.hex}
+                            autocomplete="off"
                             value={toHex(value())}
                             aria-label={`${e.label}のカラーコード`}
                             spellcheck="false"

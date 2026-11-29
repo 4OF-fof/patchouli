@@ -78,6 +78,7 @@ pub fn create_main(app: &AppHandle) -> Result<(), String> {
         window = window.background_color(color);
     }
     let w = window.build().map_err(|e| e.to_string())?;
+    web::no_autofill(&w);
     let _ = w.set_focus();
     Ok(())
 }

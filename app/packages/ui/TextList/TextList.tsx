@@ -83,6 +83,7 @@ export function TextList(props: TextListProps) {
           <div class={styles.row}>
             <input
               type="text"
+              autocomplete="off"
               class={styles.input}
               value={v()}
               aria-label={`${props.name} ${i + 1}`}
@@ -110,6 +111,7 @@ export function TextList(props: TextListProps) {
           <input
             ref={adder}
             type="text"
+            autocomplete="off"
             class={styles.input}
             placeholder={`${props.name}を入力`}
             aria-label={`${props.name}を追加`}

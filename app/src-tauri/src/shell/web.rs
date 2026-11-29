@@ -8,7 +8,7 @@ use tauri::webview::PageLoadEvent;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, WebviewBuilder};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewUrl,
-    WebviewWindowBuilder, Wry,
+    WebviewWindow, WebviewWindowBuilder, Wry,
 };
 
 /// 本体の画面の WebView。ほかの WebView（外のページ）からは、本体の関数とプラグインのファイルを使わせない。
@@ -21,6 +21,33 @@ static POPOUTS: AtomicU64 = AtomicU64::new(0);
 /// 本体の画面を読み込んでいる WebView か。外のページは含めない。
 pub fn ours(label: &str) -> bool {
     label == MAIN || label.starts_with(POPOUT)
+}
+
+/// 本体の画面の WebView で、ブラウザが入力の履歴から候補を出す自動入力を切る。
+pub fn no_autofill(w: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings4;
+        use windows_core::Interface;
+        let set = w.with_webview(|pv| {
+            // SAFETY: with_webview は UI スレッドで呼ばれる
+            let done = unsafe {
+                pv.controller()
+                    .CoreWebView2()
+                    .and_then(|c| c.Settings())
+                    .and_then(|s| s.cast::<ICoreWebView2Settings4>())
+                    .and_then(|s| s.SetIsGeneralAutofillEnabled(false))
+            };
+            if let Err(e) = done {
+                log::warn!("入力欄の自動入力を切れない: {e}");
+            }
+        });
+        if let Err(e) = set {
+            log::warn!("入力欄の自動入力を切れない: {e}");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = w;
 }
 
 /// 本体の画面の window.open。空のページだけを開き、本体の画面から触れるよう、開いた側とつないだまま返す。
@@ -42,6 +69,7 @@ pub fn popout(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWind
         .build();
     match built {
         Ok(window) => {
+            no_autofill(&window);
             let label = window.label().to_owned();
             // 開いた順に label を知らせる。本体の画面は、これで窓のボタンとドラッグをその窓に向ける
             if let Err(e) = app.emit_to(MAIN, "popout", &label) {

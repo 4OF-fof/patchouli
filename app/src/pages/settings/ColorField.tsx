@@ -92,6 +92,7 @@ function ColorPanel(props: ColorFieldProps) {
           <span class={styles.name}>{props.label}</span>
           <input
             class={styles.hex}
+            autocomplete="off"
             value={hex()}
             aria-label="カラーコード"
             aria-invalid={bad() ? 'true' : 'false'}
