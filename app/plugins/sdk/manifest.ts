@@ -26,7 +26,7 @@ export type On = 'menu' | 'added' | 'changed' | 'edited'
 
 /**
  * 機能に許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
- * format と inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action に、拡張フォルダの読み書き（folder）は page にだけ指定できる。
+ * format と inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
  */
 export type Permission =
   | 'read.metadata'
@@ -40,7 +40,6 @@ export type Permission =
   | 'write.asset'
   | 'export.clipboard'
   | 'export.file'
-  | 'folder'
 
 /** 外部コマンドのバージョン取得方法。args で実行し、出力から正規表現 pattern でバージョン文字列を抽出する（キャプチャグループがあれば第 1 グループ）。 */
 export interface Probe {
@@ -161,11 +160,9 @@ const ON: readonly string[] = ['menu', 'added', 'changed', 'edited'] satisfies O
 
 /** t の permissions に書ける権限か。src-tauri/core/src/plugin/mod.rs の Type::allows と合わせる。 */
 const allows = (t: string, p: string) =>
-  p === 'folder'
-    ? t === 'page'
-    : t === 'action' ||
-      (t === 'page' && p.startsWith('create.')) ||
-      !['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
+  t === 'action' ||
+  (t === 'page' && p.startsWith('create.')) ||
+  !['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
 
 /**
  * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。

@@ -74,6 +74,11 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
             scope,
             action,
         } => {
+            if op.reach == Reach::Script {
+                return Err(Refused::Denied(format!(
+                    "操作「{method}」は、スクリプトからだけ使えます"
+                )));
+            }
             if !permissions.iter().any(|g| g == op.permission) {
                 return Err(Refused::Denied(format!(
                     "plugin.json の permissions に「{}」が記載されていないため、「{label}」は使えません",

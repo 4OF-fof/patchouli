@@ -195,11 +195,8 @@ impl Type {
         }
     }
 
-    /// permissions に書ける権限か。作る権限は action と page に、書き換える・外に出す権限は action に、拡張フォルダの権限は page にだけ書ける。
+    /// permissions に書ける権限か。作る権限は action と page に、書き換える・外に出す権限は action にだけ書ける。
     fn allows(self, permission: &str) -> bool {
-        if permission == "folder" {
-            return self == Type::Page;
-        }
         self == Type::Action
             || (self == Type::Page && permission.starts_with("create."))
             || !changes(permission)
@@ -2242,7 +2239,7 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 )));
             } else if !t.allows(x) {
                 out.push(error(format!(
-                    "{n} の permissions に「{x}」は指定できません（create.* は action と page に、write.*・export.* は action に、folder は page にだけ指定できます）"
+                    "{n} の permissions に「{x}」は指定できません（create.* は action と page に、write.*・export.* は action にだけ指定できます）"
                 )));
             }
         }

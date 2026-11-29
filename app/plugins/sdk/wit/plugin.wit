@@ -165,25 +165,6 @@ interface types {
     score: f32,
   }
 
-  /// 拡張フォルダ。
-  record folder-info {
-    id: string,
-    name: string,
-    /// 種類。「<プラグイン ID>/<名前>」
-    %type: string,
-    /// 更新日時（ミリ秒）。中のファイルの更新も含む。
-    mtime: u64,
-  }
-
-  /// 拡張フォルダの中のファイル 1 つ。
-  record folder-file {
-    /// フォルダからのパス。/ で区切る。
-    path: string,
-    size: u64,
-    /// 更新日時（ミリ秒）。
-    mtime: u64,
-  }
-
   /// アーカイブの中のファイル 1 つ。
   record archive-entry {
     /// アーカイブの中の場所。区切りは /。.gz のように中身が 1 つだけの圧縮ファイルは空にする。
@@ -425,38 +406,6 @@ interface %export {
   file: func(f: file-handle) -> result<_, string>;
 }
 
-/// 拡張フォルダを作ったり、中のファイルを読み書きしたりする。page の機能（page-call・job）でだけ使え、plugin.json の permissions に folder が要る。
-/// 扱えるのは、plugin.json の folder の handles に書いた自分の種類だけ。
-interface folders {
-  use types.{folder-info, folder-file};
-
-  /// %type を渡すとその種類だけ、渡さなければ自分の種類のすべて。
-  %list: func(%type: option<string>) -> result<list<folder-info>, string>;
-
-  /// ライブラリの直下に作る。名前が重なったら番号を付ける。
-  create: func(%type: string, name: string) -> result<folder-info, string>;
-
-  /// 変えたあとの名前を返す。
-  rename: func(id: string, name: string) -> result<string, string>;
-
-  /// フォルダと .meta をごみ箱に移す。
-  delete: func(id: string) -> result<_, string>;
-
-  /// サブフォルダの中を含む。
-  files: func(id: string) -> result<list<folder-file>, string>;
-
-  read: func(id: string, path: string) -> result<list<u8>, string>;
-
-  /// 一時ファイルに書いてから置き換える。途中のフォルダは作る。
-  write: func(id: string, path: string, data: list<u8>) -> result<_, string>;
-
-  /// ファイルかフォルダを消す。
-  remove: func(id: string, path: string) -> result<_, string>;
-
-  /// カードの表紙。image は中の画像のパス、text は説明 1 行。
-  set-cover: func(id: string, image: option<string>, text: option<string>) -> result<_, string>;
-}
-
 /// 書き込み用のファイル。items の import・replace と export の file に渡す。action の機能と job の中でだけ使える。
 /// plugin.json の permissions に create.asset・write.asset・export.file のどれかを書いたときだけ使える。
 interface files {
@@ -667,7 +616,6 @@ world imports {
   import files;
   import task;
   import socket;
-  import folders;
 }
 
 world thumbnail-role {

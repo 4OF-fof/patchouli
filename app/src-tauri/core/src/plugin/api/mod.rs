@@ -154,7 +154,6 @@ pub fn info_of(l: &Library, it: StoredItem) -> ItemInfo {
 /// library・embed がライブラリを引く窓口。
 pub fn env_of(core: &Core, thumbs: &Path) -> Arc<Env> {
     let a = core.clone();
-    let b = core.clone();
     Arc::new(Env {
         ai: embed::installed() && settings::auto_tag(core).unwrap_or(false),
         thumbs: thumbs.to_owned(),
@@ -165,7 +164,6 @@ pub fn env_of(core: &Core, thumbs: &Path) -> Arc<Env> {
             .ok()
             .flatten()
         }),
-        op: Arc::new(move |method, p| crate::ops::run(&b, method, p)),
     })
 }
 
