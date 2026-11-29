@@ -1,7 +1,7 @@
 import { entryId } from '../model/archive'
-import { type Item, type Library, buildLibrary, emptyNote, emptyProject } from '../model/library'
+import { type Item, type Library, buildLibrary, emptyNote, emptyProject, touchedLabel } from '../model/library'
 import { searchSample, withBody } from './notes'
-import { SIDEBAR_PINS, SMART_FOLDERS, sampleBodies, sampleLibrary } from './samples/library'
+import { SIDEBAR_PINS, SMART_FOLDERS, TODAY, sampleBodies, sampleLibrary } from './samples/library'
 import { BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
 import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
@@ -46,14 +46,43 @@ export function sampleBackend(): Backend {
   const imported = new Map<string, Media | undefined>()
   const data = new Map<string, string>()
   const settings = new Map<string, Record<string, SettingValue>>()
-  const specs = new Map(sampleSpec().items.map((i) => [i.id, i]))
+  const spec = sampleSpec()
+  const specs = new Map(spec.items.map((i) => [i.id, i]))
   const byName = new Map(lib.items.map((i) => [i.name, i]))
   const filesIn = (id: string) => specs.get(id)?.archive ?? {}
   const inner = (id: string, path: string) => {
     const f = filesIn(id)[path]
     return typeof f === 'object' ? byName.get(f.item) : undefined
   }
+  const folders = spec.folders.map((f) => {
+    const mtime = TODAY.getTime() - f.moved * 864e5
+    return {
+      id: f.id,
+      name: f.name,
+      type: f.type,
+      cover: f.cover,
+      mtime,
+      touched: touchedLabel(TODAY, new Date(mtime)),
+    }
+  })
   return {
+    folders: {
+      create: async (_, name) => ({ id: `folder-${++n}`, name }),
+      rename: async () => {},
+      delete: async () => {},
+      files: async (id) => {
+        const mtime = folders.find((x) => x.id === id)?.mtime ?? 0
+        return Object.entries(spec.folders.find((x) => x.id === id)?.files ?? {}).map(([path, v]) => ({
+          path,
+          size: typeof v === 'string' ? new Blob([v]).size : path.length * 73_000,
+          mtime,
+        }))
+      },
+      url: (name, path) => {
+        const v = spec.folders.find((x) => x.name === name)?.files[path]
+        return (typeof v === 'object' && byName.get(v.item)?.src) || ''
+      },
+    },
     archive: {
       entries: async (id) =>
         Object.entries(filesIn(id)).map(([path, f]) => ({
@@ -88,7 +117,13 @@ export function sampleBackend(): Backend {
       },
     },
     async open() {
-      return { lib, smartFolders: SMART_FOLDERS, tabs: { tabs: [], current: 0, pins: SIDEBAR_PINS }, problems: [] }
+      return {
+        lib,
+        folders,
+        smartFolders: SMART_FOLDERS,
+        tabs: { tabs: [], current: 0, pins: SIDEBAR_PINS },
+        problems: [],
+      }
     },
     async saveItem(id, patch) {
       change(id, (old) => ({

@@ -7,6 +7,7 @@ import { type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/sam
 
 const ID_KEY = 'patchouli-id'
 const TYPE_KEY = 'patchouli-type'
+const COVER_KEY = 'patchouli-cover'
 const DAY = 864e5
 
 // --stress を付けると、負荷を調べるための大きなライブラリを作る
@@ -268,20 +269,30 @@ copies.forEach(({ from, to }, i) => {
 })
 if (copies.length) process.stdout.write('\n')
 
-// zip は、中に入れる素材ができてから作る
-for (const { it, file } of archives) {
-  const stage = path.join(tmp, `archive-${it.id}`)
-  for (const [at, from] of Object.entries(it.archive ?? {})) {
-    const to = path.join(stage, at)
+// zip と拡張フォルダは、中に入れる素材ができてから作る
+function writeInside(dir: string, files: Record<string, string | { item: string }>, owner: string) {
+  for (const [at, from] of Object.entries(files)) {
+    const to = path.join(dir, at)
     fs.mkdirSync(path.dirname(to), { recursive: true })
     if (typeof from === 'string') fs.writeFileSync(to, from)
     else {
       const src = spec.items.find((i) => i.name === from.item)
-      if (!src) throw new Error(`${it.name}.zip に入れる「${from.item}」が見本にない`)
+      if (!src) throw new Error(`${owner} に入れる「${from.item}」が見本にない`)
       fs.copyFileSync(path.join(dirOf(src), `${src.name}.${src.ext}`), to)
     }
   }
+}
+for (const { it, file } of archives) {
+  const stage = path.join(tmp, `archive-${it.id}`)
+  writeInside(stage, it.archive ?? {}, `${it.name}.zip`)
   zipFiles(stage, file)
+}
+for (const f of spec.folders) {
+  const dir = path.join(root, f.name)
+  writeInside(dir, f.files, f.name)
+  const meta = `${dir}.meta`
+  fs.writeFileSync(meta, json({ [ID_KEY]: f.id, [TYPE_KEY]: f.type, [COVER_KEY]: f.cover }))
+  touched.push({ file: dir, moved: f.moved }, { file: meta, moved: f.moved })
 }
 
 // 更新日時は「いま」から、見本で動いた日数だけ戻す
@@ -295,6 +306,6 @@ fs.rmSync(tmp, { recursive: true, force: true })
 const count = (k: string) => spec.items.filter((i) => i.media === k).length
 console.log(
   `${path.relative(process.cwd(), root) || root} を作った（見本の今日 ${TODAY.toLocaleDateString('ja-JP')}）: ` +
-    `プロジェクト ${spec.projects.length}、グループ ${spec.groups.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
+    `プロジェクト ${spec.projects.length}、拡張フォルダ ${spec.folders.length}、グループ ${spec.groups.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
     `未対応 ${count('other')}`,
 )

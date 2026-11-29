@@ -98,12 +98,25 @@ export type SpecItem = Omit<Item, 'media' | 'excerpt' | 'links'> & {
   copyOf?: string
 }
 
+/** 拡張フォルダ。files はパス → 中身の文字列か、写す素材の名前 */
+export interface SpecFolder {
+  id: string
+  name: string
+  /** 種類。「<プラグイン ID>/<名前>」 */
+  type: string
+  cover: { image?: string; text?: string }
+  /** 何日前に変わったか */
+  moved: number
+  files: Record<string, string | { item: string }>
+}
+
 export interface Spec {
   /** library.json に書く ID と名前 */
   library: { id: string; name: string }
   items: SpecItem[]
   projects: Project[]
   groups: Group[]
+  folders: SpecFolder[]
   tagCovers: Map<string, TagCoverPart[]>
   pins: string[]
   smartFolders: SmartFolder[]
@@ -648,6 +661,28 @@ const ARCHIVES: Record<string, Record<string, string | { item: string }>> = {
   },
 }
 
+/** 種類のプラグインを入れていない拡張フォルダ。開くと中のファイルを見ることだけができる */
+const FOLDERS: SpecFolder[] = [
+  {
+    id: 'f1',
+    name: '背景の辞書',
+    type: 'sample/dict',
+    cover: { image: 'thumbs/texture_paper.jpg', text: '要素 3' },
+    moved: 3,
+    files: {
+      'dict.json': `${JSON.stringify(
+        { items: [{ name: '紙' }, { name: '葉' }, { name: '街角' }], groups: [{ name: '背景', items: [0, 1, 2] }] },
+        null,
+        2,
+      )}\n`,
+      'メモ.txt': 'この辞書を作ったプラグインは入れていません。\n',
+      'thumbs/texture_paper.jpg': { item: 'texture_paper' },
+      'thumbs/leaf-macro.jpg': { item: 'leaf-macro' },
+      'thumbs/IMG_2043.jpg': { item: 'IMG_2043' },
+    },
+  },
+]
+
 const PINNED_ITEMS = ['ref-a', 'IMG_3316']
 
 const charSum = (s: string) => {
@@ -853,6 +888,7 @@ export function sampleSpec(): Spec {
     items,
     projects,
     groups,
+    folders: FOLDERS,
     tagCovers,
     pins,
     smartFolders: SMART_FOLDERS,
@@ -1161,6 +1197,7 @@ export function stressSpec(): Spec {
     items,
     projects: raw.map((p) => projectOf(p, withId, byName)),
     groups,
+    folders: [],
     tagCovers,
     pins: [...new Set(pins)],
     smartFolders: STRESS_TOPICS.slice(0, 5).map((t, i) => ({
