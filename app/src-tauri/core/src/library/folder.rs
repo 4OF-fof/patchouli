@@ -1,0 +1,190 @@
+//! 拡張フォルダ。ライブラリの直下のフォルダのうち、.meta の種類がプロジェクト以外のもの。中はその種類のプラグインだけが読み書きする。
+
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+
+use super::{
+    ID_KEY, PRINT_KEY, PROJECT_TYPE, TYPE_KEY, check_name, mtime_of, name_of, new_id, write_json,
+};
+use crate::store::{self, Meta};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredFolder {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub mtime: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderFile {
+    /// フォルダからのパス。/ でつなぐ
+    pub path: String,
+    pub size: u64,
+    pub mtime: f64,
+}
+
+pub fn is_kind(t: &str) -> bool {
+    !t.is_empty() && t != PROJECT_TYPE
+}
+
+pub fn kind_of(m: &Map<String, Value>) -> Option<&str> {
+    m.get(TYPE_KEY)?.as_str().filter(|t| is_kind(t))
+}
+
+fn millis(m: &Meta) -> f64 {
+    m.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0.0, |d| d.as_millis() as f64)
+}
+
+/// 中のファイルをすべて、パスの順に並べる。リンクのフォルダはたどらない。
+pub fn files(dir: &Path) -> Vec<FolderFile> {
+    let mut out = Vec::new();
+    walk(dir, "", &mut out);
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+fn walk(dir: &Path, prefix: &str, out: &mut Vec<FolderFile>) {
+    for e in store::read_dir(dir).unwrap_or_default() {
+        let name = e.name.to_string_lossy();
+        let rel = if prefix.is_empty() {
+            name.into_owned()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let link = e.meta.as_ref().is_none_or(Meta::is_symlink);
+        let meta = match e.meta {
+            Some(m) if !link => Some(m),
+            _ => store::metadata(&e.path).ok(),
+        };
+        let Some(meta) = meta else { continue };
+        if meta.is_dir() {
+            if !link {
+                walk(&e.path, &rel, out);
+            }
+            continue;
+        }
+        out.push(FolderFile {
+            path: rel,
+            size: meta.len(),
+            mtime: millis(&meta),
+        });
+    }
+}
+
+/// 中のファイルのパスと大きさから作る照合用の値。外で名前を変えた拡張フォルダを見分けるのに使う。
+pub fn print(files: &[FolderFile]) -> String {
+    let mut h = Sha256::new();
+    for f in files {
+        h.update(f.path.as_bytes());
+        h.update(b"\t");
+        h.update(f.size.to_string().as_bytes());
+        h.update(b"\n");
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// 拡張フォルダを読む。ID がないものと taken の ID には新しい ID を書き、照合用の値が変わっていれば書き直す。
+pub fn read(
+    dir: &Path,
+    meta: &Path,
+    mut m: Map<String, Value>,
+    kind: String,
+    taken: impl Fn(&str) -> bool,
+    problems: &mut Vec<String>,
+) -> StoredFolder {
+    let id = m
+        .get(ID_KEY)
+        .and_then(Value::as_str)
+        .filter(|id| check_name(id).is_ok() && !taken(id))
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            let id = new_id();
+            m.insert(ID_KEY.into(), json!(id));
+            id
+        });
+    let files = files(dir);
+    let print = json!(print(&files));
+    if m.get(PRINT_KEY) != Some(&print) || !store::exists(meta) {
+        m.insert(PRINT_KEY.into(), print);
+        if let Err(e) = write_json(meta, &m) {
+            problems.push(format!("{}: {e}", meta.display()));
+        }
+    }
+    StoredFolder {
+        id,
+        name: name_of(dir),
+        kind,
+        mtime: latest(dir, meta, &files),
+    }
+}
+
+fn latest(dir: &Path, meta: &Path, files: &[FolderFile]) -> f64 {
+    files
+        .iter()
+        .map(|f| f.mtime)
+        .fold(mtime_of(dir).max(mtime_of(meta)), f64::max)
+}
+
+/// 新しく作った空の拡張フォルダの .meta。
+pub fn new_meta(id: &str, kind: &str) -> Map<String, Value> {
+    let mut m = Map::new();
+    m.insert(ID_KEY.into(), json!(id));
+    m.insert(TYPE_KEY.into(), json!(kind));
+    m.insert(PRINT_KEY.into(), json!(print(&[])));
+    m
+}
+
+/// 中のパス（/ 区切り）を、フォルダの中のパスにする。
+pub fn inner(dir: &Path, path: &str) -> Result<PathBuf, String> {
+    let mut p = dir.to_owned();
+    for part in path.split('/') {
+        check_name(part).map_err(|_| format!("パス「{path}」は使えません"))?;
+        p.push(part);
+    }
+    Ok(p)
+}
+
+pub fn read_file(dir: &Path, path: &str) -> Result<Vec<u8>, String> {
+    let p = inner(dir, path)?;
+    store::read(&p).map_err(|e| format!("{path}: {e}"))
+}
+
+/// 一時ファイルに書いてから置き換える。途中のフォルダはなければ作る。
+pub fn write_file(dir: &Path, path: &str, data: &[u8]) -> Result<(), String> {
+    let p = inner(dir, path)?;
+    if let Some(parent) = p.parent() {
+        store::create_dir_all(parent).map_err(|e| format!("{path}: {e}"))?;
+    }
+    store::replace(&p, data).map_err(|e| format!("{path}: {e}"))
+}
+
+pub fn remove_file(dir: &Path, path: &str) -> Result<(), String> {
+    let p = inner(dir, path)?;
+    let r = if store::is_dir(&p) {
+        store::remove_dir_all(&p)
+    } else {
+        store::remove_file(&p)
+    };
+    r.map_err(|e| format!("{path}: {e}"))
+}
+
+/// 中が外で変わったときに、.meta は書かずに更新日時だけを読み直す。
+pub fn touched(root: &Path, f: &StoredFolder) -> StoredFolder {
+    let dir = root.join(&f.name);
+    let meta = super::meta_path(&dir);
+    StoredFolder {
+        mtime: latest(&dir, &meta, &files(&dir)),
+        ..f.clone()
+    }
+}

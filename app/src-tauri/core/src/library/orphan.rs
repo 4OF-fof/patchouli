@@ -10,11 +10,11 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::library::cache::Row;
-use crate::library::note;
 use crate::library::{
     ID_KEY, NOTE_EXT, PRINT_KEY, PROJECT_TYPE, PROJECTS_DIR, STATE_DIR, TAG_INDEX, TAGS_DIR,
     TYPE_KEY, cards_dir, check_name, listed_entry, meta_path, name_of, read_json, write_json,
 };
+use crate::library::{folder, note};
 use crate::store::{self, DirItem};
 
 const EDGE: u64 = 8 * 1024;
@@ -125,6 +125,7 @@ pub fn reprint(dir: &Path) -> Result<(), String> {
 pub enum OrphanKind {
     Asset,
     Project,
+    Folder,
     Group,
 }
 
@@ -290,23 +291,36 @@ impl<'a> Tend<'a> {
     /// 同じフォルダに 1 つだけあれば、.meta をその名前に変える。
     fn relink(&self, l: &Listing, problems: &mut Vec<String>) -> bool {
         let mut renamed = false;
-        let lost_dirs: Vec<(&PathBuf, String)> = l
-            .metas
-            .iter()
-            .filter(|m| !owned(l, m))
-            .filter_map(|m| {
-                let p = read_json(m).ok()??.get(PRINT_KEY)?.as_str()?.to_owned();
-                (p != self.empty).then_some((m, p))
-            })
-            .collect();
+        // 拡張フォルダは中のファイルから、グループとプロジェクトは直下の ID から照合用の値を作る
+        let mut lost_dirs: Vec<(&PathBuf, String)> = Vec::new();
+        let mut lost_folders: Vec<(&PathBuf, String)> = Vec::new();
+        for m in l.metas.iter().filter(|m| !owned(l, m)) {
+            let Some(map) = read_json(m).ok().flatten() else {
+                continue;
+            };
+            let Some(p) = map.get(PRINT_KEY).and_then(Value::as_str) else {
+                continue;
+            };
+            if p == self.empty {
+                continue;
+            }
+            match folder::kind_of(&map) {
+                Some(_) => lost_folders.push((m, p.to_owned())),
+                None => lost_dirs.push((m, p.to_owned())),
+            }
+        }
+        let bare_dirs = || l.dirs.iter().filter(|d| !store::exists(&meta_path(d)));
         if !lost_dirs.is_empty() {
-            let fresh: Vec<(&PathBuf, String)> = l
-                .dirs
-                .iter()
-                .filter(|d| !store::exists(&meta_path(d)))
+            let fresh: Vec<(&PathBuf, String)> = bare_dirs()
                 .map(|d| (d, group_print(child_ids(d))))
                 .collect();
             renamed |= rename_unique(&lost_dirs, &fresh, problems);
+        }
+        if !lost_folders.is_empty() {
+            let fresh: Vec<(&PathBuf, String)> = bare_dirs()
+                .map(|d| (d, folder::print(&folder::files(d))))
+                .collect();
+            renamed |= rename_unique(&lost_folders, &fresh, problems);
         }
         let lost: Vec<(&PathBuf, String)> = l
             .metas
@@ -341,6 +355,8 @@ impl<'a> Tend<'a> {
                 && map.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
             {
                 OrphanKind::Project
+            } else if dir == self.root && folder::kind_of(&map).is_some() {
+                OrphanKind::Folder
             } else {
                 OrphanKind::Group
             };

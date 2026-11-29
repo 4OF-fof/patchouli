@@ -80,7 +80,7 @@ export interface Orphan {
   name: string
   /** ある場所。ライブラリからのフォルダの並びを / でつないだもの */
   place: string | null
-  kind: 'asset' | 'project' | 'group'
+  kind: 'asset' | 'project' | 'folder' | 'group'
   /** つなぎ直せる先の名前。素材なら同じフォルダのタグもメモもない素材、グループなら種類のないグループ */
   candidates: string[]
 }

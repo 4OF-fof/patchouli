@@ -3,7 +3,12 @@ import type { Orphan } from '../../backend/types'
 import { Button, Dialog, Select } from '@patchouli/ui'
 import styles from './dialogs.module.css'
 
-const KIND: Record<Orphan['kind'], string> = { asset: '素材', project: 'プロジェクト', group: 'グループ' }
+const KIND: Record<Orphan['kind'], string> = {
+  asset: '素材',
+  project: 'プロジェクト',
+  folder: '拡張フォルダ',
+  group: 'グループ',
+}
 
 function Row(props: { orphan: Orphan; onRelink: (to: string) => void; onDiscard: () => void }) {
   const o = () => props.orphan

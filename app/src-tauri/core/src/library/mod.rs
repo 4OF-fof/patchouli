@@ -2,6 +2,7 @@ pub mod api;
 pub mod cache;
 pub mod cover;
 pub mod export;
+pub mod folder;
 pub mod identity;
 pub mod import;
 pub mod merge;
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use cache::{Cache, Row, Sig};
+use folder::StoredFolder;
 use orphan::Orphan;
 
 use crate::plugin::{Fit, FormatInfo, IconSet, LinkInfo, Media, NotesInfo, Registry, ScriptInfo};
@@ -182,6 +184,7 @@ pub struct Opened {
     pub root: PathBuf,
     pub items: Vec<StoredItem>,
     pub projects: Vec<StoredProject>,
+    pub folders: Vec<StoredFolder>,
     pub groups: Vec<StoredGroup>,
     pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
@@ -204,6 +207,7 @@ pub struct Opened {
 pub struct Scan {
     pub items: Vec<Row>,
     pub projects: Vec<StoredProject>,
+    pub folders: Vec<StoredFolder>,
     pub groups: Vec<StoredGroup>,
     pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
@@ -218,6 +222,8 @@ pub struct Changes {
     pub removed: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub projects: Option<Vec<StoredProject>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<StoredFolder>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<StoredGroup>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -240,6 +246,7 @@ impl Changes {
         self.items.is_empty()
             && self.removed.is_empty()
             && self.projects.is_none()
+            && self.folders.is_none()
             && self.groups.is_none()
             && self.state.is_none()
             && self.tag_covers.is_none()
@@ -394,6 +401,7 @@ impl Library {
             .unwrap_or_else(|| crate::library::cache::Snapshot {
                 rows: Vec::new(),
                 projects: Vec::new(),
+                folders: Vec::new(),
                 groups: Vec::new(),
                 state: LibraryState::default(),
                 tag_covers: Map::new(),
@@ -402,6 +410,7 @@ impl Library {
             root: self.root.clone(),
             items: snap.rows.into_iter().map(|r| r.item).collect(),
             projects: snap.projects,
+            folders: snap.folders,
             groups: snap.groups,
             state: snap.state,
             tag_covers: snap.tag_covers,
@@ -509,6 +518,7 @@ impl Library {
                 root: root.to_owned(),
                 items,
                 projects: snap.projects,
+                folders: snap.folders,
                 groups: snap.groups,
                 state: snap.state,
                 tag_covers: snap.tag_covers,
@@ -547,6 +557,7 @@ impl Library {
             problems: Vec::new(),
         };
         let mut projects: Vec<StoredProject> = Vec::new();
+        let mut folders: Vec<StoredFolder> = Vec::new();
 
         for Listed {
             path,
@@ -569,6 +580,21 @@ impl Library {
                     continue;
                 }
             };
+            if let Some(kind) = m.as_ref().and_then(folder::kind_of).map(str::to_owned) {
+                let taken = |id: &str| {
+                    projects.iter().any(|p| p.id == id) || folders.iter().any(|x| x.id == id)
+                };
+                let found = folder::read(
+                    &path,
+                    &meta,
+                    m.unwrap_or_default(),
+                    kind,
+                    taken,
+                    &mut f.problems,
+                );
+                folders.push(found);
+                continue;
+            }
             let project = m
                 .as_ref()
                 .is_some_and(|m| m.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE));
@@ -635,6 +661,7 @@ impl Library {
             Scan {
                 items,
                 projects,
+                folders,
                 groups,
                 state,
                 tag_covers,
@@ -648,6 +675,7 @@ impl Library {
         logged(self.cache.replace(
             &scan.items,
             &scan.projects,
+            &scan.folders,
             &scan.groups,
             &scan.state,
             &scan.tag_covers,
@@ -656,6 +684,7 @@ impl Library {
             root: self.root.clone(),
             items: scan.items.into_iter().map(|r| r.item).collect(),
             projects: scan.projects,
+            folders: scan.folders,
             groups: scan.groups,
             state: scan.state,
             tag_covers: scan.tag_covers,
@@ -676,6 +705,7 @@ impl Library {
     pub fn apply(&mut self, fresh: Library, scan: Scan) -> Result<Changes, String> {
         let before = self.cache.rows()?;
         let was_projects = self.cache.projects()?;
+        let was_folders = self.cache.folders()?;
         let was_groups = self.cache.groups()?;
         let was_state = self.cache.state()?;
         let was_covers = self.cache.tag_covers()?;
@@ -757,6 +787,19 @@ impl Library {
             changes.projects = Some(projects);
         }
 
+        let was = was_folders;
+        let mut folders: Vec<StoredFolder> = scan
+            .folders
+            .into_iter()
+            .filter(|x| !kept(&x.name))
+            .chain(was.iter().filter(|x| kept(&x.name)).cloned())
+            .collect();
+        folders.sort_by(|a, b| a.name.cmp(&b.name));
+        if serde_json::to_value(&folders).ok() != serde_json::to_value(&was).ok() {
+            logged(self.cache.replace_folders(&folders));
+            changes.folders = Some(folders);
+        }
+
         let mut was = was_groups;
         was.sort_by(|a, b| a.dir.cmp(&b.dir));
         let mut groups: Vec<StoredGroup> = scan
@@ -783,6 +826,32 @@ impl Library {
             changes.tag_covers = Some(scan.tag_covers);
         }
         Ok(changes)
+    }
+
+    /// 中が外で変わった拡張フォルダの更新日時を読み直す。変わったものがあれば、拡張フォルダの一覧を返す。
+    pub fn touch_folders(
+        &self,
+        names: &HashSet<String>,
+    ) -> Result<Option<Vec<StoredFolder>>, String> {
+        let mut changed = false;
+        let folders: Vec<StoredFolder> = self
+            .cache
+            .folders()?
+            .into_iter()
+            .map(|f| {
+                if !names.contains(&f.name) {
+                    return f;
+                }
+                let fresh = folder::touched(&self.root, &f);
+                changed |= fresh.mtime != f.mtime;
+                fresh
+            })
+            .collect();
+        if !changed {
+            return Ok(None);
+        }
+        self.cache.replace_folders(&folders)?;
+        Ok(Some(folders))
     }
 
     /// 裏で突き合わせはじめる。突き合わせ終えるまでに書いたファイルは、突き合わせた結果より書いたほうを残す。
@@ -821,6 +890,13 @@ impl Library {
                         continue;
                     }
                 };
+                if let Some(kind) = m.as_ref().and_then(folder::kind_of) {
+                    f.problems.push(format!(
+                        "{}: 拡張フォルダ（{kind}）はライブラリの直下にだけ置けます。中は読みません",
+                        path.display()
+                    ));
+                    continue;
+                }
                 kids.extend(self.read_group(&path, project, group, m, f));
             } else {
                 let row = self.read_item(
@@ -1478,7 +1554,82 @@ impl Library {
 
     fn project_dir(&self, name: &str) -> Result<PathBuf, String> {
         check_name(name)?;
-        Ok(self.root.join(name))
+        let dir = self.root.join(name);
+        if read_json(&meta_path(&dir))
+            .ok()
+            .flatten()
+            .is_some_and(|m| folder::kind_of(&m).is_some())
+        {
+            return Err(format!("「{name}」は拡張フォルダです"));
+        }
+        Ok(dir)
+    }
+
+    /// ID の拡張フォルダと、その場所。
+    pub fn folder(&self, id: &str) -> Result<(StoredFolder, PathBuf), String> {
+        let f = self
+            .cache
+            .folders()?
+            .into_iter()
+            .find(|f| f.id == id)
+            .ok_or_else(|| format!("ID「{id}」の拡張フォルダが見つかりません"))?;
+        let dir = self.root.join(&f.name);
+        if !store::is_dir(&dir) {
+            return Err(format!("拡張フォルダ「{}」が見つかりません", f.name));
+        }
+        Ok((f, dir))
+    }
+
+    /// ライブラリの直下に拡張フォルダを作る。同じ名前があれば番号を付ける。
+    pub fn create_folder(&mut self, kind: &str, base: &str) -> Result<StoredFolder, String> {
+        check_name(base)?;
+        if !folder::is_kind(kind) {
+            return Err(format!("種類「{kind}」の拡張フォルダは作れません"));
+        }
+        let name = numbered(base, |n| {
+            let d = self.root.join(n);
+            store::exists(&d) || store::exists(&meta_path(&d))
+        });
+        let dir = self.root.join(&name);
+        let meta = meta_path(&dir);
+        store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let id = new_id();
+        write_json(&meta, &folder::new_meta(&id, kind))?;
+        let f = StoredFolder {
+            id,
+            name,
+            kind: kind.to_owned(),
+            mtime: mtime_of(&meta),
+        };
+        self.mark(&dir);
+        logged(self.cache.put_folder(&f));
+        Ok(f)
+    }
+
+    pub fn rename_folder(&mut self, id: &str, to: &str) -> Result<(), String> {
+        check_name(to)?;
+        let (f, dir) = self.folder(id)?;
+        if f.name == to {
+            return Ok(());
+        }
+        let target = self.root.join(to);
+        if store::exists(&target) || store::exists(&meta_path(&target)) {
+            return Err(format!("「{to}」はすでに存在します"));
+        }
+        store::rename(&dir, &target).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let meta = meta_path(&dir);
+        if let Err(e) = store::rename(&meta, &meta_path(&target)) {
+            let _ = store::rename(&target, &dir);
+            return Err(format!("{}: {e}", meta.display()));
+        }
+        Ok(())
+    }
+
+    /// フォルダと .meta をまとめてごみ箱に移す。
+    pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
+        let (_, dir) = self.folder(id)?;
+        let meta = meta_path(&dir);
+        store::trash(&[dir.clone(), meta]).map_err(|e| format!("{}: {e}", dir.display()))
     }
 
     pub fn create_note(&mut self, name: &str, place: &Place) -> Result<StoredItem, String> {

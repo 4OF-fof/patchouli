@@ -7,13 +7,14 @@ use std::time::{Duration, SystemTime};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
 
+use crate::library::folder::StoredFolder;
 use crate::library::{LibraryState, StoredGroup, StoredItem, StoredProject, meta_path, mtime_of};
 use crate::plugin::Reads;
 use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 10;
+const VERSION: i32 = 11;
 
 /// この版から、波形から描いたサムネイルをジャケットと別の場所に置く。
 const WAVE_THUMBS_APART: i32 = 5;
@@ -73,6 +74,7 @@ impl Row {
 pub struct Snapshot {
     pub rows: Vec<Row>,
     pub projects: Vec<StoredProject>,
+    pub folders: Vec<StoredFolder>,
     pub groups: Vec<StoredGroup>,
     pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
@@ -188,7 +190,7 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
     let mixed = v != 0 && v < WAVE_THUMBS_APART;
     if v != VERSION {
         c.execute_batch(
-            "DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS projects; DROP TABLE IF EXISTS groups; DROP TABLE IF EXISTS state;
+            "DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS projects; DROP TABLE IF EXISTS folders; DROP TABLE IF EXISTS groups; DROP TABLE IF EXISTS state;
             DROP TABLE IF EXISTS tag_covers; DROP TABLE IF EXISTS thumb_reads; DROP TABLE IF EXISTS thumb_info;
             DROP TABLE IF EXISTS inspections;",
         )?;
@@ -204,6 +206,7 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
             body TEXT
         );
         CREATE TABLE IF NOT EXISTS projects (name TEXT PRIMARY KEY, project TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS folders (name TEXT PRIMARY KEY, folder TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, dir TEXT NOT NULL, grp TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 0), state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS tag_covers (id INTEGER PRIMARY KEY CHECK (id = 0), covers TEXT NOT NULL);
@@ -249,6 +252,18 @@ fn put_projects(c: &Connection, projects: &[StoredProject]) -> Result<(), String
     for p in projects {
         let json = serde_json::to_string(p).map_err(|e| e.to_string())?;
         st.execute(params![p.name, json])
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn put_folders(c: &Connection, folders: &[StoredFolder]) -> Result<(), String> {
+    let mut st = c
+        .prepare_cached("INSERT OR REPLACE INTO folders (name, folder) VALUES (?1, ?2)")
+        .map_err(|e| e.to_string())?;
+    for f in folders {
+        let json = serde_json::to_string(f).map_err(|e| e.to_string())?;
+        st.execute(params![f.name, json])
             .map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -348,6 +363,7 @@ impl Cache {
         Ok(Some(Snapshot {
             rows,
             projects: self.projects()?,
+            folders: self.folders()?,
             groups: self.groups()?,
             state,
             tag_covers: self.tag_covers()?,
@@ -438,6 +454,23 @@ impl Cache {
         })
     }
 
+    pub fn folders(&self) -> Result<Vec<StoredFolder>, String> {
+        self.with("読めない", |c| {
+            let mut st = c
+                .prepare("SELECT folder FROM folders ORDER BY name")
+                .map_err(|e| e.to_string())?;
+            let it = st
+                .query_map([], |r| r.get::<_, String>(0))
+                .map_err(|e| e.to_string())?;
+            let mut out = Vec::new();
+            for f in it {
+                let f = f.map_err(|e| e.to_string())?;
+                out.push(serde_json::from_str(&f).map_err(|e| e.to_string())?);
+            }
+            Ok(out)
+        })
+    }
+
     pub fn groups(&self) -> Result<Vec<StoredGroup>, String> {
         self.groups_where("", [])
     }
@@ -495,6 +528,7 @@ impl Cache {
         &self,
         rows: &[Row],
         projects: &[StoredProject],
+        folders: &[StoredFolder],
         groups: &[StoredGroup],
         state: &LibraryState,
         tag_covers: &Map<String, Value>,
@@ -502,10 +536,13 @@ impl Cache {
         *self.2.lock().unwrap_or_else(PoisonError::into_inner) = Changed::fresh();
         self.with("書けない", |c| {
             let tx = c.transaction().map_err(|e| e.to_string())?;
-            tx.execute_batch("DELETE FROM items; DELETE FROM projects; DELETE FROM groups;")
-                .map_err(|e| e.to_string())?;
+            tx.execute_batch(
+                "DELETE FROM items; DELETE FROM projects; DELETE FROM folders; DELETE FROM groups;",
+            )
+            .map_err(|e| e.to_string())?;
             put_rows(&tx, rows)?;
             put_projects(&tx, projects)?;
+            put_folders(&tx, folders)?;
             put_groups(&tx, groups)?;
             put_state(&tx, state)?;
             put_tag_covers(&tx, tag_covers)?;
@@ -694,6 +731,22 @@ impl Cache {
             tx.execute("DELETE FROM projects", [])
                 .map_err(|e| e.to_string())?;
             put_projects(&tx, projects)?;
+            tx.commit().map_err(|e| e.to_string())
+        })
+    }
+
+    pub fn put_folder(&self, folder: &StoredFolder) -> Result<(), String> {
+        self.with("書けない", |c| {
+            put_folders(c, std::slice::from_ref(folder))
+        })
+    }
+
+    pub fn replace_folders(&self, folders: &[StoredFolder]) -> Result<(), String> {
+        self.with("書けない", |c| {
+            let tx = c.transaction().map_err(|e| e.to_string())?;
+            tx.execute("DELETE FROM folders", [])
+                .map_err(|e| e.to_string())?;
+            put_folders(&tx, folders)?;
             tx.commit().map_err(|e| e.to_string())
         })
     }

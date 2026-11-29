@@ -1,5 +1,6 @@
 //! ライブラリのフォルダを監視し、アプリの外での変更を見つけたら突き合わせる。
 
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -8,7 +9,7 @@ use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use super::cache::Sig;
-use super::{NOTE_EXT, STATE_DIR, STATE_FILE, TAGS_DIR};
+use super::{Changes, NOTE_EXT, STATE_DIR, STATE_FILE, TAGS_DIR};
 use crate::Core;
 use crate::library::api::check;
 use crate::session::with_session;
@@ -63,6 +64,10 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
             })
             .filter(|p| watched(root, p))
             .collect();
+        let (inner, paths) = split_folders(core, id, root, paths);
+        if !inner.is_empty() {
+            touch_folders(core, id, &inner);
+        }
         if !paths.is_empty() && outside(core, id, &paths) {
             let Ok((root, plugins, cache, thumbs)) = with_session(core.current(), |s| {
                 Ok((
@@ -95,6 +100,70 @@ fn watched(root: &Path, path: &Path) -> bool {
         [STATE_DIR, STATE_FILE] => true,
         [STATE_DIR, TAGS_DIR, ..] => true,
         _ => !parts.iter().any(|p| p.starts_with('.')),
+    }
+}
+
+/// 拡張フォルダの中のパスを分け、変わった拡張フォルダの名前と、残りのパスを返す。
+fn split_folders(
+    core: &Core,
+    id: u64,
+    root: &Path,
+    paths: Vec<PathBuf>,
+) -> (HashSet<String>, Vec<PathBuf>) {
+    let names: HashSet<String> = with_session(core.current(), |s| {
+        if s.id != id {
+            return Ok(HashSet::new());
+        }
+        Ok(s.lib
+            .cache()
+            .folders()?
+            .into_iter()
+            .map(|f| f.name)
+            .collect())
+    })
+    .unwrap_or_default();
+    if names.is_empty() {
+        return (HashSet::new(), paths);
+    }
+    let mut inner = HashSet::new();
+    let rest = paths
+        .into_iter()
+        .filter(|p| {
+            let mut parts = p.strip_prefix(root).into_iter().flat_map(Path::components);
+            match (parts.next(), parts.next()) {
+                (Some(Component::Normal(first)), Some(_)) => {
+                    let first = first.to_string_lossy();
+                    if names.contains(first.as_ref()) {
+                        inner.insert(first.into_owned());
+                        return false;
+                    }
+                    true
+                }
+                _ => true,
+            }
+        })
+        .collect();
+    (inner, rest)
+}
+
+/// 中が変わった拡張フォルダの更新日時を読み直して、画面に送る。
+fn touch_folders(core: &Core, id: u64, names: &HashSet<String>) {
+    let changed = with_session(core.current(), |s| {
+        if s.id != id {
+            return Ok(None);
+        }
+        s.lib.touch_folders(names)
+    });
+    match changed {
+        Ok(Some(folders)) => core.emit(
+            "library-changed",
+            &Changes {
+                folders: Some(folders),
+                ..Changes::default()
+            },
+        ),
+        Ok(None) => {}
+        Err(e) => log::warn!("拡張フォルダを読み直せない: {e}"),
     }
 }
 
