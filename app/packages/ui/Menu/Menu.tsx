@@ -218,7 +218,8 @@ function MenuList(props: MenuListProps) {
                 </button>
                 <MenuList
                   open={sub() === i()}
-                  onClose={() => setSub(undefined)}
+                  // 別のサブメニューを開くと、開いていたほうが閉じて onClose が来る。開いたほうまで閉じないよう、自分が開いているときだけ外す
+                  onClose={() => setSub((s) => (s === i() ? undefined : s))}
                   label={entry.label}
                   items={entry.items}
                   anchor={item}
