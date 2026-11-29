@@ -64,6 +64,7 @@ const entry = (p: SidebarEntry) => (
  * 上端の行は窓をつかんで動かす所を兼ねる。ピンはドラッグで並べ替え、欄の外へ運べる。運んできたタブも受ける
  */
 export function Sidebar(props: SidebarProps) {
+  let root: HTMLElement | undefined
   let list: HTMLDivElement | undefined
   const fixed = () => props.pinned.filter((p) => p.fixed)
   const movable = () => props.pinned.filter((p) => !p.fixed)
@@ -95,11 +96,13 @@ export function Sidebar(props: SidebarProps) {
     if (n === i) return 'before'
     return n === movable().length && i === movable().length - 1 ? 'after' : undefined
   }
+  /** 運んできたタブを受けるのは、アプリの下の線からピンの欄の下の線まで（欄の上の余白を含む）の、サイドバーの幅いっぱい。 */
   const slots: TabSlots = {
     slotAt: (x, y) => {
-      if (!list) return undefined
+      if (!list || !root) return undefined
       const r = list.getBoundingClientRect()
-      if (!r.height || x < r.left || x > r.right || y < r.top || y > r.bottom) return undefined
+      const w = root.getBoundingClientRect()
+      if (!r.height || x < w.left || x > w.right || y < r.top || y > r.bottom) return undefined
       return [...list.querySelectorAll(PIN)].filter((el) => {
         const b = el.getBoundingClientRect()
         return y > (b.top + b.bottom) / 2
@@ -112,7 +115,7 @@ export function Sidebar(props: SidebarProps) {
   })
   onCleanup(() => props.pinSlots?.(undefined))
   return (
-    <nav class={[styles.root, props.class]} aria-label="サイドバー">
+    <nav ref={root} class={[styles.root, props.class]} aria-label="サイドバー">
       <Show when={props.head}>
         <div class={styles.head} data-tauri-drag-region>
           {props.head}
@@ -181,9 +184,7 @@ export function Sidebar(props: SidebarProps) {
             )}
           </For>
           <Show when={!movable().length && carrying()}>
-            <div class={styles.empty} data-over={incoming() !== undefined || undefined}>
-              ここに落としてピン留め
-            </div>
+            <div class={styles.slot} data-drop={incoming() !== undefined ? 'before' : undefined} />
           </Show>
         </div>
         {props.tabs}

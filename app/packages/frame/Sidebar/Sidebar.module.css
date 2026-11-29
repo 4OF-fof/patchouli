@@ -59,15 +59,18 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  padding-top: var(--space-6);
   overflow-y: auto;
+}
+/* ピンの欄の上の余白は、運んできたタブを受ける所に含めるため欄の中に持つ */
+.scroll:has(> .list[hidden]) {
+  padding-top: var(--space-6);
 }
 .list {
   flex: none;
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding-bottom: var(--space-6);
+  padding: var(--space-6) 0;
   border-bottom: 1px solid var(--line);
 }
 .list[hidden] {
@@ -119,7 +122,8 @@
   opacity: 0.4;
 }
 /* 運んできたタブが入るところ */
-.entry[data-drop]::before {
+.entry[data-drop]::before,
+.slot[data-drop]::before {
   content: '';
   position: absolute;
   z-index: 1;
@@ -134,22 +138,11 @@
   top: auto;
   bottom: -1px;
 }
-/* ピンが 1 つもないときに、タブを運んでいるあいだだけ出す受け口 */
-.empty {
+/* ピンが 1 つもないときに、タブを運んでいるあいだだけ空ける 1 行 */
+.slot {
+  position: relative;
   height: var(--h-md);
   flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-md);
-  color: var(--muted);
-  font-size: var(--fs-meta);
-}
-.empty[data-over] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--ink);
 }
 .icon {
   flex: none;

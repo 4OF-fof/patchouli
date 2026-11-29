@@ -54,9 +54,13 @@ const offList = (list: HTMLElement, axis: 'x' | 'y', x: number, y: number, bound
   return (axis === 'x' ? offY : offX) || (bounded && (axis === 'x' ? offX : offY))
 }
 
-/** ほかのタブの列か、タブを受ける所（ピンの欄）の上にあるか。列どうしが近いと、離れたとみなす幅が隣の列にかかるため。 */
-const overOther = (list: HTMLElement, x: number, y: number) => {
-  const at = list.ownerDocument.elementFromPoint(x, y)?.closest('[role="tablist"], [data-tab-drop]')
+/**
+ * ほかのタブの列か、タブを受ける所（ピンの欄）の上にあるか。列どうしが近いと、離れたとみなす幅が隣の列にかかるため。
+ * つかんだタブはカーソルに付いて動くので、その下にあるものを見る
+ */
+const overOther = (list: HTMLElement, dragged: HTMLElement, x: number, y: number) => {
+  const under = list.ownerDocument.elementsFromPoint(x, y).find((e) => !dragged.contains(e))
+  const at = under?.closest('[role="tablist"], [data-tab-drop]')
   return !!at && at !== list
 }
 
@@ -110,7 +114,7 @@ export function dragTab(e: PointerEvent, from: number, list: HTMLElement, axis: 
       h.onAway &&
       (offWindow(win, m) ||
         offList(list, axis, m.clientX, m.clientY, h.bounded) ||
-        overOther(list, m.clientX, m.clientY))
+        overOther(list, el, m.clientX, m.clientY))
     ) {
       if (!lifted) ghost = ghostOf(el, self, e.clientX, e.clientY)
       lifted = true
