@@ -1,18 +1,9 @@
 import type { Json } from '../../../plugins/sdk'
-import type { ScreenInfo } from '../../plugins/types'
 import { type Page, definePage, str } from '../../shell/page'
 import { PluginScreen } from './PluginScreen'
+import { type ScreenView, screenOfView } from './view'
 
-export interface ScreenView {
-  s: 'screen'
-  plugin: string
-  id: string
-  targets?: string[]
-  /** プロジェクトの右クリックメニューから開いたときのプロジェクト名。 */
-  project?: string
-  /** openScreen の state で渡された値。 */
-  state?: Json
-}
+export { type ScreenView, screenOfView }
 
 const isJson = (v: unknown): v is Json =>
   v === null ||
@@ -20,9 +11,6 @@ const isJson = (v: unknown): v is Json =>
   typeof v === 'number' ||
   typeof v === 'string' ||
   (Array.isArray(v) ? v.every(isJson) : typeof v === 'object' && Object.values(v).every(isJson))
-
-export const screenOfView = (screens: ScreenInfo[], v: ScreenView) =>
-  screens.find((s) => s.plugin === v.plugin && s.id === v.id)
 
 export const screenPage: Page<ScreenView> = definePage({
   kind: 'screen',

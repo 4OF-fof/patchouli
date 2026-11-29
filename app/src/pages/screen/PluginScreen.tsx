@@ -8,7 +8,7 @@ import { NO_OWN } from '../../plugins/ops'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState } from '@patchouli/ui'
-import { type ScreenView, screenOfView } from '.'
+import { type ScreenView, screenOfView } from './view'
 import styles from './PluginScreen.module.css'
 
 /** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。folder は開いた拡張フォルダの ID。 */

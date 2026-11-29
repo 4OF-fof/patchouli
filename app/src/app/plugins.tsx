@@ -1,4 +1,4 @@
-import { type Accessor, createMemo, createSignal } from 'solid-js'
+import { type Accessor, createEffect, createMemo, createSignal } from 'solid-js'
 import type { Json, OpenOptions, PageApi, PickOptions } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
@@ -12,7 +12,7 @@ import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
-import type { Blocker, CardHost, HoverHost, MenuGroup, ScreenInfo } from '../plugins/types'
+import type { Blocker, CardHost, HoverHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from './view'
 import { noteSyntax as syntaxFor } from '../editor/codeView'
@@ -337,6 +337,14 @@ export function createPlugins(d: PluginsDeps) {
     plugged()
     return backend.plugins().catch(() => undefined)
   })
+  // 拡張フォルダのカードは読み込みを待たずに出すので、届いたものを写して読む
+  const [statuses, setStatuses] = createSignal<PluginStatus[]>([])
+  createEffect(
+    () => report(),
+    (r) => {
+      setStatuses(r?.plugins ?? [])
+    },
+  )
   const [ignoredClash, setIgnoredClash] = createSignal<ReadonlySet<string>>(new Set())
   const clashes = createMemo(() => {
     const r = report()
@@ -390,6 +398,8 @@ export function createPlugins(d: PluginsDeps) {
     blockerOf,
     enablePlugin,
     openPlugins: (p?: Blocker) => (p ? openPlugin(p) : go({ s: 'plugins' })),
+    /** 入れてあるプラグイン。読み込むまでは空 */
+    pluginOf: (id: string) => statuses().find((p) => p.id === id),
     viewHost,
     hoverHost,
     clashes,

@@ -3,6 +3,8 @@ import { Button, Dialog, Input } from '@patchouli/ui'
 
 export interface RenameDialogProps {
   name: string
+  /** 作るときの見出し。あれば最初の名前のままでも決められる */
+  create?: string
   onRename: (name: string) => void
   onClose: () => void
 }
@@ -10,7 +12,7 @@ export interface RenameDialogProps {
 /** 名前の変更。空の名前と今と同じ名前には変更できない。 */
 export function RenameDialog(props: RenameDialogProps) {
   const [name, setName] = createSignal(props.name)
-  const renamable = () => !!name().trim() && name().trim() !== props.name
+  const renamable = () => !!name().trim() && (!!props.create || name().trim() !== props.name)
   const rename = () => {
     if (!renamable()) return
     props.onRename(name().trim())
@@ -19,13 +21,13 @@ export function RenameDialog(props: RenameDialogProps) {
   return (
     <Dialog
       open
-      title="名前を変更"
+      title={props.create ?? '名前を変更'}
       onClose={props.onClose}
       actions={
         <>
           <Button onClick={() => props.onClose()}>キャンセル</Button>
           <Button variant="primary" disabled={!renamable()} onClick={rename}>
-            変更
+            {props.create ? '作成' : '変更'}
           </Button>
         </>
       }

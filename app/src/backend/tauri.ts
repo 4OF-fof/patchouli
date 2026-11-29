@@ -79,6 +79,8 @@ type TauriItem = StoredItem & { file: string; thumb?: string; standardThumb?: st
 
 /** 開いているのが秘匿ライブラリか。秘匿ライブラリのファイルは暗号化してあるので、復号して返すプロトコルで読む。 */
 let sealed = false
+/** 開いているライブラリのフォルダ */
+let root = ''
 
 const fileSrc = (file: string) => convertFileSrc(file, sealed ? 'patchouli-file' : 'asset')
 
@@ -434,6 +436,7 @@ export function tauriBackend(): Backend {
 
   const openedOf = async (s: TauriLibrary) => {
     sealed = s.secret
+    root = s.root
     formats = new Map(s.formats.map((f) => [f.ext, f]))
     setPluginIcons(s.icons)
     const from = await fromScripts(s.scripts)
@@ -744,6 +747,10 @@ export function tauriBackend(): Backend {
         await ops.folders.delete({ id })
       },
       files: async (id) => (await ops.folders.files({ id })).files,
+      url: (name, path) => {
+        const sep = root.includes('\\') ? '\\' : '/'
+        return fileSrc([root, name, ...path.split('/')].join(sep))
+      },
     },
     onFolderFiles: (cb) => unlistenOf(listen<string[]>('folder-files-changed', (e) => cb(e.payload))),
     plugins: () => invoke<PluginReport>('plugins'),

@@ -98,6 +98,10 @@
   background: var(--accent-soft);
   color: var(--ink);
 }
+.entry[data-faded],
+.entry[data-faded] .icon {
+  color: var(--faint);
+}
 /* ドラッグ中は、ほかのピンがよけて入る場所を空ける。つかんだピンはカーソルに付けて動かす */
 .list[data-dragging] .entry {
   transition: transform 0.15s ease;

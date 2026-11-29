@@ -4,6 +4,7 @@ import { archivePage } from './archive'
 import { blankPage } from './blank'
 import { assetPage } from './asset'
 import { entryPage } from './entry'
+import { folderPage } from './folder'
 import { groupPage } from './group'
 import { notePage } from './note'
 import { projectPage } from './project'
@@ -31,6 +32,7 @@ export const PAGES = {
   asset: assetPage,
   archive: archivePage,
   entry: entryPage,
+  folder: folderPage,
   tidy: tidyPage,
   web: webPage,
   screen: screenPage,

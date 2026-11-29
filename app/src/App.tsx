@@ -66,6 +66,7 @@ import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
+import { folderScreen } from './model/folder'
 import { PageProvider } from './shell/page'
 import { MAIN_WIN, PIN_KEY, createWorkspace } from './app/workspace'
 import { RenameDialog } from './shell/dialogs/RenameDialog'
@@ -143,8 +144,8 @@ export function App(props: AppProps) {
     backend,
     persist,
   })
-  const { lib, setLib, screens, setScreens, setFolders, smartFolders, setSmartFolders, saveState } = library
-  const views = createViews({ lib, screens, smartFolders })
+  const { lib, setLib, screens, setScreens, folders, setFolders, smartFolders, setSmartFolders, saveState } = library
+  const views = createViews({ lib, screens, folders, smartFolders })
   const { labelOf, iconOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
   // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める
@@ -215,6 +216,10 @@ export function App(props: AppProps) {
     return p ? pinViews(p).map(labelOf).join('・') : ''
   }
   const pinLabel = (id: string) => pins().find((x) => x.id === id)?.name ?? pinAuto(id)
+  const folderScreenOf = (id: string) => {
+    const f = folders().find((x) => x.id === id)
+    return f && folderScreen(screens(), f.type)
+  }
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchViewport(window))
   onSettled(() => watchPopouts())
@@ -264,6 +269,8 @@ export function App(props: AppProps) {
     backend,
     lib,
     setLib,
+    folders,
+    setFolders,
     smartFolders,
     setSmartFolders,
     saveState,
@@ -421,6 +428,7 @@ export function App(props: AppProps) {
             label: pinLabel(p.id),
             icon: vs.length > 1 ? ('splitRight' as const) : iconOf(vs[0] ?? { s: 'blank' }),
             current: dest() === PIN_KEY + p.id,
+            faded: vs.length === 1 && vs[0]?.s === 'folder' && !folderScreenOf(vs[0].id),
             onSelect: () => showPin(p.id),
           }
         }),

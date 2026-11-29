@@ -12,6 +12,8 @@ export interface SidebarEntry {
   current?: boolean
   /** ピンの欄で、つかめない行。先頭に並べ、ほかのピンはこの後ろに入る。 */
   fixed?: boolean
+  /** 行き先を開いても中身を出せない。薄く出す */
+  faded?: boolean
   onSelect: () => void
 }
 
@@ -161,6 +163,7 @@ export function Sidebar(props: SidebarProps) {
                 class={styles.entry}
                 style={{ transform: shift(i) }}
                 aria-current={p().current ? 'page' : undefined}
+                data-faded={p().faded || undefined}
                 data-tab
                 data-dragged={drag()?.from === i || undefined}
                 data-lifted={(drag()?.lifted && drag()?.from === i) || undefined}

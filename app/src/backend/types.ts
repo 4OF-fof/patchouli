@@ -255,12 +255,14 @@ export interface UnusedPlugin {
 /** 拡張フォルダの操作。中の読み書きはプラグインが ops で行う。一覧は onChanged で届く。 */
 export interface FolderActions {
   /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
-  create(type: string, name: string): Promise<{ id: string; name: string }>
-  rename(id: string, name: string): Promise<void>
+  create: (type: string, name: string) => Promise<{ id: string; name: string }>
+  rename: (id: string, name: string) => Promise<void>
   /** フォルダと .meta をごみ箱に移す。 */
-  delete(id: string): Promise<void>
+  delete: (id: string) => Promise<void>
   /** 中のファイル。サブフォルダの中を含む。 */
-  files(id: string): Promise<OpFolderFile[]>
+  files: (id: string) => Promise<OpFolderFile[]>
+  /** 中のファイルを画面に出す URL。name は拡張フォルダの名前 */
+  url: (name: string, path: string) => string
 }
 
 export interface TidyActions {

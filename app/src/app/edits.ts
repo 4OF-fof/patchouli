@@ -18,6 +18,7 @@ import {
   samePlace,
   tagClash,
   tagsUsed,
+  touchedLabel,
   withChanged,
   withItem,
   withGroup,
@@ -32,6 +33,7 @@ import {
 import { resolvePath } from '../shell/places/places'
 import { type Condition, pruned, withValues } from '../model/condition'
 import { type SmartFolder, newSmartFolderId, newSmartFolderName } from '../model/smartFolder'
+import type { Folder } from '../model/folder'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
@@ -52,6 +54,8 @@ export interface EditsDeps {
   backend: Backend
   lib: Accessor<Library>
   setLib: Setter<Library>
+  folders: Accessor<Folder[]>
+  setFolders: (f: Folder[]) => void
   smartFolders: Accessor<SmartFolder[]>
   setSmartFolders: (f: SmartFolder[]) => void
   saveState: () => void
@@ -70,7 +74,7 @@ export interface EditsDeps {
 
 /** 項目・タグ・プロジェクトを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
-  const { backend, lib, setLib, smartFolders, setSmartFolders, saveState } = d
+  const { backend, lib, setLib, folders, setFolders, smartFolders, setSmartFolders, saveState } = d
   const { selection, eachStack, eachPin, go, forget, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
@@ -413,6 +417,44 @@ export function createEdits(d: EditsDeps) {
       notify(`プロジェクト「${name}」を削除し、中の項目を所属なしに移動しました`, 'success')
     })
   }
+  /** 作った拡張フォルダの画面を開く。一覧は後から届くので、届く前に開いても見つかるように先に足す */
+  const createFolder = async (type: string, name: string) => {
+    const create = backend.folders?.create
+    if (!create) return
+    try {
+      const f = await create(type, name)
+      if (!folders().some((x) => x.id === f.id)) {
+        const now = new Date()
+        const made = { id: f.id, name: f.name, type, cover: {}, mtime: now.getTime(), touched: touchedLabel(now, now) }
+        setFolders([made, ...folders()])
+      }
+      go({ s: 'folder', id: f.id })
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const renameFolder = (id: string, to: string) => {
+    const rename = backend.folders?.rename
+    if (!rename) return
+    persist(async () => {
+      await rename(id, to)
+      setFolders(folders().map((f) => (f.id === id ? { ...f, name: to } : f)))
+    })
+  }
+  const deleteFolder = (id: string) => {
+    const del = backend.folders?.delete
+    const f = folders().find((x) => x.id === id)
+    if (!del || !f) return
+    persist(async () => {
+      await del(id)
+      setFolders(folders().filter((x) => x.id !== id))
+      eachStack((s) => {
+        const rest = s.filter((v) => !(v.s === 'folder' && v.id === id))
+        return rest.length ? rest : [{ s: 'all' }]
+      })
+      notify(`「${f.name}」をごみ箱に移動しました`, 'success')
+    })
+  }
   const smartFolderNamed = (name: string, except?: string) =>
     smartFolders().some((f) => f.name === name && f.id !== except)
   const createSmartFolder = (filter: Condition, name = newSmartFolderName(smartFolders())) => {
@@ -516,6 +558,9 @@ export function createEdits(d: EditsDeps) {
     saveProjectCover,
     renameProject,
     deleteProject,
+    createFolder,
+    renameFolder,
+    deleteFolder,
     createSmartFolder,
     newSmartFolder,
     renameSmartFolder,
