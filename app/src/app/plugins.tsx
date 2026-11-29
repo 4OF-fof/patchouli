@@ -25,7 +25,13 @@ const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.len
 /** 待っている書き込みを終えてから読み込み直す。 */
 export const reload = () => void flushWrites().finally(() => window.location.reload())
 
-export const openWith = (opts: OpenOptions | undefined, open: () => void) => (opts?.newTab ? asNewTab(open) : open())
+const screenView = (s: ScreenInfo, targets: string[], state?: Json): View => ({
+  s: 'screen',
+  plugin: s.plugin,
+  id: s.id,
+  ...(targets.length && { targets }),
+  ...(state !== undefined && { state }),
+})
 
 export interface PluginsDeps {
   backend: Backend
@@ -38,6 +44,9 @@ export interface PluginsDeps {
   selection: Selection
   go: (v: View) => void
   openItem: (id: string) => void
+  /** 重ねて表示で開く。 */
+  peekItem: (id: string) => void
+  peekView: (v: View) => void
   /** 読み込み直したライブラリに重ねる自動分類の提案。 */
   suggestions: () => Record<string, Suggestion> | undefined
   notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'action'>) => void
@@ -61,6 +70,8 @@ export interface MenuAt {
 export function createPlugins(d: PluginsDeps) {
   const { backend, lib, setLib, screens, setScreens, setSmartFolders, selection } = d
   const { go, openItem, notify, failOpen } = d
+  const openWith = (v: View, opts: OpenOptions | undefined) =>
+    opts?.peek ? d.peekView(v) : opts?.newTab ? asNewTab(() => go(v)) : go(v)
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
       () => notify(done, 'success'),
@@ -115,14 +126,7 @@ export function createPlugins(d: PluginsDeps) {
     )
   }
 
-  const openScreen = (s: ScreenInfo, targets: string[], state?: Json) =>
-    go({
-      s: 'screen',
-      plugin: s.plugin,
-      id: s.id,
-      ...(targets.length && { targets }),
-      ...(state !== undefined && { state }),
-    })
+  const openScreen = (s: ScreenInfo, targets: string[]) => go(screenView(s, targets))
   const [picking, setPicking] = createSignal<{ opts: PickOptions; host: Host; resolve: (ids: string[]) => void }>()
   const pickItems = (opts?: PickOptions) =>
     new Promise<string[]>((resolve) => {
@@ -157,11 +161,11 @@ export function createPlugins(d: PluginsDeps) {
     openScreen: (id, opts) => {
       const s = screens().find((x) => x.plugin === plugin && x.id === id)
       if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
-      openWith(opts, () => openScreen(s, opts?.targets ?? [], opts?.state))
+      openWith(screenView(s, opts?.targets ?? [], opts?.state), s.tab ? opts : undefined)
     },
     openFolder: (id, opts) => {
       if (!d.folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
-      openWith(opts, () => go({ s: 'folder', id }))
+      openWith({ s: 'folder', id }, opts)
     },
     pickItems,
     inspection: async (id) => {
@@ -213,8 +217,8 @@ export function createPlugins(d: PluginsDeps) {
       url: (ui) => backend.uiUrl?.(ui),
       own: (p) => backend.ownApi?.(p) ?? NO_OWN,
       page: pageOf,
-      open: (id, o) => openWith(o, () => openItem(id)),
-      openTag: (tag, o) => openWith(o, () => go({ s: 'tag', tag })),
+      open: (id, o) => (o?.peek ? d.peekItem(id) : o?.newTab ? asNewTab(() => openItem(id)) : openItem(id)),
+      openTag: (tag, o) => openWith({ s: 'tag', tag }, o),
     }
   })
   /** 再読み込みの知らせ。screens は開いている画面の作り直し、app はアプリ全体の読み込み直しで反映する */

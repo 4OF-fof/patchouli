@@ -255,6 +255,8 @@ export interface LibraryItem {
 export interface OpenOptions {
   /** 新しいタブで開く。 */
   newTab?: boolean
+  /** 今のタブの上に重ねて表示（Peek）で開く。newTab より優先する。 */
+  peek?: boolean
 }
 
 /** プラグインの画面を開く際のオプション。 */
@@ -430,7 +432,7 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   icon?: IconKey
   /** アプリ（サイドバー上段のアイコン）・コマンド・起動時に開くアプリの選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
   app?: boolean
-  /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、アプリと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブで開く指定は無視する。 */
+  /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、アプリと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブや重ねて表示で開く指定は無視する。 */
   tab?: boolean
   /** プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、api.project() でプロジェクトを受け取る。 */
   project?: string

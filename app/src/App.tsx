@@ -337,6 +337,8 @@ export function App(props: AppProps) {
     selection,
     go,
     openItem,
+    peekItem: nav.peekItem,
+    peekView: setPeekView,
     suggestions,
     notify,
     failOpen,

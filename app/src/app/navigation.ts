@@ -212,14 +212,15 @@ export function createNavigation(d: NavigationDeps) {
     }
     setPeekViewOnly(v)
   }
+  const peekItem = (id: string) => {
+    setPeekUrl(undefined)
+    setPeek(id)
+  }
   const openRef = (id: string) => {
     const how = prefs().openLink
     if (inNewTab() || how === 'here') openItem(id)
     else if (how === 'tab') asNewTab(() => openItem(id))
-    else if (lib().byId.has(id)) {
-      setPeekUrl(undefined)
-      setPeek(id)
-    }
+    else if (lib().byId.has(id)) peekItem(id)
   }
   /** URL の埋め込み。素材のリンクと同じく、開き方の設定に合わせる。 */
   const openPage = (url: string) => {
@@ -320,6 +321,7 @@ export function createNavigation(d: NavigationDeps) {
     toSibling,
     peek,
     setPeek,
+    peekItem,
     peekInfo,
     peekUrl,
     setPeekUrl,

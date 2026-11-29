@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web'
 import { Show, createEffect, createMemo, onCleanup } from 'solid-js'
-import type { LibraryItem, ScreenApi } from '../../../plugins/sdk'
+import type { LibraryItem, OpenOptions, ScreenApi } from '../../../plugins/sdk'
+import type { View } from '../../app/view'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
@@ -41,6 +42,7 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
     if (!it) throw new Error(`項目「${id}」が見つかりません`)
     return it
   }
+  const openView = (to: View, opts?: OpenOptions) => (opts?.peek ? nav.setPeekView(to) : page.open(to, opts))
   const folderSubs = new Set<() => void>()
   onCleanup(
     backend.onFolderFiles?.((ids) => {
@@ -87,21 +89,23 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
       return () => subs.delete(fn)
     },
     open: (id, opts) => {
-      const to = nav.itemView(need(id).id)
+      const it = need(id)
+      if (opts?.peek) return nav.peekItem(it.id)
+      const to = nav.itemView(it.id)
       if (to) page.open(to, opts)
     },
-    openTag: (tag, opts) => page.open({ s: 'tag', tag }, opts),
+    openTag: (tag, opts) => openView({ s: 'tag', tag }, opts),
     openProject: (id, opts) => {
       if (!lib().projectBy.has(id)) throw new Error(`ID「${id}」のプロジェクトが見つかりません`)
-      page.open({ s: 'project', id }, opts)
+      openView({ s: 'project', id }, opts)
     },
     openGroup: (id, opts) => {
       if (!lib().groupBy.has(id)) throw new Error(`グループ「${id}」が見つかりません`)
-      page.open({ s: 'group', id }, opts)
+      openView({ s: 'group', id }, opts)
     },
     openFolder: (id, opts) => {
       if (!folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
-      page.open({ s: 'folder', id }, opts)
+      openView({ s: 'folder', id }, opts)
     },
     band,
   }
