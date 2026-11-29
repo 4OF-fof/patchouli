@@ -1691,6 +1691,42 @@ impl Library {
             let _ = store::rename(&target, &dir);
             return Err(format!("{}: {e}", meta.display()));
         }
+        // 写しの表は名前が鍵なので、行を差し替える
+        let renamed = StoredFolder {
+            name: to.to_owned(),
+            ..f
+        };
+        logged(self.cache.folders().and_then(|fs| {
+            let fs: Vec<_> = fs
+                .into_iter()
+                .map(|x| {
+                    if x.id == renamed.id {
+                        renamed.clone()
+                    } else {
+                        x
+                    }
+                })
+                .collect();
+            self.cache.replace_folders(&fs)
+        }));
+        if renamed.assets {
+            logged(self.cache.projects().and_then(|ps| {
+                let ps: Vec<_> = ps
+                    .into_iter()
+                    .map(|p| {
+                        if p.id == renamed.id {
+                            StoredProject {
+                                name: renamed.name.clone(),
+                                ..p
+                            }
+                        } else {
+                            p
+                        }
+                    })
+                    .collect();
+                self.cache.replace_projects(&ps)
+            }));
+        }
         Ok(())
     }
 
