@@ -341,6 +341,8 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   jobs: Jobs<JobsOf<T>>
   /** このプラグインの画面を開く。 */
   openScreen(id: string, opts?: ScreenOptions): void
+  /** 拡張フォルダの ID（folders.list の id）で、拡張フォルダのページを開く。 */
+  openFolder(id: string, opts?: OpenOptions): void
   /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の inspect が必要。 */
   inspection(id: string): Promise<Inspection | undefined>
   /** アプリ本体の通知を表示する。 */
@@ -383,8 +385,6 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   openProject(id: string, opts?: OpenOptions): void
   /** グループの ID（items.list の group や projects.list の groups の id）で開く。 */
   openGroup(id: string, opts?: OpenOptions): void
-  /** 拡張フォルダの ID（folders.list の id）で、拡張フォルダのページを開く。 */
-  openFolder(id: string, opts?: OpenOptions): void
   /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
   band: { meta: HTMLElement; tools: HTMLElement }
 }

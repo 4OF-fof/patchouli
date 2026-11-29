@@ -766,9 +766,9 @@ export function tauriBackend(): Backend {
         await ops.folders.delete({ id })
       },
       files: async (id) => (await ops.folders.files({ id })).files,
-      url: (name, path) => {
+      url: (name, path, stamp) => {
         const sep = root.includes('\\') ? '\\' : '/'
-        return fileSrc([root, name, ...path.split('/')].join(sep))
+        return `${fileSrc([root, name, ...path.split('/')].join(sep))}?v=${stamp}`
       },
     },
     onFolderFiles: (cb) => unlistenOf(listen<string[]>('folder-files-changed', (e) => cb(e.payload))),

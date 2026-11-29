@@ -13,6 +13,7 @@ import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, CardHost, HoverHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
+import type { Folder } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from './view'
 import { noteSyntax as syntaxFor } from '../editor/codeView'
@@ -33,6 +34,7 @@ export interface PluginsDeps {
   screens: Accessor<ScreenInfo[]>
   setScreens: (s: ScreenInfo[]) => void
   setSmartFolders: (f: SmartFolder[]) => void
+  folders: Accessor<Folder[]>
   selection: Selection
   go: (v: View) => void
   openItem: (id: string) => void
@@ -156,6 +158,10 @@ export function createPlugins(d: PluginsDeps) {
       const s = screens().find((x) => x.plugin === plugin && x.id === id)
       if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
       openWith(opts, () => openScreen(s, opts?.targets ?? [], opts?.state))
+    },
+    openFolder: (id, opts) => {
+      if (!d.folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
+      openWith(opts, () => go({ s: 'folder', id }))
     },
     pickItems,
     inspection: async (id) => {

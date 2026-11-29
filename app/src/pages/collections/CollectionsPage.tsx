@@ -391,7 +391,7 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
   const plugin = () => plugins.pluginOf(splitType(props.folder.type).plugin)
   const faces = () => {
     const image = props.folder.cover.image
-    const src = image && backend.folders?.url(props.folder.name, image)
+    const src = image && backend.folders?.url(props.folder.name, image, props.folder.mtime)
     if (src) return [{ src }]
     const p = props.folder.assets ? lib().projectBy.get(props.folder.id) : undefined
     return p ? coverOf(lib(), p, 5).map(coverTile) : []

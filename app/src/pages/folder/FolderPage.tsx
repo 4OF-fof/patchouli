@@ -78,7 +78,7 @@ function Files(props: { view: FolderView; folder: Folder }) {
   const page = usePage()
   const backend = useBackend()
   const { lib } = useLibrary()
-  const url = (path: string) => backend.folders?.url(props.folder.name, path)
+  const url = (path: string, stamp: number) => backend.folders?.url(props.folder.name, path, stamp)
   const [version, setVersion] = createSignal(0)
   onCleanup(
     backend.onFolderFiles?.((ids) => {
@@ -103,7 +103,8 @@ function Files(props: { view: FolderView; folder: Folder }) {
       list.map((f) => ({ path: f.path, size: f.size, encrypted: false })),
       formats(),
     )
-    for (const it of t.files.values()) if (IMAGES.has(it.ext)) it.thumb = url(it.path)
+    const stamps = new Map(list.map((f) => [f.path, f.mtime]))
+    for (const it of t.files.values()) if (IMAGES.has(it.ext)) it.thumb = url(it.path, stamps.get(it.path) ?? 0)
     return t
   })
   const here = () => tree()?.folders.get(props.view.path ?? '')
@@ -194,7 +195,7 @@ function Files(props: { view: FolderView; folder: Folder }) {
     <Show when={props.view.file} fallback={<Loading fallback={list(false)}>{list(true)}</Loading>}>
       {(file) => (
         <div class={own.zoomRoot}>
-          <Show when={url(file())}>
+          <Show when={url(file(), props.folder.mtime)}>
             {(src) => <ImageZoom src={src()} name={file().slice(file().lastIndexOf('/') + 1)} class={own.zoom} />}
           </Show>
         </div>

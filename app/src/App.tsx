@@ -333,6 +333,7 @@ export function App(props: AppProps) {
     screens,
     setScreens,
     setSmartFolders,
+    folders,
     selection,
     go,
     openItem,

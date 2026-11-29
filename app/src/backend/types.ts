@@ -261,8 +261,8 @@ export interface FolderActions {
   delete: (id: string) => Promise<void>
   /** 中のファイル。サブフォルダの中を含む。 */
   files: (id: string) => Promise<OpFolderFile[]>
-  /** 中のファイルを画面に出す URL。name は拡張フォルダの名前 */
-  url: (name: string, path: string) => string
+  /** 中のファイルを画面に出す URL。name は拡張フォルダの名前。stamp（更新日時）が変わると画像を読み直す */
+  url: (name: string, path: string, stamp: number) => string
 }
 
 export interface TidyActions {
