@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:image;
 
         world image {
-            include patchouli:plugin/thumbnail-role@0.16.1;
-            include patchouli:plugin/details-role@0.16.1;
-            include patchouli:plugin/excerpt-role@0.16.1;
+            include patchouli:plugin/thumbnail-role@0.16.2;
+            include patchouli:plugin/details-role@0.16.2;
+            include patchouli:plugin/excerpt-role@0.16.2;
         }
     ",
     path: "../sdk/wit",

@@ -9,7 +9,7 @@ use crate::framed;
 use crate::library::shortcut;
 use crate::link;
 use crate::net;
-use crate::plugin::api::Target;
+use crate::plugin::api::{Target, env_of};
 use crate::plugin::{self, CodeOut, Part, Reads, Runner, UiOwner, ViewOut};
 use crate::session::{with, with_session};
 use crate::thumb;
@@ -247,9 +247,20 @@ pub fn page_call(
     args: String,
 ) -> Result<String, String> {
     let cur = core.current();
-    let (runner, plugins) =
-        with_session(cur, |s| Ok((Arc::clone(&s.runner), Arc::clone(&s.plugins))))?;
-    let call = |r: &mut Runner| r.page_call(&plugin, &method, &args);
+    let (runner, plugins, thumbs) = with_session(cur, |s| {
+        Ok((
+            Arc::clone(&s.runner),
+            Arc::clone(&s.plugins),
+            s.thumbs.clone(),
+        ))
+    })?;
+    let env = env_of(core, &thumbs);
+    let call = |r: &mut Runner| {
+        r.set_env(Some(Arc::clone(&env)));
+        let out = r.page_call(&plugin, &method, &args);
+        r.set_env(None);
+        out
+    };
     match runner.try_lock() {
         Ok(mut r) => call(&mut r),
         Err(_) => call(&mut Runner::new(plugins)),

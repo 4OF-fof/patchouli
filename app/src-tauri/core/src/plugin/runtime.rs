@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -36,7 +37,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 16, 1);
+const WIT_VERSION: (u64, u64, u64) = (0, 16, 2);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -250,6 +251,9 @@ pub struct TargetFile<'a> {
 /// ID からライブラリの情報を引く。
 pub type Lookup = Arc<dyn Fn(&str) -> Option<ItemInfo> + Send + Sync>;
 
+/// コアの操作を、権限を確かめずに動かす。確かめるのは host の関数。
+pub type OpRunner = Arc<dyn Fn(&str, &Value) -> Result<Value, String> + Send + Sync>;
+
 /// library・embed がライブラリを引く窓口。
 pub struct Env {
     /// embed を使えるか。AI 機能が有効で、モデルが入っているとき。
@@ -257,6 +261,8 @@ pub struct Env {
     /// 内容での検索の索引がある場所（サムネイルの置き場）。
     pub thumbs: PathBuf,
     pub info: Lookup,
+    /// folders が拡張フォルダを読み書きする。
+    pub op: OpRunner,
 }
 
 /// 呼び出しの種類。使える関数が変わる。
@@ -1042,6 +1048,180 @@ impl patchouli::plugin::items::Host for HostState {
     }
 }
 
+/// コアの操作が返す拡張フォルダ。
+fn folder_info(v: &Value) -> Option<types::FolderInfo> {
+    Some(types::FolderInfo {
+        id: v.get("id")?.as_str()?.to_owned(),
+        name: v.get("name")?.as_str()?.to_owned(),
+        type_: v.get("type")?.as_str()?.to_owned(),
+        mtime: v.get("mtime")?.as_f64()?.max(0.0) as u64,
+    })
+}
+
+impl HostState {
+    /// 拡張フォルダの操作を動かす。権限は確かめるが、自分の種類かは呼ぶ側が確かめる。
+    fn folder_op(&mut self, method: &str, p: &Value) -> Result<Value, String> {
+        self.allow(method, None)?;
+        let op = Arc::clone(&self.env()?.op);
+        let begun = Instant::now();
+        let r = op(method, p);
+        self.outside += begun.elapsed();
+        r
+    }
+
+    /// plugin.json の folder の handles に書いた種類。「<プラグイン ID>/<名前>」
+    fn own_kinds(&self) -> Result<Vec<String>, String> {
+        let reg = self
+            .reg
+            .as_ref()
+            .ok_or("現在はライブラリを操作できません")?;
+        let m = &reg.plugins[self.index].manifest;
+        Ok(m.handles(Type::Folder)
+            .iter()
+            .map(|k| format!("{}/{k}", m.id))
+            .collect())
+    }
+
+    fn own_kind(&self, kind: &str) -> Result<(), String> {
+        if self.own_kinds()?.iter().any(|k| k == kind) {
+            Ok(())
+        } else {
+            Err(format!(
+                "種類「{kind}」は plugin.json の folder の handles に記載されていません"
+            ))
+        }
+    }
+
+    fn own_folders(&mut self) -> Result<Vec<types::FolderInfo>, String> {
+        let own = self.own_kinds()?;
+        let v = self.folder_op("folders.list", &Value::Null)?;
+        Ok(v.get("folders")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(folder_info)
+            .filter(|f| own.contains(&f.type_))
+            .collect())
+    }
+
+    /// 自分の種類の拡張フォルダか確かめる。
+    fn own_folder(&mut self, id: &str) -> Result<(), String> {
+        if self.own_folders()?.iter().any(|f| f.id == id) {
+            Ok(())
+        } else {
+            Err(format!("拡張フォルダ「{id}」が見つかりません"))
+        }
+    }
+}
+
+impl patchouli::plugin::folders::Host for HostState {
+    fn list(&mut self, kind: Option<String>) -> Result<Vec<types::FolderInfo>, String> {
+        if let Some(k) = &kind {
+            self.own_kind(k)?;
+        }
+        let all = self.own_folders()?;
+        Ok(match kind {
+            Some(k) => all.into_iter().filter(|f| f.type_ == k).collect(),
+            None => all,
+        })
+    }
+
+    fn create(&mut self, kind: String, name: String) -> Result<types::FolderInfo, String> {
+        self.own_kind(&kind)?;
+        let made = self.folder_op(
+            "folders.create",
+            &serde_json::json!({ "type": kind, "name": name }),
+        )?;
+        let id = made
+            .get("id")
+            .and_then(Value::as_str)
+            .ok_or("作った拡張フォルダの ID を読めません")?;
+        self.own_folders()?
+            .into_iter()
+            .find(|f| f.id == id)
+            .ok_or_else(|| format!("拡張フォルダ「{id}」が見つかりません"))
+    }
+
+    fn rename(&mut self, id: String, name: String) -> Result<String, String> {
+        self.own_folder(&id)?;
+        let v = self.folder_op(
+            "folders.rename",
+            &serde_json::json!({ "id": id, "name": name }),
+        )?;
+        Ok(v.get("name")
+            .and_then(Value::as_str)
+            .map_or(name, str::to_owned))
+    }
+
+    fn delete(&mut self, id: String) -> Result<(), String> {
+        self.own_folder(&id)?;
+        self.folder_op("folders.delete", &serde_json::json!({ "id": id }))
+            .map(|_| ())
+    }
+
+    fn files(&mut self, id: String) -> Result<Vec<types::FolderFile>, String> {
+        self.own_folder(&id)?;
+        let v = self.folder_op("folders.files", &serde_json::json!({ "id": id }))?;
+        Ok(v.get("files")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|f| {
+                Some(types::FolderFile {
+                    path: f.get("path")?.as_str()?.to_owned(),
+                    size: f.get("size")?.as_u64()?,
+                    mtime: f.get("mtime")?.as_f64()?.max(0.0) as u64,
+                })
+            })
+            .collect())
+    }
+
+    fn read(&mut self, id: String, path: String) -> Result<Vec<u8>, String> {
+        self.own_folder(&id)?;
+        let v = self.folder_op(
+            "folders.read",
+            &serde_json::json!({ "id": id, "path": path }),
+        )?;
+        let data = v.get("data").and_then(Value::as_str).unwrap_or_default();
+        base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|e| e.to_string())
+    }
+
+    fn write(&mut self, id: String, path: String, data: Vec<u8>) -> Result<(), String> {
+        self.own_folder(&id)?;
+        let data = base64::engine::general_purpose::STANDARD.encode(data);
+        self.folder_op(
+            "folders.write",
+            &serde_json::json!({ "id": id, "path": path, "data": data }),
+        )
+        .map(|_| ())
+    }
+
+    fn remove(&mut self, id: String, path: String) -> Result<(), String> {
+        self.own_folder(&id)?;
+        self.folder_op(
+            "folders.remove",
+            &serde_json::json!({ "id": id, "path": path }),
+        )
+        .map(|_| ())
+    }
+
+    fn set_cover(
+        &mut self,
+        id: String,
+        image: Option<String>,
+        text: Option<String>,
+    ) -> Result<(), String> {
+        self.own_folder(&id)?;
+        self.folder_op(
+            "folders.setCover",
+            &serde_json::json!({ "id": id, "image": image, "text": text }),
+        )
+        .map(|_| ())
+    }
+}
+
 impl patchouli::plugin::notes::Host for HostState {
     fn create(&mut self, name: String, body: String) -> Result<(), String> {
         self.allow("notes.create", None)?;
@@ -1432,6 +1612,7 @@ fn granting(iface: &str) -> Option<&'static [&'static str]> {
         "search" => &["search.similar"],
         "export" => &["export.clipboard", "export.file"],
         "files" => &["create.asset", "write.asset", "export.file"],
+        "folders" => &["folder"],
         _ => return None,
     })
 }
@@ -1441,7 +1622,7 @@ impl Prepared {
     /// 渡さないものを使う WASM は読み込まない。
     pub fn new(wasm: &[u8], m: &Manifest) -> Result<Prepared, String> {
         use patchouli::plugin::{
-            commands, export, files, host, items, notes, search, socket, task, types,
+            commands, export, files, folders, host, items, notes, search, socket, task, types,
         };
         use wasmtime::component::HasSelf;
         let engine = engine();
@@ -1501,6 +1682,9 @@ impl Prepared {
         }
         if has("files") {
             files::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
+        }
+        if has("folders") {
+            folders::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
         let pre = linker
             .instantiate_pre(&component)
@@ -2477,9 +2661,12 @@ impl Runner {
     /// page の画面とカードのスクリプトから、WASM の page-call を呼ぶ。
     pub fn page_call(&mut self, plugin: &str, method: &str, args: &str) -> Result<String, String> {
         let i = self.reg.page_wasm(plugin, false)?;
-        self.run_files(i, Type::Page, &[], PAGE_CALL_LIMIT, |p, s, _| {
+        self.store.data_mut().env.clone_from(&self.env);
+        let r = self.run_files(i, Type::Page, &[], PAGE_CALL_LIMIT, |p, s, _| {
             p.call_page(s, method, args)
-        })?
+        });
+        self.store.data_mut().env = None;
+        r?
     }
 
     /// WASM の job を動かす。作ったものと進み具合は ctx の受け手に渡す。

@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.16.1;
-            include patchouli:plugin/call-role@0.16.1;
+            include patchouli:plugin/thumbnail-role@0.16.2;
+            include patchouli:plugin/call-role@0.16.2;
         }
     ",
     path: "patchouli/wit",
@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.16.1` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.16.2` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - 必須の依存クレートは `wit-bindgen` のみ。`Cargo.toml` は次のように書く
 
 ```toml
@@ -220,6 +220,8 @@ crate-type = ["cdylib"]
 | `export`   | `clipboard(text)`：クリップボードへのコピー                                                | `export.clipboard`                               |
 | `export`   | `file(f)`：`files::create` で用意したファイルのライブラリ外への書き出し                    | `export.file`                                    |
 | `files`    | `create(name)`・`write(f, data)`：書き込み用ファイルの作成と書き込み                       | `create.asset`・`write.asset`・`export.file` のいずれか。`action` と job の中でのみ使用可能 |
+| `folders`  | `list(type)`・`create(type, name)`・`rename(id, name)`・`delete(id)`：拡張フォルダの一覧・作成・名前の変更・削除 | `page` の `folder`                               |
+| `folders`  | `files(id)`・`read(id, path)`・`write(id, path, data)`・`remove(id, path)`・`set-cover(id, image, text)`：拡張フォルダの中のファイルの一覧・読み書き・削除と、カードの表紙 | `page` の `folder`                               |
 
 - `format` と `inspect` は `read.asset` を指定しなくても渡されたファイルを読み取れる
 - `host::fetch` は `fetched { status, url, headers, content-type, body }` を返す。`url` はリダイレクト解決後の URL であり、リダイレクト先も `fetch` に指定したホストに制限される。レスポンスボディは最大 16 MB。ステータスコードが 200 以外でも `Ok` として返る。`get` では `body` を送れない。`request` の `timeout-ms` は送信開始から受信完了までの時間の上限（ミリ秒）。省略時は 20 秒で、10 分を超える値は 10 分として扱う。待機中に停止を求められると（job の中止・プラグインの再読み込み・アプリの終了など）応答を待たずに `Err` を返す
@@ -232,4 +234,5 @@ crate-type = ["cdylib"]
 - 作成したノートと追加した素材は、`targets` の先頭項目と同じ所属（プロジェクト・グループ）に配置される。job では `api.jobs.start` に渡した `place` に配置される
 - `files::create` で作成したファイルには、`write` でデータを書き込むか、`commands::run` の引数に渡して外部コマンドに出力させる
 - `items::replace` は `source` の拡張子に合わせて対象ファイルを置き換え、元のファイルは削除される。名前・タグ・メモは維持される
+- `folders` で扱えるのは `plugin.json` の `folder` の `handles` に書いた自分の種類だけ。種類は `<プラグイン ID>/<名前>` で渡す。パスは `/` 区切りで、`write` は一時ファイルに書いてから置き換え、途中のフォルダは作る
 - `search` は AI 機能が有効かつモデルがインストールされている場合のみ使用できる。`content` は AI 検索と同じインデックスを使用するため、インデックス未作成の項目は結果に含まれない

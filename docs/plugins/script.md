@@ -35,7 +35,7 @@ export default definePlugin<Csv>({
 | `links`                | `link`    | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                       |
 | `code`                 | `note`    | 言語名 → `{ render(el, api, host), update?(el, api) }`                                                       |
 | `slash`                | `note`    | ノートの `/` メニューに追加する項目の配列                                                                    |
-| `screens`              | `page`    | 画面 ID → `{ label, icon?, app?, tab?, project?, mount(el, api, host) }`                                     |
+| `screens`              | `page`・`folder` | 画面 ID → `{ label, icon?, app?, tab?, project?, folder?, mount(el, api, host) }`                     |
 | `covers`               | `page`    | カード ID → `{ label, note?, multiple?, mount(el, api, host) }`                                              |
 | `inspect`              | `inspect` | `{ label?, mount(el, api, host) }`。素材の詳細欄の節                                                         |
 
@@ -194,6 +194,7 @@ export default definePlugin({
 | `app`   | アプリ・コマンド・起動時に開くアプリの選択肢に表示するか。既定は `true`             |
 | `tab`   | タブで開けるか。既定は `true`                                                       |
 | `project` | コレクションのページで、プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、`api.project()` でプロジェクト名を受け取る |
+| `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `handles`）。拡張フォルダを開くとこの画面が開き、`api.folder()` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
 
 アプリはサイドバー上段に「すべて」「コレクション」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `project` を指定したプロジェクトの右クリックメニューから開く。
 
@@ -206,6 +207,8 @@ export default definePlugin({
 | `targets()`                                     | 右クリックメニューから開いた際に選択されていた項目の配列。それ以外の経路では空 |
 | `project()`                                     | プロジェクトの右クリックメニューから開いた際のプロジェクト名。それ以外の経路では `undefined` |
 | `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
+| `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime }`。それ以外の経路では `undefined` |
+| `onFolderChange(fn)`                            | 開いた拡張フォルダの中のファイルがアプリの外で変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する |
 | `items()`・`item(id)`                           | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(name)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。`{ newTab: true }` で新しいタブで開く |
@@ -308,6 +311,9 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
 | `projects.list`・`projects.create`・`projects.rename`・`projects.delete` | プロジェクトの一覧・作成・名前の変更・削除。一覧と作成は名前を変えても変わらない `id` も返す（保存しておく値の鍵に使う）。ほかの操作はプロジェクトを名前で受け取る |
 | `groups.create(p)`                                                    | グループの作成                                                                       |
+| `folders.list`・`folders.create`・`folders.rename`・`folders.delete`   | 拡張フォルダの一覧（`type` で絞り込む）・作成（`type`・`name`。名前が重なったら番号を付ける）・名前の変更・削除（フォルダと `.meta` をごみ箱へ）。`type` を指定すればほかのプラグインの種類も扱える。`folders.*` はスクリプトからだけ使える |
+| `folders.files`・`folders.read`・`folders.readText`・`folders.write`・`folders.remove` | 拡張フォルダの中のファイルの一覧・読み取り（Base64・文字列）・書き込み（`data` か `text`。途中のフォルダは作る）・削除。パスは `/` 区切り |
+| `folders.setCover({ id, image?, text? })`                              | コレクションのページのカードの表紙。`image` は中の画像のパス、`text` は説明 1 行      |
 | `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |
 | `export.clipboard({ text })`・`export.file({ name, data })`           | クリップボードへのコピーと、保存先をユーザーに選ばせるファイルの書き出し             |
 | `app.show(p?)`・`app.quit()`                                          | ウィンドウの表示（`id` を指定するとその項目を開く）とアプリの終了                    |
