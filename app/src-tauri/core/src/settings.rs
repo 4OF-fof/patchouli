@@ -234,41 +234,24 @@ pub enum LinkOpen {
     Default,
 }
 
-/// 本体の設定。
+/// 本体の設定。書いていない項目は既定値になる。
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppSettings {
-    #[serde(default)]
     pub import_mode: ImportMode,
-    #[serde(default)]
     pub thumb_size: ThumbSize,
     /// 外部ツールの名前 → 指定した場所
-    #[serde(default)]
     pub command_paths: HashMap<String, PathBuf>,
-    #[serde(default)]
     pub link_open: LinkOpen,
     /// 波形を作る時間の上限（秒）。0 は上限なし
-    #[serde(default = "wave_limit")]
     pub wave_limit: u32,
     /// ウィンドウを閉じたとき、終了せずにタスクトレイに残る
-    #[serde(default = "yes")]
     pub close_to_tray: bool,
-    #[serde(default = "yes")]
     pub thumb_as_jacket: bool,
     /// ノートを書き出すとき、リンクしている素材を「名前_assets」に入れる
-    #[serde(default = "yes")]
     pub export_note_assets: bool,
     /// ノートを書き出すとき、リンクしているノートを「名前_assets」に入れる
-    #[serde(default)]
     pub export_linked_notes: bool,
-}
-
-fn wave_limit() -> u32 {
-    60
-}
-
-fn yes() -> bool {
-    true
 }
 
 impl Default for AppSettings {
@@ -278,10 +261,10 @@ impl Default for AppSettings {
             thumb_size: ThumbSize::default(),
             command_paths: HashMap::new(),
             link_open: LinkOpen::default(),
-            wave_limit: wave_limit(),
-            close_to_tray: yes(),
-            thumb_as_jacket: yes(),
-            export_note_assets: yes(),
+            wave_limit: 60,
+            close_to_tray: true,
+            thumb_as_jacket: true,
+            export_note_assets: true,
             export_linked_notes: false,
         }
     }
@@ -320,7 +303,7 @@ pub struct Remote {
     pub library: Option<String>,
 }
 
-/// 保存してある外からの口の設定。許した権限は古い名前をいまの名前に読み替える。
+/// 保存してある外からの口の設定。許した権限のうち、知らない名前は落とす。
 fn remote_of(m: &Map<String, Value>) -> Remote {
     let mut r: Remote = m
         .get(REMOTE)
@@ -328,7 +311,7 @@ fn remote_of(m: &Map<String, Value>) -> Remote {
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default();
     for c in &mut r.clients {
-        c.permissions = crate::ops::list::upgrade_remote(&c.permissions);
+        c.permissions = crate::ops::list::known_remote(&c.permissions);
     }
     r
 }

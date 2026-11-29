@@ -9,7 +9,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::shell::{tray, web};
 use patchouli_core::Core;
-use patchouli_core::ops::list::upgrade_remote;
+use patchouli_core::ops::list::known_remote;
 use patchouli_core::settings::{self, RemoteClient};
 
 const ASK_WAIT: Duration = Duration::from_secs(300);
@@ -36,7 +36,7 @@ fn now() -> f64 {
 
 pub fn known_permissions(list: impl IntoIterator<Item = String>) -> Vec<String> {
     let list: Vec<String> = list.into_iter().collect();
-    upgrade_remote(&list)
+    known_remote(&list)
 }
 
 /// key の口に許した権限。初めての口なら、画面で聞いてから決める。

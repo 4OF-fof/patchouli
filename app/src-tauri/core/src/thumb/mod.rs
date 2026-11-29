@@ -173,18 +173,13 @@ pub fn path_of(dir: &Path, id: &str, m: &store::Meta, reads: &Reads) -> Option<P
         .ok()?
         .as_nanos();
     let place = fnv(&[id.as_bytes()]);
-    // 設定を読まないものは、前の版と同じ名前になる
-    let settings = if reads.is_empty() {
-        Vec::new()
-    } else {
-        serde_json::to_vec(reads).ok()?
-    };
-    // 大きさを変えたあと、前の大きさのものを作り済みとみなさないよう名前に入れる。標準の大きさは、入れる前の名前と同じにする
-    let size = match edge() {
-        512 => Vec::new(),
-        e => e.to_le_bytes().to_vec(),
-    };
-    let version = fnv(&[&t.to_le_bytes(), &m.len().to_le_bytes(), &settings, &size]);
+    let settings = serde_json::to_vec(reads).ok()?;
+    let version = fnv(&[
+        &t.to_le_bytes(),
+        &m.len().to_le_bytes(),
+        &settings,
+        &edge().to_le_bytes(),
+    ]);
     Some(dir.join(format!("{place:016x}-{version:016x}.png")))
 }
 
@@ -199,7 +194,7 @@ fn place_of(name: &str) -> Option<&str> {
 
 /// 使われていないと確かに分かるサムネイルを消す。current はいまの画像すべてのサムネイルの場所。
 /// - 元が更新された画像の、前のサムネイル
-/// - いまの名前の形でないもの（前の版の形式）
+/// - いまの名前の形でない、知らない形のファイル
 /// - all_found のとき（ライブラリを残らず読めたとき）は、ライブラリにもうない画像のもの
 ///
 /// 書きかけ（.tmp）と、since より後に書いたもの（current を作るために読んでいるあいだに取り込んだものなど）には触らない。

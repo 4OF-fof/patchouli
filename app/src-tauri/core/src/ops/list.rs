@@ -34,23 +34,11 @@ pub fn permission_label(p: &str) -> &str {
     }
 }
 
-/// 古い名前の権限を、いまの名前に読み替える。並びは REMOTE_PERMISSIONS の順にする。
-pub fn upgrade_remote(list: &[String]) -> Vec<String> {
-    let mut have: Vec<&str> = Vec::new();
-    for p in list {
-        match p.as_str() {
-            "library" => have.extend(["read.metadata", "read.note", "search.similar"]),
-            "notes" => have.extend(["create.note", "write.note"]),
-            "edit" => have.push("write.metadata"),
-            "assets" => have.push("create.asset"),
-            "delete" => have.push("delete.item"),
-            "window" => have.push("app.window"),
-            p => have.push(p),
-        }
-    }
+/// 知らない名前の権限を落とす。並びは REMOTE_PERMISSIONS の順にする。
+pub fn known_remote(list: &[String]) -> Vec<String> {
     REMOTE_PERMISSIONS
         .iter()
-        .filter(|p| have.contains(p))
+        .filter(|p| list.iter().any(|x| x == *p))
         .map(|p| (*p).to_owned())
         .collect()
 }

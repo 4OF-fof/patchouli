@@ -139,11 +139,6 @@ pub fn plan_thumbs<'a>(
             let _ = store::remove_file(&out);
             made.forget(&out);
         }
-        if it.ext == shortcut::EXT && it.width.zip(it.height) == Some(shortcut::DRAWN_ICON) {
-            let _ = store::remove_file(&out);
-            made.forget(&out);
-            (it.width, it.height) = (None, None);
-        }
         let drawn = waves
             .then(|| thumb::wave_thumb_path_of(thumbs, &it.id, &src))
             .flatten();
