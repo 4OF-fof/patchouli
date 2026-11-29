@@ -8,6 +8,11 @@ import { type PageContext, PageProvider } from '../page'
 import { TabSelectionBar } from '../selection/TabSelectionBar'
 import { inNewTab } from './newTab'
 
+const bodies = new WeakMap<Tab, HTMLElement>()
+
+/** タブの、帯の下の中の画面を置く所。通知をそのペインに出すために使う。 */
+export const tabBody = (t: Tab) => bodies.get(t)
+
 export interface TabViewProps {
   tab: Tab
   ws: Workspace
@@ -63,6 +68,7 @@ export function TabView(props: TabViewProps) {
       dim={!!rect() && shown() && t !== ws.currentTab() && ws.together(ws.currentTab(), t)}
       host={host}
       turn={turn()}
+      bodyRef={(b) => bodies.set(t, b)}
       onFocus={() => ws.currentTab() !== t && ws.setCurrentTab(t)}
       onContextMenu={(e) => ws.openPaneMenu(t, e)}
       head={
@@ -116,6 +122,7 @@ export function TabView(props: TabViewProps) {
     },
   )
   onCleanup(() => {
+    bodies.delete(t)
     for (const n of el.toArray()) if (n instanceof Element) n.remove()
   })
   return undefined

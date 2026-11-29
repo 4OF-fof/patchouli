@@ -53,7 +53,7 @@ import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './medi
 import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { hostOf } from './plugins/links'
-import { TabView } from './shell/tabs/TabView'
+import { TabView, tabBody } from './shell/tabs/TabView'
 import { SidebarFoot } from './shell/sidebar/SidebarFoot'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
@@ -657,13 +657,6 @@ export function App(props: AppProps) {
                         sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
                         sidebarOpen={sidebarOpen()}
                         onSidebar={setSidebarOpen}
-                        toast={
-                          <>
-                            {reloadNotice()}
-                            {brokenNotice()}
-                            <Loading>{clashNotice()}</Loading>
-                          </>
-                        }
                       >
                         <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
                         {/* プラグインを読み直したあとの知らせから再読み込みしたら、組み込み UI を描き直すため、いまの画面を作り直す */}
@@ -982,7 +975,17 @@ export function App(props: AppProps) {
               </ThumbSeenProvider>
             </ThumbMakingProvider>
           </FormatsProvider>
-          <OverlayHost state={overlay} />
+          <OverlayHost
+            state={overlay}
+            toastAnchor={tabBody(workspace.currentTab())}
+            notices={
+              <>
+                {reloadNotice()}
+                {brokenNotice()}
+                <Loading>{clashNotice()}</Loading>
+              </>
+            }
+          />
         </ActionsProvider>
       </OverlayProvider>
     </ServicesProvider>

@@ -1,4 +1,4 @@
-import { Show, children, createEffect, createSignal, onCleanup } from 'solid-js'
+import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton, Slide, useHost } from '@patchouli/ui'
 import { msOf, reduced } from '@patchouli/motion'
@@ -22,7 +22,6 @@ export interface FrameProps {
   onSidebar?: (open: boolean) => void
   start?: JSX.Element
   window?: WindowControls
-  toast?: JSX.Element
   children?: JSX.Element
 }
 
@@ -36,7 +35,6 @@ type Mode = 'pane' | 'hover'
 export function Frame(props: FrameProps) {
   const host = useHost()
   const fromFrame = useWindowControls()
-  const toast = children(() => props.toast)
   const [hover, setHover] = createSignal(false)
   const [closing, setClosing] = createSignal(false)
   const mode = (): Mode | undefined =>
@@ -204,9 +202,6 @@ export function Frame(props: FrameProps) {
             onPointerEnter={() => later('--delay-sidebar-open', () => setHover(true))}
             onPointerLeave={() => clearTimeout(timer)}
           />
-        </Show>
-        <Show when={toast.toArray().some(Boolean)}>
-          <div class={styles.toast}>{toast()}</div>
         </Show>
       </div>
     </div>

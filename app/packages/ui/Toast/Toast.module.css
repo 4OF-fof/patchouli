@@ -1,7 +1,9 @@
-/* page の帯に重ならないよう、帯の高さだけ下げて出す。余白は帯を押せるよう margin で空ける */
+/* 帯の下の本体がないときは、page の帯に重ならないよう帯の高さだけ下げて出す。余白は帯を押せるよう margin で空ける */
+/* 置いた所から窓の右端までの幅に縮まないよう、幅は中身に合わせる。--room は置いた本体の幅で、Toast.tsx が入れる */
 .area {
   position: fixed;
   inset: auto;
+  width: max-content;
   margin: var(--h-lg) 0 0;
   padding: var(--space-8) 0 0;
   overflow: visible;
@@ -9,6 +11,10 @@
   background: transparent;
   color: var(--ink);
   translate: -50% 0;
+}
+
+.area[data-anchored] {
+  margin-top: 0;
 }
 
 .area:popover-open {
@@ -20,7 +26,7 @@
 
 .toast {
   min-height: var(--h-lg);
-  max-width: min(560px, calc(100vw - var(--space-32)));
+  max-width: min(560px, calc(var(--room, 100vw) - var(--space-32)));
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);

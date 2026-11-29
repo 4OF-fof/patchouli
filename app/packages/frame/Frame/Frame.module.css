@@ -91,16 +91,3 @@
   bottom: var(--space-8);
   width: var(--space-16);
 }
-.toast {
-  position: absolute;
-  z-index: var(--z-sidebar);
-  left: 50%;
-  top: calc(var(--h-lg) + var(--space-8));
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-8);
-  width: max-content;
-  max-width: calc(100% - var(--space-32));
-}

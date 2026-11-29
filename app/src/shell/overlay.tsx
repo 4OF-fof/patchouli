@@ -1,4 +1,5 @@
 import { type Accessor, createContext, createSignal, useContext } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import {
   ConfirmDialog,
   type Host,
@@ -68,8 +69,10 @@ export function useOverlay() {
 
 export interface OverlayHostProps {
   state: OverlayState
-  /** 通知を上端の中央に出す本体。省くと窓の上端の中央 */
+  /** 通知を上端の中央に出す、帯の下の本体。通知が増えたときに読み直す。省くと窓の上端の中央 */
   toastAnchor?: Element
+  /** 閉じるまで残す知らせ。通知の列の先頭に並べる */
+  notices?: JSX.Element
 }
 
 export function OverlayHost(props: OverlayHostProps) {
@@ -114,7 +117,9 @@ export function OverlayHost(props: OverlayHostProps) {
         toasts={props.state.toaster.items()}
         onDismiss={(id, acted) => props.state.toaster.dismiss(id, acted)}
         anchor={props.toastAnchor}
-      />
+      >
+        {props.notices}
+      </ToastArea>
     </>
   )
 }

@@ -40,6 +40,8 @@ export interface TabPaneProps {
   tools?: JSX.Element
   /** 中の画面の種類と深さ。見せているあいだに変わったときと、開いてすぐ見せたときに、中身を下からせり上げる。 */
   turn?: string
+  /** 帯の下の、中の画面を置く所。通知をその上端に出すときなどに使う。 */
+  bodyRef?: (el: HTMLElement) => void
   children?: JSX.Element
 }
 
@@ -115,7 +117,13 @@ export function TabPane(props: TabPaneProps) {
                   {props.head}
                   {props.bar}
                 </div>
-                <div ref={body} class={styles.body}>
+                <div
+                  ref={(el) => {
+                    body = el
+                    props.bodyRef?.(el)
+                  }}
+                  class={styles.body}
+                >
                   {props.children}
                 </div>
                 <div class={styles.tools}>{props.tools}</div>
