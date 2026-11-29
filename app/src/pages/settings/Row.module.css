@@ -50,6 +50,20 @@
   gap: var(--space-8);
 }
 
+.hasBelow {
+  flex-wrap: wrap;
+  row-gap: var(--space-8);
+}
+
+.hasBelow .what {
+  flex-basis: 0;
+}
+
+.below {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
 .heading {
   margin: var(--space-24) 0 var(--space-4);
   font-size: var(--fs-meta);

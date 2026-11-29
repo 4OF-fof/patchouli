@@ -166,7 +166,8 @@ export type Setting = {
 } & (
   | { kind: 'toggle' }
   | { kind: 'number'; min?: number | null; max?: number | null; step?: number | null }
-  | { kind: 'text' }
+  /** multiline なら複数行の入力欄。 */
+  | { kind: 'text'; multiline?: boolean }
   | { kind: 'choice'; choices: { value: string; label: string }[] }
   /** 端末ごとに OS の資格情報の保管庫に入れる文字列。画面では伏せて出す。 */
   | { kind: 'secret' }

@@ -172,6 +172,10 @@
 .text {
   width: 220px;
 }
+
+.area {
+  width: 100%;
+}
 .logs {
   max-height: 320px;
   overflow-y: auto;

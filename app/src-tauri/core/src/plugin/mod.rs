@@ -549,7 +549,7 @@ impl Manifest {
                     && let Some(d) = self
                         .settings
                         .iter()
-                        .find(|s| &s.key == setting && matches!(s.kind, SettingKind::Text))
+                        .find(|s| &s.key == setting && matches!(s.kind, SettingKind::Text { .. }))
                     && !out.iter().any(|x| x.key == d.key)
                 {
                     out.push(d);
@@ -617,7 +617,11 @@ pub enum SettingKind {
         max: Option<f64>,
         step: Option<f64>,
     },
-    Text,
+    Text {
+        /// 複数行の入力欄にする。
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        multiline: bool,
+    },
     Choice {
         choices: Vec<Choice>,
     },
@@ -662,7 +666,7 @@ impl SettingDecl {
                 serde_json::Number::from_f64(x).map(Value::Number)
             }
             (
-                SettingKind::Text | SettingKind::Secret | SettingKind::Project { .. },
+                SettingKind::Text { .. } | SettingKind::Secret | SettingKind::Project { .. },
                 Value::String(_),
             ) => Some(v.clone()),
             (SettingKind::Choice { choices }, Value::String(s)) => {
@@ -2276,7 +2280,7 @@ fn check(p: &Loaded) -> Vec<Problem> {
                     if !m
                         .settings
                         .iter()
-                        .any(|s| &s.key == setting && matches!(s.kind, SettingKind::Text)) =>
+                        .any(|s| &s.key == setting && matches!(s.kind, SettingKind::Text { .. })) =>
                 {
                     out.push(error(format!(
                         "{n} の fetch の設定「{setting}」は settings の text の項目ではありません"

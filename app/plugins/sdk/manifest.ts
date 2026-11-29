@@ -123,6 +123,8 @@ export interface SettingDecl {
   choices?: { value: string; label: string }[]
   /** project で、空文字列の選択肢に表示する名前。省略すると「所属なし」。 */
   none?: string
+  /** text で、項目の下に幅いっぱいの複数行の入力欄を出す。「既定に戻す」で default に戻せる。 */
+  multiline?: boolean
   /** 既定値。kind に合う型（toggle は真偽値、number は数値、text・choice・secret・project は文字列）で指定する。 */
   default: boolean | number | string
 }

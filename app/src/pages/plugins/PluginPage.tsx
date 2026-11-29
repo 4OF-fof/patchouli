@@ -6,7 +6,7 @@ import { CONFLICT_TYPE, ON, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../.
 import type { Conflict, PluginStatus, Setting } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
-import { Button, Chip, Input, Segmented, Select, Switch } from '@patchouli/ui'
+import { Button, Chip, Input, Segmented, Select, Switch, TextArea } from '@patchouli/ui'
 import { Heading, Row } from '../settings/Row'
 import type { PluginView, ToolView } from '.'
 import { PART, STATE_LABEL, TOOLS, absent, badges, fromGithub, markOf, needLabel, needs, targets } from './format'
@@ -58,6 +58,14 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
     const x = s()
     return x.kind === 'number' ? x : undefined
   }
+  const multiline = () => {
+    const x = s()
+    return x.kind === 'text' && !!x.multiline
+  }
+  const reset = () => {
+    setText(String(s().default))
+    props.onChange(s().default)
+  }
   const { lib } = useLibrary()
   /** 先頭が空文字列の none。値はプロジェクトの ID。保存した ID のプロジェクトがなくなっていたら、そう出す */
   const projects = () => {
@@ -69,7 +77,28 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
     return [{ value: '', label: x.none ?? '所属なし' }, ...gone, ...all]
   }
   return (
-    <Row name={s().label} help={s().help}>
+    <Row
+      name={s().label}
+      help={s().help}
+      below={
+        multiline() ? (
+          <TextArea
+            class={styles.area}
+            aria-label={s().label}
+            spellcheck={false}
+            disabled={props.disabled}
+            value={text()}
+            onInput={setText}
+            onChange={commit}
+          />
+        ) : undefined
+      }
+    >
+      <Show when={multiline()}>
+        <Button size="sm" disabled={props.disabled || s().value === s().default} onClick={reset}>
+          既定に戻す
+        </Button>
+      </Show>
       <Show when={s().kind === 'toggle'}>
         <Switch
           label={s().label}
@@ -108,7 +137,7 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
           onChange={(v) => props.onChange(v)}
         />
       </Show>
-      <Show when={s().kind === 'number' || s().kind === 'text' || s().kind === 'secret'}>
+      <Show when={s().kind === 'number' || (s().kind === 'text' && !multiline()) || s().kind === 'secret'}>
         <Input
           class={s().kind === 'number' ? styles.number : styles.text}
           aria-label={s().label}
