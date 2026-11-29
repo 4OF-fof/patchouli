@@ -1,9 +1,9 @@
 import type { LibraryItem, OpRef } from '../../plugins/sdk'
 import type { Item, Library } from '../model/library'
 
-/** プロジェクトを { id, name } にする。プラグインはプロジェクトを ID で指す。 */
-export const projectRef = (lib: Library, name: string | null): OpRef | null => {
-  const p = name === null ? undefined : lib.projectBy.get(name)
+/** プロジェクトの ID を { id, name } にする。 */
+export const projectRef = (lib: Library, id: string | null): OpRef | null => {
+  const p = id === null ? undefined : lib.projectBy.get(id)
   return p ? { id: p.id, name: p.name } : null
 }
 

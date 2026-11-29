@@ -17,7 +17,7 @@ export function allPlaces(lib: Library): Place[] {
   return [
     ROOT,
     ...groups(null, null),
-    ...lib.projects.toSorted(byName).flatMap((p) => [{ project: p.name, group: null }, ...groups(p.name, null)]),
+    ...lib.projects.toSorted(byName).flatMap((p) => [{ project: p.id, group: null }, ...groups(p.id, null)]),
   ]
 }
 
@@ -46,11 +46,11 @@ export function resolvePath(lib: Library, path: string[]): { at?: Place; rest: s
   const [head = '', ...tail] = path
   const project = lib.projects.find((p) => same(p.name, head))
   if (!project) return { rest: path }
-  let at: Place = { project: project.name, group: null }
+  let at: Place = { project: project.id, group: null }
   for (const [k, name] of tail.entries()) {
     const g = lib.groupsIn(at).find((x) => same(x.name, name))
     if (!g) return { at, rest: tail.slice(k) }
-    at = { project: project.name, group: g.id }
+    at = { project: project.id, group: g.id }
   }
   return { at, rest: [] }
 }

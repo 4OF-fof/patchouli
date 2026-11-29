@@ -287,11 +287,11 @@ pub async fn create_group(
 #[tauri::command]
 pub async fn save_project(
     core: State<'_, Core>,
-    name: String,
+    id: String,
     cover: serde_json::Value,
 ) -> Result<(), String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::save_project(&core, name, cover)).await
+    run(move || patchouli_core::library::api::save_project(&core, id, cover)).await
 }
 
 #[tauri::command]
@@ -322,15 +322,15 @@ pub async fn delete_tag_cover(core: State<'_, Core>, tag: String) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn rename_project(core: State<'_, Core>, from: String, to: String) -> Result<(), String> {
+pub async fn rename_project(core: State<'_, Core>, id: String, to: String) -> Result<(), String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::rename_project(&core, from, to)).await
+    run(move || patchouli_core::library::api::rename_project(&core, id, to)).await
 }
 
 #[tauri::command]
-pub async fn delete_project(core: State<'_, Core>, name: String) -> Result<(), String> {
+pub async fn delete_project(core: State<'_, Core>, id: String) -> Result<(), String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::delete_project(&core, name)).await
+    run(move || patchouli_core::library::api::delete_project(&core, id)).await
 }
 
 #[tauri::command]

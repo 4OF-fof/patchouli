@@ -42,13 +42,14 @@ export interface CollectionOpts {
   filter?: Condition
 }
 
-/** 種類と重複の見分け方。条件を当てるときに使う */
+/** 種類と重複の見分け方と、プロジェクトの名前。条件を当てるときと札に出すときに使う */
 export function useFacts(): Facts {
   const formats = useFormats()
   const { lib } = useLibrary()
   return {
     kindOf: (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? 'その他')),
     isDup: (it: Item) => lib().dups().has(it.id),
+    projectName: (id) => lib().projectBy.get(id)?.name,
   }
 }
 
@@ -64,7 +65,7 @@ export function createCollection(o: CollectionOpts) {
   const [sliding, setSliding] = createSignal<number>()
   const match = createMemo(() => matcher(filter(), facts))
   const facets = createMemo(() => facetsOf(o.items(), facts, filter(), o.facets))
-  const chips = createMemo(() => chipsOf(filter(), setFilter))
+  const chips = createMemo(() => chipsOf(filter(), setFilter, facts.projectName))
   return {
     kind: o.kind,
     kindOf: facts.kindOf,
@@ -137,6 +138,7 @@ export function FilterSide(props: FilterSideProps) {
         onFilter={props.c.setFilter}
         facets={props.c.facets()}
         choices={props.c.choices}
+        projectName={props.c.facts.projectName}
         detailed={props.c.detailed()}
         onDetailed={props.c.setDetailed}
         tools={props.tools}

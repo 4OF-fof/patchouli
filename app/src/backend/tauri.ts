@@ -608,9 +608,9 @@ export function tauriBackend(): Backend {
     async createGroup(name, place) {
       return toGroup(await invoke<StoredGroup>('create_group', { name, place }), new Date())
     },
-    saveProject: (name, cover) => invoke('save_project', { name, cover }),
-    renameProject: (from, to) => invoke('rename_project', { from, to }),
-    deleteProject: (name) => invoke('delete_project', { name }),
+    saveProject: (id, cover) => invoke('save_project', { id, cover }),
+    renameProject: (id, to) => invoke('rename_project', { id, to }),
+    deleteProject: (id) => invoke('delete_project', { id }),
     saveTagCover: (tag, cover) => invoke('save_tag_cover', { tag, cover }),
     renameTag: (from, to, keepFrom) => invoke('rename_tag', { from, to, keepFrom }),
     deleteTagCover: (tag) => invoke('delete_tag_cover', { tag }),

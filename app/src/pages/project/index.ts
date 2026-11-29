@@ -3,18 +3,18 @@ import { ProjectPage } from './ProjectPage'
 
 export interface ProjectView {
   s: 'project'
-  name: string
+  id: string
   editing?: boolean
 }
 
 export const projectPage: Page<ProjectView> = definePage({
   kind: 'project',
-  label: (v) => v.name,
+  label: (v, { lib }) => lib().projectBy.get(v.id)?.name ?? 'プロジェクト',
   icon: () => 'project',
-  save: (v) => ({ s: 'project', name: v.name }),
+  save: (v) => ({ s: 'project', id: v.id }),
   restore: (x, { lib }) => {
-    const name = str(x.name)
-    return name && lib().projectBy.has(name) ? { s: 'project', name } : undefined
+    const id = str(x.id)
+    return id && lib().projectBy.has(id) ? { s: 'project', id } : undefined
   },
   component: ProjectPage,
 })

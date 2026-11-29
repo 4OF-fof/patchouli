@@ -70,6 +70,7 @@ pub struct StoredItem {
     pub note: bool,
     pub name: String,
     pub ext: String,
+    /// プロジェクトの ID
     pub project: Option<String>,
     pub group: Option<String>,
     pub tags: Vec<String>,
@@ -159,13 +160,14 @@ pub struct StoredProject {
 pub struct StoredGroup {
     pub id: String,
     pub name: String,
+    /// プロジェクトの ID
     pub project: Option<String>,
     pub parent: Option<String>,
     pub dir: PathBuf,
     pub mtime: f64,
 }
 
-/// 素材を置く場所。group があれば、project はそのグループのものに合わせる
+/// 素材を置く場所。project はプロジェクトの ID。group があれば、project はそのグループのものに合わせる
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Place {
@@ -622,7 +624,7 @@ impl Library {
                 });
             let (cover, cover_mtime) = cover::read(&lib.cards_dir(&id), &mut f.problems);
             let from = f.items.len();
-            let kids = lib.read_dir(&path, Some(&name), None, &mut f);
+            let kids = lib.read_dir(&path, Some(&id), None, &mut f);
             put_print(&meta, &mut m, kids, &mut f.problems);
             let mtime = f.items[from..].iter().map(|r| r.item.mtime).fold(
                 mtime_of(&path).max(mtime_of(&meta)).max(cover_mtime),
@@ -1264,12 +1266,9 @@ impl Library {
             return Ok((g.dir, g.project, Some(g.id)));
         }
         match &place.project {
-            Some(p) => {
-                let d = self.project_dir(p)?;
-                if !store::is_dir(&d) {
-                    return Err(format!("プロジェクト「{p}」が見つかりません"));
-                }
-                Ok((d, Some(p.clone()), None))
+            Some(id) => {
+                let (p, d) = self.project(id)?;
+                Ok((d, Some(p.id), None))
             }
             None => Ok((self.root.clone(), None, None)),
         }
@@ -1580,6 +1579,21 @@ impl Library {
         Ok(dir)
     }
 
+    /// ID のプロジェクトと、その場所。
+    pub fn project(&self, id: &str) -> Result<(StoredProject, PathBuf), String> {
+        let p = self
+            .cache
+            .projects()?
+            .into_iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| format!("ID「{id}」のプロジェクトが見つかりません"))?;
+        let dir = self.root.join(&p.name);
+        if !store::is_dir(&dir) {
+            return Err(format!("プロジェクト「{}」が見つかりません", p.name));
+        }
+        Ok((p, dir))
+    }
+
     /// ID の拡張フォルダと、その場所。
     pub fn folder(&self, id: &str) -> Result<(StoredFolder, PathBuf), String> {
         let f = self
@@ -1802,34 +1816,15 @@ impl Library {
         Ok(g)
     }
 
-    pub fn save_project(&mut self, name: &str, cover: Value) -> Result<(), String> {
-        let dir = self.project_dir(name)?;
-        if !store::is_dir(&dir) {
-            return Err(format!("プロジェクト「{name}」が見つかりません"));
-        }
-        let meta = meta_path(&dir);
-        let mut m = read_json(&meta)?.unwrap_or_default();
-        let id = match m.get(ID_KEY).and_then(Value::as_str) {
-            Some(id) => id.to_owned(),
-            None => {
-                let id = new_id();
-                m.insert(ID_KEY.into(), json!(id));
-                write_json(&meta, &m)?;
-                id
-            }
-        };
-        check_name(&id)?;
-        let cards = self.cards_dir(&id);
+    pub fn save_project(&mut self, id: &str, cover: Value) -> Result<(), String> {
+        let (mut p, dir) = self.project(id)?;
+        check_name(id)?;
+        let cards = self.cards_dir(id);
         cover::write(&cards, &cover)?;
         self.mark(&dir);
-        logged(self.cache.projects().and_then(|ps| {
-            let Some(mut p) = ps.into_iter().find(|p| p.name == name) else {
-                return Ok(());
-            };
-            p.cover = cover;
-            p.mtime = p.mtime.max(mtime_of(&cards.join(cover::LAYOUT)));
-            self.cache.put_project(&p)
-        }));
+        p.cover = cover;
+        p.mtime = p.mtime.max(mtime_of(&cards.join(cover::LAYOUT)));
+        logged(self.cache.put_project(&p));
         Ok(())
     }
 
@@ -1990,11 +1985,9 @@ impl Library {
     }
 
     /// フォルダと .meta の名前を変える。中の項目は、次に突き合わせたときに読み直す。
-    pub fn rename_project(&mut self, from: &str, to: &str) -> Result<(), String> {
-        let (dir, target) = (self.project_dir(from)?, self.project_dir(to)?);
-        if !store::is_dir(&dir) {
-            return Err(format!("プロジェクト「{from}」が見つかりません"));
-        }
+    pub fn rename_project(&mut self, id: &str, to: &str) -> Result<(), String> {
+        let (_, dir) = self.project(id)?;
+        let target = self.project_dir(to)?;
         if store::exists(&target) || store::exists(&meta_path(&target)) {
             return Err(format!("「{to}」はすでに存在します"));
         }
@@ -2011,11 +2004,8 @@ impl Library {
 
     /// 中のファイルとフォルダをルートの直下に移し、残ったフォルダと .meta、概要のカードをごみ箱に移す。
     /// ルートに同じ名前があれば、番号を付けて移す。中の項目は、次に突き合わせたときに読み直す。
-    pub fn delete_project(&mut self, name: &str) -> Result<(), String> {
-        let dir = self.project_dir(name)?;
-        if !store::is_dir(&dir) {
-            return Err(format!("プロジェクト「{name}」が見つかりません"));
-        }
+    pub fn delete_project(&mut self, id: &str) -> Result<(), String> {
+        let (_, dir) = self.project(id)?;
         let rd = store::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut put = |from: PathBuf, to: PathBuf| match store::rename(&from, &to) {

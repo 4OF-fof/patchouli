@@ -50,7 +50,7 @@ export function FolderPage(props: { view: FolderView }) {
           keyed
           fallback={
             <Show when={f().assets} fallback={<Files view={props.view} folder={f()} />}>
-              <ProjectPage view={{ s: 'project', name: f().name }} />
+              <ProjectPage view={{ s: 'project', id: f().id }} />
             </Show>
           }
         >
@@ -60,7 +60,7 @@ export function FolderPage(props: { view: FolderView }) {
               folder={props.view.id}
               tools={
                 <Show when={f().assets}>
-                  <Button variant="quiet" icon="project" onClick={() => page.open({ s: 'project', name: f().name })}>
+                  <Button variant="quiet" icon="project" onClick={() => page.open({ s: 'project', id: f().id })}>
                     素材の一覧
                   </Button>
                 </Show>

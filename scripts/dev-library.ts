@@ -181,8 +181,9 @@ for (const p of spec.projects) {
 
 // 照合用の値（patchouli-print）は、アプリが最初に読んだときに書く
 const groupDir = new Map<string, string>()
+const projectDir = new Map(spec.projects.map((p) => [p.id, path.join(root, p.name)]))
 const dirOf = (place: { project: string | null; group: string | null }): string =>
-  (place.group && groupDir.get(place.group)) || (place.project ? path.join(root, place.project) : root)
+  (place.group && groupDir.get(place.group)) || (place.project && projectDir.get(place.project)) || root
 for (const g of spec.groups) {
   const dir = path.join(dirOf({ project: g.project, group: g.parent }), g.name)
   groupDir.set(g.id, dir)

@@ -1,7 +1,7 @@
 import { Show, createEffect, createMemo } from 'solid-js'
 import { useEdits, useLibrary, useNav, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Condition, narrowing, pruned } from '../../model/condition'
+import { type Condition, type ProjectName, narrowing, pruned } from '../../model/condition'
 import type { Item } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 import { useActions } from '../../shell/actions'
@@ -36,9 +36,9 @@ export function SmartPage(props: { view: SmartView }) {
 
 const same = (a: Condition, b: Condition) => JSON.stringify(pruned(a)) === JSON.stringify(pruned(b))
 
-const labelsOf = (c: Condition) =>
+const labelsOf = (c: Condition, projectName: ProjectName) =>
   new Set(
-    chipsOf(c, () => {})
+    chipsOf(c, () => {}, projectName)
       .nodes.flatMap((n) => (isChipGroup(n) ? n.chips : [n]))
       .map((x) => x.label),
   )
@@ -68,7 +68,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
       if (prev && same(c.filter(), prev)) c.setFilter(next)
     },
   )
-  const saved = createMemo(() => labelsOf(props.folder.filter))
+  const saved = createMemo(() => labelsOf(props.folder.filter, c.facts.projectName))
 
   let scroll!: HTMLDivElement
   let title: HTMLInputElement | undefined

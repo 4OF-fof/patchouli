@@ -3,6 +3,7 @@
  * （scripts/dev-library.ts）の両方がここから作る。負荷を調べるための大きなライブラリ（example/stress-library/）の
  * 中身も、ここで決める。スクリプトは Node が TS をそのまま読むので、ここでは型のほかは何も import しない。
  */
+import type { Rule } from '../../model/condition'
 import type { CoverPart, Group, Item, Project, Suggestion, TagCoverPart } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 
@@ -20,7 +21,7 @@ const projectPin = (name: string): SpecPin => ({ id: `project-${name}`, tabs: [{
 const tagPin = (tag: string): SpecPin => ({ id: `tag-${tag}`, tabs: [{ s: 'tag', tag }] })
 const smartPin = (id: string): SpecPin => ({ id: `smart-${id}`, tabs: [{ s: 'smart', id }] })
 
-export const SIDEBAR_PINS: SpecPin[] = [
+const SIDEBAR_PINS: SpecPin[] = [
   projectPin('秋の企画'),
   projectPin('日記'),
   tagPin('写真'),
@@ -38,7 +39,7 @@ export const SIDEBAR_PINS: SpecPin[] = [
 ]
 
 /** 普段の列で表せる条件と、詳細な絞り込みでしか表せない条件（まとまり・いずれも含まない）の両方を入れる */
-export const SMART_FOLDERS: SmartFolder[] = [
+const SMART_FOLDERS: SmartFolder[] = [
   {
     id: '3c8e1a5f7b20',
     name: '秋の企画の写真',
@@ -894,7 +895,7 @@ export function sampleSpec(): Spec {
   const projects = PROJECTS.map((p, i) => projectOf(p, i, withId, byName))
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = [...PROJECTS.flatMap((p) => p.pinNames), ...PINNED_ITEMS].flatMap((n) => byName.get(n)?.id ?? [])
-  return {
+  return withProjectIds({
     library: { id: '5a3f0c1e8b2d4f6a9c7e1b3d5f7a9c0e', name: '動作確認用' },
     items,
     projects,
@@ -904,6 +905,35 @@ export function sampleSpec(): Spec {
     pins,
     smartFolders: SMART_FOLDERS,
     sidebarPins: SIDEBAR_PINS,
+  })
+}
+
+/** 見本では所属・所属の候補・スマートフォルダの条件・ピンをプロジェクトの名前で書き、ID に直す */
+function withProjectIds(s: Spec): Spec {
+  const ids = new Map(s.projects.map((p) => [p.name, p.id]))
+  const id = (name: string | null) => (name === null ? null : (ids.get(name) ?? name))
+  const rule = (r: Rule): Rule => (r.field === 'project' ? { ...r, values: r.values.map((v) => id(v) ?? v) } : r)
+  return {
+    ...s,
+    items: s.items.map((it) => ({
+      ...it,
+      project: id(it.project),
+      ...(it.suggestion && {
+        suggestion: { ...it.suggestion, places: it.suggestion.places.map((c) => ({ ...c, project: id(c.project) })) },
+      }),
+    })),
+    groups: s.groups.map((g) => ({ ...g, project: id(g.project) })),
+    smartFolders: s.smartFolders.map((f) => ({
+      ...f,
+      filter: {
+        ...f.filter,
+        rules: f.filter.rules.map((e) => ('rules' in e ? { ...e, rules: e.rules.map(rule) } : rule(e))),
+      },
+    })),
+    sidebarPins: s.sidebarPins.map((p) => ({
+      ...p,
+      tabs: p.tabs.map((t) => (t.s === 'project' && typeof t.name === 'string' ? { s: 'project', id: id(t.name) } : t)),
+    })),
   }
 }
 
@@ -1206,7 +1236,7 @@ export function stressSpec(): Spec {
   const withId = cardIds()
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = Array.from({ length: 30 }, () => pick(items).id)
-  return {
+  return withProjectIds({
     library: { id: '9e1d7b3f5a0c4e2b8d6f0a2c4e6b8d1f', name: '負荷検証用' },
     items,
     projects: raw.map((p, i) => projectOf(p, i, withId, byName)),
@@ -1231,5 +1261,5 @@ export function stressSpec(): Spec {
       ...STRESS_TOPICS.slice(0, 5).map(tagPin),
       smartPin('57e55f01de00'),
     ],
-  }
+  })
 }

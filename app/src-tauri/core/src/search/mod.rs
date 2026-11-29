@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use crate::library::cache::{Cache, Row};
-use crate::library::{StoredGroup, text};
+use crate::library::{StoredGroup, StoredProject, text};
 use crate::plugin::Registry;
 
 pub use fold::fold;
@@ -199,13 +199,16 @@ type PlaceKey = (Option<String>, Option<String>);
 /// 所属の名前と、グループの下にあるグループ。
 struct Places {
     groups: HashMap<String, StoredGroup>,
+    /// プロジェクトの ID → 名前
+    projects: HashMap<String, String>,
     names: HashMap<PlaceKey, Option<(String, String)>>,
 }
 
 impl Places {
-    fn new(groups: Vec<StoredGroup>) -> Places {
+    fn new(projects: Vec<StoredProject>, groups: Vec<StoredGroup>) -> Places {
         Places {
             groups: groups.into_iter().map(|g| (g.id.clone(), g)).collect(),
+            projects: projects.into_iter().map(|p| (p.id, p.name)).collect(),
             names: HashMap::new(),
         }
     }
@@ -227,7 +230,11 @@ impl Places {
                 path.push(g.name.as_str());
                 at = g.parent.as_deref();
             }
-            path.extend(project.as_deref());
+            path.extend(
+                project
+                    .as_deref()
+                    .map(|id| self.projects.get(id).map_or(id, String::as_str)),
+            );
             path.reverse();
             let name = (!path.is_empty()).then(|| path.join(" / "));
             let folded = name.map(|n| {
@@ -354,7 +361,7 @@ pub fn search(
     index.refresh(cache)?;
     let q: Query = query::parse(q);
     let mark_terms = q.mark_terms();
-    let mut places = Places::new(cache.groups()?);
+    let mut places = Places::new(cache.projects()?, cache.groups()?);
     let labels: HashMap<String, String> = plugins
         .formats()
         .into_iter()

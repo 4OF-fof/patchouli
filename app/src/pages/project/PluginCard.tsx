@@ -12,8 +12,8 @@ export interface PluginCardProps {
   host: CardHost
   info: CoverInfo
   part: { id: string } & Part
-  /** プロジェクトの名前 */
-  name: string
+  /** プロジェクトの ID */
+  project: string
   items: Item[]
   editing: boolean
   onValue: (value?: Json) => void
@@ -66,7 +66,7 @@ export function PluginCard(props: PluginCardProps) {
     ...own,
     ...props.host.page(props.part.plugin),
     get project() {
-      return projectRef(props.lib, props.name) ?? { id: '', name: props.name }
+      return projectRef(props.lib, props.project) ?? { id: props.project, name: '' }
     },
     id: props.part.id,
     get value() {

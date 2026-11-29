@@ -96,7 +96,7 @@ export function createNavigation(d: NavigationDeps) {
     return n && lib().items.filter((it) => samePlace(it, n))
   }
   const placeViews = (it: Item): View[] => [
-    ...(it.project ? [{ s: 'project', name: it.project } as const] : []),
+    ...(it.project ? [{ s: 'project', id: it.project } as const] : []),
     ...(it.group ? lib().groupPath(it.group) : []).map((g): View => ({ s: 'group', id: g.id })),
   ]
   /** 書庫の中のフォルダを開いた画面と、その上の段 */
@@ -115,7 +115,7 @@ export function createNavigation(d: NavigationDeps) {
       const g = lib().groupBy.get(v.id)
       const up = lib().groupPath(v.id).slice(0, -1)
       return [
-        ...(g?.project ? [{ s: 'project', name: g.project } as const] : []),
+        ...(g?.project ? [{ s: 'project', id: g.project } as const] : []),
         ...up.map((x): View => ({ s: 'group', id: x.id })),
       ]
     }
@@ -153,7 +153,7 @@ export function createNavigation(d: NavigationDeps) {
     const group = v.s === 'group' ? lib().groupBy.get(v.id) : undefined
     const list: BandSibling[] | undefined =
       v.s === 'project'
-        ? lib().projects.map((pr) => ({ id: pr.name, icon: 'project', label: pr.name, current: v.name === pr.name }))
+        ? lib().projects.map((pr) => ({ id: pr.id, icon: 'project', label: pr.name, current: v.id === pr.id }))
         : v.s === 'tag'
           ? [...lib().tagGroups().keys()]
               .toSorted((a, b) => a.localeCompare(b, 'ja'))
@@ -175,7 +175,7 @@ export function createNavigation(d: NavigationDeps) {
     if (!v) return
     const to: View | undefined =
       v.s === 'project'
-        ? { s: 'project', name: id }
+        ? { s: 'project', id }
         : v.s === 'tag'
           ? { s: 'tag', tag: id }
           : v.s === 'group'

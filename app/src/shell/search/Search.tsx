@@ -24,7 +24,7 @@ export interface SearchProps {
   recent?: string[]
   contentSearch?: ContentSearch
   autoTag?: AutoTagActions
-  onOpenProject: (name: string) => void
+  onOpenProject: (id: string) => void
   onOpenGroup: (id: string) => void
   onOpenTag: (tag: string) => void
   /** at は、内容での検索で当たった区間の始まり（秒） */
@@ -175,7 +175,7 @@ export function Search(props: SearchProps) {
     props.onClose()
     via(() => {
       if (r.type === 'action') r.a.run()
-      else if (r.type === 'proj') props.onOpenProject(r.p.name)
+      else if (r.type === 'proj') props.onOpenProject(r.p.id)
       else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id)
       else if (r.type === 'hit') props.onOpenItem(r.it.id, r.at)
       else if (r.type === 'tag') props.onOpenTag(r.tag)

@@ -175,7 +175,7 @@ const known = (types: ReadonlySet<string>, c: CoverPart | TagCoverPart) =>
 export const toProject = (s: StoredProject, today: Date): Project => ({
   id: s.id,
   name: s.name,
-  hue: hueOfName(s.name),
+  hue: hueOfName(s.id),
   touched: touchedLabel(today, new Date(s.mtime)),
   cover: s.cover.filter((c) => known(COVER_TYPES, c)),
   ...(s.type !== undefined && { type: s.type }),

@@ -130,13 +130,13 @@ pub fn targets(cur: &Current, ids: &[String]) -> Result<Vec<Target>, String> {
 }
 
 pub fn info_of(l: &Library, it: StoredItem) -> ItemInfo {
-    let project = it.project.map(|name| {
-        let id = l
+    let project = it.project.map(|id| {
+        let name = l
             .cache()
             .projects()
             .ok()
-            .and_then(|ps| ps.into_iter().find(|p| p.name == name))
-            .map(|p| p.id)
+            .and_then(|ps| ps.into_iter().find(|p| p.id == id))
+            .map(|p| p.name)
             .unwrap_or_default();
         (id, name)
     });

@@ -144,7 +144,7 @@ export function createBackground(d: BackgroundDeps) {
   const [drag, setDrag] = createSignal<Dropped>()
   const dropPlace = (): ItemPlace => {
     const v = view()
-    if (v.s === 'project') return { project: v.name, group: null }
+    if (v.s === 'project') return { project: v.id, group: null }
     const g = v.s === 'group' ? lib().groupBy.get(v.id) : undefined
     return g ? { project: g.project, group: g.id } : ROOT
   }

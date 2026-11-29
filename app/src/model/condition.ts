@@ -66,12 +66,17 @@ export const opLabel = (f: Field, op: Op) =>
 const isAge = (v: string): v is Age => v in AGE_LABELS
 const isState = (v: string): v is State => v in STATE_LABELS
 
+/** プロジェクトの ID から名前を引く。project の値はプロジェクトの ID */
+export type ProjectName = (id: string) => string | undefined
+
 /** 札や候補に出す名前。タグは「# 写真」 */
-export const valueLabel = (f: Field, v: string) =>
+export const valueLabel = (f: Field, v: string, projectName: ProjectName) =>
   f === 'tag'
     ? `# ${v}`
     : f === 'project'
-      ? v || '所属なし'
+      ? v
+        ? (projectName(v) ?? '見つからないプロジェクト')
+        : '所属なし'
       : f === 'age' && isAge(v)
         ? AGE_LABELS[v]
         : f === 'state' && isState(v)
@@ -94,6 +99,7 @@ export const ageOf = (it: Item, today = new Date()): Age =>
 export interface Facts {
   kindOf: (it: Item) => string
   isDup: (it: Item) => boolean
+  projectName: ProjectName
 }
 
 /** 項目がその段で持つ値。タグは付いているものだけで、上の階層は含めない */
@@ -169,22 +175,23 @@ export const fromSimple = (name: string, s: Simple): Condition => ({
 })
 
 /** 詳細な絞り込みの行 1 つの札。any は値を並べ、all は「をすべて含む」を添え、none は「除外：」を付ける */
-export const ruleLabel = (r: Rule) => {
-  const vs = r.values.map((v) => valueLabel(r.field, v)).join('・')
+export const ruleLabel = (r: Rule, projectName: ProjectName) => {
+  const vs = r.values.map((v) => valueLabel(r.field, v, projectName)).join('・')
   return r.op === 'none' ? `除外：${vs}` : r.op === 'all' && r.values.length > 1 ? `${vs} をすべて含む` : vs
 }
 
 const joined = (m: Match, xs: string[]) => xs.join(m === 'any' ? ' または ' : '・')
 
 /** 条件を 1 行の文にする。コレクションの行に出す */
-export function describe(c: Condition): string {
+export function describe(c: Condition, projectName: ProjectName): string {
   const name = c.name.trim() ? [`名前：${c.name.trim()}`] : []
   const { match, rules } = pruned(c)
-  const parts = rules.map((e) => (isGroup(e) ? `（${joined(e.match, e.rules.map(ruleLabel))}）` : ruleLabel(e)))
+  const label = (r: Rule) => ruleLabel(r, projectName)
+  const parts = rules.map((e) => (isGroup(e) ? `（${joined(e.match, e.rules.map(label))}）` : label(e)))
   return [...name, joined(match, parts)].filter(Boolean).join('・')
 }
 
-/** 値の付け替え。タグとプロジェクトの名前を変えたときに使う */
+/** 値の付け替え。タグの名前を変えたときに使う */
 export const withValues = (c: Condition, field: Field, re: (v: string) => string): Condition => {
   const rule = (r: Rule): Rule => (r.field === field ? { ...r, values: [...new Set(r.values.map(re))] } : r)
   return { ...c, rules: c.rules.map((e) => (isGroup(e) ? { ...e, rules: e.rules.map(rule) } : rule(e))) }

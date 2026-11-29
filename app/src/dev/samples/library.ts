@@ -4,7 +4,11 @@ import type { Media } from '../../plugins/types'
 import { withBody } from '../notes'
 import { TODAY, sampleSpec } from './spec'
 
-export { SIDEBAR_PINS, SMART_FOLDERS, TODAY } from './spec'
+export { TODAY } from './spec'
+
+const spec = sampleSpec()
+export const SIDEBAR_PINS = spec.sidebarPins
+export const SMART_FOLDERS = spec.smartFolders
 
 const MEDIA: readonly string[] = ['image', 'video', 'audio'] satisfies Media[]
 const isMedia = (m: string): m is Media => MEDIA.includes(m)

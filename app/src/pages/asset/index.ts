@@ -21,7 +21,7 @@ function assetList(lib: Library, from: View | undefined, it: Item) {
     from?.s === 'all'
       ? lib.items
       : from?.s === 'project'
-        ? lib.inProject(from.name)
+        ? lib.inProject(from.id)
         : from?.s === 'group'
           ? lib.inGroup(from.id)
           : from?.s === 'tag'

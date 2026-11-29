@@ -33,6 +33,7 @@ export interface Item {
   id: string
   note: boolean
   name: string
+  /** プロジェクトの ID */
   project: string | null
   /** 直接入っているグループの ID */
   group: string | null
@@ -132,7 +133,7 @@ export interface Group {
   mtime: number
 }
 
-/** 素材を置く場所。group があれば、project はそのグループのものになる */
+/** 素材を置く場所。project はプロジェクトの ID。group があれば、project はそのグループのものになる */
 export interface Place {
   project: string | null
   group: string | null
@@ -246,6 +247,7 @@ export interface Library {
   projects: Project[]
   byId: Map<string, Item>
   byName: Map<string, Item>
+  /** ID → プロジェクト */
   projectBy: Map<string, Project>
   groups: Group[]
   groupBy: Map<string, Group>
@@ -253,7 +255,7 @@ export interface Library {
   pins: string[]
   backOf: (it: Item) => Item[]
   /** プロジェクトの中の項目。グループの中のものも含む */
-  inProject: (name: string) => Item[]
+  inProject: (id: string) => Item[]
   /** グループの中の項目。下のグループの中のものも含む */
   inGroup: (id: string) => Item[]
   /** place に直接ある項目 */
@@ -299,7 +301,7 @@ export function buildLibrary(
 ): Library {
   const byId = new Map(items.map((i) => [i.id, i]))
   const byName = new Map(items.map((i) => [i.name, i]))
-  const projectBy = new Map(projects.map((p) => [p.name, p]))
+  const projectBy = new Map(projects.map((p) => [p.id, p]))
   const groupBy = new Map(groups.map((g) => [g.id, g]))
   const groupPath = (id: string) => {
     const out: Group[] = []
@@ -360,7 +362,7 @@ export function buildLibrary(
     tagCovers,
     pins,
     backOf,
-    inProject: (name) => byProject().get(name) ?? [],
+    inProject: (id) => byProject().get(id) ?? [],
     inGroup: (id) => {
       let got = inGroups.get(id)
       if (!got) {
@@ -377,7 +379,7 @@ export function buildLibrary(
     groupPath,
     placeName: (place) => {
       const names = [
-        ...(place.project ? [place.project] : []),
+        ...(place.project ? [projectBy.get(place.project)?.name ?? place.project] : []),
         ...(place.group ? groupPath(place.group) : []).map((g) => g.name),
       ]
       return names.length ? names.join(' / ') : null
@@ -396,7 +398,7 @@ export function buildLibrary(
 export function newProjectName(lib: Library) {
   const base = '新しいプロジェクト'
   let name = base
-  for (let n = 2; lib.projectBy.has(name); n++) name = `${base} ${n}`
+  for (let n = 2; lib.projects.some((p) => p.name === name); n++) name = `${base} ${n}`
   return name
 }
 
@@ -502,10 +504,10 @@ export function withRenamedTag(lib: Library, from: string, to: string, keepFrom 
 
 export const newCardId = () => crypto.randomUUID().replaceAll('-', '')
 
-export const withProjectCover = (lib: Library, name: string, cover: CoverPart[]) =>
+export const withProjectCover = (lib: Library, id: string, cover: CoverPart[]) =>
   buildLibrary(
     lib.items,
-    lib.projects.map((p) => (p.name === name ? { ...p, cover } : p)),
+    lib.projects.map((p) => (p.id === id ? { ...p, cover } : p)),
     lib.today,
     lib.tagCovers,
     lib.pins,
@@ -521,27 +523,27 @@ export function withTagCover(lib: Library, tag: string, cover?: TagCoverPart[]) 
   return buildLibrary(lib.items, lib.projects, lib.today, covers, lib.pins, lib.formats, lib.groups)
 }
 
-export const withRenamedProject = (lib: Library, from: string, to: string) =>
+export const withRenamedProject = (lib: Library, id: string, to: string) =>
   buildLibrary(
-    lib.items.map((i) => (i.project === from ? { ...i, project: to } : i)),
-    lib.projects.map((p) => (p.name === from ? { ...p, name: to } : p)),
+    lib.items,
+    lib.projects.map((p) => (p.id === id ? { ...p, name: to } : p)),
     lib.today,
     lib.tagCovers,
     lib.pins,
     lib.formats,
-    lib.groups.map((g) => (g.project === from ? { ...g, project: to } : g)),
+    lib.groups,
   )
 
 /** 中身は所属なしにする。 */
-export const withoutProject = (lib: Library, name: string) =>
+export const withoutProject = (lib: Library, id: string) =>
   buildLibrary(
-    lib.items.map((i) => (i.project === name ? { ...i, project: null } : i)),
-    lib.projects.filter((p) => p.name !== name),
+    lib.items.map((i) => (i.project === id ? { ...i, project: null } : i)),
+    lib.projects.filter((p) => p.id !== id),
     lib.today,
     lib.tagCovers,
     lib.pins,
     lib.formats,
-    lib.groups.map((g) => (g.project === name ? { ...g, project: null } : g)),
+    lib.groups.map((g) => (g.project === id ? { ...g, project: null } : g)),
   )
 
 export function newNoteName(lib: Library, name = '新しいノート') {
@@ -711,7 +713,7 @@ export function coverOrder(lib: Library) {
 export function coverOf(lib: Library, p: Project, n: number) {
   const pinned = new Set(lib.pins)
   return lib
-    .inProject(p.name)
+    .inProject(p.id)
     .toSorted(
       (a, b) =>
         Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || Number(a.note) - Number(b.note) || newerFirst(a, b),

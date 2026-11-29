@@ -711,9 +711,9 @@ pub fn create_group(core: &Core, name: String, place: Place) -> Result<StoredGro
     with(cur, |l| l.create_group(&name, &place))
 }
 
-pub fn save_project(core: &Core, name: String, cover: serde_json::Value) -> Result<(), String> {
+pub fn save_project(core: &Core, id: String, cover: serde_json::Value) -> Result<(), String> {
     let cur = core.current();
-    with(cur, |l| l.save_project(&name, cover))
+    with(cur, |l| l.save_project(&id, cover))
 }
 
 pub fn save_tag_cover(core: &Core, tag: String, cover: serde_json::Value) -> Result<(), String> {
@@ -752,15 +752,15 @@ pub fn recheck(core: &Core) -> Result<(), String> {
     Ok(())
 }
 
-pub fn rename_project(core: &Core, from: String, to: String) -> Result<(), String> {
+pub fn rename_project(core: &Core, id: String, to: String) -> Result<(), String> {
     let cur = core.current();
-    with(cur, |l| l.rename_project(&from, &to))?;
+    with(cur, |l| l.rename_project(&id, &to))?;
     recheck(core)
 }
 
-pub fn delete_project(core: &Core, name: String) -> Result<(), String> {
+pub fn delete_project(core: &Core, id: String) -> Result<(), String> {
     let cur = core.current();
-    let r = with(cur, |l| l.delete_project(&name));
+    let r = with(cur, |l| l.delete_project(&id));
     recheck(core)?;
     r
 }

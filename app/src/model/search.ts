@@ -188,9 +188,9 @@ export function candidates(lib: Library, typing: Loose, chips: Filter[], contain
   else if (typing.kind === 'place') {
     for (const p of lib.projects)
       all.push({
-        filter: { kind: 'place', place: { project: p.name, group: null } },
+        filter: { kind: 'place', place: { project: p.id, group: null } },
         label: p.name,
-        n: lib.inProject(p.name).length,
+        n: lib.inProject(p.id).length,
       })
     for (const g of lib.groups) {
       const place = { project: g.project, group: g.id }

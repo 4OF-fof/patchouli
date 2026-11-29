@@ -244,7 +244,7 @@ export function Results(props: ResultsProps) {
                             {lead('project')}
                             {text(
                               marked(r.p.name, props.terms),
-                              `${props.lib.inProject(r.p.name).length} 件・最終更新 ${r.p.touched}`,
+                              `${props.lib.inProject(r.p.id).length} 件・最終更新 ${r.p.touched}`,
                             )}
                             {enter()}
                           </>,

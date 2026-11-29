@@ -942,7 +942,7 @@ export function App(props: AppProps) {
                                 recent={opened()}
                                 contentSearch={backend.contentSearch}
                                 autoTag={backend.autoTag}
-                                onOpenProject={(name) => go({ s: 'project', name })}
+                                onOpenProject={(id) => go({ s: 'project', id })}
                                 onOpenGroup={openGroup}
                                 onOpenTag={(tag) => go({ s: 'tag', tag })}
                                 onOpenItem={(id, at) => openItem(id, undefined, at)}

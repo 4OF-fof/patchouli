@@ -41,7 +41,7 @@ interface SmartEntry {
 
 const byFolderName = (a: SmartEntry, b: SmartEntry) => byName(a.folder, b.folder)
 
-type Renaming = { kind: 'project'; name: string } | { kind: 'smart' | 'folder'; id: string; name: string }
+type Renaming = { kind: 'project' | 'smart' | 'folder'; id: string; name: string }
 
 /** 作れる拡張フォルダの種類。 */
 interface FolderKind {
@@ -180,23 +180,21 @@ export function CollectionsPage() {
     const plain = l.projects.filter((p) => p.type === undefined)
     const key = new Map(
       plain.map((p) => {
-        const items = l.inProject(p.name)
-        if (sortBy() === 'count') return [p.name, -items.length]
-        return [p.name, p.touched.startsWith('今日') ? 0 : newestMoved(items, 999)]
+        const items = l.inProject(p.id)
+        if (sortBy() === 'count') return [p.id, -items.length]
+        return [p.id, p.touched.startsWith('今日') ? 0 : newestMoved(items, 999)]
       }),
     )
-    const k = (p: Project) => key.get(p.name) ?? 0
+    const k = (p: Project) => key.get(p.id) ?? 0
     return plain.toSorted(sortBy() === 'name' ? byName : (a, b) => k(a) - k(b) || byName(a, b))
   })
   // そのプロジェクトだけを出すピンがあるもの
-  const pinnedNames = createMemo(
+  const pinnedProjects = createMemo(
     () =>
-      new Set(
-        pins.list().flatMap((p) => (p.views.length === 1 && p.views[0]?.s === 'project' ? [p.views[0].name] : [])),
-      ),
+      new Set(pins.list().flatMap((p) => (p.views.length === 1 && p.views[0]?.s === 'project' ? [p.views[0].id] : []))),
   )
-  const pinned = () => sorted().filter((p) => pinnedNames().has(p.name))
-  const others = () => sorted().filter((p) => !pinnedNames().has(p.name))
+  const pinned = () => sorted().filter((p) => pinnedProjects().has(p.id))
+  const others = () => sorted().filter((p) => !pinnedProjects().has(p.id))
   // そのスマートフォルダだけを出すピンがあるもの
   const pinnedIds = createMemo(
     () =>
@@ -204,18 +202,19 @@ export function CollectionsPage() {
   )
   const pinnedSmart = () => smart().filter((x) => pinnedIds().has(x.folder.id))
   const otherSmart = () => smart().filter((x) => !pinnedIds().has(x.folder.id))
-  const open = (name: string, newTab = false) => {
-    page.open({ s: 'project', name }, { newTab })
+  const open = (id: string, newTab = false) => {
+    page.open({ s: 'project', id }, { newTab })
   }
-  const openMenu = (e: MouseEvent, name: string) => {
+  const openMenu = (e: MouseEvent, p: Project) => {
     e.preventDefault()
+    const { id, name } = p
     const tools = screens().flatMap((s): MenuAction[] =>
       s.project
         ? [
             {
               label: s.project,
               icon: s.icon,
-              onSelect: () => page.open({ s: 'screen', plugin: s.plugin, id: s.id, project: name }),
+              onSelect: () => page.open({ s: 'screen', plugin: s.plugin, id: s.id, project: id }),
             },
           ]
         : [],
@@ -224,17 +223,17 @@ export function CollectionsPage() {
       label: `プロジェクト「${name}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => open(name, true) },
+        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => open(id, true) },
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
-          onSelect: () => pins.add({ s: 'project', name }),
+          onSelect: () => pins.add({ s: 'project', id }),
         },
         {
           label: '名前を変更',
           icon: 'rename',
           disabled: !backend.renameProject,
-          onSelect: () => setRenaming({ kind: 'project', name }),
+          onSelect: () => setRenaming({ kind: 'project', id, name }),
         },
         ...(tools.length ? ['separator' as const, ...tools] : []),
         'separator',
@@ -243,15 +242,15 @@ export function CollectionsPage() {
           icon: 'trash',
           danger: true,
           disabled: !backend.deleteProject,
-          onSelect: () => void removeProject(name),
+          onSelect: () => void removeProject(id),
         },
       ],
     })
   }
 
   const projectCards = (list: () => Project[]) => (
-    <For each={list()} keyed={(p) => p.name}>
-      {(p) => <Card project={p()} onOpen={() => open(p().name)} onMenu={(e) => openMenu(e, p().name)} />}
+    <For each={list()} keyed={(p) => p.id}>
+      {(p) => <Card project={p()} onOpen={() => open(p().id)} onMenu={(e) => openMenu(e, p())} />}
     </For>
   )
   const folderCards = (list: () => Folder[]) => (
@@ -328,7 +327,7 @@ export function CollectionsPage() {
                 ? edits.renameSmartFolder(r.id, to)
                 : r.kind === 'folder'
                   ? edits.renameFolder(r.id, to)
-                  : edits.renameProject(r.name, to)
+                  : edits.renameProject(r.id, to)
             }
             onClose={() => setRenaming(undefined)}
           />
@@ -373,7 +372,9 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
           <Icon name="smartFolder" size={14} />
           <span class={styles.ell}>{props.entry.folder.name}</span>
         </span>
-        <span class={[styles.srowCond, styles.ell]}>{describe(props.entry.folder.filter) || '条件なし'}</span>
+        <span class={[styles.srowCond, styles.ell]}>
+          {describe(props.entry.folder.filter, (id) => lib().projectBy.get(id)?.name) || '条件なし'}
+        </span>
       </span>
       <span class={styles.srowCount}>{props.entry.items.length} 件</span>
     </button>
@@ -392,7 +393,7 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
     const image = props.folder.cover.image
     const src = image && backend.folders?.url(props.folder.name, image)
     if (src) return [{ src }]
-    const p = props.folder.assets ? lib().projectBy.get(props.folder.name) : undefined
+    const p = props.folder.assets ? lib().projectBy.get(props.folder.id) : undefined
     return p ? coverOf(lib(), p, 5).map(coverTile) : []
   }
   return (
@@ -443,7 +444,7 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
 function Card(props: { project: Project; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
   const name = () => props.project.name
-  const items = () => lib().inProject(name())
+  const items = () => lib().inProject(props.project.id)
   const week = () => items().filter((i) => i.moved <= 7).length
   const desc = () => {
     const d = props.project.cover.find((c) => c.type === 'desc')

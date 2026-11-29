@@ -92,9 +92,8 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
     },
     openTag: (tag, opts) => page.open({ s: 'tag', tag }, opts),
     openProject: (id, opts) => {
-      const p = lib().projects.find((x) => x.id === id)
-      if (!p) throw new Error(`ID「${id}」のプロジェクトが見つかりません`)
-      page.open({ s: 'project', name: p.name }, opts)
+      if (!lib().projectBy.has(id)) throw new Error(`ID「${id}」のプロジェクトが見つかりません`)
+      page.open({ s: 'project', id }, opts)
     },
     openGroup: (id, opts) => {
       if (!lib().groupBy.has(id)) throw new Error(`グループ「${id}」が見つかりません`)

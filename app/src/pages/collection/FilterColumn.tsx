@@ -5,6 +5,7 @@ import {
   type Entry,
   type Field,
   type Match,
+  type ProjectName,
   NO_CONDITION,
   type Rule,
   FIELD_LABELS,
@@ -26,6 +27,7 @@ export interface FilterColumnProps {
   facets: Facet[]
   /** 詳細な絞り込みで値を選ぶ候補 */
   choices: (f: Field) => FacetOption[]
+  projectName: ProjectName
   /** 詳細な絞り込みで表示するか */
   detailed: boolean
   onDetailed: (on: boolean) => void
@@ -73,6 +75,7 @@ export function FilterColumn(props: FilterColumnProps) {
             onFilter={props.onFilter}
             fields={props.facets.map((f) => f.key)}
             choices={props.choices}
+            projectName={props.projectName}
           />
         </Show>
       </div>
@@ -228,6 +231,7 @@ interface RulesProps {
   onFilter: (c: Condition) => void
   fields: Field[]
   choices: (f: Field) => FacetOption[]
+  projectName: ProjectName
 }
 
 const groupOf = (e: Entry) => (isGroup(e) ? e : undefined)
@@ -252,6 +256,7 @@ function Rules(props: RulesProps) {
                     rule={r()}
                     fields={props.fields}
                     choices={props.choices}
+                    projectName={props.projectName}
                     onChange={(x) => set(c().rules.with(i, x))}
                     onRemove={() => set(c().rules.toSpliced(i, 1))}
                   />
@@ -272,6 +277,7 @@ function Rules(props: RulesProps) {
                       rule={r()}
                       fields={props.fields}
                       choices={props.choices}
+                      projectName={props.projectName}
                       onChange={(x) => set(c().rules.with(i, { ...g(), rules: g().rules.with(j, x) }))}
                       onRemove={() => {
                         const rules = g().rules.toSpliced(j, 1)
@@ -315,6 +321,7 @@ interface RuleBoxProps {
   rule: Rule
   fields: Field[]
   choices: (f: Field) => FacetOption[]
+  projectName: ProjectName
   onChange: (r: Rule) => void
   onRemove: () => void
 }
@@ -348,9 +355,9 @@ function RuleBox(props: RuleBoxProps) {
             <Chip
               kind={chipKindOf(r().field)}
               onRemove={() => props.onChange({ ...r(), values: r().values.filter((x) => x !== v) })}
-              removeLabel={`「${valueLabel(r().field, v)}」を削除`}
+              removeLabel={`「${valueLabel(r().field, v, props.projectName)}」を削除`}
             >
-              {valueLabel(r().field, v)}
+              {valueLabel(r().field, v, props.projectName)}
             </Chip>
           )}
         </For>

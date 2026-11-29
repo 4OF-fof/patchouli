@@ -6,7 +6,7 @@ export interface ScreenView {
   plugin: string
   id: string
   targets?: string[]
-  /** プロジェクトの右クリックメニューから開いたときのプロジェクト名。 */
+  /** プロジェクトの右クリックメニューから開いたときのプロジェクトの ID。 */
   project?: string
   /** openScreen の state で渡された値。 */
   state?: Json

@@ -271,8 +271,9 @@ export function createEdits(d: EditsDeps) {
   const createProject = async () => {
     const name = newProjectName(lib())
     try {
-      setLib(withProject(lib(), await backend.createProject(name)))
-      go({ s: 'project', name, editing: true })
+      const p = await backend.createProject(name)
+      setLib(withProject(lib(), p))
+      go({ s: 'project', id: p.id, editing: true })
     } catch (e) {
       fail(e)
     }
@@ -297,8 +298,9 @@ export function createEdits(d: EditsDeps) {
       let names = rest
       if (!place) {
         const [name = '', ...more] = rest
-        setLib(withProject(lib(), await backend.createProject(name)))
-        place = { project: name, group: null }
+        const p = await backend.createProject(name)
+        setLib(withProject(lib(), p))
+        place = { project: p.id, group: null }
         names = more
       }
       for (const name of names) {
@@ -376,41 +378,31 @@ export function createEdits(d: EditsDeps) {
       if (gone.length) setGoneTags((g) => [...new Set([...g, ...gone])])
     },
   )
-  const saveProjectCover = (name: string, cover: CoverPart[]) => {
-    setLib(withProjectCover(lib(), name, cover))
-    persist(() => backend.saveProject(name, cover))
+  const saveProjectCover = (id: string, cover: CoverPart[]) => {
+    setLib(withProjectCover(lib(), id, cover))
+    persist(() => backend.saveProject(id, cover))
   }
-  const renameProject = (from: string, to: string) => {
+  const renameProject = (id: string, to: string) => {
     const rename = backend.renameProject
     if (!rename) return
-    if (lib().projectBy.has(to)) {
+    if (lib().projects.some((p) => p.name === to)) {
       notify(`プロジェクト「${to}」はすでに存在します`, 'error')
       return
     }
     persist(async () => {
-      await rename(from, to)
-      setLib(withRenamedProject(lib(), from, to))
-      setSmartFolders(
-        smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'project', (v) => (v === from ? to : v)) })),
-      )
-      const renamed = (v: View): View => {
-        if (v.s === 'project' && v.name === from) return { s: 'project', name: to }
-        if (v.s === 'screen' && v.project === from) return { ...v, project: to }
-        return v
-      }
-      eachStack((s) => s.map(renamed))
-      eachPin(renamed)
-      saveState()
+      await rename(id, to)
+      setLib(withRenamedProject(lib(), id, to))
     })
   }
-  const deleteProject = (name: string) => {
+  const deleteProject = (id: string) => {
     const del = backend.deleteProject
     if (!del) return
+    const name = lib().projectBy.get(id)?.name ?? ''
     persist(async () => {
-      await del(name)
-      setLib(withoutProject(lib(), name))
+      await del(id)
+      setLib(withoutProject(lib(), id))
       eachStack((s) => {
-        const rest = s.filter((v) => !(v.s === 'project' && v.name === name))
+        const rest = s.filter((v) => !(v.s === 'project' && v.id === id))
         return rest.length ? rest : [{ s: 'all' }]
       })
       saveState()

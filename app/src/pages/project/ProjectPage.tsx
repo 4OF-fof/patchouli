@@ -32,7 +32,7 @@ import head from '../collection/Head.module.css'
 /** プロジェクト。見出しの下に概要のカードを並べ、その下にグループのカードと直下の項目を並べる。 */
 export function ProjectPage(props: { view: ProjectView }) {
   const { lib } = useLibrary()
-  const p = () => lib().projectBy.get(props.view.name)
+  const p = () => lib().projectBy.get(props.view.id)
   return <Show when={p()}>{(pr) => <Body project={pr()} editing={!!props.view.editing} />}</Show>
 }
 
@@ -46,13 +46,14 @@ function Body(props: { project: Project; editing: boolean }) {
   const plugins = usePlugins()
   const overlay = useOverlay()
   const shown = useTabShown()
+  const id = () => props.project.id
   const name = () => props.project.name
   const type = () => props.project.type
   const screen = () => {
     const t = type()
     return t === undefined ? undefined : folderScreen(screens(), t)
   }
-  const all = () => lib().inProject(name())
+  const all = () => lib().inProject(id())
   const c = createCollection({ kind: 'project', items: all, facets: ['kind', 'tag', 'age', 'state'] })
   const [flat, setFlat] = createSignal(false)
   const [editing, setEditing] = createSignal(props.editing)
@@ -60,7 +61,7 @@ function Body(props: { project: Project; editing: boolean }) {
   let scroll!: HTMLDivElement
   let title: HTMLInputElement | undefined
 
-  const here = () => ({ project: name(), group: null })
+  const here = () => ({ project: id(), group: null })
   // 絞り込んでいるときは、グループの中まで探す
   const deep = () => flat() || c.narrowed()
   const items = createMemo(() => c.arrange(deep() ? all() : lib().inPlace(here())))
@@ -76,7 +77,7 @@ function Body(props: { project: Project; editing: boolean }) {
   const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
 
   const cover = () => props.project.cover
-  const save = (next: CoverPart[]) => edits.saveProjectCover(name(), next)
+  const save = (next: CoverPart[]) => edits.saveProjectCover(id(), next)
   const desc = () => cover().find((x) => x.type === 'desc')
   const descText = () => {
     const d = desc()
@@ -94,7 +95,7 @@ function Body(props: { project: Project; editing: boolean }) {
     title?.select()
   }
   const removeProject = useRemoveProject()
-  const remove = () => removeProject(name())
+  const remove = () => removeProject(id())
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
     overlay.menu({
       label: 'その他',
@@ -103,7 +104,7 @@ function Body(props: { project: Project; editing: boolean }) {
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
-          onSelect: () => pins.add({ s: 'project', name: name() }),
+          onSelect: () => pins.add({ s: 'project', id: id() }),
         },
         { label: '名前を変更', icon: 'rename', keys: 'F2', disabled: !backend.renameProject, onSelect: rename },
         {
@@ -140,7 +141,7 @@ function Body(props: { project: Project; editing: boolean }) {
       <PageBar meta={meta()}>
         <Show when={screen()}>
           {(s) => (
-            <Button variant="quiet" icon="plugin" onClick={() => page.open({ s: 'folder', id: props.project.id })}>
+            <Button variant="quiet" icon="plugin" onClick={() => page.open({ s: 'folder', id: id() })}>
               {s().label}を開く
             </Button>
           )}
@@ -165,7 +166,7 @@ function Body(props: { project: Project; editing: boolean }) {
             <NameField
               class={head.name}
               value={name()}
-              onChange={(to) => edits.renameProject(name(), to)}
+              onChange={(to) => edits.renameProject(id(), to)}
               ref={(el) => (title = el)}
             />
           </h1>
@@ -180,7 +181,7 @@ function Body(props: { project: Project; editing: boolean }) {
           </Show>
           <Cover
             lib={lib()}
-            name={name()}
+            project={id()}
             cover={cover()}
             items={all()}
             editing={editing()}

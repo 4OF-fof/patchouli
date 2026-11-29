@@ -14,8 +14,8 @@ type Links = Extract<CoverPart, { type: 'links' }>
 
 export interface CoverProps {
   lib: Library
-  /** プロジェクトの名前 */
-  name: string
+  /** プロジェクトの ID */
+  project: string
   cover: CoverPart[]
   items: Item[]
   editing: boolean
@@ -106,7 +106,7 @@ export function Cover(props: CoverProps) {
                         host={props.cards!}
                         info={plugin()!}
                         part={p()}
-                        name={props.name}
+                        project={props.project}
                         items={props.items}
                         editing={props.editing}
                         onValue={(v) => props.onSave(withValue(props.cover, p().id, v))}
