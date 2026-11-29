@@ -47,6 +47,14 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
       if (props.folder && ids.includes(props.folder)) for (const fn of folderSubs) fn()
     }) ?? (() => {}),
   )
+  const foldersSubs = new Set<() => void>()
+  createEffect(
+    () => folders(),
+    () => {
+      for (const fn of foldersSubs) fn()
+    },
+    { defer: true },
+  )
   const own = backend.ownApi?.(v.plugin) ?? NO_OWN
   const band = { meta: document.createElement('span'), tools: document.createElement('span') }
   band.meta.className = styles.band
@@ -63,6 +71,10 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
     onFolderChange: (fn) => {
       folderSubs.add(fn)
       return () => folderSubs.delete(fn)
+    },
+    onFoldersChange: (fn) => {
+      foldersSubs.add(fn)
+      return () => foldersSubs.delete(fn)
     },
     state: () => v.state,
     libraryItems: () => items(),
@@ -87,6 +99,10 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
     openGroup: (id, opts) => {
       if (!lib().groupBy.has(id)) throw new Error(`グループ「${id}」が見つかりません`)
       page.open({ s: 'group', id }, opts)
+    },
+    openFolder: (id, opts) => {
+      if (!folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
+      page.open({ s: 'folder', id }, opts)
     },
     band,
   }

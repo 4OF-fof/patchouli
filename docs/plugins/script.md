@@ -209,9 +209,10 @@ export default definePlugin({
 | `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
 | `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime, assets }`。それ以外の経路では `undefined` |
 | `onFolderChange(fn)`                            | 開いた拡張フォルダの中のファイルがアプリの外で変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する |
+| `onFoldersChange(fn)`                           | 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。`folders.list` で読み直す。戻り値の関数で解除する |
 | `libraryItems()`・`item(id)`                    | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
-| `open(id)`・`openTag(tag)`・`openProject(id)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。プロジェクトとグループは ID で指す。`{ newTab: true }` で新しいタブで開く |
+| `open(id)`・`openTag(tag)`・`openProject(id)`・`openGroup(id)`・`openFolder(id)` | 項目・タグ・プロジェクト・グループ・拡張フォルダを開く。プロジェクト・グループ・拡張フォルダは ID で指す。`{ newTab: true }` で新しいタブで開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
 | `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
@@ -239,10 +240,11 @@ export default definePlugin({
 | `editing`・`onEditing(fn)`  | 「概要を編集」モード中かどうか。`onEditing` は編集モードの開始・終了時に呼ばれる               |
 | `projectItems()`            | プロジェクトの全項目（サブフォルダ内を含む）                                                   |
 | `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                         |
+| `onFoldersChange(fn)`       | 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれる。種類は問わない。`folders.list` で読み直す |
 | `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                        |
 | `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
 
-`onEditing`・`onChange` は戻り値の関数でリスナーを解除する。
+`onEditing`・`onChange`・`onFoldersChange` は戻り値の関数でリスナーを解除する。
 
 ## page の WASM と画面
 

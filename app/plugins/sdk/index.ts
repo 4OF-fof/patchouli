@@ -366,6 +366,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   folder(): OpFolder | undefined
   /** 開いている拡張フォルダの中のファイルが変わったときに呼ばれるリスナーを登録する。folders.write で書いたときも呼ばれる。戻り値の関数で解除する。 */
   onFolderChange(fn: () => void): () => void
+  /** 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
+  onFoldersChange(fn: () => void): () => void
   /** プロジェクトの右クリックメニューから開いた際のプロジェクト。それ以外の経路では undefined。 */
   project(): OpRef | undefined
   /** openScreen の state で渡された値。渡されていなければ undefined。 */
@@ -381,6 +383,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   openProject(id: string, opts?: OpenOptions): void
   /** グループの ID（items.list の group や projects.list の groups の id）で開く。 */
   openGroup(id: string, opts?: OpenOptions): void
+  /** 拡張フォルダの ID（folders.list の id）で、拡張フォルダのページを開く。 */
+  openFolder(id: string, opts?: OpenOptions): void
   /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
   band: { meta: HTMLElement; tools: HTMLElement }
 }
@@ -424,6 +428,8 @@ export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>
   projectItems(): LibraryItem[]
   /** 対象項目またはカードの保存値が変更されたときに呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onChange(fn: () => void): () => void
+  /** 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
+  onFoldersChange(fn: () => void): () => void
   open(id: string, opts?: OpenOptions): void
   openTag(tag: string, opts?: OpenOptions): void
 }

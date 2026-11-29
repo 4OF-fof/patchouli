@@ -1,5 +1,6 @@
 import { Show, createEffect, createMemo } from 'solid-js'
 import type { CoverApi, Json } from '../../../plugins/sdk'
+import { useLibrary } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item, Library, PluginCard as Part } from '../../model/library'
 import type { CardHost, CoverInfo } from '../../plugins/types'
@@ -51,6 +52,15 @@ export function PluginCard(props: PluginCardProps) {
     },
     { defer: true },
   )
+  const { folders } = useLibrary()
+  const foldersSubs = new Set<() => void>()
+  createEffect(
+    () => folders(),
+    () => {
+      for (const fn of foldersSubs) fn()
+    },
+    { defer: true },
+  )
   const own = props.host.own(props.part.plugin)
   const api: CoverApi = {
     ...own,
@@ -79,6 +89,10 @@ export function PluginCard(props: PluginCardProps) {
     onChange: (fn) => {
       changeSubs.add(fn)
       return () => changeSubs.delete(fn)
+    },
+    onFoldersChange: (fn) => {
+      foldersSubs.add(fn)
+      return () => foldersSubs.delete(fn)
     },
     open: (id, opts) => {
       if (!props.lib.byId.has(id)) throw new Error(`項目「${id}」が見つかりません`)
