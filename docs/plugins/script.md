@@ -60,8 +60,8 @@ import { render } from '@solidjs/web'
 import styles from './Screen.module.css'
 
 function Screen(props: { api: ScreenApi }) {
-  const [items, setItems] = createSignal(props.api.items())
-  onCleanup(props.api.onChange(() => setItems(props.api.items())))
+  const [items, setItems] = createSignal(props.api.libraryItems())
+  onCleanup(props.api.onChange(() => setItems(props.api.libraryItems())))
   return (
     <div class={styles.root}>
       <p>素材 {items().length} 件</p>
@@ -209,15 +209,15 @@ export default definePlugin({
 | `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
 | `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime }`。それ以外の経路では `undefined` |
 | `onFolderChange(fn)`                            | 開いた拡張フォルダの中のファイルがアプリの外で変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する |
-| `items()`・`item(id)`                           | ライブラリ内の全項目・指定 ID の項目を取得                                     |
+| `libraryItems()`・`item(id)`                    | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(id)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。プロジェクトとグループは ID で指す。`{ newTab: true }` で新しいタブで開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
 | `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
-`items()` が返す項目には、所属するプロジェクトとグループの `{ id, name }`（`project`・`group`。所属がなければ `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
+`libraryItems()` が返す項目には、所属するプロジェクトとグループの `{ id, name }`（`project`・`group`。所属がなければ `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
-`items()`・`item(id)` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
+`libraryItems()`・`item(id)` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
 
 ## covers
 
@@ -237,7 +237,7 @@ export default definePlugin({
 | `id`                        | カードの ID。同じ種類のカードを複数配置した際の識別に使える                                    |
 | `value`・`setValue(value?)` | カードに保存された JSON 値の取得・更新。引数なしで呼ぶと削除される。カード削除時にも消去される |
 | `editing`・`onEditing(fn)`  | 「概要を編集」モード中かどうか。`onEditing` は編集モードの開始・終了時に呼ばれる               |
-| `items()`                   | プロジェクトの全項目（サブフォルダ内を含む）                                                   |
+| `projectItems()`            | プロジェクトの全項目（サブフォルダ内を含む）                                                   |
 | `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                         |
 | `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                        |
 | `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
@@ -256,7 +256,7 @@ export default definePlugin({
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.targets()`・`api.state()` で受け取れる。`state` は開いているタブと一緒に保存される。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
-| `toast(message, opts?)`          | アプリ本体の通知を表示する。`opts` は `level` か `{ level?, action? }`。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される。`action`（`{ label, run }`）を渡すと通知にボタンが付き、押すと `run` を呼んで閉じる |
+| `toast(message, opts?)`          | アプリ本体の通知を表示する。`opts` は `{ level?, action? }`。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される。`action`（`{ label, run }`）を渡すと通知にボタンが付き、押すと `run` を呼んで閉じる |
 | `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する。`multiple` が `true` なら複数を選べる（クリックと Enter で選択を切り替え、Ctrl Enter かパレットの下の「N 件を選択」で決める） |
 
 job はプラグインの列ごとに 1 つずつ順に動き、列どうしは同時に動く。たとえば時間のかかる生成を既定の列で動かしながら、短い job を `jobs.start('prompt', args, place, { lane: 'llm' })` で別の列に入れると、生成を待たずに動く。
@@ -297,7 +297,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 
 ## ライブラリの操作
 
-名前と引数は CLI の JSON-RPC と同じで、`api.items.list({ tags: ['資料'] })` のように呼ぶ。書き換えた結果は、操作が終わったあとに画面の API の `items()` と `onChange` に反映される。
+名前と引数は CLI の JSON-RPC と同じで、`api.items.list({ tags: ['資料'] })` のように呼ぶ。書き換えた結果は、操作が終わったあとに画面の API の `libraryItems()` と `onChange` に反映される。
 
 - プロジェクトとグループは ID で指す（引数の `project`・`group`）。返す項目とグループの所属（`project`・`group`・`parent`）は `{ id, name }` で、所属がなければ `null`
 - ID は `projects.list` で調べる。名前を変えても変わらない

@@ -64,7 +64,7 @@ export function PluginScreen(props: { view: ScreenView; folder?: string }) {
       return () => folderSubs.delete(fn)
     },
     state: () => v.state,
-    items: Object.assign(() => items(), own.items),
+    libraryItems: () => items(),
     item: (id) => {
       const it = lib().byId.get(id)
       return it && itemOf(it)

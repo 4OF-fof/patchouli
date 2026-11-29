@@ -343,8 +343,8 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   openScreen(id: string, opts?: ScreenOptions): void
   /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の inspect が必要。 */
   inspection(id: string): Promise<Inspection | undefined>
-  /** アプリ本体の通知を表示する。2 つ目の引数は level か ToastOptions。level を省略すると info。 */
-  toast(message: string, opts?: ToastLevel | ToastOptions): void
+  /** アプリ本体の通知を表示する。 */
+  toast(message: string, opts?: ToastOptions): void
   /** アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に返す（multiple でなければ 1 件）。閉じたときは空配列。 */
   pickItems(opts?: PickOptions): Promise<string[]>
 }
@@ -370,8 +370,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   project(): OpRef | undefined
   /** openScreen の state で渡された値。渡されていなければ undefined。 */
   state(): Json | undefined
-  /** items() は現在のライブラリ内の全項目。items.list などはライブラリの操作（Ops）。 */
-  items: Ops['items'] & (() => LibraryItem[])
+  /** 現在のライブラリ内の全項目。 */
+  libraryItems(): LibraryItem[]
   item(id: string): LibraryItem | undefined
   /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onChange(fn: () => void): () => void
@@ -420,11 +420,8 @@ export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>
   readonly editing: boolean
   /** 編集モードの開始・終了時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onEditing(fn: (editing: boolean) => void): () => void
-  /**
-   * items() はプロジェクトの全項目（サブフォルダ内を含む）。
-   * items.list などはライブラリの操作（Ops）。
-   */
-  items: Ops['items'] & (() => LibraryItem[])
+  /** プロジェクトの全項目（サブフォルダ内を含む）。 */
+  projectItems(): LibraryItem[]
   /** 対象項目またはカードの保存値が変更されたときに呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onChange(fn: () => void): () => void
   open(id: string, opts?: OpenOptions): void

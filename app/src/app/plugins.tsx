@@ -162,10 +162,7 @@ export function createPlugins(d: PluginsDeps) {
       const s = (await backend.itemInspections?.(id))?.find((x) => x.plugin === plugin)
       return s && { rows: s.rows, ...(s.data !== undefined && { data: s.data }) }
     },
-    toast: (message, opts) => {
-      const o = typeof opts === 'object' ? opts : { level: opts }
-      notify(message, o.level ?? 'info', o.action && { action: o.action })
-    },
+    toast: (message, opts) => notify(message, opts?.level ?? 'info', opts?.action && { action: opts.action }),
   })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),

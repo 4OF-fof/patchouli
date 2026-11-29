@@ -75,7 +75,7 @@ export function PluginCard(props: PluginCardProps) {
       editSubs.add(fn)
       return () => editSubs.delete(fn)
     },
-    items: Object.assign(() => items(), own.items),
+    projectItems: () => items(),
     onChange: (fn) => {
       changeSubs.add(fn)
       return () => changeSubs.delete(fn)
