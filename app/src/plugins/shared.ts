@@ -8,9 +8,56 @@ import * as motion from '@patchouli/motion'
 import * as ui from '@patchouli/ui'
 import { SHARED_KEY, type SharedName } from '../../plugins/sdk/shared'
 
+const failures = new WeakMap<Node, (e: unknown) => void>()
+let elsewhere: (stack: string, e: unknown) => void = () => {}
+
+/** el の中にスクリプトが描いた根で例外が出たとき、fn を呼ぶ。戻り値の関数で外す。 */
+export const onFailureIn = (el: Element, fn: (e: unknown) => void) => {
+  failures.set(el, fn)
+  return () => void failures.delete(el)
+}
+
+/** onFailureIn で登録した要素の外に描いた根で例外が出たとき。stack は render を呼んだときの呼び出し履歴。 */
+export const onFailureElsewhere = (fn: (stack: string, e: unknown) => void) => {
+  elsewhere = fn
+}
+
+const failed = (el: Node, stack: string, e: unknown) => {
+  for (let n: Node | null = el; n; n = n.parentNode) {
+    const fn = failures.get(n)
+    if (fn) return fn(e)
+  }
+  elsewhere(stack, e)
+}
+
+// 根の外へ抜けた例外は、本体を含む Solid 全体の反応を止める。プラグインの描く根を境界で包み、止まるのをその根だけにする。
+// 表はすべてのプラグインで共通なので、どのスクリプトが描いたかは render を呼んだときの呼び出し履歴で見分ける
+const render: typeof web.render = (code, el, init, options) => {
+  const stack = new Error().stack ?? ''
+  return web.render(
+    () =>
+      solid.createComponent(solid.Errored, {
+        fallback: null,
+        get children() {
+          return code()
+        },
+      }),
+    el,
+    init,
+    {
+      ...options,
+      onError: (e, at) => {
+        // 境界が捕まえたのは計算の途中なので、画面の状態を書き換えるのは抜けてからにする
+        queueMicrotask(() => failed(el, stack, e))
+        options?.onError?.(e, at)
+      },
+    },
+  )
+}
+
 const modules: Record<SharedName, object> = {
   'solid-js': solid,
-  '@solidjs/web': web,
+  '@solidjs/web': { ...web, render },
   '@patchouli/ui': ui,
   '@patchouli/motion': motion,
 }

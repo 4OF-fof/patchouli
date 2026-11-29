@@ -5,7 +5,7 @@
  */
 import type { Api, Item, PluginModule } from '../../plugins/sdk'
 import wit from '../../plugins/sdk/wit/plugin.wit?raw'
-import { shareModules } from './shared'
+import { onFailureElsewhere, shareModules } from './shared'
 
 export type UiApi = Api
 export type UiItem = Item
@@ -135,6 +135,12 @@ export const onScriptError = (fn: (url: string, e: unknown) => void) => {
 }
 
 export const scriptFailed = (url: string, e: unknown) => report(url, e)
+
+onFailureElsewhere((stack, e) => {
+  const url = [...loaded.keys()].find((u) => stack.includes(u))
+  if (url) report(url, e)
+  else console.error('プラグインの描画に失敗した', e)
+})
 
 export const loadUi = (url: string): Promise<UiModule> => {
   let m = loaded.get(url)

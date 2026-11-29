@@ -51,6 +51,8 @@ export default definePlugin<Csv>({
 
 描画する関数はアプリ本体と同じ Solid で書ける。JSX は `.tsx` ファイルに書き、`@solidjs/web` の `render` の戻り値をクリーンアップ関数として返す。`render` の根はアプリ本体と別なので、`@patchouli/ui` の部品を使うときは根を `HostProvider` で包み、第 3 引数の `host` を渡す。
 
+`render` で描いた中の計算で例外が出ると本体はその根を消し、プラグインのログに残す。描く関数に渡された `el` の中の根ならその場所に表示の失敗を出す。
+
 ```tsx
 // Screen.tsx
 import type { Host, ScreenApi } from '@patchouli/plugin'

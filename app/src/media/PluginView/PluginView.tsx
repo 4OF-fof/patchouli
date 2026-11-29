@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { CodeApi, CodeModule, CoverApi, InspectApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
 import { type UiApi, holdStyle, loadUi, scriptFailed } from '../../plugins/ui'
+import { onFailureIn } from '../../plugins/shared'
 import { Menu, useHost } from '@patchouli/ui'
 import { message } from '../../model/busy'
 import styles from './PluginView.module.css'
@@ -86,7 +87,25 @@ export function PluginView(props: PluginViewProps) {
   let unmount: (() => void) | undefined
   let release: (() => void) | undefined
   let closed = false
+  const close = () => {
+    try {
+      unmount?.()
+    } catch (e) {
+      console.warn('プラグインの表示を閉じられない', e)
+    }
+    unmount = undefined
+  }
   const [code, setCode] = createSignal<CodeModule>()
+  onSettled(() =>
+    onFailureIn(el, (e) => {
+      if (closed) return
+      scriptFailed(props.url, e)
+      setCode(undefined)
+      close()
+      el.replaceChildren()
+      setError(`プラグインの表示に失敗しました：${message(e)}`)
+    }),
+  )
   const codeApi = () => (props.code !== undefined ? props.api : undefined)
   createEffect(
     () => codeApi()?.source,
@@ -173,11 +192,7 @@ export function PluginView(props: PluginViewProps) {
   })
   onCleanup(() => {
     closed = true
-    try {
-      unmount?.()
-    } catch (e) {
-      console.warn('プラグインの表示を閉じられない', e)
-    }
+    close()
     release?.()
   })
   return (
