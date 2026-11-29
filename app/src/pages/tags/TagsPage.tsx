@@ -92,7 +92,7 @@ export function TagsPage() {
       label: `タグ「${tag}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => open(tag, true) },
+        { label: '開く', icon: 'newTab', onSelect: () => open(tag, true) },
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
@@ -105,8 +105,24 @@ export function TagsPage() {
           disabled: tags().length < 2,
           onSelect: () => setMerging({ from: tag, anchor }),
         },
+        {
+          label: 'タグを削除',
+          icon: 'trash',
+          danger: true,
+          disabled: count(tag) === 0,
+          onSelect: () => void remove(tag),
+        },
       ],
     })
+  }
+  const remove = async (tag: string) => {
+    const ok = await overlay.confirm({
+      title: `タグ「${tag}」を削除しますか？`,
+      description: `タグとサブタグを、付いているすべての項目（${count(tag)} 件）から削除します。この操作は元に戻せません。`,
+      confirmLabel: '削除',
+      danger: true,
+    })
+    if (ok) edits.removeTag(tag)
   }
 
   return (

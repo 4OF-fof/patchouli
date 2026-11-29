@@ -11,6 +11,7 @@ import {
   ROOT,
   type Synced,
   type TagCoverPart,
+  hasTag,
   newNoteName,
   newProjectName,
   placeOf,
@@ -345,6 +346,32 @@ export function createEdits(d: EditsDeps) {
     persist(() => backend.renameTag(from, to, keepFrom))
     saveState()
   }
+  // 件数が多いと 1 件ずつライブラリを作り直すのが重いので、画面はまとめて変え、ファイルは 1 件ずつ書く
+  const removeTag = (tag: string) => {
+    const gone = (t: string) => t === tag || t.startsWith(tag + '/')
+    const its = lib().items.filter((it) => hasTag(it, tag))
+    if (!its.length) return
+    setLib(
+      withChanged(
+        lib(),
+        its.map((it) => ({ ...it, tags: it.tags.filter((t) => !gone(t)) })),
+        [],
+      ),
+    )
+    for (const it of its) {
+      const remove = it.tags.filter(gone)
+      persist(async () => {
+        try {
+          const r = await backend.saveItem(it.id, { tags: { remove } })
+          if (r.external) setLib(withChanged(lib(), [r.item], []))
+        } catch (e) {
+          const now = lib().byId.get(it.id)
+          if (now) setLib(withChanged(lib(), [{ ...now, tags: [...new Set([...now.tags, ...remove])] }], []))
+          throw e
+        }
+      })
+    }
+  }
   const [merging, setMerging] = createSignal<{ from: string; to: string }>()
   // すでにあるタグの名前に変えるときは、統合するか別の名前にするかを聞く
   const requestRenameTag = (from: string, to: string) => {
@@ -548,6 +575,7 @@ export function createEdits(d: EditsDeps) {
     addNote,
     createNote,
     renameTag,
+    removeTag,
     merging,
     setMerging,
     requestRenameTag,

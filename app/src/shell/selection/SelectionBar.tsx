@@ -53,6 +53,7 @@ export function SelectionBar(props: SelectionBarProps) {
         variant="quiet"
         aria-haspopup="dialog"
         aria-expanded={placing() ? 'true' : 'false'}
+        icon="move"
         onClick={() => setPlacing(!placing())}
       >
         所属を変更
@@ -63,19 +64,20 @@ export function SelectionBar(props: SelectionBarProps) {
         variant="quiet"
         aria-haspopup="dialog"
         aria-expanded={tagging() ? 'true' : 'false'}
+        icon="tag"
         onClick={() => setTagging(!tagging())}
       >
         タグを追加
       </Button>
       <Show when={props.onDelete}>
         {(del) => (
-          <Button size="sm" variant="quiet" onClick={() => del()()}>
+          <Button size="sm" variant="quiet" icon="trash" onClick={() => del()()}>
             ごみ箱に移動
           </Button>
         )}
       </Show>
       <span class={styles.sep} aria-hidden="true" />
-      <Button size="sm" variant="quiet" onClick={() => props.onClear()}>
+      <Button size="sm" variant="quiet" icon="close" onClick={() => props.onClear()}>
         選択を解除
         <Kbd keys="Esc" />
       </Button>

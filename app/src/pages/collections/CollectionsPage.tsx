@@ -86,7 +86,7 @@ export function CollectionsPage() {
       label: `スマートフォルダ「${f.name}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => openSmart(f.id, true) },
+        { label: '開く', icon: 'newTab', onSelect: () => openSmart(f.id, true) },
         { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'smart', id: f.id }) },
         {
           label: '名前を変更',
@@ -154,7 +154,7 @@ export function CollectionsPage() {
       label: `${labelOfType(f.type)}「${f.name}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => openFolder(f.id, true) },
+        { label: '開く', icon: 'newTab', onSelect: () => openFolder(f.id, true) },
         { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'folder', id: f.id }) },
         {
           label: '名前を変更',
@@ -223,7 +223,7 @@ export function CollectionsPage() {
       label: `プロジェクト「${name}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '新しいタブで開く', icon: 'newTab', onSelect: () => open(id, true) },
+        { label: '開く', icon: 'newTab', onSelect: () => open(id, true) },
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
