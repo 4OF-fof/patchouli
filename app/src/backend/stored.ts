@@ -54,6 +54,7 @@ export interface StoredProject {
   name: string
   cover: CoverPart[]
   mtime: number
+  type?: string
 }
 
 export interface StoredFolder {
@@ -62,6 +63,7 @@ export interface StoredFolder {
   type: string
   cover: FolderCover
   mtime: number
+  assets: boolean
 }
 
 export interface StoredGroup {
@@ -176,6 +178,7 @@ export const toProject = (s: StoredProject, today: Date): Project => ({
   hue: hueOfName(s.name),
   touched: touchedLabel(today, new Date(s.mtime)),
   cover: s.cover.filter((c) => known(COVER_TYPES, c)),
+  ...(s.type !== undefined && { type: s.type }),
 })
 
 export const toGroup = (s: StoredGroup, today: Date): Group => ({
@@ -194,6 +197,7 @@ export const toFolder = (s: StoredFolder, today: Date): Folder => ({
   cover: s.cover,
   mtime: s.mtime,
   touched: touchedLabel(today, new Date(s.mtime)),
+  assets: s.assets,
 })
 
 const toFolders = (s: StoredFolder[], today: Date) =>

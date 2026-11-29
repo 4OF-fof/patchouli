@@ -48,6 +48,8 @@ export interface OpProject {
   /** 名前を変えても変わらない ID。 */
   id: string
   name: string
+  /** 中のファイルを素材として扱う拡張フォルダなら、その種類（<プラグイン ID>/<名前>）。ID は拡張フォルダと同じ。 */
+  type: string | null
   /** 中の素材とノートの数（グループの中を含む）。 */
   count: number
 }
@@ -68,6 +70,8 @@ export interface OpFolder {
   type: string
   /** 更新日時（ミリ秒）。中のファイルの更新も含む。 */
   mtime: number
+  /** 中のファイルを素材として扱う。作ったときの plugin.json の folder の assets で決まる。中は items.* で読み書きする。 */
+  assets: boolean
 }
 
 /** 拡張フォルダの中のファイル。 */
@@ -168,7 +172,7 @@ export interface Ops {
     /** type を省略すると、すべての種類。 */
     list(p?: { type?: string }): Promise<{ folders: OpFolder[] }>
     /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
-    create(p: { type: string; name: string }): Promise<{ id: string; name: string }>
+    create(p: { type: string; name: string }): Promise<{ id: string; name: string; assets: boolean }>
     rename(p: { id: string; name: string }): Promise<{ name: string }>
     /** フォルダと .meta をごみ箱に移す。 */
     delete(p: { id: string }): Promise<null>

@@ -244,12 +244,20 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
 }
 
 fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value, String> {
-    let emit_folders = |core: &Core| -> Result<(), String> {
-        let folders = with(cur, |l| l.cache().folders())?;
+    let emit_folders = |core: &Core, with_projects: bool| -> Result<(), String> {
+        let (folders, projects) = with(cur, |l| {
+            let projects = if with_projects {
+                Some(l.cache().projects()?)
+            } else {
+                None
+            };
+            Ok((l.cache().folders()?, projects))
+        })?;
         emit(
             core,
             Changes {
                 folders: Some(folders),
+                projects,
                 ..Changes::default()
             },
         );
@@ -260,16 +268,20 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
         let folders: Vec<Value> = with(cur, |l| l.cache().folders())?
             .into_iter()
             .filter(|f| kind.as_ref().is_none_or(|k| *k == f.kind))
-            .map(|f| json!({ "id": f.id, "name": f.name, "type": f.kind, "mtime": f.mtime }))
+            .map(|f| {
+                json!({ "id": f.id, "name": f.name, "type": f.kind, "mtime": f.mtime, "assets": f.assets })
+            })
             .collect();
         return Ok(json!({ "folders": folders }));
     }
     if method == "folders.create" {
+        let kind = text(p, "type")?;
         let f = with(cur, |l| {
-            l.create_folder(&text(p, "type")?, &text(p, "name")?)
+            let assets = l.plugins().folder_assets(&kind);
+            l.create_folder(&kind, &text(p, "name")?, assets)
         })?;
-        emit_folders(core)?;
-        return Ok(json!({ "id": f.id, "name": f.name }));
+        emit_folders(core, f.assets)?;
+        return Ok(json!({ "id": f.id, "name": f.name, "assets": f.assets }));
     }
     let id = text(p, "id")?;
     match method {
@@ -290,11 +302,17 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
                 text: opt_text(p, "text"),
             };
             with(cur, |l| l.set_folder_cover(&id, cover))?;
-            emit_folders(core)?;
+            emit_folders(core, false)?;
             Ok(Value::Null)
         }
         _ => {
-            let (_, dir) = with(cur, |l| l.folder(&id))?;
+            let (f, dir) = with(cur, |l| l.folder(&id))?;
+            if f.assets {
+                return Err(format!(
+                    "拡張フォルダ「{}」の中は素材として扱うため、items.* で読み書きしてください",
+                    f.name
+                ));
+            }
             match method {
                 "folders.files" => Ok(json!({ "files": folder::files(&dir) })),
                 "folders.read" => {
@@ -758,6 +776,7 @@ fn projects(cur: &Current) -> Result<Value, String> {
             json!({
                 "id": p.id,
                 "name": p.name,
+                "type": p.kind,
                 "count": counts.get(p.name.as_str()).copied().unwrap_or(0),
             })
         })

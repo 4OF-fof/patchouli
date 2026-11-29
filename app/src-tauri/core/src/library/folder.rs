@@ -1,4 +1,5 @@
 //! 拡張フォルダ。ライブラリの直下のフォルダのうち、.meta の種類がプロジェクト以外のもの。中はその種類のプラグインだけが読み書きする。
+//! 作るときに印を書いたものは、中のファイルを素材として、種類付きのプロジェクトとしても読む。
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -14,6 +15,8 @@ use crate::store::{self, Meta};
 
 /// プラグインが決めるカードの表紙。.meta に書く。
 pub const COVER_KEY: &str = "patchouli-cover";
+/// 中のファイルを素材として扱う印。作るときにプラグインの宣言を見て書く。
+pub const ASSETS_KEY: &str = "patchouli-assets";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +28,8 @@ pub struct StoredFolder {
     #[serde(default)]
     pub cover: FolderCover,
     pub mtime: f64,
+    /// 中のファイルを素材として扱う。中はプロジェクトとして読む
+    pub assets: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -39,7 +44,7 @@ pub struct FolderCover {
 }
 
 impl FolderCover {
-    fn of(m: &Map<String, Value>) -> FolderCover {
+    pub(super) fn of(m: &Map<String, Value>) -> FolderCover {
         m.get(COVER_KEY)
             .and_then(|v| serde_json::from_value(v.clone()).ok())
             .unwrap_or_default()
@@ -65,6 +70,15 @@ pub fn is_kind(t: &str) -> bool {
 
 pub fn kind_of(m: &Map<String, Value>) -> Option<&str> {
     m.get(TYPE_KEY)?.as_str().filter(|t| is_kind(t))
+}
+
+pub fn holds_assets(m: &Map<String, Value>) -> bool {
+    m.get(ASSETS_KEY) == Some(&Value::Bool(true))
+}
+
+/// 中を素材として読まない拡張フォルダの種類。
+pub fn closed_kind(m: &Map<String, Value>) -> Option<&str> {
+    kind_of(m).filter(|_| !holds_assets(m))
 }
 
 fn millis(m: &Meta) -> f64 {
@@ -155,6 +169,7 @@ pub fn read(
         kind,
         cover: FolderCover::of(&m),
         mtime: latest(dir, meta, &files),
+        assets: false,
     }
 }
 

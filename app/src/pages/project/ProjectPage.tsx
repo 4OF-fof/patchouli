@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav, usePins, usePlugins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
+import { folderScreen } from '../../model/folder'
 import { type CoverPart, type Item, type Project, facesOf, newCardId, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar, useTabShown } from '@patchouli/frame'
@@ -20,6 +21,7 @@ import {
   splitPinned,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
+import { MissingNotice } from '../folder/MissingNotice'
 import { NameField } from '../item/fields'
 import { Cover } from './Cover'
 import { useRemoveProject } from './remove'
@@ -37,7 +39,7 @@ export function ProjectPage(props: { view: ProjectView }) {
 function Body(props: { project: Project; editing: boolean }) {
   const page = usePage()
   const backend = useBackend()
-  const { lib } = useLibrary()
+  const { lib, screens } = useLibrary()
   const pins = usePins()
   const nav = useNav()
   const edits = useEdits()
@@ -45,6 +47,11 @@ function Body(props: { project: Project; editing: boolean }) {
   const overlay = useOverlay()
   const shown = useTabShown()
   const name = () => props.project.name
+  const type = () => props.project.type
+  const screen = () => {
+    const t = type()
+    return t === undefined ? undefined : folderScreen(screens(), t)
+  }
   const all = () => lib().inProject(name())
   const c = createCollection({ kind: 'project', items: all, facets: ['kind', 'tag', 'age', 'state'] })
   const [flat, setFlat] = createSignal(false)
@@ -131,6 +138,13 @@ function Body(props: { project: Project; editing: boolean }) {
   return (
     <div class={shared.root}>
       <PageBar meta={meta()}>
+        <Show when={screen()}>
+          {(s) => (
+            <Button variant="quiet" icon="plugin" onClick={() => page.open({ s: 'folder', id: props.project.id })}>
+              {s().label}を開く
+            </Button>
+          )}
+        </Show>
         <Button variant="quiet" icon="rename" aria-pressed={ariaBool(editing())} onClick={() => setEditing(!editing())}>
           {editing() ? '編集を完了' : '概要を編集'}
         </Button>
@@ -175,6 +189,9 @@ function Body(props: { project: Project; editing: boolean }) {
           />
         </header>
         <SelectArea class={shared.content} order={order}>
+          <Show when={!screen() && type()}>
+            {(t) => <MissingNotice type={t()} detail="中の素材を扱うことだけができます。" />}
+          </Show>
           <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
           <Show
             when={all().length || folders().length}

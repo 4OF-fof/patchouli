@@ -425,7 +425,15 @@ export function createEdits(d: EditsDeps) {
       const f = await create(type, name)
       if (!folders().some((x) => x.id === f.id)) {
         const now = new Date()
-        const made = { id: f.id, name: f.name, type, cover: {}, mtime: now.getTime(), touched: touchedLabel(now, now) }
+        const made = {
+          id: f.id,
+          name: f.name,
+          type,
+          cover: {},
+          mtime: now.getTime(),
+          touched: touchedLabel(now, now),
+          assets: f.assets,
+        }
         setFolders([made, ...folders()])
       }
       go({ s: 'folder', id: f.id })

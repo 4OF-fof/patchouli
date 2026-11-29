@@ -304,7 +304,7 @@ impl<'a> Tend<'a> {
             if p == self.empty {
                 continue;
             }
-            match folder::kind_of(&map) {
+            match folder::closed_kind(&map) {
                 Some(_) => lost_folders.push((m, p.to_owned())),
                 None => lost_dirs.push((m, p.to_owned())),
             }
@@ -352,7 +352,8 @@ impl<'a> Tend<'a> {
             let kind = if !map.contains_key(PRINT_KEY) && !map.contains_key(TYPE_KEY) {
                 OrphanKind::Asset
             } else if dir == self.root
-                && map.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
+                && (map.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
+                    || folder::holds_assets(&map) && folder::kind_of(&map).is_some())
             {
                 OrphanKind::Project
             } else if dir == self.root && folder::kind_of(&map).is_some() {

@@ -119,6 +119,8 @@ export interface Project {
   hue: number
   touched: string
   cover: CoverPart[]
+  /** 中のファイルを素材として扱う拡張フォルダの種類。「<プラグイン ID>/<名前>」 */
+  type?: string
 }
 
 export interface Group {

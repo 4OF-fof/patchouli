@@ -227,6 +227,8 @@ const PROJECTS: (RawProject & { pinNames: string[] })[] = [
     cover: [{ type: 'desc', text: '去年の春の告知。' }],
     pinNames: [],
   },
+  // 中を素材として扱う拡張フォルダ。種類のプラグインは入れていない
+  { name: 'ポーズ集', hue: 330, touched: '2 日前', cover: [], pinNames: [], type: 'sample/set' },
 ]
 
 /** ノートで使える書き方をひととおり並べたノート。ほかの見本の id をずらさないよう、最後に足す。 */
@@ -862,6 +864,12 @@ export function sampleSpec(): Spec {
     body: SHOWCASE,
     aliases: [],
   })
+  for (const [name, moved] of [
+    ['pose-front', 2],
+    ['pose-side', 2],
+    ['pose-back', 3],
+  ] as const)
+    add({ name, ext: 'png', tags: ['参考'], project: 'ポーズ集', group: null, moved, hue: 330, sat: 18 })
 
   const byName = new Map(items.map((i) => [i.name, i]))
   const groups: Group[] = []
@@ -922,7 +930,7 @@ function cardIds() {
 
 /** タスクの参照も名前で書き、素材の id に直す */
 function projectOf(
-  { name, hue, touched, cover }: RawProject,
+  { name, hue, touched, cover, type }: RawProject,
   i: number,
   withId: ReturnType<typeof cardIds>,
   byName: Map<string, SpecItem>,
@@ -932,6 +940,7 @@ function projectOf(
     name,
     hue,
     touched,
+    ...(type !== undefined && { type }),
     cover: cover
       .map(withId)
       .map((c) =>

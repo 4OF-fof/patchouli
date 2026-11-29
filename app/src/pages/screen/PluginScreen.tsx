@@ -1,3 +1,4 @@
+import type { JSX } from '@solidjs/web'
 import { Show, createEffect, createMemo, onCleanup } from 'solid-js'
 import type { LibraryItem, ScreenApi } from '../../../plugins/sdk'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
@@ -11,8 +12,8 @@ import { EmptyState } from '@patchouli/ui'
 import { type ScreenView, screenOfView } from './view'
 import styles from './PluginScreen.module.css'
 
-/** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。folder は開いた拡張フォルダの ID。 */
-export function PluginScreen(props: { view: ScreenView; folder?: string }) {
+/** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。folder は開いた拡張フォルダの ID、tools は帯にアプリが置く操作。 */
+export function PluginScreen(props: { view: ScreenView; folder?: string; tools?: JSX.Element }) {
   const { lib, screens, folders } = useLibrary()
   const backend = useBackend()
   const nav = useNav()
@@ -57,7 +58,7 @@ export function PluginScreen(props: { view: ScreenView; folder?: string }) {
     project: () => projectRef(lib(), v.project ?? null) ?? undefined,
     folder: () => {
       const f = props.folder === undefined ? undefined : folders().find((x) => x.id === props.folder)
-      return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime }
+      return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime, assets: f.assets }
     },
     onFolderChange: (fn) => {
       folderSubs.add(fn)
@@ -91,7 +92,10 @@ export function PluginScreen(props: { view: ScreenView; folder?: string }) {
   }
   return (
     <section class={styles.root} aria-label={info()?.label ?? '画面'}>
-      <PageBar meta={band.meta}>{band.tools}</PageBar>
+      <PageBar meta={band.meta}>
+        {props.tools}
+        {band.tools}
+      </PageBar>
       <Show
         when={url()}
         fallback={

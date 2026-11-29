@@ -8,6 +8,7 @@ import { type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/sam
 const ID_KEY = 'patchouli-id'
 const TYPE_KEY = 'patchouli-type'
 const COVER_KEY = 'patchouli-cover'
+const ASSETS_KEY = 'patchouli-assets'
 const DAY = 864e5
 
 // --stress を付けると、負荷を調べるための大きなライブラリを作る
@@ -173,7 +174,8 @@ fs.mkdirSync(root, { recursive: true })
 const state = path.join(root, '.patchouli')
 for (const p of spec.projects) {
   fs.mkdirSync(path.join(root, p.name))
-  fs.writeFileSync(path.join(root, `${p.name}.meta`), json({ [ID_KEY]: p.id, [TYPE_KEY]: 'project' }))
+  const meta = p.type === undefined ? { [TYPE_KEY]: 'project' } : { [TYPE_KEY]: p.type, [ASSETS_KEY]: true }
+  fs.writeFileSync(path.join(root, `${p.name}.meta`), json({ [ID_KEY]: p.id, ...meta }))
   if (p.cover.length) writeCards(path.join(state, 'projects', p.id), p.cover)
 }
 
@@ -305,6 +307,6 @@ fs.rmSync(tmp, { recursive: true, force: true })
 const count = (k: string) => spec.items.filter((i) => i.media === k).length
 console.log(
   `${path.relative(process.cwd(), root) || root} を作った（見本の今日 ${TODAY.toLocaleDateString('ja-JP')}）: ` +
-    `プロジェクト ${spec.projects.length}、拡張フォルダ ${spec.folders.length}、グループ ${spec.groups.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
+    `プロジェクト ${spec.projects.length}（うち素材を入れる拡張フォルダ ${spec.projects.filter((p) => p.type !== undefined).length}）、拡張フォルダ ${spec.folders.length}、グループ ${spec.groups.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
     `未対応 ${count('other')}`,
 )

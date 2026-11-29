@@ -100,6 +100,8 @@ export interface Capability {
    */
   fetch?: FetchTo[]
   dependencies?: Deps
+  /** folder で、中のファイルを素材として扱う種類（handles のうちのもの）。その種類の拡張フォルダは種類付きのプロジェクトになる。 */
+  assets?: string[]
 }
 
 /**
@@ -204,6 +206,11 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
         errors.push(`folder の handles の「${v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）`)
       if (t !== 'link' && v !== v.toLowerCase()) warnings.push(`${t} の handles の「${v}」は小文字として扱われます`)
     }
+    if (c.assets?.length && t !== 'folder') errors.push(`${t} に assets は指定できません（folder にだけ指定できます）`)
+    else
+      for (const v of c.assets ?? [])
+        if (!(Array.isArray(h) ? h : []).some((x) => x.toLowerCase() === v.toLowerCase()))
+          errors.push(`folder の assets の「${v}」が handles にありません`)
     for (const x of c.permissions ?? [])
       if (!PERMISSIONS.includes(x))
         errors.push(

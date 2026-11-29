@@ -149,6 +149,9 @@ pub struct StoredProject {
     pub name: String,
     pub cover: Value,
     pub mtime: f64,
+    /// 中のファイルを素材として扱う拡張フォルダの種類
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -580,10 +583,10 @@ impl Library {
                     continue;
                 }
             };
-            if let Some(kind) = m.as_ref().and_then(folder::kind_of).map(str::to_owned) {
-                let taken = |id: &str| {
-                    projects.iter().any(|p| p.id == id) || folders.iter().any(|x| x.id == id)
-                };
+            let taken = |id: &str| {
+                projects.iter().any(|p| p.id == id) || folders.iter().any(|x| x.id == id)
+            };
+            if let Some(kind) = m.as_ref().and_then(folder::closed_kind).map(str::to_owned) {
                 let found = folder::read(
                     &path,
                     &meta,
@@ -595,9 +598,10 @@ impl Library {
                 folders.push(found);
                 continue;
             }
-            let project = m
-                .as_ref()
-                .is_some_and(|m| m.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE));
+            let kind = m.as_ref().and_then(folder::kind_of).map(str::to_owned);
+            let project = kind.is_some()
+                || m.as_ref()
+                    .is_some_and(|m| m.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE));
             if !project {
                 lib.read_group(&path, None, None, m, &mut f);
                 continue;
@@ -608,7 +612,7 @@ impl Library {
             let id = m
                 .get(ID_KEY)
                 .and_then(Value::as_str)
-                .filter(|id| check_name(id).is_ok() && !projects.iter().any(|p| p.id == *id))
+                .filter(|id| check_name(id).is_ok() && !taken(id))
                 .map(str::to_owned)
                 .unwrap_or_else(|| {
                     let id = new_id();
@@ -624,11 +628,22 @@ impl Library {
                 mtime_of(&path).max(mtime_of(&meta)).max(cover_mtime),
                 f64::max,
             );
+            if let Some(kind) = &kind {
+                folders.push(StoredFolder {
+                    id: id.clone(),
+                    name: name.clone(),
+                    kind: kind.clone(),
+                    cover: folder::FolderCover::of(&m),
+                    mtime,
+                    assets: true,
+                });
+            }
             projects.push(StoredProject {
                 id,
                 name,
                 cover,
                 mtime,
+                kind,
             });
         }
         let Found {
@@ -1558,7 +1573,7 @@ impl Library {
         if read_json(&meta_path(&dir))
             .ok()
             .flatten()
-            .is_some_and(|m| folder::kind_of(&m).is_some())
+            .is_some_and(|m| folder::closed_kind(&m).is_some())
         {
             return Err(format!("「{name}」は拡張フォルダです"));
         }
@@ -1581,7 +1596,13 @@ impl Library {
     }
 
     /// ライブラリの直下に拡張フォルダを作る。同じ名前があれば番号を付ける。
-    pub fn create_folder(&mut self, kind: &str, base: &str) -> Result<StoredFolder, String> {
+    /// assets なら印を書き、種類付きのプロジェクトとしても写しに載せる。
+    pub fn create_folder(
+        &mut self,
+        kind: &str,
+        base: &str,
+        assets: bool,
+    ) -> Result<StoredFolder, String> {
         check_name(base)?;
         if !folder::is_kind(kind) {
             return Err(format!("種類「{kind}」の拡張フォルダは作れません"));
@@ -1594,15 +1615,30 @@ impl Library {
         let meta = meta_path(&dir);
         store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let id = new_id();
-        write_json(&meta, &folder::new_meta(&id, kind))?;
+        let mut m = folder::new_meta(&id, kind);
+        if assets {
+            m.insert(folder::ASSETS_KEY.into(), json!(true));
+            m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
+        }
+        write_json(&meta, &m)?;
         let f = StoredFolder {
             id,
             name,
             kind: kind.to_owned(),
             cover: folder::FolderCover::default(),
             mtime: mtime_of(&meta),
+            assets,
         };
         self.mark(&dir);
+        if assets {
+            logged(self.cache.put_project(&StoredProject {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                cover: json!([]),
+                mtime: f.mtime,
+                kind: Some(f.kind.clone()),
+            }));
+        }
         logged(self.cache.put_folder(&f));
         Ok(f)
     }
@@ -1644,11 +1680,10 @@ impl Library {
         Ok(())
     }
 
-    /// フォルダと .meta をまとめてごみ箱に移す。
+    /// フォルダと .meta、概要のカードをまとめてごみ箱に移す。
     pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
         let (_, dir) = self.folder(id)?;
-        let meta = meta_path(&dir);
-        store::trash(&[dir.clone(), meta]).map_err(|e| format!("{}: {e}", dir.display()))
+        self.trash_project(&dir)
     }
 
     pub fn create_note(&mut self, name: &str, place: &Place) -> Result<StoredItem, String> {
@@ -1730,6 +1765,7 @@ impl Library {
             name: name.to_owned(),
             cover: json!([]),
             mtime: mtime_of(&meta),
+            kind: None,
         };
         self.mark(&dir);
         logged(self.cache.put_project(&p));

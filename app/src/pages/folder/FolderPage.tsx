@@ -1,17 +1,19 @@
 import { For, Loading, Show, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
 import { messageOf } from '../../app/notice'
-import { useBackend, useLibrary, usePlugins } from '../../app/services'
+import { useBackend, useLibrary } from '../../app/services'
 import { ImageZoom } from '../../media/ImageZoom/ImageZoom'
 import { type ArchiveFolder, type EntryItem, archiveTree, filesUnder } from '../../model/archive'
-import { type Folder, folderScreen, missingText, splitType } from '../../model/folder'
+import { type Folder, folderScreen } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
 import { bytes } from '../../model/units'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
-import { Button, EmptyState, Icon, IconButton } from '@patchouli/ui'
+import { Button, EmptyState, IconButton } from '@patchouli/ui'
 import { FolderSection, ItemSort, PinnedGrids, ViewTools, createCollection } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
+import { ProjectPage } from '../project/ProjectPage'
 import { PluginScreen } from '../screen/PluginScreen'
+import { MissingNotice } from './MissingNotice'
 import type { FolderView } from '.'
 import styles from '../collection/Collection.module.css'
 import own from './FolderPage.module.css'
@@ -27,9 +29,11 @@ const facesOf = (f: ArchiveFolder) => {
   return (images.length ? images : all).slice(0, FACES).map((it) => ({ ...thumbOf(it, 'S'), id: undefined }))
 }
 
-/** 拡張フォルダ。種類を受け持つプラグインの画面を開き、なければ中のファイルを見るだけの一覧を出す。 */
+/** 拡張フォルダ。種類を受け持つプラグインの画面を開く。
+ * 画面がなければ、中を素材として扱うものはプロジェクトのページを、ほかは中のファイルを見るだけの一覧を出す。 */
 export function FolderPage(props: { view: FolderView }) {
   const { folders, screens } = useLibrary()
+  const page = usePage()
   const folder = () => folders().find((f) => f.id === props.view.id)
   return (
     <Show
@@ -41,8 +45,28 @@ export function FolderPage(props: { view: FolderView }) {
       }
     >
       {(f) => (
-        <Show when={folderScreen(screens(), f().type)} keyed fallback={<Files view={props.view} folder={f()} />}>
-          {(s) => <PluginScreen view={{ s: 'screen', plugin: s.plugin, id: s.id }} folder={props.view.id} />}
+        <Show
+          when={folderScreen(screens(), f().type)}
+          keyed
+          fallback={
+            <Show when={f().assets} fallback={<Files view={props.view} folder={f()} />}>
+              <ProjectPage view={{ s: 'project', name: f().name }} />
+            </Show>
+          }
+        >
+          {(s) => (
+            <PluginScreen
+              view={{ s: 'screen', plugin: s.plugin, id: s.id }}
+              folder={props.view.id}
+              tools={
+                <Show when={f().assets}>
+                  <Button variant="quiet" icon="project" onClick={() => page.open({ s: 'project', name: f().name })}>
+                    素材の一覧
+                  </Button>
+                </Show>
+              }
+            />
+          )}
         </Show>
       )}
     </Show>
@@ -53,7 +77,6 @@ export function FolderPage(props: { view: FolderView }) {
 function Files(props: { view: FolderView; folder: Folder }) {
   const page = usePage()
   const backend = useBackend()
-  const plugins = usePlugins()
   const { lib } = useLibrary()
   const url = (path: string) => backend.folders?.url(props.folder.name, path)
   const [version, setVersion] = createSignal(0)
@@ -96,7 +119,6 @@ function Files(props: { view: FolderView; folder: Folder }) {
     const it: EntryItem | undefined = tree()?.files.get(picked.id)
     if (it?.thumb) page.open({ ...props.view, file: it.path })
   }
-  const plugin = () => plugins.pluginOf(splitType(props.folder.type).plugin)
   const meta = () => {
     const d = here()
     return d ? `${d.count} 件・${bytes(d.size)}` : ''
@@ -124,15 +146,7 @@ function Files(props: { view: FolderView; folder: Folder }) {
         class={styles.main}
       >
         <div class={styles.content}>
-          <div class={own.notice} role="status">
-            <Icon name="warning" size={16} class={own.noticeIcon} />
-            <span class={own.noticeText}>
-              {missingText(props.folder.type, plugin())}。中のファイルを見ることだけができます。
-            </span>
-            <Button size="sm" variant="quiet" onClick={() => plugins.openPlugins(plugin())}>
-              プラグインのページへ
-            </Button>
-          </div>
+          <MissingNotice type={props.folder.type} detail="中のファイルを見ることだけができます。" />
           <Show when={ready} fallback={<EmptyState class={styles.empty} icon="box" text="内容を読み込んでいます" />}>
             <Show
               when={folders().length || items().length}

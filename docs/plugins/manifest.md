@@ -63,6 +63,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 | `permissions`  | WASM に許可するライブラリの操作（[permissions](#permissions)）                                         |
 | `fetch`        | 通信を許可するホスト名の配列。サブドメインも含む。`com` のようなトップレベルドメイン単体は指定不可。`localhost` は指定できる。`{ "setting": "<key>" }` を書くと、その `text` の設定に入力された URL のホストにも接続できる |
 | `dependencies` | 外部コマンドと依存プラグイン（[dependencies](#dependencies)）                                          |
+| `assets`       | `handles` のうち、中のファイルを素材として扱う種類（[folder](#folder)）。`folder` にだけ指定する      |
 
 `fetch` はスクリプトの `api.fetch` と WASM の `host::fetch`・`socket::connect` に適用される。WASM の `host::fetch`・`socket::connect` は `link`・`action`・`page` の中でだけ使用できる。
 
@@ -115,16 +116,23 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 
 ## folder
 
-ライブラリの直下に置く拡張フォルダの種類。中はプラグインが読み書きし、アプリは中のファイルを素材として扱わない。
+ライブラリの直下に置く拡張フォルダの種類。中はプラグインが読み書きし、アプリは中のファイルを素材として扱わない。`assets` に書いた種類は、中のファイルを素材として扱う。
 
 ```json
-"folder": { "handles": ["dict"] }
+"folder": { "handles": ["dict", "set"], "assets": ["set"] }
 ```
 
 - 種類は `<プラグイン ID>/<名前>`（例：`sample/dict`）として、フォルダの横の `<名前>.meta` の `patchouli-type` に書かれる
 - 拡張フォルダはコレクションのページで種類ごとに並び、開くとスクリプトの `screens` のうち `folder` にその名前を書いた画面が開く（[script.md](script.md#screens)）。種類の表示名とアイコンはその画面の `label`・`icon`。画面のない種類はプラグイン一覧のエラーになる
 - 中の読み書きはスクリプトの `api.folders` と、`page` の `permissions` に `folder` を書いた WASM の `folders` で行う（[wasm.md](wasm.md#ホスト関数)）
 - プラグインがないときや無効なときも拡張フォルダはそのまま残り、中のファイルを見ることと、名前の変更・ピン留め・削除ができる
+
+### assets
+
+- `folders.create` で作るときに `assets` を見て、`.meta` に `"patchouli-assets": true` を書く。あとで `assets` を変えても、作った拡張フォルダは変わらない
+- 中は同じ ID のプロジェクト（種類付き）として読む。中の素材は `items.*` で読み書きし、`folders.files`・`read`・`readText`・`write`・`remove` は使えない
+- 開くと画面の帯に素材の一覧（プロジェクトのページ）への入口が出る。プロジェクトのページの帯には画面を開く入口が出る
+- プラグインがないときや無効なときは、開くとプロジェクトのページが開き、中の素材を扱うことができる
 
 ## action
 

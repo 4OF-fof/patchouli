@@ -118,6 +118,7 @@ fn split_folders(
             .cache()
             .folders()?
             .into_iter()
+            .filter(|f| !f.assets)
             .map(|f| f.name)
             .collect())
     })

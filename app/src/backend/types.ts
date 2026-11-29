@@ -255,7 +255,7 @@ export interface UnusedPlugin {
 /** 拡張フォルダの操作。中の読み書きはプラグインが ops で行う。一覧は onChanged で届く。 */
 export interface FolderActions {
   /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
-  create: (type: string, name: string) => Promise<{ id: string; name: string }>
+  create: (type: string, name: string) => Promise<{ id: string; name: string; assets: boolean }>
   rename: (id: string, name: string) => Promise<void>
   /** フォルダと .meta をごみ箱に移す。 */
   delete: (id: string) => Promise<void>

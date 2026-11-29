@@ -9,6 +9,8 @@ export interface Folder {
   cover: FolderCover
   mtime: number
   touched: string
+  /** 中のファイルを素材として扱う。中は同じ ID のプロジェクトとして読む */
+  assets: boolean
 }
 
 /** プラグインが決めるカードの表紙。image は中の画像のパス */

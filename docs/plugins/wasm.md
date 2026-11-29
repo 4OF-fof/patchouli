@@ -235,4 +235,5 @@ crate-type = ["cdylib"]
 - `files::create` で作成したファイルには、`write` でデータを書き込むか、`commands::run` の引数に渡して外部コマンドに出力させる
 - `items::replace` は `source` の拡張子に合わせて対象ファイルを置き換え、元のファイルは削除される。名前・タグ・メモは維持される
 - `folders` で扱えるのは `plugin.json` の `folder` の `handles` に書いた自分の種類だけ。種類は `<プラグイン ID>/<名前>` で渡す。パスは `/` 区切りで、`write` は一時ファイルに書いてから置き換え、途中のフォルダは作る
+- 中を素材として扱う拡張フォルダ（[manifest.md](manifest.md#assets)）では `files`・`read`・`write`・`remove` は使えない
 - `search` は AI 機能が有効かつモデルがインストールされている場合のみ使用できる。`content` は AI 検索と同じインデックスを使用するため、インデックス未作成の項目は結果に含まれない

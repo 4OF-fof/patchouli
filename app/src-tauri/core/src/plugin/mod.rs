@@ -317,6 +317,9 @@ pub struct Capability {
     pub fetch: Vec<FetchTo>,
     #[serde(default)]
     pub dependencies: Deps,
+    /// folder で、中のファイルを素材として扱う種類。handles のうちのもの。
+    #[serde(default)]
+    pub assets: Vec<String>,
 }
 
 /// 設定の値（URL かホスト名）が指すホスト。
@@ -450,6 +453,9 @@ impl Manifest {
                         v.to_ascii_lowercase()
                     };
                 }
+            }
+            for v in &mut cap.assets {
+                *v = v.to_ascii_lowercase();
             }
         }
         Ok(m)
@@ -1314,6 +1320,19 @@ impl Registry {
                 })
             })
             .collect()
+    }
+
+    /// 種類（<プラグイン ID>/<名前>）の拡張フォルダを、中のファイルを素材として扱う形で作るか。
+    pub fn folder_assets(&self, kind: &str) -> bool {
+        let Some((id, name)) = kind.split_once('/') else {
+            return false;
+        };
+        self.plugins.iter().any(|p| {
+            p.manifest.id == id
+                && p.manifest
+                    .cap(Type::Folder)
+                    .is_some_and(|c| c.assets.iter().any(|a| a == name))
+        })
     }
 
     pub fn icons(&self) -> Vec<IconSet> {
@@ -2203,6 +2222,17 @@ fn check(p: &Loaded) -> Vec<Problem> {
             out.push(error(format!(
                 "{n} に on は指定できません（action にだけ指定できます）"
             )));
+        }
+        if t != Type::Folder && !c.assets.is_empty() {
+            out.push(error(format!(
+                "{n} に assets は指定できません（folder にだけ指定できます）"
+            )));
+        } else {
+            for v in c.assets.iter().filter(|v| !c.handles.list().contains(v)) {
+                out.push(error(format!(
+                    "folder の assets の「{v}」が handles にありません"
+                )));
+            }
         }
         for x in &c.permissions {
             if !rules().permitted(x) {

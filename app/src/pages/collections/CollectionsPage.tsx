@@ -174,17 +174,19 @@ export function CollectionsPage() {
     })
   }
 
+  // 種類付きのプロジェクトは、拡張フォルダとして並べる
   const sorted = createMemo(() => {
     const l = lib()
+    const plain = l.projects.filter((p) => p.type === undefined)
     const key = new Map(
-      l.projects.map((p) => {
+      plain.map((p) => {
         const items = l.inProject(p.name)
         if (sortBy() === 'count') return [p.name, -items.length]
         return [p.name, p.touched.startsWith('今日') ? 0 : newestMoved(items, 999)]
       }),
     )
     const k = (p: Project) => key.get(p.name) ?? 0
-    return l.projects.toSorted(sortBy() === 'name' ? byName : (a, b) => k(a) - k(b) || byName(a, b))
+    return plain.toSorted(sortBy() === 'name' ? byName : (a, b) => k(a) - k(b) || byName(a, b))
   })
   // そのプロジェクトだけを出すピンがあるもの
   const pinnedNames = createMemo(
@@ -267,7 +269,7 @@ export function CollectionsPage() {
     </div>
   )
 
-  const total = () => lib().projects.length + folders().length + smartFolders().length
+  const total = () => sorted().length + folders().length + smartFolders().length
   const pinnedCount = () => pinned().length + pinnedFolders().length + pinnedSmart().length
 
   return (
@@ -378,16 +380,20 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
   )
 }
 
-/** 拡張フォルダのカード。表紙は受け持つプラグインが決め、プラグインがなければそのわけを出す。 */
+/** 拡張フォルダのカード。表紙は受け持つプラグインが決め、プラグインがなければそのわけを出す。
+ * 中を素材として扱うもので表紙がなければ、中の素材を並べる。 */
 function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
   const backend = useBackend()
-  const { screens } = useLibrary()
+  const { lib, screens } = useLibrary()
   const plugins = usePlugins()
   const screen = () => folderScreen(screens(), props.folder.type)
   const plugin = () => plugins.pluginOf(splitType(props.folder.type).plugin)
-  const cover = () => {
+  const faces = () => {
     const image = props.folder.cover.image
-    return image && backend.folders?.url(props.folder.name, image)
+    const src = image && backend.folders?.url(props.folder.name, image)
+    if (src) return [{ src }]
+    const p = props.folder.assets ? lib().projectBy.get(props.folder.name) : undefined
+    return p ? coverOf(lib(), p, 5).map(coverTile) : []
   }
   return (
     <button
@@ -397,13 +403,15 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
       {...middleClick(() => props.onOpen())}
       onContextMenu={(e) => props.onMenu(e)}
     >
-      <span class={styles.faces} data-n={cover() ? 1 : 0} aria-hidden="true">
-        <Show when={cover()} fallback={<Icon name={screen()?.icon ?? 'warning'} size={24} />}>
-          {(src) => (
-            <span class={styles.face}>
-              <Thumb src={src()} menu={false} />
-            </span>
-          )}
+      <span class={styles.faces} data-n={faces().length} aria-hidden="true">
+        <Show when={faces().length} fallback={<Icon name={screen()?.icon ?? 'warning'} size={24} />}>
+          <For each={faces()}>
+            {(f) => (
+              <span class={styles.face}>
+                <Thumb {...f} menu={false} />
+              </span>
+            )}
+          </For>
         </Show>
       </span>
       <span class={styles.row}>

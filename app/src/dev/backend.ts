@@ -54,20 +54,38 @@ export function sampleBackend(): Backend {
     const f = filesIn(id)[path]
     return typeof f === 'object' ? byName.get(f.item) : undefined
   }
-  const folders = spec.folders.map((f) => {
-    const mtime = TODAY.getTime() - f.moved * 864e5
-    return {
-      id: f.id,
-      name: f.name,
-      type: f.type,
-      cover: f.cover,
-      mtime,
-      touched: touchedLabel(TODAY, new Date(mtime)),
-    }
-  })
+  const folders = [
+    ...spec.folders.map((f) => {
+      const mtime = TODAY.getTime() - f.moved * 864e5
+      return {
+        id: f.id,
+        name: f.name,
+        type: f.type,
+        cover: f.cover,
+        mtime,
+        touched: touchedLabel(TODAY, new Date(mtime)),
+        assets: false,
+      }
+    }),
+    ...spec.projects.flatMap((p) =>
+      p.type === undefined
+        ? []
+        : [
+            {
+              id: p.id,
+              name: p.name,
+              type: p.type,
+              cover: {},
+              mtime: TODAY.getTime(),
+              touched: p.touched,
+              assets: true,
+            },
+          ],
+    ),
+  ]
   return {
     folders: {
-      create: async (_, name) => ({ id: `folder-${++n}`, name }),
+      create: async (_, name) => ({ id: `folder-${++n}`, name, assets: false }),
       rename: async () => {},
       delete: async () => {},
       files: async (id) => {
