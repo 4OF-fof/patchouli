@@ -140,16 +140,20 @@ async function fromScripts(scripts: ScriptInfo[]) {
   const modOf = (s: ScriptInfo, t: ScriptInfo['types'][number]) =>
     s.types.includes(t) ? mods.get(s.plugin) : undefined
   const screens = scripts.flatMap((s): ScreenInfo[] =>
-    Object.entries(modOf(s, 'page')?.screens ?? {}).map(([id, d]) => ({
-      id,
-      label: d.label,
-      icon: pluginIcon(s.plugin, d.icon),
-      app: d.app ?? true,
-      tab: d.tab ?? true,
-      ...(typeof d.project === 'string' && d.project && { project: d.project }),
-      plugin: s.plugin,
-      module: s.module,
-    })),
+    Object.entries((modOf(s, 'page') ?? modOf(s, 'folder'))?.screens ?? {}).map(([id, d]) => {
+      const folder = typeof d.folder === 'string' && s.folders?.includes(d.folder) ? d.folder : undefined
+      return {
+        id,
+        label: d.label,
+        icon: pluginIcon(s.plugin, d.icon),
+        app: d.app ?? !folder,
+        tab: d.tab ?? true,
+        ...(typeof d.project === 'string' && d.project && { project: d.project }),
+        ...(folder && { folder }),
+        plugin: s.plugin,
+        module: s.module,
+      }
+    }),
   )
   const covers = scripts.flatMap((s): CoverInfo[] =>
     Object.entries(modOf(s, 'page')?.covers ?? {}).map(([card, d]) => ({
@@ -731,6 +735,17 @@ export function tauriBackend(): Backend {
       changeSubs.add(cb)
       return () => changeSubs.delete(cb)
     },
+    folders: {
+      create: (type, name) => ops.folders.create({ type, name }),
+      rename: async (id, name) => {
+        await ops.folders.rename({ id, name })
+      },
+      delete: async (id) => {
+        await ops.folders.delete({ id })
+      },
+      files: async (id) => (await ops.folders.files({ id })).files,
+    },
+    onFolderFiles: (cb) => unlistenOf(listen<string[]>('folder-files-changed', (e) => cb(e.payload))),
     plugins: () => invoke<PluginReport>('plugins'),
     pluginActions: {
       pickZip: async () => (await invoke<string | null>('pick_plugin')) ?? undefined,

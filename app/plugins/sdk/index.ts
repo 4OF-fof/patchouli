@@ -72,7 +72,7 @@ export type Token =
 export type * from './manifest.ts'
 export type * from './ops.ts'
 
-import type { OpPlace, Ops } from './ops.ts'
+import type { OpFolder, OpPlace, Ops } from './ops.ts'
 
 /** スクリプトに渡される素材情報。 */
 export interface Item {
@@ -363,6 +363,10 @@ export interface Inspection {
 export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
   /** 右クリックメニューから開いた際に選択されていた項目。メニュー以外から開いた場合は空配列。 */
   targets(): LibraryItem[]
+  /** 拡張フォルダを開いてこの画面が開いたときの、そのフォルダ（名前を変えると新しい名前になる）。それ以外の経路では undefined。 */
+  folder(): OpFolder | undefined
+  /** 開いている拡張フォルダの中のファイルが変わったときに呼ばれるリスナーを登録する。folders.write で書いたときも呼ばれる。戻り値の関数で解除する。 */
+  onFolderChange(fn: () => void): () => void
   /** プロジェクトの右クリックメニューから開いた際のプロジェクト名。それ以外の経路では undefined。 */
   project(): string | undefined
   /** openScreen の state で渡された値。渡されていなければ undefined。 */
@@ -393,6 +397,11 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   tab?: boolean
   /** プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、api.project() でプロジェクト名を受け取る。 */
   project?: string
+  /**
+   * 拡張フォルダの種類の名前（plugin.json の folder の handles）。その種類の拡張フォルダを開くとこの画面が開き、api.folder() で受け取る。
+   * label と icon は、その種類の表示名とアイコンにも使う。folder を書いた画面は、app を省くと false になる。
+   */
+  folder?: string
   /** el 内に画面を描画する。el は画面全体の領域を持ち、溢れた内容はスクロール可能になる。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount(el: HTMLElement, api: ScreenApi<T>, host: () => Host): void | (() => void)
 }

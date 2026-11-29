@@ -146,22 +146,35 @@ fn split_folders(
     (inner, rest)
 }
 
-/// 中が変わった拡張フォルダの更新日時を読み直して、画面に送る。
+/// 中が変わった拡張フォルダを開いている画面に知らせ、更新日時を読み直して送る。
 fn touch_folders(core: &Core, id: u64, names: &HashSet<String>) {
     let changed = with_session(core.current(), |s| {
         if s.id != id {
             return Ok(None);
         }
-        s.lib.touch_folders(names)
+        let ids: Vec<String> = s
+            .lib
+            .cache()
+            .folders()?
+            .into_iter()
+            .filter(|f| names.contains(&f.name))
+            .map(|f| f.id)
+            .collect();
+        Ok(Some((ids, s.lib.touch_folders(names)?)))
     });
     match changed {
-        Ok(Some(folders)) => core.emit(
-            "library-changed",
-            &Changes {
-                folders: Some(folders),
-                ..Changes::default()
-            },
-        ),
+        Ok(Some((ids, folders))) => {
+            core.emit("folder-files-changed", &ids);
+            if let Some(folders) = folders {
+                core.emit(
+                    "library-changed",
+                    &Changes {
+                        folders: Some(folders),
+                        ..Changes::default()
+                    },
+                );
+            }
+        }
         Ok(None) => {}
         Err(e) => log::warn!("拡張フォルダを読み直せない: {e}"),
     }

@@ -29,6 +29,7 @@ pub fn permission_label(p: &str) -> &str {
         "export.file" => "ライブラリの外に書き出し",
         "delete.item" => "ごみ箱に移動",
         "app.window" => "ウィンドウを表示・アプリを終了",
+        "folder" => "拡張フォルダを読み書き",
         _ => p,
     }
 }
@@ -74,6 +75,8 @@ pub enum Reach {
     New,
     /// ライブラリ全体
     Library,
+    /// 拡張フォルダ。WASM は自分の種類のものだけ
+    Folder,
     /// ライブラリの外（ウィンドウ・クリップボード・ファイル・計算）
     Outside,
 }
@@ -144,6 +147,19 @@ const PROJECT: Param = opt(
     "プロジェクト名。グループを指定したときは、そのグループが属するプロジェクトになります",
 );
 const GROUP: Param = opt("group", "group", Kind::Str, "グループの ID");
+const FOLDER: Param = arg("id", Kind::Str, "拡張フォルダの ID");
+const FOLDER_TYPE: Param = need(
+    "type",
+    "type",
+    Kind::Str,
+    "拡張フォルダの種類（<プラグイン ID>/<名前>）",
+);
+const INNER: Param = need(
+    "path",
+    "path",
+    Kind::Str,
+    "拡張フォルダの中のパス。/ で区切る",
+);
 const TAGS: Param = opt("tags", "tag", Kind::List, "付けるタグ");
 const URL: Param = opt(
     "url",
@@ -459,6 +475,100 @@ pub const OPS: &[Op] = &[
         reach: Reach::Library,
         summary: "グループを作成。グループを指定すると、そのサブグループとして作成します",
         params: &[arg("name", Kind::Str, "グループの名前"), PROJECT, GROUP],
+    },
+    Op {
+        method: "folders.list",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダの一覧。種類を指定すると、その種類だけ",
+        params: &[opt(
+            "type",
+            "type",
+            Kind::Str,
+            "拡張フォルダの種類（<プラグイン ID>/<名前>）",
+        )],
+    },
+    Op {
+        method: "folders.create",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "ライブラリの直下に拡張フォルダを作成。名前が重なったら番号を付けます",
+        params: &[FOLDER_TYPE, need("name", "name", Kind::Str, "名前")],
+    },
+    Op {
+        method: "folders.rename",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダの名前を変更",
+        params: &[FOLDER, need("name", "name", Kind::Str, "新しい名前")],
+    },
+    Op {
+        method: "folders.delete",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダをごみ箱に移動",
+        params: &[FOLDER],
+    },
+    Op {
+        method: "folders.files",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダの中のファイルの一覧（サブフォルダの中を含む）",
+        params: &[FOLDER],
+    },
+    Op {
+        method: "folders.read",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダの中のファイルを Base64 で読み取り",
+        params: &[FOLDER, INNER],
+    },
+    Op {
+        method: "folders.readText",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダの中のファイルを文字列で読み取り",
+        params: &[FOLDER, INNER],
+    },
+    Op {
+        method: "folders.write",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダの中にファイルを書き込み。途中のフォルダは作成します",
+        params: &[
+            FOLDER,
+            INNER,
+            opt("data", "data", Kind::Text, "ファイルの中身（Base64）"),
+            opt("text", "text", Kind::Text, "ファイルの中身（文字列）"),
+        ],
+    },
+    Op {
+        method: "folders.remove",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダの中のファイルかフォルダを削除",
+        params: &[FOLDER, INNER],
+    },
+    Op {
+        method: "folders.setCover",
+        cli: &[],
+        permission: "folder",
+        reach: Reach::Folder,
+        summary: "拡張フォルダのカードの表紙を設定。省略したものは消します",
+        params: &[
+            FOLDER,
+            opt("image", "image", Kind::Str, "表紙にする中の画像のパス"),
+            opt("text", "text", Kind::Str, "カードに出す説明 1 行"),
+        ],
     },
     Op {
         method: "tags.rename",

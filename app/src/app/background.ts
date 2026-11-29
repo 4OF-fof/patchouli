@@ -17,6 +17,7 @@ import {
   withSuggestions,
   withThumbs,
 } from '../model/library'
+import type { Folder } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 import type { TidyDecision } from './edits'
 import type { Tab, View } from './view'
@@ -65,6 +66,7 @@ export interface BackgroundDeps {
   backend: Backend
   lib: Accessor<Library>
   setLib: (l: Library) => void
+  setFolders: (f: Folder[]) => void
   setSmartFolders: (f: SmartFolder[]) => void
   setOrphans: (o: Orphan[]) => void
   setOrphansHeld: (held: boolean) => void
@@ -79,7 +81,7 @@ export interface BackgroundDeps {
 
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
-  const { backend, lib, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
+  const { backend, lib, setLib, setFolders, setSmartFolders, setOrphans, setOrphansHeld } = d
   const { currentTab, view, peek, editors, approveTags, forget, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
@@ -125,6 +127,7 @@ export function createBackground(d: BackgroundDeps) {
     backend.onChanged?.((c) => {
       const s = c.state
       setLib(withChanged(lib(), c.items, c.removed, c.projects, c.tagCovers, s?.pins, c.groups))
+      if (c.folders) setFolders(c.folders)
       if (c.removed.length) forget(c.removed)
       if (s?.smartFolders) setSmartFolders(s.smartFolders)
       if (c.orphans) {

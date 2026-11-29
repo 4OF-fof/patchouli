@@ -36,6 +36,7 @@ import {
 import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
 import { type Library, hasTag, tagClash } from './model/library'
+import type { Folder } from './model/folder'
 import type { SmartFolder } from './model/smartFolder'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
@@ -72,6 +73,7 @@ import { RenameDialog } from './shell/dialogs/RenameDialog'
 export interface AppProps {
   lib: Library
   backend: Backend
+  folders?: Folder[]
   smartFolders?: SmartFolder[]
   /** 前に開いていたタブとピン。 */
   tabs?: SavedTabs
@@ -136,11 +138,12 @@ export function App(props: AppProps) {
   const library = createLibraryState({
     lib: props.lib,
     screens: props.screens,
+    folders: props.folders,
     smartFolders: props.smartFolders,
     backend,
     persist,
   })
-  const { lib, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
+  const { lib, setLib, screens, setScreens, setFolders, smartFolders, setSmartFolders, saveState } = library
   const views = createViews({ lib, screens, smartFolders })
   const { labelOf, iconOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
@@ -302,6 +305,7 @@ export function App(props: AppProps) {
     backend,
     lib,
     setLib,
+    setFolders,
     setSmartFolders,
     setOrphans,
     setOrphansHeld,

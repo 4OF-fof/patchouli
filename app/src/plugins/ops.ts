@@ -41,6 +41,18 @@ export const opsOf = (op: OpCall): Ops => ({
   groups: {
     create: (p) => op('groups.create', p),
   },
+  folders: {
+    list: (p = {}) => op('folders.list', p),
+    create: (p) => op('folders.create', p),
+    rename: (p) => op('folders.rename', p),
+    delete: (p) => op('folders.delete', p),
+    files: (p) => op('folders.files', p),
+    read: (p) => op('folders.read', p),
+    readText: (p) => op('folders.readText', p),
+    write: (p) => op('folders.write', p),
+    remove: (p) => op('folders.remove', p),
+    setCover: (p) => op('folders.setCover', p),
+  },
   search: {
     content: (p) => op('search.content', p),
     embed: (p) => op('search.embed', p),

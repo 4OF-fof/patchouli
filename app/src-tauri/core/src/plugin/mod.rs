@@ -156,15 +156,18 @@ pub enum Type {
     Action,
     /// 素材の詳細欄に足す節と、検索に使う文。
     Inspect,
+    /// 拡張フォルダの種類。
+    Folder,
 }
 
-pub const TYPES: [Type; 6] = [
+pub const TYPES: [Type; 7] = [
     Type::Format,
     Type::Link,
     Type::Note,
     Type::Page,
     Type::Action,
     Type::Inspect,
+    Type::Folder,
 ];
 
 impl Type {
@@ -176,6 +179,7 @@ impl Type {
             Type::Page => "page",
             Type::Action => "action",
             Type::Inspect => "inspect",
+            Type::Folder => "folder",
         }
     }
 
@@ -191,8 +195,11 @@ impl Type {
         }
     }
 
-    /// permissions に書ける権限か。作る権限は action と page に、書き換える・外に出す権限は action にだけ書ける。
+    /// permissions に書ける権限か。作る権限は action と page に、書き換える・外に出す権限は action に、拡張フォルダの権限は page にだけ書ける。
     fn allows(self, permission: &str) -> bool {
+        if permission == "folder" {
+            return self == Type::Page;
+        }
         self == Type::Action
             || (self == Type::Page && permission.starts_with("create."))
             || !changes(permission)
@@ -334,6 +341,7 @@ pub struct Rules {
     id: regex::Regex,
     fetch_host: regex::Regex,
     code_lang: regex::Regex,
+    folder_kind: regex::Regex,
     /// type ごとの、本体が使うので handles に書けない値。
     reserved: HashMap<Type, Vec<String>>,
     /// permissions に書けるもの。コアの操作の一覧の権限の名前。
@@ -346,6 +354,7 @@ struct RulesJson {
     id: String,
     fetch_host: String,
     code_lang: String,
+    folder_kind: String,
     reserved: HashMap<Type, Vec<String>>,
     permissions: Vec<String>,
 }
@@ -360,6 +369,7 @@ pub fn rules() -> &'static Rules {
             id: re(&j.id),
             fetch_host: re(&j.fetch_host),
             code_lang: re(&j.code_lang),
+            folder_kind: re(&j.folder_kind),
             reserved: j.reserved,
             permissions: j.permissions,
         }
@@ -755,6 +765,9 @@ pub struct ScriptInfo {
     pub ui: UiRef,
     pub name: String,
     pub types: Vec<Type>,
+    /// plugin.json の folder の handles。拡張フォルダの種類の名前
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
 }
 
 /// コードブロックの言語ごとに描くもの。画面に渡す。
@@ -1292,6 +1305,11 @@ impl Registry {
                 Some(ScriptInfo {
                     ui: self.ui(i)?,
                     name: p.manifest.name.clone(),
+                    folders: if types.contains(&Type::Folder) {
+                        p.manifest.handles(Type::Folder).to_vec()
+                    } else {
+                        Vec::new()
+                    },
                     types,
                 })
             })
@@ -2120,6 +2138,7 @@ fn serves(p: &Loaded, t: Type) -> bool {
         Type::Note => wasm(runtime::Role::Code) || script || p.builtin,
         Type::Action => wasm(runtime::Role::Menu) || wasm(runtime::Role::Hook),
         Type::Inspect => wasm(runtime::Role::Inspect),
+        Type::Folder => script,
     }
 }
 
@@ -2139,13 +2158,31 @@ fn check(p: &Loaded) -> Vec<Problem> {
             (Handles::Every(Every::Unknown), Type::Action) => out.push(error(
                 "action の handles には、拡張子の配列または all・files を指定してください".into(),
             )),
-            (Handles::Every(_), Type::Format | Type::Link | Type::Note | Type::Inspect) => {
+            (
+                Handles::Every(_),
+                Type::Format | Type::Link | Type::Note | Type::Inspect | Type::Folder,
+            ) => {
                 out.push(error(format!("{n} の handles には配列を指定してください")));
             }
-            (Handles::List(l), Type::Format | Type::Link | Type::Note | Type::Inspect)
-                if l.is_empty() =>
-            {
+            (
+                Handles::List(l),
+                Type::Format | Type::Link | Type::Note | Type::Inspect | Type::Folder,
+            ) if l.is_empty() => {
                 out.push(error(format!("{n} の handles が空です")));
+            }
+            (Handles::List(l), Type::Folder) => {
+                let mut seen = HashSet::new();
+                for v in l {
+                    if !rules().folder_kind.is_match(v) {
+                        out.push(error(format!(
+                            "folder の handles の「{v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）"
+                        )));
+                    } else if !seen.insert(v) {
+                        out.push(error(format!(
+                            "「{v}」が folder の handles に重複して指定されています"
+                        )));
+                    }
+                }
             }
             _ => {}
         }
@@ -2175,7 +2212,7 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 )));
             } else if !t.allows(x) {
                 out.push(error(format!(
-                    "{n} の permissions に「{x}」は指定できません（create.* は action と page に、write.*・export.* は action にだけ指定できます）"
+                    "{n} の permissions に「{x}」は指定できません（create.* は action と page に、write.*・export.* は action に、folder は page にだけ指定できます）"
                 )));
             }
         }
@@ -2220,6 +2257,7 @@ fn check(p: &Loaded) -> Vec<Problem> {
             Type::Action => {
                 "action を使うには、menu か hook を export した plugin.wasm が必要です".into()
             }
+            Type::Folder => "folder を使うには script.js が必要です".into(),
         }));
     }
     if let (Some(c), Some(w)) = (m.cap(Type::Action), &p.wasm) {

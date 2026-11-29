@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::ai::{embed, search};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
-use crate::library::{Changes, ItemPatch, ListDiff, Place, StoredItem, shortcut};
+use crate::library::{Changes, ItemPatch, ListDiff, Place, StoredItem, folder, shortcut};
 use crate::net::{self, Url};
 use crate::plugin::{HookEvent, hooks};
 use crate::session::{Current, with, with_session};
@@ -233,7 +233,90 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             changed(core, vec![], vec![id]);
             Ok(Value::Null)
         }
+        m if m.starts_with("folders.") => folders(core, cur, m, p),
         _ => Err(format!("操作「{method}」は存在しません")),
+    }
+}
+
+fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value, String> {
+    let emit_folders = |core: &Core| -> Result<(), String> {
+        let folders = with(cur, |l| l.cache().folders())?;
+        emit(
+            core,
+            Changes {
+                folders: Some(folders),
+                ..Changes::default()
+            },
+        );
+        Ok(())
+    };
+    if method == "folders.list" {
+        let kind = opt_text(p, "type");
+        let folders: Vec<Value> = with(cur, |l| l.cache().folders())?
+            .into_iter()
+            .filter(|f| kind.as_ref().is_none_or(|k| *k == f.kind))
+            .map(|f| json!({ "id": f.id, "name": f.name, "type": f.kind, "mtime": f.mtime }))
+            .collect();
+        return Ok(json!({ "folders": folders }));
+    }
+    if method == "folders.create" {
+        let f = with(cur, |l| {
+            l.create_folder(&text(p, "type")?, &text(p, "name")?)
+        })?;
+        emit_folders(core)?;
+        return Ok(json!({ "id": f.id, "name": f.name }));
+    }
+    let id = text(p, "id")?;
+    match method {
+        "folders.rename" => {
+            let name = text(p, "name")?;
+            with(cur, |l| l.rename_folder(&id, &name))?;
+            recheck(core)?;
+            Ok(json!({ "name": name }))
+        }
+        "folders.delete" => {
+            let r = with(cur, |l| l.delete_folder(&id));
+            recheck(core)?;
+            r.map(|()| Value::Null)
+        }
+        "folders.setCover" => {
+            let cover = folder::FolderCover {
+                image: opt_text(p, "image"),
+                text: opt_text(p, "text"),
+            };
+            with(cur, |l| l.set_folder_cover(&id, cover))?;
+            emit_folders(core)?;
+            Ok(Value::Null)
+        }
+        _ => {
+            let (_, dir) = with(cur, |l| l.folder(&id))?;
+            match method {
+                "folders.files" => Ok(json!({ "files": folder::files(&dir) })),
+                "folders.read" => {
+                    let data = folder::read_file(&dir, &text(p, "path")?)?;
+                    Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(data) }))
+                }
+                "folders.readText" => {
+                    let path = text(p, "path")?;
+                    let text = String::from_utf8(folder::read_file(&dir, &path)?)
+                        .map_err(|_| format!("{path}: UTF-8 の文字列として読めません"))?;
+                    Ok(json!({ "text": text }))
+                }
+                "folders.write" => {
+                    let data = match opt_text(p, "text") {
+                        Some(t) => t.into_bytes(),
+                        None => base64_of(p)?,
+                    };
+                    folder::write_file(&dir, &text(p, "path")?, &data)?;
+                    Ok(Value::Null)
+                }
+                "folders.remove" => {
+                    folder::remove_file(&dir, &text(p, "path")?)?;
+                    Ok(Value::Null)
+                }
+                _ => Err(format!("操作「{method}」は存在しません")),
+            }
+        }
     }
 }
 

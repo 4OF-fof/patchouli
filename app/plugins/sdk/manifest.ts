@@ -9,8 +9,9 @@ import rules from './rules.json' with { type: 'json' }
  * - page: カスタム画面と概要カード。スクリプトが描画し、画面から呼ぶ処理を WASM の page-call、裏で動かす処理を WASM の job が受け持つ
  * - action: 右クリックメニューとフック。WASM の menu・run-menu・hook が処理する
  * - inspect: 素材の詳細欄に足す節と、検索に使う文。WASM の inspect がファイルを読み、スクリプトがあれば節を描画する
+ * - folder: 拡張フォルダの種類。スクリプトの screens のうち folder にその種類を書いた画面が開く
  */
-export type Type = 'format' | 'link' | 'note' | 'page' | 'action' | 'inspect'
+export type Type = 'format' | 'link' | 'note' | 'page' | 'action' | 'inspect' | 'folder'
 
 /**
  * action が動くとき。
@@ -25,7 +26,7 @@ export type On = 'menu' | 'added' | 'changed' | 'edited'
 
 /**
  * 機能に許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
- * format と inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
+ * format と inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action に、拡張フォルダの読み書き（folder）は page にだけ指定できる。
  */
 export type Permission =
   | 'read.metadata'
@@ -39,6 +40,7 @@ export type Permission =
   | 'write.asset'
   | 'export.clipboard'
   | 'export.file'
+  | 'folder'
 
 /** 外部コマンドのバージョン取得方法。args で実行し、出力から正規表現 pattern でバージョン文字列を抽出する（キャプチャグループがあれば第 1 グループ）。 */
 export interface Probe {
@@ -84,7 +86,8 @@ export type FetchTo = string | { setting: string }
 export interface Capability {
   /**
    * 扱う対象。format・inspect は拡張子、link はホスト名（サブドメインも含む）、note はコードブロックの言語名、
-   * action は拡張子の配列か all（ノートを含む全項目）・files（ノートを除く全ファイル）のいずれか（ノートの拡張子は md）。
+   * action は拡張子の配列か all（ノートを含む全項目）・files（ノートを除く全ファイル）のいずれか（ノートの拡張子は md）、
+   * folder は拡張フォルダの種類の名前（英小文字・数字・_・-）。ライブラリでは「<プラグイン ID>/<名前>」として保存される。
    * 拡張子と言語名は小文字に正規化される。format・link・note の同じ値を複数のプラグインが指定した場合は、設定で選んだもの（未選択なら後からインストールしたもの）が使われる。
    */
   handles?: string[] | 'all' | 'files'
@@ -156,9 +159,11 @@ const ON: readonly string[] = ['menu', 'added', 'changed', 'edited'] satisfies O
 
 /** t の permissions に書ける権限か。src-tauri/core/src/plugin/mod.rs の Type::allows と合わせる。 */
 const allows = (t: string, p: string) =>
-  t === 'action' ||
-  (t === 'page' && p.startsWith('create.')) ||
-  !['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
+  p === 'folder'
+    ? t === 'page'
+    : t === 'action' ||
+      (t === 'page' && p.startsWith('create.')) ||
+      !['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
 
 /**
  * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。
@@ -195,6 +200,8 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
         warnings.push(`${t} の handles の「${v}」は予約されているため使用できません`)
       if (t === 'note' && !new RegExp(rules.codeLang).test(v))
         errors.push(`note の handles の「${v}」に空白や \` は使用できません`)
+      if (t === 'folder' && !new RegExp(rules.folderKind).test(v))
+        errors.push(`folder の handles の「${v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）`)
       if (t !== 'link' && v !== v.toLowerCase()) warnings.push(`${t} の handles の「${v}」は小文字として扱われます`)
     }
     for (const x of c.permissions ?? [])
@@ -204,7 +211,7 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
         )
       else if (!allows(t, x))
         errors.push(
-          `${t} の permissions に「${x}」は指定できません（create.* は action と page に、write.*・export.* は action にだけ指定できます）`,
+          `${t} の permissions に「${x}」は指定できません（create.* は action と page に、write.*・export.* は action に、folder は page にだけ指定できます）`,
         )
     for (const f of c.fetch ?? [])
       if (typeof f !== 'string') {

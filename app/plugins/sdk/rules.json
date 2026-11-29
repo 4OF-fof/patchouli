@@ -4,7 +4,8 @@
   "fetchHost": "^(localhost|[^.]+(\\.[^.]+)+)$",
   "codeLang": "^[^\\s`]+$",
   "reserved": { "format": ["url"], "note": ["math"] },
-  "types": ["format", "link", "note", "page", "action", "inspect"],
+  "folderKind": "^[a-z0-9][a-z0-9_-]*$",
+  "types": ["format", "link", "note", "page", "action", "inspect", "folder"],
   "permissions": [
     "read.metadata",
     "read.note",
@@ -16,6 +17,7 @@
     "create.asset",
     "write.asset",
     "export.clipboard",
-    "export.file"
+    "export.file",
+    "folder"
   ]
 }

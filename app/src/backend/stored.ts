@@ -12,6 +12,7 @@ import {
   frameRatio,
   touchedLabel,
 } from '../model/library'
+import type { Folder, FolderCover } from '../model/folder'
 import { smartFoldersOf } from '../model/smartFolder'
 import { isSiteIcon } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
@@ -55,6 +56,14 @@ export interface StoredProject {
   mtime: number
 }
 
+export interface StoredFolder {
+  id: string
+  name: string
+  type: string
+  cover: FolderCover
+  mtime: number
+}
+
 export interface StoredGroup {
   id: string
   name: string
@@ -72,6 +81,7 @@ export interface StoredLibrary<I extends StoredItem = StoredItem> {
   library?: { id: string; name: string }
   items: I[]
   projects: StoredProject[]
+  folders: StoredFolder[]
   groups: StoredGroup[]
   state: StoredState
   tagCovers: Record<string, TagCoverPart[]>
@@ -85,6 +95,7 @@ export interface StoredChanged<I extends StoredItem = StoredItem> {
   items: I[]
   removed: string[]
   projects?: StoredProject[]
+  folders?: StoredFolder[]
   groups?: StoredGroup[]
   state?: StoredState
   tagCovers?: Record<string, TagCoverPart[]>
@@ -175,6 +186,18 @@ export const toGroup = (s: StoredGroup, today: Date): Group => ({
   mtime: s.mtime,
 })
 
+export const toFolder = (s: StoredFolder, today: Date): Folder => ({
+  id: s.id,
+  name: s.name,
+  type: s.type,
+  cover: s.cover,
+  mtime: s.mtime,
+  touched: touchedLabel(today, new Date(s.mtime)),
+})
+
+const toFolders = (s: StoredFolder[], today: Date) =>
+  s.toSorted((a, b) => b.mtime - a.mtime).map((f) => toFolder(f, today))
+
 // 並びにだけ書かれた知らない id は、中身のない種類として届くので外す
 const toTagCovers = (s: Record<string, TagCoverPart[]>) =>
   new Map(Object.entries(s).map(([t, c]) => [t, c.filter((x) => known(TAG_COVER_TYPES, x))]))
@@ -195,6 +218,7 @@ export function toOpened<I extends StoredItem>(s: StoredLibrary<I>, today: Date,
       formats,
       s.groups.map((g) => toGroup(g, today)),
     ),
+    folders: toFolders(s.folders, today),
     smartFolders: smartFoldersOf(s.state.smartFolders),
     tabs: s.tabs,
     orphans: s.orphans,
@@ -220,6 +244,7 @@ export const toChanged = <I extends StoredItem>(
   ...(s.projects && {
     projects: s.projects.toSorted((a, b) => b.mtime - a.mtime).map((p) => toProject(p, today)),
   }),
+  ...(s.folders && { folders: toFolders(s.folders, today) }),
   ...(s.groups && { groups: s.groups.map((g) => toGroup(g, today)) }),
   ...(s.state && { state: stateOf(s.state) }),
   ...(s.tagCovers && { tagCovers: toTagCovers(s.tagCovers) }),

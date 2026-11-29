@@ -12,6 +12,7 @@ export const PERMISSION: Record<Permission, string> = {
   'write.asset': 'ファイルの置き換え',
   'export.clipboard': 'クリップボードへのコピー',
   'export.file': 'ファイルの書き出し',
+  folder: '拡張フォルダの読み書き',
 }
 
 export const SCRIPT_ACCESS = {

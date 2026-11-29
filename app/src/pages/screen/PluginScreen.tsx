@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo } from 'solid-js'
+import { Show, createEffect, createMemo, onCleanup } from 'solid-js'
 import type { LibraryItem, ScreenApi } from '../../../plugins/sdk'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
@@ -11,9 +11,9 @@ import { EmptyState } from '@patchouli/ui'
 import { type ScreenView, screenOfView } from '.'
 import styles from './PluginScreen.module.css'
 
-/** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。 */
-export function PluginScreen(props: { view: ScreenView }) {
-  const { lib, screens } = useLibrary()
+/** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。folder は開いた拡張フォルダの ID。 */
+export function PluginScreen(props: { view: ScreenView; folder?: string }) {
+  const { lib, screens, folders } = useLibrary()
   const backend = useBackend()
   const nav = useNav()
   const plugins = usePlugins()
@@ -40,6 +40,12 @@ export function PluginScreen(props: { view: ScreenView }) {
     if (!it) throw new Error(`項目「${id}」が見つかりません`)
     return it
   }
+  const folderSubs = new Set<() => void>()
+  onCleanup(
+    backend.onFolderFiles?.((ids) => {
+      if (props.folder && ids.includes(props.folder)) for (const fn of folderSubs) fn()
+    }) ?? (() => {}),
+  )
   const own = backend.ownApi?.(v.plugin) ?? NO_OWN
   const band = { meta: document.createElement('span'), tools: document.createElement('span') }
   band.meta.className = styles.band
@@ -49,6 +55,14 @@ export function PluginScreen(props: { view: ScreenView }) {
     ...plugins.pageOf(v.plugin),
     targets: () => (v.targets ?? []).flatMap((id) => api.item(id) ?? []),
     project: () => v.project,
+    folder: () => {
+      const f = props.folder === undefined ? undefined : folders().find((x) => x.id === props.folder)
+      return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime }
+    },
+    onFolderChange: (fn) => {
+      folderSubs.add(fn)
+      return () => folderSubs.delete(fn)
+    },
     state: () => v.state,
     items: Object.assign(() => items(), own.items),
     item: (id) => {

@@ -55,6 +55,26 @@ export interface OpGroup {
   parent: string | null
 }
 
+/** 拡張フォルダ。 */
+export interface OpFolder {
+  id: string
+  name: string
+  /** 種類（<プラグイン ID>/<名前>）。 */
+  type: string
+  /** 更新日時（ミリ秒）。中のファイルの更新も含む。 */
+  mtime: number
+}
+
+/** 拡張フォルダの中のファイル。 */
+export interface OpFolderFile {
+  /** フォルダからのパス。/ で区切る。 */
+  path: string
+  /** 大きさ（バイト）。 */
+  size: number
+  /** 更新日時（ミリ秒）。 */
+  mtime: number
+}
+
 export interface Ops {
   library: {
     /** 開いているライブラリの場所と件数。 */
@@ -137,6 +157,27 @@ export interface Ops {
   }
   groups: {
     create(p: OpPlace & { name: string }): Promise<OpGroup>
+  }
+  /** 拡張フォルダ。WASM からは、plugin.json の folder に書いた自分の種類のものだけを扱える。 */
+  folders: {
+    /** type を省略すると、すべての種類。 */
+    list(p?: { type?: string }): Promise<{ folders: OpFolder[] }>
+    /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
+    create(p: { type: string; name: string }): Promise<{ id: string; name: string }>
+    rename(p: { id: string; name: string }): Promise<{ name: string }>
+    /** フォルダと .meta をごみ箱に移す。 */
+    delete(p: { id: string }): Promise<null>
+    /** サブフォルダの中を含む。 */
+    files(p: { id: string }): Promise<{ files: OpFolderFile[] }>
+    /** data は Base64。 */
+    read(p: { id: string; path: string }): Promise<{ data: string }>
+    readText(p: { id: string; path: string }): Promise<{ text: string }>
+    /** data（Base64）か text を渡す。一時ファイルに書いてから置き換え、途中のフォルダは作る。 */
+    write(p: { id: string; path: string; data?: string; text?: string }): Promise<null>
+    /** ファイルかフォルダを消す。ごみ箱には移さない。 */
+    remove(p: { id: string; path: string }): Promise<null>
+    /** カードの表紙。image は中の画像のパス、text は説明 1 行。省略したものは消す。 */
+    setCover(p: { id: string; image?: string; text?: string }): Promise<null>
   }
   search: {
     /** AI 検索。AI 機能と AI 検索が有効なときだけ使用できる。at は当たった区間の始まり（秒）。limit の既定は 20。 */

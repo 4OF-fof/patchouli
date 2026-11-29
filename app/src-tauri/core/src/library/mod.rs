@@ -1599,9 +1599,28 @@ impl Library {
             id,
             name,
             kind: kind.to_owned(),
+            cover: folder::FolderCover::default(),
             mtime: mtime_of(&meta),
         };
         self.mark(&dir);
+        logged(self.cache.put_folder(&f));
+        Ok(f)
+    }
+
+    /// 表紙の画像のパスは、中のパスとして使える形かだけを確かめる。
+    pub fn set_folder_cover(
+        &mut self,
+        id: &str,
+        cover: folder::FolderCover,
+    ) -> Result<StoredFolder, String> {
+        let (f, dir) = self.folder(id)?;
+        if let Some(image) = &cover.image {
+            folder::inner(&dir, image)?;
+        }
+        let meta = meta_path(&dir);
+        folder::put_cover(&meta, &cover)?;
+        self.mark(&dir);
+        let f = folder::covered(&self.root, &f, cover);
         logged(self.cache.put_folder(&f));
         Ok(f)
     }

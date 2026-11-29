@@ -96,6 +96,8 @@ export interface LinkInfo extends UiRef {
 export interface ScriptInfo extends UiRef {
   name: string
   types: Type[]
+  /** plugin.json の folder の handles。 */
+  folders?: string[]
 }
 
 /** コードブロックを描くもの。app は本体で、WASM もスクリプトもないコア機能だけが使う。 */
@@ -143,6 +145,8 @@ export interface ScreenInfo extends UiRef {
   tab: boolean
   /** プロジェクトの右クリックメニューに出す項目名。 */
   project?: string
+  /** 開く拡張フォルダの種類の名前。plugin.json の folder の handles に書いたものだけ */
+  folder?: string
 }
 
 export interface Problem {

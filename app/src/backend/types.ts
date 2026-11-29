@@ -26,11 +26,22 @@ import type {
   ScreenInfo,
   UiRef,
 } from '../plugins/types'
-import type { CodeImage, Detail, FetchInit, Fetched, Job, LinkApi, OwnApi, PageApi } from '../../plugins/sdk'
+import type {
+  CodeImage,
+  Detail,
+  FetchInit,
+  Fetched,
+  Job,
+  LinkApi,
+  OpFolderFile,
+  OwnApi,
+  PageApi,
+} from '../../plugins/sdk'
 import type { OpCall } from '../plugins/ops'
 import type { SearchFn } from '../model/search'
 import type { Page } from '../plugins/links'
 import type { UiApi, UiItem } from '../plugins/ui'
+import type { Folder } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 
 export interface LibraryState {
@@ -90,6 +101,7 @@ export interface Opened {
   location?: string
   /** ライブラリの名前。ないときは場所のフォルダ名を出す */
   libraryName?: string
+  folders?: Folder[]
   smartFolders: SmartFolder[]
   /** 前に開いていたタブとピン。最初の描画の前に並べる。 */
   tabs?: SavedTabs
@@ -103,6 +115,7 @@ export interface Changed {
   items: Item[]
   removed: string[]
   projects?: Project[]
+  folders?: Folder[]
   groups?: Group[]
   state?: Partial<LibraryState>
   tagCovers?: Map<string, TagCoverPart[]>
@@ -237,6 +250,17 @@ export interface UnusedPlugin {
   name: string
   version?: string
   bytes: number
+}
+
+/** 拡張フォルダの操作。中の読み書きはプラグインが ops で行う。一覧は onChanged で届く。 */
+export interface FolderActions {
+  /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
+  create(type: string, name: string): Promise<{ id: string; name: string }>
+  rename(id: string, name: string): Promise<void>
+  /** フォルダと .meta をごみ箱に移す。 */
+  delete(id: string): Promise<void>
+  /** 中のファイル。サブフォルダの中を含む。 */
+  files(id: string): Promise<OpFolderFile[]>
 }
 
 export interface TidyActions {
@@ -547,6 +571,9 @@ export interface Backend {
   importData?: (file: File, place: Place) => Promise<Item>
   onThumbnail(cb: (id: string, thumb: Thumbnail) => void): () => void
   onChanged?(cb: (c: Changed) => void): () => void
+  folders?: FolderActions
+  /** 拡張フォルダの中のファイルが変わったとき。ids は拡張フォルダの ID。 */
+  onFolderFiles?(cb: (ids: string[]) => void): () => void
   plugins(): Promise<PluginReport>
   pluginActions?: PluginActions
   pluginWork?(): Promise<PluginWork>

@@ -12,6 +12,9 @@ use super::{
 };
 use crate::store::{self, Meta};
 
+/// プラグインが決めるカードの表紙。.meta に書く。
+pub const COVER_KEY: &str = "patchouli-cover";
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredFolder {
@@ -19,7 +22,32 @@ pub struct StoredFolder {
     pub name: String,
     #[serde(rename = "type")]
     pub kind: String,
+    #[serde(default)]
+    pub cover: FolderCover,
     pub mtime: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FolderCover {
+    /// 中の画像のパス。/ で区切る
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// カードに出す説明 1 行
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+impl FolderCover {
+    fn of(m: &Map<String, Value>) -> FolderCover {
+        m.get(COVER_KEY)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
+            .unwrap_or_default()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.image.is_none() && self.text.is_none()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -125,8 +153,23 @@ pub fn read(
         id,
         name: name_of(dir),
         kind,
+        cover: FolderCover::of(&m),
         mtime: latest(dir, meta, &files),
     }
+}
+
+/// 表紙を .meta に書く。空なら消す。
+pub fn put_cover(meta: &Path, cover: &FolderCover) -> Result<(), String> {
+    let mut m = super::read_json(meta)?.unwrap_or_default();
+    if cover.is_empty() {
+        m.remove(COVER_KEY);
+    } else {
+        m.insert(
+            COVER_KEY.into(),
+            serde_json::to_value(cover).map_err(|e| e.to_string())?,
+        );
+    }
+    write_json(meta, &m)
 }
 
 fn latest(dir: &Path, meta: &Path, files: &[FolderFile]) -> f64 {
@@ -185,6 +228,17 @@ pub fn touched(root: &Path, f: &StoredFolder) -> StoredFolder {
     let meta = super::meta_path(&dir);
     StoredFolder {
         mtime: latest(&dir, &meta, &files(&dir)),
+        ..f.clone()
+    }
+}
+
+/// 表紙を変えたあとの、写しの値。
+pub fn covered(root: &Path, f: &StoredFolder, cover: FolderCover) -> StoredFolder {
+    let dir = root.join(&f.name);
+    let meta = super::meta_path(&dir);
+    StoredFolder {
+        cover,
+        mtime: f.mtime.max(mtime_of(&meta)),
         ..f.clone()
     }
 }
