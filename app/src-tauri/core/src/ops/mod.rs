@@ -200,7 +200,7 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                     ..Changes::default()
                 },
             );
-            Ok(json!({ "name": p.name }))
+            Ok(json!({ "id": p.id, "name": p.name }))
         }
         "projects.rename" => {
             with(cur, |l| {
@@ -589,7 +589,13 @@ fn projects(cur: &Current) -> Result<Value, String> {
     let projects: Vec<Value> = s
         .projects
         .iter()
-        .map(|p| json!({ "name": p.name, "count": counts.get(p.name.as_str()).copied().unwrap_or(0) }))
+        .map(|p| {
+            json!({
+                "id": p.id,
+                "name": p.name,
+                "count": counts.get(p.name.as_str()).copied().unwrap_or(0),
+            })
+        })
         .collect();
     let groups: Vec<Value> = s
         .groups

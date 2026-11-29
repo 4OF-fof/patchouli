@@ -39,6 +39,14 @@ export interface OpAdding extends OpPlace {
   tags?: string[]
 }
 
+export interface OpProject {
+  /** 名前を変えても変わらない ID。保存しておく値の鍵などに使う。ほかの操作はプロジェクトを名前で受け取る。 */
+  id: string
+  name: string
+  /** 中の素材とノートの数（グループの中を含む）。 */
+  count: number
+}
+
 export interface OpGroup {
   id: string
   name: string
@@ -122,8 +130,8 @@ export interface Ops {
     rename(p: { from: string; to: string }): Promise<{ items: number }>
   }
   projects: {
-    list(): Promise<{ projects: { name: string; count: number }[]; groups: OpGroup[] }>
-    create(p: { name: string }): Promise<{ name: string }>
+    list(): Promise<{ projects: OpProject[]; groups: OpGroup[] }>
+    create(p: { name: string }): Promise<{ id: string; name: string }>
     rename(p: { from: string; to: string }): Promise<null>
     delete(p: { name: string }): Promise<null>
   }

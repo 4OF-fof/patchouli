@@ -306,7 +306,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `items.delete({ id })`                                                | ごみ箱に移動                                                                         |
 | `notes.read`・`notes.create`・`notes.write`・`notes.append`           | ノートの本文の読み取り・作成・書き換え・追記                                         |
 | `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
-| `projects.list`・`projects.create`・`projects.rename`・`projects.delete` | プロジェクトの一覧・作成・名前の変更・削除                                         |
+| `projects.list`・`projects.create`・`projects.rename`・`projects.delete` | プロジェクトの一覧・作成・名前の変更・削除。一覧と作成は名前を変えても変わらない `id` も返す（保存しておく値の鍵に使う）。ほかの操作はプロジェクトを名前で受け取る |
 | `groups.create(p)`                                                    | グループの作成                                                                       |
 | `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |
 | `export.clipboard({ text })`・`export.file({ name, data })`           | クリップボードへのコピーと、保存先をユーザーに選ばせるファイルの書き出し             |

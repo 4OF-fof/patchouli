@@ -143,6 +143,7 @@ pub struct CustomThumb {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredProject {
+    pub id: String,
     pub name: String,
     pub cover: Value,
     pub mtime: f64,
@@ -545,7 +546,7 @@ impl Library {
             groups: Vec::new(),
             problems: Vec::new(),
         };
-        let mut projects = Vec::new();
+        let mut projects: Vec<StoredProject> = Vec::new();
 
         for Listed {
             path,
@@ -577,15 +578,19 @@ impl Library {
             }
             let mut m = m.unwrap_or_default();
             let name = name_of(&path);
+            // ID がないものと、コピーで ID が重なったあとのほうには新しい ID を書く。照合用の値を消して put_print に書かせる
             let id = m
                 .get(ID_KEY)
                 .and_then(Value::as_str)
-                .filter(|id| check_name(id).is_ok())
-                .map(str::to_owned);
-            let (cover, cover_mtime) = match &id {
-                Some(id) => cover::read(&lib.cards_dir(id), &mut f.problems),
-                None => (json!([]), 0.0),
-            };
+                .filter(|id| check_name(id).is_ok() && !projects.iter().any(|p| p.id == *id))
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    let id = new_id();
+                    m.insert(ID_KEY.into(), json!(id));
+                    m.remove(PRINT_KEY);
+                    id
+                });
+            let (cover, cover_mtime) = cover::read(&lib.cards_dir(&id), &mut f.problems);
             let from = f.items.len();
             let kids = lib.read_dir(&path, Some(&name), None, &mut f);
             put_print(&meta, &mut m, kids, &mut f.problems);
@@ -593,7 +598,12 @@ impl Library {
                 mtime_of(&path).max(mtime_of(&meta)).max(cover_mtime),
                 f64::max,
             );
-            projects.push(StoredProject { name, cover, mtime });
+            projects.push(StoredProject {
+                id,
+                name,
+                cover,
+                mtime,
+            });
         }
         let Found {
             items,
@@ -1539,12 +1549,14 @@ impl Library {
             return Err(format!("プロジェクト「{name}」はすでに存在します"));
         }
         store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let id = new_id();
         let mut m = Map::new();
-        m.insert(ID_KEY.into(), json!(new_id()));
+        m.insert(ID_KEY.into(), json!(id));
         m.insert(TYPE_KEY.into(), json!(PROJECT_TYPE));
         m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
         write_json(&meta, &m)?;
         let p = StoredProject {
+            id,
             name: name.to_owned(),
             cover: json!([]),
             mtime: mtime_of(&meta),

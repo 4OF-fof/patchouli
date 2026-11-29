@@ -49,6 +49,7 @@ export interface CustomThumb {
 }
 
 export interface StoredProject {
+  id: string
   name: string
   cover: CoverPart[]
   mtime: number
