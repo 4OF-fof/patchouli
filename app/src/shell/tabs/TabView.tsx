@@ -27,8 +27,14 @@ export interface TabViewProps {
 export function TabView(props: TabViewProps) {
   const { tab: t, ws } = untrack(() => ({ tab: props.tab, ws: props.ws }))
   const { labelOf } = useViews()
-  const { routeOf, siblingsOf, toSibling } = useNav()
+  const { routeOf, originOf, siblingsOf, toSibling } = useNav()
   const route = createMemo(() => routeOf(t.stack()))
+  const origin = createMemo(() => (ws.isDest(t) ? undefined : originOf(t.stack(), t.origin)))
+  const crumbs = () => {
+    const o = origin()
+    const names = route().map(labelOf)
+    return o ? [labelOf(o), ...names] : names
+  }
   // 前後の項目へ移るときは中身を動かさないよう、画面の種類と深さだけで見る
   const turn = () => `${t.stack().length}:${t.stack().at(-1)?.s ?? ''}`
   const rect = () => ws.rectOf(t)
@@ -91,9 +97,11 @@ export function TabView(props: TabViewProps) {
       }
       bar={
         <Band
-          crumbs={route().map(labelOf)}
+          crumbs={crumbs()}
           onCrumb={(i) => {
-            const v = route()[i]
+            const o = origin()
+            if (o && i === 0) return ws.backToDest(t, o)
+            const v = route()[o ? i - 1 : i]
             if (v) page.open(v)
           }}
           siblings={() => siblingsOf(t, t.stack().length - 1)}

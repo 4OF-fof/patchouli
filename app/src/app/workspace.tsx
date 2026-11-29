@@ -113,7 +113,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   // タブは、ワークスペースのペインから id で引く
   const pool = new Map<number, Tab>()
   const parts = new WeakMap<Tab, TabParts>()
-  const makeTab = (views: View[] = [BLANK], from?: Tab): Tab => {
+  const makeTab = (views: View[] = [BLANK], from?: Tab, origin?: string): Tab => {
     const [stack, setRawStack] = createSignal(opened(views))
     const [ahead, setAhead] = createSignal<View[]>([])
     // 段を戻っただけなら、外れた段を進む先に取っておく。ほかの画面を開いたら捨てる
@@ -140,6 +140,7 @@ export function createWorkspace(d: WorkspaceDeps) {
         setAhead(rest)
       },
       from,
+      origin,
     }
     parts.set(t, {
       plain: setStack,
@@ -185,7 +186,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     t.setStack = (s) => {
       const rest = sameView(s[0], t.stack()[0]) ? s.slice(1) : s
       if (s === t.stack() || !rest.length) return
-      const n = makeTab(rest)
+      const n = makeTab(rest, undefined, key)
       setSpaces([...spaces(), spaceFor(n)])
       setCurrentTab(n)
     }
@@ -208,6 +209,11 @@ export function createWorkspace(d: WorkspaceDeps) {
       return n
     })
   const isDest = (t: Tab | undefined) => !!t && destOf().has(t.id)
+  /** t から開くタブが引き継ぐ、開いた元の行き先の名前。行き先のタブなら、その行き先。ピンは行き先として引き継がない。 */
+  const originFrom = (t: Tab) => {
+    const key = destOf().get(t.id)
+    return key !== undefined && destByKey.get(key) === t ? key : t.origin
+  }
   const newDest = (key: string, view: View) => {
     const t = destTab(key, view)
     markDest([t], key)
@@ -324,7 +330,11 @@ export function createWorkspace(d: WorkspaceDeps) {
   const openTab = (views: View[]) => {
     const cur = currentTab()
     const base = isDest(cur) ? cur.stack()[0] : undefined
-    const t = makeTab(base && views.length > 1 && sameView(views[0], base) ? views.slice(1) : views, cur)
+    const t = makeTab(
+      base && views.length > 1 && sameView(views[0], base) ? views.slice(1) : views,
+      cur,
+      originFrom(cur),
+    )
     const s = spaceOf(cur)
     const p = paneOf(cur)
     if (!s || !p || (isAway(s) && !isSplit(s))) {
@@ -413,6 +423,14 @@ export function createWorkspace(d: WorkspaceDeps) {
     if (currentTab() === t && after) setCurrentTab(after)
     else coverMain(here)
     pool.delete(id)
+  }
+  /** t を閉じて、開いた元の行き先を出す。view は行き先を初めて出すときの画面。 */
+  const backToDest = (t: Tab, view: View) => {
+    const key = t.origin
+    if (key === undefined) return
+    // 閉じると次のタブを操作するタブにするので、行き先はそのあとに出す
+    closeTab(t.id)
+    showDest(key, view)
   }
   /** ワークスペースを before の前に動かす。 */
   const moveSpace = (id: number, before: number | undefined) => {
@@ -713,9 +731,10 @@ export function createWorkspace(d: WorkspaceDeps) {
   const pinViews = (p: Pin) => pinTabs(p).map((t) => t.stack()[0] ?? BLANK)
   /** 画面を作ってあるタブを出す前に、行き先の画面の並びに入れる。 */
   const makePinPages = (list: Tab[]) => setDestTabs((l) => [...l, ...list.filter((t) => !l.includes(t))])
-  /** t をピンのタブにする。出している画面だけを残し、中で別の画面に移ったら重ねて出す。 */
+  /** t をピンのタブにする。出している画面だけを残し、中で別の画面に移ったら重ねて出す。ピンは開いた元の行き先を持たない。 */
   const fixTab = (t: Tab) => {
     parts.get(t)?.reset([t.stack().at(-1) ?? BLANK])
+    t.origin = undefined
     t.setStack = (s) => {
       const v = s.at(-1)
       if (v && !(s.length === 1 && sameView(v, t.stack()[0]))) d.onPinOpen(v)
@@ -1166,6 +1185,11 @@ export function createWorkspace(d: WorkspaceDeps) {
     // 起動時に開くピンがなくなっていたら、すべての項目を出す
     const startPin = start.startsWith(PIN_KEY) ? pinFor(start) : start === 'last' ? pinFor(s?.dest) : undefined
     const lost = start.startsWith(PIN_KEY) && !startPin
+    const origins = Array.isArray(s?.origins) ? s.origins : []
+    const originAt = (i: number) => {
+      const key = origins[i]
+      return typeof key === 'string' ? key : undefined
+    }
     const made = (Array.isArray(s?.tabs) ? s.tabs : [])
       .map((vs) =>
         (Array.isArray(vs) ? vs : []).reduce<View[]>((out, v) => {
@@ -1173,7 +1197,7 @@ export function createWorkspace(d: WorkspaceDeps) {
           return read ? [...out, read] : out
         }, []),
       )
-      .map((vs) => (vs.length ? makeTab(vs) : undefined))
+      .map((vs, i) => (vs.length ? makeTab(vs, undefined, originAt(i)) : undefined))
     const list = made.flatMap((t) => t ?? [])
     const at = typeof s?.current === 'number' ? s.current : 0
     const shown = made[at] ?? list[Math.min(Math.max(0, at), list.length - 1)]
@@ -1243,6 +1267,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     const index = (id: number) => list.findIndex((t) => t.id === id)
     return {
       tabs: list.map((t) => t.stack().map(savedView)),
+      origins: list.map((t) => t.origin ?? null),
       current: list.indexOf(currentTab()),
       dest: destKey(),
       spaces: spaces().map((x) => ({
@@ -1299,6 +1324,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     dropPane,
     unsplitPane,
     closePane,
+    backToDest,
     destTabs,
     isDest,
     shownDest,

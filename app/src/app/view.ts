@@ -23,6 +23,8 @@ export interface Tab {
   forward: () => void
   /** 裏に開いたタブの、開いたもとのタブ。 */
   from?: Tab
+  /** サイドバーの行き先から開いたタブの、その行き先の名前。そのタブから開いたタブも引き継ぐ。 */
+  origin?: string
 }
 
 export const sameView = (a: View | undefined, b: View) => JSON.stringify(a) === JSON.stringify(b)

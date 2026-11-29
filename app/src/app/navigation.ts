@@ -56,6 +56,13 @@ const withoutItem = (vs: View[], id: string) =>
     return [{ ...v, list, index: cur === id ? Math.min(at, list.length - 1) : list.indexOf(cur ?? '') }]
   })
 
+/** 設定とプラグインは、どこから開いても自身だけをパンくずに出す。プラグインと外部ツールの詳細は、プラグインの一覧の下に置く */
+const ownRoute = (v: View): View[] | undefined => {
+  if (v.s === 'settings' || v.s === 'plugins') return [v]
+  if (v.s === 'plugin' || v.s === 'tool') return [{ s: 'plugins' }, v]
+  return undefined
+}
+
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
   const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, showDest, persist, failLoad } = d
@@ -131,9 +138,8 @@ export function createNavigation(d: NavigationDeps) {
   /** パンくずの段。来た道によらず、タブで最初に開いた画面から、今の画面の所属をたどる */
   const routeOf = (views: View[]): View[] => {
     const cur = views.at(-1) ?? { s: 'all' }
-    // 設定とプラグインは、どこから開いても自身だけを出す。プラグインと外部ツールの詳細は、プラグインの一覧の下に置く
-    if (cur.s === 'settings' || cur.s === 'plugins') return [cur]
-    if (cur.s === 'plugin' || cur.s === 'tool') return [{ s: 'plugins' }, cur]
+    const own = ownRoute(cur)
+    if (own) return own
     const start = views[0]
     if (!start || sameView(start, cur)) return [cur]
     const up = aboveOf(cur)
@@ -295,6 +301,9 @@ export function createNavigation(d: NavigationDeps) {
       .map((s) => ({ key: screenStart(s.plugin, s.id), label: s.label, icon: s.icon }))
 
   const destView = (key: string) => destViewOf(key, screens())
+  /** パンくずの先頭に出す、タブを開いた元の行き先の画面。設定とプラグインの画面と、なくなった行き先では出さない。 */
+  const originOf = (views: View[], key: string | undefined) =>
+    key === undefined || ownRoute(views.at(-1) ?? { s: 'all' }) ? undefined : destView(key)
   const goDest = (key: string) => {
     const v = destView(key)
     if (v) showDest(key, v)
@@ -306,6 +315,7 @@ export function createNavigation(d: NavigationDeps) {
     openItem,
     itemView,
     routeOf,
+    originOf,
     siblingsOf,
     toSibling,
     peek,

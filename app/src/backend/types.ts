@@ -52,6 +52,8 @@ export interface LibraryState {
 /** タブごとの、いまの場所までの画面の並び。中身はファイルから読むので、確かめてから使う。 */
 export interface SavedTabs {
   tabs: unknown[][]
+  /** タブごとの、開いた元の行き先の名前。tabs と同じ順で、ないものは null。 */
+  origins?: unknown[]
   current: number
   /** 本体の窓に出していた行き先。ピンは `pin:` に ID を付けたもの。 */
   dest?: string
