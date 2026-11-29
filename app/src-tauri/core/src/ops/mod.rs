@@ -13,7 +13,9 @@ use serde_json::{Value, json};
 use crate::ai::{embed, search};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
-use crate::library::{Changes, ItemPatch, ListDiff, Place, StoredItem, folder, shortcut};
+use crate::library::{
+    Changes, ItemPatch, ListDiff, Place, StoredGroup, StoredItem, StoredProject, folder, shortcut,
+};
 use crate::net::{self, Url};
 use crate::plugin::{HookEvent, hooks};
 use crate::session::{Current, with, with_session};
@@ -139,7 +141,7 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "items.get" => {
             let id = text(p, "id")?;
             let it = stored(cur, &id)?;
-            Ok(out(&it, &group_names(cur)?))
+            Ok(out(&it, &refs(cur)?))
         }
         "notes.read" => {
             let id = text(p, "id")?;
@@ -183,12 +185,13 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "items.move" => {
             let id = text(p, "id")?;
             let before = stored(cur, &id)?;
-            let it = with(cur, |l| l.move_item(&id, &place(p)))?;
+            let to = place(cur, p)?;
+            let it = with(cur, |l| l.move_item(&id, &to))?;
             if (&before.project, &before.group) != (&it.project, &it.group) {
                 hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
                 changed(core, vec![it.clone()], vec![]);
             }
-            Ok(out(&it, &group_names(cur)?))
+            Ok(out(&it, &refs(cur)?))
         }
         "projects.create" => {
             let p = with(cur, |l| l.create_project(&text(p, "name")?))?;
@@ -203,19 +206,21 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             Ok(json!({ "id": p.id, "name": p.name }))
         }
         "projects.rename" => {
-            with(cur, |l| {
-                l.rename_project(&text(p, "from")?, &text(p, "to")?)
-            })?;
+            let from = project_name(cur, &text(p, "id")?)?;
+            let to = text(p, "name")?;
+            with(cur, |l| l.rename_project(&from, &to))?;
             recheck(core)?;
             Ok(Value::Null)
         }
         "projects.delete" => {
-            let r = with(cur, |l| l.delete_project(&text(p, "name")?));
+            let name = project_name(cur, &text(p, "id")?)?;
+            let r = with(cur, |l| l.delete_project(&name));
             recheck(core)?;
             r.map(|()| Value::Null)
         }
         "groups.create" => {
-            let g = with(cur, |l| l.create_group(&text(p, "name")?, &place(p)))?;
+            let at = place(cur, p)?;
+            let g = with(cur, |l| l.create_group(&text(p, "name")?, &at))?;
             let groups = with(cur, |l| l.cache().groups())?;
             emit(
                 core,
@@ -224,7 +229,7 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                     ..Changes::default()
                 },
             );
-            Ok(json!({ "id": g.id, "name": g.name, "project": g.project, "parent": g.parent }))
+            Ok(group_out(&g, &refs(cur)?))
         }
         "tags.rename" => rename_tag(core, cur, p),
         "items.delete" => {
@@ -375,7 +380,7 @@ fn set_tags(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
     changed(core, vec![it.clone()], vec![]);
-    Ok(out(&it, &group_names(cur)?))
+    Ok(out(&it, &refs(cur)?))
 }
 
 fn replace(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
@@ -405,7 +410,7 @@ fn replace(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     }
     hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
     changed(core, items.clone(), vec![]);
-    Ok(out(&items[0], &group_names(cur)?))
+    Ok(out(&items[0], &refs(cur)?))
 }
 
 pub fn wait_open(core: &Core) -> Result<(), String> {
@@ -451,33 +456,100 @@ fn number(p: &Value, key: &str) -> Option<usize> {
         .and_then(|n| usize::try_from(n).ok())
 }
 
-fn place(p: &Value) -> Place {
-    Place {
-        project: opt_text(p, "project").filter(|s| !s.is_empty()),
-        group: opt_text(p, "group").filter(|s| !s.is_empty()),
-    }
+fn place(cur: &Current, p: &Value) -> Result<Place, String> {
+    place_by_id(
+        cur,
+        opt_text(p, "project").filter(|s| !s.is_empty()),
+        opt_text(p, "group").filter(|s| !s.is_empty()),
+    )
+}
+
+/// ID で指した置き場所を、ライブラリが持つ形（プロジェクトは名前）にする。
+pub fn place_by_id(
+    cur: &Current,
+    project: Option<String>,
+    group: Option<String>,
+) -> Result<Place, String> {
+    let project = match project {
+        Some(id) => Some(project_name(cur, &id)?),
+        None => None,
+    };
+    Ok(Place { project, group })
+}
+
+fn project_name(cur: &Current, id: &str) -> Result<String, String> {
+    with(cur, |l| l.cache().projects())?
+        .into_iter()
+        .find(|p| p.id == id)
+        .map(|p| p.name)
+        .ok_or_else(|| format!("ID「{id}」のプロジェクトが見つかりません"))
 }
 
 fn stored(cur: &Current, id: &str) -> Result<StoredItem, String> {
     with(cur, |l| l.stored(id))?.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))
 }
 
-fn group_names(cur: &Current) -> Result<HashMap<String, String>, String> {
-    Ok(with(cur, |l| l.cache().groups())?
-        .into_iter()
-        .map(|g| (g.id, g.name))
-        .collect())
+/// 所属を { id, name } で返すための表。
+pub struct Refs {
+    /// プロジェクトの名前 → ID
+    projects: HashMap<String, String>,
+    /// グループの ID → 名前
+    groups: HashMap<String, String>,
 }
 
-fn out(it: &StoredItem, groups: &HashMap<String, String>) -> Value {
+impl Refs {
+    pub fn new(projects: &[StoredProject], groups: &[StoredGroup]) -> Refs {
+        Refs {
+            projects: projects
+                .iter()
+                .map(|p| (p.name.clone(), p.id.clone()))
+                .collect(),
+            groups: groups
+                .iter()
+                .map(|g| (g.id.clone(), g.name.clone()))
+                .collect(),
+        }
+    }
+
+    pub fn project(&self, name: Option<&str>) -> Value {
+        name.map_or(
+            Value::Null,
+            |n| json!({ "id": self.projects.get(n), "name": n }),
+        )
+    }
+
+    pub fn group(&self, id: Option<&str>) -> Value {
+        id.map_or(
+            Value::Null,
+            |g| json!({ "id": g, "name": self.groups.get(g) }),
+        )
+    }
+}
+
+fn refs(cur: &Current) -> Result<Refs, String> {
+    with(cur, |l| {
+        let c = l.cache();
+        Ok(Refs::new(&c.projects()?, &c.groups()?))
+    })
+}
+
+fn group_out(g: &StoredGroup, refs: &Refs) -> Value {
+    json!({
+        "id": g.id,
+        "name": g.name,
+        "project": refs.project(g.project.as_deref()),
+        "parent": refs.group(g.parent.as_deref()),
+    })
+}
+
+fn out(it: &StoredItem, refs: &Refs) -> Value {
     let mut v = json!({
         "id": it.id,
         "name": it.name,
         "ext": it.ext,
         "type": if it.note { "note" } else { "asset" },
-        "project": it.project,
-        "group": it.group,
-        "groupName": it.group.as_ref().and_then(|g| groups.get(g)),
+        "project": refs.project(it.project.as_deref()),
+        "group": refs.group(it.group.as_deref()),
         "tags": it.tags,
         "aliases": it.aliases.clone().unwrap_or_default(),
         "memo": it.memo,
@@ -557,7 +629,7 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
     let (s, cache, plugins) = with_session(cur, |s| {
         Ok((s.lib.snapshot()?, s.lib.cache(), Arc::clone(&s.plugins)))
     })?;
-    let groups: HashMap<String, String> = s.groups.into_iter().map(|g| (g.id, g.name)).collect();
+    let refs = Refs::new(&s.projects, &s.groups);
     let words: Vec<String> = opt_text(p, "query")
         .unwrap_or_default()
         .to_lowercase()
@@ -580,7 +652,17 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
         .into_iter()
         .map(|e| e.trim_start_matches('.').to_lowercase())
         .collect();
-    let project = opt_text(p, "project");
+    // 空文字列は所属なし
+    let project = match opt_text(p, "project") {
+        Some(id) if !id.is_empty() => Some(
+            s.projects
+                .iter()
+                .find(|x| x.id == id)
+                .map(|x| x.name.clone())
+                .ok_or_else(|| format!("ID「{id}」のプロジェクトが見つかりません"))?,
+        ),
+        other => other,
+    };
     let group = opt_text(p, "group");
     let kind = opt_text(p, "type");
     if let Some(k) = &kind
@@ -643,7 +725,7 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
         .into_iter()
         .skip(offset)
         .take(limit)
-        .map(|it| out(it, &groups))
+        .map(|it| out(it, &refs))
         .collect();
     Ok(json!({ "total": total, "items": items }))
 }
@@ -680,18 +762,8 @@ fn projects(cur: &Current) -> Result<Value, String> {
             })
         })
         .collect();
-    let groups: Vec<Value> = s
-        .groups
-        .iter()
-        .map(|g| {
-            json!({
-                "id": g.id,
-                "name": g.name,
-                "project": g.project,
-                "parent": g.parent,
-            })
-        })
-        .collect();
+    let refs = Refs::new(&s.projects, &s.groups);
+    let groups: Vec<Value> = s.groups.iter().map(|g| group_out(g, &refs)).collect();
     Ok(json!({ "projects": projects, "groups": groups }))
 }
 
@@ -707,7 +779,7 @@ fn search_content(core: &Core, cur: &Current, p: &Value) -> Result<Value, String
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
     let hits = serde_json::to_value(search::search(&thumbs, &query)?).map_err(|e| e.to_string())?;
     let s = with(cur, |l| l.snapshot())?;
-    let groups: HashMap<String, String> = s.groups.into_iter().map(|g| (g.id, g.name)).collect();
+    let refs = Refs::new(&s.projects, &s.groups);
     let items: HashMap<&str, &StoredItem> = s.items.iter().map(|i| (i.id.as_str(), i)).collect();
     let limit = number(p, "limit").unwrap_or(20);
     let found: Vec<Value> = hits
@@ -716,7 +788,7 @@ fn search_content(core: &Core, cur: &Current, p: &Value) -> Result<Value, String
         .flatten()
         .filter_map(|h| {
             let it = items.get(h.get("id")?.as_str()?)?;
-            let mut v = out(it, &groups);
+            let mut v = out(it, &refs);
             v["score"] = h["score"].clone();
             if let Some(at) = h.get("at") {
                 v["at"] = at.clone();
@@ -772,9 +844,9 @@ fn added(
 }
 
 fn outs(cur: &Current, items: &[StoredItem]) -> Result<Value, String> {
-    let groups = group_names(cur)?;
+    let refs = refs(cur)?;
     Ok(json!(
-        items.iter().map(|it| out(it, &groups)).collect::<Vec<_>>()
+        items.iter().map(|it| out(it, &refs)).collect::<Vec<_>>()
     ))
 }
 
@@ -787,7 +859,7 @@ fn import(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
         Some(m) => m,
         None => settings::app_settings(core)?.import_mode == settings::ImportMode::Move,
     };
-    let r = import_paths(cur, &paths, &place(p), mv)?;
+    let r = import_paths(cur, &paths, &place(cur, p)?, mv)?;
     if !r.groups.is_empty() {
         let groups = with(cur, |l| l.cache().groups())?;
         emit(
@@ -815,12 +887,13 @@ fn import_bytes(
     bytes: &[u8],
     url: Option<String>,
 ) -> Result<Value, String> {
-    let it = with(cur, |l| l.import_data(name, bytes, &place(p)))?;
+    let at = place(cur, p)?;
+    let it = with(cur, |l| l.import_data(name, bytes, &at))?;
     let items = added(core, cur, vec![it], &texts(p, "tags"), url)?;
-    let groups = group_names(cur)?;
+    let refs = refs(cur)?;
     items
         .first()
-        .map(|it| out(it, &groups))
+        .map(|it| out(it, &refs))
         .ok_or_else(|| "取り込みに失敗しました".into())
 }
 
@@ -965,7 +1038,8 @@ fn add_link(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
 }
 
 fn create_note(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
-    let it = with(cur, |l| l.create_note(&text(p, "name")?, &place(p)))?;
+    let at = place(cur, p)?;
+    let it = with(cur, |l| l.create_note(&text(p, "name")?, &at))?;
     let it = match opt_text(p, "body") {
         Some(body) => with(cur, |l| {
             l.save_item(
@@ -980,10 +1054,10 @@ fn create_note(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
         None => it,
     };
     let items = added(core, cur, vec![it], &texts(p, "tags"), opt_text(p, "url"))?;
-    let groups = group_names(cur)?;
+    let refs = refs(cur)?;
     items
         .first()
-        .map(|it| out(it, &groups))
+        .map(|it| out(it, &refs))
         .ok_or_else(|| "ノートの作成に失敗しました".into())
 }
 
@@ -999,7 +1073,7 @@ fn write_note(core: &Core, cur: &Current, id: &str, body: &str) -> Result<Value,
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
     hooks::queue(core, HookEvent::Changed, &[id.to_owned()]);
-    Ok(out(&it, &group_names(cur)?))
+    Ok(out(&it, &refs(cur)?))
 }
 
 fn diff(p: &Value, add: &str, remove: &str) -> Option<ListDiff> {
@@ -1035,7 +1109,7 @@ fn update(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
             it.name
         ));
     }
-    Ok(out(&it, &group_names(cur)?))
+    Ok(out(&it, &refs(cur)?))
 }
 
 fn rename(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
@@ -1053,7 +1127,7 @@ fn rename(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     renamed.retain(|x| x.id != it.id);
     renamed.push(it.clone());
     changed(core, renamed, vec![]);
-    Ok(out(&it, &group_names(cur)?))
+    Ok(out(&it, &refs(cur)?))
 }
 
 fn rename_tag(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {

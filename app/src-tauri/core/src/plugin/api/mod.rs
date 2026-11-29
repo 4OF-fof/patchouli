@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::Core;
 use crate::ai::embed;
-use crate::library::StoredItem;
+use crate::library::{Library, StoredItem};
 use crate::plugin::record::{self};
 use crate::plugin::{self, Env, ItemInfo, Registry, Runner};
 use crate::session::{Current, with_session};
@@ -129,12 +129,22 @@ pub fn targets(cur: &Current, ids: &[String]) -> Result<Vec<Target>, String> {
     ids.iter().map(|id| Target::any(cur, id)).collect()
 }
 
-pub fn info_of(it: StoredItem) -> ItemInfo {
+pub fn info_of(l: &Library, it: StoredItem) -> ItemInfo {
+    let project = it.project.map(|name| {
+        let id = l
+            .cache()
+            .projects()
+            .ok()
+            .and_then(|ps| ps.into_iter().find(|p| p.name == name))
+            .map(|p| p.id)
+            .unwrap_or_default();
+        (id, name)
+    });
     ItemInfo {
         id: it.id,
         name: it.name,
         note: it.note,
-        project: it.project,
+        project,
         tags: it.tags,
         memo: it.memo,
         url: it.url,
@@ -149,10 +159,11 @@ pub fn env_of(core: &Core, thumbs: &Path) -> Arc<Env> {
         ai: embed::installed() && settings::auto_tag(core).unwrap_or(false),
         thumbs: thumbs.to_owned(),
         info: Arc::new(move |id| {
-            with_session(a.current(), |s| s.lib.stored(id))
-                .ok()
-                .flatten()
-                .map(info_of)
+            with_session(a.current(), |s| {
+                Ok(s.lib.stored(id)?.map(|it| info_of(&s.lib, it)))
+            })
+            .ok()
+            .flatten()
         }),
         op: Arc::new(move |method, p| crate::ops::run(&b, method, p)),
     })

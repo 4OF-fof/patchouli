@@ -144,7 +144,7 @@ const PROJECT: Param = opt(
     "project",
     "project",
     Kind::Str,
-    "プロジェクト名。グループを指定したときは、そのグループが属するプロジェクトになります",
+    "プロジェクトの ID。グループを指定したときは、そのグループが属するプロジェクトになります",
 );
 const GROUP: Param = opt("group", "group", Kind::Str, "グループの ID");
 const FOLDER: Param = arg("id", Kind::Str, "拡張フォルダの ID");
@@ -207,7 +207,7 @@ pub const OPS: &[Op] = &[
                 "project",
                 "project",
                 Kind::Str,
-                "プロジェクト名。空にすると、所属なしの項目",
+                "プロジェクトの ID。空にすると、所属なしの項目",
             ),
             opt(
                 "group",
@@ -255,7 +255,7 @@ pub const OPS: &[Op] = &[
         cli: &["projects"],
         permission: "read.metadata",
         reach: Reach::Library,
-        summary: "プロジェクトとグループの一覧を表示",
+        summary: "プロジェクトとグループの ID と名前の一覧を表示",
         params: &[],
     },
     Op {
@@ -464,8 +464,8 @@ pub const OPS: &[Op] = &[
         reach: Reach::Library,
         summary: "プロジェクトの名前を変更",
         params: &[
-            arg("from", Kind::Str, "現在の名前"),
-            arg("to", Kind::Str, "新しい名前"),
+            arg("id", Kind::Str, "プロジェクトの ID"),
+            arg("name", Kind::Str, "新しい名前"),
         ],
     },
     Op {
@@ -595,7 +595,7 @@ pub const OPS: &[Op] = &[
         permission: "delete.item",
         reach: Reach::Library,
         summary: "プロジェクトを削除。中の項目は所属なしに移動し、フォルダと概要はごみ箱に移動します",
-        params: &[arg("name", Kind::Str, "プロジェクトの名前")],
+        params: &[arg("id", Kind::Str, "プロジェクトの ID")],
     },
     Op {
         method: "export.clipboard",

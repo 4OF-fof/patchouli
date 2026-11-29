@@ -37,7 +37,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 16, 2);
+const WIT_VERSION: (u64, u64, u64) = (0, 17, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -218,7 +218,8 @@ pub struct ItemInfo {
     pub id: String,
     pub name: String,
     pub note: bool,
-    pub project: Option<String>,
+    /// 属するプロジェクトの ID と名前
+    pub project: Option<(String, String)>,
     pub tags: Vec<String>,
     pub memo: String,
     pub url: Option<String>,
@@ -230,7 +231,10 @@ impl ItemInfo {
             id: self.id.clone(),
             name: self.name.clone(),
             note: self.note,
-            project: self.project.clone(),
+            project: self
+                .project
+                .clone()
+                .map(|(id, name)| types::ProjectInfo { id, name }),
             tags: self.tags.clone(),
             meta: types::ItemMeta {
                 memo: self.memo.clone(),

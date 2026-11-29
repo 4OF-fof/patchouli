@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.16.2;
+package patchouli:plugin@0.17.0;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -143,12 +143,18 @@ interface types {
     url: option<string>,
   }
 
+  /// 項目が属するプロジェクト。
+  record project-info {
+    id: string,
+    name: string,
+  }
+
   /// ライブラリが持つ、素材やノートの情報。
   record item-info {
     id: string,
     name: string,
     note: bool,
-    project: option<string>,
+    project: option<project-info>,
     tags: list<string>,
     meta: item-meta,
   }

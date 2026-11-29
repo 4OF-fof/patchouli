@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.16.2;
-            include patchouli:plugin/call-role@0.16.2;
+            include patchouli:plugin/thumbnail-role@0.17.0;
+            include patchouli:plugin/call-role@0.17.0;
         }
     ",
     path: "patchouli/wit",
@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.16.2` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.17.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - 必須の依存クレートは `wit-bindgen` のみ。`Cargo.toml` は次のように書く
 
 ```toml

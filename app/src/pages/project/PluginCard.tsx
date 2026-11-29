@@ -3,7 +3,7 @@ import type { CoverApi, Json } from '../../../plugins/sdk'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item, Library, PluginCard as Part } from '../../model/library'
 import type { CardHost, CoverInfo } from '../../plugins/types'
-import { libraryItemOf } from '../../plugins/libraryItem'
+import { libraryItemOf, projectRef } from '../../plugins/libraryItem'
 import styles from './Cover.module.css'
 
 export interface PluginCardProps {
@@ -23,7 +23,7 @@ const same = (a?: Json, b?: Json) => JSON.stringify(a) === JSON.stringify(b)
 /** プラグインが描く概要のカードの中身。 */
 export function PluginCard(props: PluginCardProps) {
   const pins = createMemo(() => new Set(props.lib.pins))
-  const items = createMemo(() => props.items.map((it) => libraryItemOf(it, pins())))
+  const items = createMemo(() => props.items.map((it) => libraryItemOf(it, props.lib, pins())))
   const changeSubs = new Set<() => void>()
   const editSubs = new Set<(editing: boolean) => void>()
   let value = props.part.value
@@ -55,7 +55,9 @@ export function PluginCard(props: PluginCardProps) {
   const api: CoverApi = {
     ...own,
     ...props.host.page(props.part.plugin),
-    name: props.name,
+    get project() {
+      return projectRef(props.lib, props.name) ?? { id: '', name: props.name }
+    },
     id: props.part.id,
     get value() {
       return value === undefined ? undefined : structuredClone(value)

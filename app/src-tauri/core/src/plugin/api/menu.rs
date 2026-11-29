@@ -29,7 +29,7 @@ fn run_menu_of<T>(
     let first = ts.first().ok_or("項目が選択されていません")?;
     let infos: Vec<Option<ItemInfo>> = with(cur, |l| {
         ts.iter()
-            .map(|t| Ok(l.stored(&t.id)?.map(info_of)))
+            .map(|t| Ok(l.stored(&t.id)?.map(|it| info_of(l, it))))
             .collect()
     })?;
     let files: Vec<TargetFile> = ts

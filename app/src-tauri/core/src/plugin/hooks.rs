@@ -160,10 +160,11 @@ fn run(core: &Core, runner: &mut Option<Runner>, job: &Job) {
         let Ok(t) = Target::any(cur, &job.id) else {
             break;
         };
-        let info = with_session(cur, |s| s.lib.stored(&job.id))
-            .ok()
-            .flatten()
-            .map(info_of);
+        let info = with_session(cur, |s| {
+            Ok(s.lib.stored(&job.id)?.map(|it| info_of(&s.lib, it)))
+        })
+        .ok()
+        .flatten();
         let name = info.as_ref().map_or_else(String::new, |x| x.name.clone());
         let file = TargetFile {
             ext: &t.ext,

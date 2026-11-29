@@ -171,12 +171,11 @@ fs.rmSync(root, { recursive: true, force: true })
 fs.mkdirSync(root, { recursive: true })
 
 const state = path.join(root, '.patchouli')
-spec.projects.forEach((p, i) => {
-  const id = `p${i + 1}`
+for (const p of spec.projects) {
   fs.mkdirSync(path.join(root, p.name))
-  fs.writeFileSync(path.join(root, `${p.name}.meta`), json({ [ID_KEY]: id, [TYPE_KEY]: 'project' }))
-  if (p.cover.length) writeCards(path.join(state, 'projects', id), p.cover)
-})
+  fs.writeFileSync(path.join(root, `${p.name}.meta`), json({ [ID_KEY]: p.id, [TYPE_KEY]: 'project' }))
+  if (p.cover.length) writeCards(path.join(state, 'projects', p.id), p.cover)
+}
 
 // 照合用の値（patchouli-print）は、アプリが最初に読んだときに書く
 const groupDir = new Map<string, string>()

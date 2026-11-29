@@ -105,7 +105,7 @@ export interface Capability {
 /**
  * 設定項目の種類。number は min・max・step、choice は choices、project は none を指定できる。
  * secret は API のトークンなどに使う文字列。ライブラリでなく端末ごとに OS の資格情報の保管庫に保存し、画面では伏せて表示する。
- * project はライブラリのプロジェクトの名前。空文字列は none の選択肢になる。
+ * project はライブラリのプロジェクトの ID。空文字列は none の選択肢になる。
  */
 export type SettingKind = 'toggle' | 'number' | 'text' | 'choice' | 'secret' | 'project'
 

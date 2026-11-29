@@ -3,7 +3,7 @@ import type { LibraryItem, ScreenApi } from '../../../plugins/sdk'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
-import { libraryItemOf } from '../../plugins/libraryItem'
+import { libraryItemOf, projectRef } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
@@ -25,7 +25,7 @@ export function PluginScreen(props: { view: ScreenView; folder?: string }) {
     return s && backend.uiUrl?.(s)
   }
   const pins = createMemo(() => new Set(lib().pins))
-  const itemOf = (it: Item): LibraryItem => libraryItemOf(it, pins())
+  const itemOf = (it: Item): LibraryItem => libraryItemOf(it, lib(), pins())
   const items = createMemo(() => lib().items.map(itemOf))
   const subs = new Set<() => void>()
   createEffect(
@@ -54,7 +54,7 @@ export function PluginScreen(props: { view: ScreenView; folder?: string }) {
     ...own,
     ...plugins.pageOf(v.plugin),
     targets: () => (v.targets ?? []).flatMap((id) => api.item(id) ?? []),
-    project: () => v.project,
+    project: () => projectRef(lib(), v.project ?? null) ?? undefined,
     folder: () => {
       const f = props.folder === undefined ? undefined : folders().find((x) => x.id === props.folder)
       return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime }
@@ -78,9 +78,10 @@ export function PluginScreen(props: { view: ScreenView; folder?: string }) {
       if (to) page.open(to, opts)
     },
     openTag: (tag, opts) => page.open({ s: 'tag', tag }, opts),
-    openProject: (name, opts) => {
-      if (!lib().projectBy.has(name)) throw new Error(`プロジェクト「${name}」が見つかりません`)
-      page.open({ s: 'project', name }, opts)
+    openProject: (id, opts) => {
+      const p = lib().projects.find((x) => x.id === id)
+      if (!p) throw new Error(`ID「${id}」のプロジェクトが見つかりません`)
+      page.open({ s: 'project', name: p.name }, opts)
     },
     openGroup: (id, opts) => {
       if (!lib().groupBy.has(id)) throw new Error(`グループ「${id}」が見つかりません`)

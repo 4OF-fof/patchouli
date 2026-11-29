@@ -114,6 +114,7 @@ export const COVER_TYPES: ReadonlySet<string> = new Set<CoverPart['type']>(['des
 export const TAG_COVER_TYPES: ReadonlySet<string> = new Set<TagCoverPart['type']>(['desc'])
 
 export interface Project {
+  id: string
   name: string
   hue: number
   touched: string
@@ -397,7 +398,8 @@ export function newProjectName(lib: Library) {
   return name
 }
 
-export const emptyProject = (name: string, now = new Date()): Project => ({
+export const emptyProject = (id: string, name: string, now = new Date()): Project => ({
+  id,
   name,
   hue: 210,
   touched: touchedLabel(now, now),
@@ -409,11 +411,6 @@ export const withProject = (lib: Library, p: Project) =>
 
 export const withGroup = (lib: Library, g: Group) =>
   buildLibrary(lib.items, lib.projects, lib.today, lib.tagCovers, lib.pins, lib.formats, [...lib.groups, g])
-
-export function withEmptyProject(lib: Library, now = new Date()): { lib: Library; name: string } {
-  const name = newProjectName(lib)
-  return { lib: withProject(lib, emptyProject(name, now)), name }
-}
 
 export const withToggledPin = (lib: Library, id: string) =>
   buildLibrary(lib.items, lib.projects, lib.today, lib.tagCovers, toggled(lib.pins, id), lib.formats, lib.groups)

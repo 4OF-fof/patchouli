@@ -150,7 +150,10 @@ type RawBlock = ['p' | 'h2' | 'li', string]
 type RawAsset = [name: string, ext: string, tags: string[], moved: number]
 type RawNote = [name: string, moved: number, tags: string[], blocks: RawBlock[]]
 
-const PROJECTS: (Omit<Project, 'cover'> & { cover: RawCard<CoverPart>[]; pinNames: string[] })[] = [
+/** id は並びの順に p1・p2… と振る */
+type RawProject = Omit<Project, 'id' | 'cover'> & { cover: RawCard<CoverPart>[] }
+
+const PROJECTS: (RawProject & { pinNames: string[] })[] = [
   {
     name: '秋の企画',
     hue: 28,
@@ -880,7 +883,7 @@ export function sampleSpec(): Spec {
   }
   linkByName(items, byName)
   const withId = cardIds()
-  const projects = PROJECTS.map((p) => projectOf(p, withId, byName))
+  const projects = PROJECTS.map((p, i) => projectOf(p, i, withId, byName))
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = [...PROJECTS.flatMap((p) => p.pinNames), ...PINNED_ITEMS].flatMap((n) => byName.get(n)?.id ?? [])
   return {
@@ -919,11 +922,13 @@ function cardIds() {
 
 /** タスクの参照も名前で書き、素材の id に直す */
 function projectOf(
-  { name, hue, touched, cover }: Omit<Project, 'cover'> & { cover: RawCard<CoverPart>[] },
+  { name, hue, touched, cover }: RawProject,
+  i: number,
   withId: ReturnType<typeof cardIds>,
   byName: Map<string, SpecItem>,
 ): Project {
   return {
+    id: `p${i + 1}`,
     name,
     hue,
     touched,
@@ -1195,7 +1200,7 @@ export function stressSpec(): Spec {
   return {
     library: { id: '9e1d7b3f5a0c4e2b8d6f0a2c4e6b8d1f', name: '負荷検証用' },
     items,
-    projects: raw.map((p) => projectOf(p, withId, byName)),
+    projects: raw.map((p, i) => projectOf(p, i, withId, byName)),
     groups,
     folders: [],
     tagCovers,

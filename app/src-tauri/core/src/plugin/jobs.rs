@@ -386,7 +386,8 @@ fn run(core: &Core, plugin: &str, job: &Next) -> Result<Option<String>, String> 
             .iter()
             .map(|id| {
                 let (path, ext, note) = s.lib.file(id)?;
-                Ok((path.to_owned(), ext, note, s.lib.stored(id)?.map(info_of)))
+                let info = s.lib.stored(id)?.map(|it| info_of(&s.lib, it));
+                Ok((path.to_owned(), ext, note, info))
             })
             .collect::<Result<Vec<_>, String>>()?;
         Ok((Arc::clone(&s.plugins), s.thumbs.clone(), found))

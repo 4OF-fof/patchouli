@@ -284,6 +284,8 @@ pub fn start_job(
     lane: Option<String>,
     targets: Vec<String>,
 ) -> Result<u64, String> {
+    // スクリプトはプロジェクトを ID で指す
+    let place = crate::ops::place_by_id(core.current(), place.project, place.group)?;
     plugin::jobs::start(core, plugin, name, args, place, lane, targets)
 }
 

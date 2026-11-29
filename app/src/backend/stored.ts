@@ -171,6 +171,7 @@ const known = (types: ReadonlySet<string>, c: CoverPart | TagCoverPart) =>
   types.has(c.type) && (c.type !== 'plugin' || (typeof c.plugin === 'string' && typeof c.card === 'string'))
 
 export const toProject = (s: StoredProject, today: Date): Project => ({
+  id: s.id,
   name: s.name,
   hue: hueOfName(s.name),
   touched: touchedLabel(today, new Date(s.mtime)),

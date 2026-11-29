@@ -193,7 +193,7 @@ export default definePlugin({
 | `icon`  | アイコンの名前（`IconKey`）。`plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`home`・`grid` など）。省略時はプラグイン自体のアイコン（`plugin.json` の `icon`） |
 | `app`   | アプリ・コマンド・起動時に開くアプリの選択肢に表示するか。既定は `true`             |
 | `tab`   | タブで開けるか。既定は `true`                                                       |
-| `project` | コレクションのページで、プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、`api.project()` でプロジェクト名を受け取る |
+| `project` | コレクションのページで、プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、`api.project()` でプロジェクトを受け取る |
 | `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `handles`）。拡張フォルダを開くとこの画面が開き、`api.folder()` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
 
 アプリはサイドバー上段に「すべて」「コレクション」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `project` を指定したプロジェクトの右クリックメニューから開く。
@@ -205,17 +205,17 @@ export default definePlugin({
 | プロパティ・メソッド                            | 内容                                                                           |
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |
 | `targets()`                                     | 右クリックメニューから開いた際に選択されていた項目の配列。それ以外の経路では空 |
-| `project()`                                     | プロジェクトの右クリックメニューから開いた際のプロジェクト名。それ以外の経路では `undefined` |
+| `project()`                                     | プロジェクトの右クリックメニューから開いた際のプロジェクトの `{ id, name }`。それ以外の経路では `undefined` |
 | `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
 | `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime }`。それ以外の経路では `undefined` |
 | `onFolderChange(fn)`                            | 開いた拡張フォルダの中のファイルがアプリの外で変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する |
 | `items()`・`item(id)`                           | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
-| `open(id)`・`openTag(tag)`・`openProject(name)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。`{ newTab: true }` で新しいタブで開く |
+| `open(id)`・`openTag(tag)`・`openProject(id)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。プロジェクトとグループは ID で指す。`{ newTab: true }` で新しいタブで開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
 | `call`・`jobs`・`openScreen`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
-`items()` が返す項目には、所属するグループの ID（`group`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
+`items()` が返す項目には、所属するプロジェクトとグループの `{ id, name }`（`project`・`group`。所属がなければ `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
 `items()`・`item(id)` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
 
@@ -233,7 +233,7 @@ export default definePlugin({
 
 | プロパティ・メソッド        | 内容                                                                                           |
 | --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `name`                      | プロジェクト名                                                                                 |
+| `project`                   | カードを置いたプロジェクトの `{ id, name }`                                                    |
 | `id`                        | カードの ID。同じ種類のカードを複数配置した際の識別に使える                                    |
 | `value`・`setValue(value?)` | カードに保存された JSON 値の取得・更新。引数なしで呼ぶと削除される。カード削除時にも消去される |
 | `editing`・`onEditing(fn)`  | 「概要を編集」モード中かどうか。`onEditing` は編集モードの開始・終了時に呼ばれる               |
@@ -251,7 +251,7 @@ export default definePlugin({
 | メソッド                         | 内容                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `call(method, args?)`            | WASM の `page-call` を呼び出す。引数と戻り値の扱いは `format` の `call` と同じ                         |
-| `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（`{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を、`opts.items` で WASM に渡す項目の ID を指定する（後述） |
+| `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（プロジェクトとグループの ID を持つ `{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を、`opts.items` で WASM に渡す項目の ID を指定する（後述） |
 | `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.targets()`・`api.state()` で受け取れる。`state` は開いているタブと一緒に保存される。`{ newTab: true }` で新しいタブで開く |
@@ -299,17 +299,20 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 
 名前と引数は CLI の JSON-RPC と同じで、`api.items.list({ tags: ['資料'] })` のように呼ぶ。書き換えた結果は、操作が終わったあとに画面の API の `items()` と `onChange` に反映される。
 
+- プロジェクトとグループは ID で指す（引数の `project`・`group`）。返す項目とグループの所属（`project`・`group`・`parent`）は `{ id, name }` で、所属がなければ `null`
+- ID は `projects.list` で調べる。名前を変えても変わらない
+
 | 操作                                                                  | 内容                                                                                 |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | `library.info()`                                                      | 開いているライブラリの場所と件数                                                     |
-| `items.list(p?)`・`items.get({ id })`                                 | 項目の一覧（更新順。`query`・`tags`・`project`・`group`・`type`・`exts` で絞り込む）と取得 |
+| `items.list(p?)`・`items.get({ id })`                                 | 項目の一覧（更新順。`query`・`tags`・`project`・`group`・`type`・`exts` で絞り込む。`project` が空文字列なら所属なし）と取得 |
 | `items.import`・`items.importUrl`・`items.addLink`・`items.importData` | ファイル・URL のファイル・ショートカット・Base64 のデータの取り込み                  |
 | `items.replace({ id, data })`                                         | 素材のファイル内容の置き換え                                                         |
 | `items.update`・`items.setTags`・`items.rename`・`items.move`          | タグ・別名・メモ・URL・名前・所属の変更                                              |
 | `items.delete({ id })`                                                | ごみ箱に移動                                                                         |
 | `notes.read`・`notes.create`・`notes.write`・`notes.append`           | ノートの本文の読み取り・作成・書き換え・追記                                         |
 | `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
-| `projects.list`・`projects.create`・`projects.rename`・`projects.delete` | プロジェクトの一覧・作成・名前の変更・削除。一覧と作成は名前を変えても変わらない `id` も返す（保存しておく値の鍵に使う）。ほかの操作はプロジェクトを名前で受け取る |
+| `projects.list()`・`projects.create({ name })`・`projects.rename({ id, name })`・`projects.delete({ id })` | プロジェクトとグループの一覧・プロジェクトの作成（`{ id, name }` を返す）・名前の変更・削除 |
 | `groups.create(p)`                                                    | グループの作成                                                                       |
 | `folders.list`・`folders.create`・`folders.rename`・`folders.delete`   | 拡張フォルダの一覧（`type` で絞り込む）・作成（`type`・`name`。名前が重なったら番号を付ける）・名前の変更・削除（フォルダと `.meta` をごみ箱へ）。`type` を指定すればほかのプラグインの種類も扱える。`folders.*` はスクリプトからだけ使える |
 | `folders.files`・`folders.read`・`folders.readText`・`folders.write`・`folders.remove` | 拡張フォルダの中のファイルの一覧・読み取り（Base64・文字列）・書き込み（`data` か `text`。途中のフォルダは作る）・削除。パスは `/` 区切り |

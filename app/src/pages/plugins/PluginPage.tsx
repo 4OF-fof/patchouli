@@ -59,14 +59,14 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
     return x.kind === 'number' ? x : undefined
   }
   const { lib } = useLibrary()
-  /** 先頭が空文字列の none。保存した名前のプロジェクトがなくなっていても、その名前を出す */
+  /** 先頭が空文字列の none。値はプロジェクトの ID。保存した ID のプロジェクトがなくなっていたら、そう出す */
   const projects = () => {
     const x = s()
     if (x.kind !== 'project') return []
-    const names = lib().projects.map((p) => p.name)
+    const all = lib().projects.map((p) => ({ value: p.id, label: p.name }))
     const v = String(x.value)
-    const all = v && !names.includes(v) ? [v, ...names] : names
-    return [{ value: '', label: x.none ?? '所属なし' }, ...all.map((n) => ({ value: n, label: n }))]
+    const gone = v && !all.some((p) => p.value === v) ? [{ value: v, label: '見つからないプロジェクト' }] : []
+    return [{ value: '', label: x.none ?? '所属なし' }, ...gone, ...all]
   }
   return (
     <Row name={s().label} help={s().help}>

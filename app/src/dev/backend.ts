@@ -176,7 +176,7 @@ export function sampleBackend(): Backend {
       })
     },
     async createProject(name) {
-      return emptyProject(name)
+      return emptyProject(`project-${++n}`, name)
     },
     async createGroup(name, place) {
       const id = `group-${++n}`

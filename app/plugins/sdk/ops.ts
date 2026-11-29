@@ -4,6 +4,12 @@
  * 書き換えた結果は、操作が終わったあとに画面の API の items と onChange に反映される。
  */
 
+/** 所属するプロジェクトかグループ。 */
+export interface OpRef {
+  id: string
+  name: string
+}
+
 /** 操作が返す項目。 */
 export interface OpItem {
   id: string
@@ -11,10 +17,8 @@ export interface OpItem {
   /** 拡張子（小文字）。 */
   ext: string
   type: 'note' | 'asset'
-  project: string | null
-  /** グループの ID。 */
-  group: string | null
-  groupName: string | null
+  project: OpRef | null
+  group: OpRef | null
   tags: string[]
   aliases: string[]
   memo: string
@@ -29,6 +33,7 @@ export interface OpItem {
 
 /** 置き場所。group を指定すると、そのグループのプロジェクトになる。 */
 export interface OpPlace {
+  /** プロジェクトの ID。 */
   project?: string
   /** グループの ID。 */
   group?: string
@@ -40,7 +45,7 @@ export interface OpAdding extends OpPlace {
 }
 
 export interface OpProject {
-  /** 名前を変えても変わらない ID。保存しておく値の鍵などに使う。ほかの操作はプロジェクトを名前で受け取る。 */
+  /** 名前を変えても変わらない ID。 */
   id: string
   name: string
   /** 中の素材とノートの数（グループの中を含む）。 */
@@ -50,9 +55,9 @@ export interface OpProject {
 export interface OpGroup {
   id: string
   name: string
-  project: string | null
-  /** 親のグループの ID。 */
-  parent: string | null
+  project: OpRef | null
+  /** 親のグループ。 */
+  parent: OpRef | null
 }
 
 /** 拡張フォルダ。 */
@@ -94,7 +99,7 @@ export interface Ops {
       query?: string
       /** サブタグも含む。複数指定すると、すべてが付いている項目。 */
       tags?: string[]
-      /** 空文字列なら、所属なしの項目。 */
+      /** プロジェクトの ID。空文字列なら、所属なしの項目。 */
       project?: string
       /** サブグループの項目は含まない。 */
       group?: string
@@ -152,8 +157,8 @@ export interface Ops {
   projects: {
     list(): Promise<{ projects: OpProject[]; groups: OpGroup[] }>
     create(p: { name: string }): Promise<{ id: string; name: string }>
-    rename(p: { from: string; to: string }): Promise<null>
-    delete(p: { name: string }): Promise<null>
+    rename(p: { id: string; name: string }): Promise<null>
+    delete(p: { id: string }): Promise<null>
   }
   groups: {
     create(p: OpPlace & { name: string }): Promise<OpGroup>

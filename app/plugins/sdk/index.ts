@@ -72,7 +72,7 @@ export type Token =
 export type * from './manifest.ts'
 export type * from './ops.ts'
 
-import type { OpFolder, OpPlace, Ops } from './ops.ts'
+import type { OpFolder, OpPlace, OpRef, Ops } from './ops.ts'
 
 /** スクリプトに渡される素材情報。 */
 export interface Item {
@@ -230,10 +230,9 @@ export interface LibraryItem {
   name: string
   /** 拡張子（小文字）。 */
   ext: string
-  /** 所属するプロジェクト名。 */
-  project: string | null
-  /** 所属するグループの ID。openGroup や items.list の group と同じもの。 */
-  group: string | null
+  project: OpRef | null
+  /** id は openGroup や items.list の group と同じもの。 */
+  group: OpRef | null
   tags: string[]
   /** ノートの本文を平文にした先頭（400 文字まで）。本文は api.notes.read で読む。 */
   excerpt?: string
@@ -367,8 +366,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   folder(): OpFolder | undefined
   /** 開いている拡張フォルダの中のファイルが変わったときに呼ばれるリスナーを登録する。folders.write で書いたときも呼ばれる。戻り値の関数で解除する。 */
   onFolderChange(fn: () => void): () => void
-  /** プロジェクトの右クリックメニューから開いた際のプロジェクト名。それ以外の経路では undefined。 */
-  project(): string | undefined
+  /** プロジェクトの右クリックメニューから開いた際のプロジェクト。それ以外の経路では undefined。 */
+  project(): OpRef | undefined
   /** openScreen の state で渡された値。渡されていなければ undefined。 */
   state(): Json | undefined
   /** items() は現在のライブラリ内の全項目。items.list などはライブラリの操作（Ops）。 */
@@ -378,7 +377,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   onChange(fn: () => void): () => void
   open(id: string, opts?: OpenOptions): void
   openTag(tag: string, opts?: OpenOptions): void
-  openProject(name: string, opts?: OpenOptions): void
+  /** プロジェクトの ID（items.list の project や projects.list の projects の id）で開く。 */
+  openProject(id: string, opts?: OpenOptions): void
   /** グループの ID（items.list の group や projects.list の groups の id）で開く。 */
   openGroup(id: string, opts?: OpenOptions): void
   /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
@@ -395,7 +395,7 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   app?: boolean
   /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、アプリと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブで開く指定は無視する。 */
   tab?: boolean
-  /** プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、api.project() でプロジェクト名を受け取る。 */
+  /** プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、api.project() でプロジェクトを受け取る。 */
   project?: string
   /**
    * 拡張フォルダの種類の名前（plugin.json の folder の handles）。その種類の拡張フォルダを開くとこの画面が開き、api.folder() で受け取る。
@@ -408,8 +408,8 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
 
 /** プロジェクトの概要欄に配置されたカード 1 枚に対する API。 */
 export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
-  /** プロジェクト名。 */
-  name: string
+  /** カードを置いたプロジェクト（名前を変えると新しい名前になる）。 */
+  readonly project: OpRef
   /** カードの ID。同じ概要欄に同種のカードを複数配置した際の識別に使える。 */
   id: string
   /** カードに保存された JSON 値（未保存なら undefined）。 */

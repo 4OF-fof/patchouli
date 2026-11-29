@@ -421,9 +421,17 @@ fn file_name(it: &Value) -> String {
     }
 }
 
+/// 所属（{ id, name }）の名前。
+fn ref_name<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key)
+        .and_then(|r| r.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
 fn place(it: &Value) -> String {
-    let project = str_of(it, "project");
-    let group = str_of(it, "groupName");
+    let project = ref_name(it, "project");
+    let group = ref_name(it, "group");
     match (project.is_empty(), group.is_empty()) {
         (true, true) => String::new(),
         (false, true) => project.to_owned(),
@@ -577,7 +585,7 @@ fn show(op: &Op, v: &Value) {
                 .flatten()
             {
                 let n = p.get("count").and_then(Value::as_u64).unwrap_or(0);
-                println!("  {}  {n} 件", str_of(p, "name"));
+                println!("  {}  {}  {n} 件", str_of(p, "id"), str_of(p, "name"));
             }
             println!("グループ");
             for g in v
@@ -586,7 +594,7 @@ fn show(op: &Op, v: &Value) {
                 .into_iter()
                 .flatten()
             {
-                let project = str_of(g, "project");
+                let project = ref_name(g, "project");
                 let at = if project.is_empty() {
                     String::new()
                 } else {
