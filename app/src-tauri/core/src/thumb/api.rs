@@ -44,12 +44,6 @@ impl Present {
             _ => store::exists(p),
         }
     }
-
-    fn forget(&mut self, p: &Path) {
-        if let (Some(dir), Some(name)) = (p.parent(), p.file_name()) {
-            self.names(dir).remove(name);
-        }
-    }
 }
 
 /// 元のファイルの更新日時と大きさ。Windows ではフォルダを読んだときに届くので、フォルダごとに一度に読む
@@ -96,7 +90,6 @@ pub fn plan_thumbs<'a>(
         log::warn!("{e}");
         HashMap::new()
     });
-    let mixed = cache.take_mixed_thumbs();
     let customs = custom::Names::read(cache.library_root());
     let mut made = Present::default();
     let mut stats = Stats::default();
@@ -134,11 +127,6 @@ pub fn plan_thumbs<'a>(
             continue;
         };
         current.push(out.clone());
-        // 前の版は、波形から描いたものもジャケットと同じ場所に置いていて、見分けられないので作り直す
-        if mixed && waves {
-            let _ = store::remove_file(&out);
-            made.forget(&out);
-        }
         let drawn = waves
             .then(|| thumb::wave_thumb_path_of(thumbs, &it.id, &src))
             .flatten();

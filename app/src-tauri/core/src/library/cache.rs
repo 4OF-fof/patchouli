@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -15,9 +15,6 @@ use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
 const VERSION: i32 = 13;
-
-/// この版から、波形から描いたサムネイルをジャケットと別の場所に置く。
-const WAVE_THUMBS_APART: i32 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {
@@ -80,7 +77,7 @@ pub struct Snapshot {
     pub tag_covers: Map<String, Value>,
 }
 
-pub struct Cache(Mutex<Connection>, AtomicBool, Mutex<Changed>, PathBuf);
+pub struct Cache(Mutex<Connection>, Mutex<Changed>, PathBuf);
 
 /// 項目を書き換えるたびに上げる番号。開き直した写しどうしでも重ならないよう、全体で 1 つ。
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -181,13 +178,11 @@ pub fn sweep(cache: &Path, root: &Path) {
     }
 }
 
-/// 写しと、波形のサムネイルをジャケットと同じ場所に置いていた版から作り直したかを返す。
-fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
+fn connect(path: &Path) -> rusqlite::Result<Connection> {
     let c = store::db::open(path)?;
     c.busy_timeout(std::time::Duration::from_secs(5))?;
     c.pragma_update(None, "journal_mode", "WAL")?;
     let v: i32 = c.pragma_query_value(None, "user_version", |r| r.get(0))?;
-    let mixed = v != 0 && v < WAVE_THUMBS_APART;
     if v != VERSION {
         c.execute_batch(
             "DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS projects; DROP TABLE IF EXISTS folders; DROP TABLE IF EXISTS groups; DROP TABLE IF EXISTS state;
@@ -221,7 +216,7 @@ fn connect(path: &Path) -> rusqlite::Result<(Connection, bool)> {
             PRIMARY KEY (path, plugin)
         );",
     )?;
-    Ok((c, mixed))
+    Ok(c)
 }
 
 fn put_rows(c: &Connection, rows: &[Row]) -> Result<(), String> {
@@ -317,24 +312,13 @@ impl Cache {
             })
             .unwrap_or_else(|e| {
                 warn("作れない", e);
-                let c = Connection::open_in_memory().expect("メモリの中に SQLite を開けない");
-                (c, false)
+                Connection::open_in_memory().expect("メモリの中に SQLite を開けない")
             });
-        Cache(
-            Mutex::new(c.0),
-            AtomicBool::new(c.1),
-            Mutex::new(Changed::fresh()),
-            root.to_owned(),
-        )
+        Cache(Mutex::new(c), Mutex::new(Changed::fresh()), root.to_owned())
     }
 
     pub fn library_root(&self) -> &Path {
-        &self.3
-    }
-
-    /// 波形のサムネイルをジャケットと同じ場所に置いていた版から作り直したか。最初に聞かれたときだけ true を返す。
-    pub fn take_mixed_thumbs(&self) -> bool {
-        self.1.swap(false, Ordering::Relaxed)
+        &self.2
     }
 
     fn with<T>(
@@ -533,7 +517,7 @@ impl Cache {
         state: &LibraryState,
         tag_covers: &Map<String, Value>,
     ) -> Result<(), String> {
-        *self.2.lock().unwrap_or_else(PoisonError::into_inner) = Changed::fresh();
+        *self.1.lock().unwrap_or_else(PoisonError::into_inner) = Changed::fresh();
         self.with("書けない", |c| {
             let tx = c.transaction().map_err(|e| e.to_string())?;
             tx.execute_batch(
@@ -582,7 +566,7 @@ impl Cache {
             Ok(ids)
         })?;
         let at = next_generation();
-        let mut g = self.2.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut g = self.1.lock().unwrap_or_else(PoisonError::into_inner);
         for id in rows.iter().map(|r| &r.item.id).chain(&gone_ids) {
             g.ids.insert(id.clone(), at);
         }
@@ -696,7 +680,7 @@ impl Cache {
         })?;
         if let Some(id) = id {
             let at = next_generation();
-            let mut g = self.2.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut g = self.1.lock().unwrap_or_else(PoisonError::into_inner);
             g.ids.insert(id, at);
         }
         Ok(())
@@ -709,7 +693,7 @@ impl Cache {
 
     /// generation より後に変わった項目の ID。丸ごと入れ替えたあとなど、分からなければ None。
     pub fn changed_since(&self, generation: u64) -> Option<Vec<String>> {
-        let g = self.2.lock().unwrap_or_else(PoisonError::into_inner);
+        let g = self.1.lock().unwrap_or_else(PoisonError::into_inner);
         (generation >= g.since).then(|| {
             g.ids
                 .iter()

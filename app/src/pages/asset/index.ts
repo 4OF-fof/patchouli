@@ -42,16 +42,9 @@ export const assetPage: Page<AssetView> = definePage({
   save: (v) => ({ s: 'asset', id: v.list[assetIndex(v)] }),
   restore: (x, { lib, from }) => {
     const it = lib().byId.get(str(x.id) ?? '')
-    if (it) {
-      if (it.note) return undefined
-      const list = assetList(lib(), from, it)
-      return { s: 'asset', list, index: list.indexOf(it.id) }
-    }
-    const list = (Array.isArray(x.list) ? x.list : []).filter(
-      (id): id is string => typeof id === 'string' && lib().byId.get(id)?.note === false,
-    )
-    const index = typeof x.index === 'number' ? x.index : 0
-    return list.length ? { s: 'asset', list, index: Math.min(Math.max(0, index), list.length - 1) } : undefined
+    if (!it || it.note) return undefined
+    const list = assetList(lib(), from, it)
+    return { s: 'asset', list, index: list.indexOf(it.id) }
   },
   component: AssetPage,
 })
