@@ -33,6 +33,8 @@ import type {
   Part,
   PluginReport,
   PluginSource,
+  PluginStatus,
+  Problem,
   ScreenInfo,
   ScriptInfo,
   SettingValue,
@@ -157,6 +159,13 @@ async function fromScripts(scripts: ScriptInfo[]) {
       }
     }),
   )
+  // 画面のない拡張フォルダの種類は開けないので、プラグインの問題として出す
+  const gaps = new Map(
+    scripts.flatMap((s): [string, string[]][] => {
+      const missing = (s.folders ?? []).filter((k) => !screens.some((x) => x.plugin === s.plugin && x.folder === k))
+      return missing.length ? [[s.plugin, missing]] : []
+    }),
+  )
   const covers = scripts.flatMap((s): CoverInfo[] =>
     Object.entries(modOf(s, 'page')?.covers ?? {}).map(([card, d]) => ({
       card,
@@ -193,7 +202,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
       return i ? [[s.plugin, { label: i.label, ui: { plugin: s.plugin, module: s.module } }]] : []
     }),
   )
-  return { screens, covers, slash, codeOf, linkOf, inspects }
+  return { screens, gaps, covers, slash, codeOf, linkOf, inspects }
 }
 
 /** スクリプトが inspect を書き出しているプラグインの、節の見出しと描くもの。 */
@@ -375,6 +384,15 @@ export function tauriBackend(): Backend {
   let notes: NotesInfo = { code: [], slash: [] }
   let covers: CoverInfo[] = []
   let inspects = new Map<string, ShownInspect>()
+  /** プラグインごとの、画面のない拡張フォルダの種類 */
+  let gaps = new Map<string, string[]>()
+  const gapProblems = (p: PluginStatus) =>
+    p.state === 'active'
+      ? (gaps.get(p.id) ?? []).map((k): Problem => ({
+          level: 'error',
+          text: `拡張フォルダの種類「${k}」を開く画面がありません`,
+        }))
+      : []
   // 前に開いていた画面が出した外のページは、読み直すと持ち主がいなくなる
   void invoke('browser_close_all').catch((e: unknown) => console.warn('外のページを閉じられない', e))
 
@@ -444,6 +462,7 @@ export function tauriBackend(): Backend {
     notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
     covers = from.covers
     inspects = from.inspects
+    gaps = from.gaps
     return { ...toOpened(s, new Date(), urlsOf), screens: from.screens }
   }
   let archiveJob = 0
@@ -753,7 +772,10 @@ export function tauriBackend(): Backend {
       },
     },
     onFolderFiles: (cb) => unlistenOf(listen<string[]>('folder-files-changed', (e) => cb(e.payload))),
-    plugins: () => invoke<PluginReport>('plugins'),
+    plugins: async () => {
+      const r = await invoke<PluginReport>('plugins')
+      return { ...r, plugins: r.plugins.map((p) => ({ ...p, problems: [...p.problems, ...gapProblems(p)] })) }
+    },
     pluginActions: {
       pickZip: async () => (await invoke<string | null>('pick_plugin')) ?? undefined,
       prepare: (source: PluginSource) => invoke('prepare_plugin', { source }),
