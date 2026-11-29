@@ -340,6 +340,9 @@ interface commands {
   /// stop でプラグインのコマンドがすべて止まったとき・プラグインの再読み込み・ライブラリの切り替え・アプリの終了と、
   /// アプリの起動時に中身ごと削除する。
   temp-dir: func() -> result<string, string>;
+
+  /// plugin.json の models に書いたファイルの絶対パス。ダウンロードし終えていないか、models にない name なら none。
+  model-path: func(name: string) -> option<string>;
 }
 
 /// targets の項目を読んだり変えたりする。関数ごとに、書いた権限が plugin.json の permissions に要る。

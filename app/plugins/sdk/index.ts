@@ -334,11 +334,44 @@ export interface Jobs<J extends object = AnyMethods> {
   onChange(fn: (jobs: Job[]) => void): () => void
 }
 
+/** plugin.json の models に書いたファイル 1 つ。 */
+export interface ModelFile {
+  name: string
+  /** バイト数。 */
+  size: number
+  /** ダウンロードし終えた。 */
+  installed: boolean
+}
+
+/** plugin.json の models の状態。 */
+export interface ModelsState {
+  files: ModelFile[]
+  /** これからダウンロードするバイト数。途中まで読んだ分を引く。0 ならすべてそろっている。 */
+  need: number
+  downloading: boolean
+  /** ダウンロード中の、いま読んでいるファイルの進み具合（バイト数）。 */
+  progress?: { file: string; done: number; total: number }
+}
+
+/**
+ * plugin.json の models に書いたファイルをダウンロードする API。ファイルは端末にプラグインごとに置き、ライブラリをまたいで共有する。
+ * WASM は commands の model-path で場所を受け取る。
+ */
+export interface Models {
+  state(): Promise<ModelsState>
+  /** ないものをダウンロードする。終わると解決し、失敗したときと cancel で止めたときは reject する。途中で止めたものは次は続きから読む。 */
+  download(): Promise<void>
+  cancel(): Promise<void>
+  /** 状態が変わったときに呼ばれるリスナーを登録する。ダウンロード中は進み具合が変わるたびに呼ぶ。戻り値の関数で解除する。 */
+  onChange(fn: (state: ModelsState) => void): () => void
+}
+
 /** page の WASM を呼び出す API。plugin.json の page と、plugin.wasm の page-call・job の export が必要。 */
 export interface PageApi<T extends PluginTypes = PluginTypes> {
   /** WASM の page-call を呼び出す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
   call<K extends keyof PagesOf<T> & string>(method: K, ...args: ArgsOf<PagesOf<T>[K]>): Promise<ResultOf<PagesOf<T>[K]>>
   jobs: Jobs<JobsOf<T>>
+  models: Models
   /** このプラグインの画面を開く。 */
   openScreen(id: string, opts?: ScreenOptions): void
   /** 拡張フォルダの ID（folders.list の id）で、拡張フォルダのページを開く。 */

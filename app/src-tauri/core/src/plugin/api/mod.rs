@@ -201,15 +201,25 @@ pub fn plugin_places(
     }
 }
 
-pub fn remove_plugins(plugins: Vec<(tidy::Unused, PathBuf)>) -> Result<(), String> {
+pub fn remove_plugins(core: &Core, plugins: Vec<(tidy::Unused, PathBuf)>) -> Result<(), String> {
+    let mut gone = Vec::new();
     for (u, path) in plugins {
         std::fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", u.name))?;
+        gone.push(u.id);
         // ライブラリの置き場が印だけになったら、置き場ごと消す
         #[cfg(not(debug_assertions))]
         if let Some(dir) = path.parent()
             && std::fs::read_dir(dir).is_ok_and(|rd| rd.flatten().all(|e| e.file_name() == OWNER))
         {
             let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+    // ダウンロードしたモデルは、同じプラグインを入れたライブラリがなくなったら消す
+    if let Ok(places) = plugin_places(core, None, &[]) {
+        for id in gone {
+            if !places.iter().any(|(dir, _)| dir.join(&id).is_dir()) {
+                plugin::models::forget(&id);
+            }
         }
     }
     Ok(())

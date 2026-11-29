@@ -609,7 +609,7 @@ export interface Backend {
   /** プラグインの、ライブラリの操作と、自分の設定と残した値の窓口。 */
   ownApi?: (plugin: string) => OwnApi
   /** プラグインの page の WASM の窓口。openScreen・inspection・toast は画面の側で足す。 */
-  pageApi?: (plugin: string) => Pick<PageApi, 'call' | 'jobs'>
+  pageApi?: (plugin: string) => Pick<PageApi, 'call' | 'jobs' | 'models'>
   /** コアの操作の一覧（src-tauri/core/src/ops/list.rs）にある操作を、スクリプトとして呼ぶ。 */
   op?: OpCall
   /** ノートに足すもの（コードブロックを描くものと / の項目）。プラグインを読み直すと変わる。 */

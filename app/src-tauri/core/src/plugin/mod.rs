@@ -9,6 +9,7 @@ pub mod inspect;
 pub mod install;
 pub mod jobs;
 pub mod logs;
+pub mod models;
 pub mod record;
 mod runtime;
 
@@ -342,6 +343,7 @@ pub struct Rules {
     fetch_host: regex::Regex,
     code_lang: regex::Regex,
     folder_kind: regex::Regex,
+    model_name: regex::Regex,
     /// type ごとの、本体が使うので handles に書けない値。
     reserved: HashMap<Type, Vec<String>>,
     /// permissions に書けるもの。コアの操作の一覧の権限の名前。
@@ -355,6 +357,7 @@ struct RulesJson {
     fetch_host: String,
     code_lang: String,
     folder_kind: String,
+    model_name: String,
     reserved: HashMap<Type, Vec<String>>,
     permissions: Vec<String>,
 }
@@ -370,6 +373,7 @@ pub fn rules() -> &'static Rules {
             fetch_host: re(&j.fetch_host),
             code_lang: re(&j.code_lang),
             folder_kind: re(&j.folder_kind),
+            model_name: re(&j.model_name),
             reserved: j.reserved,
             permissions: j.permissions,
         }
@@ -385,6 +389,10 @@ impl Rules {
 
     pub fn id_ok(&self, id: &str) -> bool {
         self.id.is_match(id)
+    }
+
+    pub fn model_name_ok(&self, name: &str) -> bool {
+        self.model_name.is_match(name)
     }
 
     pub fn permitted(&self, x: &str) -> bool {
@@ -424,6 +432,9 @@ pub struct Manifest {
     /// プラグイン自体のアイコン。icons の名前か、本体のアイコン名。
     #[serde(default)]
     pub icon: Option<String>,
+    /// プラグインが使うモデル。本体がダウンロードし、WASM は commands の model-path で場所を受け取る。
+    #[serde(default)]
+    pub models: Vec<models::ModelDecl>,
 }
 
 pub const MANIFEST: &str = "plugin.json";
@@ -454,6 +465,9 @@ impl Manifest {
             for v in &mut cap.assets {
                 *v = v.to_ascii_lowercase();
             }
+        }
+        for d in &mut m.models {
+            d.sha256.make_ascii_lowercase();
         }
         Ok(m)
     }
@@ -684,6 +698,8 @@ struct Loaded {
     installed: u64,
     /// icons のうち使えるもの。名前 → data URL。
     icons: BTreeMap<String, String>,
+    /// models のうち使えるもの。
+    models: Vec<models::ModelDecl>,
 }
 
 impl Loaded {
@@ -1660,6 +1676,12 @@ impl Registry {
         })
     }
 
+    /// models のうち使えるもの。
+    pub fn models_of(&self, id: &str) -> Option<Vec<models::ModelDecl>> {
+        let p = self.plugins.iter().find(|p| p.manifest.id == id)?;
+        Some(p.models.clone())
+    }
+
     pub fn settings_of(&self, id: &str) -> Option<serde_json::Map<String, Value>> {
         let i = self.plugins.iter().position(|p| p.manifest.id == id)?;
         Some(
@@ -1982,6 +2004,7 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
     };
     let script = dir.join(SCRIPT).is_file().then(|| SCRIPT.to_owned());
     let settings = settings_of(&manifest, &mut problems);
+    let models = models_of(&manifest, &mut problems);
     let icons = icons::load(&manifest, |rel| files::read(&dir, rel));
     Loaded {
         manifest,
@@ -1998,6 +2021,7 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
         dev: false,
         installed: entry.installed,
         icons,
+        models,
     }
 }
 
@@ -2303,6 +2327,23 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 "action の on にフックが指定されていますが、plugin.wasm が hook を export していません"
                     .into(),
             ));
+        }
+    }
+    out
+}
+
+/// plugin.json の models。書き方の誤りは問題に足し、そのファイルは使わない。
+fn models_of(m: &Manifest, problems: &mut Vec<Problem>) -> Vec<models::ModelDecl> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for d in &m.models {
+        let bad = d.problem().or_else(|| {
+            (!seen.insert(d.name.as_str()))
+                .then(|| format!("models の「{}」が重複しています", d.name))
+        });
+        match bad {
+            Some(text) => problems.push(error(text)),
+            None => out.push(d.clone()),
         }
     }
     out

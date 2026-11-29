@@ -128,6 +128,21 @@ export interface SettingDecl {
 }
 
 /**
+ * プラグインが使うモデルなどの大きなファイル 1 つ。アプリ本体がダウンロードし、ハッシュ値を確かめてから置く。
+ * ダウンロードはスクリプトの api.models で始め、WASM は commands の model-path で場所を受け取る。
+ */
+export interface ModelDecl {
+  /** 置くときのファイル名。英数字・.・_・- で、先頭は英数字。 */
+  name: string
+  /** https の URL。中身が変わらないよう、版を固定した URL を指定する。 */
+  url: string
+  /** バイト数。 */
+  size: number
+  /** SHA-256 のハッシュ値（16 進数）。 */
+  sha256: string
+}
+
+/**
  * plugin.json の型。WASM は plugin.wasm、スクリプトは script.js（ソースは script.ts）に置く。
  */
 export interface Manifest {
@@ -148,6 +163,8 @@ export interface Manifest {
    * 画面・/ メニュー・右クリックメニューの項目の icon を省いたときにも使う。省略時は、一覧と導入の確認では名前の頭文字、ほかは plugin のアイコンになる。
    */
   icon?: string
+  /** プラグインが使うモデル。端末にプラグインごとに置き、ライブラリをまたいで共有する。プラグインを削除すると一緒に削除する。 */
+  models?: ModelDecl[]
 }
 
 /** types のキーの一覧。 */
@@ -228,6 +245,18 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
     if (!name.trim()) errors.push('icons の名前が空です')
     if (!/\.svg$/i.test(file) || /^([a-z]:|[/\\])/i.test(file) || file.split(/[/\\]/).includes('..'))
       errors.push(`icons の「${name}」は無効です（パッケージ内の .svg ファイルを指定してください）`)
+  }
+  const names = new Set<string>()
+  for (const d of m.models ?? []) {
+    if (!new RegExp(rules.modelName).test(d.name) || d.name.endsWith('.part'))
+      errors.push(`models の name「${d.name}」は無効です（英数字・.・_・- のファイル名で、先頭は英数字）`)
+    else if (!d.url?.startsWith('https://')) errors.push(`models の「${d.name}」の url は https:// で始めてください`)
+    else if (!/^[0-9a-f]{64}$/i.test(d.sha256 ?? ''))
+      errors.push(`models の「${d.name}」の sha256 には 64 桁の 16 進数を指定してください`)
+    else if (!Number.isInteger(d.size) || d.size < 1)
+      errors.push(`models の「${d.name}」の size には 1 以上を指定してください`)
+    else if (names.has(d.name)) errors.push(`models の「${d.name}」が重複しています`)
+    names.add(d.name)
   }
   const keys = new Set<string>()
   for (const s of m.settings ?? []) {

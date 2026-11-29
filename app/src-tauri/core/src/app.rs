@@ -47,6 +47,7 @@ impl Core {
         crate::store::init_temp(paths.cache.join("open"));
         plugin::commands::init_temp(paths.cache.join("commands"));
         crate::ai::embed::init(&paths.data);
+        plugin::models::init(&paths.data);
         let core = Core(Arc::new(Inner {
             current: Current::default(),
             staging: Staging::default(),

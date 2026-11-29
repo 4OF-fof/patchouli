@@ -5,6 +5,7 @@
   "codeLang": "^[^\\s`]+$",
   "reserved": { "format": ["url"], "note": ["math"] },
   "folderKind": "^[a-z0-9][a-z0-9_-]*$",
+  "modelName": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
   "types": ["format", "link", "note", "page", "action", "inspect", "folder"],
   "permissions": [
     "read.metadata",

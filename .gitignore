@@ -11,6 +11,7 @@
 /example/stress-library/
 # 自動分類のモデル
 /example/dev-embed/
+/example/dev-plugin-models/
 # 例のプラグインのビルド
 /example/target/
 /example/*/dist/

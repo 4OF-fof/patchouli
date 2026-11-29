@@ -17,7 +17,7 @@ use wasmtime::component::{
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use super::{Fit, Manifest, Media, Part, Reads, Registry, Type, UiRef, commands, logs};
+use super::{Fit, Manifest, Media, Part, Reads, Registry, Type, UiRef, commands, logs, models};
 use crate::ai::{embed, search};
 use crate::net;
 use crate::ops::{self, Caller};
@@ -799,6 +799,14 @@ impl patchouli::plugin::commands::Host for HostState {
             .into_os_string()
             .into_string()
             .map_err(|_| "一時フォルダのパスを文字列にできません".to_owned())
+    }
+
+    fn model_path(&mut self, name: String) -> Option<String> {
+        let p = &self.reg.as_ref()?.plugins[self.index];
+        models::path(&p.manifest.id, &p.models, &name)?
+            .into_os_string()
+            .into_string()
+            .ok()
     }
 }
 

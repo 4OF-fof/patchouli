@@ -383,7 +383,10 @@ pub fn remove_plugin(core: &Core, id: String) -> Result<(), String> {
     })?;
     record::forget(&root, &id)?;
     let unused = unused_plugins_of(core)?;
-    remove_plugins(unused.into_iter().filter(|(u, _)| u.id == id).collect())
+    remove_plugins(
+        core,
+        unused.into_iter().filter(|(u, _)| u.id == id).collect(),
+    )
 }
 
 /// 設定を変え、その設定を読んで作ったサムネイルを裏で作り直す。

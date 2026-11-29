@@ -210,6 +210,7 @@ crate-type = ["cdylib"]
 | `commands` | `available(name)`・`run(name, args, timeout-ms)`：外部コマンドの確認と実行                 | `dependencies` の `commands`                     |
 | `commands` | `spawn(name, args)`・`status(name)`・`output(name)`・`stop(name)`：外部コマンドの常駐・状態と出力の取得・停止 | `dependencies` の `commands`                     |
 | `commands` | `temp-dir()`：常駐させるコマンドに渡す一時フォルダの取得                                   | `dependencies` の `commands`                     |
+| `commands` | `model-path(name)`：`plugin.json` の `models` に書いたファイルの場所の取得                 | `dependencies` の `commands`                     |
 | `items`    | `get(f)`：ID・名前・ノートかどうか・プロジェクト・タグ・メモの取得                         | `read.metadata`                                  |
 | `items`    | `rename(f, name)`・`set-tags(f, tags)`：名前とタグの変更                                   | `write.metadata`                                 |
 | `items`    | `import(f, name)`：`files::create` で用意したファイルを素材として追加                      | `create.asset`                                   |
@@ -227,6 +228,7 @@ crate-type = ["cdylib"]
 - `commands::run` の引数に `file` を指定すると実ファイルパスに展開されてコマンドに渡される。標準入力は空で、`timeout-ms` 省略時は 30 秒でタイムアウトする。10 分を超える値は 10 分として扱う。標準出力・標準エラー出力はすべて返す
 - `commands::spawn` は終了を待たずに返る。同じ `name` のコマンドが動いている間は何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了時に、コマンドが起動したプロセスごと停止する。Windows ではアプリが異常終了した場合も停止する。`status` は `none`・`running`・`exited` を返し、`exited` には終了コードと標準出力・標準エラー出力の末尾 64 KB が入る。`output` は動いているあいだも末尾 64 KB を返し、動いているあいだは `code` が `none` になる。起動していないか `stop` で止めた場合は `none` を返す
 - `commands::temp-dir` はプラグインごとに 1 つのフォルダの絶対パスを返し、なければ作る。`stop` でプラグインのコマンドがすべて止まったとき・プラグインの再読み込み・ライブラリの切り替え・アプリの終了と、アプリの起動時に中身ごと削除される
+- `commands::model-path` は `plugin.json` の `models` に書いたファイルの絶対パスを返す。ダウンロードし終えていないか、`models` にない `name` なら `none` を返す。ダウンロードはスクリプトの `api.models` で行う
 - `items`・`notes`・`export` による変更は、`run-menu` または `hook` が `Ok` を返した後にアプリ本体側で反映される。`Err` を返した場合は破棄される。job の中の `items::import` と `notes::create` は呼び出した時点で反映される
 - `export` は `run-menu` 内でのみ使用できる。`export::file` は 1 回の `run-menu` につき 1 ファイルのみ書き出せる。保存先はファイル保存ダイアログでユーザーが選択する
 - 作成したノートと追加した素材は、`targets` の先頭項目と同じ所属（プロジェクト・グループ）に配置される。job では `api.jobs.start` に渡した `place` に配置される

@@ -5,6 +5,7 @@ pub mod ai;
 mod app;
 pub mod archive;
 pub mod background;
+mod download;
 pub mod framed;
 pub mod library;
 pub mod link;

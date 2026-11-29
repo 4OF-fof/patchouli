@@ -325,6 +325,27 @@ pub fn plugin_settings(
     })
 }
 
+fn models_of(core: &Core, plugin: &str) -> Result<Vec<plugin::models::ModelDecl>, String> {
+    with_session(core.current(), |s| {
+        s.plugins
+            .models_of(plugin)
+            .ok_or_else(|| format!("プラグイン「{plugin}」は有効ではありません"))
+    })
+}
+
+pub fn plugin_models(core: &Core, plugin: String) -> Result<plugin::models::State, String> {
+    Ok(plugin::models::state(&plugin, &models_of(core, &plugin)?))
+}
+
+pub fn download_plugin_models(core: &Core, plugin: String) -> Result<(), String> {
+    let decls = models_of(core, &plugin)?;
+    plugin::models::download(core, &plugin, &decls)
+}
+
+pub fn cancel_plugin_models(plugin: String) {
+    plugin::models::cancel(&plugin);
+}
+
 /// plugin: の URL のパスが指すファイルの中身と種類。ないものは None。
 pub fn plugin_file(core: &Core, uri_path: &str) -> Option<(Vec<u8>, &'static str)> {
     let (id, rest) = plugin::files::split(uri_path)?;

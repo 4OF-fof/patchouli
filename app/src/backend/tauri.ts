@@ -41,7 +41,7 @@ import type {
   SlashInfo,
   UiRef,
 } from '../plugins/types'
-import type { Caller, Detail, FetchInit, Fetched, LinkApi, OwnApi, PageApi } from '../../plugins/sdk'
+import type { Caller, Detail, FetchInit, Fetched, LinkApi, ModelsState, OwnApi, PageApi } from '../../plugins/sdk'
 import { type OpCall, opsOf } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
 import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, retireStyles } from '../plugins/ui'
@@ -302,7 +302,7 @@ const pluginOfUrl = (url: string) => {
   return id ? decodeURIComponent(id) : undefined
 }
 
-const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs'> => {
+const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs' | 'models'> => {
   const mine = (all: JobStatus[]) => all.filter((j) => j.plugin === plugin)
   return {
     call: async (method: string, ...args: unknown[]) => {
@@ -322,6 +322,17 @@ const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs'> => {
       stop: (id) => jobs.stop(id),
       list: async () => mine(await jobs.list()),
       onChange: (fn) => jobs.onChange((all) => fn(mine(all))),
+    },
+    models: {
+      state: () => invoke<ModelsState>('plugin_models', { plugin }),
+      download: () => invoke<void>('download_plugin_models', { plugin }),
+      cancel: () => invoke<void>('cancel_plugin_models', { plugin }),
+      onChange: (fn) =>
+        unlistenOf(
+          listen<ModelsState & { plugin: string }>('plugin-models', (e) => {
+            if (e.payload.plugin === plugin) fn(e.payload)
+          }),
+        ),
     },
   }
 }

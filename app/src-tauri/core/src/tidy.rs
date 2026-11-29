@@ -24,7 +24,7 @@ pub fn clear_cache(core: &Core, kind: Kind) -> Result<(), String> {
     };
     close_for_clearing(core)?;
     clear(&cache_dir(core, &root), &root, kind)?;
-    remove_plugins(unused)
+    remove_plugins(core, unused)
 }
 
 /// サムネイルの大きさを変えたときは、作り直すためにサムネイルのキャッシュを消す。
@@ -97,7 +97,7 @@ pub fn unused_plugins(core: &Core) -> Result<Vec<Unused>, String> {
 }
 
 pub fn remove_unused_plugins(core: &Core) -> Result<(), String> {
-    remove_plugins(unused_plugins_of(core)?)
+    remove_plugins(core, unused_plugins_of(core)?)
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]

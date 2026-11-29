@@ -245,6 +245,26 @@ pub async fn plugin_settings(
 }
 
 #[tauri::command]
+pub async fn plugin_models(
+    core: State<'_, Core>,
+    plugin: String,
+) -> Result<patchouli_core::plugin::models::State, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::plugin::api::call::plugin_models(&core, plugin)).await
+}
+
+#[tauri::command]
+pub async fn download_plugin_models(core: State<'_, Core>, plugin: String) -> Result<(), String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::plugin::api::call::download_plugin_models(&core, plugin)).await
+}
+
+#[tauri::command]
+pub fn cancel_plugin_models(plugin: String) {
+    patchouli_core::plugin::api::call::cancel_plugin_models(plugin);
+}
+
+#[tauri::command]
 pub async fn reload_plugins(
     core: State<'_, Core>,
     wait: bool,

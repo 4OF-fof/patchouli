@@ -214,7 +214,7 @@ export default definePlugin({
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(id)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。プロジェクトとグループは ID で指す。`{ newTab: true }` で新しいタブで開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
-| `call`・`jobs`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
+| `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
 `libraryItems()` が返す項目には、所属するプロジェクトとグループの `{ id, name }`（`project`・`group`。所属がなければ `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
@@ -242,7 +242,7 @@ export default definePlugin({
 | `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                         |
 | `onFoldersChange(fn)`       | 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれる。種類は問わない。`folders.list` で読み直す |
 | `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブで開く                                        |
-| `call`・`jobs`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
+| `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
 
 `onEditing`・`onChange`・`onFoldersChange` は戻り値の関数でリスナーを解除する。
 
@@ -256,6 +256,8 @@ export default definePlugin({
 | `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（プロジェクトとグループの ID を持つ `{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を、`opts.items` で WASM に渡す項目の ID を指定する（後述） |
 | `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
+| `models.state()`・`models.onChange(fn)` | `plugin.json` の `models` の状態（後述）と、状態が変わったときに呼ばれるリスナー。ダウンロード中は進み具合が変わるたびに呼ばれる |
+| `models.download()`・`models.cancel()` | `models` のうちないものをダウンロードする・止める。`download` は終わると解決し、失敗したときと `cancel` で止めたときは reject する。止めたものは次は続きから読む |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.targets()`・`api.state()` で受け取れる。`state` は開いているタブと一緒に保存される。`{ newTab: true }` で新しいタブで開く |
 | `openFolder(id, opts?)`          | 拡張フォルダのページを開く。`id` は `folders.list` の `id`。`{ newTab: true }` で新しいタブで開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
@@ -282,6 +284,15 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `result`・`error` | WASM の `run` が返した文とエラー                                  |
 | `items`    | job の中で追加した項目の ID                                              |
 
+`models.state()` は次のプロパティを返す。`models` の書き方は [manifest.md](manifest.md#models) を参照。
+
+| プロパティ    | 内容                                                                              |
+| ------------- | --------------------------------------------------------------------------------- |
+| `files`       | `models` のファイルごとの `{ name, size, installed }`                             |
+| `need`        | これからダウンロードするバイト数。途中まで読んだ分を引く。`0` ならすべてそろっている |
+| `downloading` | ダウンロード中か                                                                  |
+| `progress`    | ダウンロード中の、いま読んでいるファイルの `{ file, done, total }`（バイト数）     |
+
 ## inspect
 
 素材の詳細欄の節を描画する。
@@ -296,7 +307,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | ----------------------------- | --------------------------------------------------------------------- |
 | `item`                        | `{ id, name, ext, url? }`                                             |
 | `rows`・`data`                | WASM の `inspect` が返した `rows` と `data`                           |
-| `call`・`jobs`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)              |
+| `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)              |
 
 ## ライブラリの操作
 

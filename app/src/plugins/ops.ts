@@ -82,12 +82,18 @@ export const NO_OWN: OwnApi = {
 const noWasm = () => Promise.reject(new Error('この環境では plugin.wasm を呼び出せません'))
 
 /** page の WASM を呼べない環境（見本・Storybook）の窓口。 */
-export const NO_PAGE: Pick<PageApi, 'call' | 'jobs'> = {
+export const NO_PAGE: Pick<PageApi, 'call' | 'jobs' | 'models'> = {
   call: noWasm,
   jobs: {
     start: noWasm,
     stop: noWasm,
     list: async () => [],
+    onChange: () => () => {},
+  },
+  models: {
+    state: async () => ({ files: [], need: 0, downloading: false }),
+    download: noWasm,
+    cancel: async () => {},
     onChange: () => () => {},
   },
 }
