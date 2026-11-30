@@ -15,7 +15,7 @@ export interface EmbedHost {
   format: (ext: string) => FormatInfo | undefined
   view?: (id: string) => Promise<ItemView | null>
   waveform?: (id: string) => Promise<Uint8Array | null>
-  ui?: (item: UiItem, part: Part, plugin: string) => UiApi
+  ui?: (item: UiItem, plugin: string) => UiApi
   uiUrl?: (ui: UiRef) => string
   linkOf?: (url: string, part: Part) => LinkShown
 }
@@ -108,7 +108,7 @@ export async function embedOf(it: Item, host: EmbedHost): Promise<Embed> {
       return {
         kind: 'mount',
         key: `ui:${url}:${it.id}:${it.name}:${it.src}`,
-        mount: drawOf(() => <PluginView url={url} api={make(item, 'embed', plugin)} draw="embed" />),
+        mount: drawOf(() => <PluginView url={url} api={make(item, plugin)} draw="embed" />),
       }
   }
   const v = await host.view?.(it.id).catch(() => null)

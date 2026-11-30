@@ -161,7 +161,7 @@ export function Stage(props: StageProps) {
     if (v.kind === 'ui') {
       const make = host?.ui
       const item = { id: a.id, name: a.name, ext: a.ext, url: a.src }
-      return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, 'view', v.plugin) }
+      return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, v.plugin) }
     }
     if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }
     if (v.kind === 'note') return { id: a.id, kind: 'note', src: '', text: v.text }

@@ -116,9 +116,9 @@ export function createPlugins(d: PluginsDeps) {
         if (r.output && 'overlay' in r.output)
           setMenuResult({ title: r.output.overlay.title ?? label ?? 'プラグインの結果', rows: r.output.overlay.rows })
         if (r.output && 'screen' in r.output) {
-          const { id } = r.output.screen
+          const { id, state } = r.output.screen
           const s = screens().find((x) => x.plugin === plugin && x.id === id)
-          if (s) go(screenView(s, 'menu', ids))
+          if (s) go(screenView(s, 'menu', ids, state))
           else notify(`プラグインの画面「${id}」が見つかりません`, 'error')
         }
       },
@@ -316,7 +316,7 @@ export function createPlugins(d: PluginsDeps) {
       uiUrl &&
       ((it, ui) => ({
         url: uiUrl(ui),
-        api: uiApi({ id: it.id, name: it.name, ext: it.ext, url: it.src }, 'hover', ui.plugin),
+        api: uiApi({ id: it.id, name: it.name, ext: it.ext, url: it.src }, ui.plugin),
       })),
     link:
       itemView &&

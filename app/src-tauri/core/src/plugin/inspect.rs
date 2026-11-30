@@ -2,7 +2,7 @@
 //! 写しにないものと、ファイルかプラグインが変わったものを、裏で 1 つずつ作り直す。
 
 use std::collections::VecDeque;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -10,16 +10,35 @@ use serde::Serialize;
 
 use crate::Core;
 use crate::library::cache::{Cache, Row};
-use crate::library::mtime_of;
+use crate::library::{StoredItem, mtime_of};
 use crate::plugin::{Inspected, Registry, Row as Detail, Runner};
 use crate::session::with_session;
 
 struct Task {
     session: u64,
+    item: Subject,
+    plugin: String,
+}
+
+/// inspect に渡す素材。
+pub struct Subject {
     id: String,
     path: PathBuf,
     ext: String,
-    plugin: String,
+    name: String,
+    tags: Vec<String>,
+}
+
+impl Subject {
+    pub fn of(it: &StoredItem) -> Subject {
+        Subject {
+            id: it.id.clone(),
+            path: it.file.clone(),
+            ext: it.ext.clone(),
+            name: it.name.clone(),
+            tags: it.tags.clone(),
+        }
+    }
 }
 
 static QUEUE: Mutex<VecDeque<Task>> = Mutex::new(VecDeque::new());
@@ -28,9 +47,14 @@ static RUNNING: Mutex<Option<String>> = Mutex::new(None);
 static WORKING: AtomicBool = AtomicBool::new(false);
 static STOP: LazyLock<Arc<AtomicBool>> = LazyLock::new(|| Arc::new(AtomicBool::new(false)));
 
-/// 写しに添える印。プラグインの印と、ファイルの更新日時をつなぐ。
-fn sig_of(reg: &Registry, i: usize, file: f64) -> String {
-    format!("{}|{file}", reg.inspect_sig(i))
+/// 写しに添える印。プラグインの印と、ファイルの更新日時・名前・タグをつなぐ。
+fn sig_of(reg: &Registry, i: usize, file: f64, s: &Subject) -> String {
+    format!(
+        "{}|{file}|{}|{}",
+        reg.inspect_sig(i),
+        s.name,
+        s.tags.join("\u{1f}")
+    )
 }
 
 /// 開いているライブラリのうち、inspect の結果がないか古いものを待ち行列に入れる。
@@ -64,15 +88,14 @@ fn plan_rows(core: &Core, rows: impl FnOnce(&Cache) -> Result<Vec<Row>, String>)
     };
     let mut tasks = Vec::new();
     for r in rows.into_iter().filter(|r| !r.item.note) {
-        for i in reg.inspectors(&r.item.ext) {
+        let item = Subject::of(&r.item);
+        for i in reg.inspectors(&item.ext) {
             let plugin = reg.plugin_id(i).to_owned();
-            let sig = sig_of(&reg, i, r.sig.file());
-            if sigs.get(&(r.item.file.clone(), plugin.clone())) != Some(&sig) {
+            let sig = sig_of(&reg, i, r.sig.file(), &item);
+            if sigs.get(&(item.path.clone(), plugin.clone())) != Some(&sig) {
                 tasks.push(Task {
                     session,
-                    id: r.item.id.clone(),
-                    path: r.item.file.clone(),
-                    ext: r.item.ext.clone(),
+                    item: Subject::of(&r.item),
                     plugin,
                 });
             }
@@ -83,9 +106,14 @@ fn plan_rows(core: &Core, rows: impl FnOnce(&Cache) -> Result<Vec<Row>, String>)
     }
     STOP.store(false, Ordering::Relaxed);
     if let Ok(mut q) = QUEUE.lock() {
+        // 待っている間に名前やタグが変わったものは、新しいほうで置き換える
         for t in tasks {
-            if !q.iter().any(|x| x.id == t.id && x.plugin == t.plugin) {
-                q.push_back(t);
+            match q
+                .iter_mut()
+                .find(|x| x.item.id == t.item.id && x.plugin == t.plugin)
+            {
+                Some(x) => *x = t,
+                None => q.push_back(t),
             }
         }
     }
@@ -105,8 +133,8 @@ pub fn pending() -> Vec<String> {
         .collect();
     if let Ok(q) = QUEUE.lock() {
         for t in q.iter() {
-            if !out.contains(&t.id) {
-                out.push(t.id.clone());
+            if !out.contains(&t.item.id) {
+                out.push(t.item.id.clone());
             }
         }
     }
@@ -134,7 +162,7 @@ fn work(core: &Core) {
             return;
         };
         if let Ok(mut r) = RUNNING.lock() {
-            *r = Some(task.id.clone());
+            *r = Some(task.item.id.clone());
         }
         run(core, &mut runner, &task);
         if let Ok(mut r) = RUNNING.lock() {
@@ -152,7 +180,7 @@ fn run(core: &Core, runner: &mut Option<Runner>, task: &Task) {
     let Ok(i) = reg.index_of(&task.plugin) else {
         return;
     };
-    if !reg.inspectors(&task.ext).contains(&i) {
+    if !reg.inspectors(&task.item.ext).contains(&i) {
         return;
     }
     let r = match runner {
@@ -163,13 +191,13 @@ fn run(core: &Core, runner: &mut Option<Runner>, task: &Task) {
             runner.insert(r)
         }
     };
-    if let Err(e) = inspect_one(r, &cache, i, &task.ext, &task.path)
+    if let Err(e) = inspect_one(r, &cache, i, &task.item)
         && !STOP.load(Ordering::Relaxed)
     {
         log::warn!(
             "inspect に失敗した（{}・{}）: {e}",
             reg.plugin_name(i),
-            task.path.display()
+            task.item.path.display()
         );
     }
 }
@@ -179,14 +207,13 @@ fn inspect_one(
     r: &mut Runner,
     cache: &Cache,
     i: usize,
-    ext: &str,
-    path: &Path,
+    s: &Subject,
 ) -> Result<Option<Inspected>, String> {
-    let sig = sig_of(r.registry(), i, mtime_of(path));
-    let out = r.inspect(i, ext, path)?;
+    let sig = sig_of(r.registry(), i, mtime_of(&s.path), s);
+    let out = r.inspect(i, &s.ext, &s.path, &s.name, &s.tags)?;
     let json = serde_json::to_string(&out).map_err(|e| e.to_string())?;
     let text = out.as_ref().and_then(|x| x.text.as_deref());
-    cache.put_inspection(path, r.registry().plugin_id(i), &sig, &json, text)?;
+    cache.put_inspection(&s.path, r.registry().plugin_id(i), &sig, &json, text)?;
     Ok(out)
 }
 
@@ -201,32 +228,27 @@ pub struct Section {
 }
 
 /// 素材の詳細欄に出す節。写しにあればそれを使い、なければその場で作って残す。
-pub fn sections(
-    r: &mut Runner,
-    cache: &Cache,
-    ext: &str,
-    path: &Path,
-) -> Result<Vec<Section>, String> {
+pub fn sections(r: &mut Runner, cache: &Cache, s: &Subject) -> Result<Vec<Section>, String> {
     let reg = Arc::clone(r.registry());
-    let saved = cache.inspections(path)?;
-    let file = mtime_of(path);
+    let saved = cache.inspections(&s.path)?;
+    let file = mtime_of(&s.path);
     let mut out = Vec::new();
-    for i in reg.inspectors(ext) {
+    for i in reg.inspectors(&s.ext) {
         let plugin = reg.plugin_id(i);
-        let sig = sig_of(&reg, i, file);
+        let sig = sig_of(&reg, i, file, s);
         let kept = saved
             .iter()
             .find(|x| x.plugin == plugin && x.sig == sig)
             .and_then(|x| serde_json::from_str::<Option<Inspected>>(&x.json).ok());
         let got = match kept {
             Some(x) => x,
-            None => match inspect_one(r, cache, i, ext, path) {
+            None => match inspect_one(r, cache, i, s) {
                 Ok(x) => x,
                 Err(e) => {
                     log::warn!(
                         "inspect に失敗した（{}・{}）: {e}",
                         reg.plugin_name(i),
-                        path.display()
+                        s.path.display()
                     );
                     continue;
                 }

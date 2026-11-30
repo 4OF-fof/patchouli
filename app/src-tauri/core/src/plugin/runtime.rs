@@ -36,7 +36,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 17, 0);
+const WIT_VERSION: (u64, u64, u64) = (0, 18, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -93,10 +93,6 @@ const ARCHIVE_LIMIT: Budget = Budget {
 };
 const WAVEFORM_LIMIT: Budget = Budget {
     time: Duration::from_secs(60),
-    memory: 1 << 30,
-};
-const PAGE_CALL_LIMIT: Budget = Budget {
-    time: Duration::from_secs(30),
     memory: 1 << 30,
 };
 const INSPECT_LIMIT: Budget = Budget {
@@ -243,12 +239,31 @@ impl ItemInfo {
     }
 }
 
-/// 右クリックメニューやフックに渡すもの 1 つ。ext はノートなら md。
+/// targets に渡すもの 1 つ。ext はノートなら md。
 pub struct TargetFile<'a> {
     pub ext: &'a str,
     pub note: bool,
     pub path: &'a Path,
     pub info: Option<ItemInfo>,
+}
+
+fn inputs<'a>(files: &[TargetFile<'a>]) -> Vec<Input<'a>> {
+    files
+        .iter()
+        .map(|m| (m.ext, m.path, if m.note { READ_NOTE } else { READ_ASSET }))
+        .collect()
+}
+
+/// run_files が files に振った handles を、targets の形にする。
+fn targets_of(files: &[TargetFile], handles: Vec<File>) -> Vec<types::Target> {
+    files
+        .iter()
+        .zip(handles)
+        .map(|(m, file)| types::Target {
+            format: m.ext.to_owned(),
+            file,
+        })
+        .collect()
 }
 
 /// ID からライブラリの情報を引く。
@@ -305,7 +320,11 @@ pub enum MenuShown {
         title: Option<String>,
         rows: Vec<(String, String)>,
     },
-    Screen(String),
+    /// state は画面の entry() に渡す JSON。
+    Screen {
+        id: String,
+        state: Option<serde_json::Value>,
+    },
 }
 
 /// run-menu・added の中で頼まれ、終わってからアプリが起こすこと。target は渡したものの順番。
@@ -1338,13 +1357,12 @@ pub enum Role {
     Call,
     Code,
     Archive,
-    PageCall,
     Job,
     Inspect,
 }
 
 /// 役割ごとに export する interface と、その中の関数。
-const ROLES: [(Role, &str, &[&str]); 16] = [
+const ROLES: [(Role, &str, &[&str]); 15] = [
     (Role::Thumbnail, "thumbnail", &["thumbnail"]),
     (Role::View, "view", &["decode"]),
     (Role::Details, "details", &["details"]),
@@ -1358,7 +1376,6 @@ const ROLES: [(Role, &str, &[&str]); 16] = [
     (Role::Call, "call", &["call"]),
     (Role::Code, "code", &["render"]),
     (Role::Archive, "archive", &["entries", "extract"]),
-    (Role::PageCall, "page-call", &["call"]),
     (Role::Job, "job", &["run"]),
     (Role::Inspect, "inspect", &["inspect"]),
 ];
@@ -1724,14 +1741,13 @@ impl Plugin {
     fn call_call(
         &self,
         s: &mut Store<HostState>,
-        fmt: &str,
-        f: &File,
         method: &str,
         args: &str,
+        targets: &[types::Target],
     ) -> wasmtime::Result<Result<String, String>> {
         let (r,): (Result<String, String>,) = self
-            .func::<(&str, &File, &str, &str), _>(s, Role::Call, "call")?
-            .call(&mut *s, (fmt, f, method, args))?;
+            .func::<(&str, &str, &[types::Target]), _>(s, Role::Call, "call")?
+            .call(&mut *s, (method, args, targets))?;
         Ok(r.and_then(|x| within(x.len()).map(|()| x)))
     }
 
@@ -1760,18 +1776,6 @@ impl Plugin {
         Ok(r)
     }
 
-    fn call_page(
-        &self,
-        s: &mut Store<HostState>,
-        method: &str,
-        args: &str,
-    ) -> wasmtime::Result<Result<String, String>> {
-        let (r,): (Result<String, String>,) = self
-            .func::<(&str, &str), _>(s, Role::PageCall, "call")?
-            .call(&mut *s, (method, args))?;
-        Ok(r.and_then(|x| within(x.len()).map(|()| x)))
-    }
-
     fn call_job(
         &self,
         s: &mut Store<HostState>,
@@ -1789,10 +1793,12 @@ impl Plugin {
         s: &mut Store<HostState>,
         fmt: &str,
         f: &File,
+        name: &str,
+        tags: &[String],
     ) -> wasmtime::Result<Result<Option<types::Inspection>, String>> {
         let (r,): (Result<Option<types::Inspection>, String>,) = self
-            .func::<(&str, &File), _>(s, Role::Inspect, "inspect")?
-            .call(&mut *s, (fmt, f))?;
+            .func::<(&str, &File, &str, &[String]), _>(s, Role::Inspect, "inspect")?
+            .call(&mut *s, (fmt, f, name, tags))?;
         Ok(r.and_then(|x| {
             let size = x.as_ref().map_or(0, |x| {
                 x.rows
@@ -1918,14 +1924,6 @@ pub struct Inspected {
     pub data: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-}
-
-/// スクリプトから WASM を呼ぶときに、どのプラグインのものかを決める元。
-pub enum UiOwner<'a> {
-    /// 拡張子を受け持つもの。
-    Format,
-    /// 右クリックメニューのプラグイン。
-    Menu { plugin: &'a str, note: bool },
 }
 
 pub struct Runner {
@@ -2270,25 +2268,13 @@ impl Runner {
             Vec<types::Target>,
         ) -> wasmtime::Result<Result<T, String>>,
     ) -> Result<(Result<T, String>, Ran), String> {
-        let paths: Vec<Input> = files
-            .iter()
-            .map(|m| (m.ext, m.path, if m.note { READ_NOTE } else { READ_ASSET }))
-            .collect();
         let st = self.store.data_mut();
         st.items = files.iter().map(|m| m.info.clone()).collect();
         st.targets = files.len();
         st.context = context;
         st.env.clone_from(&self.env);
-        let r = self.run_files(i, Type::Action, &paths, limit, |p, s, handles| {
-            let targets = files
-                .iter()
-                .zip(handles)
-                .map(|(m, file)| types::Target {
-                    format: m.ext.to_owned(),
-                    file,
-                })
-                .collect();
-            f(p, s, targets)
+        let r = self.run_files(i, Type::Action, &inputs(files), limit, |p, s, handles| {
+            f(p, s, targets_of(files, handles))
         });
         let st = self.store.data_mut();
         st.items.clear();
@@ -2363,7 +2349,16 @@ impl Runner {
                 title: o.title,
                 rows: o.rows.into_iter().map(|d| (d.label, d.value)).collect(),
             },
-            MenuOutput::Screen(id) => MenuShown::Screen(id),
+            MenuOutput::Screen(s) => MenuShown::Screen {
+                id: s.id,
+                state: s
+                    .state
+                    .map(|x| {
+                        serde_json::from_str(&x)
+                            .map_err(|e| format!("画面に渡す state が JSON ではありません：{e}"))
+                    })
+                    .transpose()?,
+            },
         };
         Ok(MenuRun { shown, ran })
     }
@@ -2419,35 +2414,19 @@ impl Runner {
         })
     }
 
-    pub fn call_ui(
+    /// 素材の画面のスクリプトから、開いている素材 file を受け持つプラグインか、その依存先 target の WASM の call を呼ぶ。
+    pub fn format_call(
         &mut self,
-        ext: &str,
-        owner: UiOwner,
-        path: &Path,
+        file: &TargetFile,
         target: Option<&str>,
         method: &str,
         args: &str,
     ) -> Result<String, String> {
-        let (i, format, kind, need) = match owner {
-            UiOwner::Menu { plugin, note } => {
-                let i = self.reg.index_of(plugin)?;
-                if !self.reg.menu_covers(i, ext, note) {
-                    return Err(format!(
-                        "プラグイン「{plugin}」の右クリックメニューは、この素材に対応していません"
-                    ));
-                }
-                let need = if note { READ_NOTE } else { READ_ASSET };
-                (i, ext.to_owned(), Type::Action, need)
-            }
-            UiOwner::Format => {
-                let (i, format) = self
-                    .reg
-                    .format_owner(ext)
-                    .filter(|&(i, _)| self.reg.plugins[i].script.is_some())
-                    .ok_or("スクリプトで対応するプラグインがありません")?;
-                (i, format.to_owned(), Type::Format, READ_ASSET)
-            }
-        };
+        let (i, _) = self
+            .reg
+            .format_owner(file.ext)
+            .filter(|&(i, _)| self.reg.plugins[i].script.is_some())
+            .ok_or("スクリプトで対応するプラグインがありません")?;
         let i = match target {
             None => i,
             Some(t) => self
@@ -2472,28 +2451,45 @@ impl Runner {
         }
         // 読んだ設定はサムネイルを受け持つプラグインのものとして残すので、依存先が読んだものは残さない
         let reads = target.and_then(|_| self.store.data_mut().reads.take());
-        let r = self.run(
-            i,
-            kind,
-            &format,
-            (ext, path, need),
-            CALL_LIMIT,
-            |p, s, fmt, file| p.call_call(s, fmt, &file, method, args),
-        );
+        let r = self.call_with(i, Type::Format, std::slice::from_ref(file), method, args);
         if reads.is_some() {
             self.store.data_mut().reads = reads;
         }
-        r?
+        r
     }
 
-    /// page の画面と inspect の節のスクリプトから、WASM の page-call を呼ぶ。
-    pub fn page_call(&mut self, plugin: &str, method: &str, args: &str) -> Result<String, String> {
+    /// page の画面と詳細欄の節のスクリプトから、plugin の WASM の call を呼ぶ。files は api.call の items で渡された項目。
+    pub fn page_call(
+        &mut self,
+        plugin: &str,
+        files: &[TargetFile],
+        method: &str,
+        args: &str,
+    ) -> Result<String, String> {
         let i = self.reg.page_wasm(plugin, false)?;
-        self.store.data_mut().env.clone_from(&self.env);
-        let r = self.run_files(i, Type::Page, &[], PAGE_CALL_LIMIT, |p, s, _| {
-            p.call_page(s, method, args)
+        self.call_with(i, Type::Page, files, method, args)
+    }
+
+    /// files を targets に渡して、i 番目のプラグインの WASM の call を呼ぶ。kind は呼んだスクリプトの機能で、使える権限が決まる。
+    fn call_with(
+        &mut self,
+        i: usize,
+        kind: Type,
+        files: &[TargetFile],
+        method: &str,
+        args: &str,
+    ) -> Result<String, String> {
+        let st = self.store.data_mut();
+        st.items = files.iter().map(|m| m.info.clone()).collect();
+        st.targets = files.len();
+        st.env.clone_from(&self.env);
+        let r = self.run_files(i, kind, &inputs(files), CALL_LIMIT, |p, s, handles| {
+            p.call_call(s, method, args, &targets_of(files, handles))
         });
-        self.store.data_mut().env = None;
+        let st = self.store.data_mut();
+        st.items.clear();
+        st.targets = 0;
+        st.env = None;
         r?
     }
 
@@ -2508,10 +2504,6 @@ impl Runner {
         ctx: JobCtx,
     ) -> Result<Option<String>, String> {
         let i = self.reg.page_wasm(plugin, true)?;
-        let paths: Vec<Input> = files
-            .iter()
-            .map(|m| (m.ext, m.path, if m.note { READ_NOTE } else { READ_ASSET }))
-            .collect();
         let st = self.store.data_mut();
         st.job = Some(ctx);
         st.stop_seen = None;
@@ -2519,15 +2511,8 @@ impl Runner {
         st.env.clone_from(&self.env);
         st.items = files.iter().map(|m| m.info.clone()).collect();
         st.targets = files.len();
-        let r = self.run_files(i, Type::Page, &paths, JOB_LIMIT, |p, s, handles| {
-            s.data_mut().job_targets = files
-                .iter()
-                .zip(handles)
-                .map(|(m, file)| types::Target {
-                    format: m.ext.to_owned(),
-                    file,
-                })
-                .collect();
+        let r = self.run_files(i, Type::Page, &inputs(files), JOB_LIMIT, |p, s, handles| {
+            s.data_mut().job_targets = targets_of(files, handles);
             p.call_job(s, name, args)
         });
         let st = self.store.data_mut();
@@ -2544,12 +2529,14 @@ impl Runner {
         r?
     }
 
-    /// plugins の i 番目の inspect に、ext の素材を渡す。
+    /// plugins の i 番目の inspect に、ext の素材を渡す。name は拡張子を除いた名前。
     pub fn inspect(
         &mut self,
         i: usize,
         ext: &str,
         path: &Path,
+        name: &str,
+        tags: &[String],
     ) -> Result<Option<Inspected>, String> {
         let out = self.run(
             i,
@@ -2557,7 +2544,7 @@ impl Runner {
             ext,
             (ext, path, READ_ASSET),
             INSPECT_LIMIT,
-            |p, s, fmt, file| p.call_inspect(s, fmt, &file),
+            |p, s, fmt, file| p.call_inspect(s, fmt, &file, name, tags),
         )??;
         Ok(out.map(|x| Inspected {
             rows: x

@@ -3,8 +3,8 @@ wit_bindgen::generate!({
         package local:youtube;
 
         world youtube {
-            include patchouli:plugin/link-thumbnail-role@0.17.0;
-            include patchouli:plugin/link-details-role@0.17.0;
+            include patchouli:plugin/link-thumbnail-role@0.18.0;
+            include patchouli:plugin/link-details-role@0.18.0;
         }
     ",
     path: "../sdk/wit",

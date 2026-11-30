@@ -14,7 +14,7 @@ use serde::Serialize;
 use crate::Core;
 use crate::library::Place;
 use crate::plugin::api::menu::{add_from_job, named};
-use crate::plugin::api::{env_of, info_of};
+use crate::plugin::api::{Found, env_of, found};
 use crate::plugin::{JobCtx, JobSink, Runner, TargetFile};
 use crate::session::with_session;
 
@@ -381,26 +381,10 @@ fn run(core: &Core, plugin: &str, job: &Next) -> Result<Option<String>, String> 
         if s.id != job.session {
             return Err("ライブラリを開き直したため、実行できませんでした".into());
         }
-        let found = job
-            .targets
-            .iter()
-            .map(|id| {
-                let (path, ext, note) = s.lib.file(id)?;
-                let info = s.lib.stored(id)?.map(|it| info_of(&s.lib, it));
-                Ok((path.to_owned(), ext, note, info))
-            })
-            .collect::<Result<Vec<_>, String>>()?;
+        let found = found(&s.lib, &job.targets)?;
         Ok((Arc::clone(&s.plugins), s.thumbs.clone(), found))
     })?;
-    let files: Vec<TargetFile> = found
-        .iter()
-        .map(|(path, ext, note, info)| TargetFile {
-            ext,
-            note: *note,
-            path,
-            info: info.clone(),
-        })
-        .collect();
+    let files: Vec<TargetFile> = found.iter().map(Found::file).collect();
     let mut runner = Runner::new(reg);
     runner.set_env(Some(env_of(core, &thumbs)));
     let sink = Arc::new(Sink {

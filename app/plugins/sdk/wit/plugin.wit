@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.17.0;
+package patchouli:plugin@0.18.0;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -115,8 +115,15 @@ interface types {
     toast(toast),
     /// 行の並びを画面に重ねて見せる。行ごとに値をコピーできる。
     overlay(overlay),
-    /// スクリプトが書き出した screens の id の画面を開く。画面には targets を渡す。
-    screen(string),
+    /// スクリプトが書き出した screens の画面を開く。画面には targets を渡す。
+    screen(screen-open),
+  }
+
+  record screen-open {
+    /// screens の id。
+    id: string,
+    /// 画面の api.entry() の state に渡す JSON。
+    state: option<string>,
   }
 
   record toast {
@@ -463,8 +470,8 @@ interface socket {
 }
 
 /// 役割ごとに export する interface。プラグインは、受け持つ役割の world（下の *-role）を include でまとめた world を作る。
-/// thumbnail・view・details・excerpt・waveform・archive・call は plugin.json の format、link-* は link、
-/// menu・hook は action、code は note、page-call・job は page、inspect は inspect の type のもの。
+/// thumbnail・view・details・excerpt・waveform・archive は plugin.json の format、link-* は link、
+/// menu・hook は action、code は note、job は page、inspect は inspect、call は format と page の type のもの。
 /// アプリは export した関数を見て、プラグインが持つ機能を決める。
 
 /// サムネイル。
@@ -580,21 +587,17 @@ interface code {
   render: func(lang: string, source: string) -> result<code-image, string>;
 }
 
-/// スクリプト（script.js）から呼ばれる関数。
+/// スクリプト（script.js）の api.call から呼ばれる関数。
+/// 素材の画面（format）のスクリプトからは開いている素材を、画面と詳細欄の節（page）のスクリプトからは api.call の items で渡した項目を targets に渡す。
+/// 使える権限は、呼んだスクリプトの機能（format か page）で決まる。
 interface call {
-  use types.{file};
+  use types.{target};
 
   /// method と args（JSON など）の中身はプラグインが決める。
-  call: func(format: string, f: file, method: string, args: string) -> result<string, string>;
+  call: func(method: string, args: string, targets: list<target>) -> result<string, string>;
 }
 
-/// page の画面とカードのスクリプト（script.js）から呼ばれる関数。
-interface page-call {
-  /// method と args（JSON など）の中身はプラグインが決める。
-  call: func(method: string, args: string) -> result<string, string>;
-}
-
-/// 裏の仕事。page の画面とカードのスクリプトが始め、アプリがプラグインの列ごとに 1 つずつ順に動かす。列どうしは同時に動く。
+/// 裏の仕事。page の画面と詳細欄の節のスクリプトが始め、アプリがプラグインの列ごとに 1 つずつ順に動かす。列どうしは同時に動く。
 interface job {
   /// name と args の中身はプラグインが決める。返した文はスクリプトが受け取れる。
   run: func(name: string, args: string) -> result<option<string>, string>;
@@ -604,8 +607,9 @@ interface job {
 interface inspect {
   use types.{file, inspection};
 
-  /// アプリが結果を覚えておき、ファイルかプラグインの版が変わったときにまた呼ぶ。出すものがなければ none。
-  inspect: func(format: string, f: file) -> result<option<inspection>, string>;
+  /// name は拡張子を除いた名前、tags はタグ。出すものがなければ none。
+  /// アプリが結果を覚えておき、ファイル・名前・タグ・プラグインの版が変わったときにまた呼ぶ。
+  inspect: func(format: string, f: file, name: string, tags: list<string>) -> result<option<inspection>, string>;
 }
 
 /// どの world も読めるもの。使わないものは、ビルドした WASM に入らない。
@@ -686,11 +690,6 @@ world call-role {
   export call;
 }
 
-world page-call-role {
-  include imports;
-  export page-call;
-}
-
 world job-role {
   include imports;
   export job;
@@ -716,7 +715,6 @@ world full {
   include hook-role;
   include code-role;
   include call-role;
-  include page-call-role;
   include job-role;
   include inspect-role;
 }

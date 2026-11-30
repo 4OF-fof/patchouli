@@ -18,7 +18,6 @@ import {
 import type { TextChange, Thumbnail } from '../model/library'
 import type { Hit } from '../model/search'
 import type {
-  CapPart,
   CodeInfo,
   Fit,
   FormatInfo,
@@ -40,7 +39,17 @@ import type {
   SlashInfo,
   UiRef,
 } from '../plugins/types'
-import type { Caller, Detail, FetchInit, Fetched, LinkApi, ModelsState, OwnApi, PageApi } from '../../plugins/sdk'
+import type {
+  CallOptions,
+  Caller,
+  Detail,
+  FetchInit,
+  Fetched,
+  LinkApi,
+  ModelsState,
+  OwnApi,
+  PageApi,
+} from '../../plugins/sdk'
 import { type OpCall, opsOf } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
 import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, retireStyles } from '../plugins/ui'
@@ -220,14 +229,12 @@ type ShownLink = LinkInfo & { parts: Part[] }
 
 const at = (p: { x: number; y: number }) => ({ x: p.x / devicePixelRatio, y: p.y / devicePixelRatio })
 
-/** owner は呼ぶ元のプラグイン。右クリックメニューは拡張子と別に決まるので、これで WASM を選ぶ。 */
-const callerOf = <M extends object>(item: UiItem, part: CapPart, owner: string, plugin?: string): Caller<M> => ({
+/** 素材の画面のスクリプトから WASM の call を呼ぶ。plugin は依存先を呼ぶときのプラグイン。 */
+const callerOf = <M extends object>(item: UiItem, plugin?: string): Caller<M> => ({
   call: async (method: string, ...args: unknown[]) => {
     const r = await invoke<string>('plugin_call', {
       id: item.id,
-      part,
       plugin,
-      owner,
       method,
       args: JSON.stringify(args[0] ?? null),
     })
@@ -294,8 +301,13 @@ const pluginOfUrl = (url: string) => {
 const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs' | 'models'> => {
   const mine = (all: JobStatus[]) => all.filter((j) => j.plugin === plugin)
   return {
-    call: async (method: string, ...args: unknown[]) => {
-      const r = await invoke<string>('page_call', { plugin, method, args: JSON.stringify(args[0] ?? null) })
+    call: async (method: string, args?: unknown, opts?: CallOptions) => {
+      const r = await invoke<string>('page_call', {
+        plugin,
+        method,
+        args: JSON.stringify(args ?? null),
+        items: opts?.items ?? [],
+      })
       return r === '' ? undefined : JSON.parse(r)
     },
     jobs: {
@@ -406,12 +418,12 @@ export function tauriBackend(): Backend {
     setData: (key, value) => invoke('set_plugin_data', { plugin, key, value: value ?? null }),
   })
 
-  const uiApi = (item: UiItem, part: CapPart, plugin: string): UiApi => ({
+  const uiApi = (item: UiItem, plugin: string): UiApi => ({
     item,
     read: async (offset, length) =>
       new Uint8Array(await invoke<ArrayBuffer>('plugin_read', { id: item.id, offset, length })),
-    ...callerOf(item, part, plugin),
-    plugin: (dep) => callerOf(item, part, plugin, dep),
+    ...callerOf(item),
+    plugin: (dep) => callerOf(item, dep),
     ...ownApi(plugin),
   })
 

@@ -15,7 +15,7 @@ export const PART: Record<CapPart, string> = {
   'link-details': 'URL の詳細',
   'link-excerpt': 'URL の内容の読み取り',
   inspect: 'ファイルの解析',
-  'page-call': '画面からの処理',
+  call: 'スクリプトからの処理',
   job: 'バックグラウンド処理',
 }
 

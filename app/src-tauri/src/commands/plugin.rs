@@ -117,17 +117,13 @@ pub async fn plugin_read(
 pub async fn plugin_call(
     core: State<'_, Core>,
     id: String,
-    part: patchouli_core::plugin::Part,
     plugin: Option<String>,
     method: String,
     args: String,
-    owner: Option<String>,
 ) -> Result<String, String> {
     let core = core.inner().clone();
-    run(move || {
-        patchouli_core::plugin::api::call::plugin_call(&core, id, part, plugin, method, args, owner)
-    })
-    .await
+    run(move || patchouli_core::plugin::api::call::plugin_call(&core, id, plugin, method, args))
+        .await
 }
 
 #[tauri::command]
@@ -149,9 +145,11 @@ pub async fn page_call(
     plugin: String,
     method: String,
     args: String,
+    items: Vec<String>,
 ) -> Result<String, String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::plugin::api::call::page_call(&core, plugin, method, args)).await
+    run(move || patchouli_core::plugin::api::call::page_call(&core, plugin, method, args, items))
+        .await
 }
 
 #[tauri::command]

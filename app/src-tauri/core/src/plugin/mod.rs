@@ -27,7 +27,7 @@ use record::{Record, Source, Stored};
 pub use runtime::{
     Action, ArchiveOut, CodeOut, Env, ExcerptBudget, ExcerptMedia, ExcerptPart, HookEvent,
     Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner, TargetFile,
-    UiOwner, ViewOut, read, set_compiled_dir,
+    ViewOut, read, set_compiled_dir,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -81,9 +81,8 @@ pub enum Part {
     #[serde(rename = "link-excerpt")]
     LinkExcerpt,
     Inspect,
-    /// 画面から呼ぶ処理。
-    #[serde(rename = "page-call")]
-    PageCall,
+    /// スクリプトから呼ぶ処理。
+    Call,
     Job,
     #[serde(other)]
     Unknown,
@@ -1475,7 +1474,7 @@ impl Registry {
         &self.plugins[i].manifest.id
     }
 
-    /// page の機能で、WASM の page-call（job なら job）を呼べるプラグインの番号。
+    /// page の機能で、WASM の call（job なら job）を呼べるプラグインの番号。
     pub fn page_wasm(&self, plugin: &str, job: bool) -> Result<usize, String> {
         let i = self.index_of(plugin)?;
         let p = &self.plugins[i];
@@ -1487,7 +1486,7 @@ impl Registry {
         let (role, name) = if job {
             (runtime::Role::Job, "job")
         } else {
-            (runtime::Role::PageCall, "page-call")
+            (runtime::Role::Call, "call")
         };
         if !p.wasm.as_ref().is_some_and(|w| w.has(role)) {
             return Err(format!(
@@ -2108,7 +2107,7 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
                 [
                     (runtime::Role::Menu, Part::Menu),
                     (runtime::Role::Inspect, Part::Inspect),
-                    (runtime::Role::PageCall, Part::PageCall),
+                    (runtime::Role::Call, Part::Call),
                     (runtime::Role::Job, Part::Job),
                 ]
                 .into_iter()
@@ -2178,7 +2177,7 @@ fn serves(p: &Loaded, t: Type) -> bool {
     match t {
         Type::Format => p.wasm.is_some() || script,
         Type::Link => script || LINK_PARTS.iter().filter_map(|x| x.wasm_role()).any(wasm),
-        Type::Page => script || wasm(runtime::Role::PageCall) || wasm(runtime::Role::Job),
+        Type::Page => script || wasm(runtime::Role::Call) || wasm(runtime::Role::Job),
         Type::Note => wasm(runtime::Role::Code) || script || p.builtin,
         Type::Action => wasm(runtime::Role::Menu) || wasm(runtime::Role::Hook),
         Type::Inspect => wasm(runtime::Role::Inspect),
@@ -2299,7 +2298,7 @@ fn check(p: &Loaded) -> Vec<Problem> {
                     .into()
             }
             Type::Page => {
-                "page を使うには、script.js か、page-call・job のいずれかを export した plugin.wasm が必要です"
+                "page を使うには、script.js か、call・job のいずれかを export した plugin.wasm が必要です"
                     .into()
             }
             Type::Inspect => {

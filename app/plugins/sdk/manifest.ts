@@ -6,7 +6,7 @@ import rules from './rules.json' with { type: 'json' }
  * - format: ファイルの形式（拡張子）。WASM がサムネイル・詳細・区間データ・波形・アーカイブを処理し、スクリプトが詳細表示・ホバー・埋め込みを描画する
  * - link: URL のホスト名。WASM の link-thumbnail・link-details・link-excerpt かスクリプトが処理する
  * - note: ノートのコードブロック（言語名）。WASM の code の render かスクリプトが描画する
- * - page: カスタム画面。スクリプトが描画し、画面から呼ぶ処理を WASM の page-call、裏で動かす処理を WASM の job が受け持つ
+ * - page: カスタム画面。スクリプトが描画し、画面から呼ぶ処理を WASM の call、裏で動かす処理を WASM の job が受け持つ
  * - action: 右クリックメニューとフック。WASM の menu・run-menu・hook が処理する
  * - inspect: 素材の詳細欄に足す節と、検索に使う文。WASM の inspect がファイルを読み、スクリプトがあれば節を描画する
  * - folder: 拡張フォルダの種類。スクリプトの screens のうち folder にその種類を書いた画面が開く

@@ -1,6 +1,6 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { Deps, Detail, LinkApi, On, Permission, SettingValue, Type } from '../../plugins/sdk'
+import type { Deps, Detail, Json, LinkApi, On, Permission, SettingValue, Type } from '../../plugins/sdk'
 import type { Item } from '../model/library'
 import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { UiApi } from './ui'
@@ -36,18 +36,10 @@ export type By = 'wasm' | 'script'
 export type MenuOutput =
   | { toast: string; level?: ToastLevel }
   | { overlay: { title?: string; rows: Detail[] } }
-  | { screen: { id: string } }
+  | { screen: { id: string; state?: Json } }
 
 /** 受け持つもの。formats の Part に、右クリックメニューと link の WASM が受け持つものを足したもの。 */
-export type CapPart =
-  | Part
-  | 'menu'
-  | 'link-thumbnail'
-  | 'link-details'
-  | 'link-excerpt'
-  | 'inspect'
-  | 'page-call'
-  | 'job'
+export type CapPart = Part | 'menu' | 'link-thumbnail' | 'link-details' | 'link-excerpt' | 'inspect' | 'call' | 'job'
 
 export interface Cap {
   part: CapPart

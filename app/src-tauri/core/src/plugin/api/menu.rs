@@ -61,13 +61,12 @@ pub enum MenuOutput {
     },
     Screen {
         id: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        state: Option<serde_json::Value>,
     },
     /// SDK の MenuOutput に合わせて、{ toast, level } で送る。
     #[serde(untagged)]
-    Toast {
-        toast: String,
-        level: &'static str,
-    },
+    Toast { toast: String, level: &'static str },
 }
 
 /// run-menu の結果。copy は写すもの、items は作ったノートと登録した素材、saved は書き出した先、
@@ -95,7 +94,7 @@ fn finish_menu(
             title,
             rows: rows_of(rows),
         }),
-        MenuShown::Screen(id) => Some(MenuOutput::Screen { id }),
+        MenuShown::Screen { id, state } => Some(MenuOutput::Screen { id, state }),
     };
     let ids: Vec<String> = ts.iter().map(|t| t.id.clone()).collect();
     let a = apply_ran(core, cur, &ids, run.ran)?;

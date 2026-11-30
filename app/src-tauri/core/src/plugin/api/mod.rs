@@ -9,7 +9,7 @@ use crate::Core;
 use crate::ai::embed;
 use crate::library::{Library, StoredItem};
 use crate::plugin::record::{self};
-use crate::plugin::{self, Env, ItemInfo, Registry, Runner};
+use crate::plugin::{self, Env, ItemInfo, Registry, Runner, TargetFile};
 use crate::session::{Current, with_session};
 use crate::{settings, tidy};
 
@@ -127,6 +127,39 @@ impl Target {
 
 pub fn targets(cur: &Current, ids: &[String]) -> Result<Vec<Target>, String> {
     ids.iter().map(|id| Target::any(cur, id)).collect()
+}
+
+/// targets に渡す項目 1 つ。TargetFile は借りた形なので、持ち主をこれにする。
+pub struct Found {
+    path: PathBuf,
+    ext: String,
+    note: bool,
+    info: Option<ItemInfo>,
+}
+
+impl Found {
+    pub fn file(&self) -> TargetFile<'_> {
+        TargetFile {
+            ext: &self.ext,
+            note: self.note,
+            path: &self.path,
+            info: self.info.clone(),
+        }
+    }
+}
+
+pub fn found(l: &Library, ids: &[String]) -> Result<Vec<Found>, String> {
+    ids.iter()
+        .map(|id| {
+            let (path, ext, note) = l.file(id)?;
+            Ok(Found {
+                path: path.to_owned(),
+                ext,
+                note,
+                info: l.stored(id)?.map(|it| info_of(l, it)),
+            })
+        })
+        .collect()
 }
 
 pub fn info_of(l: &Library, it: StoredItem) -> ItemInfo {

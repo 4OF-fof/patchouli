@@ -9,8 +9,8 @@ use crate::framed;
 use crate::library::shortcut;
 use crate::link;
 use crate::net;
-use crate::plugin::api::{Target, env_of};
-use crate::plugin::{self, CodeOut, Part, Reads, Runner, UiOwner, ViewOut};
+use crate::plugin::api::{Found, Target, env_of, found};
+use crate::plugin::{self, CodeOut, Part, Reads, Runner, TargetFile, ViewOut};
 use crate::session::{with, with_session};
 use crate::thumb;
 
@@ -188,33 +188,18 @@ pub fn plugin_read(core: &Core, id: String, offset: u64, length: u32) -> Result<
     plugin::read(&path, offset, length)
 }
 
+/// 素材の画面のスクリプトから、WASM の call を呼ぶ。id は開いている素材、plugin は依存先を呼ぶときのプラグイン。
 pub fn plugin_call(
     core: &Core,
     id: String,
-    part: Part,
     plugin: Option<String>,
     method: String,
     args: String,
-    owner: Option<String>,
 ) -> Result<String, String> {
     let cur = core.current();
-    // 右クリックメニューは拡張子の担当と別に決まるので、受け持つプラグインを画面から受け取る
-    let menu = (part == Part::Menu)
-        .then(|| owner.ok_or("右クリックメニューのプラグインが指定されていません"))
-        .transpose()?;
-    let t = if menu.is_some() {
-        Target::any(cur, &id)?
-    } else {
-        Target::of(cur, &id)?
-    };
-    let note = t.note;
-    t.run(|r, ext, path| {
-        let owner = match menu.as_deref() {
-            Some(plugin) => UiOwner::Menu { plugin, note },
-            None => UiOwner::Format,
-        };
-        r.call_ui(ext, owner, path, plugin.as_deref(), &method, &args)
-    })
+    let t = Target::of(cur, &id)?;
+    let found = with(cur, |l| found(l, std::slice::from_ref(&id)))?;
+    t.runner(|r| r.format_call(&found[0].file(), plugin.as_deref(), &method, &args))
 }
 
 /// ノートのコードブロックを WASM で描く。SVG は UTF-8 の文字、PNG はそのままで返し、画面は先頭のバイトで見分ける
@@ -239,25 +224,28 @@ pub fn render_code(
     })
 }
 
-/// page の画面と inspect の節のスクリプトから、WASM の page-call を呼ぶ。
+/// page の画面と詳細欄の節のスクリプトから、WASM の call を呼ぶ。items は targets に渡す項目。
 pub fn page_call(
     core: &Core,
     plugin: String,
     method: String,
     args: String,
+    items: Vec<String>,
 ) -> Result<String, String> {
     let cur = core.current();
-    let (runner, plugins, thumbs) = with_session(cur, |s| {
+    let (runner, plugins, thumbs, found) = with_session(cur, |s| {
         Ok((
             Arc::clone(&s.runner),
             Arc::clone(&s.plugins),
             s.thumbs.clone(),
+            found(&s.lib, &items)?,
         ))
     })?;
+    let files: Vec<TargetFile> = found.iter().map(Found::file).collect();
     let env = env_of(core, &thumbs);
     let call = |r: &mut Runner| {
         r.set_env(Some(Arc::clone(&env)));
-        let out = r.page_call(&plugin, &method, &args);
+        let out = r.page_call(&plugin, &files, &method, &args);
         r.set_env(None);
         out
     };
@@ -271,8 +259,9 @@ pub fn page_call(
 pub fn item_inspections(core: &Core, id: String) -> Result<Vec<plugin::inspect::Section>, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
-    let cache = with_session(cur, |s| Ok(s.lib.cache()))?;
-    t.runner(|r| plugin::inspect::sections(r, &cache, &t.ext, &t.path))
+    let (cache, it) = with_session(cur, |s| Ok((s.lib.cache(), s.lib.stored(&id)?)))?;
+    let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
+    t.runner(|r| plugin::inspect::sections(r, &cache, &plugin::inspect::Subject::of(&it)))
 }
 
 pub fn start_job(

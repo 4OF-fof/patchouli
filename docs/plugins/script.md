@@ -20,8 +20,8 @@ export default definePlugin<Csv>({
 })
 ```
 
-- 型引数の `methods` に WASM の `call` で呼び出せる関数、`settings` に設定のキーと値の型を指定すると `api.call` と `api.settings()` に型が付く。`page` の画面・`inspect` の節では、`pages` に WASM の `page-call` の関数、`jobs` に job の名前と引数を指定すると `api.call` と `api.jobs.start` に型が付く
-- `api.call(method, args?)` は `args` を JSON 文字列に変換して WASM の `call` に渡し、戻り値の文字列を JSON としてパースする（空文字列なら `undefined`）
+- 型引数の `methods` に WASM の `call` で呼び出せる関数、`settings` に設定のキーと値の型を指定すると `api.call` と `api.settings()` に型が付く。`page` の画面・`inspect` の節では、`jobs` に job の名前と引数を指定すると `api.jobs.start` にも型が付く
+- `api.call(method, args?)` は `args` を JSON 文字列に変換して WASM の `call` に渡し、戻り値の文字列を JSON としてパースする（空文字列なら `undefined`）。素材の画面からは開いている素材が WASM の `targets` に渡る
 
 ## エクスポートするもの
 
@@ -233,7 +233,7 @@ export default definePlugin({
 
 | メソッド                         | 内容                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `call(method, args?)`            | WASM の `page-call` を呼び出す。引数と戻り値の扱いは `format` の `call` と同じ                         |
+| `call(method, args?, opts?)`     | WASM の `call` を呼び出す。引数と戻り値の扱いは `format` の `call` と同じ。`opts.items` に素材やノートの ID を渡すと WASM の `targets` に渡る（読む権限は `jobs.start` の `items` と同じ）。引数のない関数で `opts` を渡すときは `args` に `undefined` を置く |
 | `jobs.start(name, args?, place?, opts?)` | WASM の `job` を列の待ち行列に入れ、job の ID を返す。job で追加した素材とノートは `place`（プロジェクトとグループの ID を持つ `{ project?, group? }`、省略時は所属なし）に置く。`opts.lane` で列を、`opts.items` で WASM に渡す項目の ID を指定する（後述） |
 | `jobs.stop(id)`                  | 待っている job は取り消し、動いている job は中止する                                                   |
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
@@ -250,7 +250,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 - 列の名前は英数字と `-`・`_` で 32 文字まで、先頭は英数字。`lane` を省略すると既定の列に入る
 - 待っているか動いている job を持てる列は、既定の列を含めて 4 つまで。5 つ目の列に入れようとすると `jobs.start` は失敗する
 - サイドバーには列ごとに 1 行表示され、中止ボタンはその列の動いている job を止める（待っている job は残る）。動いている job がなければ、待っている先頭の job を取り消す
-- 列どうしはプラグインのデータと WASM が起動したコマンドを共有する（[wasm.md](wasm.md#page-call-と-job)）
+- 列どうしはプラグインのデータと WASM が起動したコマンドを共有する（[wasm.md](wasm.md#job)）
 - `opts.items` に素材やノートの ID を渡すと、WASM は `task::targets` でファイルとして受け取り、`host::read` で読める（`plugin.json` の `permissions` に素材は `read.asset`、ノートは `read.note` が要る）。存在しない ID があると `jobs.start` は失敗する
 
 `jobs.list()` が返す job は次のプロパティを持つ。

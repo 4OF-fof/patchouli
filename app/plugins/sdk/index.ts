@@ -86,14 +86,12 @@ export interface Item {
 
 /**
  * プラグインごとの型定義。definePlugin に型引数として渡すと call・jobs と settings に型が付く。
- * - methods: WASM の call で呼び出せる関数（名前 → 関数型、引数は 0 個または 1 個）。引数と戻り値は JSON として受け渡される
- * - pages: WASM の page-call で呼び出せる関数。書き方は methods と同じ
+ * - methods: WASM の call で呼び出せる関数（名前 → 関数型、引数は 0 個または 1 個）。引数と戻り値は JSON として受け渡される。format と page のスクリプトで共通
  * - jobs: WASM の job の名前 → 関数型（引数は 0 個または 1 個）。引数は JSON として渡される
  * - settings: 設定のキー → 値の型。plugin.json の settings の key と合わせる
  */
 export interface PluginTypes {
   methods?: object
-  pages?: object
   jobs?: object
   settings?: object
 }
@@ -102,16 +100,27 @@ export interface PluginTypes {
 export type AnyMethods = Record<string, (args?: unknown) => unknown>
 
 type MethodsOf<T> = T extends { methods: infer M extends object } ? M : AnyMethods
-type PagesOf<T> = T extends { pages: infer M extends object } ? M : AnyMethods
 type JobsOf<T> = T extends { jobs: infer M extends object } ? M : AnyMethods
 type SettingsOf<T> = T extends { settings: infer S extends object } ? S : Record<string, SettingValue>
 type ArgsOf<F> = F extends (...args: infer A) => unknown ? A : never
 type ResultOf<F> = F extends (...args: never[]) => infer R ? Awaited<R> : never
+/** 引数の後ろに CallOptions を足したもの。引数のない関数でも、opts を渡すときは args に undefined を置く。 */
+type CallArgsOf<F> = F extends (...args: infer A) => unknown
+  ? A extends [unknown]
+    ? [args: A[0], opts?: CallOptions]
+    : [args?: A[0], opts?: CallOptions]
+  : never
 
-/** WASM の call を呼び出すインターフェース。 */
+/** 素材の画面（format）のスクリプトから WASM の call を呼び出すインターフェース。 */
 export interface Caller<M extends object = AnyMethods> {
-  /** WASM の call を呼び出す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
+  /** WASM の call を呼び出す。開いている素材を targets に渡す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
   call<K extends keyof M & string>(method: K, ...args: ArgsOf<M[K]>): Promise<ResultOf<M[K]>>
+}
+
+/** 画面と詳細欄の節（page）のスクリプトから WASM の call を呼び出すときの指定。 */
+export interface CallOptions {
+  /** WASM の targets に渡す項目の ID。省略時は渡さない。 */
+  items?: string[]
 }
 
 /** どのスクリプトの API にもある部分。ライブラリの操作（Ops）と、プラグインの設定・保存データ。 */
@@ -391,10 +400,13 @@ export interface Models {
   onChange(fn: (state: ModelsState) => void): () => void
 }
 
-/** page の WASM を呼び出す API。plugin.json の page と、plugin.wasm の page-call・job の export が必要。 */
+/** page の WASM を呼び出す API。plugin.json の page と、plugin.wasm の call・job の export が必要。 */
 export interface PageApi<T extends PluginTypes = PluginTypes> {
-  /** WASM の page-call を呼び出す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
-  call<K extends keyof PagesOf<T> & string>(method: K, ...args: ArgsOf<PagesOf<T>[K]>): Promise<ResultOf<PagesOf<T>[K]>>
+  /** WASM の call を呼び出す。opts.items の項目を targets に渡す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
+  call<K extends keyof MethodsOf<T> & string>(
+    method: K,
+    ...args: CallArgsOf<MethodsOf<T>[K]>
+  ): Promise<ResultOf<MethodsOf<T>[K]>>
   jobs: Jobs<JobsOf<T>>
   models: Models
   /** このプラグインの画面を開く。 */

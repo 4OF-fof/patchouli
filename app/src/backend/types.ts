@@ -17,7 +17,6 @@ import type {
   Media,
   MenuGroup,
   MenuOutput,
-  CapPart,
   NotesInfo,
   Part,
   PluginActions,
@@ -606,7 +605,7 @@ export interface Backend {
   /** プラグインの項目を選んだとき。 */
   runItemMenu?: (ids: string[], plugin: string, entry: string) => Promise<MenuResult>
   waveform?: (id: string) => Promise<Uint8Array | null>
-  uiApi?: (item: UiItem, part: CapPart, plugin: string) => UiApi
+  uiApi?: (item: UiItem, plugin: string) => UiApi
   /** プラグインの、ライブラリの操作と、自分の設定と残した値の窓口。 */
   ownApi?: (plugin: string) => OwnApi
   /** プラグインの page の WASM の窓口。openScreen・inspection・toast は画面の側で足す。 */

@@ -12,8 +12,8 @@ wit_bindgen::generate!({
         package local:csv;
 
         world csv {
-            include patchouli:plugin/thumbnail-role@0.17.0;
-            include patchouli:plugin/call-role@0.17.0;
+            include patchouli:plugin/thumbnail-role@0.18.0;
+            include patchouli:plugin/call-role@0.18.0;
         }
     ",
     path: "patchouli/wit",
@@ -31,7 +31,7 @@ impl role::call::Guest for Csv { /* ... */ }
 export!(Csv);
 ```
 
-- `@0.17.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
+- `@0.18.0` は `wit/plugin.wit` のバージョンと合わせる。アプリは同じマイナーバージョン（`1.0` 以降は同じメジャーバージョン）で、アプリのバージョン以下のプラグインを読み込む
 - 必須の依存クレートは `wit-bindgen` のみ。`Cargo.toml` は次のように書く
 
 ```toml
@@ -58,16 +58,15 @@ crate-type = ["cdylib"]
 | `excerpt-role`        | `format` | `excerpt(format, f, budget)`                        | AI 機能でファイル内容を解析するとき                                      | 120 秒   | 1 GiB  |
 | `waveform-role`       | `format` | `waveform(format, f, count)`                        | 音声の波形を作成するとき                                                 | 設定の「波形の作成時間の上限」（既定は 60 秒） | 1 GiB  |
 | `archive-role`        | `format` | `entries(format, f)`・`extract(format, f, outputs)` | アーカイブを開いたとき・内容のファイルを表示するとき                     | 600 秒   | 2 GiB  |
-| `call-role`           | `format` | `call(format, f, method, args)`                     | スクリプトの `api.call` 呼び出し時                                       | 30 秒    | 1 GiB  |
+| `call-role`           | `format`・`page` | `call(method, args, targets)`               | スクリプトの `api.call` 呼び出し時（素材の画面・画面・詳細欄の節）       | 30 秒    | 1 GiB  |
 | `link-thumbnail-role` | `link`   | `thumbnail(url, edge)`                              | URL のサムネイル生成時                                                   | 10 秒    | 1 GiB  |
 | `link-details-role`   | `link`   | `details(url)`                                      | URL の詳細欄を開いたとき                                                 | 30 秒    | 1 GiB  |
 | `link-excerpt-role`   | `link`   | `excerpt(url, budget)`                              | AI 機能で URL の内容を解析するとき                                       | 120 秒   | 1 GiB  |
 | `code-role`           | `note`   | `render(lang, source)`                              | ノートのコードブロック描画時・スクリプトの `api.wasm()`                  | 10 秒    | 1 GiB  |
 | `menu-role`           | `action` | `menu(targets)`・`run-menu(targets, id)`            | 右クリックメニューを開いたとき・項目の選択時                             | 30 秒    | 1 GiB  |
 | `hook-role`           | `action` | `hook(event, target)`                               | `on` に指定したイベントが発生したとき                                    | 60 秒    | 1 GiB  |
-| `page-call-role`      | `page`   | `call(method, args)`                                | スクリプトの `api.call` 呼び出し時（画面・詳細欄の節）                   | 30 秒    | 1 GiB  |
 | `job-role`            | `page`   | `run(name, args)`                                   | スクリプトの `api.jobs.start` で待ち行列に入れた job の実行時            | 600 秒   | 1 GiB  |
-| `inspect-role`        | `inspect` | `inspect(format, f)`                               | 解析結果がない素材を裏で解析するとき・詳細欄を開いたとき                 | 30 秒    | 1 GiB  |
+| `inspect-role`        | `inspect` | `inspect(format, f, name, tags)`                   | 解析結果がない素材を裏で解析するとき・詳細欄を開いたとき                 | 30 秒    | 1 GiB  |
 
 - 制限時間を超えると実行は強制終了される。外部コマンド・`host::fetch`・`socket`・`task::sleep`・`search` と、`image-thumbnail`・`media-info`・`video-frame`・`decode-audio` の待機時間は制限時間に含まれない
 - メモリは線形メモリ 1 つの上限で、超えて確保しようとすると実行が止まる
@@ -150,7 +149,7 @@ crate-type = ["cdylib"]
 | `none`                     | 何も表示しない                                                                 |
 | `toast({ text, level })`   | トースト通知を表示する。`level` が `info`・`success` なら 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される |
 | `overlay({ title, rows })` | ラベルと値の一覧をダイアログで表示する。各行の値をコピーできる                 |
-| `screen(id)`               | スクリプトの `screens` の画面をタブで開き、`targets` を渡す                    |
+| `screen({ id, state })`    | スクリプトの `screens` の画面をタブで開き、`targets` を渡す。`state` は JSON の文字列で、画面の `api.entry()` の `state` に渡す |
 
 ### hook
 
@@ -162,11 +161,12 @@ crate-type = ["cdylib"]
 
 ### call
 
-`method` と `args` の仕様はプラグインごとに定義する。スクリプトの `api.call(method, args)` は `args` を JSON 文字列に変換して渡し、戻り値の文字列を JSON としてパースする。
+スクリプトの `api.call(method, args)` から呼ばれる。`method` と `args` の仕様はプラグインごとに定義する。スクリプトは `args` を JSON 文字列に変換して渡し、戻り値の文字列を JSON としてパースする。
 
-### page-call と job
+- `targets` には、素材の画面（`format`）のスクリプトからは開いている素材が、画面・詳細欄の節（`page`）のスクリプトからは `api.call(method, args, { items })` の `items` の項目が `target { format, file }` で渡される。中身を読む権限と `items::get` は job の `items` と同じ
+- 使える権限は呼んだスクリプトの機能で決まる。素材の画面からは `format`、画面・詳細欄の節からは `page` の `permissions`。作る・書き換える・外に出す操作は使えない
 
-`page-call` の `call` はファイルを受け取らない点を除いて `format` の `call` と同じ。画面・詳細欄の節のスクリプトの `api.call` から呼ばれる。
+### job
 
 `job` の `run` はスクリプトの `api.jobs.start(name, args, place, { lane, items })` で待ち行列に入れた job を実行する。job はプラグインの列ごとに 1 つずつ順に裏で動き、列どうしは同時に動く。`lane` を省略した job は既定の列に入る。`run` には列の名前は渡されない。
 
@@ -181,7 +181,7 @@ crate-type = ["cdylib"]
 
 ### inspect
 
-`inspection` を返す。節を出さない場合は `none` を返す。結果はライブラリのキャッシュに保存され、ファイルの更新日時・プラグインのバージョン・`plugin.wasm` のいずれかが変わったときに再び呼ばれる。
+`name` は拡張子を除いた素材の名前、`tags` は素材のタグ。`inspection` を返す。節を出さない場合は `none` を返す。結果はライブラリのキャッシュに保存され、ファイルの更新日時・名前・タグ・プラグインのバージョン・`plugin.wasm` のいずれかが変わったときに再び呼ばれる。
 
 | キー   | 内容                                                                                       |
 | ------ | ------------------------------------------------------------------------------------------ |
