@@ -1,16 +1,9 @@
-import type { Json } from '../../../plugins/sdk'
+import { isJson } from '../../plugins/json'
 import { type Page, definePage, str } from '../../shell/page'
 import { PluginScreen } from './PluginScreen'
 import { type ScreenView, screenOfView } from './view'
 
 export { type ScreenView, screenOfView }
-
-const isJson = (v: unknown): v is Json =>
-  v === null ||
-  typeof v === 'boolean' ||
-  typeof v === 'number' ||
-  typeof v === 'string' ||
-  (Array.isArray(v) ? v.every(isJson) : typeof v === 'object' && Object.values(v).every(isJson))
 
 export const screenPage: Page<ScreenView> = definePage({
   kind: 'screen',
@@ -18,7 +11,8 @@ export const screenPage: Page<ScreenView> = definePage({
   icon: (v, { screens }) => screenOfView(screens(), v)?.icon ?? 'plugin',
   restore: (x, { screens }) => {
     const [plugin, id] = [str(x.plugin), str(x.id)]
-    const targets = Array.isArray(x.targets) ? x.targets.filter((t): t is string => typeof t === 'string') : []
+    const from = x.from === 'menu' || x.from === 'screen' ? x.from : undefined
+    const items = Array.isArray(x.items) ? x.items.filter((t): t is string => typeof t === 'string') : []
     const project = str(x.project)
     const state = isJson(x.state) ? x.state : undefined
     return screens().some((s) => s.plugin === plugin && s.id === id && s.tab) && plugin && id
@@ -26,7 +20,8 @@ export const screenPage: Page<ScreenView> = definePage({
           s: 'screen',
           plugin,
           id,
-          ...(targets.length && { targets }),
+          ...(from && { from }),
+          ...(items.length && { items }),
           ...(project && { project }),
           ...(state !== undefined && { state }),
         }

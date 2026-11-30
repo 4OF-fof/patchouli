@@ -1,11 +1,11 @@
 import type { JSX } from '@solidjs/web'
 import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
-import type { LibraryItem, OpenOptions, ScreenApi } from '../../../plugins/sdk'
+import type { Json, LibraryItem, OpFolder, OpenOptions, ScreenApi } from '../../../plugins/sdk'
 import type { View } from '../../app/view'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
-import { libraryItemOf, projectRef } from '../../plugins/libraryItem'
+import { libraryItemOf } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
 import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
@@ -13,8 +13,11 @@ import { EmptyState } from '@patchouli/ui'
 import { type ScreenView, screenOfView } from './view'
 import styles from './PluginScreen.module.css'
 
-/** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。folder は開いた拡張フォルダの ID、tools は帯にアプリが置く操作。 */
-export function PluginScreen(props: { view: ScreenView; folder?: string; tools?: JSX.Element }) {
+/**
+ * プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。
+ * folder は開いた拡張フォルダの ID、state は openFolder で渡された値、tools は帯にアプリが置く操作。
+ */
+export function PluginScreen(props: { view: ScreenView; folder?: string; state?: Json; tools?: JSX.Element }) {
   const { lib, screens, folders } = useLibrary()
   const backend = useBackend()
   const nav = useNav()
@@ -61,26 +64,36 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
   const watchSide = new MutationObserver(() => setSided(side.childElementCount > 0))
   watchSide.observe(side, { childList: true })
   onCleanup(() => watchSide.disconnect())
+  const folderOf = (id: string): OpFolder | undefined => {
+    const f = folders().find((x) => x.id === id)
+    if (f) return { id: f.id, name: f.name, type: f.type, mtime: f.mtime, assets: f.assets, cover: { ...f.cover } }
+    const p = lib().projectBy.get(id)
+    return p && { id: p.id, name: p.name, type: 'project', mtime: p.mtime, assets: true, cover: {} }
+  }
   const api: ScreenApi = {
     ...own,
     ...plugins.pageOf(v.plugin, openView),
-    targets: () => (v.targets ?? []).flatMap((id) => api.item(id) ?? []),
-    project: () => projectRef(lib(), v.project ?? null) ?? undefined,
-    folder: () => {
-      const f = props.folder === undefined ? undefined : folders().find((x) => x.id === props.folder)
-      return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime, assets: f.assets, cover: { ...f.cover } }
+    entry: () => {
+      const folder = props.folder ?? v.project
+      const f = folder === undefined ? undefined : folderOf(folder)
+      const state = props.folder === undefined ? v.state : props.state
+      return {
+        from: props.folder !== undefined ? 'folder' : (v.from ?? 'app'),
+        items: (v.items ?? []).flatMap((id) => api.findItem(id) ?? []),
+        ...(f && { folder: f }),
+        ...(state !== undefined && { state }),
+      }
     },
     onFoldersChange: (fn) => {
       foldersSubs.add(fn)
       return () => foldersSubs.delete(fn)
     },
-    state: () => v.state,
     libraryItems: () => items(),
-    item: (id) => {
+    findItem: (id) => {
       const it = lib().byId.get(id)
       return it && itemOf(it)
     },
-    onChange: (fn) => {
+    onItemsChange: (fn) => {
       subs.add(fn)
       return () => subs.delete(fn)
     },

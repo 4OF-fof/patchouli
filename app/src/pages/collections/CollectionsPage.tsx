@@ -214,7 +214,7 @@ export function CollectionsPage() {
             {
               label: s.project,
               icon: s.icon,
-              onSelect: () => page.open({ s: 'screen', plugin: s.plugin, id: s.id, project: id }),
+              onSelect: () => page.open({ s: 'screen', plugin: s.plugin, id: s.id, from: 'menu', project: id }),
             },
           ]
         : [],

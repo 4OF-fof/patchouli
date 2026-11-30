@@ -25,11 +25,12 @@ const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.len
 /** 待っている書き込みを終えてから読み込み直す。 */
 export const reload = () => void flushWrites().finally(() => window.location.reload())
 
-const screenView = (s: ScreenInfo, targets: string[], state?: Json): View => ({
+const screenView = (s: ScreenInfo, from: 'menu' | 'screen', items: string[], state?: Json): View => ({
   s: 'screen',
   plugin: s.plugin,
   id: s.id,
-  ...(targets.length && { targets }),
+  from,
+  ...(items.length && { items }),
   ...(state !== undefined && { state }),
 })
 
@@ -117,7 +118,7 @@ export function createPlugins(d: PluginsDeps) {
         if (r.output && 'screen' in r.output) {
           const { id } = r.output.screen
           const s = screens().find((x) => x.plugin === plugin && x.id === id)
-          if (s) openScreen(s, ids)
+          if (s) go(screenView(s, 'menu', ids))
           else notify(`プラグインの画面「${id}」が見つかりません`, 'error')
         }
       },
@@ -125,7 +126,6 @@ export function createPlugins(d: PluginsDeps) {
     )
   }
 
-  const openScreen = (s: ScreenInfo, targets: string[]) => go(screenView(s, targets))
   const [picking, setPicking] = createSignal<{ opts: PickOptions; host: Host; resolve: (ids: string[]) => void }>()
   const pickItems = (opts?: PickOptions) =>
     new Promise<string[]>((resolve) => {
@@ -160,11 +160,11 @@ export function createPlugins(d: PluginsDeps) {
     openScreen: (id, opts) => {
       const s = screens().find((x) => x.plugin === plugin && x.id === id)
       if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
-      openWith(screenView(s, opts?.targets ?? [], opts?.state), s.tab ? opts : undefined)
+      openWith(screenView(s, 'screen', opts?.items ?? [], opts?.state), s.tab ? opts : undefined)
     },
     openFolder: (id, opts) => {
       if (!d.folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
-      open({ s: 'folder', id }, opts)
+      open({ s: 'folder', id, ...(opts?.state !== undefined && { state: opts.state }) }, opts)
     },
     pickItems,
     inspection: async (id) => {

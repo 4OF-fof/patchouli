@@ -261,9 +261,32 @@ export interface OpenOptions {
 
 /** プラグインの画面を開く際のオプション。 */
 export interface ScreenOptions extends OpenOptions {
-  /** 開いた画面の api.targets() に渡す項目の ID。 */
-  targets?: string[]
-  /** 開いた画面の api.state() に渡す値。開いているタブと一緒に保存され、アプリを開き直しても渡される。 */
+  /** 開いた画面の entry().items に渡す項目の ID。 */
+  items?: string[]
+  /** 開いた画面の entry().state に渡す値。開いているタブと一緒に保存され、アプリを開き直しても渡される。 */
+  state?: Json
+}
+
+/** 拡張フォルダのページを開く際のオプション。 */
+export interface FolderOptions extends OpenOptions {
+  /** 開いた画面の entry().state に渡す値。開いているタブと一緒に保存され、アプリを開き直しても渡される。 */
+  state?: Json
+}
+
+/**
+ * 画面を開いた経路と、渡された値。
+ * - app: サイドバー・コマンド・起動時に開く画面から
+ * - menu: 項目の右クリックメニュー（WASM の run-menu が返した screen）か、プロジェクトの右クリックメニュー（screens の project）から
+ * - folder: 拡張フォルダを開いたとき（screens の folder）か、openFolder から
+ * - screen: openScreen から
+ */
+export interface Entry {
+  from: 'app' | 'menu' | 'folder' | 'screen'
+  /** 右クリックメニューで選んでいた項目か、openScreen の items で渡された項目。ないときは空配列。 */
+  items: LibraryItem[]
+  /** 開いた拡張フォルダか、右クリックメニューを開いたプロジェクト（type は project）。名前を変えると新しい名前になる。 */
+  folder?: OpFolder
+  /** openScreen・openFolder の state で渡された値。 */
   state?: Json
 }
 
@@ -377,7 +400,7 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   /** このプラグインの画面を開く。 */
   openScreen(id: string, opts?: ScreenOptions): void
   /** 拡張フォルダの ID（folders.list の id）で、拡張フォルダのページを開く。 */
-  openFolder(id: string, opts?: OpenOptions): void
+  openFolder(id: string, opts?: FolderOptions): void
   /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の inspect が必要。 */
   inspection(id: string): Promise<Inspection | undefined>
   /** アプリ本体の通知を表示する。 */
@@ -397,21 +420,15 @@ export interface Inspection {
 
 /** カスタム画面用の API。 */
 export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
-  /** 右クリックメニューから開いた際に選択されていた項目。メニュー以外から開いた場合は空配列。 */
-  targets(): LibraryItem[]
-  /** 拡張フォルダを開いてこの画面が開いたときの、そのフォルダ（名前を変えると新しい名前になる）。それ以外の経路では undefined。 */
-  folder(): OpFolder | undefined
+  /** 画面を開いた経路と、渡された値。 */
+  entry(): Entry
   /** 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
   onFoldersChange(fn: () => void): () => void
-  /** プロジェクトの右クリックメニューから開いた際のプロジェクト。それ以外の経路では undefined。 */
-  project(): OpRef | undefined
-  /** openScreen の state で渡された値。渡されていなければ undefined。 */
-  state(): Json | undefined
   /** 現在のライブラリ内の全項目。 */
   libraryItems(): LibraryItem[]
-  item(id: string): LibraryItem | undefined
+  findItem(id: string): LibraryItem | undefined
   /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
-  onChange(fn: () => void): () => void
+  onItemsChange(fn: () => void): () => void
   open(id: string, opts?: OpenOptions): void
   openTag(tag: string, opts?: OpenOptions): void
   /** プロジェクトの ID（items.list の project や projects.list の projects の id）で開く。 */
@@ -434,10 +451,10 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   app?: boolean
   /** タブで開けるか（省略時は true）。false の画面はタブの列に入れず、アプリと同じく画面を 1 つだけ持つ。開くたびに作り直し、新しいタブや重ねて表示で開く指定は無視する。 */
   tab?: boolean
-  /** プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、api.project() でプロジェクトを受け取る。 */
+  /** プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、api.entry().folder でプロジェクトを受け取る。 */
   project?: string
   /**
-   * 拡張フォルダの種類の名前（plugin.json の folder の handles）。その種類の拡張フォルダを開くとこの画面が開き、api.folder() で受け取る。
+   * 拡張フォルダの種類の名前（plugin.json の folder の handles）。その種類の拡張フォルダを開くとこの画面が開き、api.entry().folder で受け取る。
    * label と icon は、その種類の表示名とアイコンにも使う。folder を書いた画面は、app を省くと false になる。
    */
   folder?: string
@@ -459,7 +476,8 @@ export interface SlashItem {
 
 /** 素材の詳細欄の節に対する API。call と jobs を使うには、plugin.json の page も必要。 */
 export interface InspectApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
-  item: Item
+  /** 詳細欄を開いている素材。 */
+  target: Item
   /** WASM の inspect が返した rows。 */
   rows: Detail[]
   /** WASM の inspect が返した data。 */

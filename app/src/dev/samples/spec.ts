@@ -152,7 +152,7 @@ type RawAsset = [name: string, ext: string, tags: string[], moved: number]
 type RawNote = [name: string, moved: number, tags: string[], blocks: RawBlock[]]
 
 /** id は並びの順に p1・p2… と振る */
-type RawProject = Omit<Project, 'id' | 'cover'> & { cover: RawCard<CoverPart>[] }
+type RawProject = Omit<Project, 'id' | 'cover' | 'mtime'> & { cover: RawCard<CoverPart>[] }
 
 const PROJECTS: (RawProject & { pinNames: string[] })[] = [
   {
@@ -969,6 +969,7 @@ function projectOf(
     id: `p${i + 1}`,
     name,
     hue,
+    mtime: TODAY.getTime(),
     touched,
     ...(type !== undefined && { type }),
     cover: cover

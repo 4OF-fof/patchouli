@@ -62,7 +62,7 @@ import styles from './Screen.module.css'
 
 function Screen(props: { api: ScreenApi }) {
   const [items, setItems] = createSignal(props.api.libraryItems())
-  onCleanup(props.api.onChange(() => setItems(props.api.libraryItems())))
+  onCleanup(props.api.onItemsChange(() => setItems(props.api.libraryItems())))
   return (
     <div class={styles.root}>
       <p>素材 {items().length} 件</p>
@@ -194,8 +194,8 @@ export default definePlugin({
 | `icon`  | アイコンの名前（`IconKey`）。`plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`home`・`grid` など）。省略時はプラグイン自体のアイコン（`plugin.json` の `icon`） |
 | `app`   | アプリ・コマンド・起動時に開くアプリの選択肢に表示するか。既定は `true`             |
 | `tab`   | タブで開けるか。既定は `true`                                                       |
-| `project` | コレクションのページで、プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、`api.project()` でプロジェクトを受け取る |
-| `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `handles`）。拡張フォルダを開くとこの画面が開き、`api.folder()` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
+| `project` | コレクションのページで、プロジェクトの右クリックメニューに出す項目名。選ぶとこの画面を開き、`api.entry().folder` でプロジェクトを受け取る（`type` は `project`） |
+| `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `handles`）。拡張フォルダを開くとこの画面が開き、`api.entry().folder` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
 
 アプリはサイドバー上段に「すべて」「コレクション」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `project` を指定したプロジェクトの右クリックメニューから開く。
 
@@ -205,13 +205,10 @@ export default definePlugin({
 
 | プロパティ・メソッド                            | 内容                                                                           |
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| `targets()`                                     | 右クリックメニューから開いた際に選択されていた項目の配列。それ以外の経路では空 |
-| `project()`                                     | プロジェクトの右クリックメニューから開いた際のプロジェクトの `{ id, name }`。それ以外の経路では `undefined` |
-| `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
-| `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime, assets, cover }`。それ以外の経路では `undefined` |
+| `entry()`                                       | 画面を開いた経路と渡された値の `{ from, items, folder?, state? }`（下記）       |
 | `onFoldersChange(fn)`                           | 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。`folders.list` で読み直す。戻り値の関数で解除する |
-| `libraryItems()`・`item(id)`                    | ライブラリ内の全項目・指定 ID の項目を取得                                     |
-| `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
+| `libraryItems()`・`findItem(id)`                | ライブラリ内の全項目・指定 ID の項目を取得                                     |
+| `onItemsChange(fn)`                             | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(id)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。プロジェクトとグループは ID で指す。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
 | `side`                                          | サイドバーの「画面ごとの表示」に置く要素の入れ物。子の要素があるあいだだけ選べ、ないときはタブの一覧を出す。縦に伸びる列なので、長い中身は自分でスクロールさせる。サイドバーのない所では表示されない |
@@ -219,7 +216,16 @@ export default definePlugin({
 
 `libraryItems()` が返す項目には、所属するプロジェクトとグループの `{ id, name }`（`project`・`group`。所属がなければ `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
-`libraryItems()`・`item(id)` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
+`libraryItems()`・`findItem(id)`・`entry()` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
+
+`entry()` が返すもの：
+
+| キー     | 内容                                                                                                                                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `from`   | 開いた経路。`app`（サイドバー・コマンド・起動時）、`menu`（右クリックメニュー）、`folder`（拡張フォルダを開いたときと `openFolder`）、`screen`（`openScreen`） |
+| `items`  | 右クリックメニューで選んでいた項目か、`openScreen` の `items` で渡された項目。ないときは空配列                                                |
+| `folder` | 開いた拡張フォルダか、右クリックメニューを開いたプロジェクトの `{ id, name, type, mtime, assets, cover }`。プロジェクトの `type` は `project` |
+| `state`  | `openScreen`・`openFolder` の `state` で渡された値。開いているタブと一緒に保存され、アプリを開き直しても渡される                               |
 
 ## page の WASM と画面
 
@@ -233,8 +239,8 @@ export default definePlugin({
 | `jobs.list()`・`jobs.onChange(fn)` | このプラグインの job の一覧（古い順。終わったものは列ごとに新しい 20 件まで）と、状態が変わったときに呼ばれるリスナー |
 | `models.state()`・`models.onChange(fn)` | `plugin.json` の `models` の状態（後述）と、状態が変わったときに呼ばれるリスナー。ダウンロード中は進み具合が変わるたびに呼ばれる |
 | `models.download()`・`models.cancel()` | `models` のうちないものをダウンロードする・止める。`download` は終わると解決し、失敗したときと `cancel` で止めたときは reject する。止めたものは次は続きから読む |
-| `openScreen(id, opts?)`          | このプラグインの画面を開く。`targets` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.targets()`・`api.state()` で受け取れる。`state` は開いているタブと一緒に保存される。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
-| `openFolder(id, opts?)`          | 拡張フォルダのページを開く。`id` は `folders.list` の `id`。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
+| `openScreen(id, opts?)`          | このプラグインの画面を開く。`items` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.entry()` の `items`・`state` で受け取れる。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
+| `openFolder(id, opts?)`          | 拡張フォルダのページを開く。`id` は `folders.list` の `id`。`state` に JSON の値を渡すと、開いた画面の `api.entry().state` で受け取れる。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
 | `toast(message, opts?)`          | アプリ本体の通知を表示する。`opts` は `{ level?, action? }`。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される。`action`（`{ label, run }`）を渡すと通知にボタンが付き、押すと `run` を呼んで閉じる |
 | `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する。`multiple` が `true` なら複数を選べる（クリックと Enter で選択を切り替え、Ctrl Enter かパレットの下の「N 件を選択」で決める） |
@@ -280,13 +286,13 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 
 | プロパティ・メソッド          | 内容                                                                  |
 | ----------------------------- | --------------------------------------------------------------------- |
-| `item`                        | `{ id, name, ext, url? }`                                             |
+| `target`                      | 詳細欄を開いている素材の `{ id, name, ext, url? }`                    |
 | `rows`・`data`                | WASM の `inspect` が返した `rows` と `data`                           |
 | `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)              |
 
 ## ライブラリの操作
 
-名前と引数は CLI の JSON-RPC と同じで、`api.items.list({ tags: ['資料'] })` のように呼ぶ。書き換えた結果は、操作が終わったあとに画面の API の `libraryItems()` と `onChange` に反映される。
+名前と引数は CLI の JSON-RPC と同じで、`api.items.list({ tags: ['資料'] })` のように呼ぶ。書き換えた結果は、操作が終わったあとに画面の API の `libraryItems()` と `onItemsChange` に反映される。
 
 - プロジェクトとグループは ID で指す（引数の `project`・`group`）。返す項目とグループの所属（`project`・`group`・`parent`）は `{ id, name }` で、所属がなければ `null`
 - ID は `projects.list` で調べる。名前を変えても変わらない

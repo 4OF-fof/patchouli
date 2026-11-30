@@ -1,4 +1,6 @@
+import type { Json } from '../../../plugins/sdk'
 import { folderScreen } from '../../model/folder'
+import { isJson } from '../../plugins/json'
 import { type Page, definePage, str } from '../../shell/page'
 import { FolderPage } from './FolderPage'
 
@@ -9,6 +11,8 @@ export interface FolderView {
   path?: string
   /** プラグインがないときに大きく見ている画像 */
   file?: string
+  /** openFolder の state で渡された値。 */
+  state?: Json
 }
 
 const tail = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -29,7 +33,8 @@ export const folderPage: Page<FolderView> = definePage({
     const id = str(x.id)
     if (!id || !folders().some((f) => f.id === id)) return undefined
     const [path, file] = [str(x.path), str(x.file)]
-    return { s: 'folder', id, ...(path && { path }), ...(file && { file }) }
+    const state = isJson(x.state) ? x.state : undefined
+    return { s: 'folder', id, ...(path && { path }), ...(file && { file }), ...(state !== undefined && { state }) }
   },
   component: FolderPage,
 })

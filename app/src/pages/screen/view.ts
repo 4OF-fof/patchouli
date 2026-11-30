@@ -5,7 +5,10 @@ export interface ScreenView {
   s: 'screen'
   plugin: string
   id: string
-  targets?: string[]
+  /** 開いた経路。省くと app（サイドバー・コマンド・起動時）。拡張フォルダから開いたものは folder のページが描く。 */
+  from?: 'menu' | 'screen'
+  /** 右クリックメニューで選んでいた項目か、openScreen の items で渡された項目の ID。 */
+  items?: string[]
   /** プロジェクトの右クリックメニューから開いたときのプロジェクトの ID。 */
   project?: string
   /** openScreen の state で渡された値。 */

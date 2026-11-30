@@ -108,6 +108,8 @@ export interface Project {
   id: string
   name: string
   hue: number
+  /** 更新日時（ミリ秒） */
+  mtime: number
   touched: string
   cover: CoverPart[]
   /** 中のファイルを素材として扱う拡張フォルダの種類。「<プラグイン ID>/<名前>」 */
@@ -396,6 +398,7 @@ export const emptyProject = (id: string, name: string, now = new Date()): Projec
   id,
   name,
   hue: 210,
+  mtime: now.getTime(),
   touched: touchedLabel(now, now),
   cover: [],
 })

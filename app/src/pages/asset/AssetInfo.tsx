@@ -170,7 +170,7 @@ function InspectPart(props: { item: Item; section: InspectSection }) {
   const api = (): InspectApi => ({
     ...(backend.ownApi?.(s.plugin) ?? NO_OWN),
     ...plugins.pageOf(s.plugin),
-    item: { id: props.item.id, name: props.item.name, ext: props.item.ext, url: props.item.src },
+    target: { id: props.item.id, name: props.item.name, ext: props.item.ext, url: props.item.src },
     rows: s.rows,
     data: s.data,
   })

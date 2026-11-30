@@ -58,6 +58,7 @@ export function FolderPage(props: { view: FolderView }) {
             <PluginScreen
               view={{ s: 'screen', plugin: s.plugin, id: s.id }}
               folder={props.view.id}
+              state={props.view.state}
               tools={
                 <Show when={f().assets}>
                   <Button variant="quiet" icon="project" onClick={() => page.open({ s: 'project', id: f().id })}>
