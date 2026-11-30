@@ -65,7 +65,7 @@ crate-type = ["cdylib"]
 | `code-role`           | `note`   | `render(lang, source)`                              | ノートのコードブロック描画時・スクリプトの `api.wasm()`                  | 10 秒    | 1 GiB  |
 | `menu-role`           | `action` | `menu(targets)`・`run-menu(targets, id)`            | 右クリックメニューを開いたとき・項目の選択時                             | 30 秒    | 1 GiB  |
 | `hook-role`           | `action` | `hook(event, target)`                               | `on` に指定したイベントが発生したとき                                    | 60 秒    | 1 GiB  |
-| `page-call-role`      | `page`   | `call(method, args)`                                | スクリプトの `api.call` 呼び出し時（画面・カード・詳細欄の節）           | 30 秒    | 1 GiB  |
+| `page-call-role`      | `page`   | `call(method, args)`                                | スクリプトの `api.call` 呼び出し時（画面・詳細欄の節）                   | 30 秒    | 1 GiB  |
 | `job-role`            | `page`   | `run(name, args)`                                   | スクリプトの `api.jobs.start` で待ち行列に入れた job の実行時            | 600 秒   | 1 GiB  |
 | `inspect-role`        | `inspect` | `inspect(format, f)`                               | 解析結果がない素材を裏で解析するとき・詳細欄を開いたとき                 | 30 秒    | 1 GiB  |
 
@@ -166,7 +166,7 @@ crate-type = ["cdylib"]
 
 ### page-call と job
 
-`page-call` の `call` はファイルを受け取らない点を除いて `format` の `call` と同じ。画面・カード・詳細欄の節のスクリプトの `api.call` から呼ばれる。
+`page-call` の `call` はファイルを受け取らない点を除いて `format` の `call` と同じ。画面・詳細欄の節のスクリプトの `api.call` から呼ばれる。
 
 `job` の `run` はスクリプトの `api.jobs.start(name, args, place, { lane, items })` で待ち行列に入れた job を実行する。job はプラグインの列ごとに 1 つずつ順に裏で動き、列どうしは同時に動く。`lane` を省略した job は既定の列に入る。`run` には列の名前は渡されない。
 

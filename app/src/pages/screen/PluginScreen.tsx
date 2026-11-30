@@ -43,12 +43,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
     return it
   }
   const openView = (to: View, opts?: OpenOptions) => (opts?.peek ? nav.setPeekView(to) : page.open(to, opts))
-  const folderSubs = new Set<() => void>()
-  onCleanup(
-    backend.onFolderFiles?.((ids) => {
-      if (props.folder && ids.includes(props.folder)) for (const fn of folderSubs) fn()
-    }) ?? (() => {}),
-  )
   const foldersSubs = new Set<() => void>()
   createEffect(
     () => folders(),
@@ -75,10 +69,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
     folder: () => {
       const f = props.folder === undefined ? undefined : folders().find((x) => x.id === props.folder)
       return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime, assets: f.assets, cover: { ...f.cover } }
-    },
-    onFolderChange: (fn) => {
-      folderSubs.add(fn)
-      return () => folderSubs.delete(fn)
     },
     onFoldersChange: (fn) => {
       foldersSubs.add(fn)

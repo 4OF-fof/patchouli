@@ -343,7 +343,6 @@ export function App(props: AppProps) {
     folders,
     selection,
     go,
-    openItem,
     peekItem: nav.peekItem,
     peekView: setPeekView,
     suggestions,

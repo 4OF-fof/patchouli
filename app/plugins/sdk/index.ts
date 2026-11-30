@@ -5,7 +5,7 @@
  * solid-js・@solidjs/web など shared.ts に挙げたモジュールはビルド時にアプリ本体の読み込んだものへの参照に書き換わる。
  *
  * スクリプトはアプリ本体と同じドキュメント上で描画されるため、Token に挙げた本体の CSS 変数を使用できる。ほかの変数は予告なく変わる。
- * mount・embed・screens・code・covers・inspect の描画領域内では標準の HTML 要素にアプリ本体のスタイルが適用される。
+ * mount・embed・screens・code・inspect の描画領域内では標準の HTML 要素にアプリ本体のスタイルが適用される。
  * - button・input・select・textarea などにアプリ本体と同じスタイルが付く（プラグイン側の CSS で上書き可能）
  * - select をクリックするとアプリ本体のカスタムドロップダウンが開き、選択時は標準の select と同様に value の更新と input・change イベントの発火が行われる
  * - data-tip 属性を付けた要素にはアプリ本体のツールチップが表示される
@@ -401,8 +401,6 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   targets(): LibraryItem[]
   /** 拡張フォルダを開いてこの画面が開いたときの、そのフォルダ（名前を変えると新しい名前になる）。それ以外の経路では undefined。 */
   folder(): OpFolder | undefined
-  /** 開いている拡張フォルダの中のファイルが変わったときに呼ばれるリスナーを登録する。folders.write で書いたときも呼ばれる。戻り値の関数で解除する。 */
-  onFolderChange(fn: () => void): () => void
   /** 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
   onFoldersChange(fn: () => void): () => void
   /** プロジェクトの右クリックメニューから開いた際のプロジェクト。それ以外の経路では undefined。 */
@@ -445,42 +443,6 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   folder?: string
   /** el 内に画面を描画する。el は画面全体の領域を持ち、溢れた内容はスクロール可能になる。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount(el: HTMLElement, api: ScreenApi<T>, host: () => Host): void | (() => void)
-}
-
-/** プロジェクトの概要欄に配置されたカード 1 枚に対する API。 */
-export interface CoverApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
-  /** カードを置いたプロジェクト（名前を変えると新しい名前になる）。 */
-  readonly project: OpRef
-  /** カードの ID。同じ概要欄に同種のカードを複数配置した際の識別に使える。 */
-  id: string
-  /** カードに保存された JSON 値（未保存なら undefined）。 */
-  readonly value: Json | undefined
-  /** カードに JSON 値を保存する。value 省略時は削除される。カード自体が削除された際も消去される。 */
-  setValue(value?: Json): void
-  /** 「概要を編集」モード中かどうか。 */
-  readonly editing: boolean
-  /** 編集モードの開始・終了時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
-  onEditing(fn: (editing: boolean) => void): () => void
-  /** プロジェクトの全項目（サブフォルダ内を含む）。 */
-  projectItems(): LibraryItem[]
-  /** 対象項目またはカードの保存値が変更されたときに呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
-  onChange(fn: () => void): () => void
-  /** 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
-  onFoldersChange(fn: () => void): () => void
-  open(id: string, opts?: OpenOptions): void
-  openTag(tag: string, opts?: OpenOptions): void
-}
-
-/** プロジェクトの概要欄に追加するカード 1 種類。plugin.json の page の type が必要。 */
-export interface CoverModule<T extends PluginTypes = PluginTypes> {
-  /** カードの見出しと「セクションを追加」メニューに表示する名前。 */
-  label: string
-  /** 「セクションを追加」メニューで名前の下に表示する補足説明。 */
-  note?: string
-  /** 1 つの概要欄に複数配置できるか（省略時は false）。 */
-  multiple?: boolean
-  /** el 内にカードを描画する。el の幅は概要欄の幅になり、高さは描画内容に合わせて決まる。戻り値の関数は破棄時に呼ばれる。 */
-  mount(el: HTMLElement, api: CoverApi<T>, host: () => Host): void | (() => void)
 }
 
 /** ノートの / メニューに追加する項目。plugin.json の note の type が必要。 */
@@ -538,8 +500,6 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
   screens?: Record<string, ScreenModule<T>>
   /** note の handles に書いた言語名（小文字） → コードブロックの実装。書いていない言語は WASM の code の render が描画する。 */
   code?: Record<string, CodeModule<T>>
-  /** カード ID → 概要カードの実装。ID には英数字・ハイフン・アンダースコアのみ使用可能。 */
-  covers?: Record<string, CoverModule<T>>
   /** ノートの / メニューに追加する項目。 */
   slash?: SlashItem[]
   /** inspect の節の実装。省略時は WASM の inspect が返した rows を表で表示する。 */

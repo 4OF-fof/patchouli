@@ -74,7 +74,6 @@ const isModule = (m: unknown): m is UiModule =>
   isLinks(Reflect.get(m, 'links')) &&
   isMounts(Reflect.get(m, 'screens')) &&
   isCode(Reflect.get(m, 'code')) &&
-  isMounts(Reflect.get(m, 'covers')) &&
   isSlash(Reflect.get(m, 'slash')) &&
   isInspect(Reflect.get(m, 'inspect'))
 
@@ -152,7 +151,7 @@ export const loadUi = (url: string): Promise<UiModule> => {
       const mod: unknown = typeof ns === 'object' && ns !== null ? Reflect.get(ns, 'default') : undefined
       if (!isModule(mod))
         throw new Error(
-          `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens と covers の label・mount、code の render・update、slash の label・insert、inspect の label・mount のいずれかの形が正しくありません`,
+          `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens の label・mount、code の render・update、slash の label・insert、inspect の label・mount のいずれかの形が正しくありません`,
         )
       const css: unknown = Reflect.get(Object(ns), 'css')
       if (typeof css === 'string' && css && !sheets.has(url)) {

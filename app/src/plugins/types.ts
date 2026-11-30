@@ -1,17 +1,6 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type {
-  Deps,
-  Detail,
-  LinkApi,
-  On,
-  OpenOptions,
-  OwnApi,
-  PageApi,
-  Permission,
-  SettingValue,
-  Type,
-} from '../../plugins/sdk'
+import type { Deps, Detail, LinkApi, On, Permission, SettingValue, Type } from '../../plugins/sdk'
 import type { Item } from '../model/library'
 import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { UiApi } from './ui'
@@ -126,14 +115,6 @@ export interface NotesInfo {
   slash: SlashInfo[]
 }
 
-/** プラグインがプロジェクトの概要に足すカード。card はスクリプトの covers のキー。 */
-export interface CoverInfo extends UiRef {
-  card: string
-  label: string
-  note: string
-  multiple: boolean
-}
-
 /** プラグインが足す画面。 */
 export interface ScreenInfo extends UiRef {
   id: string
@@ -232,17 +213,6 @@ export interface HoverHost {
   ui?: (item: Item, ui: UiRef) => { url: string; api: UiApi }
   /** ショートカットが指す URL の hover を受け持つ links のスクリプト。 */
   link?: (item: Item) => Promise<{ url: string; api: LinkApi } | undefined>
-}
-
-/** 概要にプラグインのカードを出すための窓口。 */
-export interface CardHost {
-  cards: CoverInfo[]
-  /** カードを描くスクリプトの URL。描けない環境では undefined。 */
-  url: (ui: UiRef) => string | undefined
-  own: (plugin: string) => OwnApi
-  page: (plugin: string) => PageApi
-  open: (id: string, opts?: OpenOptions) => void
-  openTag: (tag: string, opts?: OpenOptions) => void
 }
 
 /** 入れる前に見せる、プラグインができること。 */

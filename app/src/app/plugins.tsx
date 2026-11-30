@@ -12,7 +12,7 @@ import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
-import type { Blocker, CardHost, HoverHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
+import type { Blocker, HoverHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
 import type { Folder } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from './view'
@@ -43,7 +43,6 @@ export interface PluginsDeps {
   folders: Accessor<Folder[]>
   selection: Selection
   go: (v: View) => void
-  openItem: (id: string) => void
   /** 重ねて表示で開く。 */
   peekItem: (id: string) => void
   peekView: (v: View) => void
@@ -69,7 +68,7 @@ export interface MenuAt {
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
   const { backend, lib, setLib, screens, setScreens, setSmartFolders, selection } = d
-  const { go, openItem, notify, failOpen } = d
+  const { go, notify, failOpen } = d
   const openWith = (v: View, opts: OpenOptions | undefined) =>
     opts?.peek ? d.peekView(v) : opts?.newTab ? asNewTab(() => go(v)) : go(v)
   const copy = (text: string, done: string) =>
@@ -209,17 +208,6 @@ export function createPlugins(d: PluginsDeps) {
       renderCode: backend.renderCode,
       fetch: backend.pluginFetch,
     })
-  })
-  const cardHost = createMemo((): CardHost => {
-    plugged()
-    return {
-      cards: backend.covers?.() ?? [],
-      url: (ui) => backend.uiUrl?.(ui),
-      own: (p) => backend.ownApi?.(p) ?? NO_OWN,
-      page: pageOf,
-      open: (id, o) => (o?.peek ? d.peekItem(id) : o?.newTab ? asNewTab(() => openItem(id)) : openItem(id)),
-      openTag: (tag, o) => openWith({ s: 'tag', tag }, o),
-    }
   })
   /** 再読み込みの知らせ。screens は開いている画面の作り直し、app はアプリ全体の読み込み直しで反映する */
   const [stale, setStale] = createSignal<'screens' | 'app'>()
@@ -393,7 +381,6 @@ export function createPlugins(d: PluginsDeps) {
     embedOf,
     urlPreviewOf,
     noteSyntax,
-    cardHost,
     pageOf,
     plugged,
     drawn,

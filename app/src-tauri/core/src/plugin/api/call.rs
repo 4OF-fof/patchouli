@@ -239,7 +239,7 @@ pub fn render_code(
     })
 }
 
-/// page の画面とカードのスクリプトから、WASM の page-call を呼ぶ。
+/// page の画面と inspect の節のスクリプトから、WASM の page-call を呼ぶ。
 pub fn page_call(
     core: &Core,
     plugin: String,

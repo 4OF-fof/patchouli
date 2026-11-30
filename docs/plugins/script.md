@@ -20,7 +20,7 @@ export default definePlugin<Csv>({
 })
 ```
 
-- 型引数の `methods` に WASM の `call` で呼び出せる関数、`settings` に設定のキーと値の型を指定すると `api.call` と `api.settings()` に型が付く。`page` の画面・カード・`inspect` の節では、`pages` に WASM の `page-call` の関数、`jobs` に job の名前と引数を指定すると `api.call` と `api.jobs.start` に型が付く
+- 型引数の `methods` に WASM の `call` で呼び出せる関数、`settings` に設定のキーと値の型を指定すると `api.call` と `api.settings()` に型が付く。`page` の画面・`inspect` の節では、`pages` に WASM の `page-call` の関数、`jobs` に job の名前と引数を指定すると `api.call` と `api.jobs.start` に型が付く
 - `api.call(method, args?)` は `args` を JSON 文字列に変換して WASM の `call` に渡し、戻り値の文字列を JSON としてパースする（空文字列なら `undefined`）
 
 ## エクスポートするもの
@@ -36,7 +36,6 @@ export default definePlugin<Csv>({
 | `code`                 | `note`    | 言語名 → `{ render(el, api, host), update?(el, api) }`                                                       |
 | `slash`                | `note`    | ノートの `/` メニューに追加する項目の配列                                                                    |
 | `screens`              | `page`・`folder` | 画面 ID → `{ label, icon?, app?, tab?, project?, folder?, mount(el, api, host) }`                     |
-| `covers`               | `page`    | カード ID → `{ label, note?, multiple?, mount(el, api, host) }`                                              |
 | `inspect`              | `inspect` | `{ label?, mount(el, api, host) }`。素材の詳細欄の節                                                         |
 
 - 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
@@ -45,7 +44,7 @@ export default definePlugin<Csv>({
 - `script.ts` から `css` という名前を export することはできない（build が `.module.css` を渡すのに使う）
 - `hover` はカーソルを合わせているサムネイル 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能
 - `embed` の `el` はノート本文の幅になり、高さは描画内容に合わせて決まる
-- 画面 ID とカード ID には英数字・ハイフン・アンダースコアのみ使用できる
+- 画面 ID には英数字・ハイフン・アンダースコアのみ使用できる
 
 ## Solid で描く
 
@@ -210,7 +209,6 @@ export default definePlugin({
 | `project()`                                     | プロジェクトの右クリックメニューから開いた際のプロジェクトの `{ id, name }`。それ以外の経路では `undefined` |
 | `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
 | `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime, assets, cover }`。それ以外の経路では `undefined` |
-| `onFolderChange(fn)`                            | 開いた拡張フォルダの中のファイルがアプリの外で変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する |
 | `onFoldersChange(fn)`                           | 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。`folders.list` で読み直す。戻り値の関数で解除する |
 | `libraryItems()`・`item(id)`                    | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
@@ -223,35 +221,9 @@ export default definePlugin({
 
 `libraryItems()`・`item(id)` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
 
-## covers
-
-プロジェクトの概要欄に置くカード。
-
-| キー       | 内容                                                       |
-| ---------- | ---------------------------------------------------------- |
-| `label`    | カードの見出しと「セクションを追加」メニューに表示する名前 |
-| `note`     | 「セクションを追加」メニューで名前の下に表示する補足説明   |
-| `multiple` | 1 つの概要欄に複数配置できるか。既定は `false`             |
-
-概要カードの `mount(el, api)` にはカード 1 枚ごとの `CoverApi` が渡される。`el` の幅は概要欄の幅になり、高さは描画内容に合わせて決まる。
-
-| プロパティ・メソッド        | 内容                                                                                           |
-| --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `project`                   | カードを置いたプロジェクトの `{ id, name }`                                                    |
-| `id`                        | カードの ID。同じ種類のカードを複数配置した際の識別に使える                                    |
-| `value`・`setValue(value?)` | カードに保存された JSON 値の取得・更新。引数なしで呼ぶと削除される。カード削除時にも消去される |
-| `editing`・`onEditing(fn)`  | 「概要を編集」モード中かどうか。`onEditing` は編集モードの開始・終了時に呼ばれる               |
-| `projectItems()`            | プロジェクトの全項目（サブフォルダ内を含む）                                                   |
-| `onChange(fn)`              | 対象項目またはカードの保存値が変更されたときに呼ばれる                                         |
-| `onFoldersChange(fn)`       | 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれる。種類は問わない。`folders.list` で読み直す |
-| `open(id)`・`openTag(tag)`  | 項目やタグを開く。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
-| `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems` | [page の WASM と画面](#page-の-wasm-と画面)                                     |
-
-`onEditing`・`onChange`・`onFoldersChange` は戻り値の関数でリスナーを解除する。
-
 ## page の WASM と画面
 
-画面・カード・`inspect` の節の API には次のメソッドがある。`call` と `jobs` を使うには `plugin.json` の `page` が必要。
+画面・`inspect` の節の API には次のメソッドがある。`call` と `jobs` を使うには `plugin.json` の `page` が必要。
 
 | メソッド                         | 内容                                                                                                   |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -341,7 +313,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 ## スタイルと UI 要素
 
 - 下の表のアプリ本体の CSS 変数を利用できる。`@patchouli/ui` の部品もこの変数で描かれる。SDK の `Token` 型も同じ一覧で、表にない変数は予告なく変わる。独自スタイルは CSS Modules で書く（[独自のスタイル](#独自のスタイル)）
-- `mount`・`embed`・`screens`・`code`・`covers`・`inspect` の描画領域内では、標準の `button`・`input`・`select`・`textarea` にアプリ本体と統一されたスタイルが適用される（プラグイン側の CSS で上書き可能）
+- `mount`・`embed`・`screens`・`code`・`inspect` の描画領域内では、標準の `button`・`input`・`select`・`textarea` にアプリ本体と統一されたスタイルが適用される（プラグイン側の CSS で上書き可能）
 - `select` 要素をクリックするとアプリ本体のカスタムドロップダウンが開く。選択時は標準の `select` と同様に `value` が更新され、`input` イベントと `change` イベントが発火する
 - `data-tip` 属性を付けた要素にはアプリ本体のツールチップが表示される
 - スクロールする要素には、アプリ本体が内容に重ねる細いスクロールバーが表示される。横に流す画像の列のように表示しない要素には `data-scrollbar="none"` 属性を付ける

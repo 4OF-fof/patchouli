@@ -20,7 +20,6 @@ import type { Hit } from '../model/search'
 import type {
   CapPart,
   CodeInfo,
-  CoverInfo,
   Fit,
   FormatInfo,
   ItemDetails,
@@ -166,16 +165,6 @@ async function fromScripts(scripts: ScriptInfo[]) {
       return missing.length ? [[s.plugin, missing]] : []
     }),
   )
-  const covers = scripts.flatMap((s): CoverInfo[] =>
-    Object.entries(modOf(s, 'page')?.covers ?? {}).map(([card, d]) => ({
-      card,
-      label: d.label,
-      note: d.note ?? '',
-      multiple: d.multiple ?? false,
-      plugin: s.plugin,
-      module: s.module,
-    })),
-  )
   const slash = scripts.flatMap((s): SlashInfo[] =>
     (modOf(s, 'note')?.slash ?? []).map((i) => ({
       plugin: s.plugin,
@@ -202,7 +191,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
       return i ? [[s.plugin, { label: i.label, ui: { plugin: s.plugin, module: s.module } }]] : []
     }),
   )
-  return { screens, gaps, covers, slash, codeOf, linkOf, inspects }
+  return { screens, gaps, slash, codeOf, linkOf, inspects }
 }
 
 /** スクリプトが inspect を書き出しているプラグインの、節の見出しと描くもの。 */
@@ -393,7 +382,6 @@ export function tauriBackend(): Backend {
   let formats = new Map<string, FormatInfo>()
   let links = new Map<string, ShownLink>()
   let notes: NotesInfo = { code: [], slash: [] }
-  let covers: CoverInfo[] = []
   let inspects = new Map<string, ShownInspect>()
   /** プラグインごとの、画面のない拡張フォルダの種類 */
   let gaps = new Map<string, string[]>()
@@ -471,7 +459,6 @@ export function tauriBackend(): Backend {
     const from = await fromScripts(s.scripts)
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
     notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
-    covers = from.covers
     inspects = from.inspects
     gaps = from.gaps
     return { ...toOpened(s, new Date(), urlsOf), screens: from.screens }
@@ -853,7 +840,6 @@ export function tauriBackend(): Backend {
     pageApi,
     op,
     notes: () => notes,
-    covers: () => covers,
     async renderCode(plugin, lang, source) {
       const b = new Uint8Array(await invoke<ArrayBuffer>('render_code', { plugin, lang, source }))
       // Rust は PNG をそのまま、SVG を UTF-8 で返す。PNG の先頭の 0x89 は UTF-8 の文字の先頭にならない

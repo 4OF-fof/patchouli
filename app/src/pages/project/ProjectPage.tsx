@@ -1,5 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
-import { useBackend, useEdits, useLibrary, useNav, usePins, usePlugins } from '../../app/services'
+import { useBackend, useEdits, useLibrary, useNav, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { folderScreen } from '../../model/folder'
 import { type CoverPart, type Item, type Project, facesOf, newCardId, thumbOf } from '../../model/library'
@@ -43,7 +43,6 @@ function Body(props: { project: Project; editing: boolean }) {
   const pins = usePins()
   const nav = useNav()
   const edits = useEdits()
-  const plugins = usePlugins()
   const overlay = useOverlay()
   const shown = useTabShown()
   const id = () => props.project.id
@@ -179,15 +178,7 @@ function Body(props: { project: Project; editing: boolean }) {
               onChange={(e) => setDesc(e.currentTarget.value)}
             />
           </Show>
-          <Cover
-            lib={lib()}
-            project={id()}
-            cover={cover()}
-            items={all()}
-            editing={editing()}
-            cards={plugins.cardHost()}
-            onSave={save}
-          />
+          <Cover lib={lib()} cover={cover()} editing={editing()} onSave={save} />
         </header>
         <SelectArea class={shared.content} order={order}>
           <Show when={!screen() && type()}>

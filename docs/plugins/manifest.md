@@ -46,7 +46,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 | `format` | 拡張子（`.` なし）の配列                           | `thumbnail`・`view`・`details`・`excerpt`・`waveform`・`archive`・`call` | `mount`・`hover`・`embed`         |
 | `link`   | ホスト名の配列。サブドメインも含む                 | `link-thumbnail`・`link-details`・`link-excerpt`                       | `links`                           |
 | `note`   | コードブロックの言語名の配列                       | `code`                                                                 | `code`・`slash`                   |
-| `page`   | 指定しない                                         | `page-call`・`job`                                                     | `screens`・`covers`               |
+| `page`   | 指定しない                                         | `page-call`・`job`                                                     | `screens`                         |
 | `action` | 拡張子の配列、`all`（ノートを含む全項目）、`files`（ノートを除く全ファイル）のいずれか。ノートの拡張子は `md` | `menu`・`hook`                                                         |                                   |
 | `inspect` | 拡張子の配列                                      | `inspect`（必須）                                                      | `inspect`                         |
 | `folder` | 拡張フォルダの種類の名前の配列。英小文字・数字・`_`・`-` で、先頭は英小文字か数字 |                                                                        | `screens`（必須）                 |
@@ -97,9 +97,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 
 ## page
 
-- 画面とカードはスクリプトの `screens`・`covers` で定義する（[script.md](script.md#screens)）
-- 配置されたカードはライブラリの `.patchouli/` 下に `{ "type": "plugin", "plugin": "<id>", "card": "<カード ID>", "value": … }` として保存される。`value` はスクリプトが保存した JSON 値
-- プラグインを無効化またはアンインストールするとカードは非表示になり、再度有効化すると保存された値とともに復元される
+- 画面はスクリプトの `screens` で定義する（[script.md](script.md#screens)）
 - WASM の `page-call` はスクリプトの `api.call`、`job` は `api.jobs.start` から呼び出す（[wasm.md](wasm.md#page-call-と-job)）。job はプラグインの列ごとに 1 つずつ順に裏で動き、進み具合はサイドバーに表示される
 
 ## inspect

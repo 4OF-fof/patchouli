@@ -1,5 +1,5 @@
 import { For, Show, type Signal, createMemo, createSignal } from 'solid-js'
-import { useLibrary, usePlugins } from '../../app/services'
+import { useLibrary } from '../../app/services'
 import { ON } from '../../plugins/labels'
 import type { CommandStatus, PluginStatus } from '../../plugins/types'
 import { PageBar } from '@patchouli/frame'
@@ -41,7 +41,6 @@ export function PluginsPage(props: { view: PluginsView }) {
   const page = usePage()
   const s = createPluginsState()
   const { screens } = useLibrary()
-  const { cardHost } = usePlugins()
   const [picked, setGroup] = groupOf(props.view)
   let main: HTMLDivElement | undefined
   const plugins = () => s.report()?.plugins ?? []
@@ -61,10 +60,7 @@ export function PluginsPage(props: { view: PluginsView }) {
   }
 
   const supports = (p: PluginStatus) => {
-    const pages = [
-      ...(screens().some((x) => x.plugin === p.id) ? ['プラグインの画面'] : []),
-      ...(cardHost().cards.some((c) => c.plugin === p.id) ? ['プロジェクトの概要欄'] : []),
-    ]
+    const pages = screens().some((x) => x.plugin === p.id) ? ['プラグインの画面'] : []
     return [
       ...more(p.formats, (f) => `.${f}`),
       ...more(p.links),

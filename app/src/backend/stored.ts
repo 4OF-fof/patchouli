@@ -168,9 +168,7 @@ export function toItem(
   }
 }
 
-/** プラグインのカードは、どのプラグインのどのカードかが書いてあるものだけを読む。 */
-const known = (types: ReadonlySet<string>, c: CoverPart | TagCoverPart) =>
-  types.has(c.type) && (c.type !== 'plugin' || (typeof c.plugin === 'string' && typeof c.card === 'string'))
+const known = (types: ReadonlySet<string>, c: CoverPart | TagCoverPart) => types.has(c.type)
 
 export const toProject = (s: StoredProject, today: Date): Project => ({
   id: s.id,

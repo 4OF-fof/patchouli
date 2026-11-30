@@ -1,12 +1,10 @@
 import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { type CoverPart, type Item, type Library, dueLabel, newCardId } from '../../model/library'
-import type { CardHost } from '../../plugins/types'
-import { addableCards, infoOf, movedShown, newPluginCard, shownCards, withValue } from './pluginCards'
+import { type CoverPart, type Library, dueLabel, newCardId } from '../../model/library'
+import { movedShown } from './parts'
 import { useOverlay } from '../../shell/overlay'
 import { Icon, IconButton, Input } from '@patchouli/ui'
 import { dayLabel } from './due'
-import { PluginCard } from './PluginCard'
 import styles from './Cover.module.css'
 
 type Todo = Extract<CoverPart, { type: 'todo' }>
@@ -14,12 +12,8 @@ type Links = Extract<CoverPart, { type: 'links' }>
 
 export interface CoverProps {
   lib: Library
-  /** プロジェクトの ID */
-  project: string
   cover: CoverPart[]
-  items: Item[]
   editing: boolean
-  cards?: CardHost
   onSave: (cover: CoverPart[]) => void
 }
 
@@ -34,20 +28,14 @@ const hostOf = (url: string) => {
 /** 見出しの下に 2 列で並べる概要のカード。説明は見出しに出すため、ここには並べない。 */
 export function Cover(props: CoverProps) {
   const overlay = useOverlay()
-  const shown = createMemo(() => shownCards(props.cards, props.cover).filter((c) => c.type !== 'desc'))
+  const shown = createMemo(() => props.cover.filter((c) => c.type !== 'desc'))
   const isShown = (c: CoverPart) => shown().some((x) => x === c)
   const change = (x: CoverPart) => props.onSave(props.cover.map((y) => (y.id === x.id ? x : y)))
-  const addable = () => [
-    ...(['todo', 'links'] as const)
+  const addable = () =>
+    (['todo', 'links'] as const)
       .filter((t) => !props.cover.some((c) => c.type === t))
-      .map((t) => ({ type: t as string, label: t === 'todo' ? 'タスク' : 'リンク' })),
-    ...addableCards(props.cards, props.cover),
-  ]
-  const add = (type: string) => {
-    const part: CoverPart | undefined =
-      type === 'todo' || type === 'links' ? { id: newCardId(), type, items: [] } : newPluginCard(props.cards, type)
-    if (part) props.onSave([...props.cover, part])
-  }
+      .map((t) => ({ type: t, label: t === 'todo' ? 'タスク' : 'リンク' }))
+  const add = (type: 'todo' | 'links') => props.onSave([...props.cover, { id: newCardId(), type, items: [] }])
   const openAdd = (e: MouseEvent & { currentTarget: HTMLElement }) =>
     overlay.menu({
       label: 'セクションを追加',
@@ -62,16 +50,12 @@ export function Cover(props: CoverProps) {
           {(c, i) => {
             const move = (by: number) => props.onSave(movedShown(props.cover, isShown, i(), by))
             const remove = () => props.onSave(props.cover.filter((y) => y.id !== c.id))
-            const plugin = () => (c.type === 'plugin' ? infoOf(props.cards, c) : undefined)
-            const title = () => (c.type === 'todo' ? 'タスク' : c.type === 'links' ? 'リンク' : (plugin()?.label ?? ''))
+            const title = () => (c.type === 'todo' ? 'タスク' : 'リンク')
             return (
               <section class={styles.card} aria-label={title()}>
                 <div class={styles.head}>
                   <h2 class={styles.title}>{title()}</h2>
                   <Show when={c.type === 'todo' && c}>{(t) => <TodoCount part={t()} />}</Show>
-                  <Show when={plugin()}>
-                    <span class={styles.badge}>プラグイン</span>
-                  </Show>
                   <Show when={props.editing}>
                     <span class={styles.edit}>
                       <IconButton
@@ -98,20 +82,6 @@ export function Cover(props: CoverProps) {
                   </Match>
                   <Match when={c.type === 'links' && c}>
                     {(l) => <LinksBody part={l()} editing={props.editing} onChange={change} />}
-                  </Match>
-                  <Match when={c.type === 'plugin' && props.cards && plugin() && c}>
-                    {(p) => (
-                      <PluginCard
-                        lib={props.lib}
-                        host={props.cards!}
-                        info={plugin()!}
-                        part={p()}
-                        project={props.project}
-                        items={props.items}
-                        editing={props.editing}
-                        onValue={(v) => props.onSave(withValue(props.cover, p().id, v))}
-                      />
-                    )}
                   </Match>
                 </Switch>
               </section>

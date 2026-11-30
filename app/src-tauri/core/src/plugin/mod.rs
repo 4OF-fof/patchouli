@@ -151,7 +151,7 @@ pub enum Type {
     Link,
     /// ノートのエディタ（コードブロックなど）。
     Note,
-    /// 画面と概要のカード。
+    /// 画面。
     Page,
     /// 右クリックメニューとフック。
     Action,
@@ -781,7 +781,7 @@ pub struct UiRef {
     pub module: String,
 }
 
-/// スクリプトを持つプラグイン。画面はスクリプトを読み、画面・カード・/ メニューの項目を書き出しから取る。types は使っている type。
+/// スクリプトを持つプラグイン。画面はスクリプトを読み、画面・/ メニューの項目を書き出しから取る。types は使っている type。
 #[derive(Debug, Clone, Serialize)]
 pub struct ScriptInfo {
     #[serde(flatten)]
@@ -1316,7 +1316,7 @@ impl Registry {
         Some(format!("{}@{}", m.id, m.version))
     }
 
-    /// スクリプトを持つプラグイン。画面は書き出しから画面・カード・/ メニューの項目を取る。
+    /// スクリプトを持つプラグイン。画面は書き出しから画面・/ メニューの項目を取る。
     pub fn scripts(&self) -> Vec<ScriptInfo> {
         (0..self.plugins.len())
             .filter_map(|i| {

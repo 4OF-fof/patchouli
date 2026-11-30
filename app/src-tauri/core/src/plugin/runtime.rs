@@ -2486,7 +2486,7 @@ impl Runner {
         r?
     }
 
-    /// page の画面とカードのスクリプトから、WASM の page-call を呼ぶ。
+    /// page の画面と inspect の節のスクリプトから、WASM の page-call を呼ぶ。
     pub fn page_call(&mut self, plugin: &str, method: &str, args: &str) -> Result<String, String> {
         let i = self.reg.page_wasm(plugin, false)?;
         self.store.data_mut().env.clone_from(&self.env);
