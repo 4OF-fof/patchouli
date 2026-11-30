@@ -329,27 +329,57 @@ interface commands {
     exited(command-output),
   }
 
-  /// コマンドを常駐させる。標準入力は空にし、終わるのを待たずに返る。
-  /// 同じ name のコマンドが動いていれば何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了のときに、
-  /// コマンドが起動したプロセスごと止める。
-  spawn: func(name: string, args: list<string>) -> result<_, string>;
+  /// spawn の起動のしかた。
+  record spawn-options {
+    /// アプリの環境変数に足す環境変数。
+    env: list<tuple<string, string>>,
+    /// 作業フォルダの絶対パス。none なら、その起動の temp-dir で動かす。
+    cwd: option<string>,
+    /// true なら標準入力を開き、write で書けるようにする。false なら空にする。
+    stdin: bool,
+  }
 
-  status: func(name: string) -> spawned;
+  /// コマンドを常駐させ、終わるのを待たずに返る。key はその起動を見分ける名前で、英小文字・数字・_・- で 64 文字まで（先頭は英小文字か数字）。
+  /// 同じ key のコマンドが動いていれば何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了のときに、
+  /// コマンドが起動したプロセスごと止める。
+  spawn: func(key: string, name: string, args: list<string>, opts: spawn-options) -> result<_, string>;
+
+  status: func(key: string) -> spawned;
 
   /// spawn で起動したコマンドのここまでの出力。stdout と stderr は末尾の 64 KB まで。動いているあいだは code が none。
   /// 起動していないか、stop で止めたときは none。
-  output: func(name: string) -> option<command-output>;
+  output: func(key: string) -> option<command-output>;
 
-  /// spawn で起動したコマンドを、起動したプロセスごと止める。
-  stop: func(name: string);
+  /// spawn の opts の stdin を true にして起動したコマンドの標準入力に書く。書き終えるのを待たずに返る。
+  write: func(key: string, data: list<u8>) -> result<_, string>;
 
-  /// spawn で起動するコマンドに一時ファイルを置かせるフォルダの絶対パス。プラグインごとに 1 つで、なければ作る。
-  /// stop でプラグインのコマンドがすべて止まったとき・プラグインの再読み込み・ライブラリの切り替え・アプリの終了と、
-  /// アプリの起動時に中身ごと削除する。
-  temp-dir: func() -> result<string, string>;
+  /// 標準入力を閉じる。それまでに write で渡したものは書き終えてから閉じる。
+  close-stdin: func(key: string) -> result<_, string>;
 
-  /// plugin.json の models に書いたファイルの絶対パス。ダウンロードし終えていないか、models にない name なら none。
-  model-path: func(name: string) -> option<string>;
+  /// spawn で起動したコマンドを、起動したプロセスごと止め、その起動の temp-dir を中身ごと削除する。
+  stop: func(key: string);
+
+  /// 動いているコマンドの key。
+  running: func() -> list<string>;
+
+  /// key の起動に一時ファイルを置かせるフォルダの絶対パス。なければ作る。
+  /// その起動を stop で止めたとき・プラグインの再読み込み・ライブラリの切り替え・アプリの終了と、アプリの起動時に中身ごと削除する。
+  temp-dir: func(key: string) -> result<string, string>;
+
+  /// プラグインが残しておくファイルを置くフォルダの絶対パス。なければ作る。
+  /// 端末にプラグインごとに 1 つで、ライブラリをまたいで同じもの。同じプラグインを入れたライブラリがなくなったら削除する。
+  work-dir: func() -> result<string, string>;
+}
+
+/// plugin.json の models に書いたファイル。
+interface models {
+  use types.{file};
+
+  /// 絶対パス。ダウンロードし終えていないか、models にない name なら none。
+  path: func(name: string) -> option<string>;
+
+  /// host の read で読むためのファイル。ダウンロードし終えていないか、models にない name なら失敗する。
+  open: func(name: string) -> result<file, string>;
 }
 
 /// targets の項目を読んだり変えたりする。関数ごとに、書いた権限が plugin.json の permissions に要る。
@@ -429,13 +459,13 @@ interface files {
   write: func(f: file, data: list<u8>) -> result<_, string>;
 }
 
-/// job の進み具合と、job に渡された項目。job の中でだけ使える。job の外では progress と sleep は何もせずに戻り、targets は空を返す。
+/// job の進み具合と、job に渡された項目。job の中でだけ使える。job の外では progress と sleep は何もせずに戻り、targets は空を返し、temp-dir は失敗する。
 interface task {
   use types.{target};
 
   /// value は 0〜1 で、わからなければ none。text はサイドバーの処理中の欄に出す短い文。
-  /// preview は途中の画像（PNG・JPEG・WebP）で、画面のスクリプトが受け取れる。
-  progress: func(value: option<f32>, text: string, preview: option<list<u8>>);
+  /// data は画面のスクリプトに渡す JSON の文字列で、8 MB まで。none なら前に渡したものを残す。job が終わると消える。
+  progress: func(value: option<f32>, text: string, data: option<string>);
 
   /// 止めるよう頼まれたか。true になったら、後片付けをして早めに戻る。
   stopping: func() -> bool;
@@ -446,6 +476,9 @@ interface task {
   /// 画面のスクリプトが jobs.start の items で渡した項目。順番はそのまま。
   /// host の read などで読むには、素材は read.asset、ノートは read.note の権限が要る。items の get などでも使える。
   targets: func() -> list<target>;
+
+  /// この job に一時ファイルを置かせるフォルダの絶対パス。なければ作り、job が終わると中身ごと削除する。
+  temp-dir: func() -> result<string, string>;
 }
 
 /// WebSocket。行けるホストと使える機能は host の fetch と同じ。
@@ -616,6 +649,7 @@ interface inspect {
 world imports {
   import host;
   import commands;
+  import models;
   import items;
   import notes;
   import search;

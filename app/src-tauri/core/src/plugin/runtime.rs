@@ -31,7 +31,7 @@ wasmtime::component::bindgen!({
 });
 
 pub use exports::patchouli::plugin::hook::HookEvent;
-use patchouli::plugin::commands::{CommandArg, CommandOutput, Spawned};
+use patchouli::plugin::commands::{CommandArg, CommandOutput, SpawnOptions, Spawned};
 use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
@@ -105,8 +105,8 @@ const JOB_LIMIT: Budget = Budget {
 };
 /// job に止めるよう頼んでから、片付けを待つ長さ。過ぎたら WASM を止める。
 const JOB_GRACE: Duration = Duration::from_secs(10);
-/// task の progress で受け取る途中の画像の上限。
-const PREVIEW_MAX: usize = 8 << 20;
+/// task の progress で受け取る data の上限。
+const PROGRESS_DATA_MAX: usize = 8 << 20;
 /// 波形の時間の上限をなくしたときに使う長さ。
 const UNLIMITED: Duration = Duration::from_secs(60 * 60 * 24);
 
@@ -291,7 +291,8 @@ enum Context {
 
 /// job が作ったものと進み具合の受け手。
 pub trait JobSink: Send + Sync {
-    fn progress(&self, value: Option<f32>, text: String, preview: Option<Vec<u8>>);
+    /// data は画面のスクリプトに渡す JSON。None なら前に渡したものを残す。
+    fn progress(&self, value: Option<f32>, text: String, data: Option<Value>);
     /// files の create で用意したファイルを、job を始めたときの置き場に取り込む。
     fn import(&self, path: PathBuf, name: Option<String>) -> Result<(), String>;
     fn note(&self, name: String, body: String) -> Result<(), String>;
@@ -411,6 +412,8 @@ pub struct HostState {
     /// targets の番号ごとの、プラグインが最初に読んだときのノートの本文。
     bases: HashMap<usize, String>,
     scratch: Option<Scratch>,
+    /// task の temp-dir で渡した、job の一時フォルダ。job が終わると消す。
+    job_temp: Option<Scratch>,
     current: String,
     index: usize,
     reg: Option<Arc<Registry>>,
@@ -452,6 +455,7 @@ impl HostState {
             actions: Vec::new(),
             bases: HashMap::new(),
             scratch: None,
+            job_temp: None,
             current: String::new(),
             index: 0,
             reg,
@@ -773,21 +777,32 @@ impl patchouli::plugin::commands::Host for HostState {
         })
     }
 
-    fn spawn(&mut self, name: String, args: Vec<String>) -> Result<(), String> {
+    fn spawn(
+        &mut self,
+        key: String,
+        name: String,
+        args: Vec<String>,
+        opts: SpawnOptions,
+    ) -> Result<(), String> {
         let path = self.command(&name)?;
         let owner = self.owner()?;
         let args: Vec<_> = args.into_iter().map(std::ffi::OsString::from).collect();
+        let opts = commands::SpawnOpts {
+            env: opts.env,
+            cwd: opts.cwd.map(PathBuf::from),
+            stdin: opts.stdin,
+        };
         let reg = self.reg.clone();
-        commands::spawn(&owner, &name, &path, &args, || {
+        commands::spawn(&owner, &key, &name, &path, &args, opts, || {
             reg.as_ref().is_none_or(|r| r.stopped())
         })
     }
 
-    fn status(&mut self, name: String) -> Spawned {
+    fn status(&mut self, key: String) -> Spawned {
         let Ok(owner) = self.owner() else {
             return Spawned::None;
         };
-        match commands::status(&owner, &name) {
+        match commands::status(&owner, &key) {
             commands::Spawned::None => Spawned::None,
             commands::Spawned::Running => Spawned::Running,
             commands::Spawned::Exited(out) => Spawned::Exited(CommandOutput {
@@ -798,8 +813,8 @@ impl patchouli::plugin::commands::Host for HostState {
         }
     }
 
-    fn output(&mut self, name: String) -> Option<CommandOutput> {
-        let out = commands::output(&self.owner().ok()?, &name)?;
+    fn output(&mut self, key: String) -> Option<CommandOutput> {
+        let out = commands::output(&self.owner().ok()?, &key)?;
         Some(CommandOutput {
             code: out.code,
             stdout: out.stdout,
@@ -807,25 +822,70 @@ impl patchouli::plugin::commands::Host for HostState {
         })
     }
 
-    fn stop(&mut self, name: String) {
+    fn write(&mut self, key: String, data: Vec<u8>) -> Result<(), String> {
+        commands::write(&self.owner()?, &key, data)
+    }
+
+    fn close_stdin(&mut self, key: String) -> Result<(), String> {
+        commands::close_stdin(&self.owner()?, &key)
+    }
+
+    fn stop(&mut self, key: String) {
         if let Ok(owner) = self.owner() {
-            commands::stop(&owner, &name);
+            commands::stop(&owner, &key);
         }
     }
 
-    fn temp_dir(&mut self) -> Result<String, String> {
-        commands::temp_dir(&self.owner()?)?
-            .into_os_string()
-            .into_string()
-            .map_err(|_| "一時フォルダのパスを文字列にできません".to_owned())
+    fn running(&mut self) -> Vec<String> {
+        self.owner()
+            .map(|owner| commands::running(&owner))
+            .unwrap_or_default()
     }
 
-    fn model_path(&mut self, name: String) -> Option<String> {
+    fn temp_dir(&mut self, key: String) -> Result<String, String> {
+        path_string(commands::temp_dir(&self.owner()?, &key)?)
+    }
+
+    fn work_dir(&mut self) -> Result<String, String> {
+        path_string(commands::work_dir(&self.owner()?)?)
+    }
+}
+
+fn path_string(p: PathBuf) -> Result<String, String> {
+    p.into_os_string()
+        .into_string()
+        .map_err(|_| "フォルダのパスを文字列にできません".to_owned())
+}
+
+impl HostState {
+    /// plugin.json の models に書いた name の、ダウンロードし終えたファイル。
+    fn model(&self, name: &str) -> Option<PathBuf> {
         let p = &self.reg.as_ref()?.plugins[self.index];
-        models::path(&p.manifest.id, &p.models, &name)?
-            .into_os_string()
-            .into_string()
-            .ok()
+        models::path(&p.manifest.id, &p.models, name)
+    }
+}
+
+impl patchouli::plugin::models::Host for HostState {
+    fn path(&mut self, name: String) -> Option<String> {
+        self.model(&name)?.into_os_string().into_string().ok()
+    }
+
+    fn open(&mut self, name: String) -> Result<File, String> {
+        let path = self.model(&name).ok_or_else(|| {
+            format!("models の「{name}」がないか、まだダウンロードし終えていません")
+        })?;
+        let size = fs::metadata(&path)
+            .map_err(|e| format!("{name}: {e}"))?
+            .len();
+        let ext = path
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or_default()
+            .to_lowercase();
+        let handle = u32::try_from(self.files.len()).map_err(|e| e.to_string())?;
+        self.files.push(path);
+        self.need.push(None);
+        Ok(File { handle, ext, size })
     }
 }
 
@@ -1140,11 +1200,19 @@ impl patchouli::plugin::files::Host for HostState {
 }
 
 impl patchouli::plugin::task::Host for HostState {
-    fn progress(&mut self, value: Option<f32>, text: String, preview: Option<Vec<u8>>) {
+    fn progress(&mut self, value: Option<f32>, text: String, data: Option<String>) {
         let Some(sink) = self.job_sink() else { return };
         let value = value.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0));
-        let preview = preview.filter(|p| p.len() <= PREVIEW_MAX);
-        sink.progress(value, text, preview);
+        let data = data.and_then(|d| {
+            if d.len() > PROGRESS_DATA_MAX {
+                log::warn!("task の progress の data が大きすぎるため渡さない");
+                return None;
+            }
+            serde_json::from_str::<Value>(&d)
+                .inspect_err(|e| log::warn!("task の progress の data が JSON ではない: {e}"))
+                .ok()
+        });
+        sink.progress(value, text, data);
     }
 
     fn stopping(&mut self) -> bool {
@@ -1170,6 +1238,19 @@ impl patchouli::plugin::task::Host for HostState {
 
     fn targets(&mut self) -> Vec<types::Target> {
         self.job_targets.clone()
+    }
+
+    fn temp_dir(&mut self) -> Result<String, String> {
+        if self.job_sink().is_none() {
+            return Err("task の temp-dir は job の中でだけ使えます".into());
+        }
+        if let Some(s) = &self.job_temp {
+            return path_string(s.0.clone());
+        }
+        let dir = store::work_dir(&format!("plugin-job-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        self.job_temp = Some(Scratch(dir.clone()));
+        path_string(dir)
     }
 }
 
@@ -1470,7 +1551,7 @@ impl Prepared {
     /// 渡さないものを使う WASM は読み込まない。
     pub fn new(wasm: &[u8], m: &Manifest) -> Result<Prepared, String> {
         use patchouli::plugin::{
-            commands, export, files, host, items, notes, search, socket, task, types,
+            commands, export, files, host, items, models, notes, search, socket, task, types,
         };
         use wasmtime::component::HasSelf;
         let engine = engine();
@@ -1513,6 +1594,7 @@ impl Prepared {
         host::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         task::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         socket::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
+        models::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         if commands_ok {
             commands::add_to_linker::<_, HasSelf<_>>(&mut linker, |s| s).map_err(e)?;
         }
@@ -2526,6 +2608,7 @@ impl Runner {
         st.created.clear();
         st.added.clear();
         drop(st.scratch.take());
+        drop(st.job_temp.take());
         r?
     }
 

@@ -1,8 +1,9 @@
 use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -396,8 +397,28 @@ struct Resident {
     job: Option<Job>,
     stdout: Tail,
     stderr: Tail,
+    /// 標準入力に書くものを渡す先。開かずに起動したときと、閉じたあとは None。
+    stdin: Option<Sender<Vec<u8>>>,
     /// 終わったときの番号。終わっていなければ None。
     exited: Option<Option<i32>>,
+}
+
+/// 書くのは別のスレッドで行う。読まないコマンドに書いても、呼んだ側が止まらないようにする。
+fn feed(stdin: Option<ChildStdin>) -> Option<Sender<Vec<u8>>> {
+    let mut stdin = stdin?;
+    let (tx, rx) = mpsc::channel::<Vec<u8>>();
+    std::thread::spawn(move || {
+        for chunk in rx {
+            if stdin
+                .write_all(&chunk)
+                .and_then(|()| stdin.flush())
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+    Some(tx)
 }
 
 impl Resident {
@@ -447,7 +468,7 @@ pub enum Spawned {
     Exited(Output),
 }
 
-/// (プラグインの ID, コマンドの名前) → 常駐させたコマンド。
+/// (プラグインの ID, 起動のキー) → 常駐させたコマンド。
 fn residents() -> std::sync::MutexGuard<'static, HashMap<(String, String), Resident>> {
     static RESIDENTS: OnceLock<Mutex<HashMap<(String, String), Resident>>> = OnceLock::new();
     RESIDENTS
@@ -456,17 +477,65 @@ fn residents() -> std::sync::MutexGuard<'static, HashMap<(String, String), Resid
         .unwrap_or_else(|e| e.into_inner())
 }
 
-/// 同じものが動いていれば何もしない。unloaded が true なら起動しない（stop_resident と入れ違いにならないよう、表の鍵の中で確かめる）。
+/// 起動のキーに使えるのは、英小文字・数字・「_ -」で 64 文字まで。先頭は英小文字か数字。一時フォルダの名前にも使う。
+fn check_key(key: &str) -> Result<(), String> {
+    let ok = (1..=64).contains(&key.len())
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-".contains(&b))
+        && key
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_lowercase() || b.is_ascii_digit());
+    if ok {
+        Ok(())
+    } else {
+        Err(format!(
+            "起動のキー「{key}」は使えません。英小文字・数字・_・- で 64 文字までにし、先頭は英小文字か数字にしてください"
+        ))
+    }
+}
+
+/// spawn の起動のしかた。env はアプリの環境変数に足す。cwd が None ならその起動の一時フォルダで動かす。
+pub struct SpawnOpts {
+    pub env: Vec<(String, String)>,
+    pub cwd: Option<PathBuf>,
+    pub stdin: bool,
+}
+
+/// key の名前で name のコマンドを常駐させる。同じ key が動いていれば何もしない。
+/// unloaded が true なら起動しない（stop_resident と入れ違いにならないよう、表の鍵の中で確かめる）。
 pub fn spawn(
     owner: &str,
+    key: &str,
     name: &str,
     path: &Path,
     args: &[OsString],
+    opts: SpawnOpts,
     unloaded: impl Fn() -> bool,
 ) -> Result<(), String> {
+    check_key(key)?;
+    for (k, v) in &opts.env {
+        if k.is_empty() || k.contains(['=', '\0']) || v.contains('\0') {
+            return Err(format!("環境変数「{k}」は渡せません"));
+        }
+    }
+    let cwd = match opts.cwd {
+        Some(d) if !d.is_absolute() => {
+            return Err(format!(
+                "作業フォルダ「{}」が絶対パスではありません",
+                d.display()
+            ));
+        }
+        Some(d) if !d.is_dir() => {
+            return Err(format!("作業フォルダ「{}」が見つかりません", d.display()));
+        }
+        Some(d) => d,
+        None => temp_dir(owner, key)?,
+    };
     let mut all = residents();
-    let key = (owner.to_owned(), name.to_owned());
-    if all.get_mut(&key).is_some_and(|r| r.poll().is_none()) {
+    let id = (owner.to_owned(), key.to_owned());
+    if all.get_mut(&id).is_some_and(|r| r.poll().is_none()) {
         return Ok(());
     }
     if unloaded() {
@@ -474,10 +543,16 @@ pub fn spawn(
             "プラグインを再読み込みしているため、外部ツール「{name}」を起動できません"
         ));
     }
-    let old = all.remove(&key);
+    let old = all.remove(&id);
     let mut c = Command::new(path);
     c.args(args)
-        .stdin(Stdio::null())
+        .envs(opts.env)
+        .current_dir(cwd)
+        .stdin(if opts.stdin {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     #[cfg(windows)]
@@ -502,14 +577,16 @@ pub fn spawn(
     }
     let stdout = tail(child.stdout.take());
     let stderr = tail(child.stderr.take());
+    let stdin = feed(child.stdin.take());
     all.insert(
-        key,
+        id,
         Resident {
             child,
             #[cfg(windows)]
             job,
             stdout,
             stderr,
+            stdin,
             exited: None,
         },
     );
@@ -518,9 +595,9 @@ pub fn spawn(
     Ok(())
 }
 
-pub fn status(owner: &str, name: &str) -> Spawned {
+pub fn status(owner: &str, key: &str) -> Spawned {
     let mut all = residents();
-    let Some(r) = all.get_mut(&(owner.to_owned(), name.to_owned())) else {
+    let Some(r) = all.get_mut(&(owner.to_owned(), key.to_owned())) else {
         return Spawned::None;
     };
     match r.poll() {
@@ -534,9 +611,9 @@ pub fn status(owner: &str, name: &str) -> Spawned {
 }
 
 /// 常駐させたコマンドのここまでの出力。動いているあいだは code が None。
-pub fn output(owner: &str, name: &str) -> Option<Output> {
+pub fn output(owner: &str, key: &str) -> Option<Output> {
     let mut all = residents();
-    let r = all.get_mut(&(owner.to_owned(), name.to_owned()))?;
+    let r = all.get_mut(&(owner.to_owned(), key.to_owned()))?;
     Some(Output {
         code: r.poll().flatten(),
         stdout: take(&r.stdout),
@@ -544,14 +621,52 @@ pub fn output(owner: &str, name: &str) -> Option<Output> {
     })
 }
 
-pub fn stop(owner: &str, name: &str) {
-    let r = residents().remove(&(owner.to_owned(), name.to_owned()));
+/// 標準入力に書く。書くのは裏で行い、待たずに返る。
+pub fn write(owner: &str, key: &str, data: Vec<u8>) -> Result<(), String> {
+    let mut all = residents();
+    let r = all
+        .get_mut(&(owner.to_owned(), key.to_owned()))
+        .ok_or_else(|| format!("「{key}」は起動していません"))?;
+    if r.poll().is_some() {
+        return Err(format!("「{key}」は終了しています"));
+    }
+    let tx = r
+        .stdin
+        .as_ref()
+        .ok_or_else(|| format!("「{key}」の標準入力は開いていないか、閉じています"))?;
+    tx.send(data)
+        .map_err(|_| format!("「{key}」の標準入力に書けません"))
+}
+
+/// 標準入力を閉じる。それまでに書いたものは書き終えてから閉じる。
+pub fn close_stdin(owner: &str, key: &str) -> Result<(), String> {
+    let mut all = residents();
+    let r = all
+        .get_mut(&(owner.to_owned(), key.to_owned()))
+        .ok_or_else(|| format!("「{key}」は起動していません"))?;
+    r.stdin = None;
+    Ok(())
+}
+
+/// 止めて、その起動の一時フォルダを消す。
+pub fn stop(owner: &str, key: &str) {
+    let r = residents().remove(&(owner.to_owned(), key.to_owned()));
     drop(r);
-    if !residents().keys().any(|(o, _)| o == owner)
+    if check_key(key).is_ok()
         && let Some(base) = TEMP.get()
     {
-        remove_temp(&base.join(owner));
+        remove_temp(&base.join(owner).join(key));
     }
+}
+
+/// owner の動いている起動のキー。
+pub fn running(owner: &str) -> Vec<String> {
+    let mut keys: Vec<String> = residents()
+        .iter_mut()
+        .filter_map(|((o, k), r)| (o == owner && r.poll().is_none()).then(|| k.clone()))
+        .collect();
+    keys.sort();
+    keys
 }
 
 /// 常駐させたコマンドをすべて止める。プラグインを読み直すとき・ライブラリを切り替えるとき・アプリを終えるとき。
@@ -571,14 +686,47 @@ pub fn init_temp(dir: PathBuf) {
     let _ = TEMP.set(dir);
 }
 
-/// owner が常駐させるコマンドの一時フォルダ。owner のコマンドがすべて止まったら中身ごと消す。
-pub fn temp_dir(owner: &str) -> Result<PathBuf, String> {
+/// owner の key の起動の一時フォルダ。その起動を stop で止めたときと、stop_resident のときに中身ごと消す。
+pub fn temp_dir(owner: &str, key: &str) -> Result<PathBuf, String> {
+    check_key(key)?;
     let dir = TEMP
         .get()
         .ok_or("一時フォルダを用意できません")?
-        .join(owner);
+        .join(owner)
+        .join(key);
     std::fs::create_dir_all(&dir).map_err(|e| format!("一時フォルダの作成に失敗しました：{e}"))?;
     Ok(dir)
+}
+
+static WORK: OnceLock<PathBuf> = OnceLock::new();
+
+/// プラグインの作業フォルダの置き場。開発中は PATCHOULI_PLUGIN_WORK_DIR か example/dev-plugin-work を使う。
+pub fn init_work(app_data: &Path) {
+    #[cfg(debug_assertions)]
+    let dir = {
+        let _ = app_data;
+        crate::session::dev_path("PATCHOULI_PLUGIN_WORK_DIR", "dev-plugin-work")
+    };
+    #[cfg(not(debug_assertions))]
+    let dir = app_data.join("plugin-work");
+    let _ = WORK.set(dir);
+}
+
+/// owner の作業フォルダ。ライブラリをまたいで同じもので、なければ作る。
+pub fn work_dir(owner: &str) -> Result<PathBuf, String> {
+    let dir = WORK
+        .get()
+        .ok_or("作業フォルダを用意できません")?
+        .join(owner);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("作業フォルダの作成に失敗しました：{e}"))?;
+    Ok(dir)
+}
+
+/// owner を入れたライブラリがなくなったとき、作業フォルダを消す。
+pub fn forget_work(owner: &str) {
+    if let Some(base) = WORK.get() {
+        remove_temp(&base.join(owner));
+    }
 }
 
 // 止めたコマンドの子孫は TerminateProcess の後も少しのあいだファイルを開いたままのことがあるので、消せるまで少し待つ

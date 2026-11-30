@@ -261,7 +261,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `lane`     | `jobs.start` に渡した列の名前。既定の列の job にはない                   |
 | `state`    | `waiting`・`running`・`done`・`failed`・`stopped` のいずれか             |
 | `value`・`text` | WASM の `task::progress` で渡した進み具合（0〜1）と文               |
-| `preview`  | WASM の `task::progress` で渡した途中の画像の data URL。動いているあいだだけ持つ |
+| `data`     | WASM の `task::progress` で渡した JSON を読んだ値。最後に渡したものを、動いているあいだだけ持つ |
 | `result`・`error` | WASM の `run` が返した文とエラー                                  |
 | `items`    | job の中で追加した項目の ID                                              |
 

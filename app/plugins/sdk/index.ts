@@ -331,8 +331,8 @@ export interface Job {
   value?: number
   /** WASM の task の progress で渡した文。 */
   text: string
-  /** WASM の task の progress で渡した途中の画像の data URL。動いているあいだだけ持つ。 */
-  preview?: string
+  /** WASM の task の progress で渡した data。最後に渡したものを、動いているあいだだけ持つ。 */
+  data?: Json
   /** WASM の job の run が返した文。 */
   result?: string
   error?: string
@@ -389,7 +389,7 @@ export interface ModelsState {
 
 /**
  * plugin.json の models に書いたファイルをダウンロードする API。ファイルは端末にプラグインごとに置き、ライブラリをまたいで共有する。
- * WASM は commands の model-path で場所を受け取る。
+ * WASM は models の path で場所を、open で読むためのファイルを受け取る。
  */
 export interface Models {
   state(): Promise<ModelsState>

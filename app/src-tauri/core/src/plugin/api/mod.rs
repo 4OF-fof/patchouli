@@ -247,11 +247,12 @@ pub fn remove_plugins(core: &Core, plugins: Vec<(tidy::Unused, PathBuf)>) -> Res
             let _ = std::fs::remove_dir_all(dir);
         }
     }
-    // ダウンロードしたモデルは、同じプラグインを入れたライブラリがなくなったら消す
+    // ダウンロードしたモデルと作業フォルダは、同じプラグインを入れたライブラリがなくなったら消す
     if let Ok(places) = plugin_places(core, None, &[]) {
         for id in gone {
             if !places.iter().any(|(dir, _)| dir.join(&id).is_dir()) {
                 plugin::models::forget(&id);
+                plugin::commands::forget_work(&id);
             }
         }
     }

@@ -131,7 +131,7 @@ export interface SettingDecl {
 
 /**
  * プラグインが使うモデルなどの大きなファイル 1 つ。アプリ本体がダウンロードし、ハッシュ値を確かめてから置く。
- * ダウンロードはスクリプトの api.models で始め、WASM は commands の model-path で場所を受け取る。
+ * ダウンロードはスクリプトの api.models で始め、WASM は models の path で場所を、open で読むためのファイルを受け取る。
  */
 export interface ModelDecl {
   /** 置くときのファイル名。英数字・.・_・- で、先頭は英数字。 */

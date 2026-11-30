@@ -7,8 +7,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 
 use crate::Core;
@@ -58,9 +56,9 @@ pub struct JobStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<f32>,
     pub text: String,
-    /// 途中の画像の data URL。
+    /// task の progress で渡した JSON。
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub preview: Option<String>,
+    pub data: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -221,7 +219,7 @@ pub fn start(
                 state: State::Waiting,
                 value: None,
                 text: String::new(),
-                preview: None,
+                data: None,
                 result: None,
                 error: None,
                 items: Vec::new(),
@@ -341,7 +339,7 @@ fn work(core: &Core, key: &LaneKey) {
             let mut failed = None;
             if let Some(e) = b.entries.iter_mut().find(|e| e.status.id == next.id) {
                 let s = &mut e.status;
-                s.preview = None;
+                s.data = None;
                 if next.stop.load(Ordering::Relaxed) {
                     s.state = State::Stopped;
                 } else {
@@ -429,16 +427,15 @@ impl Sink {
 }
 
 impl JobSink for Sink {
-    fn progress(&self, value: Option<f32>, text: String, preview: Option<Vec<u8>>) {
-        let preview = preview.as_deref().and_then(data_url);
+    fn progress(&self, value: Option<f32>, text: String, data: Option<serde_json::Value>) {
         let now = Instant::now();
         let (due, defer) = {
             let mut b = board();
             if let Some(e) = b.entries.iter_mut().find(|e| e.status.id == self.id) {
                 e.status.value = value;
                 e.status.text = text;
-                if preview.is_some() {
-                    e.status.preview = preview;
+                if data.is_some() {
+                    e.status.data = data;
                 }
             }
             let since = b.emitted.map(|t| now.duration_since(t));
@@ -481,18 +478,4 @@ impl JobSink for Sink {
     fn note(&self, name: String, body: String) -> Result<(), String> {
         self.add(vec![(name, body)], Vec::new())
     }
-}
-
-/// 画面に渡す途中の画像。PNG・JPEG・WebP だけを渡す。
-fn data_url(b: &[u8]) -> Option<String> {
-    let mime = if b.starts_with(b"\x89PNG") {
-        "image/png"
-    } else if b.starts_with(&[0xff, 0xd8]) {
-        "image/jpeg"
-    } else if b.len() > 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP" {
-        "image/webp"
-    } else {
-        return None;
-    };
-    Some(format!("data:{mime};base64,{}", STANDARD.encode(b)))
 }
