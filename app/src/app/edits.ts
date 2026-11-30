@@ -431,6 +431,17 @@ export function createEdits(d: EditsDeps) {
       fail(e)
     }
   }
+  /** 作ったフォルダの素材を詳細表示で開く。中の用意は、開いた種類のプラグインが行う */
+  const createFolderItem = async (type: string, name: string, place: ItemPlace) => {
+    const create = backend.folders?.createItem
+    if (!create) return
+    try {
+      const id = await create(type, name, place)
+      go({ s: 'asset', list: [id], index: 0 })
+    } catch (e) {
+      fail(e)
+    }
+  }
   const smartFolderNamed = (name: string, except?: string) =>
     smartFolders().some((f) => f.name === name && f.id !== except)
   const createSmartFolder = (filter: Condition, name = newSmartFolderName(smartFolders())) => {
@@ -534,6 +545,7 @@ export function createEdits(d: EditsDeps) {
     renameFolder,
     deleteFolder,
     createExtensionFolder,
+    createFolderItem,
     createSmartFolder,
     newSmartFolder,
     renameSmartFolder,

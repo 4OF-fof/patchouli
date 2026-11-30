@@ -16,6 +16,40 @@
   gap: var(--space-12);
 }
 
+.books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-12);
+}
+
+/* フォルダの素材の表紙。幅は列に合わせ、高さは本の縦横比（--thumb-ar）で決める */
+.book {
+  --thumb-h: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: scale var(--dur-fast) var(--ease);
+}
+
+.book:hover {
+  --thumb-zoom: var(--scale-hover);
+}
+
+.book:active {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.book:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .card {
   min-width: 0;
   display: flex;

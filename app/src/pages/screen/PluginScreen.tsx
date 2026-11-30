@@ -1,25 +1,19 @@
-import { type JSX, Portal } from '@solidjs/web'
-import { Show, createEffect, createMemo, createSignal } from 'solid-js'
-import type { ItemListShow, Json, LibraryItem, OpFolder, OpenOptions, ScreenApi } from '../../../plugins/sdk'
+import { Show, createEffect, createMemo } from 'solid-js'
+import type { LibraryItem, OpenOptions, ScreenApi } from '../../../plugins/sdk'
 import type { View } from '../../app/view'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
 import { libraryItemOf } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
-import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState } from '@patchouli/ui'
-import { FilterToggle, ItemSort, ViewTools, createCollection } from '../collection/collection'
-import { ScreenList, itemsOf } from './ScreenList'
+import { ScreenFrame, createScreenParts, opFolderOf } from './ScreenFrame'
 import { type ScreenView, screenOfView } from './view'
 import styles from './PluginScreen.module.css'
 
-/**
- * プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。
- * folder は開いたフォルダの ID、state は openFolder で渡された値、tools は帯にアプリが置く操作。
- */
-export function PluginScreen(props: { view: ScreenView; folder?: string; state?: Json; tools?: JSX.Element }) {
+/** プラグインが追加した画面。描画はプラグインのスクリプトが行い、ライブラリの読み取りと移動の API を渡す。 */
+export function PluginScreen(props: { view: ScreenView }) {
   const { lib, screens } = useLibrary()
   const backend = useBackend()
   const nav = useNav()
@@ -48,56 +42,21 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
     return it
   }
   const openView = (to: View, opts?: OpenOptions) => (opts?.peek ? nav.setPeekView(to) : page.open(to, opts))
-  const foldersSubs = new Set<() => void>()
-  createEffect(
-    () => lib().folders,
-    () => {
-      for (const fn of foldersSubs) fn()
-    },
-    { defer: true },
-  )
   const own = backend.ownApi?.(v.plugin) ?? NO_OWN
-  const band = { meta: document.createElement('span'), tools: document.createElement('span') }
-  band.meta.className = styles.band
-  band.tools.className = styles.band
-  const list = document.createElement('div')
-  list.className = styles.list
-  const [shown, setShown] = createSignal<ItemListShow>()
-  const listed = createMemo(() => {
-    const p = shown()
-    return p ? itemsOf(lib(), p) : []
-  })
-  const c = createCollection({ kind: `screen:${v.plugin}`, items: listed, facets: ['kind', 'tag', 'age', 'state'] })
-  const folderOf = (id: string): OpFolder | undefined => {
-    const f = lib().folderBy.get(id)
-    return (
-      f && {
-        id: f.id,
-        name: f.name,
-        type: f.type,
-        parent: f.parent,
-        count: lib().inPlace({ folder: f.id }).length,
-      }
-    )
-  }
+  const parts = createScreenParts(`screen:${v.plugin}`)
   const api: ScreenApi = {
     ...own,
     ...plugins.pageOf(v.plugin, openView),
     entry: () => {
-      const folder = props.folder ?? v.folder
-      const f = folder === undefined ? undefined : folderOf(folder)
-      const state = props.folder === undefined ? v.state : props.state
+      const f = v.folder === undefined ? undefined : opFolderOf(lib(), v.folder)
       return {
-        from: props.folder !== undefined ? 'folder' : (v.from ?? 'app'),
+        from: v.from ?? 'app',
         items: (v.items ?? []).flatMap((id) => api.findItem(id) ?? []),
         ...(f && { folder: f }),
-        ...(state !== undefined && { state }),
+        ...(v.state !== undefined && { state: v.state }),
       }
     },
-    onFoldersChange: (fn) => {
-      foldersSubs.add(fn)
-      return () => foldersSubs.delete(fn)
-    },
+    onFoldersChange: parts.onFoldersChange,
     libraryItems: () => items(),
     findItem: (id) => {
       const it = lib().byId.get(id)
@@ -114,38 +73,27 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
       if (to) page.open(to, opts)
     },
     openTag: (tag, opts) => openView({ s: 'tag', tag }, opts),
-    band,
-    list: {
-      el: list,
-      show: (p) => setShown({ ...p, ...(p.tags && { tags: [...p.tags] }), ...(p.exts && { exts: [...p.exts] }) }),
-    },
+    band: parts.band,
+    list: parts.list,
   }
   return (
-    <section class={styles.root} aria-label={info()?.label ?? '画面'}>
-      <PageBar meta={band.meta}>
-        {props.tools}
-        {band.tools}
-        <Show when={shown()}>
-          <ViewTools c={c} />
-          <ItemSort c={c} />
-          <FilterToggle c={c} />
+    <ScreenFrame
+      parts={parts}
+      label={info()?.label ?? '画面'}
+      view={(fill) => (
+        <Show
+          when={url()}
+          fallback={
+            <EmptyState
+              class={`${fill} ${styles.none}`}
+              icon="plugin"
+              text="この画面を追加したプラグインが有効ではありません"
+            />
+          }
+        >
+          {(u) => <PluginView url={u()} api={api} screen={v.id} class={fill} />}
         </Show>
-      </PageBar>
-      <Show when={shown()}>
-        {(p) => (
-          <Portal mount={list}>
-            <ScreenList show={p()} all={listed()} c={c} />
-          </Portal>
-        )}
-      </Show>
-      <Show
-        when={url()}
-        fallback={
-          <EmptyState class={styles.none} icon="plugin" text="この画面を追加したプラグインが有効ではありません" />
-        }
-      >
-        {(u) => <PluginView url={u()} api={api} screen={v.id} class={styles.view} />}
-      </Show>
-    </section>
+      )}
+    />
   )
 }

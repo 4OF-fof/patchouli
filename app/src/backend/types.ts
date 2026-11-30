@@ -243,6 +243,8 @@ export interface UnusedPlugin {
 export interface FolderActions {
   /** place の中に作る。名前が重なったら番号を付ける。 */
   create: (type: string, name: string, place: Place) => Promise<OpFolder>
+  /** フォルダの素材を空で作り、ID を返す。名前が重なったら番号を付ける。 */
+  createItem?: (type: string, name: string, place: Place) => Promise<string>
 }
 
 /** フォルダの素材の中。サブフォルダの中を含む。url は中のファイルを画面に出す URL で、stamp（更新日時）が変わると画像を読み直す */

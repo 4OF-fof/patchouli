@@ -135,6 +135,13 @@ const pluginUrl = (plugin: string, path: string) =>
 const asciiJson = (v: unknown) =>
   JSON.stringify(v).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
+/** フォルダの種類の表示。スクリプトの kinds から読む。assets は拡張フォルダの種類。 */
+interface Kind extends UiRef {
+  label: string
+  icon: IconRef
+  assets: boolean
+}
+
 /** スクリプトの書き出しから読む、画面・カード・/ メニューの項目。読めないスクリプトは飛ばす。 */
 async function fromScripts(scripts: ScriptInfo[]) {
   const mods = new Map<string, UiModule>()
@@ -150,29 +157,39 @@ async function fromScripts(scripts: ScriptInfo[]) {
   const modOf = (s: ScriptInfo, t: ScriptInfo['types'][number]) =>
     s.types.includes(t) ? mods.get(s.plugin) : undefined
   const screens = scripts.flatMap((s): ScreenInfo[] =>
-    Object.entries((modOf(s, 'page') ?? modOf(s, 'folder'))?.screens ?? {}).map(([id, d]) => {
-      const folder = typeof d.folder === 'string' && s.folders?.includes(d.folder) ? d.folder : undefined
-      return {
-        id,
-        label: d.label,
-        icon: pluginIcon(s.plugin, d.icon),
-        app: d.app ?? !folder,
-        tab: d.tab ?? true,
-        ...(typeof d.folderMenu === 'string' && d.folderMenu && { folderMenu: d.folderMenu }),
-        ...(folder && { folder }),
-        plugin: s.plugin,
-        module: s.module,
-      }
-    }),
+    Object.entries(modOf(s, 'page')?.screens ?? {}).map(([id, d]) => ({
+      id,
+      label: d.label,
+      icon: pluginIcon(s.plugin, d.icon),
+      app: d.app ?? true,
+      tab: d.tab ?? true,
+      ...(typeof d.folderMenu === 'string' && d.folderMenu && { folderMenu: d.folderMenu }),
+      plugin: s.plugin,
+      module: s.module,
+    })),
   )
-  // フォルダの素材の種類の表示名とアイコン
+  // フォルダの素材と拡張フォルダの種類の表示名とアイコン。kinds に書いた順で、書いていない種類は後ろに種類の名前で並べる
   const kinds = new Map(
-    scripts.flatMap((s) =>
-      (s.items ?? []).flatMap((k): [string, { label: string; icon: IconRef }][] => {
-        const d = modOf(s, 'folder')?.kinds?.[k]
-        return d ? [[`${s.plugin}/${k}`, { label: d.label, icon: pluginIcon(s.plugin, d.icon) }]] : []
-      }),
-    ),
+    scripts.flatMap((s) => {
+      const mod = modOf(s, 'folder')
+      if (!mod) return []
+      const folders = new Set(s.folders ?? [])
+      const handles = new Set([...(s.items ?? []), ...folders])
+      const named = Object.keys(mod.kinds ?? {}).filter((k) => handles.has(k))
+      return [...new Set([...named, ...handles])].map((k): [string, Kind] => {
+        const d = mod.kinds?.[k]
+        return [
+          `${s.plugin}/${k}`,
+          {
+            label: d?.label ?? k,
+            icon: pluginIcon(s.plugin, d?.icon),
+            assets: folders.has(k),
+            plugin: s.plugin,
+            module: s.module,
+          },
+        ]
+      })
+    }),
   )
   const slash = scripts.flatMap((s): SlashInfo[] =>
     (modOf(s, 'note')?.slash ?? []).map((i) => ({
@@ -459,12 +476,32 @@ export function tauriBackend(): Backend {
     root = s.root
     setPluginIcons(s.icons)
     const from = await fromScripts(s.scripts)
+    // フォルダの種類は kinds に書いた順に並べ、拡張フォルダの種類も種類の表示と詳細表示のために入れる
+    const rank = new Map([...from.kinds.keys()].map((k, i) => [k, i]))
+    const rankOf = (ext: string) => rank.get(ext) ?? rank.size
+    const folders = [...from.kinds].flatMap(([ext, k]): FormatInfo[] =>
+      k.assets
+        ? [
+            {
+              ext,
+              plugin: k.plugin,
+              name: k.label,
+              icon: k.icon,
+              thumbnail: false,
+              module: k.module,
+              assets: true,
+            },
+          ]
+        : [],
+    )
     formats = new Map(
-      s.formats.map((f) => {
-        if (!isFolderItem(f.ext)) return [f.ext, f]
-        const k = from.kinds.get(f.ext)
-        return [f.ext, { ...f, name: k?.label ?? splitType(f.ext).kind, ...(k && { icon: k.icon }) }]
-      }),
+      [...s.formats, ...folders]
+        .toSorted((a, b) => rankOf(a.ext) - rankOf(b.ext))
+        .map((f) => {
+          if (!isFolderItem(f.ext) || f.assets) return [f.ext, f]
+          const k = from.kinds.get(f.ext)
+          return [f.ext, { ...f, name: k?.label ?? splitType(f.ext).kind, ...(k && { icon: k.icon }) }]
+        }),
     )
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
     notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
@@ -761,6 +798,8 @@ export function tauriBackend(): Backend {
     },
     folders: {
       create: (type, name, place) => ops.folders.create({ type, name, folder: place.folder ?? undefined }),
+      createItem: async (type, name, place) =>
+        (await ops.items.create({ type, name, folder: place.folder ?? undefined })).id,
     },
     async folderInside(id) {
       const { files } = await ops.items.files({ id })

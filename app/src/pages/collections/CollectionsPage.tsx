@@ -1,9 +1,21 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { useEdits, useLibrary, usePins, usePlugins } from '../../app/services'
+import { useEdits, useLibrary, useNav, usePins, usePlugins } from '../../app/services'
+import { Book } from '../../media/Book/Book'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { NO_CONDITION, describe, matcher } from '../../model/condition'
-import { type Folder, extensionOf, folderScreen, missingText, splitType } from '../../model/folder'
-import { type Item, ROOT, coverOf, coverTile, facesIn, newestMoved, thumbOf } from '../../model/library'
+import { type Folder, extensionOf, folderKind, isFolderItem, missingText, splitType } from '../../model/folder'
+import {
+  BOOK_RATIO,
+  type Item,
+  ROOT,
+  coverOf,
+  coverTile,
+  facesIn,
+  newerFirst,
+  newestMoved,
+  thumbOf,
+} from '../../model/library'
+import { folderKinds } from '../../plugins/formats'
 import type { SmartFolder } from '../../model/smartFolder'
 import { PageBar } from '@patchouli/frame'
 import { RenameDialog } from '../../shell/dialogs/RenameDialog'
@@ -39,10 +51,20 @@ interface SmartEntry {
 
 const byFolderName = (a: SmartEntry, b: SmartEntry) => byName(a.folder, b.folder)
 
-/** フォルダ。ピン留め・ライブラリの直下の印のないフォルダ・拡張フォルダの種類ごとのカード・スマートフォルダの行の順に並べる。 */
+interface KindSection {
+  type: string
+  label: string
+  folders: Folder[]
+  items: Item[]
+}
+
+/**
+ * フォルダ。ピン留め・ライブラリの直下の印のないフォルダ・拡張フォルダとフォルダの素材の種類ごとのカード・スマートフォルダの行の順に並べる。
+ */
 export function CollectionsPage() {
   const page = usePage()
-  const { lib, screens, smartFolders } = useLibrary()
+  const nav = useNav()
+  const { lib, smartFolders } = useLibrary()
   const pins = usePins()
   const edits = useEdits()
   const overlay = useOverlay()
@@ -111,18 +133,31 @@ export function CollectionsPage() {
   )
   const pinnedFolders = () => sortedFolders().filter((f) => pinnedFolderIds().has(f.id))
   const plainFolders = () => sortedFolders().filter((f) => f.type === null && !pinnedFolderIds().has(f.id))
-  // プラグインがない種類は、種類の値をそのまま見出しにする
-  const folderKinds = createMemo(() => {
-    const by = new Map<string, Folder[]>()
+  const books = createMemo(() => lib().items.filter((it) => isFolderItem(it.ext)))
+  // 拡張フォルダとフォルダの素材の種類ごとの節。kinds の順に並べ、プラグインがない種類は種類の値を見出しにして後ろに置く
+  const kindSections = createMemo(() => {
+    const formats = lib().formats
+    const by = new Map<string, KindSection>()
+    const sectionOf = (type: string) => {
+      const s = by.get(type) ?? { type, label: formats.get(type)?.name ?? type, folders: [], items: [] }
+      by.set(type, s)
+      return s
+    }
     for (const f of sortedFolders()) {
       const type = extensionOf(f)
-      if (type !== undefined && !pinnedFolderIds().has(f.id)) by.set(type, [...(by.get(type) ?? []), f])
+      if (type !== undefined && !pinnedFolderIds().has(f.id)) sectionOf(type).folders.push(f)
     }
-    return [...by]
-      .map(([type, list]) => ({ type, label: folderScreen(screens(), type)?.label ?? type, list }))
-      .toSorted((a, b) => a.label.localeCompare(b.label, 'ja'))
+    for (const it of books().toSorted(sortBy() === 'name' ? byName : (a, b) => newerFirst(a, b) || byName(a, b)))
+      sectionOf(it.ext).items.push(it)
+    const rank = new Map(folderKinds(formats).map((k, i) => [k.ext, i]))
+    const rankOf = (s: KindSection) => rank.get(s.type) ?? rank.size
+    return [...by.values()].toSorted((a, b) => rankOf(a) - rankOf(b) || a.type.localeCompare(b.type))
   })
   const open = (id: string) => page.open({ s: 'folder', id })
+  const openItem = (it: Item) => {
+    const v = nav.itemView(it.id)
+    if (v) page.open(v)
+  }
 
   // そのスマートフォルダだけを出すピンがあるもの
   const pinnedIds = createMemo(
@@ -138,6 +173,25 @@ export function CollectionsPage() {
       </For>
     </div>
   )
+  const bookCards = (list: () => Item[]) => (
+    <div class={styles.books} data-reflow>
+      <For each={list()} keyed={(it) => it.id}>
+        {(it) => (
+          <button
+            type="button"
+            class={styles.book}
+            style={{ '--thumb-ar': BOOK_RATIO }}
+            data-card
+            aria-label={it().name}
+            onClick={() => openItem(it())}
+            {...middleClick(() => openItem(it()))}
+          >
+            <Book item={it()} />
+          </button>
+        )}
+      </For>
+    </div>
+  )
   const rows = (list: () => SmartEntry[]) => (
     <div class={styles.rows}>
       <For each={list()} keyed={(x) => x.folder.id}>
@@ -148,7 +202,7 @@ export function CollectionsPage() {
     </div>
   )
 
-  const total = () => listed().length + smartFolders().length
+  const total = () => listed().length + books().length + smartFolders().length
   const pinnedCount = () => pinnedFolders().length + pinnedSmart().length
 
   return (
@@ -174,11 +228,12 @@ export function CollectionsPage() {
               <Heading class={styles.heading} label="フォルダ" count={plainFolders().length} />
               {folderCards(plainFolders)}
             </Show>
-            <For each={folderKinds()} keyed={(k) => k.type}>
+            <For each={kindSections()} keyed={(k) => k.type}>
               {(k) => (
                 <>
-                  <Heading class={styles.heading} label={k().label} count={k().list.length} />
-                  {folderCards(() => k().list)}
+                  <Heading class={styles.heading} label={k().label} count={k().folders.length + k().items.length} />
+                  <Show when={k().folders.length}>{folderCards(() => k().folders)}</Show>
+                  <Show when={k().items.length}>{bookCards(() => k().items)}</Show>
                 </>
               )}
             </For>
@@ -240,18 +295,18 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
 
 /** フォルダのカード。中の素材と件数を並べ、拡張フォルダの種類のプラグインがなければそのわけを出す。 */
 function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
-  const { lib, screens } = useLibrary()
+  const { lib } = useLibrary()
   const plugins = usePlugins()
   const type = () => extensionOf(props.folder)
-  const screen = () => {
+  const kind = () => {
     const t = type()
-    return t === undefined ? undefined : folderScreen(screens(), t)
+    return t === undefined ? undefined : folderKind(lib().formats, t)
   }
   const missing = () => {
     const t = type()
-    return t !== undefined && !screen() ? t : undefined
+    return t !== undefined && !kind() ? t : undefined
   }
-  const icon = () => (type() === undefined ? 'folder' : (screen()?.icon ?? 'warning'))
+  const icon = () => (type() === undefined ? 'folder' : (kind()?.icon ?? 'warning'))
   const faces = () => coverOf(lib(), props.folder, 5).map(coverTile)
   return (
     <button

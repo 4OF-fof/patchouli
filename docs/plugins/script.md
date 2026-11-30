@@ -29,14 +29,14 @@ export default definePlugin<Csv>({
 
 | プロパティ             | `types`   | 内容                                                                                                         |
 | ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `mount(el, api, host)` | `format`・`folder` | 詳細表示を描画する。`false` を返すと WASM の `view` の画像か、アプリ本体が読める形式ならその表示に切り替わる。フォルダの素材は中のファイルの一覧になる |
+| `mount(el, api, host)` | `format`・`folder` | 詳細表示を描画する。`false` を返すと WASM の `view` の画像か、アプリ本体が読める形式ならその表示に切り替わる。フォルダの素材は中のファイルの一覧、拡張フォルダは素材の一覧になる |
 | `hover(el, api, host)` | `format`  | サムネイルにカーソルを合わせたときのホバー表示を描画する                                                     |
 | `embed(el, api, host)` | `format`  | ノートへの埋め込み表示を描画する                                                                             |
 | `links`                | `link`    | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                       |
 | `code`                 | `note`    | 言語名 → `{ render(el, api, host), update?(el, api) }`                                                       |
 | `slash`                | `note`    | ノートの `/` メニューに追加する項目の配列                                                                    |
-| `screens`              | `page`・`folder` | 画面 ID → `{ label, icon?, app?, tab?, folderMenu?, folder?, mount(el, api, host) }`                     |
-| `kinds`                | `folder`  | 種類の名前 → `{ label, icon? }`。フォルダの素材の種類の表示名とアイコン。省略時は種類の名前とフォルダのアイコン |
+| `screens`              | `page`    | 画面 ID → `{ label, icon?, app?, tab?, folderMenu?, mount(el, api, host) }`                              |
+| `kinds`                | `folder`  | 種類の名前 → `{ label, icon? }`。フォルダの素材と拡張フォルダの種類の表示名とアイコン。書いた順に作成メニューとフォルダのページに並ぶ。書いていない種類は種類の名前で後ろに並ぶ。`icon` の省略時はプラグイン自体のアイコン |
 | `inspect`              | `inspect` | `{ label?, mount(el, api, host) }`。素材の詳細欄の節                                                         |
 
 - 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
@@ -150,7 +150,18 @@ export default definePlugin({
 | `read(offset, length)` | ファイル内容を `Uint8Array` で読み取る。1 回につき最大 16 MB。フォルダの素材の中は `items.readFile` などで読む |
 | `call(method, args?)`  | 同じプラグインの WASM の `call` を呼び出す                                                              |
 | `plugin(id).call(...)` | `dependencies` の `plugins` に指定した依存プラグインの WASM の `call` を呼び出す。対象が有効かつ最小バージョンを満たす場合のみ |
-| `page`                 | フォルダの素材の `mount` でだけある。[page の WASM と画面](#page-の-wasm-と画面)のメソッドと、画面の API と同じ `libraryItems()`・`findItem(id)`・`onItemsChange(fn)`・`open(id)`・`openTag(tag)` を持つ。`call` と `jobs` には `plugin.json` の `page` が要る |
+| `page`                 | フォルダの素材と拡張フォルダの `mount` でだけある。[page の WASM と画面](#page-の-wasm-と画面)のメソッドと、画面の API と同じ `libraryItems()`・`findItem(id)`・`onItemsChange(fn)`・`open(id)`・`openTag(tag)` を持つ。`call` と `jobs` には `plugin.json` の `page` が要る |
+
+## folder
+
+フォルダの素材の `mount` には `format` と同じ `Api` が渡される。拡張フォルダの `mount` の `el` は画面全体の領域を持ち、`api` には `page` と次の `folder` がある。`api.item` は開いた拡張フォルダで、`read` と `call` は使えない（WASM は `page.call` で呼ぶ）。
+
+| プロパティ・メソッド          | 内容                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------- |
+| `folder.info()`               | 開いた拡張フォルダの `{ id, name, type, parent, count }`（`folders.list` と同じ形）。名前を変えると新しい名前になる |
+| `folder.state`                | `openFolder` の `state` で渡された値。開いているタブと一緒に保存され、アプリを開き直しても渡される |
+| `folder.onFoldersChange(fn)`  | 画面の API の `onFoldersChange` と同じ                                                            |
+| `folder.band`・`folder.list`  | 画面の API の `band`・`list` と同じ（[screens](#screens)）                                       |
 
 ## links
 
@@ -197,7 +208,6 @@ export default definePlugin({
 | `app`   | アプリ・コマンド・起動時に開くアプリの選択肢に表示するか。既定は `true`             |
 | `tab`   | タブで開けるか。既定は `true`                                                       |
 | `folderMenu` | フォルダの右クリックメニューに出す項目名。どのフォルダにも出し、選ぶとこの画面を開いて `api.entry().folder` でそのフォルダを受け取る |
-| `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `assets`）。拡張フォルダを開くとこの画面が開き、`api.entry().folder` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
 
 アプリはサイドバー上段に「すべて」「フォルダ」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `folderMenu` を指定したときはフォルダの右クリックメニューから開く。
 
@@ -224,10 +234,10 @@ export default definePlugin({
 
 | キー     | 内容                                                                                                                                         |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `from`   | 開いた経路。`app`（サイドバー・コマンド・起動時）、`menu`（右クリックメニュー）、`folder`（拡張フォルダを開いたときと `openFolder`）、`screen`（`openScreen`） |
+| `from`   | 開いた経路。`app`（サイドバー・コマンド・起動時）、`menu`（右クリックメニュー）、`screen`（`openScreen`） |
 | `items`  | 右クリックメニューで選んでいた項目か、`openScreen` の `items` で渡された項目。ないときは空配列                                                |
-| `folder` | 開いた拡張フォルダか、右クリックメニューを開いたフォルダの `{ id, name, type, parent, count }`（`folders.list` と同じ形） |
-| `state`  | `openScreen`・`openFolder` の `state` で渡された値。開いているタブと一緒に保存され、アプリを開き直しても渡される                               |
+| `folder` | 右クリックメニューを開いたフォルダの `{ id, name, type, parent, count }`（`folders.list` と同じ形） |
+| `state`  | `openScreen` の `state` で渡された値。開いているタブと一緒に保存され、アプリを開き直しても渡される                               |
 
 ## page の WASM と画面
 
@@ -242,7 +252,7 @@ export default definePlugin({
 | `models.state()`・`models.onChange(fn)` | `plugin.json` の `models` の状態（後述）と、状態が変わったときに呼ばれるリスナー。ダウンロード中は進み具合が変わるたびに呼ばれる |
 | `models.download()`・`models.cancel()` | `models` のうちないものをダウンロードする・止める。`download` は終わると解決し、失敗したときと `cancel` で止めたときは reject する。止めたものは次は続きから読む |
 | `openScreen(id, opts?)`          | このプラグインの画面を開く。`items` に項目の ID を、`state` に JSON の値を渡すと、画面の `api.entry()` の `items`・`state` で受け取れる。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
-| `openFolder(id, opts?)`          | 拡張フォルダのページを開く。`id` は `folders.list` の `id`。`state` に JSON の値を渡すと、開いた画面の `api.entry().state` で受け取れる。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
+| `openFolder(id, opts?)`          | フォルダのページを開く。`id` は `folders.list` の `id`。`state` に JSON の値を渡すと、開いた拡張フォルダの詳細表示の `api.folder.state` で受け取れる。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
 | `toast(message, opts?)`          | アプリ本体の通知を表示する。`opts` は `{ level?, action? }`。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される。`action`（`{ label, run }`）を渡すと通知にボタンが付き、押すと `run` を呼んで閉じる |
 | `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する。`multiple` が `true` なら複数を選べる（クリックと Enter で選択を切り替え、Ctrl Enter かパレットの下の「N 件を選択」で決める） |

@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Folder, extensionOf, folderIcon, folderScreen } from '../../model/folder'
+import { type Folder, extensionOf, folderIcon, folderKind } from '../../model/folder'
 import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
@@ -22,17 +22,20 @@ import { useFolderActions } from './actions'
 import { MissingNotice } from './MissingNotice'
 import styles from '../collection/Collection.module.css'
 
-/** フォルダの中の項目とフォルダのカードを並べる。拡張フォルダは種類の画面への入口か、画面がないことを知らせる帯も出す。 */
-export function PlainFolder(props: { folder: Folder }) {
+/**
+ * フォルダの中の項目とフォルダのカードを並べる。拡張フォルダは、種類を処理するプラグインがないことを知らせる帯も出す。
+ * list は、詳細表示のある拡張フォルダで素材の一覧を選んだとき。詳細表示に戻るボタンを出す。
+ */
+export function PlainFolder(props: { folder: Folder; list?: boolean }) {
   const page = usePage()
-  const { lib, screens } = useLibrary()
+  const { lib } = useLibrary()
   const nav = useNav()
   const actions = useFolderActions()
   const id = () => props.folder.id
   const type = () => extensionOf(props.folder)
-  const screen = () => {
+  const kind = () => {
     const t = type()
-    return t === undefined ? undefined : folderScreen(screens(), t)
+    return t === undefined ? undefined : folderKind(lib().formats, t)
   }
   const all = () => lib().inFolder(id())
   const c = createCollection({ kind: 'folder', items: all, facets: ['kind', 'tag', 'age', 'state'] })
@@ -62,10 +65,10 @@ export function PlainFolder(props: { folder: Folder }) {
   return (
     <div class={styles.root}>
       <PageBar meta={meta()}>
-        <Show when={screen()}>
-          {(s) => (
+        <Show when={props.list && kind()}>
+          {(k) => (
             <Button variant="quiet" icon="plugin" onClick={() => page.open({ s: 'folder', id: id() })}>
-              {s().label}を開く
+              {k().name}を開く
             </Button>
           )}
         </Show>
@@ -89,7 +92,7 @@ export function PlainFolder(props: { folder: Folder }) {
       </PageBar>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
-          <Show when={!screen() && type()}>
+          <Show when={!kind() && type()}>
             {(t) => <MissingNotice type={t()} detail="中の素材を扱うことだけができます。" />}
           </Show>
           <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
@@ -106,7 +109,7 @@ export function PlainFolder(props: { folder: Folder }) {
                     {(f) => (
                       <FolderCard
                         name={f.name}
-                        icon={folderIcon(f, screens())}
+                        icon={folderIcon(f, lib().formats)}
                         count={lib().inFolder(f.id).length}
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}

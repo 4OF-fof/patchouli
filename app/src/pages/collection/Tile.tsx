@@ -1,7 +1,9 @@
 import { Show, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { Book } from '../../media/Book/Book'
 import { useSelectArea } from '../../media/Selection/Selection'
 import { Thumb } from '../../media/Thumb/Thumb'
+import { isFolderItem } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Icon } from '@patchouli/ui'
@@ -56,7 +58,12 @@ export function Tile(props: TileProps) {
         onClick={(e) => (area ? area.click(e, id(), open) : open())}
         {...middleClick(open)}
       >
-        <Thumb {...thumbOf(props.item, excerptSize(props.size))} title={props.item.name} />
+        <Show
+          when={isFolderItem(props.item.ext)}
+          fallback={<Thumb {...thumbOf(props.item, excerptSize(props.size))} title={props.item.name} />}
+        >
+          <Book item={props.item} />
+        </Show>
         <Show when={hovered() && props.preview}>{(p) => p()()}</Show>
       </button>
       <Show when={area}>

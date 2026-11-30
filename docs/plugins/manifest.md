@@ -49,7 +49,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 | `page`   | 指定しない                                         | `call`・`job`                                                          | `screens`                         |
 | `action` | 拡張子の配列、`all`（ノートを含む全項目）、`files`（ノートを除く全ファイル）のいずれか。ノートの拡張子は `md` | `menu`・`hook`                                                         |                                   |
 | `inspect` | 拡張子の配列                                      | `inspect`（必須）                                                      | `inspect`                         |
-| `folder` | 拡張フォルダの種類の名前の配列。英小文字・数字・`_`・`-` で、先頭は英小文字か数字 |                                                                        | `screens`（必須）                 |
+| `folder` | フォルダの種類の名前の配列。英小文字・数字・`_`・`-` で、先頭は英小文字か数字 |                                                                        | `mount`・`kinds`                  |
 
 - プラグインが受け持つ機能は、WASM が export したロールとスクリプトが書き出したプロパティで決まる。`types` に書いた種類を受け持つものがなければエラーになる
 - 拡張子と言語名は小文字に正規化される
@@ -122,24 +122,27 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 ```
 
 - 種類は `<プラグイン ID>/<名前>`（例：`sample/dict`）として、フォルダの横の `<名前>.meta` の `patchouli-type` に書かれる
+- 種類の表示名とアイコンはスクリプトの `kinds`（[script.md](script.md#エクスポートするもの)）。`kinds` に書いた順に、作成メニューとフォルダのページの種類ごとの節に並ぶ
+- 詳細表示はスクリプトの `mount` が描く（[script.md](script.md#folder)）
 - プラグインがないときや無効なときもフォルダはそのまま残る
 
 ### フォルダの素材
 
 - 素材の `ext` は種類、名前はフォルダ名、更新日時は中のもので最も新しいもの
-- スクリプトの `items.create` で作り、中は `items.files`・`readFile`・`readText`・`writeFile`・`removeFile` で読み書きする（[script.md](script.md#ライブラリの操作)）。job が作ったものは、スクリプトが受け取って書く
+- 作成メニューから作ると、中が空のフォルダの素材を作って詳細表示で開く。中の用意は `mount` が行う
+- スクリプトからは `items.create` で作り、中は `items.files`・`readFile`・`readText`・`writeFile`・`removeFile` で読み書きする（[script.md](script.md#ライブラリの操作)）。job が作ったものは、スクリプトが受け取って書く
 - サムネイル・詳細表示・詳細の行・`inspect` は `format` と同じく受け持つ。WASM はフォルダを `folder` が `true` の `file` として受け取り、中を `host::entries`・`host::open-entry` で読む（[wasm.md](wasm.md)）
-- 種類の表示名とアイコンはスクリプトの `kinds`（[script.md](script.md#エクスポートするもの)）
+- 一覧では本の形のカードで並び、サムネイルを表紙にする
 - 中を書き換えるとサムネイルを作り直す
 - 詳細表示を描かないときやプラグインがないときは、詳細画面に中のファイルが並び、画像を大きく見られる
 
 ### assets
 
 - `folders.create` で作るときに `.meta` に `"patchouli-assets": true` を書く。あとで `assets` を変えても、作った拡張フォルダは変わらない
-- フォルダのページで種類ごとに並び、開くとスクリプトの `screens` のうち `folder` にその名前を書いた画面が開く（[script.md](script.md#screens)）。種類の表示名とアイコンはその画面の `label`・`icon`
+- 開くと `mount` が画面全体を描く
 - 中に素材とノートを置ける。中の素材は `items.*` で読み書きする（`items.list` の `folder` にこの拡張フォルダの ID を渡す）
-- 開くと画面の帯に素材の一覧への入口が出る。素材の一覧の帯には画面を開く入口が出る
-- 画面がないときやプラグインがないときは、開くと素材の一覧が開き、中の素材を扱うことができる
+- 開くと帯に素材の一覧への入口が出る。素材の一覧の帯には詳細表示に戻る入口が出る
+- `mount` が `false` を返したときやプラグインがないときは、開くと素材の一覧が開き、中の素材を扱うことができる
 
 ## action
 

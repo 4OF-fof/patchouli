@@ -1,4 +1,5 @@
 import {
+  BOOK_RATIO,
   type Item,
   NOTE_RATIO,
   TAG_COVER_TYPES,
@@ -8,7 +9,7 @@ import {
   frameRatio,
   touchedLabel,
 } from '../model/library'
-import type { Folder } from '../model/folder'
+import { type Folder, isFolderItem } from '../model/folder'
 import { smartFoldersOf } from '../model/smartFolder'
 import { isSiteIcon } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
@@ -89,6 +90,7 @@ const hueOfName = (name: string) => hash(name) % 360
 
 function ratioOf(s: StoredItem, formats: ReadonlyMap<string, FormatInfo>) {
   if (s.note) return NOTE_RATIO
+  if (isFolderItem(s.ext)) return BOOK_RATIO
   if (s.customThumb) return s.customThumb.width / s.customThumb.height
   const f = formats.get(s.ext)
   // サムネイルを作らない形式に残っている幅と高さは、以前のサムネイルのもの

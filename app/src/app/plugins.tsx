@@ -183,7 +183,7 @@ export function createPlugins(d: PluginsDeps) {
     { defer: true },
   )
   const itemOf = (it: Item) => libraryItemOf(it, lib(), new Set(lib().pins))
-  /** フォルダの素材の詳細表示に足す口。 */
+  /** フォルダの素材と拡張フォルダの詳細表示に足す口。 */
   const folderItemPage = (plugin: string): FolderItemPage => ({
     ...pageOf(plugin),
     libraryItems: () => {
@@ -427,6 +427,7 @@ export function createPlugins(d: PluginsDeps) {
     urlPreviewOf,
     noteSyntax,
     pageOf,
+    folderItemPage,
     plugged,
     drawn,
     reloadNotice,

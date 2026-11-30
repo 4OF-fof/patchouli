@@ -1,5 +1,5 @@
 import type { Json } from '../../../plugins/sdk'
-import { extensionOf, folderScreen } from '../../model/folder'
+import { extensionOf, folderKind } from '../../model/folder'
 import { isJson } from '../../plugins/json'
 import { type Page, definePage, str } from '../../shell/page'
 import { FolderPage } from './FolderPage'
@@ -16,13 +16,13 @@ export interface FolderView {
 export const folderPage: Page<FolderView> = definePage({
   kind: 'folder',
   label: (v, { lib }) => lib().folderBy.get(v.id)?.name ?? 'フォルダ',
-  icon: (v, { lib, screens }) => {
+  icon: (v, { lib }) => {
     const f = lib().folderBy.get(v.id)
     if (!f) return 'warning'
     if (f.type === null) return 'group'
     const ext = extensionOf(f)
     if (!ext || v.list) return 'project'
-    return folderScreen(screens(), ext)?.icon ?? 'warning'
+    return folderKind(lib().formats, ext)?.icon ?? 'warning'
   },
   restore: (x, { lib }) => {
     const id = str(x.id)

@@ -144,8 +144,24 @@ export interface Api<T extends PluginTypes = PluginTypes> extends Caller<Methods
    * 対象プラグインが有効かつ最小バージョンを満たしている場合のみ呼び出し可能。
    */
   plugin<M extends object = AnyMethods>(id: string): Caller<M>
-  /** フォルダの素材の詳細表示（mount）でだけある。call と jobs には plugin.json の page が要る。 */
+  /** フォルダの素材と拡張フォルダの詳細表示（mount）でだけある。call と jobs には plugin.json の page が要る。 */
   page?: FolderItemPage<T>
+  /** 拡張フォルダの詳細表示（mount）でだけある。item は開いた拡張フォルダで、read と call は使えない。 */
+  folder?: FolderScreen
+}
+
+/** 拡張フォルダの詳細表示に渡す、開いたフォルダと画面の帯・素材の一覧。 */
+export interface FolderScreen {
+  /** 開いた拡張フォルダ。名前を変えると新しい名前になる。 */
+  info(): OpFolder
+  /** openFolder の state で渡された値。 */
+  state?: Json
+  /** フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
+  onFoldersChange(fn: () => void): () => void
+  /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。 */
+  band: { meta: HTMLElement; tools: HTMLElement }
+  /** 本体が描く素材の一覧。 */
+  list: ItemList
 }
 
 /** フォルダの素材の詳細表示に渡す、page の口とライブラリの読み取り。 */
@@ -290,7 +306,7 @@ export interface ScreenOptions extends OpenOptions {
 
 /** フォルダのページを開く際のオプション。 */
 export interface FolderOptions extends OpenOptions {
-  /** 開いた画面の entry().state に渡す値。開いているタブと一緒に保存され、アプリを開き直しても渡される。 */
+  /** 開いた拡張フォルダの api.folder.state に渡す値。開いているタブと一緒に保存され、アプリを開き直しても渡される。 */
   state?: Json
 }
 
@@ -298,16 +314,15 @@ export interface FolderOptions extends OpenOptions {
  * 画面を開いた経路と、渡された値。
  * - app: サイドバー・コマンド・起動時に開く画面から
  * - menu: 項目の右クリックメニュー（WASM の run-menu が返した screen）か、フォルダの右クリックメニュー（screens の folderMenu）から
- * - folder: 拡張フォルダを開いたとき（screens の folder）か、openFolder から
  * - screen: openScreen から
  */
 export interface Entry {
-  from: 'app' | 'menu' | 'folder' | 'screen'
+  from: 'app' | 'menu' | 'screen'
   /** 右クリックメニューで選んでいた項目か、openScreen の items で渡された項目。ないときは空配列。 */
   items: LibraryItem[]
-  /** 開いた拡張フォルダか、右クリックメニューを開いたフォルダ。名前を変えると新しい名前になる。 */
+  /** 右クリックメニューを開いたフォルダ。名前を変えると新しい名前になる。 */
   folder?: OpFolder
-  /** openScreen・openFolder の state で渡された値。 */
+  /** openScreen の state で渡された値。 */
   state?: Json
 }
 
@@ -495,11 +510,6 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   tab?: boolean
   /** フォルダの右クリックメニューに出す項目名。どのフォルダにも出し、選ぶとこの画面を開いて api.entry().folder でそのフォルダを受け取る。 */
   folderMenu?: string
-  /**
-   * 中を素材として扱う種類の名前（plugin.json の folder の handles と assets）。その種類の拡張フォルダを開くとこの画面が開き、api.entry().folder で受け取る。
-   * label と icon は、その種類の表示名とアイコンにも使う。folder を書いた画面は、app を省くと false になる。
-   */
-  folder?: string
   /** el 内に画面を描画する。el は画面全体の領域を持ち、溢れた内容はスクロール可能になる。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount(el: HTMLElement, api: ScreenApi<T>, host: () => Host): void | (() => void)
 }
@@ -540,8 +550,8 @@ export type Mounted = void | (() => void) | false
 /** スクリプト（script.ts）の ES モジュールが default エクスポートするオブジェクト。plugin.json の types に書いた機能のものだけを実装すればよい。 */
 export interface PluginModule<T extends PluginTypes = PluginTypes> {
   /**
-   * format とフォルダの素材の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。
-   * false（または false になる Promise）を返すと、WASM の view が作った画像か、本体が読める形式ならその表示に切り替わる。
+   * format・フォルダの素材・拡張フォルダの詳細表示を el 内に描画する。拡張フォルダでは el が画面全体の領域を持ち、api.folder を渡す。戻り値の関数は画面を閉じるときに呼ばれる。
+   * false（または false になる Promise）を返すと、WASM の view が作った画像か、本体が読める形式ならその表示（拡張フォルダは印のないフォルダと同じ画面）に切り替わる。
    */
   mount?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
   /**
@@ -564,11 +574,11 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
   slash?: SlashItem[]
   /** inspect の節の実装。省略時は WASM の inspect が返した rows を表で表示する。 */
   inspect?: InspectModule<T>
-  /** フォルダの素材の種類の名前（plugin.json の folder の handles のうち assets にないもの） → 表示名とアイコン。省略時は種類の名前を出す。 */
+  /** フォルダの種類の名前（plugin.json の folder の handles） → 表示名とアイコン。書いた順に作成メニューとフォルダの画面に並ぶ。省略時は種類の名前を出す。 */
   kinds?: Record<string, KindInfo>
 }
 
-/** フォルダの素材の種類の表示。 */
+/** フォルダの素材と拡張フォルダの種類の表示。 */
 export interface KindInfo {
   label: string
   /** 省略時はプラグイン自体のアイコン（plugin.json の icon）になる。 */

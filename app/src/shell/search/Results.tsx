@@ -1,8 +1,9 @@
 import { For, Show, createEffect } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { clock } from '../../media/PlayerBar/clock'
+import { Book } from '../../media/Book/Book'
 import { Thumb } from '../../media/Thumb/Thumb'
-import type { Folder } from '../../model/folder'
+import { type Folder, isFolderItem } from '../../model/folder'
 import { type Item, type Library, thumbOf } from '../../model/library'
 import { type Candidate, type Hit, type Range, foldMap } from '../../model/search'
 import { Icon, type IconName, type IconRef, Kbd } from '@patchouli/ui'
@@ -343,7 +344,9 @@ export function Tiles(props: TilesProps) {
               onRun={() => props.onPick(it)}
             >
               <span class={styles.tileThumb}>
-                <Thumb {...thumbOf(it, 'M')} menu={false} />
+                <Show when={isFolderItem(it.ext)} fallback={<Thumb {...thumbOf(it, 'M')} menu={false} />}>
+                  <Book item={it} menu={false} />
+                </Show>
                 <Show when={props.checked?.(it)}>
                   <span class={styles.tileCheck}>
                     <Icon name="check" size={12} />

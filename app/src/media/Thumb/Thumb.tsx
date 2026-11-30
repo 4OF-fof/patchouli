@@ -10,6 +10,8 @@ import styles from './Thumb.module.css'
 const Making = createContext<(id: string) => boolean>(() => false)
 
 export const ThumbMakingProvider = Making
+/** サムネイルを作成中か。 */
+export const useThumbMaking = () => useContext(Making)
 
 const Seen = createContext<Watch | null | undefined>(null)
 

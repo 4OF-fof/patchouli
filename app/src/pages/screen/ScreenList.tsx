@@ -29,7 +29,7 @@ export function itemsOf(lib: Library, p: ItemListShow): Item[] {
 
 /** プラグインの画面に渡す素材の一覧。フォルダを指定したときは、中のフォルダのカードも並べる。 */
 export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCollection }) {
-  const { lib, screens } = useLibrary()
+  const { lib } = useLibrary()
   const page = usePage()
   const nav = useNav()
   const actions = useFolderActions()
@@ -67,7 +67,7 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
                     {(f) => (
                       <FolderCard
                         name={f.name}
-                        icon={folderIcon(f, screens())}
+                        icon={folderIcon(f, lib().formats)}
                         count={lib().inFolder(f.id).length}
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}

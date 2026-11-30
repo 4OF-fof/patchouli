@@ -1,26 +1,21 @@
 import { createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary, usePins } from '../../app/services'
-import { type Folder, extensionOf, folderScreen } from '../../model/folder'
+import { type Folder, extensionOf, folderKind } from '../../model/folder'
 import type { Place } from '../../model/library'
+import { folderKinds } from '../../plugins/formats'
 import { RenameDialog } from '../../shell/dialogs/RenameDialog'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
-import type { IconRef, MenuAction, MenuEntry } from '@patchouli/ui'
+import type { MenuAction, MenuEntry } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { folderMenuItems } from './menu'
 import { useRemoveFolder } from './remove'
 
-/** 作れる拡張フォルダの種類。 */
-export interface FolderKind {
-  type: string
-  label: string
-  icon: IconRef
-}
-
-/** 作るフォルダ。type が null なら印のないフォルダ。 */
+/** 作るもの。type が null なら印のないフォルダ。assets なら拡張フォルダ、そうでなければフォルダの素材 */
 interface Creating {
   type: string | null
   label: string
+  assets?: boolean
   place: Place
 }
 
@@ -28,7 +23,7 @@ interface Creating {
 export function useFolderActions() {
   const page = usePage()
   const backend = useBackend()
-  const { screens } = useLibrary()
+  const { lib, screens } = useLibrary()
   const pins = usePins()
   const edits = useEdits()
   const overlay = useOverlay()
@@ -36,20 +31,11 @@ export function useFolderActions() {
   const [renaming, setRenaming] = createSignal<Folder>()
   const [creating, setCreating] = createSignal<Creating>()
 
-  // 有効なプラグインが画面を持つ種類。1 つの種類に画面が 2 つあっても 1 つだけ出す
-  const kinds = createMemo(() => {
-    const seen = new Set<string>()
-    return screens().flatMap((s): FolderKind[] => {
-      const type = s.folder && `${s.plugin}/${s.folder}`
-      if (!type || seen.has(type)) return []
-      seen.add(type)
-      return [{ type, label: s.label, icon: s.icon }]
-    })
-  })
+  const kinds = createMemo(() => folderKinds(lib().formats))
   /** 種類の呼び名。プラグインがない種類は種類の値をそのまま使う */
   const labelOf = (f: Folder) => {
     const type = extensionOf(f)
-    return type === undefined ? 'フォルダ' : (folderScreen(screens(), type)?.label ?? type)
+    return type === undefined ? 'フォルダ' : (folderKind(lib().formats, type)?.name ?? type)
   }
 
   const menu = (e: MouseEvent, f: Folder) => {
@@ -92,9 +78,10 @@ export function useFolderActions() {
           ? [
               'separator' as const,
               ...kinds().map((k): MenuAction => ({
-                label: k.label,
-                icon: k.icon,
-                onSelect: () => setCreating({ type: k.type, label: k.label, place }),
+                label: k.name,
+                icon: k.icon ?? 'folder',
+                disabled: !(k.assets ? backend.folders?.create : backend.folders?.createItem),
+                onSelect: () => setCreating({ type: k.ext, label: k.name, assets: k.assets, place }),
               })),
             ]
           : []),
@@ -120,7 +107,9 @@ export function useFolderActions() {
             onRename={(name) =>
               void (c.type === null
                 ? edits.createFolder(name, c.place)
-                : edits.createExtensionFolder(c.type, name, c.place))
+                : c.assets
+                  ? edits.createExtensionFolder(c.type, name, c.place)
+                  : edits.createFolderItem(c.type, name, c.place))
             }
             onClose={() => setCreating(undefined)}
           />

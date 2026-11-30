@@ -9,7 +9,7 @@ import rules from './rules.json' with { type: 'json' }
  * - page: カスタム画面。スクリプトが描画し、画面から呼ぶ処理を WASM の call、裏で動かす処理を WASM の job が受け持つ
  * - action: 右クリックメニューとフック。WASM の menu・run-menu・hook が処理する
  * - inspect: 素材の詳細欄に足す節と、検索に使う文。WASM の inspect がファイルを読み、スクリプトがあれば節を描画する
- * - folder: 拡張フォルダの種類。スクリプトの screens のうち folder にその種類を書いた画面が開く
+ * - folder: フォルダの素材と拡張フォルダの種類。format と同じく WASM がサムネイルを処理し、スクリプトの mount が詳細表示を描画する。表示名とアイコンはスクリプトの kinds に書く
  */
 export type Type = 'format' | 'link' | 'note' | 'page' | 'action' | 'inspect' | 'folder'
 

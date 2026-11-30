@@ -66,8 +66,10 @@ export interface FormatInfo {
   archive?: boolean
   /** 本体が読むショートカット。URL ごとに受け持つものが描く。 */
   link?: boolean
-  /** フォルダの素材の種類のアイコン。スクリプトの kinds から読む。 */
+  /** フォルダの種類のアイコン。スクリプトの kinds から読む。 */
   icon?: IconRef
+  /** 拡張フォルダ（中を素材として扱うフォルダ）の種類。項目の形式ではなく、種類の表示名・アイコン・詳細表示に使う。 */
+  assets?: boolean
 }
 
 /** URL のホスト名ごとに受け持つプラグイン。 */
@@ -122,8 +124,6 @@ export interface ScreenInfo extends UiRef {
   tab: boolean
   /** フォルダの右クリックメニューに出す項目名。 */
   folderMenu?: string
-  /** 開く拡張フォルダの種類の名前。plugin.json の folder の handles に書いたものだけ */
-  folder?: string
 }
 
 export interface Problem {
