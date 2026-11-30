@@ -11,7 +11,7 @@ export function useRemoveFolder() {
     if (!f) return
     const ok = await overlay.confirm({
       title: `「${f.name}」を削除しますか？`,
-      description: `中の項目（${lib().inFolder(id).length} 件）とフォルダを${lib().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動し、フォルダをごみ箱に移動します。`,
+      description: '中の項目は削除されません。',
       confirmLabel: '削除',
       danger: true,
     })
