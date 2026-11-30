@@ -186,7 +186,7 @@ export const ruleLabel = (r: Rule, folderName: FolderName) => {
 
 const joined = (m: Match, xs: string[]) => xs.join(m === 'any' ? ' または ' : '・')
 
-/** 条件を 1 行の文にする。コレクションの行に出す */
+/** 条件を 1 行の文にする。フォルダの画面のスマートフォルダの行に出す */
 export function describe(c: Condition, folderName: FolderName): string {
   const name = c.name.trim() ? [`名前：${c.name.trim()}`] : []
   const { match, rules } = pruned(c)

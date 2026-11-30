@@ -1,7 +1,7 @@
 import { useEdits, useLibrary } from '../../app/services'
 import { useOverlay } from '../../shell/overlay'
 
-/** 拡張フォルダを削除する前に確かめる。 */
+/** フォルダを削除する前に確かめる。 */
 export function useRemoveFolder() {
   const { lib } = useLibrary()
   const edits = useEdits()

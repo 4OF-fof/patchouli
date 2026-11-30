@@ -485,7 +485,7 @@ export interface ItemListShow {
   exts?: string[]
 }
 
-/** アプリ本体に追加するカスタム画面 1 つ。「すべて」「コレクション」「タグ一覧」と並ぶアプリとしてサイドバーの上段に置き、コマンドからも開ける。plugin.json の page の type が必要。 */
+/** アプリ本体に追加するカスタム画面 1 つ。「すべて」「フォルダ」「タグ一覧」と並ぶアプリとしてサイドバーの上段に置き、コマンドからも開ける。plugin.json の page の type が必要。 */
 export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   /** アプリのツールチップやタブに表示する名前。 */
   label: string

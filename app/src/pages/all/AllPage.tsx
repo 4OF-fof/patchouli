@@ -19,6 +19,7 @@ import {
 import { FolderCard } from '../collection/FolderCard'
 import { LibraryTree } from '../collection/LibraryTree'
 import { SaveSmartFolder } from '../collection/SaveSmartFolder'
+import { useFolderActions } from '../folder/actions'
 import styles from '../collection/Collection.module.css'
 
 /** すべての項目の一覧。フォルダ・ピン留めした項目・フォルダに入っていない項目の順に並べる。 */
@@ -26,6 +27,7 @@ export function AllPage() {
   const page = usePage()
   const { lib } = useLibrary()
   const nav = useNav()
+  const actions = useFolderActions()
   const c = createCollection({
     kind: 'all',
     items: () => lib().items,
@@ -99,7 +101,7 @@ export function AllPage() {
         <FilterToggle c={c} />
       </PageBar>
       <PageSide>
-        <LibraryTree />
+        <LibraryTree onMenu={actions.menu} />
       </PageSide>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
@@ -116,6 +118,7 @@ export function AllPage() {
                         faces={facesOf(lib(), g.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
                         onOpen={() => page.open({ s: 'folder', id: g.id })}
+                        onMenu={(e) => actions.menu(e, g)}
                       />
                     )}
                   </For>
@@ -134,6 +137,7 @@ export function AllPage() {
         </SelectArea>
       </div>
       <FilterSide c={c} tools={<SaveSmartFolder c={c} />} />
+      {actions.dialogs()}
     </div>
   )
 }

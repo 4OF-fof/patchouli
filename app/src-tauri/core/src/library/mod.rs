@@ -1566,15 +1566,11 @@ impl Library {
         Ok(())
     }
 
-    /// 拡張フォルダの中のファイルとフォルダをひとつ上のフォルダに移してから、フォルダを .meta と一緒にごみ箱に移す。
-    /// 印のないフォルダは消せない。中の項目は、次に突き合わせたときに読み直す。
+    /// フォルダの中のファイルとフォルダをひとつ上のフォルダに移してから、フォルダを .meta と一緒にごみ箱に移す。
+    /// 中の項目は、次に突き合わせたときに読み直す。
     pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
-        let (f, dir) = self.folder(id)?;
-        if f.kind.is_some() {
-            self.empty_folder(&dir)
-        } else {
-            Err(format!("フォルダ「{}」は消せません", f.name))
-        }
+        let (_, dir) = self.folder(id)?;
+        self.empty_folder(&dir)
     }
 
     pub fn create_note(&mut self, name: &str, place: &Place) -> Result<StoredItem, String> {

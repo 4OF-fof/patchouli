@@ -48,7 +48,7 @@ export function sampleBackend(): Backend {
   }
   return {
     folders: {
-      create: async (type, name) => ({ id: `folder-${++n}`, name, type, parent: null, count: 0 }),
+      create: async (type, name, place) => ({ id: `folder-${++n}`, name, type, parent: place.folder, count: 0 }),
     },
     folderInside: async (id) => {
       const mtime = lib.byId.get(id)?.mtime ?? 0

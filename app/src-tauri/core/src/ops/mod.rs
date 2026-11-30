@@ -294,7 +294,10 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
             Ok(json!({ "name": name }))
         }
         "folders.delete" => {
-            let r = with(cur, |l| l.delete_folder(&id));
+            let r = with(cur, |l| match l.folder(&id)? {
+                (f, _) if f.kind.is_none() => Err(format!("フォルダ「{}」は消せません", f.name)),
+                _ => l.delete_folder(&id),
+            });
             recheck(core)?;
             r.map(|()| Value::Null)
         }

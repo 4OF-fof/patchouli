@@ -7,7 +7,7 @@ export interface CollectionsView {
 
 export const collectionsPage: Page<CollectionsView> = definePage({
   kind: 'clist',
-  label: () => 'コレクション',
+  label: () => 'フォルダ',
   icon: () => 'collection',
   restore: () => ({ s: 'clist' }),
   component: CollectionsPage,

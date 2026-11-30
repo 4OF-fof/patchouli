@@ -241,8 +241,8 @@ export interface UnusedPlugin {
 
 /** 拡張フォルダの操作。一覧は onChanged で届く。 */
 export interface FolderActions {
-  /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
-  create: (type: string, name: string) => Promise<OpFolder>
+  /** place の中に作る。名前が重なったら番号を付ける。 */
+  create: (type: string, name: string, place: Place) => Promise<OpFolder>
 }
 
 /** フォルダの素材の中。サブフォルダの中を含む。url は中のファイルを画面に出す URL で、stamp（更新日時）が変わると画像を読み直す */

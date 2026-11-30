@@ -16,6 +16,7 @@ export interface FolderCardProps {
   /** アーカイブは box */
   icon?: IconRef
   onOpen: () => void
+  onMenu?: (e: MouseEvent) => void
 }
 
 /** フォルダ（グループ）とアーカイブのカード。中の項目を 3 件まで、件数に合わせて空きなく表紙に並べる。 */
@@ -31,6 +32,7 @@ export function FolderCard(props: FolderCardProps) {
       data-card
       onClick={open}
       {...middleClick(open)}
+      onContextMenu={(e) => props.onMenu?.(e)}
     >
       <span class={styles.faces} data-n={faces().length} aria-hidden="true">
         <Show when={faces().length} fallback={<Icon name={props.icon ?? 'folder'} size={24} />}>

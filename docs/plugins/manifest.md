@@ -136,7 +136,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 ### assets
 
 - `folders.create` で作るときに `.meta` に `"patchouli-assets": true` を書く。あとで `assets` を変えても、作った拡張フォルダは変わらない
-- コレクションのページで種類ごとに並び、開くとスクリプトの `screens` のうち `folder` にその名前を書いた画面が開く（[script.md](script.md#screens)）。種類の表示名とアイコンはその画面の `label`・`icon`
+- フォルダのページで種類ごとに並び、開くとスクリプトの `screens` のうち `folder` にその名前を書いた画面が開く（[script.md](script.md#screens)）。種類の表示名とアイコンはその画面の `label`・`icon`
 - 中に素材とノートを置ける。中の素材は `items.*` で読み書きする（`items.list` の `folder` にこの拡張フォルダの ID を渡す）
 - 開くと画面の帯に素材の一覧への入口が出る。素材の一覧の帯には画面を開く入口が出る
 - 画面がないときやプラグインがないときは、開くと素材の一覧が開き、中の素材を扱うことができる

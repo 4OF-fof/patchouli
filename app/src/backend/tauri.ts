@@ -760,7 +760,7 @@ export function tauriBackend(): Backend {
       return () => changeSubs.delete(cb)
     },
     folders: {
-      create: (type, name) => ops.folders.create({ type, name }),
+      create: (type, name, place) => ops.folders.create({ type, name, folder: place.folder ?? undefined }),
     },
     async folderInside(id) {
       const { files } = await ops.items.files({ id })

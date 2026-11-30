@@ -264,11 +264,11 @@ export function createEdits(d: EditsDeps) {
 
   const allTags = () => [...lib().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
 
-  const createFolder = async (place: ItemPlace) => {
+  const createFolder = async (name: string, place: ItemPlace) => {
     const create = backend.createFolder
     if (!create) return undefined
     try {
-      const f = await create('新しいフォルダ', place)
+      const f = await create(name, place)
       setLib(withFolder(lib(), f))
       return f
     } catch (e) {
@@ -412,16 +412,16 @@ export function createEdits(d: EditsDeps) {
     })
   }
   /** 作った拡張フォルダの画面を開く。一覧は後から届くので、届く前に開いても見つかるように先に足す */
-  const createExtensionFolder = async (type: string, name: string) => {
+  const createExtensionFolder = async (type: string, name: string, place: ItemPlace) => {
     const create = backend.folders?.create
     if (!create) return
     try {
-      const f = await create(type, name)
+      const f = await create(type, name, place)
       if (!lib().folderBy.has(f.id)) {
         const now = new Date()
         setLib(
           withFolder(lib(), {
-            ...emptyFolder(f.id, f.name, ROOT, now),
+            ...emptyFolder(f.id, f.name, place, now),
             type,
           }),
         )

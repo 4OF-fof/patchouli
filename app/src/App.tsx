@@ -397,7 +397,7 @@ export function App(props: AppProps) {
     const apps = (): SidebarEntry[] => {
       const all: Pick<SidebarEntry, 'id' | 'label' | 'icon'>[] = [
         { id: 'all', label: 'すべて', icon: 'grid' },
-        { id: 'collections', label: 'コレクション', icon: 'collection' },
+        { id: 'collections', label: 'フォルダ', icon: 'collection' },
         { id: 'tags', label: 'タグ', icon: 'hash' },
         ...appScreens().map((s) => ({ id: s.key, label: s.label, icon: s.icon })),
       ]
@@ -515,7 +515,7 @@ export function App(props: AppProps) {
         { id: 'search', label: '検索', icon: 'search', keys: 'Ctrl P', run: () => openSearch() },
         { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => goDest('tidy') },
         { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => goDest('all') },
-        { id: 'collections', label: 'コレクションを開く', icon: 'collection', run: () => goDest('collections') },
+        { id: 'collections', label: 'フォルダを開く', icon: 'collection', run: () => goDest('collections') },
         { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => goDest('tags') },
         ...appScreens().map((s) => ({
           id: `screen:${s.key}`,

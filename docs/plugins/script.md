@@ -199,7 +199,7 @@ export default definePlugin({
 | `folderMenu` | フォルダの右クリックメニューに出す項目名。どのフォルダにも出し、選ぶとこの画面を開いて `api.entry().folder` でそのフォルダを受け取る |
 | `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `assets`）。拡張フォルダを開くとこの画面が開き、`api.entry().folder` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
 
-アプリはサイドバー上段に「すべて」「コレクション」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `folderMenu` を指定したときはフォルダの右クリックメニューから開く。
+アプリはサイドバー上段に「すべて」「フォルダ」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `folderMenu` を指定したときはフォルダの右クリックメニューから開く。
 
 `run-menu` の結果や `api.openScreen` から開いた画面は、`tab` が `true` ならタブとして開く。`tab` が `false` なら、アプリから選んだときと同じ 1 つだけの画面を作り直して出し、`newTab`・`peek` の指定は無視する。状態を 1 つだけ持つ画面のように、複数を同時に開くと困る画面に使う。
 

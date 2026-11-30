@@ -16,6 +16,7 @@ import {
   splitPinned,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
+import { useFolderActions } from '../folder/actions'
 import shared from '../collection/Collection.module.css'
 
 export type ScreenCollection = ReturnType<typeof createCollection>
@@ -31,6 +32,7 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
   const { lib, screens } = useLibrary()
   const page = usePage()
   const nav = useNav()
+  const actions = useFolderActions()
   const c = props.c
   let scroll!: HTMLDivElement
 
@@ -70,6 +72,7 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
                         onOpen={() => page.open({ s: 'folder', id: f.id })}
+                        onMenu={(e) => actions.menu(e, f)}
                       />
                     )}
                   </For>
@@ -90,6 +93,7 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
         </SelectArea>
       </div>
       <FilterSide c={c} />
+      {actions.dialogs()}
     </div>
   )
 }

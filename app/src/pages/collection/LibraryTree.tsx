@@ -46,7 +46,7 @@ const OVERSCAN = 8
  * ライブラリの印のないフォルダと項目の木。サイドバーの「画面ごとの表示」に置く。拡張フォルダは行にせず、中身をその外側に並べる。
  * フォルダの行は開閉の印で中を出し、名前でフォルダの画面を開く。current のフォルダは印を付け、上のフォルダを開いて見える所まで動かす
  */
-export function LibraryTree(props: { current?: string }) {
+export function LibraryTree(props: { current?: string; onMenu?: (e: MouseEvent, f: Folder) => void }) {
   const page = usePage()
   const nav = useNav()
   const { lib } = useLibrary()
@@ -196,6 +196,10 @@ export function LibraryTree(props: { current?: string }) {
                     class={styles.row}
                     style={{ transform: `translateY(${x().at}px)`, '--depth': row().depth }}
                     data-current={(props.current !== undefined && folder()?.folder.id === props.current) || undefined}
+                    onContextMenu={(e) => {
+                      const g = folder()
+                      if (g) props.onMenu?.(e, g.folder)
+                    }}
                   >
                     <Show when={folder()} fallback={<span class={styles.gap} />}>
                       {(g) => (

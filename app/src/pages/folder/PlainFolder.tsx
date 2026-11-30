@@ -19,6 +19,7 @@ import {
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import { LibraryTree } from '../collection/LibraryTree'
+import { useFolderActions } from './actions'
 import { MissingNotice } from './MissingNotice'
 import styles from '../collection/Collection.module.css'
 
@@ -27,6 +28,7 @@ export function PlainFolder(props: { folder: Folder }) {
   const page = usePage()
   const { lib, screens } = useLibrary()
   const nav = useNav()
+  const actions = useFolderActions()
   const id = () => props.folder.id
   const type = () => extensionOf(props.folder)
   const screen = () => {
@@ -68,6 +70,14 @@ export function PlainFolder(props: { folder: Folder }) {
             </Button>
           )}
         </Show>
+        <Button
+          variant="quiet"
+          icon="plus"
+          aria-haspopup="menu"
+          onClick={(e) => actions.create(e.currentTarget, here())}
+        >
+          作成
+        </Button>
         <ViewTools c={c} />
         <IconButton
           icon="subfolders"
@@ -79,7 +89,7 @@ export function PlainFolder(props: { folder: Folder }) {
         <FilterToggle c={c} />
       </PageBar>
       <PageSide>
-        <LibraryTree current={id()} />
+        <LibraryTree current={id()} onMenu={actions.menu} />
       </PageSide>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
@@ -105,6 +115,7 @@ export function PlainFolder(props: { folder: Folder }) {
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
                         onOpen={() => page.open({ s: 'folder', id: f.id })}
+                        onMenu={(e) => actions.menu(e, f)}
                       />
                     )}
                   </For>
@@ -123,6 +134,7 @@ export function PlainFolder(props: { folder: Folder }) {
         </SelectArea>
       </div>
       <FilterSide c={c} />
+      {actions.dialogs()}
     </div>
   )
 }
