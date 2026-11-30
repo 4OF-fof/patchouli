@@ -217,7 +217,11 @@ async function fromScripts(scripts: ScriptInfo[]) {
       return i ? [[s.plugin, { label: i.label, ui: { plugin: s.plugin, module: s.module } }]] : []
     }),
   )
-  return { screens, kinds, slash, codeOf, linkOf, inspects }
+  /** 一覧のカードの画像を描く thumb を書き出しているプラグイン。format とフォルダの素材で使う。 */
+  const thumbs = new Set(
+    scripts.flatMap((s) => (typeof (modOf(s, 'format') ?? modOf(s, 'folder'))?.thumb === 'function' ? [s.plugin] : [])),
+  )
+  return { screens, kinds, slash, codeOf, linkOf, inspects, thumbs }
 }
 
 /** スクリプトが inspect を書き出しているプラグインの、節の見出しと描くもの。 */
@@ -498,9 +502,12 @@ export function tauriBackend(): Backend {
       [...s.formats, ...folders]
         .toSorted((a, b) => rankOf(a.ext) - rankOf(b.ext))
         .map((f) => {
-          if (!isFolderItem(f.ext) || f.assets) return [f.ext, f]
+          if (f.assets) return [f.ext, f]
+          const drawn = !!f.plugin && !!f.module && from.thumbs.has(f.plugin)
+          const g = drawn ? { ...f, scriptThumb: true } : f
+          if (!isFolderItem(f.ext)) return [f.ext, g]
           const k = from.kinds.get(f.ext)
-          return [f.ext, { ...f, name: k?.label ?? splitType(f.ext).kind, ...(k && { icon: k.icon }) }]
+          return [f.ext, { ...g, name: k?.label ?? splitType(f.ext).kind, ...(k && { icon: k.icon }) }]
         }),
     )
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))

@@ -843,7 +843,7 @@ pub struct FormatInfo {
     /// WASM の view が、詳細に出す画像を作る。
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub decoded: bool,
-    /// 受け持つプラグインのスクリプト。view・hover・embed を書き出していれば使う。
+    /// 受け持つプラグインのスクリプト。mount・thumb・hover・embed を書き出していれば使う。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub module: Option<String>,
     /// 本体が読むショートカット。URL ごとに受け持つものが描く。

@@ -60,8 +60,10 @@ export interface FormatInfo {
   thumbnail: boolean
   /** WASM の view が、詳細に出す画像を作る。 */
   decoded?: boolean
-  /** 受け持つプラグインのスクリプト。mount・hover・embed を書き出していれば使う。 */
+  /** 受け持つプラグインのスクリプト。mount・thumb・hover・embed を書き出していれば使う。 */
   module?: string
+  /** スクリプトが thumb を書き出している。一覧のカードの画像をスクリプトが描く。 */
+  scriptThumb?: boolean
   /** アーカイブとして中のファイルを一覧できる。 */
   archive?: boolean
   /** 本体が読むショートカット。URL ごとに受け持つものが描く。 */
@@ -205,7 +207,8 @@ export interface PluginStatus {
 /** 素材を開けないときに、原因として出すプラグイン。 */
 export type Blocker = Pick<PluginStatus, 'id' | 'name' | 'dev' | 'state'>
 
-export interface HoverHost {
+/** 一覧のカードとホバー表示で、素材を受け持つスクリプトとそれに渡す API。 */
+export interface ItemUiHost {
   ui?: (item: Item, ui: UiRef) => { url: string; api: UiApi }
   /** ショートカットが指す URL の hover を受け持つ links のスクリプト。 */
   link?: (item: Item) => Promise<{ url: string; api: LinkApi } | undefined>

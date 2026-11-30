@@ -43,13 +43,13 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 
 | 種類     | `handles`                                          | WASM のロール                                                          | スクリプトの書き出し              |
 | -------- | -------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------- |
-| `format` | 拡張子（`.` なし）の配列                           | `thumbnail`・`view`・`details`・`excerpt`・`waveform`・`archive`・`call` | `mount`・`hover`・`embed`         |
+| `format` | 拡張子（`.` なし）の配列                           | `thumbnail`・`view`・`details`・`excerpt`・`waveform`・`archive`・`call` | `mount`・`thumb`・`hover`・`embed` |
 | `link`   | ホスト名の配列。サブドメインも含む                 | `link-thumbnail`・`link-details`・`link-excerpt`                       | `links`                           |
 | `note`   | コードブロックの言語名の配列                       | `code`                                                                 | `code`・`slash`                   |
 | `page`   | 指定しない                                         | `call`・`job`                                                          | `screens`                         |
 | `action` | 拡張子の配列、`all`（ノートを含む全項目）、`files`（ノートを除く全ファイル）のいずれか。ノートの拡張子は `md` | `menu`・`hook`                                                         |                                   |
 | `inspect` | 拡張子の配列                                      | `inspect`（必須）                                                      | `inspect`                         |
-| `folder` | フォルダの種類の名前の配列。英小文字・数字・`_`・`-` で、先頭は英小文字か数字 |                                                                        | `mount`・`kinds`                  |
+| `folder` | フォルダの種類の名前の配列。英小文字・数字・`_`・`-` で、先頭は英小文字か数字 |                                                                        | `mount`・`thumb`・`kinds`         |
 
 - プラグインが受け持つ機能は、WASM が export したロールとスクリプトが書き出したプロパティで決まる。`types` に書いた種類を受け持つものがなければエラーになる
 - 拡張子と言語名は小文字に正規化される
@@ -81,6 +81,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 ## format
 
 - 詳細表示はスクリプトの `mount` を先に使う。`mount` がないか `false` を返した場合は WASM の `view` が作った画像、アプリ本体が読める形式ならその表示に切り替わる
+- 一覧のカードのサムネイルはスクリプトの `thumb` を先に使う。`thumb` がないか `false` を返した場合は WASM の `thumbnail` の画像になる
 - WASM の `thumbnail` が返す `media` によって、詳細表示とノートへの埋め込みをアプリ本体の標準プレーヤーで表示できる（[wasm.md](wasm.md#thumbnail)）
 - `archive` を export した形式は、素材を開くと内容をフォルダのように表示する
 
@@ -132,8 +133,8 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 - 作成メニューから作ると、中が空のフォルダの素材を作って詳細表示で開く。中の用意は `mount` が行う
 - スクリプトからは `items.create` で作り、中は `items.files`・`readFile`・`readText`・`writeFile`・`removeFile` で読み書きする（[script.md](script.md#ライブラリの操作)）。job が作ったものは、スクリプトが受け取って書く
 - サムネイル・詳細表示・詳細の行・`inspect` は `format` と同じく受け持つ。WASM はフォルダを `folder` が `true` の `file` として受け取り、中を `host::entries`・`host::open-entry` で読む（[wasm.md](wasm.md)）
-- 一覧では本の形のカードで並び、サムネイルを表紙にする
-- 中を書き換えるとサムネイルを作り直す
+- 一覧では本の形のカードで並ぶ。表紙はスクリプトの `thumb` が描き、`thumb` がないか `false` を返すとサムネイルを表紙にする
+- 中を書き換えるとサムネイルを作り直し、`thumb` も描き直す
 - 詳細表示を描かないときやプラグインがないときは、詳細画面に中のファイルが並び、画像を大きく見られる
 
 ### assets

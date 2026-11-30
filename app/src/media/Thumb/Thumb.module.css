@@ -105,3 +105,9 @@
   inset: 0;
   margin: auto;
 }
+/* スクリプトの thumb が描く所 */
+.drawn {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}

@@ -555,6 +555,12 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
    */
   mount?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
   /**
+   * 一覧のカードのサムネイルを el 内に描画する。format とフォルダの素材で使い、WASM の thumbnail の画像より優先する。フォルダの素材のカードでは表紙の部分を描く。
+   * el はカードの画像の大きさを持つ。カードはボタンなので、操作できる要素は置かない。戻り値の関数は、カードが破棄されるときと、素材が変わって描き直す前に呼ばれる。
+   * false（または false になる Promise）を返すと、WASM の thumbnail の画像に切り替わる。
+   */
+  thumb?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
+  /**
    * サムネイルにカーソルを合わせたときのホバー表示を el 内に描画する。戻り値の関数はカーソルが離れたときに呼ばれる。
    * カーソルが乗っている 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能。
    */

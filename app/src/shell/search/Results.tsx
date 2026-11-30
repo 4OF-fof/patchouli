@@ -344,7 +344,7 @@ export function Tiles(props: TilesProps) {
               onRun={() => props.onPick(it)}
             >
               <span class={styles.tileThumb}>
-                <Show when={isFolderItem(it.ext)} fallback={<Thumb {...thumbOf(it, 'M')} menu={false} />}>
+                <Show when={isFolderItem(it.ext)} fallback={<Thumb {...thumbOf(it, 'M')} menu={false} card={it} />}>
                   <Book item={it} menu={false} />
                 </Show>
                 <Show when={props.checked?.(it)}>

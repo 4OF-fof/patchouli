@@ -34,7 +34,7 @@ const checkSdk = (v: unknown) => {
     throw new Error(`スクリプトの SDK バージョン（${v}）に互換性がないため、読み込めません`)
 }
 
-const MODULE_FNS = ['mount', 'hover', 'embed']
+const MODULE_FNS = ['mount', 'thumb', 'hover', 'embed']
 const LINK_FNS = ['mount', 'hover', 'embed']
 
 const isFn = (v: unknown) => v === undefined || typeof v === 'function'

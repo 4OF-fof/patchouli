@@ -1,9 +1,10 @@
-import { Show, createContext, createSignal, onCleanup, onSettled, useContext } from 'solid-js'
+import { Show, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import type { Item } from '../../model/library'
 import { prefs } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
-import type { Fit, HoverHost } from '../../plugins/types'
+import { useItemUi } from '../../plugins/itemUi'
+import type { Fit } from '../../plugins/types'
 import { loadUi } from '../../plugins/ui'
 import { type Host as UiHost, useHost } from '@patchouli/ui'
 import { clock } from '../PlayerBar/clock'
@@ -12,17 +13,13 @@ import styles from './HoverPreview.module.css'
 
 type Draw = (el: HTMLElement, host: () => UiHost) => void | (() => void)
 
-const Host = createContext<HoverHost>({})
-
-export const HoverHostProvider = Host
-
 export interface HoverOptions {
   clock?: boolean
 }
 
 export function useHoverPreview() {
   const formats = useFormats()
-  const host = useContext(Host)
+  const host = useItemUi()
   return (it: Item, opts?: HoverOptions): (() => JSX.Element) | undefined => {
     if (!prefs().hoverPreview) return undefined
     const f = it.note ? undefined : formats().get(it.ext)

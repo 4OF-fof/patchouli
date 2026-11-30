@@ -39,7 +39,7 @@ import { type Library, hasTag, tagClash } from './model/library'
 import type { SmartFolder } from './model/smartFolder'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
-import { HoverHostProvider } from './media/HoverPreview/HoverPreview'
+import { ItemUiProvider } from './plugins/itemUi'
 import { type Into, asNewTab, inNewTab } from './shell/tabs/newTab'
 import { Search, type SearchMode } from './shell/search/Search'
 import { PopoutWindow } from './shell/frame/PopoutWindow'
@@ -352,7 +352,7 @@ export function App(props: AppProps) {
     itemPicker,
     reloading,
     answerReload,
-    hoverHost,
+    itemUi,
     clashNotice,
   } = plugins
 
@@ -649,7 +649,7 @@ export function App(props: AppProps) {
               <ThumbSeenProvider value={seenThumbs ?? (() => () => {})}>
                 <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
                   <SelectionProvider value={selection}>
-                    <HoverHostProvider value={hoverHost}>
+                    <ItemUiProvider value={itemUi}>
                       <Frame
                         sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
                         sidebarOpen={sidebarOpen()}
@@ -965,7 +965,7 @@ export function App(props: AppProps) {
                           )}
                         </Presence>
                       </Frame>
-                    </HoverHostProvider>
+                    </ItemUiProvider>
                   </SelectionProvider>
                 </ItemMenuProvider>
               </ThumbSeenProvider>

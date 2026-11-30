@@ -15,7 +15,7 @@ import type { UiApi, UiItem } from '../plugins/ui'
 import { isFolderItem } from '../model/folder'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
-import type { Blocker, HoverHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
+import type { Blocker, ItemUiHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from './view'
 import { noteSyntax as syntaxFor } from '../editor/codeView'
@@ -355,7 +355,7 @@ export function createPlugins(d: PluginsDeps) {
     openLink: (url: string) => void openUrl(url),
   }
   const { uiApi, uiUrl, itemView, linkOf } = backend
-  const hoverHost: HoverHost = {
+  const itemUi: ItemUiHost = {
     ui:
       uiApi &&
       uiUrl &&
@@ -441,7 +441,7 @@ export function createPlugins(d: PluginsDeps) {
     /** 入れてあるプラグイン。読み込むまでは空 */
     pluginOf: (id: string) => statuses().find((p) => p.id === id),
     viewHost,
-    hoverHost,
+    itemUi,
     clashes,
     clashNotice,
   }

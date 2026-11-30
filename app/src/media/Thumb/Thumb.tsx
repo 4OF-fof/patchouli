@@ -1,10 +1,23 @@
-import { type Accessor, Show, createContext, createEffect, createSignal, useContext } from 'solid-js'
+import {
+  type Accessor,
+  Show,
+  createContext,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onSettled,
+  untrack,
+  useContext,
+} from 'solid-js'
 import type { MenuAt } from '../../app/plugins'
 import type { Watch } from '../../app/seen'
 import { isFolderItem, splitType } from '../../model/folder'
+import type { Item } from '../../model/library'
 import { useFormats } from '../../plugins/formats'
+import { useItemUi } from '../../plugins/itemUi'
 import type { Fit } from '../../plugins/types'
-import { Icon, type IconRef, Spinner } from '@patchouli/ui'
+import { type UiApi, loadUi } from '../../plugins/ui'
+import { Icon, type IconRef, Spinner, useHost } from '@patchouli/ui'
 import styles from './Thumb.module.css'
 
 const Making = createContext<(id: string) => boolean>(() => false)
@@ -59,6 +72,43 @@ export interface ThumbProps {
   /** false なら、右クリックしてもメニューを出さない。 */
   menu?: boolean
   class?: string
+  /** 一覧のカードの項目。形式のスクリプトが thumb を書き出していれば、画像の代わりにスクリプトが描く */
+  card?: Item
+  /** スクリプトの thumb が描かなかったとき */
+  onDecline?: () => void
+}
+
+/** スクリプトの thumb が描くカードの画像。false を返したら onDecline を呼ぶ。 */
+function ScriptThumb(props: { url: string; api: UiApi; onDecline: () => void }) {
+  let el!: HTMLSpanElement
+  let off: (() => void) | undefined
+  let closed = false
+  const host = useHost()
+  const decline = () => {
+    if (!closed) props.onDecline()
+  }
+  onSettled(() => {
+    loadUi(props.url)
+      .then(async (mod) => (closed || !mod.thumb ? false : mod.thumb(el, props.api, host)))
+      .then((r) => {
+        if (r === false) decline()
+        else if (closed) r?.()
+        else off = r ?? undefined
+      })
+      .catch((e: unknown) => {
+        console.warn('カードの画像を描けない', e)
+        decline()
+      })
+  })
+  onCleanup(() => {
+    closed = true
+    try {
+      off?.()
+    } catch (e) {
+      console.warn('カードの画像を閉じられない', e)
+    }
+  })
+  return <span ref={el} class={styles.drawn} />
 }
 
 interface Face {
@@ -105,7 +155,18 @@ export function Thumb(props: ThumbProps) {
     if (f?.link && !isMaking()) return { icon: 'globe', label: props.label ?? label }
     return props.failed ? { icon: 'imageOff' } : undefined
   }
-  const waiting = () => !props.src && !props.note && !face() && isMaking()
+  const itemUi = useItemUi()
+  /** スクリプトが描かなかったときの鍵。素材が変わって鍵が変われば描かせ直す。 */
+  const [declined, setDeclined] = createSignal<string>()
+  const drawn = () => {
+    const it = props.card
+    const f = it && formats().get(it.ext)
+    if (!it || !f?.scriptThumb || !f.plugin || !f.module || !itemUi.ui) return undefined
+    const key = `${it.id}:${it.mtime ?? ''}:${it.thumb ?? ''}`
+    return key === declined() ? undefined : { key, it, ui: { plugin: f.plugin, module: f.module } }
+  }
+  const drawKey = () => drawn()?.key
+  const waiting = () => !drawKey() && !props.src && !props.note && !face() && isMaking()
   const watch = useContext(Seen)
   const [el, setEl] = createSignal<HTMLElement>()
   createEffect(
@@ -121,14 +182,30 @@ export function Thumb(props: ThumbProps) {
       ref={setEl}
       class={`${styles.root} ${props.class ?? ''}`}
       data-note={!!props.note}
-      data-fit={props.src ? (props.fit ?? 'center') : undefined}
+      data-fit={props.src && !drawKey() ? (props.fit ?? 'center') : undefined}
       data-selected={props.selected}
       onContextMenu={onContextMenu}
       style={{
         height: props.height ? `${props.height}px` : undefined,
       }}
     >
-      {props.src && !props.note && !props.icon && (
+      <Show when={drawKey()} keyed>
+        {(key: string) => {
+          const d = untrack(drawn)!
+          const p = itemUi.ui!(d.it, d.ui)
+          return (
+            <ScriptThumb
+              url={p.url}
+              api={p.api}
+              onDecline={() => {
+                setDeclined(key)
+                props.onDecline?.()
+              }}
+            />
+          )
+        }}
+      </Show>
+      {props.src && !props.note && !props.icon && !drawKey() && (
         <img
           ref={waitLoad}
           class={styles.img}
@@ -147,7 +224,7 @@ export function Thumb(props: ThumbProps) {
           {props.excerpt}
         </>
       )}
-      <Show when={face()}>
+      <Show when={drawKey() ? undefined : face()}>
         {(f) => (
           <span class={styles.face}>
             {f().image ? (

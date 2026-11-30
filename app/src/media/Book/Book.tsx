@@ -1,4 +1,4 @@
-import { Show } from 'solid-js'
+import { Show, createSignal } from 'solid-js'
 import { splitType } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
 import { useFormats } from '../../plugins/formats'
@@ -13,14 +13,21 @@ export interface BookProps {
   class?: string
 }
 
-/** フォルダの素材のカード。左に背を付け、表紙の画像の下に名前と種類を出す。表紙の画像がなければ、種類のアイコンと名前を表紙にする。 */
+/**
+ * フォルダの素材のカード。左に背を付け、表紙の画像の下に名前と種類を出す。表紙はスクリプトの thumb が描き、なければ WASM の thumbnail の画像を出す。
+ * どちらもなければ、種類のアイコンと名前を表紙にする。
+ */
 export function Book(props: BookProps) {
   const formats = useFormats()
   const making = useThumbMaking()
   const menu = useItemMenu()
   const kind = () => formats().get(props.item.ext)
   const icon = () => kind()?.icon ?? 'folder'
-  const cover = () => !!props.item.thumb || making(props.item.id)
+  /** スクリプトが描かなかったときの素材の版。素材が変われば描かせ直す。 */
+  const version = () => `${props.item.mtime ?? ''}:${props.item.thumb ?? ''}`
+  const [declined, setDeclined] = createSignal<string>()
+  const drawn = () => !!kind()?.scriptThumb && declined() !== version()
+  const cover = () => drawn() || !!props.item.thumb || making(props.item.id)
   const onContextMenu = (e: MouseEvent) => {
     if (!menu || props.menu === false) return
     e.preventDefault()
@@ -42,7 +49,7 @@ export function Book(props: BookProps) {
           }
         >
           <span class={styles.cover}>
-            <Thumb {...thumbOf(props.item)} menu={false} />
+            <Thumb {...thumbOf(props.item)} menu={false} card={props.item} onDecline={() => setDeclined(version())} />
           </span>
           <span class={styles.name}>{props.item.name}</span>
         </Show>
