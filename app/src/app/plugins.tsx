@@ -1,5 +1,5 @@
 import { type Accessor, createEffect, createMemo, createSignal } from 'solid-js'
-import type { Json, OpenOptions, PageApi, PickOptions } from '../../plugins/sdk'
+import type { FolderItemPage, Json, OpenOptions, PageApi, PickOptions } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
@@ -10,6 +10,9 @@ import { Picker } from '../shell/search/Picker'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
+import { libraryItemOf } from '../plugins/libraryItem'
+import type { UiApi, UiItem } from '../plugins/ui'
+import { isFolderItem } from '../model/folder'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, HoverHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
@@ -171,6 +174,43 @@ export function createPlugins(d: PluginsDeps) {
     },
     toast: (message, opts) => notify(message, opts?.level ?? 'info', opts?.action && { action: opts.action }),
   })
+  const itemSubs = new Set<() => void>()
+  createEffect(
+    () => lib(),
+    () => {
+      for (const fn of itemSubs) fn()
+    },
+    { defer: true },
+  )
+  const itemOf = (it: Item) => libraryItemOf(it, lib(), new Set(lib().pins))
+  /** フォルダの素材の詳細表示に足す口。 */
+  const folderItemPage = (plugin: string): FolderItemPage => ({
+    ...pageOf(plugin),
+    libraryItems: () => {
+      const pins = new Set(lib().pins)
+      return lib().items.map((it) => libraryItemOf(it, lib(), pins))
+    },
+    findItem: (id) => {
+      const it = lib().byId.get(id)
+      return it && itemOf(it)
+    },
+    onItemsChange: (fn) => {
+      itemSubs.add(fn)
+      return () => itemSubs.delete(fn)
+    },
+    open: (id, opts) => {
+      const it = lib().byId.get(id)
+      if (!it) throw new Error(`項目「${id}」が見つかりません`)
+      if (opts?.peek) return d.peekItem(id)
+      const to: View = it.note
+        ? { s: 'note', id }
+        : lib().formats.get(it.ext)?.archive
+          ? { s: 'archive', id, name: it.name, path: '' }
+          : { s: 'asset', list: [id], index: 0 }
+      openWith(to, opts)
+    },
+    openTag: (tag, opts) => openWith({ s: 'tag', tag }, opts),
+  })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),
     view: backend.itemView,
@@ -297,9 +337,16 @@ export function createPlugins(d: PluginsDeps) {
       await setEnabled(p.id, p.dev, true)
       await reloadPlugins(true)
     })
+  const makeUi = backend.uiApi
+  const viewUi =
+    makeUi &&
+    ((item: UiItem, plugin: string): UiApi => {
+      const a = makeUi(item, plugin)
+      return isFolderItem(item.ext) ? { ...a, page: folderItemPage(plugin) } : a
+    })
   const viewHost = backend.itemView && {
     view: backend.itemView,
-    ui: backend.uiApi,
+    ui: viewUi,
     waveform: backend.waveform,
     details: backend.itemDetails,
     linkOf: backend.linkOf,

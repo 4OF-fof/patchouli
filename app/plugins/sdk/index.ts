@@ -144,6 +144,19 @@ export interface Api<T extends PluginTypes = PluginTypes> extends Caller<Methods
    * 対象プラグインが有効かつ最小バージョンを満たしている場合のみ呼び出し可能。
    */
   plugin<M extends object = AnyMethods>(id: string): Caller<M>
+  /** フォルダの素材の詳細表示（mount）でだけある。call と jobs には plugin.json の page が要る。 */
+  page?: FolderItemPage<T>
+}
+
+/** フォルダの素材の詳細表示に渡す、page の口とライブラリの読み取り。 */
+export interface FolderItemPage<T extends PluginTypes = PluginTypes> extends PageApi<T> {
+  /** 現在のライブラリ内の全項目。 */
+  libraryItems(): LibraryItem[]
+  findItem(id: string): LibraryItem | undefined
+  /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
+  onItemsChange(fn: () => void): () => void
+  open(id: string, opts?: OpenOptions): void
+  openTag(tag: string, opts?: OpenOptions): void
 }
 
 /** ファイルの詳細欄に追加する 1 行。 */

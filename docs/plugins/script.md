@@ -150,6 +150,7 @@ export default definePlugin({
 | `read(offset, length)` | ファイル内容を `Uint8Array` で読み取る。1 回につき最大 16 MB。フォルダの素材の中は `items.readFile` などで読む |
 | `call(method, args?)`  | 同じプラグインの WASM の `call` を呼び出す                                                              |
 | `plugin(id).call(...)` | `dependencies` の `plugins` に指定した依存プラグインの WASM の `call` を呼び出す。対象が有効かつ最小バージョンを満たす場合のみ |
+| `page`                 | フォルダの素材の `mount` でだけある。[page の WASM と画面](#page-の-wasm-と画面)のメソッドと、画面の API と同じ `libraryItems()`・`findItem(id)`・`onItemsChange(fn)`・`open(id)`・`openTag(tag)` を持つ。`call` と `jobs` には `plugin.json` の `page` が要る |
 
 ## links
 
