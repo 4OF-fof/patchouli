@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Item, facesOf, thumbOf } from '../../model/library'
-import { PageBar, PageSide } from '@patchouli/frame'
+import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState, IconButton } from '@patchouli/ui'
 import {
@@ -17,7 +17,6 @@ import {
   createCollection,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
-import { LibraryTree } from '../collection/LibraryTree'
 import { SaveSmartFolder } from '../collection/SaveSmartFolder'
 import { useFolderActions } from '../folder/actions'
 import styles from '../collection/Collection.module.css'
@@ -100,9 +99,6 @@ export function AllPage() {
         <ItemSort c={c} />
         <FilterToggle c={c} />
       </PageBar>
-      <PageSide>
-        <LibraryTree onMenu={actions.menu} />
-      </PageSide>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
           <FilterChips c={c} shown={lib().items.filter(c.match()).length} total={total()} />

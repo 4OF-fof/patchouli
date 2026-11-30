@@ -3,7 +3,7 @@ import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Folder, extensionOf, folderIcon, folderScreen } from '../../model/folder'
 import { type Item, facesOf, thumbOf } from '../../model/library'
-import { PageBar, PageSide } from '@patchouli/frame'
+import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { Button, EmptyState, IconButton } from '@patchouli/ui'
 import {
@@ -18,7 +18,6 @@ import {
   createCollection,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
-import { LibraryTree } from '../collection/LibraryTree'
 import { useFolderActions } from './actions'
 import { MissingNotice } from './MissingNotice'
 import styles from '../collection/Collection.module.css'
@@ -88,9 +87,6 @@ export function PlainFolder(props: { folder: Folder }) {
         <ItemSort c={c} />
         <FilterToggle c={c} />
       </PageBar>
-      <PageSide>
-        <LibraryTree current={id()} onMenu={actions.menu} />
-      </PageSide>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
           <Show when={!screen() && type()}>

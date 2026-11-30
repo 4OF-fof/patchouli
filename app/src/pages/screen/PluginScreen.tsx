@@ -1,5 +1,5 @@
 import { type JSX, Portal } from '@solidjs/web'
-import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
+import { Show, createEffect, createMemo, createSignal } from 'solid-js'
 import type { ItemListShow, Json, LibraryItem, OpFolder, OpenOptions, ScreenApi } from '../../../plugins/sdk'
 import type { View } from '../../app/view'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
@@ -7,7 +7,7 @@ import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
 import { libraryItemOf } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
-import { PageBar, PageSide } from '@patchouli/frame'
+import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState } from '@patchouli/ui'
 import { FilterToggle, ItemSort, ViewTools, createCollection } from '../collection/collection'
@@ -60,8 +60,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
   const band = { meta: document.createElement('span'), tools: document.createElement('span') }
   band.meta.className = styles.band
   band.tools.className = styles.band
-  const side = document.createElement('div')
-  side.className = styles.side
   const list = document.createElement('div')
   list.className = styles.list
   const [shown, setShown] = createSignal<ItemListShow>()
@@ -70,10 +68,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
     return p ? itemsOf(lib(), p) : []
   })
   const c = createCollection({ kind: `screen:${v.plugin}`, items: listed, facets: ['kind', 'tag', 'age', 'state'] })
-  const [sided, setSided] = createSignal(false)
-  const watchSide = new MutationObserver(() => setSided(side.childElementCount > 0))
-  watchSide.observe(side, { childList: true })
-  onCleanup(() => watchSide.disconnect())
   const folderOf = (id: string): OpFolder | undefined => {
     const f = lib().folderBy.get(id)
     return (
@@ -121,7 +115,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
     },
     openTag: (tag, opts) => openView({ s: 'tag', tag }, opts),
     band,
-    side,
     list: {
       el: list,
       show: (p) => setShown({ ...p, ...(p.tags && { tags: [...p.tags] }), ...(p.exts && { exts: [...p.exts] }) }),
@@ -144,9 +137,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
             <ScreenList show={p()} all={listed()} c={c} />
           </Portal>
         )}
-      </Show>
-      <Show when={sided()}>
-        <PageSide>{side}</PageSide>
       </Show>
       <Show
         when={url()}

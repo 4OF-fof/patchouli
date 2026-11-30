@@ -1,16 +1,6 @@
 import { Show, children, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import {
-  Band,
-  BandSlotsProvider,
-  PaneHead,
-  PaneTools,
-  type SideSlot,
-  SideSlotProvider,
-  TabPane,
-  createSideSlot,
-  paneWith,
-} from '@patchouli/frame'
+import { Band, BandSlotsProvider, PaneHead, PaneTools, TabPane, paneWith } from '@patchouli/frame'
 import { useNav, useViews } from '../../app/services'
 import type { Tab } from '../../app/view'
 import { MAIN_WIN, type Workspace, splitSpace } from '../../app/workspace'
@@ -22,15 +12,6 @@ const bodies = new WeakMap<Tab, HTMLElement>()
 
 /** タブの、帯の下の中の画面を置く所。通知をそのペインに出すために使う。 */
 export const tabBody = (t: Tab) => bodies.get(t)
-
-const sides = new WeakMap<Tab, SideSlot>()
-
-/** タブの page がサイドバーの「画面ごとの表示」に描くものの入れ物。サイドバーとタブの画面のどちらが先に求めても同じものを返す */
-export const tabSide = (t: Tab) => {
-  let s = sides.get(t)
-  if (!s) sides.set(t, (s = createSideSlot()))
-  return s
-}
 
 export interface TabViewProps {
   tab: Tab
@@ -137,9 +118,7 @@ export function TabView(props: TabViewProps) {
       }
     >
       <PageProvider value={page}>
-        <BandSlotsProvider value={{ meta, tools }}>
-          <SideSlotProvider value={tabSide(t)}>{props.page(t)}</SideSlotProvider>
-        </BandSlotsProvider>
+        <BandSlotsProvider value={{ meta, tools }}>{props.page(t)}</BandSlotsProvider>
       </PageProvider>
       <TabSelectionBar />
     </TabPane>

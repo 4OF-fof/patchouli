@@ -18,14 +18,6 @@
   margin-left: calc(-1 * var(--space-2));
   user-select: none;
 }
-/* 真ん中に出すものの切り替え。押していない方も面の上に置いて、2 つで 1 組に見せる */
-.views {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--hover);
-}
 /* 幅をそろえて --cols 個ずつ折り返し、数の少ない最後の段は中央に寄せる */
 .apps {
   --cols: 1;
@@ -61,24 +53,6 @@
 .app[aria-current='page'] {
   background: var(--accent-soft);
   color: var(--ink);
-}
-.scroll[hidden],
-.page[hidden] {
-  display: none;
-}
-.page {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--space-6);
-}
-/* 画面が描いたものの入れ物。中身は自分でスクロールする */
-.side {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
 }
 .scroll {
   flex: 1;

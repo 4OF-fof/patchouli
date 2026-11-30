@@ -457,8 +457,6 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   openTag(tag: string, opts?: OpenOptions): void
   /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
   band: { meta: HTMLElement; tools: HTMLElement }
-  /** サイドバーの「画面ごとの表示」に置く要素の入れ物。子の要素があるあいだだけ選べる。サイドバーのない所では表示されない。 */
-  side: HTMLElement
   /** 本体が描く素材の一覧。 */
   list: ItemList
 }

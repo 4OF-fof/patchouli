@@ -52,7 +52,7 @@ import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './medi
 import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { hostOf } from './plugins/links'
-import { TabView, tabBody, tabSide } from './shell/tabs/TabView'
+import { TabView, tabBody } from './shell/tabs/TabView'
 import { SidebarFoot } from './shell/sidebar/SidebarFoot'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
@@ -204,7 +204,6 @@ export function App(props: AppProps) {
     dropPin,
     setPinSlots,
     eachPin,
-    tabIn,
   } = workspace
   /** 画面を持つタブ。行き先のタブとワークスペースのタブを 1 つの並びにして、ピン留めしても画面を作り直さない */
   const viewTabs = () => [...destTabs(), ...tabs()]
@@ -432,18 +431,10 @@ export function App(props: AppProps) {
         }),
       ]
     }
-    const page = () => {
-      const t = tabIn(k)
-      const s = t && tabSide(t)
-      return s?.used() ? s.el : undefined
-    }
     return (
       <Sidebar
         class={slot.class}
         head={slot.head}
-        view={prefs().sidebarView}
-        onView={(v) => setPrefs({ sidebarView: v })}
-        page={page()}
         apps={apps()}
         pinned={pinned()}
         onPinMove={movePin}

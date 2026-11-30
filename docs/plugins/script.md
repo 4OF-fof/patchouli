@@ -213,7 +213,6 @@ export default definePlugin({
 | `onItemsChange(fn)`                             | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`                      | 項目・タグを開く。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く。フォルダは `openFolder` で開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
-| `side`                                          | サイドバーの「画面ごとの表示」に置く要素の入れ物。子の要素があるあいだだけ選べ、ないときはタブの一覧を出す。縦に伸びる列なので、長い中身は自分でスクロールさせる。サイドバーのない所では表示されない |
 | `list.el`・`list.show(p)`                       | 本体が描く素材の一覧。`el` を画面に置いて `show` を呼ぶと、`p` の `{ folder?, deep?, tags?, exts? }` で絞った素材を本体の一覧と同じカードで並べる。`folder` を指定すると中のフォルダのカードも並ぶ。`show` を呼ぶと帯に表示・並べ替え・絞り込みの操作が出る。`el` は中でスクロールするので、高さは置いた先で決める |
 | `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
