@@ -123,7 +123,11 @@ export function Stage(props: StageProps) {
   onCleanup(() => revokeView(declined()?.view))
   const decline = (id: string) => {
     const v = viewReady()
-    if (v?.kind !== 'ui' || !v.fallback) return
+    if (v?.kind !== 'ui') return
+    if (!v.fallback) {
+      setDeclined({ id, view: null })
+      return
+    }
     v.fallback().then(
       (x) => setDeclined({ id, view: x }),
       () => setDeclined({ id, view: null }),

@@ -1630,11 +1630,11 @@ impl Registry {
         let then = if self.slot(ext, Part::View).is_some() {
             Some(ViewOut::Decoded)
         } else {
-            match media? {
-                Media::Image => Some(ViewOut::Image),
-                Media::Video => Some(ViewOut::Video),
-                Media::Audio => Some(ViewOut::Audio),
-                Media::Unknown => None,
+            match media {
+                Some(Media::Image) => Some(ViewOut::Image),
+                Some(Media::Video) => Some(ViewOut::Video),
+                Some(Media::Audio) => Some(ViewOut::Audio),
+                Some(Media::Unknown) | None => None,
             }
         };
         match self.format_owner(ext).and_then(|(i, _)| self.ui(i)) {
