@@ -219,7 +219,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
               setRenaming(true)
             },
           },
-          { label: '複製', icon: 'copy', onSelect: duplicate },
+          { label: '複製', icon: 'duplicate', onSelect: duplicate },
           { label: '書き出し', icon: 'export', onSelect: () => void exportCurrent() },
           'separator',
           { label: '削除', icon: 'trash', danger: true, onSelect: () => setDeleting(true) },
