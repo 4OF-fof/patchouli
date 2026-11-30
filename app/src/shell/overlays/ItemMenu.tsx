@@ -58,7 +58,7 @@ const pick = (xs: (MenuAction | false | undefined)[]) => xs.filter((x): x is Men
 
 type Next = 'place' | 'tags' | 'rename'
 
-const iconOf = (it: Item): IconName =>
+export const itemIcon = (it: Item): IconName =>
   it.note
     ? 'note'
     : it.media === 'image'
@@ -191,7 +191,7 @@ export function ItemMenu(props: ItemMenuProps) {
       !props.onScreen && (
         <div class={styles.head}>
           <span class={styles.icon}>
-            <Icon name={iconOf(it)} size={20} />
+            <Icon name={itemIcon(it)} size={20} />
           </span>
           <span class={styles.summary}>
             <span class={styles.name}>{it.name}</span>

@@ -22,6 +22,8 @@ export interface Prefs {
   scheme: string
   /** サイドバーを重ねずに左のペインとして出すか */
   sidebarPinned: boolean
+  /** サイドバーの真ん中に出すもの。page は今の画面が描いたもので、描かない画面ではタブを出す */
+  sidebarView: 'tabs' | 'page'
   /** page の種類ごとのカードの段の高さ（px） */
   cardSizes: Partial<Record<string, number>>
   sort: Sort
@@ -44,6 +46,7 @@ export const DEFAULT_PREFS: Prefs = {
   theme: 'dark',
   scheme: 'standard',
   sidebarPinned: false,
+  sidebarView: 'tabs',
   cardSizes: {},
   sort: 'moved',
   hoverPreview: true,
@@ -64,6 +67,7 @@ const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
   theme: ['system', 'light', 'dark'],
   scheme: ['standard'],
   sidebarPinned: [true, false],
+  sidebarView: ['tabs', 'page'],
   sort: ['moved', 'name', 'kind'],
   hoverPreview: [true, false],
   hoverSound: [true, false],
@@ -97,6 +101,7 @@ const read = (): Prefs => {
       theme: pick(saved, 'theme'),
       scheme: typeof saved.scheme === 'string' ? saved.scheme : DEFAULT_PREFS.scheme,
       sidebarPinned: pick(saved, 'sidebarPinned'),
+      sidebarView: pick(saved, 'sidebarView'),
       cardSizes: sizesOf(saved.cardSizes),
       sort: pick(saved, 'sort'),
       hoverPreview: pick(saved, 'hoverPreview'),

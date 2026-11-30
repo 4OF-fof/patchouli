@@ -1,0 +1,121 @@
+.root {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.head {
+  height: var(--h-md);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-8);
+}
+.title {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+/* 行は見える所だけ描くので、高さを --row で決めて位置を計算する */
+.tree {
+  --row: var(--h-md);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.rows {
+  position: relative;
+}
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--row);
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--depth, 0) * var(--space-12));
+  border-radius: var(--radius-sm);
+  color: var(--ink-2);
+  font-size: var(--fs-control);
+}
+.row:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.row[data-current] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.twist,
+.gap {
+  width: var(--space-16);
+  height: 100%;
+  flex: none;
+}
+.twist {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.twist:hover {
+  color: var(--ink);
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-8) 0 var(--space-2);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.twist:focus-visible,
+.name:focus-visible {
+  outline-offset: -2px;
+}
+.icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.row[data-current] .icon {
+  color: inherit;
+}
+.label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.count {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.row[data-current] .count {
+  color: inherit;
+}
+.empty {
+  margin: 0;
+  padding: var(--space-8);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}

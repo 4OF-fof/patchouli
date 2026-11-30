@@ -1,6 +1,6 @@
-import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js'
+import { For, Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon, type IconRef } from '@patchouli/ui'
+import { Icon, IconButton, type IconRef } from '@patchouli/ui'
 import { type Drag, type TabSlots, carrying, dragTab, shiftOf } from '../tabs/row'
 import styles from './Sidebar.module.css'
 
@@ -17,9 +17,17 @@ export interface SidebarEntry {
   onSelect: () => void
 }
 
+/** サイドバーの真ん中に出すもの。tabs はピンとタブ、page は今の画面が描いたもの。 */
+export type SidebarView = 'tabs' | 'page'
+
 export interface SidebarProps {
-  /** 上端の行に置くもの（サイドバーの開閉のボタン）。なければ行を出さない。 */
+  /** 上端の行に置くもの（サイドバーの開閉のボタン）。head も onView もなければ行を出さない。 */
   head?: JSX.Element
+  view?: SidebarView
+  /** 上端の行に、真ん中に出すものの切り替えを置く。 */
+  onView?: (v: SidebarView) => void
+  /** 今の画面が描いたものの入れ物。なければ「画面ごとの表示」は選べず、ピンとタブを出す。 */
+  page?: HTMLElement
   /** アイコンだけで並べるアプリ。名前はツールチップで出す。 */
   apps: SidebarEntry[]
   /** ピン留めした行き先。 */
@@ -61,11 +69,26 @@ const entry = (p: SidebarEntry) => (
 
 /**
  * 窓の左のサイドバー。上からアプリのアイコン、ピン、この窓のタブを並べ、下端に foot を置く。
+ * 「画面ごとの表示」では、ピンとタブの代わりに今の画面が描いたものを出す。
  * 上端の行は窓をつかんで動かす所を兼ねる。ピンはドラッグで並べ替え、欄の外へ運べる。運んできたタブも受ける
  */
 export function Sidebar(props: SidebarProps) {
   let root: HTMLElement | undefined
   let list: HTMLDivElement | undefined
+  let holder: HTMLDivElement | undefined
+  const showPage = () => props.view === 'page' && !!props.page
+  // 入れ物はタブごとに 1 つで、固定したサイドバーと重ねたサイドバーのどちらにも動くので、自分の所にあるときだけ外す
+  createEffect(
+    () => props.page,
+    (el) => {
+      if (!el || !holder) return undefined
+      const at = holder
+      at.replaceChildren(el)
+      return () => {
+        if (el.parentNode === at) el.remove()
+      }
+    },
+  )
   const fixed = () => props.pinned.filter((p) => p.fixed)
   const movable = () => props.pinned.filter((p) => !p.fixed)
   const [drag, setDrag] = createSignal<Drag>()
@@ -116,9 +139,30 @@ export function Sidebar(props: SidebarProps) {
   onCleanup(() => props.pinSlots?.(undefined))
   return (
     <nav ref={root} class={[styles.root, props.class]} aria-label="サイドバー">
-      <Show when={props.head}>
-        <div class={styles.head} data-tauri-drag-region>
+      <Show when={props.head || props.onView}>
+        <div class={styles.head} data-tauri-drag-region={props.head !== undefined || undefined}>
           {props.head}
+          <Show when={props.onView}>
+            {(onView) => (
+              <div class={styles.views} role="group" aria-label="サイドバーの表示">
+                <IconButton
+                  size="sm"
+                  icon="list"
+                  label="タブの一覧"
+                  pressed={!showPage()}
+                  onClick={() => onView()('tabs')}
+                />
+                <IconButton
+                  size="sm"
+                  icon="tree"
+                  label="画面ごとの表示"
+                  pressed={showPage()}
+                  disabled={!props.page}
+                  onClick={() => onView()('page')}
+                />
+              </div>
+            )}
+          </Show>
         </div>
       </Show>
       <div class={styles.apps} style={{ '--cols': appColumns(props.apps.length) }}>
@@ -137,7 +181,8 @@ export function Sidebar(props: SidebarProps) {
           )}
         </For>
       </div>
-      <div class={styles.scroll}>
+      <div class={styles.page} ref={holder} hidden={!showPage()} />
+      <div class={styles.scroll} hidden={showPage()}>
         <div
           ref={list}
           class={styles.list}
