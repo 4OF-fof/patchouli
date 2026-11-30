@@ -66,6 +66,8 @@ export interface EditsDeps {
   eachPin: (f: (v: View) => View) => void
   go: (v: View) => void
   forget: (ids: string[]) => void
+  /** 消えた拡張フォルダの画面をタブから外す。 */
+  forgetFolders: (ids: string[]) => void
   orphans?: Orphan[]
   persist: (job: () => Promise<void>) => void
   notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'icon' | 'action' | 'onExpire'>) => void
@@ -76,7 +78,7 @@ export interface EditsDeps {
 /** 項目・タグ・プロジェクトを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
   const { backend, lib, setLib, folders, setFolders, smartFolders, setSmartFolders, saveState } = d
-  const { selection, eachStack, eachPin, go, forget, persist, notify, fail, failLoad } = d
+  const { selection, eachStack, eachPin, go, forget, forgetFolders, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
     const it = lib().byId.get(id)
@@ -475,10 +477,7 @@ export function createEdits(d: EditsDeps) {
     persist(async () => {
       await del(id)
       setFolders(folders().filter((x) => x.id !== id))
-      eachStack((s) => {
-        const rest = s.filter((v) => !(v.s === 'folder' && v.id === id))
-        return rest.length ? rest : [{ s: 'all' }]
-      })
+      forgetFolders([id])
       notify(`「${f.name}」をごみ箱に移動しました`, 'success')
     })
   }

@@ -66,6 +66,7 @@ export interface BackgroundDeps {
   backend: Backend
   lib: Accessor<Library>
   setLib: (l: Library) => void
+  folders: Accessor<Folder[]>
   setFolders: (f: Folder[]) => void
   setSmartFolders: (f: SmartFolder[]) => void
   setOrphans: (o: Orphan[]) => void
@@ -76,13 +77,15 @@ export interface BackgroundDeps {
   editors: Map<number, NoteEditorApi>
   approveTags: (id: string, d: TidyDecision) => void
   forget: (ids: string[]) => void
+  /** 消えた拡張フォルダの画面をタブから外す。 */
+  forgetFolders: (ids: string[]) => void
   notify: (message: string, level: ToastLevel) => void
 }
 
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
-  const { backend, lib, setLib, setFolders, setSmartFolders, setOrphans, setOrphansHeld } = d
-  const { currentTab, view, peek, editors, approveTags, forget, notify } = d
+  const { backend, lib, setLib, folders, setFolders, setSmartFolders, setOrphans, setOrphansHeld } = d
+  const { currentTab, view, peek, editors, approveTags, forget, forgetFolders, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
   let infos = new Map<string, ThumbInfo>()
@@ -127,7 +130,12 @@ export function createBackground(d: BackgroundDeps) {
     backend.onChanged?.((c) => {
       const s = c.state
       setLib(withChanged(lib(), c.items, c.removed, c.projects, c.tagCovers, s?.pins, c.groups))
-      if (c.folders) setFolders(c.folders)
+      if (c.folders) {
+        const now = new Set(c.folders.map((f) => f.id))
+        const gone = folders().flatMap((f) => (now.has(f.id) ? [] : [f.id]))
+        setFolders(c.folders)
+        if (gone.length) forgetFolders(gone)
+      }
       if (c.removed.length) forget(c.removed)
       if (s?.smartFolders) setSmartFolders(s.smartFolders)
       if (c.orphans) {

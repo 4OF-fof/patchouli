@@ -178,6 +178,7 @@ export function App(props: AppProps) {
     stack,
     setStack,
     eachStack,
+    dropViews,
     openTab,
     openNewWindow,
     hostOfTab,
@@ -220,6 +221,8 @@ export function App(props: AppProps) {
     const f = folders().find((x) => x.id === id)
     return f && folderScreen(screens(), f.type)
   }
+  /** 消えた拡張フォルダの画面をタブから外す。 */
+  const forgetFolders = (ids: string[]) => dropViews((v) => v.s === 'folder' && ids.includes(v.id))
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchViewport(window))
   onSettled(() => watchPopouts())
@@ -279,6 +282,7 @@ export function App(props: AppProps) {
     eachPin,
     go,
     forget,
+    forgetFolders,
     orphans: props.orphans,
     persist,
     notify,
@@ -312,6 +316,7 @@ export function App(props: AppProps) {
     backend,
     lib,
     setLib,
+    folders,
     setFolders,
     setSmartFolders,
     setOrphans,
@@ -322,6 +327,7 @@ export function App(props: AppProps) {
     editors,
     approveTags,
     forget,
+    forgetFolders,
     notify,
   })
   const { suggestions, drag, making, waves, seenThumbs, activities, flatSub, intoNote } = background

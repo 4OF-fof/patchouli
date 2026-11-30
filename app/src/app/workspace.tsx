@@ -627,6 +627,19 @@ export function createWorkspace(d: WorkspaceDeps) {
     const k = winOf(s)
     apartPane(p, k, spacesIn(k).indexOf(s) + 1)
   }
+  /** drop が選ぶ画面をタブの段から外す。前の画面が残るタブはそれを出し、何も残らないタブは閉じる。 */
+  const dropViews = (drop: (v: View) => boolean) => {
+    for (const t of tabs()) {
+      const s = t.stack()
+      const rest = s.filter((v) => !drop(v))
+      if (rest.length === s.length) continue
+      if (rest.length) t.setStack(rest)
+      else {
+        closeTab(t.id)
+        flush()
+      }
+    }
+  }
   /** ペインのタブをすべて閉じる。 */
   const closePane = (pane: number) => {
     // 閉じたタブを外した並びを、次のタブを閉じる前に反映させる
@@ -1311,6 +1324,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     stack,
     setStack,
     eachStack,
+    dropViews,
     openTab,
     openNewWindow,
     dropPopped,
