@@ -420,22 +420,11 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
         <span class={styles.faint}>{props.folder.touched}</span>
       </span>
       <span class={styles.desc}>{props.folder.cover.text ?? ''}</span>
-      <Show
-        when={screen()}
-        fallback={
-          <span class={[styles.row, styles.missing]}>
-            <Icon name="warning" size={14} />
-            <span class={styles.ell}>{missingText(props.folder.type, plugin())}</span>
-          </span>
-        }
-      >
-        {(s) => (
-          <span class={styles.row}>
-            <span class={styles.ell}>{s().label}</span>
-            <span class={styles.grow} />
-            <span class={[styles.faint, styles.ell]}>{plugin()?.name ?? ''}</span>
-          </span>
-        )}
+      <Show when={!screen()}>
+        <span class={[styles.row, styles.missing]}>
+          <Icon name="warning" size={14} />
+          <span class={styles.ell}>{missingText(props.folder.type, plugin())}</span>
+        </span>
       </Show>
     </button>
   )
