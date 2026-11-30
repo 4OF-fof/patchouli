@@ -72,6 +72,8 @@ export interface OpFolder {
   mtime: number
   /** 中のファイルを素材として扱う。作ったときの plugin.json の folder の assets で決まる。中は items.* で読み書きする。 */
   assets: boolean
+  /** コレクションのページのカードの表紙。folders.setCover で書いたもの。 */
+  cover: { image?: string; text?: string }
 }
 
 /** 拡張フォルダの中のファイル。 */

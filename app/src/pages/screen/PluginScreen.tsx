@@ -69,12 +69,12 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
   onCleanup(() => watchSide.disconnect())
   const api: ScreenApi = {
     ...own,
-    ...plugins.pageOf(v.plugin),
+    ...plugins.pageOf(v.plugin, openView),
     targets: () => (v.targets ?? []).flatMap((id) => api.item(id) ?? []),
     project: () => projectRef(lib(), v.project ?? null) ?? undefined,
     folder: () => {
       const f = props.folder === undefined ? undefined : folders().find((x) => x.id === props.folder)
-      return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime, assets: f.assets }
+      return f && { id: f.id, name: f.name, type: f.type, mtime: f.mtime, assets: f.assets, cover: { ...f.cover } }
     },
     onFolderChange: (fn) => {
       folderSubs.add(fn)
@@ -108,10 +108,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
     openGroup: (id, opts) => {
       if (!lib().groupBy.has(id)) throw new Error(`グループ「${id}」が見つかりません`)
       openView({ s: 'group', id }, opts)
-    },
-    openFolder: (id, opts) => {
-      if (!folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
-      openView({ s: 'folder', id }, opts)
     },
     band,
     side,

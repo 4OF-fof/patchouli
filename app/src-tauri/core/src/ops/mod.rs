@@ -60,6 +60,11 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
     let op = list::op(method)
         .ok_or_else(|| Refused::NotFound(format!("操作「{method}」は存在しません")))?;
     let label = permission_label(op.permission);
+    if op.reach == Reach::Script && !matches!(caller, Caller::Script) {
+        return Err(Refused::Denied(format!(
+            "操作「{method}」は、スクリプトからだけ使えます"
+        )));
+    }
     match caller {
         Caller::Script => {}
         Caller::Remote(granted) => {
@@ -74,11 +79,6 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
             scope,
             action,
         } => {
-            if op.reach == Reach::Script {
-                return Err(Refused::Denied(format!(
-                    "操作「{method}」は、スクリプトからだけ使えます"
-                )));
-            }
             if !permissions.iter().any(|g| g == op.permission) {
                 return Err(Refused::Denied(format!(
                     "plugin.json の permissions に「{}」が記載されていないため、「{label}」は使えません",
@@ -274,7 +274,7 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
             .into_iter()
             .filter(|f| kind.as_ref().is_none_or(|k| *k == f.kind))
             .map(|f| {
-                json!({ "id": f.id, "name": f.name, "type": f.kind, "mtime": f.mtime, "assets": f.assets })
+                json!({ "id": f.id, "name": f.name, "type": f.kind, "mtime": f.mtime, "assets": f.assets, "cover": f.cover })
             })
             .collect();
         return Ok(json!({ "folders": folders }));

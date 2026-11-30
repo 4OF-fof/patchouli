@@ -155,8 +155,8 @@ export function createPlugins(d: PluginsDeps) {
       )}
     </Presence>
   )
-  /** プラグインの page の WASM と、そのプラグインの画面を開く口。 */
-  const pageOf = (plugin: string): PageApi => ({
+  /** プラグインの page の WASM と、そのプラグインの画面を開く口。open は拡張フォルダを開く所で、画面は自分のペインに開くものを渡す。 */
+  const pageOf = (plugin: string, open: (v: View, opts: OpenOptions | undefined) => void = openWith): PageApi => ({
     ...(backend.pageApi?.(plugin) ?? NO_PAGE),
     openScreen: (id, opts) => {
       const s = screens().find((x) => x.plugin === plugin && x.id === id)
@@ -165,7 +165,7 @@ export function createPlugins(d: PluginsDeps) {
     },
     openFolder: (id, opts) => {
       if (!d.folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
-      openWith({ s: 'folder', id }, opts)
+      open({ s: 'folder', id }, opts)
     },
     pickItems,
     inspection: async (id) => {

@@ -723,10 +723,3 @@ export function coverOf(lib: Library, p: Project, n: number) {
 
 export const coverTile = (it: Item) =>
   it.note ? { note: true, title: it.name, excerpt: it.excerpt ?? '' } : thumbOf(it)
-
-export function nextDue(p: Project): string | undefined {
-  return p.cover
-    .flatMap((c) => (c.type === 'todo' ? c.items : []))
-    .flatMap((x) => (!x.done && x.due ? [x.due] : []))
-    .toSorted()[0]
-}

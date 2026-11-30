@@ -209,7 +209,7 @@ export default definePlugin({
 | `targets()`                                     | 右クリックメニューから開いた際に選択されていた項目の配列。それ以外の経路では空 |
 | `project()`                                     | プロジェクトの右クリックメニューから開いた際のプロジェクトの `{ id, name }`。それ以外の経路では `undefined` |
 | `state()`                                       | `api.openScreen` の `state` で渡された値。渡されていなければ `undefined` |
-| `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime, assets }`。それ以外の経路では `undefined` |
+| `folder()`                                      | 拡張フォルダを開いた際の `{ id, name, type, mtime, assets, cover }`。それ以外の経路では `undefined` |
 | `onFolderChange(fn)`                            | 開いた拡張フォルダの中のファイルがアプリの外で変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する |
 | `onFoldersChange(fn)`                           | 拡張フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。`folders.list` で読み直す。戻り値の関数で解除する |
 | `libraryItems()`・`item(id)`                    | ライブラリ内の全項目・指定 ID の項目を取得                                     |
@@ -331,9 +331,9 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
 | `projects.list()`・`projects.create({ name })`・`projects.rename({ id, name })`・`projects.delete({ id })` | プロジェクトとグループの一覧・プロジェクトの作成（`{ id, name }` を返す）・名前の変更・削除。中を素材として扱う拡張フォルダも、同じ ID のプロジェクトとして `type` 付きで並ぶ |
 | `groups.create(p)`                                                    | グループの作成                                                                       |
-| `folders.list`・`folders.create`・`folders.rename`・`folders.delete`   | 拡張フォルダの一覧（`type` で絞り込む）・作成（`type`・`name`。名前が重なったら番号を付ける。`{ id, name, assets }` を返す）・名前の変更・削除（フォルダと `.meta` をごみ箱へ）。`type` を指定すればほかのプラグインの種類も扱える。`folders.*` はスクリプトからだけ使える |
+| `folders.list`・`folders.create`・`folders.rename`・`folders.delete`   | 拡張フォルダの一覧（`type` で絞り込む。表紙 `cover` も返す）・作成（`type`・`name`。名前が重なったら番号を付ける。`{ id, name, assets }` を返す）・名前の変更・削除（フォルダと `.meta` をごみ箱へ）。`type` を指定すればほかのプラグインの種類も扱える。`folders.*` はスクリプトからだけ使える |
 | `folders.files`・`folders.read`・`folders.readText`・`folders.write`・`folders.remove` | 拡張フォルダの中のファイルの一覧・読み取り（Base64・文字列）・書き込み（`data` か `text`。途中のフォルダは作る）・削除。パスは `/` 区切り。中を素材として扱う拡張フォルダ（`assets` が `true`）では使えない |
-| `folders.setCover({ id, image?, text? })`                              | コレクションのページのカードの表紙。`image` は中の画像のパス、`text` は説明 1 行      |
+| `folders.setCover({ id, image?, text? })`                              | コレクションのページのカードの表紙。`image` は中の画像のパス、`text` は説明 1 行。書いた表紙は `folders.list` の `cover` で読める |
 | `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |
 | `export.clipboard({ text })`・`export.file({ name, data })`           | クリップボードへのコピーと、保存先をユーザーに選ばせるファイルの書き出し             |
 | `app.show(p?)`・`app.quit()`                                          | ウィンドウの表示（`id` を指定するとその項目を開く）とアプリの終了                    |

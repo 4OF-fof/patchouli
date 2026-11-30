@@ -234,7 +234,7 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
         )
       else if (!allows(t, x))
         errors.push(
-          `${t} の permissions に「${x}」は指定できません（create.* は action と page に、write.*・export.* は action に、folder は page にだけ指定できます）`,
+          `${t} の permissions に「${x}」は指定できません（create.* は action と page に、write.*・export.* は action にだけ指定できます）`,
         )
     for (const f of c.fetch ?? [])
       if (typeof f !== 'string') {

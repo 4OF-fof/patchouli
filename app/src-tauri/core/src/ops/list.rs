@@ -29,7 +29,6 @@ pub fn permission_label(p: &str) -> &str {
         "export.file" => "ライブラリの外に書き出し",
         "delete.item" => "ごみ箱に移動",
         "app.window" => "ウィンドウを表示・アプリを終了",
-        "folder" => "拡張フォルダを読み書き",
         _ => p,
     }
 }
@@ -85,6 +84,7 @@ pub struct Op {
     pub method: &'static str,
     /// CLI のコマンド。空なら CLI からは使わない
     pub cli: &'static [&'static str],
+    /// スクリプトからだけ使う操作（Reach::Script）は空
     pub permission: &'static str,
     pub reach: Reach,
     pub summary: &'static str,
@@ -467,7 +467,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.list",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダの一覧。種類を指定すると、その種類だけ",
         params: &[opt(
@@ -480,7 +480,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.create",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "ライブラリの直下に拡張フォルダを作成。名前が重なったら番号を付けます",
         params: &[FOLDER_TYPE, need("name", "name", Kind::Str, "名前")],
@@ -488,7 +488,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.rename",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダの名前を変更",
         params: &[FOLDER, need("name", "name", Kind::Str, "新しい名前")],
@@ -496,7 +496,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.delete",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダをごみ箱に移動",
         params: &[FOLDER],
@@ -504,7 +504,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.files",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダの中のファイルの一覧（サブフォルダの中を含む）",
         params: &[FOLDER],
@@ -512,7 +512,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.read",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダの中のファイルを Base64 で読み取り",
         params: &[FOLDER, INNER],
@@ -520,7 +520,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.readText",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダの中のファイルを文字列で読み取り",
         params: &[FOLDER, INNER],
@@ -528,7 +528,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.write",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダの中にファイルを書き込み。途中のフォルダは作成します",
         params: &[
@@ -541,7 +541,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.remove",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダの中のファイルかフォルダを削除",
         params: &[FOLDER, INNER],
@@ -549,7 +549,7 @@ pub const OPS: &[Op] = &[
     Op {
         method: "folders.setCover",
         cli: &[],
-        permission: "folder",
+        permission: "",
         reach: Reach::Script,
         summary: "拡張フォルダのカードの表紙を設定。省略したものは消します",
         params: &[
