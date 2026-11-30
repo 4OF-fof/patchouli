@@ -109,10 +109,10 @@ pub fn decoded_dir(thumbs: &Path, id: &str, format: &str) -> PathBuf {
 const DECODED: &str = "decoded";
 
 pub fn wave_path(thumbs: &Path, id: &str, src: &Path) -> Option<PathBuf> {
-    wave_path_of(thumbs, id, &store::metadata(src).ok()?)
+    wave_path_of(thumbs, id, &Stamp::at(src)?)
 }
 
-pub fn wave_path_of(thumbs: &Path, id: &str, m: &store::Meta) -> Option<PathBuf> {
+pub fn wave_path_of(thumbs: &Path, id: &str, m: &Stamp) -> Option<PathBuf> {
     path_of(&thumbs.join(WAVES), id, m, &Reads::new()).map(|p| p.with_extension("wave"))
 }
 
@@ -123,7 +123,7 @@ pub fn wave_thumb_path(thumbs: &Path, id: &str, src: &Path) -> Option<PathBuf> {
     path_for(&thumbs.join(WAVE_THUMBS), id, src, &Reads::new())
 }
 
-pub fn wave_thumb_path_of(thumbs: &Path, id: &str, m: &store::Meta) -> Option<PathBuf> {
+pub fn wave_thumb_path_of(thumbs: &Path, id: &str, m: &Stamp) -> Option<PathBuf> {
     path_of(&thumbs.join(WAVE_THUMBS), id, m, &Reads::new())
 }
 
@@ -161,22 +161,42 @@ pub fn keep(out: &Path, bytes: &[u8]) {
 
 /// 置き場所の名前は項目の ID から決め、名前を変えたり移したりしても同じものを使う。中身の版は元の更新日時と大きさで決める。
 pub fn path_for(dir: &Path, id: &str, src: &Path, reads: &Reads) -> Option<PathBuf> {
-    path_of(dir, id, &store::metadata(src).ok()?, reads)
+    path_of(dir, id, &Stamp::at(src)?, reads)
 }
 
-/// path_for の、元のファイルの情報をもう持っているときのもの
-pub fn path_of(dir: &Path, id: &str, m: &store::Meta, reads: &Reads) -> Option<PathBuf> {
-    let t = m
-        .modified()
-        .ok()?
-        .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_nanos();
+/// 中身の版を決める、元の更新日時と大きさ。1 つの素材の形のフォルダは、中のものから作る。
+#[derive(Debug, Clone, Copy)]
+pub struct Stamp {
+    nanos: u128,
+    len: u64,
+}
+
+impl Stamp {
+    /// m は src の情報。
+    pub fn of(src: &Path, m: &store::Meta) -> Option<Stamp> {
+        let (t, len) = if m.is_dir() {
+            crate::library::folder::stamp(src)
+        } else {
+            (m.modified().ok()?, m.len())
+        };
+        Some(Stamp {
+            nanos: t.duration_since(UNIX_EPOCH).ok()?.as_nanos(),
+            len,
+        })
+    }
+
+    pub fn at(src: &Path) -> Option<Stamp> {
+        Stamp::of(src, &store::metadata(src).ok()?)
+    }
+}
+
+/// path_for の、元の版をもう持っているときのもの
+pub fn path_of(dir: &Path, id: &str, m: &Stamp, reads: &Reads) -> Option<PathBuf> {
     let place = fnv(&[id.as_bytes()]);
     let settings = serde_json::to_vec(reads).ok()?;
     let version = fnv(&[
-        &t.to_le_bytes(),
-        &m.len().to_le_bytes(),
+        &m.nanos.to_le_bytes(),
+        &m.len.to_le_bytes(),
         &settings,
         &edge().to_le_bytes(),
     ]);

@@ -13,6 +13,7 @@ import {
   simpleOf,
 } from '../../model/condition'
 import { sorter } from '../../model/filter'
+import { isFolderItem, splitType } from '../../model/folder'
 import { type Item, type Library, NOTE_LABEL } from '../../model/library'
 import { CARD_SIZES, type Sort, cardGapOf, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
@@ -47,7 +48,10 @@ export function useFacts(): Facts {
   const formats = useFormats()
   const { lib } = useLibrary()
   return {
-    kindOf: (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? 'その他')),
+    kindOf: (it: Item) =>
+      it.note
+        ? NOTE_LABEL
+        : (formats().get(it.ext)?.name ?? (isFolderItem(it.ext) ? splitType(it.ext).kind : 'その他')),
     isDup: (it: Item) => lib().dups().has(it.id),
     folderName: (id) => lib().placeName({ folder: id }) ?? undefined,
     foldersOf: (it: Item) =>

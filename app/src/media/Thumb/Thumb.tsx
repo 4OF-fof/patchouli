@@ -1,9 +1,10 @@
 import { type Accessor, Show, createContext, createEffect, createSignal, useContext } from 'solid-js'
 import type { MenuAt } from '../../app/plugins'
 import type { Watch } from '../../app/seen'
+import { isFolderItem, splitType } from '../../model/folder'
 import { useFormats } from '../../plugins/formats'
 import type { Fit } from '../../plugins/types'
-import { Icon, type IconName, Spinner } from '@patchouli/ui'
+import { Icon, type IconRef, Spinner } from '@patchouli/ui'
 import styles from './Thumb.module.css'
 
 const Making = createContext<(id: string) => boolean>(() => false)
@@ -59,7 +60,7 @@ export interface ThumbProps {
 }
 
 interface Face {
-  icon?: IconName
+  icon?: IconRef
   image?: string
   label?: string | undefined
 }
@@ -90,6 +91,11 @@ export function Thumb(props: ThumbProps) {
     if (props.src) return props.icon ? { image: props.src, label: props.label } : undefined
     if (props.mark) return { icon: props.mark }
     const ext = props.ext
+    if (ext !== undefined && isFolderItem(ext)) {
+      if (isMaking()) return undefined
+      const f = formats().get(ext)
+      return { icon: f?.icon ?? 'folder', label: f?.name ?? splitType(ext).kind }
+    }
     const label = ext?.toUpperCase() || undefined
     const f = ext === undefined ? undefined : formats().get(ext)
     if (ext !== undefined && !f) return { icon: 'unknownFile', label }

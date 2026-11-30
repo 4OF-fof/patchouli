@@ -187,7 +187,6 @@ export function candidates(lib: Library, typing: Loose, chips: Filter[], contain
     for (const [tag, items] of lib.tagGroups()) all.push({ filter: { kind: 'tag', tag }, label: tag, n: items.length })
   else if (typing.kind === 'place') {
     for (const f of lib.folders) {
-      if (!f.assets) continue
       const place = { folder: f.id }
       all.push({
         filter: { kind: 'place', place },

@@ -7,14 +7,14 @@ use std::time::{Duration, SystemTime};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value};
 
-use crate::library::folder::StoredFolder;
+use crate::library::folder::{self, StoredFolder};
 use crate::library::{LibraryState, StoredItem, meta_path, mtime_of};
 use crate::plugin::Reads;
 use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 14;
+const VERSION: i32 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {
@@ -23,9 +23,14 @@ pub struct Sig {
 }
 
 impl Sig {
+    /// 1 つの素材の形のフォルダは、中のものの最新の更新日時を使う。
     pub fn of(path: &Path, note: bool) -> Sig {
         Sig {
-            file: mtime_of(path),
+            file: match store::metadata(path) {
+                Ok(m) if m.is_dir() => folder::millis(folder::stamp(path).0),
+                Ok(m) => m.modified().map_or(0.0, folder::millis),
+                Err(_) => 0.0,
+            },
             meta: if note {
                 0.0
             } else {

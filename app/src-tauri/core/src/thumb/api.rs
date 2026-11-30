@@ -118,7 +118,10 @@ pub fn plan_thumbs<'a>(
         }
         // 値が変わっていれば、場所が変わって作り直しになる
         let now = reads_now(plugins, reads.get(&it.file), &it.ext);
-        let Some(src) = stats.of(&it.file) else {
+        let Some(src) = stats
+            .of(&it.file)
+            .and_then(|m| thumb::Stamp::of(&it.file, &m))
+        else {
             all = false;
             continue;
         };

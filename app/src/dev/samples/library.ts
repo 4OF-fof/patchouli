@@ -1,9 +1,8 @@
-import type { Folder } from '../../model/folder'
-import { type Library, buildLibrary, touchedLabel } from '../../model/library'
+import { type Item, type Library, buildLibrary } from '../../model/library'
 import { BUILTIN_FORMATS } from '../../plugins/builtin'
 import type { Media } from '../../plugins/types'
 import { withBody } from '../notes'
-import { type SpecFolder, TODAY, sampleSpec } from './spec'
+import { type SpecFolderItem, TODAY, sampleSpec } from './spec'
 
 export { TODAY } from './spec'
 
@@ -14,21 +13,19 @@ export const SMART_FOLDERS = spec.smartFolders
 const MEDIA: readonly string[] = ['image', 'video', 'audio'] satisfies Media[]
 const isMedia = (m: string): m is Media => MEDIA.includes(m)
 
-const extensionFolder = (f: SpecFolder): Folder => {
-  const mtime = TODAY.getTime() - f.moved * 864e5
-  return {
-    id: f.id,
-    name: f.name,
-    type: f.type,
-    parent: null,
-    hue: 40,
-    mtime,
-    touched: touchedLabel(TODAY, new Date(mtime)),
-    assets: false,
-    card: [],
-    cover: f.cover,
-  }
-}
+const folderItem = (f: SpecFolderItem): Item => ({
+  id: f.id,
+  note: false,
+  name: f.name,
+  folder: null,
+  tags: [],
+  moved: f.moved,
+  mtime: TODAY.getTime() - f.moved * 864e5,
+  hue: 40,
+  ratio: 1,
+  ext: f.type,
+  memo: '',
+})
 
 export function sampleLibrary(): Library {
   const s = sampleSpec()
@@ -36,8 +33,14 @@ export function sampleLibrary(): Library {
     const it = { ...i, ...(isMedia(media) && { media, fit: 'center' as const }) }
     return it.note ? withBody(it, body ?? '') : it
   })
-  const folders = [...s.folders, ...s.extensions.map(extensionFolder)]
-  return buildLibrary(items, folders, TODAY, s.tagCovers, s.pins, BUILTIN_FORMATS)
+  return buildLibrary(
+    [...items, ...s.folderItems.map(folderItem)],
+    s.folders,
+    TODAY,
+    s.tagCovers,
+    s.pins,
+    BUILTIN_FORMATS,
+  )
 }
 
 /** ノートの ID → 本文 */

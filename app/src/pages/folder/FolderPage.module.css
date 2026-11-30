@@ -1,9 +1,0 @@
-.zoomRoot {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  background: var(--paper);
-}
-.zoom {
-  flex: 1;
-}

@@ -1,0 +1,25 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.zoomRoot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--paper);
+}
+.zoom {
+  flex: 1;
+}
+.close {
+  position: absolute;
+  top: var(--space-12);
+  left: var(--space-12);
+}

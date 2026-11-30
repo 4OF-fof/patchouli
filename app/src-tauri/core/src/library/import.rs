@@ -5,9 +5,11 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 
 use crate::library::{
-    Library, Place, StoredFolder, StoredItem, check_name, dunce, listed, meta_path, numbered,
+    ID_KEY, Library, PRINT_KEY, Place, StoredFolder, StoredItem, check_name, dunce,
+    folder as kinds, listed, meta_path, numbered, read_json, write_json,
 };
 use crate::store::{self, DirItem};
 
@@ -81,11 +83,16 @@ pub fn recover(dir: &Path, entries: &[DirItem], problems: &mut Vec<String>) -> b
             continue;
         };
         let path = &e.path;
-        if !e.meta.as_ref().is_some_and(store::Meta::is_file) || writing().contains(path) {
+        let Some(meta) = e.meta.as_ref().filter(|m| m.is_file() || m.is_dir()) else {
+            continue;
+        };
+        if writing().contains(path) {
             continue;
         }
         let done = if mv {
             store::rename(path, &free_file(dir, name))
+        } else if meta.is_dir() {
+            store::remove_dir_all(path)
         } else {
             store::remove_file(path)
         };
@@ -160,10 +167,17 @@ fn entries(dir: &Path) -> Vec<(PathBuf, bool)> {
     out
 }
 
+/// 1 つの素材の形のフォルダなら、その .meta。
+fn unit_meta(p: &Path) -> Option<Map<String, Value>> {
+    read_json(&meta_path(p))
+        .ok()?
+        .filter(|m| kinds::closed_kind(m).is_some())
+}
+
 fn files_in(dir: &Path, out: &mut Vec<PathBuf>) -> usize {
     let mut dirs = 0;
     for (p, is_dir) in entries(dir) {
-        if is_dir {
+        if is_dir && unit_meta(&p).is_none() {
             dirs += 1 + files_in(&p, out);
         } else {
             out.push(p);
@@ -182,7 +196,7 @@ pub fn inspect(paths: &[PathBuf], root: Option<&Path>) -> DropInfo {
         if inside {
             continue;
         }
-        if p.is_dir() {
+        if p.is_dir() && unit_meta(p).is_none() {
             let mut fs = Vec::new();
             let subfolders = files_in(p, &mut fs);
             folders.push(FolderInfo {
@@ -271,9 +285,9 @@ pub fn gather(paths: &[PathBuf], root: &Path) -> Gathered {
         };
         if p.starts_with(root) {
             g.out.skipped += 1;
-        } else if p.is_dir() {
+        } else if p.is_dir() && unit_meta(&p).is_none() {
             g.folders.push(folder(p));
-        } else if listed(&p) {
+        } else if p.is_dir() || listed(&p) {
             g.files.push(p);
         } else {
             g.out.skipped += 1;
@@ -289,7 +303,7 @@ fn folder(path: PathBuf) -> Folder {
         path,
     };
     for (p, is_dir) in entries(&f.path) {
-        if is_dir {
+        if is_dir && unit_meta(&p).is_none() {
             f.folders.push(folder(p));
         } else {
             f.files.push(p);
@@ -298,10 +312,26 @@ fn folder(path: PathBuf) -> Folder {
     f
 }
 
+/// フォルダは中身ごと写す。
+fn copy_any(from: &Path, to: &Path) -> std::io::Result<()> {
+    if store::is_dir(from) {
+        store::copy_dir(from, to)
+    } else {
+        store::copy(from, to).map(drop)
+    }
+}
+
+fn remove_any(p: &Path) -> std::io::Result<()> {
+    if store::is_dir(p) {
+        store::remove_dir_all(p)
+    } else {
+        store::remove_file(p)
+    }
+}
+
 /// 別のドライブへは rename できないので、コピーしてから消す
 fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    store::rename(from, to)
-        .or_else(|_| store::copy(from, to).and_then(|_| store::remove_file(from)))
+    store::rename(from, to).or_else(|_| copy_any(from, to).and_then(|()| remove_any(from)))
 }
 
 /// mv なら元の場所から移す。うまくいかなかったものは out.failed に入れる。
@@ -313,9 +343,17 @@ pub fn stage(p: &mut Planned, mv: bool) -> Vec<Staged> {
         let put = if mv {
             move_file(&job.src, &tmp)
         } else {
-            store::copy(&job.src, &tmp).map(|_| ())
+            copy_any(&job.src, &tmp)
         };
-        match put.and_then(|()| touch(&tmp)) {
+        // フォルダの更新日時は中のものから決まるので、触らない
+        let put = put.and_then(|()| {
+            if store::is_dir(&tmp) {
+                Ok(())
+            } else {
+                touch(&tmp)
+            }
+        });
+        match put {
             Ok(()) => staged.push(Staged {
                 src: job.src,
                 tmp,
@@ -323,7 +361,7 @@ pub fn stage(p: &mut Planned, mv: bool) -> Vec<Staged> {
                 place: job.place,
             }),
             Err(e) => {
-                let _ = store::remove_file(&tmp);
+                let _ = remove_any(&tmp);
                 writing().remove(&tmp);
                 p.out.failed.push(format!("{}: {e}", job.src.display()));
             }
@@ -338,7 +376,7 @@ pub fn unstage(staged: Vec<Staged>, mv: bool) {
         let _ = if mv {
             move_file(&s.tmp, &s.src)
         } else {
-            store::remove_file(&s.tmp)
+            remove_any(&s.tmp)
         };
     }
 }
@@ -377,7 +415,7 @@ impl Library {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("取り込んだフォルダ");
-        let g = match self.create_folder(base, place, None, false) {
+        let g = match self.create_folder(base, place, None) {
             Ok(g) => g,
             Err(e) => {
                 p.out.failed.push(format!("{}: {e}", f.path.display()));
@@ -419,10 +457,15 @@ impl Library {
                 .file_name()
                 .and_then(|n| n.to_str())
                 .unwrap_or_default();
-            match self.put_in(name, &s.dir, &s.place, |to| store::rename(&s.tmp, to)) {
+            let meta = unit_meta(&s.src);
+            let unit = meta.is_some();
+            match self.put_in(name, &s.dir, &s.place, meta, |to| store::rename(&s.tmp, to)) {
                 Ok((item, problems)) => {
                     out.items.extend(item);
                     out.failed.extend(problems);
+                    if mv && unit {
+                        let _ = store::remove_file(&meta_path(&s.src));
+                    }
                 }
                 Err(e) => {
                     out.failed.push(format!("{}: {e}", s.src.display()));
@@ -441,17 +484,37 @@ impl Library {
     }
 
     /// file_name の名前で dir に書き、項目として読む。同じ名前があれば番号を付ける。
+    /// meta は 1 つの素材の形のフォルダの元の .meta で、ID と照合用の値のほかを引き継ぐ。
     fn put_in(
         &mut self,
         file_name: &str,
         dir: &Path,
         place: &Place,
+        meta: Option<Map<String, Value>>,
         write: impl FnOnce(&Path) -> std::io::Result<()>,
     ) -> Result<(Option<StoredItem>, Vec<String>), String> {
         let to = free_file(dir, file_name);
         write(&to).map_err(|e| e.to_string())?;
+        let kind = match meta {
+            Some(mut m) => {
+                m.remove(ID_KEY);
+                m.remove(PRINT_KEY);
+                let at = meta_path(&to);
+                write_json(&at, &m)?;
+                self.mark(&at);
+                kinds::closed_kind(&m).map(str::to_owned)
+            }
+            None => None,
+        };
         let mut problems = Vec::new();
-        let row = self.read_item(&to, place.folder.as_deref(), None, None, &mut problems);
+        let row = self.read_item(
+            &to,
+            place.folder.as_deref(),
+            None,
+            None,
+            kind.as_deref(),
+            &mut problems,
+        );
         if let Some(row) = &row {
             self.remember(row);
         }
@@ -472,7 +535,8 @@ impl Library {
             .ok_or_else(|| format!("「{file_name}」はファイル名として使用できません"))?;
         let (dir, folder) = self.place_dir(place)?;
         let at = Place { folder };
-        let (item, problems) = self.put_in(file_name, &dir, &at, |to| store::write(to, bytes))?;
+        let (item, problems) =
+            self.put_in(file_name, &dir, &at, None, |to| store::write(to, bytes))?;
         self.reprint([dir]);
         item.ok_or_else(|| {
             problems

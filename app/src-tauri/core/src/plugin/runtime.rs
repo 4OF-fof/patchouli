@@ -702,6 +702,7 @@ impl HostState {
             handle,
             ext,
             size: 0,
+            folder: false,
         })
     }
 
@@ -885,12 +886,23 @@ impl patchouli::plugin::models::Host for HostState {
         let handle = u32::try_from(self.files.len()).map_err(|e| e.to_string())?;
         self.files.push(path);
         self.need.push(None);
-        Ok(File { handle, ext, size })
+        Ok(File {
+            handle,
+            ext,
+            size,
+            folder: false,
+        })
     }
 }
 
 impl patchouli::plugin::host::Host for HostState {
     fn read(&mut self, f: File, offset: u64, len: u32) -> Result<Vec<u8>, String> {
+        if f.folder {
+            return Err(
+                "フォルダの素材は read で読めません（entries と open-entry を使ってください）"
+                    .into(),
+            );
+        }
         let path = self.readable(&f)?.to_owned();
         if let Ok(i) = self.note_target(&f)
             && !self.bases.contains_key(&i)
@@ -920,6 +932,49 @@ impl patchouli::plugin::host::Host for HostState {
             self.outside += begun.elapsed();
         }
         Ok(())
+    }
+
+    fn entries(&mut self, f: File) -> Result<Vec<types::FolderEntry>, String> {
+        let dir = self.readable(&f)?;
+        if !store::is_dir(dir) {
+            return Err("フォルダの素材ではありません".into());
+        }
+        Ok(library::folder::files(dir)
+            .into_iter()
+            .map(|x| types::FolderEntry {
+                path: x.path,
+                size: x.size,
+                mtime: x.mtime as u64,
+            })
+            .collect())
+    }
+
+    /// 開いたファイルを読むには、フォルダと同じ権限が要る。
+    fn open_entry(&mut self, f: File, path: String) -> Result<File, String> {
+        let dir = self.readable(&f)?;
+        if !store::is_dir(dir) {
+            return Err("フォルダの素材ではありません".into());
+        }
+        let p = library::folder::inner(dir, &path)?;
+        let m = store::metadata(&p).map_err(|e| format!("{path}: {e}"))?;
+        if m.is_dir() {
+            return Err(format!("{path}: フォルダは開けません"));
+        }
+        let ext = p
+            .extension()
+            .and_then(|x| x.to_str())
+            .unwrap_or_default()
+            .to_lowercase();
+        let need = self.need.get(f.handle as usize).copied().flatten();
+        let handle = u32::try_from(self.files.len()).map_err(|e| e.to_string())?;
+        self.files.push(p);
+        self.need.push(need);
+        Ok(File {
+            handle,
+            ext,
+            size: m.len(),
+            folder: false,
+        })
     }
 
     fn image_size(&mut self, f: File) -> Option<types::Dimensions> {
@@ -2133,10 +2188,19 @@ impl Runner {
         let handles = files
             .iter()
             .zip(0u32..)
-            .map(|((ext, path, _), handle)| File {
-                handle,
-                ext: (*ext).to_owned(),
-                size: store::metadata(path).map_or(0, |m| m.len()),
+            .map(|((ext, path, _), handle)| {
+                let m = store::metadata(path).ok();
+                let folder = m.as_ref().is_some_and(store::Meta::is_dir);
+                File {
+                    handle,
+                    ext: (*ext).to_owned(),
+                    size: match &m {
+                        Some(_) if folder => library::folder::stamp(path).1,
+                        Some(m) => m.len(),
+                        None => 0,
+                    },
+                    folder,
+                }
             })
             .collect();
         let r = f(plugin, &mut self.store, handles);

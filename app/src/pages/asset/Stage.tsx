@@ -23,6 +23,7 @@ import { VideoPlayer } from '../../media/VideoPlayer/VideoPlayer'
 import { WebPage } from '../../media/WebPage/WebPage'
 import { NoteEditor } from '../../editor/NoteEditor'
 import { isNoteEntry } from '../../model/archive'
+import { isFolderItem } from '../../model/folder'
 import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Blocker, ItemView } from '../../plugins/types'
 import type { UiApi, UiItem } from '../../plugins/ui'
@@ -31,6 +32,7 @@ import { type Motion, animate, msOf, reduced, timing } from '@patchouli/motion'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
 import { createViews } from './views'
+import { FolderFiles } from './FolderFiles'
 
 export type ViewHost = NonNullable<Services['plugins']['viewHost']>
 
@@ -351,6 +353,8 @@ export function Stage(props: StageProps) {
       </AudioPlayer>
     )
   }
+  // フォルダの素材は、種類のプラグインがないか表示しないときに中のファイルを並べる
+  const inside = () => isFolderItem(it().ext) && !props.outside && (unsupported() || (settled() && !look()))
   const reveal = () => (props.outside ? undefined : backend.revealItem && (() => backend.revealItem!(it().id)))
   const openDefault = () =>
     props.outside ? props.outside.openDefault : backend.openItemDefault && (() => backend.openItemDefault!(it().id))
@@ -386,6 +390,9 @@ export function Stage(props: StageProps) {
           </Loading>
         }
       >
+        <Match when={inside()}>
+          <FolderFiles item={it()} missing={unsupported()} />
+        </Match>
         <Match when={unsupported()}>
           <Loading>
             <Show when={!isPending(() => blocker())}>

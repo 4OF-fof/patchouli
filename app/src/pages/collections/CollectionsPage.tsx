@@ -350,20 +350,17 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
   )
 }
 
-/** 拡張フォルダのカード。表紙は受け持つプラグインが決め、プラグインがなければそのわけを出す。
- * 中を素材として扱うもので表紙がなければ、中の素材を並べる。 */
+/** 拡張フォルダのカード。中の素材を並べ、プラグインがなければそのわけを出す。 */
 function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
-  const backend = useBackend()
   const { lib, screens } = useLibrary()
   const plugins = usePlugins()
   const type = () => extensionOf(props.folder) ?? ''
   const screen = () => folderScreen(screens(), type())
   const plugin = () => plugins.pluginOf(splitType(type()).plugin)
-  const faces = () => {
-    const image = props.folder.cover.image
-    const src = image && backend.folders?.url(props.folder.name, image, props.folder.mtime)
-    if (src) return [{ src }]
-    return props.folder.assets ? coverOf(lib(), props.folder, 5).map(coverTile) : []
+  const faces = () => coverOf(lib(), props.folder, 5).map(coverTile)
+  const desc = () => {
+    const d = props.folder.card.find((c) => c.type === 'desc')
+    return d?.type === 'desc' ? d.text : ''
   }
   return (
     <button
@@ -388,7 +385,7 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
         <span class={styles.name}>{props.folder.name}</span>
         <span class={styles.faint}>{props.folder.touched}</span>
       </span>
-      <span class={styles.desc}>{props.folder.cover.text ?? ''}</span>
+      <span class={styles.desc}>{desc()}</span>
       <Show when={!screen()}>
         <span class={[styles.row, styles.missing]}>
           <Icon name="warning" size={14} />

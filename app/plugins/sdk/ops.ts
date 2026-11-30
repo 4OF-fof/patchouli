@@ -16,7 +16,7 @@ export interface OpRef {
 export interface OpItem {
   id: string
   name: string
-  /** 拡張子（小文字）。 */
+  /** 拡張子（小文字）。フォルダの素材は種類（<プラグイン ID>/<名前>）。 */
   ext: string
   type: 'note' | 'asset'
   /** ライブラリの直下（フォルダなし）なら null。 */
@@ -25,7 +25,7 @@ export interface OpItem {
   aliases: string[]
   memo: string
   url: string | null
-  /** ファイルのパス。 */
+  /** ファイルのパス。フォルダの素材はフォルダのパス。 */
   file: string
   /** 更新日時（ミリ秒）。 */
   mtime: number
@@ -35,7 +35,7 @@ export interface OpItem {
 
 /** 置き場所。省略するとライブラリの直下（フォルダなし）。 */
 export interface OpPlace {
-  /** フォルダの ID。中に素材を置けない拡張フォルダは指定できない。 */
+  /** フォルダの ID。 */
   folder?: string
 }
 
@@ -55,11 +55,9 @@ export interface OpFolder {
   parent: string | null
   /** 直下の素材とノートの数。 */
   count: number
-  /** 拡張フォルダのカードの表紙。folders.setCover で書いたもの。拡張フォルダだけにある。 */
-  cover?: { image?: string; text?: string }
 }
 
-/** 拡張フォルダの中のファイル。 */
+/** フォルダの素材の中のファイル。 */
 export interface OpFolderFile {
   /** フォルダからのパス。/ で区切る。 */
   path: string
@@ -97,7 +95,10 @@ export interface Ops {
       offset?: number
     }): Promise<{ total: number; items: OpItem[] }>
     get(p: { id: string }): Promise<OpItem>
-    /** ファイルかフォルダを取り込む。フォルダは中身ごとフォルダになる。move を省略すると設定の取り込み方に従う。 */
+    /**
+     * ファイルかフォルダを取り込む。フォルダは中身ごとフォルダになり、.meta にフォルダの素材の種類があるフォルダは 1 件の素材になる。
+     * move を省略すると設定の取り込み方に従う。
+     */
     import(p: OpAdding & { paths: string[]; url?: string; move?: boolean }): Promise<{
       items: OpItem[]
       /** 取り込んで作ったフォルダ。 */
@@ -111,7 +112,7 @@ export interface Ops {
     addLink(p: OpAdding & { url: string; name?: string }): Promise<OpItem>
     /** data は Base64。name は拡張子つきのファイル名。 */
     importData(p: OpAdding & { name: string; data: string; url?: string }): Promise<OpItem>
-    /** 素材のファイルの中身を置き換える。data は Base64。 */
+    /** 素材のファイルの中身を置き換える。data は Base64。フォルダの素材には使えない。 */
     replace(p: { id: string; data: string }): Promise<OpItem>
     /** memo と url は空文字列で削除する。 */
     update(p: {
@@ -128,6 +129,17 @@ export interface Ops {
     move(p: OpPlace & { id: string }): Promise<OpItem>
     /** ごみ箱に移す。 */
     delete(p: { id: string }): Promise<null>
+    /** フォルダの素材を空で作る。type は自分の種類（<プラグイン ID>/<名前>）。名前が重なったら番号を付ける。 */
+    create(p: OpAdding & { type: string; name: string }): Promise<OpItem>
+    /** フォルダの素材の中のファイル。サブフォルダの中を含む。以下の中の読み書きは、自分の種類の素材だけに使える。 */
+    files(p: { id: string }): Promise<{ files: OpFolderFile[] }>
+    /** data は Base64。 */
+    readFile(p: { id: string; path: string }): Promise<{ data: string }>
+    readText(p: { id: string; path: string }): Promise<{ text: string }>
+    /** data（Base64）か text を渡す。一時ファイルに書いてから置き換え、途中のフォルダは作る。 */
+    writeFile(p: { id: string; path: string; data?: string; text?: string }): Promise<null>
+    /** ファイルかフォルダを消す。ごみ箱には移さない。 */
+    removeFile(p: { id: string; path: string }): Promise<null>
   }
   notes: {
     /** 本文（Markdown）。 */
@@ -143,11 +155,10 @@ export interface Ops {
     /** サブタグと、項目に付いているタグも変える。items は変えた項目の数。 */
     rename(p: { from: string; to: string }): Promise<{ items: number }>
   }
-  /** フォルダ。files・read・readText・write・remove・setCover は、中を素材として扱わない拡張フォルダだけに使える。 */
   folders: {
     /** すべてのフォルダ。type を指定すると、その種類だけ。 */
     list(p?: { type?: string }): Promise<{ folders: OpFolder[] }>
-    /** folder の中に作る。名前が重なったら番号を付ける。type を省略すると印のないフォルダ。 */
+    /** folder の中に作る。名前が重なったら番号を付ける。type を省略すると印のないフォルダ。拡張フォルダは中を素材として扱う種類だけ。 */
     create(p: OpPlace & { name: string; type?: string }): Promise<OpFolder>
     rename(p: { id: string; name: string }): Promise<{ name: string }>
     /**
@@ -155,17 +166,6 @@ export interface Ops {
      * 印のないフォルダは消せない。
      */
     delete(p: { id: string }): Promise<null>
-    /** サブフォルダの中を含む。 */
-    files(p: { id: string }): Promise<{ files: OpFolderFile[] }>
-    /** data は Base64。 */
-    read(p: { id: string; path: string }): Promise<{ data: string }>
-    readText(p: { id: string; path: string }): Promise<{ text: string }>
-    /** data（Base64）か text を渡す。一時ファイルに書いてから置き換え、途中のフォルダは作る。 */
-    write(p: { id: string; path: string; data?: string; text?: string }): Promise<null>
-    /** ファイルかフォルダを消す。ごみ箱には移さない。 */
-    remove(p: { id: string; path: string }): Promise<null>
-    /** カードの表紙。image は中の画像のパス、text は説明 1 行。省略したものは消す。 */
-    setCover(p: { id: string; image?: string; text?: string }): Promise<null>
   }
   search: {
     /** AI 検索。AI 機能と AI 検索が有効なときだけ使用できる。at は当たった区間の始まり（秒）。limit の既定は 20。 */

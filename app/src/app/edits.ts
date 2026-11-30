@@ -457,8 +457,6 @@ export function createEdits(d: EditsDeps) {
           withFolder(lib(), {
             ...emptyFolder(f.id, f.name, ROOT, false, now),
             type,
-            assets: false,
-            cover: f.cover ?? {},
           }),
         )
       }

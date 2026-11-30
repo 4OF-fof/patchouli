@@ -150,7 +150,7 @@ export function createNavigation(d: NavigationDeps) {
           : v.s === 'entry'
             ? v.items[assetIndex(v)]?.id
             : undefined
-    const folder = v.s === 'folder' && !v.path && !v.file ? lib().folderBy.get(v.id) : undefined
+    const folder = v.s === 'folder' ? lib().folderBy.get(v.id) : undefined
     const kin = !folder
       ? undefined
       : folder.type === null

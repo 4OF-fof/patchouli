@@ -239,14 +239,16 @@ export interface UnusedPlugin {
   bytes: number
 }
 
-/** 拡張フォルダの操作。中の読み書きはプラグインが ops で行う。一覧は onChanged で届く。 */
+/** 拡張フォルダの操作。一覧は onChanged で届く。 */
 export interface FolderActions {
   /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
   create: (type: string, name: string) => Promise<OpFolder>
-  /** 中のファイル。サブフォルダの中を含む。 */
-  files: (id: string) => Promise<OpFolderFile[]>
-  /** 中のファイルを画面に出す URL。name は拡張フォルダの名前。stamp（更新日時）が変わると画像を読み直す */
-  url: (name: string, path: string, stamp: number) => string
+}
+
+/** フォルダの素材の中。サブフォルダの中を含む。url は中のファイルを画面に出す URL で、stamp（更新日時）が変わると画像を読み直す */
+export interface FolderInside {
+  files: OpFolderFile[]
+  url?: (path: string, stamp: number) => string
 }
 
 export interface TidyActions {
@@ -561,8 +563,7 @@ export interface Backend {
   onThumbnail(cb: (id: string, thumb: Thumbnail) => void): () => void
   onChanged?(cb: (c: Changed) => void): () => void
   folders?: FolderActions
-  /** 拡張フォルダの中のファイルが変わったとき。ids は拡張フォルダの ID。 */
-  onFolderFiles?(cb: (ids: string[]) => void): () => void
+  folderInside?(id: string): Promise<FolderInside>
   plugins(): Promise<PluginReport>
   pluginActions?: PluginActions
   pluginWork?(): Promise<PluginWork>

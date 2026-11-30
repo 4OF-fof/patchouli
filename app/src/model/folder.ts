@@ -15,25 +15,18 @@ export interface Folder {
   mtime: number
   touched: string
   hue: number
-  /** 中のファイルを素材として扱う */
-  assets: boolean
   /** プロジェクトの概要のカード */
   card: CoverPart[]
-  /** 拡張フォルダのカードの表紙 */
-  cover: FolderCover
 }
 
-/** プラグインが決めるカードの表紙。image は中の画像のパス */
-export interface FolderCover {
-  image?: string
-  text?: string
-}
-
-/** 拡張フォルダの種類。印のないフォルダとプロジェクトは undefined */
+/** 拡張フォルダの種類。印のないフォルダとプロジェクトは undefined。フォルダの素材の種類は項目の ext に入る */
 export const extensionOf = (f: Pick<Folder, 'type'>) => (f.type && f.type !== PROJECT_TYPE ? f.type : undefined)
 
-/** 概要のカードを持ち、プロジェクトとして並べるもの。プロジェクトと、中を素材として扱う拡張フォルダ */
-export const isProjectLike = (f: Folder) => f.type !== null && f.assets
+/** 概要のカードを持ち、プロジェクトとして並べるもの。プロジェクトと拡張フォルダ */
+export const isProjectLike = (f: Folder) => f.type !== null
+
+/** 項目の ext が、フォルダの素材の種類（<プラグイン ID>/<名前>）か */
+export const isFolderItem = (ext: string) => ext.includes('/')
 
 /** フォルダのアイコン。拡張フォルダは種類の画面のアイコン */
 export function folderIcon(f: Pick<Folder, 'type'>, screens: ScreenInfo[]): IconRef {

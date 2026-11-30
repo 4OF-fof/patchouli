@@ -790,9 +790,12 @@ pub struct ScriptInfo {
     pub ui: UiRef,
     pub name: String,
     pub types: Vec<Type>,
-    /// plugin.json の folder の handles。拡張フォルダの種類の名前
+    /// plugin.json の folder の handles のうち、中を素材として扱う種類の名前
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub folders: Vec<String>,
+    /// plugin.json の folder の handles のうち、フォルダの素材として読む種類の名前
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
 }
 
 /// コードブロックの言語ごとに描くもの。画面に渡す。
@@ -1207,6 +1210,21 @@ impl Registry {
             let owner = self.pick(t, &v, &by, &mut conflicts);
             owners.entry(t).or_default().insert(v, owner);
         }
+        // 1 つの素材として読む種類は、名前にプラグインの ID が入るので競合しない。形式と同じに受け持つ
+        for (i, p) in self.plugins.iter().enumerate() {
+            if !p.uses(Type::Folder) || !serves(p, Type::Folder) {
+                continue;
+            }
+            let Some(c) = p.manifest.cap(Type::Folder) else {
+                continue;
+            };
+            for v in c.handles.list().iter().filter(|v| !c.assets.contains(v)) {
+                owners
+                    .entry(Type::Format)
+                    .or_default()
+                    .insert(format!("{}/{v}", p.manifest.id), i);
+            }
+        }
         self.owners = owners;
         self.conflicts = conflicts;
     }
@@ -1327,14 +1345,20 @@ impl Registry {
                 if types.is_empty() {
                     return None;
                 }
+                let (folders, items) = match p.manifest.cap(Type::Folder) {
+                    Some(c) if types.contains(&Type::Folder) => c
+                        .handles
+                        .list()
+                        .iter()
+                        .cloned()
+                        .partition(|v| c.assets.contains(v)),
+                    _ => (Vec::new(), Vec::new()),
+                };
                 Some(ScriptInfo {
                     ui: self.ui(i)?,
                     name: p.manifest.name.clone(),
-                    folders: if types.contains(&Type::Folder) {
-                        p.manifest.handles(Type::Folder).to_vec()
-                    } else {
-                        Vec::new()
-                    },
+                    folders,
+                    items,
                     types,
                 })
             })
@@ -1887,8 +1911,9 @@ impl Registry {
         }
         let used = |t: Type| -> Vec<String> {
             let mut out: Vec<String> = if p.uses(t) {
+                // 1 つの素材として読む種類は、形式の一覧に出さない
                 self.owned(t)
-                    .filter(|&(_, o)| o == i)
+                    .filter(|&(v, o)| o == i && !v.contains('/'))
                     .map(|(v, _)| v.clone())
                     .collect()
             } else {

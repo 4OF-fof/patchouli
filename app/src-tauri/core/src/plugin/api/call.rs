@@ -49,9 +49,12 @@ pub fn rows_of(rows: Vec<(String, String)>) -> Vec<Detail> {
 pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
-    let size = crate::store::metadata(&t.path)
-        .map_err(|e| format!("{}: {e}", t.path.display()))?
-        .len();
+    let m = crate::store::metadata(&t.path).map_err(|e| format!("{}: {e}", t.path.display()))?;
+    let size = if m.is_dir() {
+        crate::library::folder::stamp(&t.path).1
+    } else {
+        m.len()
+    };
     if t.plugins.by_link(&t.ext, Part::Details) {
         let url = shortcut::url_of(&t.path);
         let rows = url.as_deref().map_or_else(Vec::new, |u| {

@@ -65,7 +65,6 @@ import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
-import { extensionOf, folderScreen } from './model/folder'
 import { PageProvider } from './shell/page'
 import { MAIN_WIN, PIN_KEY, createWorkspace } from './app/workspace'
 import { RenameDialog } from './shell/dialogs/RenameDialog'
@@ -215,12 +214,8 @@ export function App(props: AppProps) {
     return p ? pinViews(p).map(labelOf).join('・') : ''
   }
   const pinLabel = (id: string) => pins().find((x) => x.id === id)?.name ?? pinAuto(id)
-  /** 見つからないか、受け持つ画面のない拡張フォルダ */
-  const folderFaded = (id: string) => {
-    const f = lib().folderBy.get(id)
-    const ext = f && extensionOf(f)
-    return !f || (!!ext && !folderScreen(screens(), ext))
-  }
+  /** 見つからないフォルダ */
+  const folderFaded = (id: string) => !lib().folderBy.has(id)
   /** 消えたフォルダの画面をタブから外す。 */
   const forgetFolders = (ids: string[]) => dropViews((v) => v.s === 'folder' && ids.includes(v.id))
   createEffect(() => [prefs(), schemes()], showPrefs)

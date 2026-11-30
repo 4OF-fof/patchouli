@@ -4,7 +4,6 @@ import type { Json, LibraryItem, OpFolder, OpenOptions, ScreenApi } from '../../
 import type { View } from '../../app/view'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
-import { extensionOf } from '../../model/folder'
 import type { Item } from '../../model/library'
 import { libraryItemOf } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
@@ -74,7 +73,6 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
         type: f.type,
         parent: f.parent,
         count: lib().inPlace({ folder: f.id }).length,
-        ...(extensionOf(f) && { cover: { ...f.cover } }),
       }
     )
   }

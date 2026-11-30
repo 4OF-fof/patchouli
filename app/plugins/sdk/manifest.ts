@@ -99,7 +99,7 @@ export interface Capability {
    */
   fetch?: FetchTo[]
   dependencies?: Deps
-  /** folder で、中のファイルを素材として扱う種類（handles のうちのもの）。その種類の拡張フォルダには、項目を置ける。 */
+  /** folder で、中に素材を置く拡張フォルダの種類（handles のうちのもの）。ほかの種類はフォルダ全体を 1 つの素材として扱う。 */
   assets?: string[]
 }
 

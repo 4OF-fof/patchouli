@@ -1,6 +1,5 @@
 //! ライブラリのフォルダを監視し、アプリの外での変更を見つけたら突き合わせる。
 
-use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -9,7 +8,7 @@ use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use super::cache::Sig;
-use super::{Changes, NOTE_EXT, STATE_DIR, STATE_FILE, TAGS_DIR};
+use super::{NOTE_EXT, STATE_DIR, STATE_FILE, TAGS_DIR};
 use crate::Core;
 use crate::library::api::check;
 use crate::session::with_session;
@@ -64,10 +63,7 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
             })
             .filter(|p| watched(root, p))
             .collect();
-        let (inner, paths) = split_folders(core, id, paths);
-        if !inner.is_empty() {
-            touch_folders(core, id, &inner);
-        }
+        let paths = lift(core, id, paths);
         if !paths.is_empty() && outside(core, id, &paths) {
             let Ok((root, plugins, cache, thumbs)) = with_session(core.current(), |s| {
                 Ok((
@@ -103,69 +99,6 @@ fn watched(root: &Path, path: &Path) -> bool {
     }
 }
 
-/// 中を素材として扱わない拡張フォルダの中のパスを分け、変わった拡張フォルダの ID と、残りのパスを返す。
-fn split_folders(core: &Core, id: u64, paths: Vec<PathBuf>) -> (HashSet<String>, Vec<PathBuf>) {
-    let dirs: Vec<(PathBuf, String)> = with_session(core.current(), |s| {
-        if s.id != id {
-            return Ok(Vec::new());
-        }
-        Ok(s.lib
-            .cache()
-            .folders()?
-            .into_iter()
-            .filter(|f| !f.assets)
-            .map(|f| (f.dir, f.id))
-            .collect())
-    })
-    .unwrap_or_default();
-    if dirs.is_empty() {
-        return (HashSet::new(), paths);
-    }
-    let mut inner = HashSet::new();
-    let rest = paths
-        .into_iter()
-        .filter(
-            |p| match dirs.iter().find(|(d, _)| p != d && p.starts_with(d)) {
-                Some((_, id)) => {
-                    inner.insert(id.clone());
-                    false
-                }
-                None => true,
-            },
-        )
-        .collect();
-    (inner, rest)
-}
-
-/// 中が変わった拡張フォルダを開いている画面に知らせ、更新日時を読み直して送る。
-fn touch_folders(core: &Core, id: u64, ids: &HashSet<String>) {
-    let changed = with_session(core.current(), |s| {
-        if s.id != id {
-            return Ok(None);
-        }
-        Ok(Some((
-            ids.iter().cloned().collect::<Vec<_>>(),
-            s.lib.touch_folders(ids)?,
-        )))
-    });
-    match changed {
-        Ok(Some((ids, folders))) => {
-            core.emit("folder-files-changed", &ids);
-            if let Some(folders) = folders {
-                core.emit(
-                    "library-changed",
-                    &Changes {
-                        folders: Some(folders),
-                        ..Changes::default()
-                    },
-                );
-            }
-        }
-        Ok(None) => {}
-        Err(e) => log::warn!("拡張フォルダを読み直せない: {e}"),
-    }
-}
-
 /// アプリが書いたものだけなら、写しの更新日時がファイルと合っている。
 fn outside(core: &Core, id: u64, paths: &[PathBuf]) -> bool {
     with_session(core.current(), |s| {
@@ -185,4 +118,30 @@ fn outside(core: &Core, id: u64, paths: &[PathBuf]) -> bool {
         }))
     })
     .unwrap_or(false)
+}
+
+/// 1 つの素材の形のフォルダの中のパスを、そのフォルダのパスにする。
+fn lift(core: &Core, id: u64, paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let dirs = with_session(core.current(), |s| {
+        Ok(if s.id == id {
+            s.lib.unit_dirs()
+        } else {
+            Vec::new()
+        })
+    })
+    .unwrap_or_default();
+    if dirs.is_empty() {
+        return paths;
+    }
+    let mut out: Vec<PathBuf> = Vec::new();
+    for p in paths {
+        let p = match dirs.iter().find(|d| p != **d && p.starts_with(d)) {
+            Some(d) => d.clone(),
+            None => p,
+        };
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
 }

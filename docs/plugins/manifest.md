@@ -64,7 +64,7 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 | `permissions`  | WASM に許可するライブラリの操作（[permissions](#permissions)）                                         |
 | `fetch`        | 通信を許可するホスト名の配列。サブドメインも含む。`com` のようなトップレベルドメイン単体は指定不可。`localhost` は指定できる。`{ "setting": "<key>" }` を書くと、その `text` の設定に入力された URL のホストにも接続できる |
 | `dependencies` | 外部コマンドと依存プラグイン（[dependencies](#dependencies)）                                          |
-| `assets`       | `handles` のうち、中のファイルを素材として扱う種類（[folder](#folder)）。`folder` にだけ指定する      |
+| `assets`       | `handles` のうち、中に素材を置く拡張フォルダの種類（[folder](#folder)）。`folder` にだけ指定する      |
 
 `fetch` はスクリプトの `api.fetch` と WASM の `host::fetch`・`socket::connect` に適用される。WASM の `host::fetch`・`socket::connect` は `link`・`action`・`page` の中でだけ使用できる。
 
@@ -115,23 +115,31 @@ WASM は `plugin.wasm`、スクリプトは `script.js` として `plugin.json` 
 
 ## folder
 
-ライブラリの直下に置く拡張フォルダの種類。中はプラグインが読み書きし、アプリは中のファイルを素材として扱わない。`assets` に書いた種類は、中のファイルを素材として扱う。
+ライブラリに置くフォルダの種類。`assets` に書いていない種類はフォルダ全体を 1 つの素材（フォルダの素材）として、`assets` に書いた種類は中に素材を置く拡張フォルダとして扱う。
 
 ```json
 "folder": { "handles": ["dict", "set"], "assets": ["set"] }
 ```
 
 - 種類は `<プラグイン ID>/<名前>`（例：`sample/dict`）として、フォルダの横の `<名前>.meta` の `patchouli-type` に書かれる
-- 拡張フォルダはコレクションのページで種類ごとに並び、開くとスクリプトの `screens` のうち `folder` にその名前を書いた画面が開く（[script.md](script.md#screens)）。種類の表示名とアイコンはその画面の `label`・`icon`。画面のない種類はプラグイン一覧のエラーになる
-- 中の読み書きはスクリプトの `api.folders` で行う（[script.md](script.md#ライブラリの操作)）。job が作ったものは、スクリプトが受け取って書く
-- プラグインがないときや無効なときも拡張フォルダはそのまま残り、中のファイルを見ることと、名前の変更・ピン留め・削除ができる
+- プラグインがないときや無効なときもフォルダはそのまま残る
+
+### フォルダの素材
+
+- 素材の `ext` は種類、名前はフォルダ名、更新日時は中のもので最も新しいもの
+- スクリプトの `items.create` で作り、中は `items.files`・`readFile`・`readText`・`writeFile`・`removeFile` で読み書きする（[script.md](script.md#ライブラリの操作)）。job が作ったものは、スクリプトが受け取って書く
+- サムネイル・詳細表示・詳細の行・`inspect` は `format` と同じく受け持つ。WASM はフォルダを `folder` が `true` の `file` として受け取り、中を `host::entries`・`host::open-entry` で読む（[wasm.md](wasm.md)）
+- 種類の表示名とアイコンはスクリプトの `kinds`（[script.md](script.md#エクスポートするもの)）
+- 中を書き換えるとサムネイルを作り直す
+- 詳細表示を描かないときやプラグインがないときは、詳細画面に中のファイルが並び、画像を大きく見られる
 
 ### assets
 
-- `folders.create` で作るときに `assets` を見て、`.meta` に `"patchouli-assets": true` を書く。あとで `assets` を変えても、作った拡張フォルダは変わらない
-- 中に素材とノートを置ける。中の素材は `items.*` で読み書きし（`items.list` の `folder` にこの拡張フォルダの ID を渡す）、`folders.files`・`read`・`readText`・`write`・`remove` は使えない
+- `folders.create` で作るときに `.meta` に `"patchouli-assets": true` を書く。あとで `assets` を変えても、作った拡張フォルダは変わらない
+- コレクションのページで種類ごとに並び、開くとスクリプトの `screens` のうち `folder` にその名前を書いた画面が開く（[script.md](script.md#screens)）。種類の表示名とアイコンはその画面の `label`・`icon`
+- 中に素材とノートを置ける。中の素材は `items.*` で読み書きする（`items.list` の `folder` にこの拡張フォルダの ID を渡す）
 - 開くと画面の帯に素材の一覧への入口が出る。素材の一覧の帯には画面を開く入口が出る
-- プラグインがないときや無効なときは、開くと素材の一覧が開き、中の素材を扱うことができる
+- 画面がないときやプラグインがないときは、開くと素材の一覧が開き、中の素材を扱うことができる
 
 ## action
 

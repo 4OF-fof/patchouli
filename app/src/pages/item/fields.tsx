@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
+import { isFolderItem } from '../../model/folder'
 import { type Item, NOTE_LABEL, type Library, placeOf, relDay, touchedLabel } from '../../model/library'
 import { onFlush } from '../../model/persist'
 import { fold } from '../../model/search'
@@ -14,7 +15,11 @@ import styles from './fields.module.css'
 
 /** 「JPEG 画像」のように、拡張子と受け持つプラグインの名前を並べる。ノートは「ノート」 */
 export const kindOf = (lib: Library, it: Item) =>
-  it.note ? NOTE_LABEL : [it.ext.toUpperCase(), lib.formats.get(it.ext)?.name].filter(Boolean).join(' ')
+  it.note
+    ? NOTE_LABEL
+    : isFolderItem(it.ext)
+      ? lib.formatLabel(it)
+      : [it.ext.toUpperCase(), lib.formats.get(it.ext)?.name].filter(Boolean).join(' ')
 
 /** 前の項目の値を残す長さ。読み終えるまで空にすると、送るたびに欄が消えて点滅する */
 const KEEP_MS = 200

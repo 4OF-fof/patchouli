@@ -7,10 +7,22 @@ interface types {
   record file {
     /// この呼び出しの中だけで使える番号。
     handle: u32,
-    /// 拡張子（小文字）。
+    /// 拡張子（小文字）。フォルダの素材は種類（<プラグイン ID>/<名前>）。
     ext: string,
+    /// 大きさ（バイト）。フォルダの素材は中のファイルの合計。
+    size: u64,
+    /// フォルダの素材。中は host の entries と open-entry で読む。
+    folder: bool,
+  }
+
+  /// フォルダの素材の中のファイル 1 つ。
+  record folder-entry {
+    /// フォルダからのパス。区切りは /。
+    path: string,
     /// 大きさ（バイト）。
     size: u64,
+    /// 更新日時（UNIX 時刻のミリ秒）。
+    mtime: u64,
   }
 
   /// 見た目の大きさ（px）。
@@ -254,10 +266,16 @@ interface types {
 /// ファイルの中身を読む関数（read・image-*・media-info・video-frame・decode-audio）は、
 /// targets のノートには read.note、素材には read.asset の権限が要る。format の type は read.asset を持つ。
 interface host {
-  use types.{file, dimensions, setting-value, request, fetched, media-meta};
+  use types.{file, folder-entry, dimensions, setting-value, request, fetched, media-meta};
 
-  /// 中身を offset から最大 len バイト読む。
+  /// 中身を offset から最大 len バイト読む。フォルダの素材は読めない。
   read: func(f: file, offset: u64, len: u32) -> result<list<u8>, string>;
+
+  /// フォルダの素材の中のファイルの一覧（サブフォルダの中を含む）。
+  entries: func(f: file) -> result<list<folder-entry>, string>;
+
+  /// フォルダの素材の中のファイルを file として開く。path は entries の path。read・image-* などがそのまま使える。
+  open-entry: func(f: file, path: string) -> result<file, string>;
 
   /// archive の extract で受け取った file の終わりに足す。entries で返した size を超えては書けない。
   write: func(f: file, data: list<u8>) -> result<_, string>;

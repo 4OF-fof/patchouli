@@ -66,6 +66,8 @@ export interface FormatInfo {
   archive?: boolean
   /** 本体が読むショートカット。URL ごとに受け持つものが描く。 */
   link?: boolean
+  /** フォルダの素材の種類のアイコン。スクリプトの kinds から読む。 */
+  icon?: IconRef
 }
 
 /** URL のホスト名ごとに受け持つプラグイン。 */
@@ -77,8 +79,10 @@ export interface LinkInfo extends UiRef {
 export interface ScriptInfo extends UiRef {
   name: string
   types: Type[]
-  /** plugin.json の folder の handles。 */
+  /** plugin.json の folder の handles のうち、中を素材として扱う種類。 */
   folders?: string[]
+  /** plugin.json の folder の handles のうち、フォルダの素材として読む種類。 */
+  items?: string[]
 }
 
 /** コードブロックを描くもの。app は本体で、WASM もスクリプトもないコア機能だけが使う。 */

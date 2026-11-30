@@ -100,13 +100,12 @@ export type SpecItem = Omit<Item, 'media' | 'excerpt' | 'links'> & {
   copyOf?: string
 }
 
-/** 拡張フォルダ。files はパス → 中身の文字列か、写す素材の名前 */
-export interface SpecFolder {
+/** フォルダの素材。files はパス → 中身の文字列か、写す素材の名前 */
+export interface SpecFolderItem {
   id: string
   name: string
   /** 種類。「<プラグイン ID>/<名前>」 */
   type: string
-  cover: { image?: string; text?: string }
   /** 何日前に変わったか */
   moved: number
   files: Record<string, string | { item: string }>
@@ -116,10 +115,10 @@ export interface Spec {
   /** library.json に書く ID と名前 */
   library: { id: string; name: string }
   items: SpecItem[]
-  /** プロジェクト・印のないフォルダ・中を素材として扱う拡張フォルダ */
+  /** プロジェクト・印のないフォルダ・拡張フォルダ */
   folders: Folder[]
-  /** 中を素材として扱わない拡張フォルダ */
-  extensions: SpecFolder[]
+  /** フォルダの素材。ライブラリの直下に置く */
+  folderItems: SpecFolderItem[]
   tagCovers: Map<string, TagCoverPart[]>
   pins: string[]
   smartFolders: SmartFolder[]
@@ -708,13 +707,12 @@ const ARCHIVES: Record<string, Record<string, string | { item: string }>> = {
   },
 }
 
-/** 種類のプラグインを入れていない拡張フォルダ。開くと中のファイルを見ることだけができる */
-const FOLDERS: SpecFolder[] = [
+/** 種類のプラグインを入れていないフォルダの素材。開くと中のファイルを見ることだけができる */
+const FOLDER_ITEMS: SpecFolderItem[] = [
   {
     id: 'f1',
     name: '背景の辞書',
     type: 'sample/dict',
-    cover: { image: 'thumbs/texture_paper.jpg', text: '要素 3' },
     moved: 3,
     files: {
       'dict.json': `${JSON.stringify(
@@ -948,7 +946,7 @@ export function sampleSpec(): Spec {
     items,
     projects,
     groups,
-    extensions: FOLDERS,
+    folderItems: FOLDER_ITEMS,
     tagCovers,
     pins,
     smartFolders: SMART_FOLDERS,
@@ -986,9 +984,7 @@ function toSpec({ items, projects, groups, ...s }: RawSpec): Spec {
           hue: (top === null ? undefined : hueOf.get(top)) ?? 40,
           mtime: TODAY.getTime(),
           touched: '今日',
-          assets: true,
           card: [],
-          cover: {},
         }
       }),
     ],
@@ -1042,8 +1038,6 @@ function projectOf(
     hue,
     mtime: TODAY.getTime(),
     touched,
-    assets: true,
-    cover: {},
     card: cover
       .map(withId)
       .map((c) =>
@@ -1313,7 +1307,7 @@ export function stressSpec(): Spec {
     items,
     projects: raw.map((p, i) => projectOf(p, i, withId, byName)),
     groups,
-    extensions: [],
+    folderItems: [],
     tagCovers,
     pins: [...new Set(pins)],
     smartFolders: STRESS_TOPICS.slice(0, 5).map((t, i) => ({

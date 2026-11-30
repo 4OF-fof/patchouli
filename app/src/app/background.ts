@@ -150,9 +150,9 @@ export function createBackground(d: BackgroundDeps) {
   const [drag, setDrag] = createSignal<Dropped>()
   const dropPlace = (): ItemPlace => {
     const v = view()
-    if (v.s !== 'folder' || v.path || v.file) return ROOT
+    if (v.s !== 'folder') return ROOT
     const f = lib().folderBy.get(v.id)
-    return f?.assets && (!extensionOf(f) || v.list) ? { folder: f.id } : ROOT
+    return f && (!extensionOf(f) || v.list) ? { folder: f.id } : ROOT
   }
   const [importing, setImporting] = createSignal(0)
   const importDropped = async (place = dropPlace()) => {

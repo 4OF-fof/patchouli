@@ -62,7 +62,7 @@ pub enum Reach {
     New,
     /// ライブラリ全体
     Library,
-    /// スクリプトからだけ使う（拡張フォルダ）
+    /// スクリプトからだけ使う（フォルダの素材の中）
     Script,
     /// ライブラリの外（ウィンドウ・クリップボード・ファイル・計算）
     Outside,
@@ -139,13 +139,13 @@ const FOLDER_TYPE: Param = opt(
     "type",
     "type",
     Kind::Str,
-    "フォルダの種類。project（プロジェクト）か <プラグイン ID>/<名前>（拡張フォルダ）。指定しなければ、印のないフォルダ",
+    "フォルダの種類。project（プロジェクト）か、中を素材として扱う拡張フォルダの <プラグイン ID>/<名前>。指定しなければ、印のないフォルダ",
 );
 const INNER: Param = need(
     "path",
     "path",
     Kind::Str,
-    "拡張フォルダの中のパス。/ で区切る",
+    "フォルダの素材の中のパス。/ で区切る",
 );
 const TAGS: Param = opt("tags", "tag", Kind::List, "付けるタグ");
 const URL: Param = opt(
@@ -274,7 +274,7 @@ pub const OPS: &[Op] = &[
         cli: &["import"],
         permission: "create.asset",
         reach: Reach::New,
-        summary: "ファイルかフォルダを取り込み。フォルダは、中身ごとフォルダとして取り込みます",
+        summary: "ファイルかフォルダを取り込み。フォルダは、中身ごとフォルダとして取り込みます。.meta に中を素材として扱わない種類があるフォルダは、1 つの素材として取り込みます",
         params: &[
             arg("paths", Kind::List, "ファイルかフォルダのパス"),
             PLACE,
@@ -453,61 +453,62 @@ pub const OPS: &[Op] = &[
         params: &[FOLDER, arg("name", Kind::Str, "新しい名前")],
     },
     Op {
-        method: "folders.files",
+        method: "items.create",
         cli: &[],
         permission: "",
         reach: Reach::Script,
-        summary: "拡張フォルダの中のファイルの一覧（サブフォルダの中を含む）",
-        params: &[FOLDER],
-    },
-    Op {
-        method: "folders.read",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "拡張フォルダの中のファイルを Base64 で読み取り",
-        params: &[FOLDER, INNER],
-    },
-    Op {
-        method: "folders.readText",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "拡張フォルダの中のファイルを文字列で読み取り",
-        params: &[FOLDER, INNER],
-    },
-    Op {
-        method: "folders.write",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "拡張フォルダの中にファイルを書き込み。途中のフォルダは作成します",
+        summary: "フォルダの素材を空で作成。名前が重なったら番号を付けます",
         params: &[
-            FOLDER,
+            need("type", "type", Kind::Str, "種類（<プラグイン ID>/<名前>）"),
+            arg("name", Kind::Str, "名前"),
+            PLACE,
+            TAGS,
+        ],
+    },
+    Op {
+        method: "items.files",
+        cli: &[],
+        permission: "",
+        reach: Reach::Script,
+        summary: "フォルダの素材の中のファイルの一覧（サブフォルダの中を含む）",
+        params: &[ID],
+    },
+    Op {
+        method: "items.readFile",
+        cli: &[],
+        permission: "",
+        reach: Reach::Script,
+        summary: "フォルダの素材の中のファイルを Base64 で読み取り",
+        params: &[ID, INNER],
+    },
+    Op {
+        method: "items.readText",
+        cli: &[],
+        permission: "",
+        reach: Reach::Script,
+        summary: "フォルダの素材の中のファイルを文字列で読み取り",
+        params: &[ID, INNER],
+    },
+    Op {
+        method: "items.writeFile",
+        cli: &[],
+        permission: "",
+        reach: Reach::Script,
+        summary: "フォルダの素材の中にファイルを書き込み。途中のフォルダは作成します",
+        params: &[
+            ID,
             INNER,
             opt("data", "data", Kind::Text, "ファイルの中身（Base64）"),
             opt("text", "text", Kind::Text, "ファイルの中身（文字列）"),
         ],
     },
     Op {
-        method: "folders.remove",
+        method: "items.removeFile",
         cli: &[],
         permission: "",
         reach: Reach::Script,
-        summary: "拡張フォルダの中のファイルかフォルダを削除",
-        params: &[FOLDER, INNER],
-    },
-    Op {
-        method: "folders.setCover",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "拡張フォルダのカードの表紙を設定。省略したものは消します",
-        params: &[
-            FOLDER,
-            opt("image", "image", Kind::Str, "表紙にする中の画像のパス"),
-            opt("text", "text", Kind::Str, "カードに出す説明 1 行"),
-        ],
+        summary: "フォルダの素材の中のファイルかフォルダを削除",
+        params: &[ID, INNER],
     },
     Op {
         method: "tags.rename",

@@ -264,6 +264,8 @@ struct Entry {
     path: PathBuf,
     note: bool,
     saved: bool,
+    /// 1 つの素材の形のフォルダの種類
+    kind: Option<String>,
 }
 
 pub struct Library {
@@ -466,6 +468,7 @@ impl Library {
                         path: r.item.file.clone(),
                         note: r.item.note,
                         saved: r.saved,
+                        kind: folder::is_item(&r.item.ext).then(|| r.item.ext.clone()),
                     },
                 );
                 r.item
@@ -690,32 +693,6 @@ impl Library {
         Ok(changes)
     }
 
-    /// 中が外で変わった拡張フォルダの更新日時を読み直す。変わったものがあれば、拡張フォルダの一覧を返す。
-    pub fn touch_folders(
-        &self,
-        ids: &HashSet<String>,
-    ) -> Result<Option<Vec<StoredFolder>>, String> {
-        let mut changed = false;
-        let folders: Vec<StoredFolder> = self
-            .cache
-            .folders()?
-            .into_iter()
-            .map(|f| {
-                if f.extension().is_none() || !ids.contains(&f.id) {
-                    return f;
-                }
-                let fresh = folder::touched(&f);
-                changed |= fresh.mtime != f.mtime;
-                fresh
-            })
-            .collect();
-        if !changed {
-            return Ok(None);
-        }
-        self.cache.replace_folders(&folders)?;
-        Ok(Some(folders))
-    }
-
     /// 裏で突き合わせはじめる。突き合わせ終えるまでに書いたファイルは、突き合わせた結果より書いたほうを残す。
     pub fn begin_check(&mut self) {
         self.touched.get_or_insert_with(HashSet::new);
@@ -747,24 +724,32 @@ impl Library {
                         continue;
                     }
                 };
-                if let Some(kind) = m.as_ref().and_then(folder::closed_kind).map(str::to_owned) {
-                    let found = folder::read(
+                if let Some(kind) = m.as_ref().and_then(folder::closed_kind) {
+                    let row = self.read_item(
                         &path,
-                        &meta,
-                        m.unwrap_or_default(),
-                        kind,
                         folder,
-                        |id| f.folders.iter().any(|x| x.id == id),
+                        f.known.get(&path),
+                        None,
+                        Some(kind),
                         &mut f.problems,
                     );
-                    kids.push(found.id.clone());
-                    f.folders.push(found);
+                    if let Some(r) = row {
+                        kids.push(r.item.id.clone());
+                        f.items.push(r);
+                    }
                     continue;
                 }
                 let kind = m.as_ref().and_then(folder::type_of).map(str::to_owned);
                 kids.extend(self.read_folder(&path, folder, kind, m, f));
             } else {
-                let row = self.read_item(&path, folder, f.known.get(&path), times, &mut f.problems);
+                let row = self.read_item(
+                    &path,
+                    folder,
+                    f.known.get(&path),
+                    times,
+                    None,
+                    &mut f.problems,
+                );
                 if let Some(r) = row {
                     kids.push(r.item.id.clone());
                     f.items.push(r);
@@ -805,16 +790,10 @@ impl Library {
         f.folders.push(StoredFolder {
             id: id.clone(),
             name: name_of(dir),
-            cover: if kind.as_deref().is_some_and(folder::is_kind) {
-                folder::FolderCover::of(&m)
-            } else {
-                folder::FolderCover::default()
-            },
             kind,
             parent: parent.map(str::to_owned),
             dir: dir.to_owned(),
             mtime: 0.0,
-            assets: true,
             card,
         });
         let from = f.items.len();
@@ -828,24 +807,30 @@ impl Library {
         Some(id)
     }
 
+    /// kind は 1 つの素材の形のフォルダの種類。
     pub fn read_item(
         &mut self,
         path: &Path,
         folder: Option<&str>,
         known: Option<&Row>,
         times: Option<(f64, f64)>,
+        kind: Option<&str>,
         problems: &mut Vec<String>,
     ) -> Option<Row> {
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or_default()
-            .to_lowercase();
-        let note = ext == NOTE_EXT;
+        let ext = match kind {
+            Some(k) => k.to_owned(),
+            None => path
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default()
+                .to_lowercase(),
+        };
+        let note = kind.is_none() && ext == NOTE_EXT;
         let sig = match times {
             Some((file, meta)) => Sig::from_times(file, meta, note),
             None => Sig::of(path, note),
         };
+        let kind = kind.map(str::to_owned);
         // 写しの ID を使えるのは、ほかのファイルがまだ使っていないときだけ
         let free = |k: &&Row| !self.entries.contains_key(&k.item.id);
         if let Some(k) = known.filter(|k| k.sig == sig).filter(free) {
@@ -855,17 +840,21 @@ impl Library {
                     path: path.to_owned(),
                     note,
                     saved: k.saved,
+                    kind,
                 },
             );
             let mut k = k.clone();
             k.item.folder = folder.map(str::to_owned);
             return Some(k);
         }
-        let name = path
-            .file_stem()
-            .and_then(|n| n.to_str())
-            .unwrap_or_default()
-            .to_owned();
+        let name = if kind.is_some() {
+            name_of(path)
+        } else {
+            path.file_stem()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default()
+                .to_owned()
+        };
         let read = if note {
             read_note(path)
         } else {
@@ -904,12 +893,26 @@ impl Library {
                 Err(e) => log::warn!("ID を書けない: {e}"),
             }
         }
+        let print = if kind.is_some() {
+            let p = folder::print(&folder::files(path));
+            match put_print_key(&meta_path(path), &p) {
+                Ok(true) => sig = Sig::of(path, note),
+                Ok(false) => {}
+                Err(e) => log::warn!("照合用の値を書けない: {e}"),
+            }
+            Some(p)
+        } else if note {
+            None
+        } else {
+            orphan::print(path)
+        };
         self.entries.insert(
             id.clone(),
             Entry {
                 path: path.to_owned(),
                 note,
                 saved,
+                kind,
             },
         );
         let mut item = StoredItem {
@@ -925,7 +928,7 @@ impl Library {
             body: None,
             excerpt: None,
             links: Vec::new(),
-            mtime: mtime_of(path),
+            mtime: sig.file(),
             width: None,
             height: None,
             file: path.to_owned(),
@@ -935,7 +938,7 @@ impl Library {
             standard_thumb: None,
             fit: None,
             media: None,
-            print: if note { None } else { orphan::print(path) },
+            print,
         };
         item.set_body(r.body);
         Some(Row { item, saved, sig })
@@ -960,9 +963,9 @@ impl Library {
         let it = &mut row.item;
         (it.tags, it.memo, it.url, it.aliases) = (r.tags, r.memo, r.url, r.aliases);
         it.set_body(r.body);
-        it.mtime = mtime_of(&path);
         row.saved = true;
         row.sig = Sig::of(&path, note);
+        row.item.mtime = row.sig.file();
         logged(self.cache.update(std::slice::from_ref(&row), &[]));
         Some(row.item)
     }
@@ -983,6 +986,15 @@ impl Library {
             return Ok(p);
         }
         Ok(&self.entry(id)?.path)
+    }
+
+    /// 1 つの素材の形のフォルダの場所。
+    pub fn unit_dirs(&self) -> Vec<PathBuf> {
+        self.entries
+            .values()
+            .filter(|e| e.kind.is_some())
+            .map(|e| e.path.clone())
+            .collect()
     }
 
     /// info は、アーカイブの中でサムネイルを作ったときに WASM が返した出し方。
@@ -1030,7 +1042,7 @@ impl Library {
         merge::file_body(&e.path)
     }
 
-    /// 素材とノートのパス・拡張子（小文字）・ノートか。
+    /// 素材とノートのパス・拡張子（小文字。1 つの素材の形のフォルダは種類）・ノートか。
     pub fn file(&self, id: &str) -> Result<(&Path, String, bool), String> {
         let ext_of = |p: &Path| {
             p.extension()
@@ -1042,7 +1054,8 @@ impl Library {
             return Ok((p, ext_of(p), false));
         }
         let e = self.entry(id)?;
-        Ok((&e.path, ext_of(&e.path), e.note))
+        let ext = e.kind.clone().unwrap_or_else(|| ext_of(&e.path));
+        Ok((&e.path, ext, e.note))
     }
 
     pub fn save_item(&mut self, id: &str, patch: &ItemPatch) -> Result<Option<StoredItem>, String> {
@@ -1107,9 +1120,6 @@ impl Library {
             return Ok((self.root.clone(), None));
         };
         let (f, dir) = self.folder(id)?;
-        if !f.assets {
-            return Err(format!("「{}」の中には項目を置けません", f.name));
-        }
         Ok((dir, Some(f.id)))
     }
 
@@ -1141,12 +1151,13 @@ impl Library {
         if row.item.name == name {
             return Ok(row.item);
         }
-        let file = match from.extension() {
+        let ext = from.extension().filter(|_| !folder::is_item(&row.item.ext));
+        let file = match ext {
             Some(ext) => format!("{name}.{}", ext.to_string_lossy()),
             None => name.to_owned(),
         };
         // 拡張子が後ろに付かないと、末尾の空白と「.」は Windows で落ち、.meta で終わるものはメタ情報のファイルと見分けられなくなる
-        if (from.extension().is_none() && name.ends_with(['.', ' ']))
+        if (ext.is_none() && name.ends_with(['.', ' ']))
             || file.to_ascii_lowercase().ends_with(".meta")
         {
             return Err(unusable(name));
@@ -1163,6 +1174,9 @@ impl Library {
         let e = self.entry(id)?;
         if e.note {
             return Err("ノートの内容は置き換えられません".into());
+        }
+        if e.kind.is_some() {
+            return Err("フォルダの素材は置き換えられません".into());
         }
         let path = e.path.clone();
         let row = self.row_of(&path)?;
@@ -1192,7 +1206,11 @@ impl Library {
         write: impl FnOnce(&Path) -> Result<(), String>,
     ) -> Result<StoredItem, String> {
         self.ensure_saved(id)?;
-        let path = self.entry(id)?.path.clone();
+        let e = self.entry(id)?;
+        if e.kind.is_some() {
+            return Err("フォルダの素材は書き換えられません".into());
+        }
+        let path = e.path.clone();
         let mut row = self.row_of(&path)?;
         let name = path.file_name().ok_or("ファイル名がありません")?;
         // 「.」で始まるファイルは、ライブラリの項目として読み込まれない
@@ -1211,6 +1229,35 @@ impl Library {
         logged(self.cache.update(std::slice::from_ref(&row), &[]));
         self.refresh(id)
             .ok_or_else(|| format!("{} の再読み込みに失敗しました", path.display()))
+    }
+
+    /// 1 つの素材の形のフォルダの場所。
+    pub fn unit_dir(&self, id: &str) -> Result<PathBuf, String> {
+        let e = self.entry(id)?;
+        if e.kind.is_none() {
+            return Err(format!("ID「{id}」はフォルダの素材ではありません"));
+        }
+        Ok(e.path.clone())
+    }
+
+    /// 1 つの素材の形のフォルダの中を書き換え、読み直す。
+    pub fn write_inside(
+        &mut self,
+        id: &str,
+        write: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<StoredItem, String> {
+        self.ensure_saved(id)?;
+        let dir = self.unit_dir(id)?;
+        let mut row = self.row_of(&dir)?;
+        self.mark(&dir);
+        write(&dir)?;
+        let print = folder::print(&folder::files(&dir));
+        logged(put_print_key(&meta_path(&dir), &print).map(drop));
+        row.item.print = Some(print);
+        (row.item.thumb, row.item.width, row.item.height) = (None, None, None);
+        logged(self.cache.update(std::slice::from_ref(&row), &[]));
+        self.refresh(id)
+            .ok_or_else(|| format!("{} の再読み込みに失敗しました", dir.display()))
     }
 
     /// ファイルとメタ情報をごみ箱に入れ、ライブラリから外す。
@@ -1419,48 +1466,41 @@ impl Library {
     }
 
     /// place の中にフォルダを作る。同じ名前があれば番号を付ける。kind は種類で、None なら印のないフォルダ。
-    /// 拡張フォルダは assets なら中を素材として扱う印を書く。
+    /// 拡張フォルダは中を素材として扱う種類だけを作れる。
     pub fn create_folder(
         &mut self,
         base: &str,
         place: &Place,
         kind: Option<&str>,
-        assets: bool,
     ) -> Result<StoredFolder, String> {
         check_name(base)?;
-        let extension = kind.filter(|k| folder::is_kind(k));
         if let Some(k) = kind
             && k.is_empty()
         {
             return Err("種類が空です".into());
         }
+        let extension = kind.filter(|k| folder::is_kind(k));
+        if let Some(k) = extension
+            && !self.plugins.folder_assets(k)
+        {
+            return Err(format!(
+                "「{k}」は中を素材として扱う種類ではないため、フォルダとしては作れません（items.create で作ってください）"
+            ));
+        }
         let (parent, parent_id) = self.place_dir(place)?;
-        let assets = extension.is_none() || assets;
-        let name = numbered(base, |n| {
-            let d = parent.join(n);
-            store::exists(&d) || store::exists(&meta_path(&d))
-        });
-        let dir = parent.join(&name);
+        let (name, dir) = self.free_dir(&parent, base);
         let meta = meta_path(&dir);
         store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let id = new_id();
-        let mut m = match extension {
-            Some(k) => folder::new_meta(&id, k),
-            None => {
-                let mut m = Map::new();
-                m.insert(ID_KEY.into(), json!(id));
-                if let Some(k) = kind {
-                    m.insert(TYPE_KEY.into(), json!(k));
-                }
-                m
-            }
-        };
-        if assets {
-            if extension.is_some() {
-                m.insert(folder::ASSETS_KEY.into(), json!(true));
-            }
-            m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
+        let mut m = Map::new();
+        m.insert(ID_KEY.into(), json!(id));
+        if let Some(k) = kind {
+            m.insert(TYPE_KEY.into(), json!(k));
         }
+        if extension.is_some() {
+            m.insert(folder::ASSETS_KEY.into(), json!(true));
+        }
+        m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
         write_json(&meta, &m)?;
         let f = StoredFolder {
             id,
@@ -1469,13 +1509,11 @@ impl Library {
             parent: parent_id,
             dir: dir.clone(),
             mtime: mtime_of(&meta),
-            assets,
             card: if kind == Some(PROJECT_TYPE) {
                 json!([])
             } else {
                 Value::Null
             },
-            cover: folder::FolderCover::default(),
         };
         self.mark(&dir);
         logged(self.cache.put_folder(&f));
@@ -1483,25 +1521,54 @@ impl Library {
         Ok(f)
     }
 
-    /// 表紙の画像のパスは、中のパスとして使える形かだけを確かめる。
-    pub fn set_folder_cover(
+    /// parent の中で使っていない名前。かぶったら番号を付ける。
+    fn free_dir(&self, parent: &Path, base: &str) -> (String, PathBuf) {
+        let name = numbered(base, |n| {
+            let d = parent.join(n);
+            store::exists(&d) || store::exists(&meta_path(&d))
+        });
+        let dir = parent.join(&name);
+        (name, dir)
+    }
+
+    /// 1 つの素材の形のフォルダを、空で作る。同じ名前があれば番号を付ける。
+    pub fn create_item(
         &mut self,
-        id: &str,
-        cover: folder::FolderCover,
-    ) -> Result<StoredFolder, String> {
-        let (f, dir) = self.folder(id)?;
-        if f.extension().is_none() {
-            return Err(format!("「{}」は拡張フォルダではありません", f.name));
+        base: &str,
+        place: &Place,
+        kind: &str,
+    ) -> Result<StoredItem, String> {
+        check_name(base)?;
+        if !folder::is_kind(kind) || self.plugins.folder_assets(kind) {
+            return Err(format!(
+                "「{kind}」は 1 つの素材として作れる種類ではありません"
+            ));
         }
-        if let Some(image) = &cover.image {
-            folder::inner(&dir, image)?;
-        }
+        let (parent, folder_id) = self.place_dir(place)?;
+        let (_, dir) = self.free_dir(&parent, base);
         let meta = meta_path(&dir);
-        folder::put_cover(&meta, &cover)?;
+        store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let id = new_id();
+        if let Err(e) = write_json(&meta, &folder::new_meta(&id, kind)) {
+            let _ = store::remove_dir_all(&dir);
+            return Err(e);
+        }
         self.mark(&dir);
-        let f = folder::covered(&f, cover);
-        logged(self.cache.put_folder(&f));
-        Ok(f)
+        self.mark(&meta);
+        let mut problems = Vec::new();
+        let row = self
+            .read_item(
+                &dir,
+                folder_id.as_deref(),
+                None,
+                None,
+                Some(kind),
+                &mut problems,
+            )
+            .ok_or_else(|| problems.join("\n"))?;
+        logged(self.cache.update(std::slice::from_ref(&row), &[]));
+        self.reprint([parent]);
+        Ok(row.item)
     }
 
     /// フォルダと .meta の名前を変える。中の項目は、次に突き合わせたときに読み直す。
@@ -1563,6 +1630,7 @@ impl Library {
                 path: path.clone(),
                 note: true,
                 saved: true,
+                kind: None,
             },
         );
         let item = StoredItem {
@@ -1947,6 +2015,17 @@ fn put_print(
     if let Err(e) = write_json(meta, m) {
         problems.push(format!("{}: {e}", meta.display()));
     }
+}
+
+/// 1 つの素材の形のフォルダの照合用の値を .meta に書く。書いたら true。
+fn put_print_key(meta: &Path, print: &str) -> Result<bool, String> {
+    let mut m = read_json(meta)?.unwrap_or_default();
+    if m.get(PRINT_KEY).and_then(Value::as_str) == Some(print) {
+        return Ok(false);
+    }
+    m.insert(PRINT_KEY.into(), json!(print));
+    write_json(meta, &m)?;
+    Ok(true)
 }
 
 pub fn listed(path: &Path) -> bool {

@@ -487,7 +487,7 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<u64> {
 }
 
 /// フォルダを中身ごと写す。
-fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
+pub fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
     create_dir_all(to)?;
     for e in read_dir(from)? {
         let dest = to.join(&e.name);

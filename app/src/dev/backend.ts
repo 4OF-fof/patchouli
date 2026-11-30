@@ -49,18 +49,21 @@ export function sampleBackend(): Backend {
   return {
     folders: {
       create: async (type, name) => ({ id: `folder-${++n}`, name, type, parent: null, count: 0 }),
-      files: async (id) => {
-        const mtime = lib.folderBy.get(id)?.mtime ?? 0
-        return Object.entries(spec.extensions.find((x) => x.id === id)?.files ?? {}).map(([path, v]) => ({
+    },
+    folderInside: async (id) => {
+      const mtime = lib.byId.get(id)?.mtime ?? 0
+      const files = spec.folderItems.find((x) => x.id === id)?.files ?? {}
+      return {
+        files: Object.entries(files).map(([path, v]) => ({
           path,
           size: typeof v === 'string' ? new Blob([v]).size : path.length * 73_000,
           mtime,
-        }))
-      },
-      url: (name, path) => {
-        const v = spec.extensions.find((x) => x.name === name)?.files[path]
-        return (typeof v === 'object' && byName.get(v.item)?.src) || ''
-      },
+        })),
+        url: (path) => {
+          const v = files[path]
+          return (typeof v === 'object' && byName.get(v.item)?.src) || ''
+        },
+      }
     },
     archive: {
       entries: async (id) =>

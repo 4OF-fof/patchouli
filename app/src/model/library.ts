@@ -1,7 +1,7 @@
 import { BUILTIN_FORMATS } from '../plugins/builtin'
 import { hostOf } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
-import { type Folder, isProjectLike, PROJECT_TYPE } from './folder'
+import { type Folder, isFolderItem, isProjectLike, PROJECT_TYPE, splitType } from './folder'
 
 export interface TagCandidate {
   tag: string
@@ -349,7 +349,10 @@ export function buildLibrary(
         .filter((i) => i.suggestion && !i.tags.length)
         .toSorted((a, b) => (a.suggestion?.order ?? 0) - (b.suggestion?.order ?? 0)),
     formats,
-    formatLabel: (it) => (it.note ? NOTE_LABEL : (formats.get(it.ext)?.name ?? it.ext.toUpperCase())),
+    formatLabel: (it) =>
+      it.note
+        ? NOTE_LABEL
+        : (formats.get(it.ext)?.name ?? (isFolderItem(it.ext) ? splitType(it.ext).kind : it.ext.toUpperCase())),
   }
 }
 
@@ -369,9 +372,7 @@ export const emptyFolder = (id: string, name: string, place: Place, project = fa
   hue: 210,
   mtime: now.getTime(),
   touched: touchedLabel(now, now),
-  assets: true,
   card: [],
-  cover: {},
 })
 
 const rebuilt = (

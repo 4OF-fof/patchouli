@@ -29,8 +29,6 @@ import type {
   Part,
   PluginReport,
   PluginSource,
-  PluginStatus,
-  Problem,
   ScreenInfo,
   ScriptInfo,
   SettingValue,
@@ -48,10 +46,12 @@ import type {
   OwnApi,
   PageApi,
 } from '../../plugins/sdk'
-import { type OpCall, opsOf } from '../plugins/ops'
+import { type OpCall, opsOf, ownedOps } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
 import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, retireStyles } from '../plugins/ui'
 import { type IconSet, onMissingIcon, pluginIcon, setPluginIcons } from '../plugins/icons'
+import { isFolderItem, splitType } from '../model/folder'
+import type { IconRef } from '@patchouli/ui'
 import type {
   ArchiveActions,
   ArchiveEntry,
@@ -97,7 +97,7 @@ const customUrl = (file: string, c: CustomThumb) => `${fileSrc(file)}?v=${c.stam
 const urlsOf = (it: TauriItem): ItemUrls => {
   const thumb = it.thumb && (it.customThumb ? customUrl(it.thumb, it.customThumb) : fileSrc(it.thumb))
   return {
-    src: it.note ? undefined : fileSrc(it.file),
+    src: it.note || isFolderItem(it.ext) ? undefined : fileSrc(it.file),
     thumb,
     jacket: it.customThumb?.jacket ? thumb : it.standardThumb && fileSrc(it.standardThumb),
   }
@@ -165,12 +165,14 @@ async function fromScripts(scripts: ScriptInfo[]) {
       }
     }),
   )
-  // 画面のない拡張フォルダの種類は開けないので、プラグインの問題として出す
-  const gaps = new Map(
-    scripts.flatMap((s): [string, string[]][] => {
-      const missing = (s.folders ?? []).filter((k) => !screens.some((x) => x.plugin === s.plugin && x.folder === k))
-      return missing.length ? [[s.plugin, missing]] : []
-    }),
+  // フォルダの素材の種類の表示名とアイコン
+  const kinds = new Map(
+    scripts.flatMap((s) =>
+      (s.items ?? []).flatMap((k): [string, { label: string; icon: IconRef }][] => {
+        const d = modOf(s, 'folder')?.kinds?.[k]
+        return d ? [[`${s.plugin}/${k}`, { label: d.label, icon: pluginIcon(s.plugin, d.icon) }]] : []
+      }),
+    ),
   )
   const slash = scripts.flatMap((s): SlashInfo[] =>
     (modOf(s, 'note')?.slash ?? []).map((i) => ({
@@ -198,7 +200,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
       return i ? [[s.plugin, { label: i.label, ui: { plugin: s.plugin, module: s.module } }]] : []
     }),
   )
-  return { screens, gaps, slash, codeOf, linkOf, inspects }
+  return { screens, kinds, slash, codeOf, linkOf, inspects }
 }
 
 /** スクリプトが inspect を書き出しているプラグインの、節の見出しと描くもの。 */
@@ -393,15 +395,6 @@ export function tauriBackend(): Backend {
   let links = new Map<string, ShownLink>()
   let notes: NotesInfo = { code: [], slash: [] }
   let inspects = new Map<string, ShownInspect>()
-  /** プラグインごとの、画面のない拡張フォルダの種類 */
-  let gaps = new Map<string, string[]>()
-  const gapProblems = (p: PluginStatus) =>
-    p.state === 'active'
-      ? (gaps.get(p.id) ?? []).map((k): Problem => ({
-          level: 'error',
-          text: `拡張フォルダの種類「${k}」を開く画面がありません`,
-        }))
-      : []
   // 前に開いていた画面が出した外のページは、読み直すと持ち主がいなくなる
   void invoke('browser_close_all').catch((e: unknown) => console.warn('外のページを閉じられない', e))
 
@@ -409,7 +402,7 @@ export function tauriBackend(): Backend {
   let dropped: string[] = []
 
   const ownApi = (plugin: string): OwnApi => ({
-    ...ops,
+    ...ownedOps(ops, plugin),
     settings: () => invoke('plugin_settings', { plugin }),
     setSetting: (key, value) => setSetting(plugin, key, value),
     getData: async (key) => (await invoke<string | null>('plugin_data', { plugin, key })) ?? undefined,
@@ -464,13 +457,18 @@ export function tauriBackend(): Backend {
   const openedOf = async (s: TauriLibrary) => {
     sealed = s.secret
     root = s.root
-    formats = new Map(s.formats.map((f) => [f.ext, f]))
     setPluginIcons(s.icons)
     const from = await fromScripts(s.scripts)
+    formats = new Map(
+      s.formats.map((f) => {
+        if (!isFolderItem(f.ext)) return [f.ext, f]
+        const k = from.kinds.get(f.ext)
+        return [f.ext, { ...f, name: k?.label ?? splitType(f.ext).kind, ...(k && { icon: k.icon }) }]
+      }),
+    )
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
     notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
     inspects = from.inspects
-    gaps = from.gaps
     return { ...toOpened(s, new Date(), urlsOf), screens: from.screens }
   }
   let archiveJob = 0
@@ -764,16 +762,18 @@ export function tauriBackend(): Backend {
     },
     folders: {
       create: (type, name) => ops.folders.create({ type, name }),
-      files: async (id) => (await ops.folders.files({ id })).files,
-      url: (name, path, stamp) => {
-        const sep = root.includes('\\') ? '\\' : '/'
-        return `${fileSrc([root, name, ...path.split('/')].join(sep))}?v=${stamp}`
-      },
     },
-    onFolderFiles: (cb) => unlistenOf(listen<string[]>('folder-files-changed', (e) => cb(e.payload))),
+    async folderInside(id) {
+      const { files } = await ops.items.files({ id })
+      // 秘匿ライブラリのファイルのパスは取れないので、画像は出さない
+      const dir = sealed ? undefined : await invoke<string>('item_path', { id })
+      if (!dir) return { files }
+      const sep = root.includes('\\') ? '\\' : '/'
+      return { files, url: (path, stamp) => `${fileSrc([dir, ...path.split('/')].join(sep))}?v=${stamp}` }
+    },
     plugins: async () => {
       const r = await invoke<PluginReport>('plugins')
-      return { ...r, plugins: r.plugins.map((p) => ({ ...p, problems: [...p.problems, ...gapProblems(p)] })) }
+      return r
     },
     pluginActions: {
       pickZip: async () => (await invoke<string | null>('pick_plugin')) ?? undefined,

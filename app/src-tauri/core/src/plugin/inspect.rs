@@ -9,8 +9,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 use serde::Serialize;
 
 use crate::Core;
-use crate::library::cache::{Cache, Row};
-use crate::library::{StoredItem, mtime_of};
+use crate::library::StoredItem;
+use crate::library::cache::{Cache, Row, Sig};
 use crate::plugin::{Inspected, Registry, Row as Detail, Runner};
 use crate::session::with_session;
 
@@ -209,7 +209,7 @@ fn inspect_one(
     i: usize,
     s: &Subject,
 ) -> Result<Option<Inspected>, String> {
-    let sig = sig_of(r.registry(), i, mtime_of(&s.path), s);
+    let sig = sig_of(r.registry(), i, Sig::of(&s.path, false).file(), s);
     let out = r.inspect(i, &s.ext, &s.path, &s.name, &s.tags)?;
     let json = serde_json::to_string(&out).map_err(|e| e.to_string())?;
     let text = out.as_ref().and_then(|x| x.text.as_deref());
@@ -231,7 +231,7 @@ pub struct Section {
 pub fn sections(r: &mut Runner, cache: &Cache, s: &Subject) -> Result<Vec<Section>, String> {
     let reg = Arc::clone(r.registry());
     let saved = cache.inspections(&s.path)?;
-    let file = mtime_of(&s.path);
+    let file = Sig::of(&s.path, false).file();
     let mut out = Vec::new();
     for i in reg.inspectors(&s.ext) {
         let plugin = reg.plugin_id(i);

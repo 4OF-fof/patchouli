@@ -78,9 +78,9 @@ import type { OpFolder, OpPlace, OpRef, Ops } from './ops.ts'
 export interface Item {
   id: string
   name: string
-  /** 拡張子（小文字）。 */
+  /** 拡張子（小文字）。フォルダの素材は種類（<プラグイン ID>/<名前>）。 */
   ext: string
-  /** 実ファイルの URL。fetch や img・video の src にそのまま使用できる（環境によっては未定義）。 */
+  /** 実ファイルの URL。fetch や img・video の src にそのまま使用できる（環境やフォルダの素材では未定義）。 */
   url?: string
 }
 
@@ -237,7 +237,7 @@ export interface LibraryItem {
   /** ノートなら true、素材なら false。 */
   note: boolean
   name: string
-  /** 拡張子（小文字）。 */
+  /** 拡張子（小文字）。フォルダの素材は種類（<プラグイン ID>/<名前>）。 */
   ext: string
   /** 入っているいちばん内側のフォルダ。id は openFolder や items.list の folder と同じもの。ライブラリの直下なら null。 */
   folder: OpRef | null
@@ -461,7 +461,7 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   /** フォルダの右クリックメニューに出す項目名。どのフォルダにも出し、選ぶとこの画面を開いて api.entry().folder でそのフォルダを受け取る。 */
   folderMenu?: string
   /**
-   * 拡張フォルダの種類の名前（plugin.json の folder の handles）。その種類の拡張フォルダを開くとこの画面が開き、api.entry().folder で受け取る。
+   * 中を素材として扱う種類の名前（plugin.json の folder の handles と assets）。その種類の拡張フォルダを開くとこの画面が開き、api.entry().folder で受け取る。
    * label と icon は、その種類の表示名とアイコンにも使う。folder を書いた画面は、app を省くと false になる。
    */
   folder?: string
@@ -505,7 +505,7 @@ export type Mounted = void | (() => void) | false
 /** スクリプト（script.ts）の ES モジュールが default エクスポートするオブジェクト。plugin.json の types に書いた機能のものだけを実装すればよい。 */
 export interface PluginModule<T extends PluginTypes = PluginTypes> {
   /**
-   * format の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。
+   * format とフォルダの素材の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。
    * false（または false になる Promise）を返すと、WASM の view が作った画像か、本体が読める形式ならその表示に切り替わる。
    */
   mount?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
@@ -529,6 +529,15 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
   slash?: SlashItem[]
   /** inspect の節の実装。省略時は WASM の inspect が返した rows を表で表示する。 */
   inspect?: InspectModule<T>
+  /** フォルダの素材の種類の名前（plugin.json の folder の handles のうち assets にないもの） → 表示名とアイコン。省略時は種類の名前を出す。 */
+  kinds?: Record<string, KindInfo>
+}
+
+/** フォルダの素材の種類の表示。 */
+export interface KindInfo {
+  label: string
+  /** 省略時はプラグイン自体のアイコン（plugin.json の icon）になる。 */
+  icon?: IconKey
 }
 
 /**

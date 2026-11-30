@@ -709,7 +709,7 @@ pub fn create_folder(
 ) -> Result<StoredFolder, String> {
     let cur = core.current();
     let kind = project.then_some(library::PROJECT_TYPE);
-    with(cur, |l| l.create_folder(&name, &place, kind, false))
+    with(cur, |l| l.create_folder(&name, &place, kind))
 }
 
 pub fn save_card(core: &Core, id: String, card: serde_json::Value) -> Result<(), String> {

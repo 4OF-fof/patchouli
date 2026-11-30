@@ -7,7 +7,6 @@ import { type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/sam
 
 const ID_KEY = 'patchouli-id'
 const TYPE_KEY = 'patchouli-type'
-const COVER_KEY = 'patchouli-cover'
 const ASSETS_KEY = 'patchouli-assets'
 const DAY = 864e5
 
@@ -289,11 +288,11 @@ for (const { it, file } of archives) {
   writeInside(stage, it.archive ?? {}, `${it.name}.zip`)
   zipFiles(stage, file)
 }
-for (const f of spec.extensions) {
+for (const f of spec.folderItems) {
   const dir = path.join(root, f.name)
   writeInside(dir, f.files, f.name)
   const meta = `${dir}.meta`
-  fs.writeFileSync(meta, json({ [ID_KEY]: f.id, [TYPE_KEY]: f.type, [COVER_KEY]: f.cover }))
+  fs.writeFileSync(meta, json({ [ID_KEY]: f.id, [TYPE_KEY]: f.type }))
   touched.push({ file: dir, moved: f.moved }, { file: meta, moved: f.moved })
 }
 
@@ -307,9 +306,9 @@ fs.rmSync(tmp, { recursive: true, force: true })
 
 const count = (k: string) => spec.items.filter((i) => i.media === k).length
 const folders = (type: (t: string | null) => boolean) => spec.folders.filter((f) => type(f.type)).length
-const assetExtensions = folders((t) => t !== null && t !== 'project')
+const extensions = folders((t) => t !== null && t !== 'project')
 console.log(
   `${path.relative(process.cwd(), root) || root} を作った（見本の今日 ${TODAY.toLocaleDateString('ja-JP')}）: ` +
-    `プロジェクト ${folders((t) => t === 'project')}、フォルダ ${folders((t) => t === null)}、拡張フォルダ ${spec.extensions.length + assetExtensions}（うち素材を入れるもの ${assetExtensions}）、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
+    `プロジェクト ${folders((t) => t === 'project')}、フォルダ ${folders((t) => t === null)}、拡張フォルダ ${extensions}、フォルダの素材 ${spec.folderItems.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
     `未対応 ${count('other')}`,
 )

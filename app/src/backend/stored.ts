@@ -10,7 +10,7 @@ import {
   frameRatio,
   touchedLabel,
 } from '../model/library'
-import type { Folder, FolderCover } from '../model/folder'
+import type { Folder } from '../model/folder'
 import { smartFoldersOf } from '../model/smartFolder'
 import { isSiteIcon } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
@@ -52,10 +52,8 @@ export interface StoredFolder {
   type: string | null
   parent: string | null
   mtime: number
-  assets: boolean
   /** プロジェクトの概要のカード */
   card?: CoverPart[]
-  cover: FolderCover
 }
 
 /** スマートフォルダはファイルから読んだままなので、確かめてから使う */
@@ -157,9 +155,7 @@ export const toFolder = (s: StoredFolder, today: Date): Folder => ({
   hue: hueOfName(s.id),
   mtime: s.mtime,
   touched: touchedLabel(today, new Date(s.mtime)),
-  assets: s.assets,
   card: (s.card ?? []).filter((c) => known(COVER_TYPES, c)),
-  cover: s.cover,
 })
 
 const toFolders = (s: StoredFolder[], today: Date) =>

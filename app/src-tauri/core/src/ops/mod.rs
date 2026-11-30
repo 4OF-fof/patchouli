@@ -204,6 +204,46 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             changed(core, vec![], vec![id]);
             Ok(Value::Null)
         }
+        "items.create" => {
+            let at = place(p);
+            let it = with(cur, |l| {
+                l.create_item(&text(p, "name")?, &at, &text(p, "type")?)
+            })?;
+            let items = added(core, cur, vec![it], &texts(p, "tags"), None)?;
+            let refs = refs(cur)?;
+            items
+                .first()
+                .map(|it| out(it, &refs))
+                .ok_or_else(|| "作成に失敗しました".into())
+        }
+        "items.files" => {
+            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
+            Ok(json!({ "files": folder::files(&dir) }))
+        }
+        "items.readFile" => {
+            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
+            let data = folder::read_file(&dir, &text(p, "path")?)?;
+            Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(data) }))
+        }
+        "items.readText" => {
+            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
+            let path = text(p, "path")?;
+            let text = String::from_utf8(folder::read_file(&dir, &path)?)
+                .map_err(|_| format!("{path}: UTF-8 の文字列として読めません"))?;
+            Ok(json!({ "text": text }))
+        }
+        "items.writeFile" => {
+            let path = text(p, "path")?;
+            let data = match opt_text(p, "text") {
+                Some(t) => t.into_bytes(),
+                None => base64_of(p)?,
+            };
+            write_inside(core, cur, p, |dir| folder::write_file(dir, &path, &data))
+        }
+        "items.removeFile" => {
+            let path = text(p, "path")?;
+            write_inside(core, cur, p, |dir| folder::remove_file(dir, &path))
+        }
         m if m.starts_with("folders.") => folders(core, cur, m, p),
         _ => Err(format!("操作「{method}」は存在しません")),
     }
@@ -240,10 +280,7 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
         let kind = opt_text(p, "type").filter(|k| !k.is_empty());
         let at = place(p);
         let f = with(cur, |l| {
-            let assets = kind
-                .as_deref()
-                .is_some_and(|k| l.plugins().folder_assets(k));
-            l.create_folder(&text(p, "name")?, &at, kind.as_deref(), assets)
+            l.create_folder(&text(p, "name")?, &at, kind.as_deref())
         })?;
         emit_folders(core)?;
         return Ok(folder_out(&f, 0));
@@ -261,50 +298,7 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
             recheck(core)?;
             r.map(|()| Value::Null)
         }
-        "folders.setCover" => {
-            let cover = folder::FolderCover {
-                image: opt_text(p, "image"),
-                text: opt_text(p, "text"),
-            };
-            with(cur, |l| l.set_folder_cover(&id, cover))?;
-            emit_folders(core)?;
-            Ok(Value::Null)
-        }
-        _ => {
-            let (f, dir) = with(cur, |l| l.folder(&id))?;
-            if f.assets {
-                return Err(format!(
-                    "フォルダ「{}」の中は素材として扱うため、items.* で読み書きしてください",
-                    f.name
-                ));
-            }
-            match method {
-                "folders.files" => Ok(json!({ "files": folder::files(&dir) })),
-                "folders.read" => {
-                    let data = folder::read_file(&dir, &text(p, "path")?)?;
-                    Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(data) }))
-                }
-                "folders.readText" => {
-                    let path = text(p, "path")?;
-                    let text = String::from_utf8(folder::read_file(&dir, &path)?)
-                        .map_err(|_| format!("{path}: UTF-8 の文字列として読めません"))?;
-                    Ok(json!({ "text": text }))
-                }
-                "folders.write" => {
-                    let data = match opt_text(p, "text") {
-                        Some(t) => t.into_bytes(),
-                        None => base64_of(p)?,
-                    };
-                    folder::write_file(&dir, &text(p, "path")?, &data)?;
-                    Ok(Value::Null)
-                }
-                "folders.remove" => {
-                    folder::remove_file(&dir, &text(p, "path")?)?;
-                    Ok(Value::Null)
-                }
-                _ => Err(format!("操作「{method}」は存在しません")),
-            }
-        }
+        _ => Err(format!("操作「{method}」は存在しません")),
     }
 }
 
@@ -364,6 +358,28 @@ fn set_tags(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
     changed(core, vec![it.clone()], vec![]);
     Ok(out(&it, &refs(cur)?))
+}
+
+/// フォルダの素材の中を書き換え、サムネイルを作り直す。
+fn write_inside(
+    core: &Core,
+    cur: &Current,
+    p: &Value,
+    write: impl FnOnce(&std::path::Path) -> Result<(), String>,
+) -> Result<Value, String> {
+    let id = text(p, "id")?;
+    let mut items = vec![with(cur, |l| l.write_inside(&id, write))?];
+    let (thumbs, plugins, cache) = with_session(cur, |s| {
+        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
+    })?;
+    let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
+    if !jobs.is_empty() {
+        let core = core.clone();
+        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+    }
+    hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
+    changed(core, items, vec![]);
+    Ok(Value::Null)
 }
 
 fn replace(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
@@ -532,19 +548,15 @@ fn refs(cur: &Current) -> Result<Refs, String> {
     with(cur, |l| Ok(Refs::new(&l.cache().folders()?)))
 }
 
-/// フォルダの一覧と、作ったフォルダの返り値。拡張フォルダは表紙も返す。
+/// フォルダの一覧と、作ったフォルダの返り値。
 fn folder_out(f: &StoredFolder, count: usize) -> Value {
-    let mut v = json!({
+    json!({
         "id": f.id,
         "name": f.name,
         "type": f.kind,
         "parent": f.parent,
         "count": count,
-    });
-    if f.extension().is_some() {
-        v["cover"] = json!(f.cover);
-    }
-    v
+    })
 }
 
 fn out(it: &StoredItem, refs: &Refs) -> Value {

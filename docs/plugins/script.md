@@ -29,13 +29,14 @@ export default definePlugin<Csv>({
 
 | プロパティ             | `types`   | 内容                                                                                                         |
 | ---------------------- | --------- | ------------------------------------------------------------------------------------------------------------ |
-| `mount(el, api, host)` | `format`  | 詳細表示を描画する。`false` を返すと WASM の `view` の画像か、アプリ本体が読める形式ならその表示に切り替わる |
+| `mount(el, api, host)` | `format`・`folder` | 詳細表示を描画する。`false` を返すと WASM の `view` の画像か、アプリ本体が読める形式ならその表示に切り替わる。フォルダの素材は中のファイルの一覧になる |
 | `hover(el, api, host)` | `format`  | サムネイルにカーソルを合わせたときのホバー表示を描画する                                                     |
 | `embed(el, api, host)` | `format`  | ノートへの埋め込み表示を描画する                                                                             |
 | `links`                | `link`    | `{ mount?, hover?, embed? }`。URL の詳細表示・ホバー表示・埋め込み表示                                       |
 | `code`                 | `note`    | 言語名 → `{ render(el, api, host), update?(el, api) }`                                                       |
 | `slash`                | `note`    | ノートの `/` メニューに追加する項目の配列                                                                    |
 | `screens`              | `page`・`folder` | 画面 ID → `{ label, icon?, app?, tab?, folderMenu?, folder?, mount(el, api, host) }`                     |
+| `kinds`                | `folder`  | 種類の名前 → `{ label, icon? }`。フォルダの素材の種類の表示名とアイコン。省略時は種類の名前とフォルダのアイコン |
 | `inspect`              | `inspect` | `{ label?, mount(el, api, host) }`。素材の詳細欄の節                                                         |
 
 - 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
@@ -145,8 +146,8 @@ export default definePlugin({
 
 | プロパティ・メソッド   | 内容                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `item`                 | `{ id, name, ext, url? }`。`url` は実ファイルの URL で、`fetch` や `img`・`video` の `src` に使用可能   |
-| `read(offset, length)` | ファイル内容を `Uint8Array` で読み取る。1 回につき最大 16 MB                                            |
+| `item`                 | `{ id, name, ext, url? }`。`url` は実ファイルの URL で、`fetch` や `img`・`video` の `src` に使用可能。フォルダの素材には `url` がない |
+| `read(offset, length)` | ファイル内容を `Uint8Array` で読み取る。1 回につき最大 16 MB。フォルダの素材の中は `items.readFile` などで読む |
 | `call(method, args?)`  | 同じプラグインの WASM の `call` を呼び出す                                                              |
 | `plugin(id).call(...)` | `dependencies` の `plugins` に指定した依存プラグインの WASM の `call` を呼び出す。対象が有効かつ最小バージョンを満たす場合のみ |
 
@@ -195,7 +196,7 @@ export default definePlugin({
 | `app`   | アプリ・コマンド・起動時に開くアプリの選択肢に表示するか。既定は `true`             |
 | `tab`   | タブで開けるか。既定は `true`                                                       |
 | `folderMenu` | フォルダの右クリックメニューに出す項目名。どのフォルダにも出し、選ぶとこの画面を開いて `api.entry().folder` でそのフォルダを受け取る |
-| `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `handles`）。拡張フォルダを開くとこの画面が開き、`api.entry().folder` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
+| `folder` | 開く拡張フォルダの種類の名前（`plugin.json` の `folder` の `assets`）。拡張フォルダを開くとこの画面が開き、`api.entry().folder` で拡張フォルダを受け取る。`label`・`icon` は種類の表示名とアイコンにもなる。指定した画面の `app` の既定は `false` |
 
 アプリはサイドバー上段に「すべて」「コレクション」「タグ」と並ぶアイコンで、選んだ画面は「すべて」などと同じく画面を 1 つだけ持つ。`app` が `false` の画面は WASM の `run-menu` の結果（`screen`）か `api.openScreen`、または `folderMenu` を指定したときはフォルダの右クリックメニューから開く。
 
@@ -206,7 +207,7 @@ export default definePlugin({
 | プロパティ・メソッド                            | 内容                                                                           |
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |
 | `entry()`                                       | 画面を開いた経路と渡された値の `{ from, items, folder?, state? }`（下記）       |
-| `onFoldersChange(fn)`                           | フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。`folders.list` で読み直す。戻り値の関数で解除する |
+| `onFoldersChange(fn)`                           | フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。`folders.list` で読み直す。戻り値の関数で解除する |
 | `libraryItems()`・`findItem(id)`                | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onItemsChange(fn)`                             | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`                      | 項目・タグを開く。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く。フォルダは `openFolder` で開く |
@@ -224,7 +225,7 @@ export default definePlugin({
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `from`   | 開いた経路。`app`（サイドバー・コマンド・起動時）、`menu`（右クリックメニュー）、`folder`（拡張フォルダを開いたときと `openFolder`）、`screen`（`openScreen`） |
 | `items`  | 右クリックメニューで選んでいた項目か、`openScreen` の `items` で渡された項目。ないときは空配列                                                |
-| `folder` | 開いた拡張フォルダか、右クリックメニューを開いたフォルダの `{ id, name, type, parent, count, cover? }`（`folders.list` と同じ形） |
+| `folder` | 開いた拡張フォルダか、右クリックメニューを開いたフォルダの `{ id, name, type, parent, count }`（`folders.list` と同じ形） |
 | `state`  | `openScreen`・`openFolder` の `state` で渡された値。開いているタブと一緒に保存され、アプリを開き直しても渡される                               |
 
 ## page の WASM と画面
@@ -303,16 +304,16 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `library.info()`                                                      | 開いているライブラリの場所と件数                                                     |
 | `items.list(p?)`・`items.get({ id })`                                 | 項目の一覧（更新順。`query`・`tags`・`folder`・`type`・`exts` で絞り込む。`folder` は直下の項目だけで、`deep: true` で中のフォルダの項目も含める。`folder` が空文字列ならフォルダなし）と取得 |
 | `items.import`・`items.importUrl`・`items.addLink`・`items.importData` | ファイル・URL のファイル・ショートカット・Base64 のデータの取り込み                  |
+| `items.create({ type, name, folder?, tags? })`                        | 自分の種類（`plugin.json` の `folder` の `handles` のうち `assets` にないもの）のフォルダの素材を作る。名前が重なったら番号を付ける。スクリプトからだけ使える |
+| `items.files`・`items.readFile`・`items.readText`・`items.writeFile`・`items.removeFile` | フォルダの素材の中のファイルの一覧・読み取り（Base64・文字列）・書き込み（`data` か `text`。途中のフォルダは作る）・削除。パスは `/` 区切り。自分の種類の素材にだけ使える。スクリプトからだけ使える |
 | `items.replace({ id, data })`                                         | 素材のファイル内容の置き換え                                                         |
 | `items.update`・`items.setTags`・`items.rename`・`items.move`          | タグ・別名・メモ・URL・名前・フォルダの変更                                          |
 | `items.delete({ id })`                                                | ごみ箱に移動                                                                         |
 | `notes.read`・`notes.create`・`notes.write`・`notes.append`           | ノートの本文の読み取り・作成・書き換え・追記                                         |
 | `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
-| `folders.list(p?)`                                                    | すべてのフォルダの `{ id, name, type, parent, count }`（`parent` は親のフォルダの ID で、直下なら `null`。`count` は直下の項目数）。拡張フォルダには表紙の `cover` も付く。`type` を指定するとその種類だけ |
+| `folders.list(p?)`                                                    | すべてのフォルダの `{ id, name, type, parent, count }`（`parent` は親のフォルダの ID で、直下なら `null`。`count` は直下の項目数）。`type` を指定するとその種類だけ |
 | `folders.create({ name, folder?, type? })`                            | `folder` の中にフォルダを作り、`folders.list` と同じ形で返す。名前が重なったら番号を付ける。`type` を省略すると印のないフォルダ |
 | `folders.rename({ id, name })`・`folders.delete({ id })`              | 名前の変更と削除。プロジェクトは中身をひとつ上のフォルダに移してから、拡張フォルダは中身ごと、`.meta` と一緒にごみ箱に移す。印のないフォルダは削除できない |
-| `folders.files`・`folders.read`・`folders.readText`・`folders.write`・`folders.remove` | 拡張フォルダの中のファイルの一覧・読み取り（Base64・文字列）・書き込み（`data` か `text`。途中のフォルダは作る）・削除。パスは `/` 区切り。中を素材として扱う拡張フォルダでは使えない。スクリプトからだけ使える |
-| `folders.setCover({ id, image?, text? })`                              | コレクションのページのカードの表紙。`image` は中の画像のパス、`text` は説明 1 行。書いた表紙は `folders.list` の `cover` で読める。スクリプトからだけ使える |
 | `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |
 | `export.clipboard({ text })`・`export.file({ name, data })`           | クリップボードへのコピーと、保存先をユーザーに選ばせるファイルの書き出し             |
 | `app.show(p?)`・`app.quit()`                                          | ウィンドウの表示（`id` を指定するとその項目を開く）とアプリの終了                    |

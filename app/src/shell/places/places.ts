@@ -7,8 +7,8 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 export const placesOf = (items: Item[]): Place[] =>
   items.reduce<Place[]>((out, it) => (out.some((p) => samePlace(p, it)) ? out : [...out, placeOf(it)]), [])
 
-/** 項目を入れられる中のフォルダ。中を素材として扱わない拡張フォルダは除く。 */
-const inside = (lib: Library, parent: string | null) => lib.folders.filter((f) => f.parent === parent && f.assets)
+/** 項目を入れられる中のフォルダ。 */
+const inside = (lib: Library, parent: string | null) => lib.folders.filter((f) => f.parent === parent)
 
 /** フォルダなしと、項目を入れられるフォルダを、親の次に子が来る順に並べる。 */
 export function allPlaces(lib: Library): Place[] {

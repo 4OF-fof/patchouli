@@ -192,11 +192,12 @@ crate-type = ["cdylib"]
 
 ## ホスト関数
 
-`file` ハンドルはその呼び出し内でのみ有効。
+`file` ハンドルはその呼び出し内でのみ有効。フォルダの素材は `folder` が `true` の `file` で渡され、`size` は中のファイルの合計になる。
 
 | interface  | 関数                                                                                       | 必要な設定                                       |
 | ---------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| `host`     | `read(f, offset, len)`：ファイル内容の読み取り（1 回につき最大 16 MB）                     | ノートは `read.note`、素材は `read.asset`        |
+| `host`     | `read(f, offset, len)`：ファイル内容の読み取り（1 回につき最大 16 MB）。フォルダの素材には使えない | ノートは `read.note`、素材は `read.asset`        |
+| `host`     | `entries(f)`・`open-entry(f, path)`：フォルダの素材の中のファイルの `folder-entry { path, size, mtime }` の一覧と、`read` で読むための中のファイルの `file`。`path` は `/` 区切り | `read` と同じ                                    |
 | `host`     | `image-size(f)`・`image-thumbnail(f, edge)`：アプリが読める画像のサイズ取得と縮小 PNG 生成 | `read` と同じ                                    |
 | `host`     | `media-info(f)`：動画・音声の長さと映像のサイズ、音声の有無                                | `read` と同じ                                    |
 | `host`     | `video-frame(f, at, edge)`：動画の `at` 秒のフレームの縮小 PNG                             | `read` と同じ                                    |

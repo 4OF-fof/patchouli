@@ -21,6 +21,12 @@ export const opsOf = (op: OpCall): Ops => ({
     rename: (p) => op('items.rename', p),
     move: (p) => op('items.move', p),
     delete: (p) => op('items.delete', p),
+    create: (p) => op('items.create', p),
+    files: (p) => op('items.files', p),
+    readFile: (p) => op('items.readFile', p),
+    readText: (p) => op('items.readText', p),
+    writeFile: (p) => op('items.writeFile', p),
+    removeFile: (p) => op('items.removeFile', p),
   },
   notes: {
     read: (p) => op('notes.read', p),
@@ -37,12 +43,6 @@ export const opsOf = (op: OpCall): Ops => ({
     create: (p) => op('folders.create', p),
     rename: (p) => op('folders.rename', p),
     delete: (p) => op('folders.delete', p),
-    files: (p) => op('folders.files', p),
-    read: (p) => op('folders.read', p),
-    readText: (p) => op('folders.readText', p),
-    write: (p) => op('folders.write', p),
-    remove: (p) => op('folders.remove', p),
-    setCover: (p) => op('folders.setCover', p),
   },
   search: {
     content: (p) => op('search.content', p),
@@ -87,4 +87,43 @@ export const NO_PAGE: Pick<PageApi, 'call' | 'jobs' | 'models'> = {
     cancel: async () => {},
     onChange: () => () => {},
   },
+}
+
+/** フォルダの素材の作成と中の読み書きを、プラグインの自分の種類（<プラグイン ID>/<名前>）だけに絞る。 */
+export const ownedOps = (ops: Ops, plugin: string): Ops => {
+  const mine = (type: string) => {
+    if (!type.startsWith(`${plugin}/`)) throw new Error(`種類「${type}」は、このプラグインの種類ではありません`)
+  }
+  const inside = async (id: string) => mine((await ops.items.get({ id })).ext)
+  const { items } = ops
+  return {
+    ...ops,
+    items: {
+      ...items,
+      create: async (p) => {
+        mine(p.type)
+        return items.create(p)
+      },
+      files: async (p) => {
+        await inside(p.id)
+        return items.files(p)
+      },
+      readFile: async (p) => {
+        await inside(p.id)
+        return items.readFile(p)
+      },
+      readText: async (p) => {
+        await inside(p.id)
+        return items.readText(p)
+      },
+      writeFile: async (p) => {
+        await inside(p.id)
+        return items.writeFile(p)
+      },
+      removeFile: async (p) => {
+        await inside(p.id)
+        return items.removeFile(p)
+      },
+    },
+  }
 }

@@ -100,6 +100,7 @@ fn export_one(core: &Core, src: &Src) -> Result<Option<PathBuf>, String> {
             Body::Text(t) => std::fs::write(&path, t),
             // 元のファイルに書き出すと、読む前に中身を消してしまう
             Body::File(from) if same(from, &path) => Ok(()),
+            Body::File(from) if store::is_dir(from) => store::copy_dir(from, &path),
             Body::File(from) => File::create(&path).and_then(|mut f| copy_to(from, &mut f)),
         }
         .map_err(|e| fail(&e))?;
@@ -137,13 +138,17 @@ fn write_zip(out: BufWriter<File>, srcs: &[Src]) -> Result<(), String> {
                     zip.start_file(&entry, o).map_err(|e| at(&e))?;
                     zip.write_all(t.as_bytes()).map_err(|e| at(&e))?;
                 }
+                Body::File(p) if store::is_dir(p) => {
+                    for f in crate::library::folder::files(p) {
+                        let inner = format!("{entry}/{}", f.path);
+                        let at = |e: &dyn Display| format!("{inner}: {e}");
+                        zip.start_file(&inner, stored(f.size)).map_err(|e| at(&e))?;
+                        copy_to(&p.join(&f.path), &mut zip).map_err(|e| at(&e))?;
+                    }
+                }
                 Body::File(p) => {
                     let len = store::metadata(p).map_err(|e| at(&e))?.len();
-                    // 素材の多くはすでに圧縮した形式のため、圧縮し直さずに入れる
-                    let o = SimpleFileOptions::default()
-                        .compression_method(CompressionMethod::Stored)
-                        .large_file(len >= u64::from(u32::MAX));
-                    zip.start_file(&entry, o).map_err(|e| at(&e))?;
+                    zip.start_file(&entry, stored(len)).map_err(|e| at(&e))?;
                     copy_to(p, &mut zip).map_err(|e| at(&e))?;
                 }
             }
@@ -153,6 +158,13 @@ fn write_zip(out: BufWriter<File>, srcs: &[Src]) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .flush()
         .map_err(|e| e.to_string())
+}
+
+/// 素材の多くはすでに圧縮した形式のため、圧縮し直さずに入れる
+fn stored(len: u64) -> SimpleFileOptions {
+    SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .large_file(len >= u64::from(u32::MAX))
 }
 
 fn copy_to(from: &Path, out: &mut impl Write) -> io::Result<()> {

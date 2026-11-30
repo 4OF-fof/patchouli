@@ -1,21 +1,17 @@
 //! ライブラリのフォルダ。印のないフォルダ・プロジェクト・拡張フォルダをまとめて扱う。
-//! 拡張フォルダは、.meta の種類がプロジェクト以外のもの。種類の付いたフォルダも、中を素材として扱うフォルダの中ならどこにでも置ける。中を素材として読まないものは、その種類のプラグインだけが中を読み書きする。
-//! 作るときに印を書いたものは、中のファイルを素材として読む。
+//! 拡張フォルダは、.meta の種類がプロジェクト以外のもの。中を素材として扱う種類はフォルダとして読み、
+//! ほかは 1 つの素材として読む。どちらも、中を素材として扱うフォルダの中ならどこにでも置ける。
 
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{
-    ID_KEY, PRINT_KEY, PROJECT_TYPE, TYPE_KEY, check_name, mtime_of, name_of, new_id, write_json,
-};
+use super::{ID_KEY, PRINT_KEY, PROJECT_TYPE, TYPE_KEY, check_name};
 use crate::store::{self, Meta};
 
-/// プラグインが決めるカードの表紙。.meta に書く。
-pub const COVER_KEY: &str = "patchouli-cover";
 /// 中のファイルを素材として扱う印。作るときにプラグインの宣言を見て書く。
 pub const ASSETS_KEY: &str = "patchouli-assets";
 
@@ -30,14 +26,9 @@ pub struct StoredFolder {
     pub parent: Option<String>,
     pub dir: PathBuf,
     pub mtime: f64,
-    /// 中のファイルを素材として扱う
-    pub assets: bool,
     /// プロジェクトの概要のカード
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub card: Value,
-    /// 拡張フォルダのカードの表紙
-    #[serde(default)]
-    pub cover: FolderCover,
 }
 
 impl StoredFolder {
@@ -48,29 +39,6 @@ impl StoredFolder {
     /// 拡張フォルダの種類。
     pub fn extension(&self) -> Option<&str> {
         self.kind.as_deref().filter(|k| is_kind(k))
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct FolderCover {
-    /// 中の画像のパス。/ で区切る
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub image: Option<String>,
-    /// カードに出す説明 1 行
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-}
-
-impl FolderCover {
-    pub(super) fn of(m: &Map<String, Value>) -> FolderCover {
-        m.get(COVER_KEY)
-            .and_then(|v| serde_json::from_value(v.clone()).ok())
-            .unwrap_or_default()
-    }
-
-    fn is_empty(&self) -> bool {
-        self.image.is_none() && self.text.is_none()
     }
 }
 
@@ -87,6 +55,11 @@ pub fn is_kind(t: &str) -> bool {
     !t.is_empty() && t != PROJECT_TYPE
 }
 
+/// 項目の ext が、1 つの素材の形のフォルダの種類か。
+pub fn is_item(ext: &str) -> bool {
+    ext.contains('/')
+}
+
 pub fn kind_of(m: &Map<String, Value>) -> Option<&str> {
     m.get(TYPE_KEY)?.as_str().filter(|t| is_kind(t))
 }
@@ -100,27 +73,18 @@ pub fn holds_assets(m: &Map<String, Value>) -> bool {
     m.get(ASSETS_KEY) == Some(&Value::Bool(true))
 }
 
-/// 中を素材として読まない拡張フォルダの種類。
+/// 1 つの素材として読む拡張フォルダの種類。
 pub fn closed_kind(m: &Map<String, Value>) -> Option<&str> {
     kind_of(m).filter(|_| !holds_assets(m))
 }
 
-fn millis(m: &Meta) -> f64 {
-    m.modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+pub fn millis(t: SystemTime) -> f64 {
+    t.duration_since(UNIX_EPOCH)
         .map_or(0.0, |d| d.as_millis() as f64)
 }
 
-/// 中のファイルをすべて、パスの順に並べる。リンクのフォルダはたどらない。
-pub fn files(dir: &Path) -> Vec<FolderFile> {
-    let mut out = Vec::new();
-    walk(dir, "", &mut out);
-    out.sort_by(|a, b| a.path.cmp(&b.path));
-    out
-}
-
-fn walk(dir: &Path, prefix: &str, out: &mut Vec<FolderFile>) {
+/// 中のものをすべてたどる。rel はフォルダからのパス。リンクのフォルダはたどらない。
+fn walk(dir: &Path, prefix: &str, f: &mut impl FnMut(String, &Meta)) {
     for e in store::read_dir(dir).unwrap_or_default() {
         let name = e.name.to_string_lossy();
         let rel = if prefix.is_empty() {
@@ -134,21 +98,48 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<FolderFile>) {
             _ => store::metadata(&e.path).ok(),
         };
         let Some(meta) = meta else { continue };
-        if meta.is_dir() {
-            if !link {
-                walk(&e.path, &rel, out);
-            }
-            continue;
+        let into = meta.is_dir() && !link;
+        f(rel.clone(), &meta);
+        if into {
+            walk(&e.path, &rel, f);
         }
-        out.push(FolderFile {
-            path: rel,
-            size: meta.len(),
-            mtime: millis(&meta),
-        });
     }
 }
 
-/// 中のファイルのパスと大きさから作る照合用の値。外で名前を変えた拡張フォルダを見分けるのに使う。
+/// 中のファイルをすべて、パスの順に並べる。
+pub fn files(dir: &Path) -> Vec<FolderFile> {
+    let mut out = Vec::new();
+    walk(dir, "", &mut |path, m| {
+        if !m.is_dir() {
+            out.push(FolderFile {
+                path,
+                size: m.len(),
+                mtime: m.modified().map_or(0.0, millis),
+            });
+        }
+    });
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
+/// フォルダと中のもののうち最新の更新日時と、中のファイルの合計の大きさ。
+pub fn stamp(dir: &Path) -> (SystemTime, u64) {
+    let mut latest = store::metadata(dir)
+        .and_then(|m| m.modified())
+        .unwrap_or(UNIX_EPOCH);
+    let mut size = 0;
+    walk(dir, "", &mut |_, m| {
+        if let Ok(t) = m.modified() {
+            latest = latest.max(t);
+        }
+        if !m.is_dir() {
+            size += m.len();
+        }
+    });
+    (latest, size)
+}
+
+/// 中のファイルのパスと大きさから作る照合用の値。外で名前を変えたものを見分けるのに使う。
 pub fn print(files: &[FolderFile]) -> String {
     let mut h = Sha256::new();
     for f in files {
@@ -160,69 +151,7 @@ pub fn print(files: &[FolderFile]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// 拡張フォルダを読む。ID がないものと taken の ID には新しい ID を書き、照合用の値が変わっていれば書き直す。
-pub fn read(
-    dir: &Path,
-    meta: &Path,
-    mut m: Map<String, Value>,
-    kind: String,
-    parent: Option<&str>,
-    taken: impl Fn(&str) -> bool,
-    problems: &mut Vec<String>,
-) -> StoredFolder {
-    let id = m
-        .get(ID_KEY)
-        .and_then(Value::as_str)
-        .filter(|id| check_name(id).is_ok() && !taken(id))
-        .map(str::to_owned)
-        .unwrap_or_else(|| {
-            let id = new_id();
-            m.insert(ID_KEY.into(), json!(id));
-            id
-        });
-    let files = files(dir);
-    let print = json!(print(&files));
-    if m.get(PRINT_KEY) != Some(&print) || !store::exists(meta) {
-        m.insert(PRINT_KEY.into(), print);
-        if let Err(e) = write_json(meta, &m) {
-            problems.push(format!("{}: {e}", meta.display()));
-        }
-    }
-    StoredFolder {
-        id,
-        name: name_of(dir),
-        kind: Some(kind),
-        parent: parent.map(str::to_owned),
-        dir: dir.to_owned(),
-        mtime: latest(dir, meta, &files),
-        assets: false,
-        card: Value::Null,
-        cover: FolderCover::of(&m),
-    }
-}
-
-/// 表紙を .meta に書く。空なら消す。
-pub fn put_cover(meta: &Path, cover: &FolderCover) -> Result<(), String> {
-    let mut m = super::read_json(meta)?.unwrap_or_default();
-    if cover.is_empty() {
-        m.remove(COVER_KEY);
-    } else {
-        m.insert(
-            COVER_KEY.into(),
-            serde_json::to_value(cover).map_err(|e| e.to_string())?,
-        );
-    }
-    write_json(meta, &m)
-}
-
-fn latest(dir: &Path, meta: &Path, files: &[FolderFile]) -> f64 {
-    files
-        .iter()
-        .map(|f| f.mtime)
-        .fold(mtime_of(dir).max(mtime_of(meta)), f64::max)
-}
-
-/// 新しく作った空の拡張フォルダの .meta。
+/// 新しく作った空の 1 つの素材の形のフォルダの .meta。
 pub fn new_meta(id: &str, kind: &str) -> Map<String, Value> {
     let mut m = Map::new();
     m.insert(ID_KEY.into(), json!(id));
@@ -263,23 +192,4 @@ pub fn remove_file(dir: &Path, path: &str) -> Result<(), String> {
         store::remove_file(&p)
     };
     r.map_err(|e| format!("{path}: {e}"))
-}
-
-/// 中が外で変わったときに、.meta は書かずに更新日時だけを読み直す。
-pub fn touched(f: &StoredFolder) -> StoredFolder {
-    let meta = super::meta_path(&f.dir);
-    StoredFolder {
-        mtime: latest(&f.dir, &meta, &files(&f.dir)),
-        ..f.clone()
-    }
-}
-
-/// 表紙を変えたあとの、写しの値。
-pub fn covered(f: &StoredFolder, cover: FolderCover) -> StoredFolder {
-    let meta = super::meta_path(&f.dir);
-    StoredFolder {
-        cover,
-        mtime: f.mtime.max(mtime_of(&meta)),
-        ..f.clone()
-    }
 }
