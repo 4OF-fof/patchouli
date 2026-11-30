@@ -42,14 +42,20 @@ export interface CollectionOpts {
   filter?: Condition
 }
 
-/** 種類と重複の見分け方と、プロジェクトの名前。条件を当てるときと札に出すときに使う */
+/** 種類と重複の見分け方と、フォルダの名前と並び。条件を当てるときと札に出すときに使う */
 export function useFacts(): Facts {
   const formats = useFormats()
   const { lib } = useLibrary()
   return {
     kindOf: (it: Item) => (it.note ? NOTE_LABEL : (formats().get(it.ext)?.name ?? 'その他')),
     isDup: (it: Item) => lib().dups().has(it.id),
-    projectName: (id) => lib().projectBy.get(id)?.name,
+    folderName: (id) => lib().placeName({ folder: id }) ?? undefined,
+    foldersOf: (it: Item) =>
+      it.folder
+        ? lib()
+            .folderPath(it.folder)
+            .map((f) => f.id)
+        : [],
   }
 }
 
@@ -65,7 +71,7 @@ export function createCollection(o: CollectionOpts) {
   const [sliding, setSliding] = createSignal<number>()
   const match = createMemo(() => matcher(filter(), facts))
   const facets = createMemo(() => facetsOf(o.items(), facts, filter(), o.facets))
-  const chips = createMemo(() => chipsOf(filter(), setFilter, facts.projectName))
+  const chips = createMemo(() => chipsOf(filter(), setFilter, facts.folderName))
   return {
     kind: o.kind,
     kindOf: facts.kindOf,
@@ -138,7 +144,7 @@ export function FilterSide(props: FilterSideProps) {
         onFilter={props.c.setFilter}
         facets={props.c.facets()}
         choices={props.c.choices}
-        projectName={props.c.facts.projectName}
+        folderName={props.c.facts.folderName}
         detailed={props.c.detailed()}
         onDetailed={props.c.setDetailed}
         tools={props.tools}

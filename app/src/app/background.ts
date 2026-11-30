@@ -17,7 +17,7 @@ import {
   withSuggestions,
   withThumbs,
 } from '../model/library'
-import type { Folder } from '../model/folder'
+import { extensionOf } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 import type { TidyDecision } from './edits'
 import type { Tab, View } from './view'
@@ -25,7 +25,7 @@ import type { Tab, View } from './view'
 const importedNotice = (r: Imported) => {
   const n = r.items.length
   const parts = [n ? `${n} 件を取り込みました` : '取り込めるファイルがありませんでした']
-  if (r.groups.length) parts.push(`グループ ${r.groups.length} 件`)
+  if (r.folders.length) parts.push(`フォルダ ${r.folders.length} 件`)
   if (r.skipped) parts.push(`${r.skipped} 件はライブラリ内のファイルなどのためスキップしました`)
   if (r.failed.length) parts.push(`${r.failed.length} 件の取り込みに失敗しました`)
   return parts.join('、')
@@ -66,8 +66,6 @@ export interface BackgroundDeps {
   backend: Backend
   lib: Accessor<Library>
   setLib: (l: Library) => void
-  folders: Accessor<Folder[]>
-  setFolders: (f: Folder[]) => void
   setSmartFolders: (f: SmartFolder[]) => void
   setOrphans: (o: Orphan[]) => void
   setOrphansHeld: (held: boolean) => void
@@ -77,14 +75,14 @@ export interface BackgroundDeps {
   editors: Map<number, NoteEditorApi>
   approveTags: (id: string, d: TidyDecision) => void
   forget: (ids: string[]) => void
-  /** 消えた拡張フォルダの画面をタブから外す。 */
+  /** 消えたフォルダの画面をタブから外す。 */
   forgetFolders: (ids: string[]) => void
   notify: (message: string, level: ToastLevel) => void
 }
 
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
-  const { backend, lib, setLib, folders, setFolders, setSmartFolders, setOrphans, setOrphansHeld } = d
+  const { backend, lib, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
   const { currentTab, view, peek, editors, approveTags, forget, forgetFolders, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
@@ -129,11 +127,11 @@ export function createBackground(d: BackgroundDeps) {
   const stopChanged =
     backend.onChanged?.((c) => {
       const s = c.state
-      setLib(withChanged(lib(), c.items, c.removed, c.projects, c.tagCovers, s?.pins, c.groups))
+      const before = lib().folders
+      setLib(withChanged(lib(), c.items, c.removed, c.folders, c.tagCovers, s?.pins))
       if (c.folders) {
         const now = new Set(c.folders.map((f) => f.id))
-        const gone = folders().flatMap((f) => (now.has(f.id) ? [] : [f.id]))
-        setFolders(c.folders)
+        const gone = before.flatMap((f) => (now.has(f.id) ? [] : [f.id]))
         if (gone.length) forgetFolders(gone)
       }
       if (c.removed.length) forget(c.removed)
@@ -152,9 +150,9 @@ export function createBackground(d: BackgroundDeps) {
   const [drag, setDrag] = createSignal<Dropped>()
   const dropPlace = (): ItemPlace => {
     const v = view()
-    if (v.s === 'project') return { project: v.id, group: null }
-    const g = v.s === 'group' ? lib().groupBy.get(v.id) : undefined
-    return g ? { project: g.project, group: g.id } : ROOT
+    if (v.s !== 'folder' || v.path || v.file) return ROOT
+    const f = lib().folderBy.get(v.id)
+    return f?.assets && (!extensionOf(f) || v.list) ? { folder: f.id } : ROOT
   }
   const [importing, setImporting] = createSignal(0)
   const importDropped = async (place = dropPlace()) => {
@@ -163,7 +161,7 @@ export function createBackground(d: BackgroundDeps) {
     try {
       const r = await backend.importDropped(place)
       if (r.failed.length) console.warn('取り込めなかったもの', r.failed)
-      setLib(withAdded(lib(), r.items, [], r.groups))
+      setLib(withAdded(lib(), r.items, r.folders))
       notify(importedNotice(r), r.failed.length ? 'error' : r.items.length ? 'success' : 'info')
       return r.items
     } catch (e) {
@@ -288,7 +286,7 @@ export function createBackground(d: BackgroundDeps) {
   ]
   const flatSub = () => {
     const f = lib().placeName(dropPlace())
-    return f ? `ドロップして「${f}」に追加します` : 'ドロップして所属なしで取り込みます'
+    return f ? `ドロップして「${f}」に追加します` : 'ドロップしてフォルダなしで取り込みます'
   }
   return {
     suggestions: () => suggestions,

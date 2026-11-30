@@ -1,10 +1,8 @@
 import {
   COVER_TYPES,
   type CoverPart,
-  type Group,
   type Item,
   NOTE_RATIO,
-  type Project,
   TAG_COVER_TYPES,
   type TagCoverPart,
   buildLibrary,
@@ -23,8 +21,7 @@ export interface StoredItem {
   note: boolean
   name: string
   ext: string
-  project: string | null
-  group: string | null
+  folder: string | null
   tags: string[]
   memo: string
   url?: string
@@ -49,29 +46,16 @@ export interface CustomThumb {
   stamp: number
 }
 
-export interface StoredProject {
-  id: string
-  name: string
-  cover: CoverPart[]
-  mtime: number
-  type?: string
-}
-
 export interface StoredFolder {
   id: string
   name: string
-  type: string
-  cover: FolderCover
-  mtime: number
-  assets: boolean
-}
-
-export interface StoredGroup {
-  id: string
-  name: string
-  project: string | null
+  type: string | null
   parent: string | null
   mtime: number
+  assets: boolean
+  /** プロジェクトの概要のカード */
+  card?: CoverPart[]
+  cover: FolderCover
 }
 
 /** スマートフォルダはファイルから読んだままなので、確かめてから使う */
@@ -82,9 +66,7 @@ export interface StoredLibrary<I extends StoredItem = StoredItem> {
   /** ライブラリの ID と名前 */
   library?: { id: string; name: string }
   items: I[]
-  projects: StoredProject[]
   folders: StoredFolder[]
-  groups: StoredGroup[]
   state: StoredState
   tagCovers: Record<string, TagCoverPart[]>
   orphans: Orphan[]
@@ -96,9 +78,7 @@ export interface StoredLibrary<I extends StoredItem = StoredItem> {
 export interface StoredChanged<I extends StoredItem = StoredItem> {
   items: I[]
   removed: string[]
-  projects?: StoredProject[]
   folders?: StoredFolder[]
-  groups?: StoredGroup[]
   state?: StoredState
   tagCovers?: Record<string, TagCoverPart[]>
   orphans?: Orphan[]
@@ -135,13 +115,12 @@ export function toItem(
   urls: ItemUrls = {},
 ): Item {
   const h = hash(s.name)
-  const base = s.project ? hueOfName(s.project) : 40
+  const base = s.folder ? hueOfName(s.folder) : 40
   return {
     id: s.id,
     note: s.note,
     name: s.name,
-    project: s.project,
-    group: s.group,
+    folder: s.folder,
     tags: s.tags,
     moved: daysBefore(today, new Date(s.mtime)),
     mtime: s.mtime,
@@ -170,33 +149,17 @@ export function toItem(
 
 const known = (types: ReadonlySet<string>, c: CoverPart | TagCoverPart) => types.has(c.type)
 
-export const toProject = (s: StoredProject, today: Date): Project => ({
-  id: s.id,
-  name: s.name,
-  hue: hueOfName(s.id),
-  mtime: s.mtime,
-  touched: touchedLabel(today, new Date(s.mtime)),
-  cover: s.cover.filter((c) => known(COVER_TYPES, c)),
-  ...(s.type !== undefined && { type: s.type }),
-})
-
-export const toGroup = (s: StoredGroup, today: Date): Group => ({
-  id: s.id,
-  name: s.name,
-  project: s.project,
-  parent: s.parent,
-  touched: touchedLabel(today, new Date(s.mtime)),
-  mtime: s.mtime,
-})
-
 export const toFolder = (s: StoredFolder, today: Date): Folder => ({
   id: s.id,
   name: s.name,
   type: s.type,
-  cover: s.cover,
+  parent: s.parent,
+  hue: hueOfName(s.id),
   mtime: s.mtime,
   touched: touchedLabel(today, new Date(s.mtime)),
   assets: s.assets,
+  card: (s.card ?? []).filter((c) => known(COVER_TYPES, c)),
+  cover: s.cover,
 })
 
 const toFolders = (s: StoredFolder[], today: Date) =>
@@ -209,20 +172,17 @@ const toTagCovers = (s: Record<string, TagCoverPart[]>) =>
 export function toOpened<I extends StoredItem>(s: StoredLibrary<I>, today: Date, urlsOf: (it: I) => ItemUrls): Opened {
   const formats = new Map(s.formats.map((f) => [f.ext, f]))
   const items = s.items.map((i) => toItem(i, today, formats, urlsOf(i)))
-  const projects = s.projects.toSorted((a, b) => b.mtime - a.mtime).map((p) => toProject(p, today))
   const covers = toTagCovers(s.tagCovers)
   const ids = new Set(items.map((i) => i.id))
   return {
     lib: buildLibrary(
       items,
-      projects,
+      toFolders(s.folders, today),
       today,
       covers,
       (s.state.pins ?? []).filter((id) => ids.has(id)),
       formats,
-      s.groups.map((g) => toGroup(g, today)),
     ),
-    folders: toFolders(s.folders, today),
     smartFolders: smartFoldersOf(s.state.smartFolders),
     tabs: s.tabs,
     orphans: s.orphans,
@@ -245,11 +205,7 @@ export const toChanged = <I extends StoredItem>(
 ): Changed => ({
   items: s.items.map((i) => toItem(i, today, formats, urlsOf(i))),
   removed: s.removed,
-  ...(s.projects && {
-    projects: s.projects.toSorted((a, b) => b.mtime - a.mtime).map((p) => toProject(p, today)),
-  }),
   ...(s.folders && { folders: toFolders(s.folders, today) }),
-  ...(s.groups && { groups: s.groups.map((g) => toGroup(g, today)) }),
   ...(s.state && { state: stateOf(s.state) }),
   ...(s.tagCovers && { tagCovers: toTagCovers(s.tagCovers) }),
   ...(s.orphans && { orphans: s.orphans }),

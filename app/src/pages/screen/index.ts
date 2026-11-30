@@ -13,7 +13,7 @@ export const screenPage: Page<ScreenView> = definePage({
     const [plugin, id] = [str(x.plugin), str(x.id)]
     const from = x.from === 'menu' || x.from === 'screen' ? x.from : undefined
     const items = Array.isArray(x.items) ? x.items.filter((t): t is string => typeof t === 'string') : []
-    const project = str(x.project)
+    const folder = str(x.folder)
     const state = isJson(x.state) ? x.state : undefined
     return screens().some((s) => s.plugin === plugin && s.id === id && s.tab) && plugin && id
       ? {
@@ -22,7 +22,7 @@ export const screenPage: Page<ScreenView> = definePage({
           id,
           ...(from && { from }),
           ...(items.length && { items }),
-          ...(project && { project }),
+          ...(folder && { folder }),
           ...(state !== undefined && { state }),
         }
       : undefined

@@ -2,8 +2,8 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary, usePins, usePlugins } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { NO_CONDITION, describe, matcher } from '../../model/condition'
-import { type Folder, folderScreen, missingText, splitType } from '../../model/folder'
-import { type Item, type Project, coverOf, coverTile, facesIn, newestMoved, thumbOf } from '../../model/library'
+import { type Folder, PROJECT_TYPE, extensionOf, folderScreen, missingText, splitType } from '../../model/folder'
+import { type Item, coverOf, coverTile, facesIn, newestMoved, thumbOf } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 import { PageBar } from '@patchouli/frame'
 import { RenameDialog } from '../../shell/dialogs/RenameDialog'
@@ -15,9 +15,9 @@ import { SortButton } from '../../shell/band/SortButton'
 import { Presence } from '@patchouli/motion'
 import { Heading, useFacts } from '../collection/collection'
 import { nextDue, taskCount } from '../project/due'
-import { useRemoveProject } from '../project/remove'
 import { useRemoveSmartFolder } from '../smart/remove'
 import { useRemoveFolder } from '../folder/remove'
+import { folderMenuItems } from '../folder/menu'
 import shared from '../collection/Collection.module.css'
 import styles from './CollectionsPage.module.css'
 
@@ -41,7 +41,7 @@ interface SmartEntry {
 
 const byFolderName = (a: SmartEntry, b: SmartEntry) => byName(a.folder, b.folder)
 
-type Renaming = { kind: 'project' | 'smart' | 'folder'; id: string; name: string }
+type Renaming = { kind: 'smart' | 'folder'; id: string; name: string }
 
 /** 作れる拡張フォルダの種類。 */
 interface FolderKind {
@@ -54,12 +54,11 @@ interface FolderKind {
 export function CollectionsPage() {
   const page = usePage()
   const backend = useBackend()
-  const { lib, screens, folders, smartFolders } = useLibrary()
+  const { lib, screens, smartFolders } = useLibrary()
   const pins = usePins()
   const edits = useEdits()
   const overlay = useOverlay()
   const facts = useFacts()
-  const removeProject = useRemoveProject()
   const removeSmartFolder = useRemoveSmartFolder()
   const removeFolder = useRemoveFolder()
   const [sortBy, setSortBy] = createSignal<ProjectSort>('moved')
@@ -116,7 +115,7 @@ export function CollectionsPage() {
         {
           label: 'プロジェクト',
           icon: 'project',
-          disabled: !backend.createProject,
+          disabled: !backend.createFolder,
           onSelect: () => void edits.createProject(),
         },
         { label: 'スマートフォルダ', icon: 'smartFolder', onSelect: () => edits.newSmartFolder(NO_CONDITION) },
@@ -129,10 +128,33 @@ export function CollectionsPage() {
       ],
     })
 
+  /** フォルダの右クリックメニューの、名前の変更・プラグインの画面・削除 */
+  const folderItems = (f: Folder): (MenuAction | 'separator')[] => {
+    const tools = folderMenuItems(screens(), f.id, (v) => page.open(v))
+    return [
+      {
+        label: '名前を変更',
+        icon: 'rename',
+        disabled: !backend.renameFolder,
+        onSelect: () => setRenaming({ kind: 'folder', id: f.id, name: f.name }),
+      },
+      ...(tools.length ? ['separator' as const, ...tools] : []),
+      'separator',
+      {
+        label: '削除',
+        icon: 'trash',
+        danger: true,
+        disabled: !backend.deleteFolder,
+        onSelect: () => void removeFolder(f.id),
+      },
+    ]
+  }
+
+  const extensions = createMemo(() => lib().folders.filter((f) => f.parent === null && extensionOf(f)))
   const sortedFolders = createMemo(() =>
-    folders().toSorted(sortBy() === 'name' ? byName : (a, b) => b.mtime - a.mtime || byName(a, b)),
+    extensions().toSorted(sortBy() === 'name' ? byName : (a, b) => b.mtime - a.mtime || byName(a, b)),
   )
-  // その拡張フォルダだけを出すピンがあるもの
+  // そのフォルダだけを出すピンがあるもの
   const pinnedFolderIds = createMemo(
     () =>
       new Set(pins.list().flatMap((p) => (p.views.length === 1 && p.views[0]?.s === 'folder' ? [p.views[0].id] : []))),
@@ -142,59 +164,44 @@ export function CollectionsPage() {
   // プラグインがない種類は、種類の値をそのまま見出しにする
   const folderKinds = createMemo(() => {
     const by = new Map<string, Folder[]>()
-    for (const f of sortedFolders()) if (!pinnedFolderIds().has(f.id)) by.set(f.type, [...(by.get(f.type) ?? []), f])
+    for (const f of sortedFolders()) {
+      const type = extensionOf(f) ?? ''
+      if (!pinnedFolderIds().has(f.id)) by.set(type, [...(by.get(type) ?? []), f])
+    }
     return [...by]
       .map(([type, list]) => ({ type, label: labelOfType(type), list }))
       .toSorted((a, b) => a.label.localeCompare(b.label, 'ja'))
   })
-  const openFolder = (id: string, newTab = false) => page.open({ s: 'folder', id }, { newTab })
+  const open = (id: string, newTab = false) => page.open({ s: 'folder', id }, { newTab })
   const openFolderMenu = (e: MouseEvent, f: Folder) => {
     e.preventDefault()
     overlay.menu({
-      label: `${labelOfType(f.type)}「${f.name}」`,
+      label: `${labelOfType(extensionOf(f) ?? '')}「${f.name}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '開く', icon: 'newTab', onSelect: () => openFolder(f.id, true) },
+        { label: '開く', icon: 'newTab', onSelect: () => open(f.id, true) },
         { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'folder', id: f.id }) },
-        {
-          label: '名前を変更',
-          icon: 'rename',
-          disabled: !backend.folders,
-          onSelect: () => setRenaming({ kind: 'folder', id: f.id, name: f.name }),
-        },
-        'separator',
-        {
-          label: '削除',
-          icon: 'trash',
-          danger: true,
-          disabled: !backend.folders,
-          onSelect: () => void removeFolder(f),
-        },
+        ...folderItems(f),
       ],
     })
   }
 
-  // 種類付きのプロジェクトは、拡張フォルダとして並べる
+  // 中を素材として扱う拡張フォルダは、拡張フォルダとして並べる
   const sorted = createMemo(() => {
     const l = lib()
-    const plain = l.projects.filter((p) => p.type === undefined)
+    const plain = l.folders.filter((f) => f.type === PROJECT_TYPE)
     const key = new Map(
       plain.map((p) => {
-        const items = l.inProject(p.id)
+        const items = l.inFolder(p.id)
         if (sortBy() === 'count') return [p.id, -items.length]
         return [p.id, p.touched.startsWith('今日') ? 0 : newestMoved(items, 999)]
       }),
     )
-    const k = (p: Project) => key.get(p.id) ?? 0
+    const k = (p: Folder) => key.get(p.id) ?? 0
     return plain.toSorted(sortBy() === 'name' ? byName : (a, b) => k(a) - k(b) || byName(a, b))
   })
-  // そのプロジェクトだけを出すピンがあるもの
-  const pinnedProjects = createMemo(
-    () =>
-      new Set(pins.list().flatMap((p) => (p.views.length === 1 && p.views[0]?.s === 'project' ? [p.views[0].id] : []))),
-  )
-  const pinned = () => sorted().filter((p) => pinnedProjects().has(p.id))
-  const others = () => sorted().filter((p) => !pinnedProjects().has(p.id))
+  const pinned = () => sorted().filter((p) => pinnedFolderIds().has(p.id))
+  const others = () => sorted().filter((p) => !pinnedFolderIds().has(p.id))
   // そのスマートフォルダだけを出すピンがあるもの
   const pinnedIds = createMemo(
     () =>
@@ -202,60 +209,27 @@ export function CollectionsPage() {
   )
   const pinnedSmart = () => smart().filter((x) => pinnedIds().has(x.folder.id))
   const otherSmart = () => smart().filter((x) => !pinnedIds().has(x.folder.id))
-  const open = (id: string, newTab = false) => {
-    page.open({ s: 'project', id }, { newTab })
-  }
-  const openMenu = (e: MouseEvent, p: Project) => {
+  const openMenu = (e: MouseEvent, p: Folder) => {
     e.preventDefault()
-    const { id, name } = p
-    const tools = screens().flatMap((s): MenuAction[] =>
-      s.project
-        ? [
-            {
-              label: s.project,
-              icon: s.icon,
-              onSelect: () => page.open({ s: 'screen', plugin: s.plugin, id: s.id, from: 'menu', project: id }),
-            },
-          ]
-        : [],
-    )
     overlay.menu({
-      label: `プロジェクト「${name}」`,
+      label: `プロジェクト「${p.name}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '開く', icon: 'newTab', onSelect: () => open(id, true) },
-        {
-          label: 'サイドバーにピン留め',
-          icon: 'pin',
-          onSelect: () => pins.add({ s: 'project', id }),
-        },
-        {
-          label: '名前を変更',
-          icon: 'rename',
-          disabled: !backend.renameProject,
-          onSelect: () => setRenaming({ kind: 'project', id, name }),
-        },
-        ...(tools.length ? ['separator' as const, ...tools] : []),
-        'separator',
-        {
-          label: '削除',
-          icon: 'trash',
-          danger: true,
-          disabled: !backend.deleteProject,
-          onSelect: () => void removeProject(id),
-        },
+        { label: '開く', icon: 'newTab', onSelect: () => open(p.id, true) },
+        { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'folder', id: p.id }) },
+        ...folderItems(p),
       ],
     })
   }
 
-  const projectCards = (list: () => Project[]) => (
+  const projectCards = (list: () => Folder[]) => (
     <For each={list()} keyed={(p) => p.id}>
       {(p) => <Card project={p()} onOpen={() => open(p().id)} onMenu={(e) => openMenu(e, p())} />}
     </For>
   )
   const folderCards = (list: () => Folder[]) => (
     <For each={list()} keyed={(f) => f.id}>
-      {(f) => <TypedCard folder={f()} onOpen={() => openFolder(f().id)} onMenu={(e) => openFolderMenu(e, f())} />}
+      {(f) => <TypedCard folder={f()} onOpen={() => open(f().id)} onMenu={(e) => openFolderMenu(e, f())} />}
     </For>
   )
   const rows = (list: () => SmartEntry[]) => (
@@ -268,7 +242,7 @@ export function CollectionsPage() {
     </div>
   )
 
-  const total = () => sorted().length + folders().length + smartFolders().length
+  const total = () => sorted().length + extensions().length + smartFolders().length
   const pinnedCount = () => pinned().length + pinnedFolders().length + pinnedSmart().length
 
   return (
@@ -322,13 +296,7 @@ export function CollectionsPage() {
         {(r) => (
           <RenameDialog
             name={r.name}
-            onRename={(to) =>
-              r.kind === 'smart'
-                ? edits.renameSmartFolder(r.id, to)
-                : r.kind === 'folder'
-                  ? edits.renameFolder(r.id, to)
-                  : edits.renameProject(r.id, to)
-            }
+            onRename={(to) => (r.kind === 'smart' ? edits.renameSmartFolder(r.id, to) : edits.renameFolder(r.id, to))}
             onClose={() => setRenaming(undefined)}
           />
         )}
@@ -338,7 +306,7 @@ export function CollectionsPage() {
           <RenameDialog
             name={k.label}
             create={`${k.label}を作成`}
-            onRename={(name) => void edits.createFolder(k.type, name)}
+            onRename={(name) => void edits.createExtensionFolder(k.type, name)}
             onClose={() => setCreating(undefined)}
           />
         )}
@@ -349,6 +317,7 @@ export function CollectionsPage() {
 
 function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
+  const facts = useFacts()
   const faces = () => facesIn(lib(), props.entry.items).map((it) => thumbOf(it, 'S'))
   return (
     <button
@@ -373,7 +342,7 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
           <span class={styles.ell}>{props.entry.folder.name}</span>
         </span>
         <span class={[styles.srowCond, styles.ell]}>
-          {describe(props.entry.folder.filter, (id) => lib().projectBy.get(id)?.name) || '条件なし'}
+          {describe(props.entry.folder.filter, facts.folderName) || '条件なし'}
         </span>
       </span>
       <span class={styles.srowCount}>{props.entry.items.length} 件</span>
@@ -387,14 +356,14 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
   const backend = useBackend()
   const { lib, screens } = useLibrary()
   const plugins = usePlugins()
-  const screen = () => folderScreen(screens(), props.folder.type)
-  const plugin = () => plugins.pluginOf(splitType(props.folder.type).plugin)
+  const type = () => extensionOf(props.folder) ?? ''
+  const screen = () => folderScreen(screens(), type())
+  const plugin = () => plugins.pluginOf(splitType(type()).plugin)
   const faces = () => {
     const image = props.folder.cover.image
     const src = image && backend.folders?.url(props.folder.name, image, props.folder.mtime)
     if (src) return [{ src }]
-    const p = props.folder.assets ? lib().projectBy.get(props.folder.id) : undefined
-    return p ? coverOf(lib(), p, 5).map(coverTile) : []
+    return props.folder.assets ? coverOf(lib(), props.folder, 5).map(coverTile) : []
   }
   return (
     <button
@@ -423,24 +392,24 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
       <Show when={!screen()}>
         <span class={[styles.row, styles.missing]}>
           <Icon name="warning" size={14} />
-          <span class={styles.ell}>{missingText(props.folder.type, plugin())}</span>
+          <span class={styles.ell}>{missingText(type(), plugin())}</span>
         </span>
       </Show>
     </button>
   )
 }
 
-function Card(props: { project: Project; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
+function Card(props: { project: Folder; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
   const name = () => props.project.name
-  const items = () => lib().inProject(props.project.id)
+  const items = () => lib().inFolder(props.project.id)
   const week = () => items().filter((i) => i.moved <= 7).length
   const desc = () => {
-    const d = props.project.cover.find((c) => c.type === 'desc')
+    const d = props.project.card.find((c) => c.type === 'desc')
     return d?.type === 'desc' ? d.text : ''
   }
-  const due = () => nextDue(lib(), props.project.cover)
-  const tasks = () => taskCount(props.project.cover)
+  const due = () => nextDue(lib(), props.project.card)
+  const tasks = () => taskCount(props.project.card)
   const faces = () => coverOf(lib(), props.project, 5).map(coverTile)
   return (
     <button

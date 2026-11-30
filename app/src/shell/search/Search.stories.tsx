@@ -32,8 +32,7 @@ const search = (o: Partial<SearchProps> = {}) => {
       search={sampleBackend().search}
       actions={() => actions}
       recent={lib.items.slice(0, 5).map((it) => it.id)}
-      onOpenProject={() => {}}
-      onOpenGroup={() => {}}
+      onOpenFolder={() => {}}
       onOpenTag={() => {}}
       onOpenItem={() => {}}
       onCreate={() => {}}

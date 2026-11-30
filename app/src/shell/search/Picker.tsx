@@ -16,7 +16,7 @@ export interface PickerProps {
    * multiple なら、クリックと Enter で選択を切り替え、Ctrl Enter か下の帯のボタンで onPickMany に渡す
    */
   pick?: { title?: string; exts?: string[]; multiple?: boolean }
-  /** この所属の項目を先に出す */
+  /** このフォルダの項目を先に出す */
   place?: Place
   /** 出さない項目（リンク元のノート） */
   exclude?: string

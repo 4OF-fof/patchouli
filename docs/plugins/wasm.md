@@ -213,7 +213,7 @@ crate-type = ["cdylib"]
 | `commands` | `write(key, data)`・`close-stdin(key)`：常駐させたコマンドの標準入力への書き込みと、閉じること | `dependencies` の `commands`                     |
 | `commands` | `temp-dir(key)`・`work-dir()`：常駐させるコマンドに渡す一時フォルダと、残しておくファイルの作業フォルダの取得 | `dependencies` の `commands`                     |
 | `models`   | `path(name)`・`open(name)`：`plugin.json` の `models` に書いたファイルの場所と、`host::read` で読むための `file` の取得 |                                                  |
-| `items`    | `get(f)`：ID・名前・ノートかどうか・プロジェクト・タグ・メモの取得                         | `read.metadata`                                  |
+| `items`    | `get(f)`：ID・名前・ノートかどうか・フォルダ・タグ・メモの取得                           | `read.metadata`                                  |
 | `items`    | `rename(f, name)`・`set-tags(f, tags)`：名前とタグの変更                                   | `write.metadata`                                 |
 | `items`    | `import(f, name)`：`files::create` で用意したファイルを素材として追加                      | `create.asset`                                   |
 | `items`    | `replace(target, source)`：素材のファイル内容の置き換え                                    | `write.asset`                                    |
@@ -236,7 +236,7 @@ crate-type = ["cdylib"]
 - `models::path` は `plugin.json` の `models` に書いたファイルの絶対パスを返す。ダウンロードし終えていないか、`models` にない `name` なら `none` を返す。`models::open` は同じファイルを `host::read` と `commands::run` の引数に渡せる `file` として返す。ダウンロードはスクリプトの `api.models` で行う
 - `items`・`notes`・`export` による変更は、`run-menu` または `hook` が `Ok` を返した後にアプリ本体側で反映される。`Err` を返した場合は破棄される。job の中の `items::import` と `notes::create` は呼び出した時点で反映される
 - `export` は `run-menu` 内でのみ使用できる。`export::file` は 1 回の `run-menu` につき 1 ファイルのみ書き出せる。保存先はファイル保存ダイアログでユーザーが選択する
-- 作成したノートと追加した素材は、`targets` の先頭項目と同じ所属（プロジェクト・グループ）に配置される。job では `api.jobs.start` に渡した `place` に配置される
+- 作成したノートと追加した素材は、`targets` の先頭項目と同じフォルダに配置される。job では `api.jobs.start` に渡した `place` に配置される
 - `files::create` で作成したファイルには、`write` でデータを書き込むか、`commands::run` の引数に渡して外部コマンドに出力させる
 - `items::replace` は `source` の拡張子に合わせて対象ファイルを置き換え、元のファイルは削除される。名前・タグ・メモは維持される
 - `search` は AI 機能が有効かつモデルがインストールされている場合のみ使用できる。`content` は AI 検索と同じインデックスを使用するため、インデックス未作成の項目は結果に含まれない

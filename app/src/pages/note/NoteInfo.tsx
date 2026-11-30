@@ -17,7 +17,7 @@ import {
   useDetails,
 } from '../item/fields'
 
-/** ノートの右の列。所属・別名・タグ・URL と、ファイルの情報を節に分けて並べる。 */
+/** ノートの右の列。フォルダ・別名・タグ・URL と、ファイルの情報を節に分けて並べる。 */
 export function NoteInfo(props: { item: Item; onClose: () => void }) {
   const { lib } = useLibrary()
   const backend = useBackend()
@@ -35,7 +35,7 @@ export function NoteInfo(props: { item: Item; onClose: () => void }) {
       }
     >
       <InfoSection title="基本">
-        <InfoRow label="所属">
+        <InfoRow label="フォルダ">
           <PlaceField item={props.item} />
         </InfoRow>
         <InfoRow label="別名" stack>

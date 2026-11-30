@@ -5,6 +5,7 @@ import type { PluginLog } from '../../backend/types'
 import { CONFLICT_TYPE, ON, SCRIPT_ACCESS, handleLabel, sourceLabel } from '../../plugins/labels'
 import type { Conflict, PluginStatus, Setting } from '../../plugins/types'
 import { useOverlay } from '../../shell/overlay'
+import { allPlaces } from '../../shell/places/places'
 import { usePage } from '../../shell/page'
 import { Button, Chip, Input, Segmented, Select, Switch, TextArea } from '@patchouli/ui'
 import { Heading, Row } from '../settings/Row'
@@ -67,14 +68,16 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
     props.onChange(s().default)
   }
   const { lib } = useLibrary()
-  /** 先頭が空文字列の none。値はプロジェクトの ID。保存した ID のプロジェクトがなくなっていたら、そう出す */
-  const projects = () => {
+  /** 先頭が空文字列の none。値はフォルダの ID。保存した ID のフォルダがなくなっていたら、そう出す */
+  const folders = () => {
     const x = s()
-    if (x.kind !== 'project') return []
-    const all = lib().projects.map((p) => ({ value: p.id, label: p.name }))
+    if (x.kind !== 'folder') return []
+    const all = allPlaces(lib()).flatMap((p) =>
+      p.folder ? [{ value: p.folder, label: lib().placeName(p) ?? '' }] : [],
+    )
     const v = String(x.value)
-    const gone = v && !all.some((p) => p.value === v) ? [{ value: v, label: '見つからないプロジェクト' }] : []
-    return [{ value: '', label: x.none ?? '所属なし' }, ...gone, ...all]
+    const gone = v && !all.some((p) => p.value === v) ? [{ value: v, label: '見つからないフォルダ' }] : []
+    return [{ value: '', label: x.none ?? 'フォルダなし' }, ...gone, ...all]
   }
   return (
     <Row
@@ -128,10 +131,10 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
           />
         </Show>
       </Show>
-      <Show when={s().kind === 'project'}>
+      <Show when={s().kind === 'folder'}>
         <Select
           label={s().label}
-          options={projects()}
+          options={folders()}
           value={String(s().value)}
           disabled={props.disabled}
           onChange={(v) => props.onChange(v)}

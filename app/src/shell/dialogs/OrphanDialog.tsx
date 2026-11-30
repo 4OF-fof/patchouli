@@ -7,7 +7,7 @@ const KIND: Record<Orphan['kind'], string> = {
   asset: '素材',
   project: 'プロジェクト',
   folder: '拡張フォルダ',
-  group: 'グループ',
+  group: 'フォルダ',
 }
 
 function Row(props: { orphan: Orphan; onRelink: (to: string) => void; onDiscard: () => void }) {

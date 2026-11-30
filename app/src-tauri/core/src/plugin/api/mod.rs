@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use crate::Core;
 use crate::ai::embed;
 use crate::library::{Library, StoredItem};
+use crate::ops::Refs;
 use crate::plugin::record::{self};
 use crate::plugin::{self, Env, ItemInfo, Registry, Runner, TargetFile};
 use crate::session::{Current, with_session};
@@ -163,21 +164,17 @@ pub fn found(l: &Library, ids: &[String]) -> Result<Vec<Found>, String> {
 }
 
 pub fn info_of(l: &Library, it: StoredItem) -> ItemInfo {
-    let project = it.project.map(|id| {
-        let name = l
-            .cache()
-            .projects()
-            .ok()
-            .and_then(|ps| ps.into_iter().find(|p| p.id == id))
-            .map(|p| p.name)
-            .unwrap_or_default();
-        (id, name)
+    let folder = it.folder.map(|id| {
+        let refs = Refs::new(&l.cache().folders().unwrap_or_default());
+        let name = refs.name(&id).unwrap_or_default().to_owned();
+        let path = refs.path(&id);
+        (id, name, path)
     });
     ItemInfo {
         id: it.id,
         name: it.name,
         note: it.note,
-        project,
+        folder,
         tags: it.tags,
         memo: it.memo,
         url: it.url,

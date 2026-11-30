@@ -4,10 +4,12 @@
  * 書き換えた結果は、操作が終わったあとに画面の API の items と onChange に反映される。
  */
 
-/** 所属するプロジェクトかグループ。 */
+/** 項目が入っているいちばん内側のフォルダ。 */
 export interface OpRef {
   id: string
   name: string
+  /** 外側から順に並べたフォルダの名前を「 / 」でつないだもの。例：「秋の企画 / 下書き」 */
+  path: string
 }
 
 /** 操作が返す項目。 */
@@ -17,8 +19,8 @@ export interface OpItem {
   /** 拡張子（小文字）。 */
   ext: string
   type: 'note' | 'asset'
-  project: OpRef | null
-  group: OpRef | null
+  /** ライブラリの直下（フォルダなし）なら null。 */
+  folder: OpRef | null
   tags: string[]
   aliases: string[]
   memo: string
@@ -31,12 +33,10 @@ export interface OpItem {
   height?: number
 }
 
-/** 置き場所。group を指定すると、そのグループのプロジェクトになる。 */
+/** 置き場所。省略するとライブラリの直下（フォルダなし）。 */
 export interface OpPlace {
-  /** プロジェクトの ID。 */
-  project?: string
-  /** グループの ID。 */
-  group?: string
+  /** フォルダの ID。中に素材を置けない拡張フォルダは指定できない。 */
+  folder?: string
 }
 
 /** 作るときに付けるもの。 */
@@ -44,36 +44,19 @@ export interface OpAdding extends OpPlace {
   tags?: string[]
 }
 
-export interface OpProject {
+/** フォルダ。 */
+export interface OpFolder {
   /** 名前を変えても変わらない ID。 */
   id: string
   name: string
-  /** 中のファイルを素材として扱う拡張フォルダなら、その種類（<プラグイン ID>/<名前>）。ID は拡張フォルダと同じ。 */
+  /** 印のないフォルダは null、プロジェクトは project、拡張フォルダは <プラグイン ID>/<名前>。 */
   type: string | null
-  /** 中の素材とノートの数（グループの中を含む）。 */
+  /** 親のフォルダの ID。ライブラリの直下なら null。 */
+  parent: string | null
+  /** 直下の素材とノートの数。 */
   count: number
-}
-
-export interface OpGroup {
-  id: string
-  name: string
-  project: OpRef | null
-  /** 親のグループ。 */
-  parent: OpRef | null
-}
-
-/** 拡張フォルダ。 */
-export interface OpFolder {
-  id: string
-  name: string
-  /** 種類（<プラグイン ID>/<名前>）。 */
-  type: string
-  /** 更新日時（ミリ秒）。中のファイルの更新も含む。 */
-  mtime: number
-  /** 中のファイルを素材として扱う。作ったときの plugin.json の folder の assets で決まる。中は items.* で読み書きする。 */
-  assets: boolean
-  /** コレクションのページのカードの表紙。folders.setCover で書いたもの。 */
-  cover: { image?: string; text?: string }
+  /** 拡張フォルダのカードの表紙。folders.setCover で書いたもの。拡張フォルダだけにある。 */
+  cover?: { image?: string; text?: string }
 }
 
 /** 拡張フォルダの中のファイル。 */
@@ -94,8 +77,7 @@ export interface Ops {
       name: string | null
       assets: number
       notes: number
-      projects: number
-      groups: number
+      folders: number
       tags: number
     }>
   }
@@ -105,20 +87,21 @@ export interface Ops {
       query?: string
       /** サブタグも含む。複数指定すると、すべてが付いている項目。 */
       tags?: string[]
-      /** プロジェクトの ID。空文字列なら、所属なしの項目。 */
-      project?: string
-      /** サブグループの項目は含まない。 */
-      group?: string
+      /** フォルダの ID。直下の項目だけ。空文字列なら、フォルダなしの項目。 */
+      folder?: string
+      /** folder の中のフォルダにある項目も含める。 */
+      deep?: boolean
       type?: 'note' | 'asset'
       exts?: string[]
       limit?: number
       offset?: number
     }): Promise<{ total: number; items: OpItem[] }>
     get(p: { id: string }): Promise<OpItem>
-    /** ファイルかフォルダを取り込む。フォルダはグループになる。move を省略すると設定の取り込み方に従う。 */
+    /** ファイルかフォルダを取り込む。フォルダは中身ごとフォルダになる。move を省略すると設定の取り込み方に従う。 */
     import(p: OpAdding & { paths: string[]; url?: string; move?: boolean }): Promise<{
       items: OpItem[]
-      groups: { id: string; name: string }[]
+      /** 取り込んで作ったフォルダ。 */
+      folders: { id: string; name: string }[]
       skipped: number
       failed: string[]
     }>
@@ -160,23 +143,20 @@ export interface Ops {
     /** サブタグと、項目に付いているタグも変える。items は変えた項目の数。 */
     rename(p: { from: string; to: string }): Promise<{ items: number }>
   }
-  projects: {
-    list(): Promise<{ projects: OpProject[]; groups: OpGroup[] }>
-    create(p: { name: string }): Promise<{ id: string; name: string }>
-    rename(p: { id: string; name: string }): Promise<null>
-    delete(p: { id: string }): Promise<null>
-  }
-  groups: {
-    create(p: OpPlace & { name: string }): Promise<OpGroup>
-  }
-  /** 拡張フォルダ。WASM からは、plugin.json の folder に書いた自分の種類のものだけを扱える。 */
+  /** フォルダ。files・read・readText・write・remove・setCover は、中を素材として扱わない拡張フォルダだけに使える。 */
   folders: {
-    /** type を省略すると、すべての種類。 */
+    /** すべてのフォルダ。type を指定すると、その種類だけ。 */
     list(p?: { type?: string }): Promise<{ folders: OpFolder[] }>
-    /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
-    create(p: { type: string; name: string }): Promise<{ id: string; name: string; assets: boolean }>
+    /**
+     * folder の中に作る。名前が重なったら番号を付ける。type を省略すると印のないフォルダ。
+     * プロジェクト（project）と拡張フォルダ（<プラグイン ID>/<名前>）は、ライブラリの直下にだけ作れる。
+     */
+    create(p: OpPlace & { name: string; type?: string }): Promise<OpFolder>
     rename(p: { id: string; name: string }): Promise<{ name: string }>
-    /** フォルダと .meta をごみ箱に移す。 */
+    /**
+     * プロジェクトは中身をライブラリの直下に移してから、拡張フォルダは中身ごと、.meta と一緒にごみ箱に移す。
+     * 印のないフォルダは消せない。
+     */
     delete(p: { id: string }): Promise<null>
     /** サブフォルダの中を含む。 */
     files(p: { id: string }): Promise<{ files: OpFolderFile[] }>

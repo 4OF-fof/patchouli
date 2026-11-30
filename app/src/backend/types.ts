@@ -1,15 +1,4 @@
-import type {
-  CoverPart,
-  Group,
-  Item,
-  Library,
-  Place,
-  Project,
-  Suggestion,
-  Synced,
-  TagCoverPart,
-  Thumbnail,
-} from '../model/library'
+import type { CoverPart, Item, Library, Place, Suggestion, Synced, TagCoverPart, Thumbnail } from '../model/library'
 import type {
   Fit,
   ItemDetails,
@@ -31,6 +20,7 @@ import type {
   Fetched,
   Job,
   LinkApi,
+  OpFolder,
   OpFolderFile,
   OwnApi,
   PageApi,
@@ -92,7 +82,7 @@ export interface Orphan {
   /** ある場所。ライブラリからのフォルダの並びを / でつないだもの */
   place: string | null
   kind: 'asset' | 'project' | 'folder' | 'group'
-  /** つなぎ直せる先の名前。素材なら同じフォルダのタグもメモもない素材、グループなら種類のないグループ */
+  /** つなぎ直せる先の名前。素材なら同じフォルダのタグもメモもない素材、フォルダなら種類のないフォルダ */
   candidates: string[]
 }
 
@@ -101,7 +91,6 @@ export interface Opened {
   location?: string
   /** ライブラリの名前。ないときは場所のフォルダ名を出す */
   libraryName?: string
-  folders?: Folder[]
   smartFolders: SmartFolder[]
   /** 前に開いていたタブとピン。最初の描画の前に並べる。 */
   tabs?: SavedTabs
@@ -114,9 +103,7 @@ export interface Opened {
 export interface Changed {
   items: Item[]
   removed: string[]
-  projects?: Project[]
   folders?: Folder[]
-  groups?: Group[]
   state?: Partial<LibraryState>
   tagCovers?: Map<string, TagCoverPart[]>
   orphans?: Orphan[]
@@ -142,7 +129,7 @@ export type FileDrag =
 
 export interface Imported {
   items: Item[]
-  groups: Group[]
+  folders: Folder[]
   skipped: number
   failed: string[]
 }
@@ -255,10 +242,7 @@ export interface UnusedPlugin {
 /** 拡張フォルダの操作。中の読み書きはプラグインが ops で行う。一覧は onChanged で届く。 */
 export interface FolderActions {
   /** ライブラリの直下に作る。名前が重なったら番号を付ける。 */
-  create: (type: string, name: string) => Promise<{ id: string; name: string; assets: boolean }>
-  rename: (id: string, name: string) => Promise<void>
-  /** フォルダと .meta をごみ箱に移す。 */
-  delete: (id: string) => Promise<void>
+  create: (type: string, name: string) => Promise<OpFolder>
   /** 中のファイル。サブフォルダの中を含む。 */
   files: (id: string) => Promise<OpFolderFile[]>
   /** 中のファイルを画面に出す URL。name は拡張フォルダの名前。stamp（更新日時）が変わると画像を読み直す */
@@ -538,14 +522,17 @@ export interface Backend {
   /** 開いているタブとピンを書き出す。読むのはライブラリを開くとき（Opened の tabs）。 */
   saveTabs?: (tabs: SavedTabs) => Promise<void>
   createNote(name: string, place: Place): Promise<Item>
-  createProject(name: string): Promise<Project>
-  /** place の中にグループのフォルダを作る。同じ名前があれば番号を付ける。 */
-  createGroup?: (name: string, place: Place) => Promise<Group>
-  saveProject(id: string, cover: CoverPart[]): Promise<void>
+  /** place の中にフォルダを作る。project ならプロジェクトにする（ライブラリの直下だけ）。 */
+  createFolder?: (name: string, place: Place, project?: boolean) => Promise<Folder>
+  /** プロジェクトの概要のカードを書く。 */
+  saveCard(id: string, card: CoverPart[]): Promise<void>
   /** フォルダの名前を変える。中の項目は、あとで onChanged で届く。 */
-  renameProject?: (id: string, to: string) => Promise<void>
-  /** 中身をルートの直下に移し、フォルダと概要をごみ箱に移す。中の項目は、あとで onChanged で届く。 */
-  deleteProject?: (id: string) => Promise<void>
+  renameFolder?: (id: string, to: string) => Promise<void>
+  /**
+   * プロジェクトは中身を直下に移してからフォルダと概要を、拡張フォルダは中身ごとごみ箱に移す。印のないフォルダは消せない。
+   * 中の項目は、あとで onChanged で届く。
+   */
+  deleteFolder?: (id: string) => Promise<void>
   saveTagCover(tag: string, cover: TagCoverPart[]): Promise<void>
   /**
    * 下の階層のタグも合わせて付け替える。素材に付いたタグは saveItem で直す。
@@ -568,7 +555,7 @@ export interface Backend {
   contentSearch?: ContentSearch
   tagDecisions?: TagDecisions
   onFileDrag?(cb: (e: FileDrag) => void): () => void
-  /** フォルダは、中のフォルダも含めてグループとして取り込む。 */
+  /** フォルダは、中身ごとフォルダとして取り込む。 */
   importDropped?(place: Place): Promise<Imported>
   importData?: (file: File, place: Place) => Promise<Item>
   onThumbnail(cb: (id: string, thumb: Thumbnail) => void): () => void

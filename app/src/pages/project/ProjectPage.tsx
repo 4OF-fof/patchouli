@@ -1,8 +1,8 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { folderScreen } from '../../model/folder'
-import { type CoverPart, type Item, type Project, facesOf, newCardId, thumbOf } from '../../model/library'
+import { type Folder, extensionOf, folderScreen } from '../../model/folder'
+import { type CoverPart, type Item, facesOf, newCardId, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar, useTabShown } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
@@ -24,19 +24,18 @@ import { FolderCard } from '../collection/FolderCard'
 import { MissingNotice } from '../folder/MissingNotice'
 import { NameField } from '../item/fields'
 import { Cover } from './Cover'
-import { useRemoveProject } from './remove'
-import type { ProjectView } from '.'
+import { useRemoveFolder } from '../folder/remove'
 import shared from '../collection/Collection.module.css'
 import head from '../collection/Head.module.css'
 
-/** プロジェクト。見出しの下に概要のカードを並べ、その下にグループのカードと直下の項目を並べる。 */
-export function ProjectPage(props: { view: ProjectView }) {
+/** プロジェクトと、中を素材として扱う拡張フォルダ。見出しの下に概要のカードを並べ、その下に中のフォルダのカードと直下の項目を並べる。 */
+export function ProjectPage(props: { id: string; editing: boolean }) {
   const { lib } = useLibrary()
-  const p = () => lib().projectBy.get(props.view.id)
-  return <Show when={p()}>{(pr) => <Body project={pr()} editing={!!props.view.editing} />}</Show>
+  const p = () => lib().folderBy.get(props.id)
+  return <Show when={p()}>{(pr) => <Body project={pr()} editing={props.editing} />}</Show>
 }
 
-function Body(props: { project: Project; editing: boolean }) {
+function Body(props: { project: Folder; editing: boolean }) {
   const page = usePage()
   const backend = useBackend()
   const { lib, screens } = useLibrary()
@@ -47,12 +46,12 @@ function Body(props: { project: Project; editing: boolean }) {
   const shown = useTabShown()
   const id = () => props.project.id
   const name = () => props.project.name
-  const type = () => props.project.type
+  const type = () => extensionOf(props.project)
   const screen = () => {
     const t = type()
     return t === undefined ? undefined : folderScreen(screens(), t)
   }
-  const all = () => lib().inProject(id())
+  const all = () => lib().inFolder(id())
   const c = createCollection({ kind: 'project', items: all, facets: ['kind', 'tag', 'age', 'state'] })
   const [flat, setFlat] = createSignal(false)
   const [editing, setEditing] = createSignal(props.editing)
@@ -60,23 +59,23 @@ function Body(props: { project: Project; editing: boolean }) {
   let scroll!: HTMLDivElement
   let title: HTMLInputElement | undefined
 
-  const here = () => ({ project: id(), group: null })
-  // 絞り込んでいるときは、グループの中まで探す
+  const here = () => ({ folder: id() })
+  // 絞り込んでいるときは、中のフォルダまで探す
   const deep = () => flat() || c.narrowed()
   const items = createMemo(() => c.arrange(deep() ? all() : lib().inPlace(here())))
   const folders = createMemo(() =>
     deep()
       ? []
       : lib()
-          .groupsIn(here())
+          .foldersIn(here())
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
   const split = createMemo(() => splitPinned(items(), lib().pins))
   const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
   const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
 
-  const cover = () => props.project.cover
-  const save = (next: CoverPart[]) => edits.saveProjectCover(id(), next)
+  const cover = () => props.project.card
+  const save = (next: CoverPart[]) => edits.saveCard(id(), next)
   const desc = () => cover().find((x) => x.type === 'desc')
   const descText = () => {
     const d = desc()
@@ -93,8 +92,8 @@ function Body(props: { project: Project; editing: boolean }) {
     title?.focus()
     title?.select()
   }
-  const removeProject = useRemoveProject()
-  const remove = () => removeProject(id())
+  const removeFolder = useRemoveFolder()
+  const remove = () => removeFolder(id())
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
     overlay.menu({
       label: 'その他',
@@ -103,17 +102,17 @@ function Body(props: { project: Project; editing: boolean }) {
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
-          onSelect: () => pins.add({ s: 'project', id: id() }),
+          onSelect: () => pins.add({ s: 'folder', id: id(), ...(type() && { list: true }) }),
         },
-        { label: '名前を変更', icon: 'rename', keys: 'F2', disabled: !backend.renameProject, onSelect: rename },
+        { label: '名前を変更', icon: 'rename', keys: 'F2', disabled: !backend.renameFolder, onSelect: rename },
         {
-          label: 'グループを作成',
+          label: 'フォルダを作成',
           icon: 'plus',
-          disabled: !backend.createGroup,
-          onSelect: () => void edits.createGroup(here()),
+          disabled: !backend.createFolder,
+          onSelect: () => void edits.createFolder(here()),
         },
         'separator',
-        { label: '削除', icon: 'trash', danger: true, disabled: !backend.deleteProject, onSelect: () => void remove() },
+        { label: '削除', icon: 'trash', danger: true, disabled: !backend.deleteFolder, onSelect: () => void remove() },
       ],
     })
   const open = (it: Item) => {
@@ -121,7 +120,7 @@ function Body(props: { project: Project; editing: boolean }) {
     if (v) page.open(v)
   }
   useActions(() => [
-    { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!backend.renameProject, run: rename },
+    { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!backend.renameFolder, run: rename },
     { id: 'edit', label: '概要を編集', run: () => setEditing(!editing()) },
   ])
   // 作ったばかりのプロジェクトは、名前を入力できるようにして開く。新しいタブは少し遅れて見えるようになり、見えるまではフォーカスできない
@@ -165,7 +164,7 @@ function Body(props: { project: Project; editing: boolean }) {
             <NameField
               class={head.name}
               value={name()}
-              onChange={(to) => edits.renameProject(id(), to)}
+              onChange={(to) => edits.renameFolder(id(), to)}
               ref={(el) => (title = el)}
             />
           </h1>
@@ -191,15 +190,15 @@ function Body(props: { project: Project; editing: boolean }) {
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
-                <FolderSection label="グループ" count={folders().length}>
+                <FolderSection label="フォルダ" count={folders().length}>
                   <For each={folders()}>
                     {(g) => (
                       <FolderCard
                         name={g.name}
-                        count={lib().inGroup(g.id).length}
+                        count={lib().inFolder(g.id).length}
                         faces={facesOf(lib(), g.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
-                        onOpen={() => page.open({ s: 'group', id: g.id })}
+                        onOpen={() => page.open({ s: 'folder', id: g.id })}
                       />
                     )}
                   </For>

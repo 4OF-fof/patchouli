@@ -42,7 +42,7 @@ export interface AssetInfoProps {
   onOpenDefault?: () => void
 }
 
-/** 素材の詳細の右の列。見出しの行で名前の変更と前後の移動、節に所属・タグ・メモ・URL・ファイル・プラグインの解析・リンクを並べる。 */
+/** 素材の詳細の右の列。見出しの行で名前の変更と前後の移動、節にフォルダ・タグ・メモ・URL・ファイル・プラグインの解析・リンクを並べる。 */
 export function AssetInfo(props: AssetInfoProps) {
   const { lib } = useLibrary()
   const backend = useBackend()
@@ -103,7 +103,7 @@ export function AssetInfo(props: AssetInfoProps) {
     >
       <Show when={!entry()}>
         <InfoSection title="基本">
-          <InfoRow label="所属">
+          <InfoRow label="フォルダ">
             <PlaceField item={props.item} />
           </InfoRow>
           <InfoRow label="タグ">

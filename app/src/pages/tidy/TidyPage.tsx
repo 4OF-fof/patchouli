@@ -27,7 +27,7 @@ const SORTS: { value: Order; label: string }[] = [
 export interface Draft {
   /** manual は提案になく、手動で追加したタグ */
   tags: (TagCandidate & { manual?: boolean })[]
-  /** 移動先。なければ所属を変えない */
+  /** 移動先。なければフォルダを変えない */
   place?: Place
   /** place を候補から選んだときの確度 */
   placeP?: number
@@ -53,7 +53,9 @@ function Proposal(props: { draft: Draft }) {
   const { lib } = useLibrary()
   return (
     <>
-      <Show when={props.draft.place}>{(p) => <Chip kind="project">{lib().placeName(p()) ?? '所属なし'}</Chip>}</Show>
+      <Show when={props.draft.place}>
+        {(p) => <Chip kind="project">{lib().placeName(p()) ?? 'フォルダなし'}</Chip>}
+      </Show>
       <For each={props.draft.tags.filter((t) => t.on)} keyed={(t) => t.tag}>
         {(t) => <Chip kind="tag"># {t().tag}</Chip>}
       </For>
@@ -67,7 +69,7 @@ function Proposal(props: { draft: Draft }) {
 // 高さを変えながら動いている行は測らない
 const still = (el: HTMLElement | null | undefined) => (el && !el.getAnimations().length ? el : undefined)
 
-/** 分類の確認。提案を表に並べ、選んだ行だけを展開して所属とタグを決める。 */
+/** 分類の確認。提案を表に並べ、選んだ行だけを展開してフォルダとタグを決める。 */
 export function TidyPage(props: { view: TidyView }) {
   const { lib } = useLibrary()
   const edits = useEdits()
@@ -104,7 +106,7 @@ export function TidyPage(props: { view: TidyView }) {
       .pending()
       .filter((it) => !done().has(it.id)),
   )
-  const c = createCollection({ kind: 'tidy', items: waiting, facets: ['kind', 'project', 'age'] })
+  const c = createCollection({ kind: 'tidy', items: waiting, facets: ['kind', 'folder', 'age'] })
   const rows = createMemo(() => {
     const o = order()
     return waiting()

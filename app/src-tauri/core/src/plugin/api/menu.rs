@@ -155,10 +155,7 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
             .map(|id| s.lib.stored(id))
             .transpose()?
             .flatten()
-            .map(|it| Place {
-                project: it.project,
-                group: it.group,
-            })
+            .map(|it| Place { folder: it.folder })
             .unwrap_or_default())
     })?;
     add_made(cur, &place, notes, &assets, &mut out)?;

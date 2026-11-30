@@ -14,7 +14,7 @@ use crate::ai::{embed, search};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
 use crate::library::{
-    Changes, ItemPatch, ListDiff, Place, StoredGroup, StoredItem, StoredProject, folder, shortcut,
+    Changes, ItemPatch, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
 };
 use crate::net::{self, Url};
 use crate::plugin::{HookEvent, hooks};
@@ -157,7 +157,6 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             Ok(json!(with(cur, |l| l.note_body(&id))?))
         }
         "tags.list" => tags(cur),
-        "projects.list" => projects(cur),
         "search.content" => search_content(core, cur, p),
         "items.import" => import(core, cur, p),
         "items.importUrl" => import_url(core, cur, p),
@@ -192,49 +191,11 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             let before = stored(cur, &id)?;
             let to = place(p);
             let it = with(cur, |l| l.move_item(&id, &to))?;
-            if (&before.project, &before.group) != (&it.project, &it.group) {
+            if before.folder != it.folder {
                 hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
                 changed(core, vec![it.clone()], vec![]);
             }
             Ok(out(&it, &refs(cur)?))
-        }
-        "projects.create" => {
-            let p = with(cur, |l| l.create_project(&text(p, "name")?))?;
-            let projects = with(cur, |l| l.cache().projects())?;
-            emit(
-                core,
-                Changes {
-                    projects: Some(projects),
-                    ..Changes::default()
-                },
-            );
-            Ok(json!({ "id": p.id, "name": p.name }))
-        }
-        "projects.rename" => {
-            let id = text(p, "id")?;
-            let to = text(p, "name")?;
-            with(cur, |l| l.rename_project(&id, &to))?;
-            recheck(core)?;
-            Ok(Value::Null)
-        }
-        "projects.delete" => {
-            let id = text(p, "id")?;
-            let r = with(cur, |l| l.delete_project(&id));
-            recheck(core)?;
-            r.map(|()| Value::Null)
-        }
-        "groups.create" => {
-            let at = place(p);
-            let g = with(cur, |l| l.create_group(&text(p, "name")?, &at))?;
-            let groups = with(cur, |l| l.cache().groups())?;
-            emit(
-                core,
-                Changes {
-                    groups: Some(groups),
-                    ..Changes::default()
-                },
-            );
-            Ok(group_out(&g, &refs(cur)?))
         }
         "tags.rename" => rename_tag(core, cur, p),
         "items.delete" => {
@@ -249,20 +210,12 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
 }
 
 fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value, String> {
-    let emit_folders = |core: &Core, with_projects: bool| -> Result<(), String> {
-        let (folders, projects) = with(cur, |l| {
-            let projects = if with_projects {
-                Some(l.cache().projects()?)
-            } else {
-                None
-            };
-            Ok((l.cache().folders()?, projects))
-        })?;
+    let emit_folders = |core: &Core| -> Result<(), String> {
+        let folders = with(cur, |l| l.cache().folders())?;
         emit(
             core,
             Changes {
                 folders: Some(folders),
-                projects,
                 ..Changes::default()
             },
         );
@@ -270,23 +223,30 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
     };
     if method == "folders.list" {
         let kind = opt_text(p, "type");
-        let folders: Vec<Value> = with(cur, |l| l.cache().folders())?
-            .into_iter()
-            .filter(|f| kind.as_ref().is_none_or(|k| *k == f.kind))
-            .map(|f| {
-                json!({ "id": f.id, "name": f.name, "type": f.kind, "mtime": f.mtime, "assets": f.assets, "cover": f.cover })
-            })
+        let s = with(cur, |l| l.snapshot())?;
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        for f in s.items.iter().filter_map(|i| i.folder.as_deref()) {
+            *counts.entry(f).or_default() += 1;
+        }
+        let folders: Vec<Value> = s
+            .folders
+            .iter()
+            .filter(|f| kind.is_none() || f.kind == kind)
+            .map(|f| folder_out(f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
             .collect();
         return Ok(json!({ "folders": folders }));
     }
     if method == "folders.create" {
-        let kind = text(p, "type")?;
+        let kind = opt_text(p, "type").filter(|k| !k.is_empty());
+        let at = place(p);
         let f = with(cur, |l| {
-            let assets = l.plugins().folder_assets(&kind);
-            l.create_folder(&kind, &text(p, "name")?, assets)
+            let assets = kind
+                .as_deref()
+                .is_some_and(|k| l.plugins().folder_assets(k));
+            l.create_folder(&text(p, "name")?, &at, kind.as_deref(), assets)
         })?;
-        emit_folders(core, f.assets)?;
-        return Ok(json!({ "id": f.id, "name": f.name, "assets": f.assets }));
+        emit_folders(core)?;
+        return Ok(folder_out(&f, 0));
     }
     let id = text(p, "id")?;
     match method {
@@ -307,14 +267,14 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
                 text: opt_text(p, "text"),
             };
             with(cur, |l| l.set_folder_cover(&id, cover))?;
-            emit_folders(core, false)?;
+            emit_folders(core)?;
             Ok(Value::Null)
         }
         _ => {
             let (f, dir) = with(cur, |l| l.folder(&id))?;
             if f.assets {
                 return Err(format!(
-                    "拡張フォルダ「{}」の中は素材として扱うため、items.* で読み書きしてください",
+                    "フォルダ「{}」の中は素材として扱うため、items.* で読み書きしてください",
                     f.name
                 ));
             }
@@ -481,8 +441,7 @@ fn number(p: &Value, key: &str) -> Option<usize> {
 
 fn place(p: &Value) -> Place {
     Place {
-        project: opt_text(p, "project").filter(|s| !s.is_empty()),
-        group: opt_text(p, "group").filter(|s| !s.is_empty()),
+        folder: opt_text(p, "folder").filter(|s| !s.is_empty()),
     }
 }
 
@@ -490,57 +449,102 @@ fn stored(cur: &Current, id: &str) -> Result<StoredItem, String> {
     with(cur, |l| l.stored(id))?.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))
 }
 
-/// 所属を { id, name } で返すための表。
+/// 項目のフォルダを { id, name, path } で返すための表。
 pub struct Refs {
-    /// プロジェクトの ID → 名前
-    projects: HashMap<String, String>,
-    /// グループの ID → 名前
-    groups: HashMap<String, String>,
+    /// フォルダの ID → 名前と親の ID
+    folders: HashMap<String, (String, Option<String>)>,
 }
 
 impl Refs {
-    pub fn new(projects: &[StoredProject], groups: &[StoredGroup]) -> Refs {
+    pub fn new(folders: &[StoredFolder]) -> Refs {
         Refs {
-            projects: projects
+            folders: folders
                 .iter()
-                .map(|p| (p.id.clone(), p.name.clone()))
-                .collect(),
-            groups: groups
-                .iter()
-                .map(|g| (g.id.clone(), g.name.clone()))
+                .map(|f| (f.id.clone(), (f.name.clone(), f.parent.clone())))
                 .collect(),
         }
     }
 
-    pub fn project(&self, id: Option<&str>) -> Value {
+    pub fn name(&self, id: &str) -> Option<&str> {
+        self.folders.get(id).map(|(n, _)| n.as_str())
+    }
+
+    /// フォルダの ID → いちばん外側のフォルダの ID。
+    pub fn tops(&self) -> HashMap<String, String> {
+        self.folders
+            .keys()
+            .map(|id| {
+                let mut top = id;
+                for _ in 0..self.folders.len() {
+                    match self.folders.get(top).and_then(|(_, p)| p.as_ref()) {
+                        Some(p) if self.folders.contains_key(p) => top = p,
+                        _ => break,
+                    }
+                }
+                (id.clone(), top.clone())
+            })
+            .collect()
+    }
+
+    /// 外側から順に並べたフォルダの名前を「 / 」でつないだもの。
+    pub fn path(&self, id: &str) -> String {
+        let mut names = Vec::new();
+        let mut at = Some(id);
+        while let Some(id) = at
+            && let Some((name, parent)) = self.folders.get(id)
+            && names.len() < self.folders.len()
+        {
+            names.push(name.as_str());
+            at = parent.as_deref();
+        }
+        names.reverse();
+        names.join(" / ")
+    }
+
+    pub fn folder(&self, id: Option<&str>) -> Value {
         id.map_or(
             Value::Null,
-            |p| json!({ "id": p, "name": self.projects.get(p) }),
+            |f| json!({ "id": f, "name": self.name(f), "path": self.path(f) }),
         )
     }
 
-    pub fn group(&self, id: Option<&str>) -> Value {
-        id.map_or(
-            Value::Null,
-            |g| json!({ "id": g, "name": self.groups.get(g) }),
-        )
+    /// id と、その中のフォルダの ID。
+    pub fn within(&self, id: &str) -> HashSet<String> {
+        let mut found = HashSet::from([id.to_owned()]);
+        loop {
+            let more: Vec<String> = self
+                .folders
+                .iter()
+                .filter(|(k, (_, p))| {
+                    !found.contains(*k) && p.as_ref().is_some_and(|p| found.contains(p))
+                })
+                .map(|(k, _)| k.clone())
+                .collect();
+            if more.is_empty() {
+                return found;
+            }
+            found.extend(more);
+        }
     }
 }
 
 fn refs(cur: &Current) -> Result<Refs, String> {
-    with(cur, |l| {
-        let c = l.cache();
-        Ok(Refs::new(&c.projects()?, &c.groups()?))
-    })
+    with(cur, |l| Ok(Refs::new(&l.cache().folders()?)))
 }
 
-fn group_out(g: &StoredGroup, refs: &Refs) -> Value {
-    json!({
-        "id": g.id,
-        "name": g.name,
-        "project": refs.project(g.project.as_deref()),
-        "parent": refs.group(g.parent.as_deref()),
-    })
+/// フォルダの一覧と、作ったフォルダの返り値。拡張フォルダは表紙も返す。
+fn folder_out(f: &StoredFolder, count: usize) -> Value {
+    let mut v = json!({
+        "id": f.id,
+        "name": f.name,
+        "type": f.kind,
+        "parent": f.parent,
+        "count": count,
+    });
+    if f.extension().is_some() {
+        v["cover"] = json!(f.cover);
+    }
+    v
 }
 
 fn out(it: &StoredItem, refs: &Refs) -> Value {
@@ -549,8 +553,7 @@ fn out(it: &StoredItem, refs: &Refs) -> Value {
         "name": it.name,
         "ext": it.ext,
         "type": if it.note { "note" } else { "asset" },
-        "project": refs.project(it.project.as_deref()),
-        "group": refs.group(it.group.as_deref()),
+        "folder": refs.folder(it.folder.as_deref()),
         "tags": it.tags,
         "aliases": it.aliases.clone().unwrap_or_default(),
         "memo": it.memo,
@@ -612,8 +615,7 @@ fn info(cur: &Current) -> Result<Value, String> {
         "name": ident.name,
         "assets": s.items.len() - notes,
         "notes": notes,
-        "projects": s.projects.len(),
-        "groups": s.groups.len(),
+        "folders": s.folders.len(),
         "tags": tags.len(),
     }))
 }
@@ -630,7 +632,7 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
     let (s, cache, plugins) = with_session(cur, |s| {
         Ok((s.lib.snapshot()?, s.lib.cache(), Arc::clone(&s.plugins)))
     })?;
-    let refs = Refs::new(&s.projects, &s.groups);
+    let refs = Refs::new(&s.folders);
     let words: Vec<String> = opt_text(p, "query")
         .unwrap_or_default()
         .to_lowercase()
@@ -653,18 +655,21 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
         .into_iter()
         .map(|e| e.trim_start_matches('.').to_lowercase())
         .collect();
-    // 空文字列は所属なし
-    let project = match opt_text(p, "project") {
-        Some(id) if !id.is_empty() => Some(
-            s.projects
-                .iter()
-                .find(|x| x.id == id)
-                .map(|x| x.id.clone())
-                .ok_or_else(|| format!("ID「{id}」のプロジェクトが見つかりません"))?,
-        ),
-        other => other,
+    // None は絞り込まない。空の集まりはフォルダなし
+    let within: Option<HashSet<String>> = match opt_text(p, "folder") {
+        Some(id) if !id.is_empty() => {
+            if !s.folders.iter().any(|f| f.id == id) {
+                return Err(format!("ID「{id}」のフォルダが見つかりません"));
+            }
+            if p.get("deep").and_then(Value::as_bool) == Some(true) {
+                Some(refs.within(&id))
+            } else {
+                Some(HashSet::from([id]))
+            }
+        }
+        Some(_) => Some(HashSet::new()),
+        None => None,
     };
-    let group = opt_text(p, "group");
     let kind = opt_text(p, "type");
     if let Some(k) = &kind
         && k != "note"
@@ -684,13 +689,14 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
             if !exts.is_empty() && !exts.contains(&it.ext) {
                 return false;
             }
-            if let Some(pr) = &project
-                && it.project.as_deref().unwrap_or("") != pr
-            {
-                return false;
-            }
-            if group.is_some() && it.group != group {
-                return false;
+            if let Some(w) = &within {
+                let ok = match &it.folder {
+                    Some(f) => w.contains(f),
+                    None => w.is_empty(),
+                };
+                if !ok {
+                    return false;
+                }
             }
             if !tags.iter().all(|t| has_tag(it, t)) {
                 return false;
@@ -746,29 +752,6 @@ fn tags(cur: &Current) -> Result<Value, String> {
     ))
 }
 
-fn projects(cur: &Current) -> Result<Value, String> {
-    let s = with(cur, |l| l.snapshot())?;
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    for p in s.items.iter().filter_map(|i| i.project.as_deref()) {
-        *counts.entry(p).or_default() += 1;
-    }
-    let projects: Vec<Value> = s
-        .projects
-        .iter()
-        .map(|p| {
-            json!({
-                "id": p.id,
-                "name": p.name,
-                "type": p.kind,
-                "count": counts.get(p.id.as_str()).copied().unwrap_or(0),
-            })
-        })
-        .collect();
-    let refs = Refs::new(&s.projects, &s.groups);
-    let groups: Vec<Value> = s.groups.iter().map(|g| group_out(g, &refs)).collect();
-    Ok(json!({ "projects": projects, "groups": groups }))
-}
-
 fn search_content(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     if !settings::auto_tag(core)? {
         return Err("AI 機能が無効になっています".into());
@@ -781,7 +764,7 @@ fn search_content(core: &Core, cur: &Current, p: &Value) -> Result<Value, String
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
     let hits = serde_json::to_value(search::search(&thumbs, &query)?).map_err(|e| e.to_string())?;
     let s = with(cur, |l| l.snapshot())?;
-    let refs = Refs::new(&s.projects, &s.groups);
+    let refs = Refs::new(&s.folders);
     let items: HashMap<&str, &StoredItem> = s.items.iter().map(|i| (i.id.as_str(), i)).collect();
     let limit = number(p, "limit").unwrap_or(20);
     let found: Vec<Value> = hits
@@ -862,12 +845,12 @@ fn import(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
         None => settings::app_settings(core)?.import_mode == settings::ImportMode::Move,
     };
     let r = import_paths(cur, &paths, &place(p), mv)?;
-    if !r.groups.is_empty() {
-        let groups = with(cur, |l| l.cache().groups())?;
+    if !r.folders.is_empty() {
+        let folders = with(cur, |l| l.cache().folders())?;
         emit(
             core,
             Changes {
-                groups: Some(groups),
+                folders: Some(folders),
                 ..Changes::default()
             },
         );
@@ -875,7 +858,7 @@ fn import(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     let items = added(core, cur, r.items, &texts(p, "tags"), opt_text(p, "url"))?;
     Ok(json!({
         "items": outs(cur, &items)?,
-        "groups": r.groups.iter().map(|g| json!({ "id": g.id, "name": g.name })).collect::<Vec<_>>(),
+        "folders": r.folders.iter().map(|f| json!({ "id": f.id, "name": f.name })).collect::<Vec<_>>(),
         "skipped": r.skipped,
         "failed": r.failed,
     }))

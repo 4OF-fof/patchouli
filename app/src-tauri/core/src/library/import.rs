@@ -7,7 +7,7 @@ use std::time::SystemTime;
 use serde::Serialize;
 
 use crate::library::{
-    Library, Place, StoredGroup, StoredItem, check_name, dunce, listed, meta_path, numbered,
+    Library, Place, StoredFolder, StoredItem, check_name, dunce, listed, meta_path, numbered,
 };
 use crate::store::{self, DirItem};
 
@@ -138,7 +138,7 @@ pub struct FolderInfo {
 #[serde(rename_all = "camelCase")]
 pub struct Imported {
     pub items: Vec<StoredItem>,
-    pub groups: Vec<StoredGroup>,
+    pub folders: Vec<StoredFolder>,
     pub skipped: usize,
     pub failed: Vec<String>,
 }
@@ -344,13 +344,13 @@ pub fn unstage(staged: Vec<Staged>, mv: bool) {
 }
 
 impl Library {
-    /// フォルダは、中のフォルダも含めてグループとして取り込む。
+    /// フォルダは、中のフォルダも含めてフォルダとして取り込む。
     pub fn plan_import(&mut self, g: Gathered, place: &Place) -> Result<Planned, String> {
         if g.root != self.root() {
             return Err("取り込み中にライブラリが切り替わりました".into());
         }
-        let (dest, project, group) = self.place_dir(place)?;
-        let at = Place { project, group };
+        let (dest, folder) = self.place_dir(place)?;
+        let at = Place { folder };
         let mut p = Planned {
             root: g.root,
             jobs: Vec::new(),
@@ -377,7 +377,7 @@ impl Library {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("取り込んだフォルダ");
-        let g = match self.create_group(base, place) {
+        let g = match self.create_folder(base, place, None, false) {
             Ok(g) => g,
             Err(e) => {
                 p.out.failed.push(format!("{}: {e}", f.path.display()));
@@ -385,8 +385,7 @@ impl Library {
             }
         };
         let inner = Place {
-            project: g.project.clone(),
-            group: Some(g.id.clone()),
+            folder: Some(g.id.clone()),
         };
         p.dirs.push(g.dir.clone());
         for src in f.files {
@@ -396,7 +395,7 @@ impl Library {
                 place: inner.clone(),
             });
         }
-        p.out.groups.push(g);
+        p.out.folders.push(g);
         for sub in f.folders {
             self.plan_folder(sub, &inner, p);
         }
@@ -452,14 +451,7 @@ impl Library {
         let to = free_file(dir, file_name);
         write(&to).map_err(|e| e.to_string())?;
         let mut problems = Vec::new();
-        let row = self.read_item(
-            &to,
-            place.project.as_deref(),
-            place.group.as_deref(),
-            None,
-            None,
-            &mut problems,
-        );
+        let row = self.read_item(&to, place.folder.as_deref(), None, None, &mut problems);
         if let Some(row) = &row {
             self.remember(row);
         }
@@ -478,8 +470,8 @@ impl Library {
             .and_then(|n| n.to_str())
             .filter(|n| check_name(n).is_ok() && listed(Path::new(n)))
             .ok_or_else(|| format!("「{file_name}」はファイル名として使用できません"))?;
-        let (dir, project, group) = self.place_dir(place)?;
-        let at = Place { project, group };
+        let (dir, folder) = self.place_dir(place)?;
+        let at = Place { folder };
         let (item, problems) = self.put_in(file_name, &dir, &at, |to| store::write(to, bytes))?;
         self.reprint([dir]);
         item.ok_or_else(|| {

@@ -3,7 +3,7 @@ import { messageOf } from '../../app/notice'
 import { useBackend, useLibrary } from '../../app/services'
 import { ImageZoom } from '../../media/ImageZoom/ImageZoom'
 import { type ArchiveFolder, type EntryItem, archiveTree, filesUnder } from '../../model/archive'
-import { type Folder, folderScreen } from '../../model/folder'
+import { type Folder, extensionOf, folderScreen } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
 import { bytes } from '../../model/units'
 import { PageBar } from '@patchouli/frame'
@@ -14,6 +14,7 @@ import { FolderCard } from '../collection/FolderCard'
 import { ProjectPage } from '../project/ProjectPage'
 import { PluginScreen } from '../screen/PluginScreen'
 import { MissingNotice } from './MissingNotice'
+import { PlainFolder } from './PlainFolder'
 import type { FolderView } from '.'
 import styles from '../collection/Collection.module.css'
 import own from './FolderPage.module.css'
@@ -29,44 +30,61 @@ const facesOf = (f: ArchiveFolder) => {
   return (images.length ? images : all).slice(0, FACES).map((it) => ({ ...thumbOf(it, 'S'), id: undefined }))
 }
 
-/** 拡張フォルダ。種類を受け持つプラグインの画面を開く。
- * 画面がなければ、中を素材として扱うものはプロジェクトのページを、ほかは中のファイルを見るだけの一覧を出す。 */
+/** フォルダ。印のないフォルダは中の項目とフォルダを、プロジェクトは概要と中の項目を並べる。
+ * 拡張フォルダは種類を受け持つプラグインの画面を開き、画面がなければ、中を素材として扱うものはプロジェクトと同じページを、
+ * ほかは中のファイルを見るだけの一覧を出す。 */
 export function FolderPage(props: { view: FolderView }) {
-  const { folders, screens } = useLibrary()
+  const { lib, screens } = useLibrary()
   const page = usePage()
-  const folder = () => folders().find((f) => f.id === props.view.id)
+  const folder = () => lib().folderBy.get(props.view.id)
   return (
     <Show
       when={folder()}
       fallback={
         <div class={styles.root}>
-          <EmptyState class={styles.empty} icon="warning" text="コレクションが見つかりません" />
+          <EmptyState class={styles.empty} icon="warning" text="フォルダが見つかりません" />
         </div>
       }
     >
       {(f) => (
         <Show
-          when={folderScreen(screens(), f().type)}
+          when={extensionOf(f())}
           keyed
           fallback={
-            <Show when={f().assets} fallback={<Files view={props.view} folder={f()} />}>
-              <ProjectPage view={{ s: 'project', id: f().id }} />
+            <Show when={f().type === null} fallback={<ProjectPage id={f().id} editing={!!props.view.editing} />}>
+              <PlainFolder folder={f()} />
             </Show>
           }
         >
-          {(s) => (
-            <PluginScreen
-              view={{ s: 'screen', plugin: s.plugin, id: s.id }}
-              folder={props.view.id}
-              state={props.view.state}
-              tools={
-                <Show when={f().assets}>
-                  <Button variant="quiet" icon="project" onClick={() => page.open({ s: 'project', id: f().id })}>
-                    素材の一覧
-                  </Button>
+          {(type) => (
+            <Show
+              when={!props.view.list && folderScreen(screens(), type)}
+              keyed
+              fallback={
+                <Show when={f().assets} fallback={<Files view={props.view} folder={f()} />}>
+                  <ProjectPage id={f().id} editing={false} />
                 </Show>
               }
-            />
+            >
+              {(s) => (
+                <PluginScreen
+                  view={{ s: 'screen', plugin: s.plugin, id: s.id }}
+                  folder={props.view.id}
+                  state={props.view.state}
+                  tools={
+                    <Show when={f().assets}>
+                      <Button
+                        variant="quiet"
+                        icon="project"
+                        onClick={() => page.open({ s: 'folder', id: f().id, list: true })}
+                      >
+                        素材の一覧
+                      </Button>
+                    </Show>
+                  }
+                />
+              )}
+            </Show>
           )}
         </Show>
       )}
@@ -148,7 +166,7 @@ function Files(props: { view: FolderView; folder: Folder }) {
         class={styles.main}
       >
         <div class={styles.content}>
-          <MissingNotice type={props.folder.type} detail="中のファイルを見ることだけができます。" />
+          <MissingNotice type={props.folder.type ?? ''} detail="中のファイルを見ることだけができます。" />
           <Show when={ready} fallback={<EmptyState class={styles.empty} icon="box" text="内容を読み込んでいます" />}>
             <Show
               when={folders().length || items().length}

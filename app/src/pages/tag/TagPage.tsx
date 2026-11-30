@@ -40,7 +40,7 @@ export function TagPage(props: { view: TagView }) {
   const overlay = useOverlay()
   const tag = () => props.view.tag
   const all = createMemo(() => lib().items.filter((i) => hasTag(i, tag())))
-  const c = createCollection({ kind: 'tag', items: all, facets: ['kind', 'project', 'age', 'state'] })
+  const c = createCollection({ kind: 'tag', items: all, facets: ['kind', 'folder', 'age', 'state'] })
   const [shown, setShown] = createSignal(ALL)
   const [editing, setEditing] = createSignal(false)
 

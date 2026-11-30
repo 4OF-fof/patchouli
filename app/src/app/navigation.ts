@@ -4,6 +4,7 @@ import type { Selection } from './selection'
 import type { BandSibling } from '@patchouli/frame'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { isInside } from '../model/archive'
+import { type Folder, extensionOf, isProjectLike } from '../model/folder'
 import { type Item, type Library, samePlace } from '../model/library'
 import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
@@ -63,6 +64,9 @@ const ownRoute = (v: View): View[] | undefined => {
   return undefined
 }
 
+/** フォルダの画面。拡張フォルダは中の素材の一覧にする */
+const folderView = (f: Folder): View => ({ s: 'folder', id: f.id, ...(extensionOf(f) && { list: true }) })
+
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
   const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, showDest, persist, failLoad } = d
@@ -87,7 +91,7 @@ export function createNavigation(d: NavigationDeps) {
     const l = (list ?? [id]).filter((x) => lib().byId.get(x)?.note === false)
     return { s: 'asset', list: l, index: Math.max(0, l.indexOf(id)), at }
   }
-  const openGroup = (id: string) => go({ s: 'group', id })
+  const openFolder = (id: string) => go({ s: 'folder', id })
   const openItem = (id: string, list?: string[], at?: number) => {
     const v = itemView(id, list, at)
     if (v) go(v)
@@ -102,10 +106,7 @@ export function createNavigation(d: NavigationDeps) {
     const n = v.s === 'note' ? lib().byId.get(v.id) : undefined
     return n && lib().items.filter((it) => samePlace(it, n))
   }
-  const placeViews = (it: Item): View[] => [
-    ...(it.project ? [{ s: 'project', id: it.project } as const] : []),
-    ...(it.group ? lib().groupPath(it.group) : []).map((g): View => ({ s: 'group', id: g.id })),
-  ]
+  const placeViews = (it: Item): View[] => (it.folder ? lib().folderPath(it.folder) : []).map(folderView)
   /** 書庫の中のフォルダを開いた画面と、その上の段 */
   const archiveViews = (id: string, path: string): View[] => {
     const it = lib().byId.get(id)
@@ -118,14 +119,7 @@ export function createNavigation(d: NavigationDeps) {
     return [...above, ...['', ...(path ? dirs : [])].map((p): View => ({ s: 'archive', id, name, path: p }))]
   }
   const aboveOf = (v: View): View[] => {
-    if (v.s === 'group') {
-      const g = lib().groupBy.get(v.id)
-      const up = lib().groupPath(v.id).slice(0, -1)
-      return [
-        ...(g?.project ? [{ s: 'project', id: g.project } as const] : []),
-        ...up.map((x): View => ({ s: 'group', id: x.id })),
-      ]
-    }
+    if (v.s === 'folder') return lib().folderPath(v.id).slice(0, -1).map(folderView)
     if (v.s === 'archive') return archiveViews(v.id, v.path).slice(0, -1)
     if (v.s === 'entry') {
       const it = v.items[assetIndex(v)]
@@ -156,42 +150,47 @@ export function createNavigation(d: NavigationDeps) {
           : v.s === 'entry'
             ? v.items[assetIndex(v)]?.id
             : undefined
-    const group = v.s === 'group' ? lib().groupBy.get(v.id) : undefined
-    const list: BandSibling[] | undefined =
-      v.s === 'project'
-        ? lib().projects.map((pr) => ({ id: pr.id, icon: 'project', label: pr.name, current: v.id === pr.id }))
-        : v.s === 'tag'
-          ? [...lib().tagGroups().keys()]
-              .toSorted((a, b) => a.localeCompare(b, 'ja'))
-              .map((tag) => ({ id: tag, icon: 'hash', label: tag, current: v.tag === tag }))
-          : group
-            ? lib()
-                .groupsIn({ project: group.project, group: group.parent })
-                .map((g) => ({ id: g.id, icon: 'group', label: g.name, current: g.id === group.id }))
-            : siblingItems(v)?.map((it) => ({
-                id: it.id,
-                icon: it.note ? 'note' : 'file',
-                label: it.name,
-                current: it.id === here,
-              }))
+    const folder = v.s === 'folder' && !v.path && !v.file ? lib().folderBy.get(v.id) : undefined
+    const kin = !folder
+      ? undefined
+      : folder.type === null
+        ? lib().foldersIn({ folder: folder.parent })
+        : isProjectLike(folder) && (!extensionOf(folder) || (v.s === 'folder' && v.list))
+          ? lib().projects
+          : undefined
+    const list: BandSibling[] | undefined = kin
+      ? kin.map((f) => ({
+          id: f.id,
+          icon: f.type === null ? 'group' : 'project',
+          label: f.name,
+          current: f.id === folder?.id,
+        }))
+      : v.s === 'tag'
+        ? [...lib().tagGroups().keys()]
+            .toSorted((a, b) => a.localeCompare(b, 'ja'))
+            .map((tag) => ({ id: tag, icon: 'hash', label: tag, current: v.tag === tag }))
+        : siblingItems(v)?.map((it) => ({
+            id: it.id,
+            icon: it.note ? 'note' : 'file',
+            label: it.name,
+            current: it.id === here,
+          }))
     return list?.toSorted((a, b) => Number(b.current) - Number(a.current))
   }
   const toSibling = (t: Tab, i: number, id: string) => {
     const v = t.stack()[i]
     if (!v) return
-    const to: View | undefined =
-      v.s === 'project'
-        ? { s: 'project', id }
-        : v.s === 'tag'
-          ? { s: 'tag', tag: id }
-          : v.s === 'group'
-            ? { s: 'group', id }
-            : v.s === 'entry'
-              ? { ...v, index: v.items.findIndex((it) => it.id === id) }
-              : itemView(
-                  id,
-                  siblingItems(v)?.map((it) => it.id),
-                )
+    const sibling = v.s === 'folder' ? lib().folderBy.get(id) : undefined
+    const to: View | undefined = sibling
+      ? folderView(sibling)
+      : v.s === 'tag'
+        ? { s: 'tag', tag: id }
+        : v.s === 'entry'
+          ? { ...v, index: v.items.findIndex((it) => it.id === id) }
+          : itemView(
+              id,
+              siblingItems(v)?.map((it) => it.id),
+            )
     if (to) t.setStack([...t.stack().slice(0, i), to])
   }
   const [peek, setPeekId] = createSignal<string>()
@@ -312,7 +311,7 @@ export function createNavigation(d: NavigationDeps) {
   return {
     view,
     go,
-    openGroup,
+    openFolder,
     openItem,
     itemView,
     routeOf,

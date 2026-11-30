@@ -1,5 +1,5 @@
 //! タグの候補。6 つの特徴（語の近さ・語の一致・中身の近い項目のタグ・文章の近い項目のタグ・タグ名との近さ・
-//! 同じプロジェクトのタグ）を、ロジスティック回帰でまとめる。判断が 100 件たまったら重みを学習し、
+//! 同じいちばん外側のフォルダのタグ）を、ロジスティック回帰でまとめる。判断が 100 件たまったら重みを学習し、
 //! 取り分けで手の重みより当たるときだけ使う。中身・文章のどちらでも近いタグ付きの項目がなければ、タグの候補は出さない。
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -36,13 +36,9 @@ pub struct TagCandidate {
     on: bool,
 }
 
-/// 所属（プロジェクトとグループ）
-type Place = (Option<String>, Option<String>);
-
 #[derive(Debug, Clone, Serialize)]
 pub struct PlaceCandidate {
-    project: Option<String>,
-    group: Option<String>,
+    folder: String,
     p: f32,
     on: bool,
 }
@@ -50,7 +46,7 @@ pub struct PlaceCandidate {
 #[derive(Debug, Clone, Serialize)]
 pub struct Suggestion {
     tags: Vec<TagCandidate>,
-    /// 所属の候補。どこにも入っていない項目だけに出す
+    /// フォルダの候補。どこにも入っていない項目だけに出す
     places: Vec<PlaceCandidate>,
     order: usize,
     /// 提案元
@@ -70,10 +66,10 @@ struct SavedWeights {
 #[derive(Clone, PartialEq)]
 struct Entry {
     id: String,
-    /// プロジェクトかグループに入っているか
-    filed: bool,
-    project: Option<String>,
-    group: Option<String>,
+    /// 入っているいちばん内側のフォルダ
+    folder: Option<String>,
+    /// 入っているいちばん外側のフォルダ
+    top: Option<String>,
     tags: Vec<String>,
     content: Option<Vec<f32>>,
     text: Option<Vec<f32>>,
@@ -247,9 +243,7 @@ impl Model {
             .entries
             .iter()
             .enumerate()
-            .filter(|(j, o)| {
-                *j != i && e.project.is_some() && o.project == e.project && !o.tags.is_empty()
-            })
+            .filter(|(j, o)| *j != i && e.top.is_some() && o.top == e.top && !o.tags.is_empty())
             .map(|(_, o)| o)
             .collect();
         let rows = self
@@ -301,7 +295,7 @@ impl Model {
     }
 
     /// prev で作った i の特徴を、そのまま使えるか。タグの一覧が同じなら、特徴が変わるのは
-    /// i 自身、近傍、同じプロジェクトのタグの付いた項目が変わったときと、近傍に入る項目が増えたときだけ。
+    /// i 自身、近傍、同じいちばん外側のフォルダにあるタグの付いた項目が変わったときと、近傍に入る項目が増えたときだけ。
     fn keeps(&self, i: usize, f: &Feat, changed: &[(Option<&Entry>, Option<&Entry>)]) -> bool {
         let e = &self.entries[i];
         changed.iter().all(|(old, new)| {
@@ -311,11 +305,7 @@ impl Model {
             let tagged = |c: &Entry| !c.tags.is_empty();
             if id == e.id
                 || f.near.iter().flatten().any(|(_, n)| n == id)
-                || (e.project.is_some()
-                    && old
-                        .iter()
-                        .chain(new)
-                        .any(|c| tagged(c) && c.project == e.project))
+                || (e.top.is_some() && old.iter().chain(new).any(|c| tagged(c) && c.top == e.top))
             {
                 return false;
             }
@@ -406,17 +396,17 @@ impl Model {
         Some((best, tags))
     }
 
-    /// どこにも入っていない項目の所属の候補。中身・文章の近い、所属のある項目の所属を、近さで重みを付けて数える。
+    /// どこにも入っていない項目のフォルダの候補。中身・文章の近い、フォルダに入っている項目のフォルダを、近さで重みを付けて数える。
     fn places(&self, i: usize) -> Vec<PlaceCandidate> {
-        if self.entries[i].filed {
+        if self.entries[i].folder.is_some() {
             return Vec::new();
         }
-        let filed = |o: &Entry| o.filed;
+        let filed = |o: &Entry| o.folder.is_some();
         let near = [
             self.near(i, |o| o.content.as_deref(), NEAR_MIN[0], filed),
             self.near(i, |o| o.text.as_deref(), NEAR_MIN[1], filed),
         ];
-        let mut score: HashMap<Place, f32> = HashMap::new();
+        let mut score: HashMap<String, f32> = HashMap::new();
         let mut kinds = 0.0;
         for n in &near {
             let total: f32 = n.iter().map(|(s, _)| s.max(0.0)).sum();
@@ -425,16 +415,15 @@ impl Model {
             }
             kinds += 1.0;
             for (s, j) in n {
-                let o = &self.entries[*j];
-                *score
-                    .entry((o.project.clone(), o.group.clone()))
-                    .or_default() += s.max(0.0) / total;
+                if let Some(f) = &self.entries[*j].folder {
+                    *score.entry(f.clone()).or_default() += s.max(0.0) / total;
+                }
             }
         }
         if kinds == 0.0 {
             return Vec::new();
         }
-        let mut out: Vec<(Place, f32)> = score
+        let mut out: Vec<(String, f32)> = score
             .into_iter()
             .map(|(k, v)| (k, v / kinds))
             .filter(|(_, p)| *p >= 0.2)
@@ -442,17 +431,16 @@ impl Model {
         out.sort_by(|a, b| b.1.total_cmp(&a.1));
         out.truncate(3);
         out.into_iter()
-            .map(|((project, group), p)| PlaceCandidate {
-                project,
-                group,
+            .map(|(folder, p)| PlaceCandidate {
+                folder,
                 p,
                 on: p >= 0.5,
             })
             .collect()
     }
 
-    /// タグのない、まだ確認していない項目の候補。どこにも入っていないもの、プロジェクトかグループに入っているもの、
-    /// 候補の出ないものの順に、それぞれ自信の高い順に並べる。近いタグ付きの項目がなく、所属の候補もないものは出さない。
+    /// タグのない、まだ確認していない項目の候補。どこにも入っていないもの、フォルダに入っているもの、
+    /// 候補の出ないものの順に、それぞれ自信の高い順に並べる。近いタグ付きの項目がなく、フォルダの候補もないものは出さない。
     fn suggest(&self) -> HashMap<String, Suggestion> {
         let mut found: Vec<_> = self
             .entries
@@ -473,7 +461,7 @@ impl Model {
                 let rank = if tags.is_empty() {
                     2
                 } else {
-                    u8::from(e.filed)
+                    u8::from(e.folder.is_some())
                 };
                 Some((rank, best, i, tags, places))
             })
@@ -574,6 +562,7 @@ fn build(
     root: &Path,
     thumbs: &Path,
     source: &Source,
+    tops: &HashMap<String, String>,
     generation: u64,
     run: u64,
 ) -> Result<Option<Model>, String> {
@@ -631,9 +620,8 @@ fn build(
         }
         entries.push(Entry {
             id: it.id.clone(),
-            filed: it.project.is_some() || it.group.is_some(),
-            project: it.project.clone(),
-            group: it.group.clone(),
+            folder: it.folder.clone(),
+            top: it.folder.as_ref().and_then(|f| tops.get(f)).cloned(),
             tags: it.tags.clone(),
             content: v.and_then(|e| e.whole.clone()),
             text: v.and_then(|e| e.text.clone()),
@@ -771,6 +759,7 @@ pub fn refresh(
     root: &Path,
     thumbs: &Path,
     source: Source,
+    tops: HashMap<String, String>,
     generation: u64,
     send: impl FnOnce(HashMap<String, Suggestion>) + Send + 'static,
 ) {
@@ -778,7 +767,7 @@ pub fn refresh(
     let (root, thumbs) = (root.to_owned(), thumbs.to_owned());
     crate::background::spawn(move || {
         let started = Instant::now();
-        match build(&root, &thumbs, &source, generation, run) {
+        match build(&root, &thumbs, &source, &tops, generation, run) {
             Ok(Some(m)) => {
                 let mut s = m.suggest();
                 if RUN.load(Ordering::Relaxed) != run {

@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use crate::library::cache::{Cache, Row};
-use crate::library::{StoredGroup, StoredProject, text};
+use crate::library::text;
+use crate::ops::Refs;
 use crate::plugin::Registry;
 
 pub use fold::fold;
@@ -28,8 +29,7 @@ struct Doc {
     memo: String,
     /// 本文を平文にしたもの。
     plain: String,
-    project: Option<String>,
-    group: Option<String>,
+    folder: Option<String>,
     ext: String,
     /// プラグインの inspect が返した文。プラグインの ID と文。
     inspect: Vec<(String, String)>,
@@ -72,8 +72,7 @@ fn doc_of(r: Row, texts: &mut Texts) -> (String, Doc) {
             tags: it.tags,
             memo: it.memo,
             plain,
-            project: it.project,
-            group: it.group,
+            folder: it.folder,
             ext: it.ext,
             inspect,
             f,
@@ -131,8 +130,8 @@ pub enum Chip {
 
 #[derive(Debug, Deserialize)]
 pub struct ChipPlace {
-    project: Option<String>,
-    group: Option<String>,
+    /// None はフォルダなし
+    folder: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -148,10 +147,10 @@ pub struct Marks {
 pub struct Hit {
     id: String,
     score: f64,
-    /// 所属の名前。プロジェクトとグループの名前を「 / 」でつないだもの。
+    /// フォルダの道筋。外側から順に並べたフォルダの名前を「 / 」でつないだもの。
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<String>,
-    /// 所属とタグからは分からない当たり（別名・メモ・本文・inspect の文）。
+    /// フォルダとタグからは分からない当たり（別名・メモ・本文・inspect の文）。
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<String>,
     marks: Marks,
@@ -193,76 +192,24 @@ fn best(fs: &[String], t: &str) -> f64 {
     fs.iter().map(|f| strength(f, t)).fold(0.0, f64::max)
 }
 
-/// プロジェクトとグループ。
-type PlaceKey = (Option<String>, Option<String>);
-
-/// 所属の名前と、グループの下にあるグループ。
+/// フォルダの道筋と、そろえた道筋。
 struct Places {
-    groups: HashMap<String, StoredGroup>,
-    /// プロジェクトの ID → 名前
-    projects: HashMap<String, String>,
-    names: HashMap<PlaceKey, Option<(String, String)>>,
+    refs: Refs,
+    names: HashMap<String, Option<(String, String)>>,
 }
 
 impl Places {
-    fn new(projects: Vec<StoredProject>, groups: Vec<StoredGroup>) -> Places {
-        Places {
-            groups: groups.into_iter().map(|g| (g.id.clone(), g)).collect(),
-            projects: projects.into_iter().map(|p| (p.id, p.name)).collect(),
-            names: HashMap::new(),
-        }
-    }
-
-    /// 元の名前と、そろえた名前。
-    fn of(
-        &mut self,
-        project: &Option<String>,
-        group: &Option<String>,
-    ) -> Option<&(String, String)> {
-        let key = (project.clone(), group.clone());
-        if !self.names.contains_key(&key) {
-            let mut path = Vec::new();
-            let mut at = group.as_deref();
-            while let Some(g) = at.and_then(|id| self.groups.get(id)) {
-                if path.len() > self.groups.len() {
-                    break;
-                }
-                path.push(g.name.as_str());
-                at = g.parent.as_deref();
-            }
-            path.extend(
-                project
-                    .as_deref()
-                    .map(|id| self.projects.get(id).map_or(id, String::as_str)),
-            );
-            path.reverse();
-            let name = (!path.is_empty()).then(|| path.join(" / "));
-            let folded = name.map(|n| {
-                let f = fold(&n);
-                (n, f)
+    fn of(&mut self, folder: &Option<String>) -> Option<&(String, String)> {
+        let id = folder.as_deref()?;
+        if !self.names.contains_key(id) {
+            let path = self.refs.path(id);
+            let named = (!path.is_empty()).then(|| {
+                let f = fold(&path);
+                (path, f)
             });
-            self.names.insert(key.clone(), folded);
+            self.names.insert(id.to_owned(), named);
         }
-        self.names.get(&key).and_then(Option::as_ref)
-    }
-
-    /// id のグループと、その下にあるグループ。
-    fn below(&self, id: &str) -> HashSet<String> {
-        let mut out: HashSet<String> = HashSet::from([id.to_owned()]);
-        loop {
-            let more: Vec<String> = self
-                .groups
-                .values()
-                .filter(|g| {
-                    g.parent.as_ref().is_some_and(|p| out.contains(p)) && !out.contains(&g.id)
-                })
-                .map(|g| g.id.clone())
-                .collect();
-            if more.is_empty() {
-                return out;
-            }
-            out.extend(more);
-        }
+        self.names.get(id).and_then(Option::as_ref)
     }
 }
 
@@ -361,19 +308,22 @@ pub fn search(
     index.refresh(cache)?;
     let q: Query = query::parse(q);
     let mark_terms = q.mark_terms();
-    let mut places = Places::new(cache.projects()?, cache.groups()?);
+    let mut places = Places {
+        refs: Refs::new(&cache.folders()?),
+        names: HashMap::new(),
+    };
     let labels: HashMap<String, String> = plugins
         .formats()
         .into_iter()
         .map(|f| (f.ext, fold(&f.name)))
         .collect();
     let names = plugins.inspect_names();
-    let in_groups: HashMap<&str, HashSet<String>> = chips
+    let within: HashMap<&str, HashSet<String>> = chips
         .iter()
         .filter_map(|c| match c {
             Chip::Place {
-                place: ChipPlace { group: Some(g), .. },
-            } => Some((g.as_str(), places.below(g))),
+                place: ChipPlace { folder: Some(f) },
+            } => Some((f.as_str(), places.refs.within(f))),
             _ => None,
         })
         .collect();
@@ -386,7 +336,7 @@ pub fn search(
         .collect();
     let mut found = Vec::new();
     for (id, d) in &index.docs {
-        let place = places.of(&d.project, &d.group).cloned();
+        let place = places.of(&d.folder).cloned();
         let place_f = place.as_ref().map_or("", |p| p.1.as_str());
         let chip_ok = chips.iter().all(|c| match c {
             Chip::Tag { tag } => d.tags.iter().any(|x| {
@@ -397,14 +347,14 @@ pub fn search(
             Chip::Ext { ext } => &d.ext == ext,
             Chip::Not { .. } => true,
             Chip::Place {
-                place: ChipPlace { group: Some(g), .. },
+                place: ChipPlace { folder: Some(f) },
             } => d
-                .group
+                .folder
                 .as_ref()
-                .is_some_and(|x| in_groups.get(g.as_str()).is_some_and(|s| s.contains(x))),
+                .is_some_and(|x| within.get(f.as_str()).is_some_and(|s| s.contains(x))),
             Chip::Place {
-                place: ChipPlace { project, .. },
-            } => &d.project == project,
+                place: ChipPlace { folder: None },
+            } => d.folder.is_none(),
         }) && nots.iter().all(|t| !contains(d, place_f, t, &names));
         if !chip_ok {
             continue;

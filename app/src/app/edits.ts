@@ -11,6 +11,7 @@ import {
   ROOT,
   type Synced,
   type TagCoverPart,
+  emptyFolder,
   hasTag,
   newNoteName,
   newProjectName,
@@ -19,22 +20,20 @@ import {
   samePlace,
   tagClash,
   tagsUsed,
-  touchedLabel,
+  withCard,
   withChanged,
+  withFolder,
   withItem,
-  withGroup,
-  withProject,
-  withProjectCover,
-  withRenamedProject,
+  withRenamedFolder,
   withRenamedTag,
   withTagCover,
   withToggledPin,
-  withoutProject,
+  withoutFolder,
 } from '../model/library'
 import { resolvePath } from '../shell/places/places'
 import { type Condition, pruned, withValues } from '../model/condition'
 import { type SmartFolder, newSmartFolderId, newSmartFolderName } from '../model/smartFolder'
-import type { Folder } from '../model/folder'
+import { extensionOf } from '../model/folder'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
@@ -47,7 +46,7 @@ export interface TidyDecision {
   tags: string[]
   /** 選ばなかった候補 */
   rejected: string[]
-  /** 移動先。所属を変えないときはなし */
+  /** 移動先。フォルダを変えないときはなし */
   place?: ItemPlace
 }
 
@@ -55,8 +54,6 @@ export interface EditsDeps {
   backend: Backend
   lib: Accessor<Library>
   setLib: Setter<Library>
-  folders: Accessor<Folder[]>
-  setFolders: (f: Folder[]) => void
   smartFolders: Accessor<SmartFolder[]>
   setSmartFolders: (f: SmartFolder[]) => void
   saveState: () => void
@@ -66,7 +63,7 @@ export interface EditsDeps {
   eachPin: (f: (v: View) => View) => void
   go: (v: View) => void
   forget: (ids: string[]) => void
-  /** 消えた拡張フォルダの画面をタブから外す。 */
+  /** 消えたフォルダの画面をタブから外す。 */
   forgetFolders: (ids: string[]) => void
   orphans?: Orphan[]
   persist: (job: () => Promise<void>) => void
@@ -75,9 +72,9 @@ export interface EditsDeps {
   failLoad: (e: unknown) => void
 }
 
-/** 項目・タグ・プロジェクトを変える操作。先に画面を変え、書けなかったら元に戻す。 */
+/** 項目・タグ・フォルダを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
-  const { backend, lib, setLib, folders, setFolders, smartFolders, setSmartFolders, saveState } = d
+  const { backend, lib, setLib, smartFolders, setSmartFolders, saveState } = d
   const { selection, eachStack, eachPin, go, forget, forgetFolders, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
@@ -175,7 +172,7 @@ export function createEdits(d: EditsDeps) {
         if (performance.now() - shown >= MOVE_SHOW_MS) show()
       }
       show()
-      const place = `「${lib().placeName(to) ?? '所属なし'}」へ`
+      const place = `「${lib().placeName(to) ?? 'フォルダなし'}」へ`
       const moved = its.length - failed.length
       if (failed.length)
         notify(
@@ -225,7 +222,7 @@ export function createEdits(d: EditsDeps) {
         ...pins.filter((id) => now.includes(id) || want.has(id)),
         ...now.filter((id) => !pins.includes(id)),
       ]
-      setLib(withChanged(lib(), back, [], lib().projects, lib().tagCovers, order))
+      setLib(withChanged(lib(), back, [], lib().folders, lib().tagCovers, order))
       if (back.some((it) => pins.includes(it.id))) saveState()
     }
     setLib(
@@ -272,45 +269,39 @@ export function createEdits(d: EditsDeps) {
   const allTags = () => [...lib().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
 
   const createProject = async () => {
-    const name = newProjectName(lib())
+    const create = backend.createFolder
+    if (!create) return
     try {
-      const p = await backend.createProject(name)
-      setLib(withProject(lib(), p))
-      go({ s: 'project', id: p.id, editing: true })
+      const p = await create(newProjectName(lib()), ROOT, true)
+      setLib(withFolder(lib(), p))
+      go({ s: 'folder', id: p.id, editing: true })
     } catch (e) {
       fail(e)
     }
   }
-  const createGroup = async (place: ItemPlace) => {
-    const create = backend.createGroup
+  const createFolder = async (place: ItemPlace) => {
+    const create = backend.createFolder
     if (!create) return undefined
     try {
-      const g = await create('新しいグループ', place)
-      setLib(withGroup(lib(), g))
-      return g
+      const f = await create('新しいフォルダ', place)
+      setLib(withFolder(lib(), f))
+      return f
     } catch (e) {
       fail(e)
       return undefined
     }
   }
-  /** 「プロジェクト / グループ / …」の並びのうち、まだない所属を作る。作れなければ undefined */
+  /** 「フォルダ / フォルダ / …」の並びのうち、まだないフォルダを作る。ライブラリの直下に作るものはプロジェクトにする。作れなければ undefined */
   const createPlace = async (path: string[]): Promise<ItemPlace | undefined> => {
+    const create = backend.createFolder
+    if (!create) return undefined
     const { at, rest } = resolvePath(lib(), path)
     try {
-      let place = at
-      let names = rest
-      if (!place) {
-        const [name = '', ...more] = rest
-        const p = await backend.createProject(name)
-        setLib(withProject(lib(), p))
-        place = { project: p.id, group: null }
-        names = more
-      }
-      for (const name of names) {
-        if (!backend.createGroup) throw new Error('グループを作成できません')
-        const g = await backend.createGroup(name, place)
-        setLib(withGroup(lib(), g))
-        place = { project: g.project, group: g.id }
+      let place = at ?? ROOT
+      for (const name of rest) {
+        const f = await create(name, place, place.folder === null)
+        setLib(withFolder(lib(), f))
+        place = { folder: f.id }
       }
       return place
     } catch (e) {
@@ -407,79 +398,74 @@ export function createEdits(d: EditsDeps) {
       if (gone.length) setGoneTags((g) => [...new Set([...g, ...gone])])
     },
   )
-  const saveProjectCover = (id: string, cover: CoverPart[]) => {
-    setLib(withProjectCover(lib(), id, cover))
-    persist(() => backend.saveProject(id, cover))
+  const saveCard = (id: string, card: CoverPart[]) => {
+    setLib(withCard(lib(), id, card))
+    persist(() => backend.saveCard(id, card))
   }
-  const renameProject = (id: string, to: string) => {
-    const rename = backend.renameProject
-    if (!rename) return
-    if (lib().projects.some((p) => p.name === to)) {
-      notify(`プロジェクト「${to}」はすでに存在します`, 'error')
+  const renameFolder = (id: string, to: string) => {
+    const rename = backend.renameFolder
+    const f = lib().folderBy.get(id)
+    if (!rename || !f || f.name === to) return
+    if (lib().folders.some((x) => x.parent === f.parent && x.name === to)) {
+      notify(`フォルダ「${to}」はすでに存在します`, 'error')
       return
     }
     persist(async () => {
       await rename(id, to)
-      setLib(withRenamedProject(lib(), id, to))
+      setLib(withRenamedFolder(lib(), id, to))
     })
   }
-  const deleteProject = (id: string) => {
-    const del = backend.deleteProject
-    if (!del) return
-    const name = lib().projectBy.get(id)?.name ?? ''
+  // プロジェクトは中の項目を外に出し、拡張フォルダは中身ごと消す
+  const deleteFolder = (id: string) => {
+    const del = backend.deleteFolder
+    const f = lib().folderBy.get(id)
+    if (!del || !f) return
     persist(async () => {
+      const inner = lib().folderPath
+      const gone = lib().folders.flatMap((x) => (inner(x.id).includes(f) ? [x.id] : []))
       await del(id)
-      setLib(withoutProject(lib(), id))
-      eachStack((s) => {
-        const rest = s.filter((v) => !(v.s === 'project' && v.id === id))
-        return rest.length ? rest : [{ s: 'all' }]
-      })
-      saveState()
-      notify(`プロジェクト「${name}」を削除し、中の項目を所属なしに移動しました`, 'success')
+      if (extensionOf(f))
+        setLib(
+          withChanged(
+            lib(),
+            [],
+            lib()
+              .inFolder(id)
+              .map((it) => it.id),
+            lib().folders.filter((x) => !gone.includes(x.id)),
+          ),
+        )
+      else setLib(withoutFolder(lib(), id))
+      forgetFolders(extensionOf(f) ? gone : [id])
+      notify(
+        extensionOf(f)
+          ? `「${f.name}」をごみ箱に移動しました`
+          : `「${f.name}」を削除し、中の項目を${lib().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
+        'success',
+      )
     })
   }
   /** 作った拡張フォルダの画面を開く。一覧は後から届くので、届く前に開いても見つかるように先に足す */
-  const createFolder = async (type: string, name: string) => {
+  const createExtensionFolder = async (type: string, name: string) => {
     const create = backend.folders?.create
     if (!create) return
     try {
       const f = await create(type, name)
-      if (!folders().some((x) => x.id === f.id)) {
+      if (!lib().folderBy.has(f.id)) {
         const now = new Date()
-        const made = {
-          id: f.id,
-          name: f.name,
-          type,
-          cover: {},
-          mtime: now.getTime(),
-          touched: touchedLabel(now, now),
-          assets: f.assets,
-        }
-        setFolders([made, ...folders()])
+        setLib(
+          withFolder(lib(), {
+            ...emptyFolder(f.id, f.name, ROOT, false, now),
+            type,
+            assets: false,
+            cover: f.cover ?? {},
+          }),
+        )
       }
       go({ s: 'folder', id: f.id })
     } catch (e) {
       fail(e)
     }
-  }
-  const renameFolder = (id: string, to: string) => {
-    const rename = backend.folders?.rename
-    if (!rename) return
-    persist(async () => {
-      await rename(id, to)
-      setFolders(folders().map((f) => (f.id === id ? { ...f, name: to } : f)))
-    })
-  }
-  const deleteFolder = (id: string) => {
-    const del = backend.folders?.delete
-    const f = folders().find((x) => x.id === id)
-    if (!del || !f) return
-    persist(async () => {
-      await del(id)
-      setFolders(folders().filter((x) => x.id !== id))
-      forgetFolders([id])
-      notify(`「${f.name}」をごみ箱に移動しました`, 'success')
-    })
   }
   const smartFolderNamed = (name: string, except?: string) =>
     smartFolders().some((f) => f.name === name && f.id !== except)
@@ -569,7 +555,7 @@ export function createEdits(d: EditsDeps) {
     deleteItems,
     allTags,
     createProject,
-    createGroup,
+    createFolder,
     createPlace,
     addNote,
     createNote,
@@ -582,12 +568,10 @@ export function createEdits(d: EditsDeps) {
     deleteTagCover,
     goneTags,
     nextGoneTag,
-    saveProjectCover,
-    renameProject,
-    deleteProject,
-    createFolder,
+    saveCard,
     renameFolder,
     deleteFolder,
+    createExtensionFolder,
     createSmartFolder,
     newSmartFolder,
     renameSmartFolder,

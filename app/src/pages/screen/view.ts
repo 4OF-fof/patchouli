@@ -9,8 +9,8 @@ export interface ScreenView {
   from?: 'menu' | 'screen'
   /** 右クリックメニューで選んでいた項目か、openScreen の items で渡された項目の ID。 */
   items?: string[]
-  /** プロジェクトの右クリックメニューから開いたときのプロジェクトの ID。 */
-  project?: string
+  /** フォルダの右クリックメニューから開いたときのフォルダの ID。 */
+  folder?: string
   /** openScreen の state で渡された値。 */
   state?: Json
 }

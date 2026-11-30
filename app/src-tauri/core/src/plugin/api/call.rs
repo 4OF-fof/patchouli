@@ -273,8 +273,8 @@ pub fn start_job(
     lane: Option<String>,
     targets: Vec<String>,
 ) -> Result<u64, String> {
-    if let Some(id) = &place.project {
-        with(core.current(), |l| l.project(id).map(drop))?;
+    if place.folder.is_some() {
+        with(core.current(), |l| l.place_dir(&place).map(drop))?;
     }
     plugin::jobs::start(core, plugin, name, args, place, lane, targets)
 }

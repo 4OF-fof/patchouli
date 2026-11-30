@@ -4,7 +4,8 @@
  * 中身も、ここで決める。スクリプトは Node が TS をそのまま読むので、ここでは型のほかは何も import しない。
  */
 import type { Rule } from '../../model/condition'
-import type { CoverPart, Group, Item, Project, Suggestion, TagCoverPart } from '../../model/library'
+import type { Folder } from '../../model/folder'
+import type { CoverPart, Item, Suggestion, TagCoverPart } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 
 export const TODAY = new Date(2026, 9, 22, 12)
@@ -17,7 +18,7 @@ export interface SpecPin {
   tree?: unknown
 }
 
-const projectPin = (name: string): SpecPin => ({ id: `project-${name}`, tabs: [{ s: 'project', name }] })
+const projectPin = (name: string): SpecPin => ({ id: `folder-${name}`, tabs: [{ s: 'folder', name }] })
 const tagPin = (tag: string): SpecPin => ({ id: `tag-${tag}`, tabs: [{ s: 'tag', tag }] })
 const smartPin = (id: string): SpecPin => ({ id: `smart-${id}`, tabs: [{ s: 'smart', id }] })
 
@@ -31,7 +32,7 @@ const SIDEBAR_PINS: SpecPin[] = [
   {
     id: 'split-autumn-photo',
     tabs: [
-      { s: 'project', name: '秋の企画' },
+      { s: 'folder', name: '秋の企画' },
       { s: 'tag', tag: '写真' },
     ],
     tree: { dir: 'row', parts: [{ pane: 0 }, { pane: 1 }], sizes: [0.5, 0.5] },
@@ -47,7 +48,7 @@ const SMART_FOLDERS: SmartFolder[] = [
       name: '',
       match: 'all',
       rules: [
-        { field: 'project', op: 'any', values: ['秋の企画'] },
+        { field: 'folder', op: 'any', values: ['秋の企画'] },
         { field: 'tag', op: 'any', values: ['写真'] },
       ],
     },
@@ -115,13 +116,36 @@ export interface Spec {
   /** library.json に書く ID と名前 */
   library: { id: string; name: string }
   items: SpecItem[]
-  projects: Project[]
-  groups: Group[]
-  folders: SpecFolder[]
+  /** プロジェクト・印のないフォルダ・中を素材として扱う拡張フォルダ */
+  folders: Folder[]
+  /** 中を素材として扱わない拡張フォルダ */
+  extensions: SpecFolder[]
   tagCovers: Map<string, TagCoverPart[]>
   pins: string[]
   smartFolders: SmartFolder[]
   sidebarPins: SpecPin[]
+}
+
+/** 見本での置き場。プロジェクトは名前で、グループ（印のないフォルダ）は ID で書き、toSpec で folder に直す */
+interface Placed {
+  project: string | null
+  group: string | null
+}
+
+type RawItem = Omit<SpecItem, 'folder'> & Placed
+
+interface RawGroup {
+  id: string
+  name: string
+  project: string | null
+  parent: string | null
+}
+
+/** 見本の書き方のまま集めたもの。候補の置き場・条件・ピンもプロジェクトの名前で書く */
+interface RawSpec extends Omit<Spec, 'items' | 'folders'> {
+  items: RawItem[]
+  projects: Folder[]
+  groups: RawGroup[]
 }
 
 const MEDIA_OF: Record<string, Media> = {
@@ -152,7 +176,14 @@ type RawAsset = [name: string, ext: string, tags: string[], moved: number]
 type RawNote = [name: string, moved: number, tags: string[], blocks: RawBlock[]]
 
 /** id は並びの順に p1・p2… と振る */
-type RawProject = Omit<Project, 'id' | 'cover' | 'mtime'> & { cover: RawCard<CoverPart>[] }
+interface RawProject {
+  name: string
+  hue: number
+  touched: string
+  /** 中を素材として扱う拡張フォルダの種類。省くとプロジェクト */
+  type?: string
+  cover: RawCard<CoverPart>[]
+}
 
 const PROJECTS: (RawProject & { pinNames: string[] })[] = [
   {
@@ -740,9 +771,9 @@ export function sampleSpec(): Spec {
   const rnd = () => ((seed = (seed * 16807) % 2147483647), (seed - 1) / 2147483646)
   const ri = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1))
 
-  const items: SpecItem[] = []
+  const items: RawItem[] = []
   const add = (
-    it: Omit<SpecItem, 'id' | 'media' | 'note' | 'ratio' | 'memo' | 'ext'> & {
+    it: Omit<RawItem, 'id' | 'media' | 'note' | 'ratio' | 'memo' | 'ext'> & {
       ext: string
     },
   ) => {
@@ -750,7 +781,7 @@ export function sampleSpec(): Spec {
     const size = sizeOf(media, it.ext, it.name)
     const sec = secOf(media, it.name)
     const url = media === 'link' ? LINKS[it.name] : URLS[it.name]
-    const full: SpecItem = {
+    const full: RawItem = {
       ...it,
       id: `i${items.length + 1}`,
       media,
@@ -826,12 +857,7 @@ export function sampleSpec(): Spec {
       if (tags.length < 4 && !tags.some((x) => x.tag === tag)) tags.push({ tag, p: chance(0.2, 0.45), on: false })
     if (order % 5 === 2) tags.push({ tag: '下書き', p: null, on: false })
     const top = chance(0.45, 0.9)
-    const places = like
-      ? [
-          { project: like, group: null, p: top, on: top >= 0.5 },
-          ...(order % 3 === 0 ? [{ project: null, group: null, p: chance(0.2, 0.3), on: false }] : []),
-        ]
-      : []
+    const places = like ? [{ folder: like, p: top, on: top >= 0.5 }] : []
     const at = TODAY.getTime() - (order * 7 + Math.floor(rnd() * 5)) * 60e3
     return { tags, places, order: order++, by: 'ai', at }
   }
@@ -873,14 +899,14 @@ export function sampleSpec(): Spec {
     add({ name, ext: 'png', tags: ['参考'], project: 'ポーズ集', group: null, moved, hue: 330, sat: 18 })
 
   const byName = new Map(items.map((i) => [i.name, i]))
-  const groups: Group[] = []
+  const groups: RawGroup[] = []
   for (const [project, path, names] of GROUPS) {
-    let parent: Group | undefined
+    let parent: RawGroup | undefined
     for (const name of path) {
       const pid = parent?.id ?? null
       let g = groups.find((x) => x.name === name && x.project === project && x.parent === pid)
       if (!g) {
-        g = { id: `g${groups.length + 1}`, name, project, parent: pid, touched: '今日', mtime: TODAY.getTime() }
+        g = { id: `g${groups.length + 1}`, name, project, parent: pid }
         groups.push(g)
       }
       parent = g
@@ -895,12 +921,12 @@ export function sampleSpec(): Spec {
   const projects = PROJECTS.map((p, i) => projectOf(p, i, withId, byName))
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = [...PROJECTS.flatMap((p) => p.pinNames), ...PINNED_ITEMS].flatMap((n) => byName.get(n)?.id ?? [])
-  return withProjectIds({
+  return toSpec({
     library: { id: '5a3f0c1e8b2d4f6a9c7e1b3d5f7a9c0e', name: '動作確認用' },
     items,
     projects,
     groups,
-    folders: FOLDERS,
+    extensions: FOLDERS,
     tagCovers,
     pins,
     smartFolders: SMART_FOLDERS,
@@ -908,21 +934,42 @@ export function sampleSpec(): Spec {
   })
 }
 
-/** 見本では所属・所属の候補・スマートフォルダの条件・ピンをプロジェクトの名前で書き、ID に直す */
-function withProjectIds(s: Spec): Spec {
-  const ids = new Map(s.projects.map((p) => [p.name, p.id]))
+/** 見本では置き場・置き場の候補・スマートフォルダの条件・ピンをプロジェクトの名前で書き、フォルダの ID に直す */
+function toSpec({ items, projects, groups, ...s }: RawSpec): Spec {
+  const ids = new Map(projects.map((p) => [p.name, p.id]))
   const id = (name: string | null) => (name === null ? null : (ids.get(name) ?? name))
-  const rule = (r: Rule): Rule => (r.field === 'project' ? { ...r, values: r.values.map((v) => id(v) ?? v) } : r)
+  const hueOf = new Map(projects.map((p) => [p.id, p.hue]))
+  const rule = (r: Rule): Rule => (r.field === 'folder' ? { ...r, values: r.values.map((v) => id(v) ?? v) } : r)
   return {
     ...s,
-    items: s.items.map((it) => ({
+    items: items.map(({ project, group, ...it }) => ({
       ...it,
-      project: id(it.project),
+      folder: group ?? id(project),
       ...(it.suggestion && {
-        suggestion: { ...it.suggestion, places: it.suggestion.places.map((c) => ({ ...c, project: id(c.project) })) },
+        suggestion: {
+          ...it.suggestion,
+          places: it.suggestion.places.map((c) => ({ ...c, folder: id(c.folder) ?? c.folder })),
+        },
       }),
     })),
-    groups: s.groups.map((g) => ({ ...g, project: id(g.project) })),
+    folders: [
+      ...projects,
+      ...groups.map((g): Folder => {
+        const top = id(g.project)
+        return {
+          id: g.id,
+          name: g.name,
+          type: null,
+          parent: g.parent ?? top,
+          hue: (top === null ? undefined : hueOf.get(top)) ?? 40,
+          mtime: TODAY.getTime(),
+          touched: '今日',
+          assets: true,
+          card: [],
+          cover: {},
+        }
+      }),
+    ],
     smartFolders: s.smartFolders.map((f) => ({
       ...f,
       filter: {
@@ -932,13 +979,13 @@ function withProjectIds(s: Spec): Spec {
     })),
     sidebarPins: s.sidebarPins.map((p) => ({
       ...p,
-      tabs: p.tabs.map((t) => (t.s === 'project' && typeof t.name === 'string' ? { s: 'project', id: id(t.name) } : t)),
+      tabs: p.tabs.map((t) => (t.s === 'folder' && typeof t.name === 'string' ? { s: 'folder', id: id(t.name) } : t)),
     })),
   }
 }
 
 /** 見本では [[名前]] で書き、ファイルの形の [名前](patchouli:ID) に直す。ない名前は、リンク切れの見本として使う */
-function linkByName(items: SpecItem[], byName: Map<string, SpecItem>) {
+function linkByName<T extends { id: string; body?: string }>(items: T[], byName: Map<string, T>) {
   let lost = 0
   const lostId = new Map<string, string>()
   for (const it of items)
@@ -963,16 +1010,19 @@ function projectOf(
   { name, hue, touched, cover, type }: RawProject,
   i: number,
   withId: ReturnType<typeof cardIds>,
-  byName: Map<string, SpecItem>,
-): Project {
+  byName: Map<string, { id: string }>,
+): Folder {
   return {
     id: `p${i + 1}`,
     name,
+    type: type ?? 'project',
+    parent: null,
     hue,
     mtime: TODAY.getTime(),
     touched,
-    ...(type !== undefined && { type }),
-    cover: cover
+    assets: true,
+    cover: {},
+    card: cover
       .map(withId)
       .map((c) =>
         c.type === 'todo' ? { ...c, items: c.items.map((x) => (x.ref ? { ...x, ref: byName.get(x.ref)?.id } : x)) } : c,
@@ -1058,35 +1108,34 @@ const STRESS_SENTENCES = [
 ]
 
 /** 詳細画面などの負荷を見るための、大きい素材 */
-const STRESS_HEAVY: Omit<SpecItem, 'id' | 'note' | 'ratio' | 'memo' | 'project' | 'group' | 'moved' | 'hue' | 'sat'>[] =
-  [
-    {
-      name: 'heavy-4k60',
-      ext: 'mp4',
-      media: 'video',
-      tags: ['動画'],
-      size: [3840, 2160],
-      sec: 180,
-      heavy: { fps: 60 },
-    },
-    { name: 'heavy-1h', ext: 'mp4', media: 'video', tags: ['動画'], size: [1920, 1080], sec: 3600, heavy: { fps: 30 } },
-    {
-      name: 'heavy-vp9',
-      ext: 'webm',
-      media: 'video',
-      tags: ['動画'],
-      size: [2560, 1440],
-      sec: 300,
-      heavy: { fps: 30 },
-    },
-    { name: 'heavy-2h', ext: 'mp3', media: 'audio', tags: ['音'], sec: 7200, heavy: { rate: 44100 } },
-    { name: 'heavy-96k', ext: 'flac', media: 'audio', tags: ['音'], sec: 3600, heavy: { rate: 96000 } },
-    { name: 'heavy-wav', ext: 'wav', media: 'audio', tags: ['音'], sec: 1800, heavy: { rate: 48000 } },
-    { name: 'heavy-jacket', ext: 'mp3', media: 'audio', tags: ['音'], sec: 600, jacket: true, heavy: { rate: 44100 } },
-    { name: 'heavy-12k', ext: 'png', media: 'image', tags: ['写真'], size: [12000, 8000], heavy: {} },
-    { name: 'heavy-8k', ext: 'jpg', media: 'image', tags: ['写真'], size: [8000, 6000], heavy: {} },
-    { name: 'heavy-tall', ext: 'webp', media: 'image', tags: ['写真'], size: [2000, 16000], heavy: {} },
-  ]
+const STRESS_HEAVY: Omit<SpecItem, 'id' | 'note' | 'ratio' | 'memo' | 'folder' | 'moved' | 'hue' | 'sat'>[] = [
+  {
+    name: 'heavy-4k60',
+    ext: 'mp4',
+    media: 'video',
+    tags: ['動画'],
+    size: [3840, 2160],
+    sec: 180,
+    heavy: { fps: 60 },
+  },
+  { name: 'heavy-1h', ext: 'mp4', media: 'video', tags: ['動画'], size: [1920, 1080], sec: 3600, heavy: { fps: 30 } },
+  {
+    name: 'heavy-vp9',
+    ext: 'webm',
+    media: 'video',
+    tags: ['動画'],
+    size: [2560, 1440],
+    sec: 300,
+    heavy: { fps: 30 },
+  },
+  { name: 'heavy-2h', ext: 'mp3', media: 'audio', tags: ['音'], sec: 7200, heavy: { rate: 44100 } },
+  { name: 'heavy-96k', ext: 'flac', media: 'audio', tags: ['音'], sec: 3600, heavy: { rate: 96000 } },
+  { name: 'heavy-wav', ext: 'wav', media: 'audio', tags: ['音'], sec: 1800, heavy: { rate: 48000 } },
+  { name: 'heavy-jacket', ext: 'mp3', media: 'audio', tags: ['音'], sec: 600, jacket: true, heavy: { rate: 44100 } },
+  { name: 'heavy-12k', ext: 'png', media: 'image', tags: ['写真'], size: [12000, 8000], heavy: {} },
+  { name: 'heavy-8k', ext: 'jpg', media: 'image', tags: ['写真'], size: [8000, 6000], heavy: {} },
+  { name: 'heavy-tall', ext: 'webp', media: 'image', tags: ['写真'], size: [2000, 16000], heavy: {} },
+]
 
 /**
  * 負荷を調べるためのライブラリ。STRESS_ITEMS 件の項目を、プロジェクトとグループの深い階層と、多くのタグに散らす。
@@ -1133,12 +1182,12 @@ export function stressSpec(): Spec {
   }))
 
   // プロジェクトごとに 3 段までのグループを作る。ライブラリ直下にもいくつか置く
-  const groups: Group[] = []
+  const groups: RawGroup[] = []
   const addGroup = (project: string | null, parent: string | null, depth: number) => {
     const used = new Set(groups.filter((g) => g.project === project && g.parent === parent).map((g) => g.name))
     let name = pick(STRESS_GROUP_NAMES)
     for (let n = 2; used.has(name); n++) name = `${pick(STRESS_GROUP_NAMES)} ${n}`
-    const g: Group = { id: `g${groups.length + 1}`, name, project, parent, touched: '今日', mtime: TODAY.getTime() }
+    const g: RawGroup = { id: `g${groups.length + 1}`, name, project, parent }
     groups.push(g)
     const kids = depth < 2 ? ri(0, 4 - depth * 2) : 0
     for (let k = 0; k < kids; k++) addGroup(project, g.id, depth + 1)
@@ -1147,7 +1196,7 @@ export function stressSpec(): Spec {
   for (let k = 0; k < 5; k++) addGroup(null, null, 1)
 
   // 前のほうのプロジェクトほど項目を多くし、ひとつのプロジェクトに数千件が集まるようにする
-  const place = (): Pick<Item, 'project' | 'group'> => {
+  const place = (): Placed => {
     const r = rnd()
     if (r < 0.08) return { project: null, group: null }
     if (r < 0.12) return { project: null, group: pick(groups.filter((g) => !g.project)).id }
@@ -1156,9 +1205,9 @@ export function stressSpec(): Spec {
     return { project, group: inside.length && rnd() < 0.6 ? pick(inside).id : null }
   }
 
-  const items: SpecItem[] = []
-  const add = (it: Omit<SpecItem, 'id' | 'note' | 'ratio' | 'memo'>) => {
-    const full: SpecItem = {
+  const items: RawItem[] = []
+  const add = (it: Omit<RawItem, 'id' | 'note' | 'ratio' | 'memo'>) => {
+    const full: RawItem = {
       ...it,
       id: `i${items.length + 1}`,
       note: it.media === 'note',
@@ -1169,7 +1218,7 @@ export function stressSpec(): Spec {
     return full
   }
   const hueOf = new Map(raw.map((p) => [p.name, p.hue]))
-  const colored = (where: Pick<Item, 'project' | 'group'>) => ({
+  const colored = (where: Placed) => ({
     ...where,
     hue: ((where.project ? (hueOf.get(where.project) ?? 40) : 40) + ri(-20, 20) + 360) % 360,
     sat: ri(10, 30),
@@ -1208,7 +1257,7 @@ export function stressSpec(): Spec {
     `${Array.from({ length: blocks }, (_, b) =>
       b % 7 === 6 ? `## 見出し ${b}` : b % 5 === 4 ? `- ${paragraph(rnd() < 0.3 ? 1 : 0)}` : paragraph(ri(0, 2)),
     ).join('\n\n')}\n`
-  const note = (name: string, where: Pick<Item, 'project' | 'group'>, moved: number, text: string) =>
+  const note = (name: string, where: Placed, moved: number, text: string) =>
     add({ ...colored(where), name, ext: 'md', media: 'note', tags: tagsOf(), moved, body: text, aliases: [] })
 
   for (let d = 0; d < daily; d++) {
@@ -1237,12 +1286,12 @@ export function stressSpec(): Spec {
   const withId = cardIds()
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = Array.from({ length: 30 }, () => pick(items).id)
-  return withProjectIds({
+  return toSpec({
     library: { id: '9e1d7b3f5a0c4e2b8d6f0a2c4e6b8d1f', name: '負荷検証用' },
     items,
     projects: raw.map((p, i) => projectOf(p, i, withId, byName)),
     groups,
-    folders: [],
+    extensions: [],
     tagCovers,
     pins: [...new Set(pins)],
     smartFolders: STRESS_TOPICS.slice(0, 5).map((t, i) => ({

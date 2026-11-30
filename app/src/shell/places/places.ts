@@ -3,27 +3,25 @@ import { fold } from '../../model/search'
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, 'ja')
 
-/** 項目が入っている所属。重なりは除く。 */
+/** 項目が入っているフォルダ。重なりは除く。 */
 export const placesOf = (items: Item[]): Place[] =>
   items.reduce<Place[]>((out, it) => (out.some((p) => samePlace(p, it)) ? out : [...out, placeOf(it)]), [])
 
-/** 所属なし、各プロジェクト、その中のグループを、親の次に子が来る順に並べる。 */
+/** 項目を入れられる中のフォルダ。中を素材として扱わない拡張フォルダは除く。 */
+const inside = (lib: Library, parent: string | null) => lib.folders.filter((f) => f.parent === parent && f.assets)
+
+/** フォルダなしと、項目を入れられるフォルダを、親の次に子が来る順に並べる。 */
 export function allPlaces(lib: Library): Place[] {
-  const groups = (project: string | null, parent: string | null): Place[] =>
-    lib.groups
-      .filter((g) => g.project === project && g.parent === parent)
+  const under = (parent: string | null): Place[] =>
+    inside(lib, parent)
       .toSorted(byName)
-      .flatMap((g) => [{ project, group: g.id }, ...groups(project, g.id)])
-  return [
-    ROOT,
-    ...groups(null, null),
-    ...lib.projects.toSorted(byName).flatMap((p) => [{ project: p.id, group: null }, ...groups(p.id, null)]),
-  ]
+      .flatMap((f) => [{ folder: f.id }, ...under(f.id)])
+  return [ROOT, ...under(null)]
 }
 
 const SEP = /[/／]/
 
-/** 「プロジェクト / グループ / …」の形で比べられるよう、表記と区切りの空白をそろえる。 */
+/** 「フォルダ / フォルダ / …」の形で比べられるよう、表記と区切りの空白をそろえる。 */
 export const foldPath = (s: string) =>
   fold(s.trim())
     .split(SEP)
@@ -38,19 +36,13 @@ export function pathOf(q: string): string[] | undefined {
 
 const same = (a: string, b: string) => fold(a) === fold(b)
 
-/**
- * 名前の並びのうち、すでにある所属の部分と、作る名前。
- * 先頭はプロジェクト、続きはその中のグループ。at がなければ先頭のプロジェクトから作る。
- */
+/** 名前の並びのうち、すでにあるフォルダの部分と、作る名前。at がなければライブラリの直下から作る。 */
 export function resolvePath(lib: Library, path: string[]): { at?: Place; rest: string[] } {
-  const [head = '', ...tail] = path
-  const project = lib.projects.find((p) => same(p.name, head))
-  if (!project) return { rest: path }
-  let at: Place = { project: project.id, group: null }
-  for (const [k, name] of tail.entries()) {
-    const g = lib.groupsIn(at).find((x) => same(x.name, name))
-    if (!g) return { at, rest: tail.slice(k) }
-    at = { project: project.id, group: g.id }
+  let at: Place | undefined
+  for (const [k, name] of path.entries()) {
+    const f = inside(lib, at?.folder ?? null).find((x) => same(x.name, name))
+    if (!f) return { at, rest: path.slice(k) }
+    at = { folder: f.id }
   }
   return { at, rest: [] }
 }

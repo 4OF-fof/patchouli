@@ -1,18 +1,19 @@
 import { type Accessor, For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import type { Tab } from '../../app/view'
-import type { Group, Item } from '../../model/library'
+import type { Folder } from '../../model/folder'
+import type { Item } from '../../model/library'
 import { itemIcon } from '../../shell/overlays/ItemMenu'
 import { usePage } from '../../shell/page'
 import { Icon, IconButton, type IconName, ariaBool } from '@patchouli/ui'
 import styles from './LibraryTree.module.css'
 
 type Row = { key: string; depth: number } & (
-  | { group: Group; open: boolean; count: number }
+  | { folder: Folder; open: boolean; count: number }
   | { item: Item; /** 同じ所に並ぶ項目。前後の項目への移動に使う */ list: string[] }
 )
 
-/** 開いたグループとスクロールの位置。画面を移ると木を作り直すので、タブごとに覚える */
+/** 開いたフォルダとスクロールの位置。画面を移ると木を作り直すので、タブごとに覚える */
 interface TreeState {
   open: Accessor<ReadonlySet<string>>
   setOpen: (s: ReadonlySet<string>) => void
@@ -42,8 +43,8 @@ const push = <K, V>(m: Map<K, V[]>, k: K, v: V) => {
 const OVERSCAN = 8
 
 /**
- * ライブラリのグループと項目の木。サイドバーの「画面ごとの表示」に置く。
- * グループの行は開閉の印で中を出し、名前でグループの画面を開く。current のグループは印を付け、上のグループを開いて見える所まで動かす
+ * ライブラリの印のないフォルダと項目の木。サイドバーの「画面ごとの表示」に置く。プロジェクトと拡張フォルダは行にせず、中身をその外側に並べる。
+ * フォルダの行は開閉の印で中を出し、名前でフォルダの画面を開く。current のフォルダは印を付け、上のフォルダを開いて見える所まで動かす
  */
 export function LibraryTree(props: { current?: string }) {
   const page = usePage()
@@ -53,33 +54,35 @@ export function LibraryTree(props: { current?: string }) {
 
   const shape = createMemo(() => {
     const l = lib()
-    const groups = new Map<string | null, Group[]>()
+    const plainOf = (id: string | null) => (id ? (l.folderPath(id).findLast((f) => f.type === null)?.id ?? null) : null)
+    const plain = l.folders.filter((f) => f.type === null)
+    const folders = new Map<string | null, Folder[]>()
     const items = new Map<string | null, Item[]>()
-    for (const g of l.groups) push(groups, g.parent, g)
-    for (const it of l.items) push(items, it.group, it)
-    for (const xs of groups.values()) xs.sort(byName)
+    for (const f of plain) push(folders, plainOf(f.parent), f)
+    for (const it of l.items) push(items, plainOf(it.folder), it)
+    for (const xs of folders.values()) xs.sort(byName)
     for (const xs of items.values()) xs.sort(byName)
     const counts = new Map<string, number>()
     const count = (id: string): number => {
       const known = counts.get(id)
       if (known !== undefined) return known
       let n = items.get(id)?.length ?? 0
-      for (const g of groups.get(id) ?? []) n += count(g.id)
+      for (const g of folders.get(id) ?? []) n += count(g.id)
       counts.set(id, n)
       return n
     }
-    for (const g of l.groups) count(g.id)
-    return { groups, items, counts }
+    for (const f of plain) count(f.id)
+    return { folders, items, counts }
   })
 
   const rows = createMemo(() => {
-    const { groups, items, counts } = shape()
+    const { folders, items, counts } = shape()
     const open = st.open()
     const out: Row[] = []
     const walk = (parent: string | null, depth: number) => {
-      for (const g of groups.get(parent) ?? []) {
+      for (const g of folders.get(parent) ?? []) {
         const o = open.has(g.id)
-        out.push({ key: `g:${g.id}`, depth, group: g, open: o, count: counts.get(g.id) ?? 0 })
+        out.push({ key: `g:${g.id}`, depth, folder: g, open: o, count: counts.get(g.id) ?? 0 })
         if (o) walk(g.id, depth + 1)
       }
       const here = items.get(parent) ?? []
@@ -98,9 +101,9 @@ export function LibraryTree(props: { current?: string }) {
 
   const go = (r: Row, e: MouseEvent) => {
     const newTab = e.ctrlKey || e.metaKey || e.button === 1
-    if ('group' in r) {
-      if (r.group.id === props.current && !newTab) toggle(r.group.id)
-      else page.open({ s: 'group', id: r.group.id }, { newTab })
+    if ('folder' in r) {
+      if (r.folder.id === props.current && !newTab) toggle(r.folder.id)
+      else page.open({ s: 'folder', id: r.folder.id }, { newTab })
       return
     }
     const v = nav.itemView(r.item.id, r.list)
@@ -141,7 +144,7 @@ export function LibraryTree(props: { current?: string }) {
     (id) => {
       if (!id) return
       const next = new Set(st.open())
-      for (const g of lib().groupPath(id)) next.add(g.id)
+      for (const f of lib().folderPath(id)) if (f.type === null) next.add(f.id)
       if (next.size !== st.open().size) st.setOpen(next)
     },
   )
@@ -150,7 +153,7 @@ export function LibraryTree(props: { current?: string }) {
     () => ({ id: props.current, list: rows(), h: height(), rh: rowH() }),
     ({ id, list, h, rh }) => {
       if (!id || id === revealed || !h) return
-      const i = list.findIndex((r) => 'group' in r && r.group.id === id)
+      const i = list.findIndex((r) => 'folder' in r && r.folder.id === id)
       if (i < 0) return
       revealed = id
       const y = i * rh
@@ -176,32 +179,32 @@ export function LibraryTree(props: { current?: string }) {
             <For each={shown()} keyed={false}>
               {(x) => {
                 const row = () => x().r
-                const group = () => {
+                const folder = () => {
                   const r = row()
-                  return 'group' in r ? r : undefined
+                  return 'folder' in r ? r : undefined
                 }
                 const name = () => {
                   const r = row()
-                  return 'group' in r ? r.group.name : r.item.name
+                  return 'folder' in r ? r.folder.name : r.item.name
                 }
                 const icon = (): IconName => {
                   const r = row()
-                  return 'group' in r ? 'group' : itemIcon(r.item)
+                  return 'folder' in r ? 'group' : itemIcon(r.item)
                 }
                 return (
                   <div
                     class={styles.row}
                     style={{ transform: `translateY(${x().at}px)`, '--depth': row().depth }}
-                    data-current={(props.current !== undefined && group()?.group.id === props.current) || undefined}
+                    data-current={(props.current !== undefined && folder()?.folder.id === props.current) || undefined}
                   >
-                    <Show when={group()} fallback={<span class={styles.gap} />}>
+                    <Show when={folder()} fallback={<span class={styles.gap} />}>
                       {(g) => (
                         <button
                           type="button"
                           class={styles.twist}
                           aria-label={g().open ? '閉じる' : '開く'}
                           aria-expanded={ariaBool(g().open)}
-                          onClick={() => toggle(g().group.id)}
+                          onClick={() => toggle(g().folder.id)}
                         >
                           <Icon name={g().open ? 'chevronDown' : 'chevron'} size={12} />
                         </button>
@@ -217,7 +220,7 @@ export function LibraryTree(props: { current?: string }) {
                     >
                       <Icon name={icon()} size={14} class={styles.icon} />
                       <span class={styles.label}>{name()}</span>
-                      <Show when={group()}>{(g) => <span class={styles.count}>{g().count}</span>}</Show>
+                      <Show when={folder()}>{(g) => <span class={styles.count}>{g().count}</span>}</Show>
                     </button>
                   </div>
                 )

@@ -24,7 +24,7 @@ export const ON: Record<On, string> = {
   menu: '右クリックメニュー',
   added: '取り込んだとき',
   changed: '内容を変更したとき',
-  edited: '名前・タグ・所属を変更したとき',
+  edited: '名前・タグ・フォルダを変更したとき',
 }
 
 export const CONFLICT_TYPE: Record<ConflictType, string> = {

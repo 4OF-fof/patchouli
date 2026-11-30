@@ -1,6 +1,6 @@
 import type { ArchiveEntry, ArchiveThumb } from '../backend/types'
 import type { FormatInfo } from '../plugins/types'
-import { type Group, ICON_RATIO, type Item, NOTE_EXT, frameRatio } from './library'
+import { ICON_RATIO, type Item, NOTE_EXT, frameRatio } from './library'
 
 /** アーカイブの中のファイル。ライブラリの項目ではないので、編集はできない。 */
 export interface EntryItem extends Item {
@@ -18,7 +18,11 @@ const NOTE_MAX = 8 << 20
 
 export const isNoteEntry = (it: Item) => isEntry(it) && it.ext === NOTE_EXT && it.size <= NOTE_MAX
 
-export interface ArchiveFolder extends Group {
+export interface ArchiveFolder {
+  /** アーカイブの中のパス。「/」区切り */
+  id: string
+  name: string
+  parent: string | null
   files: EntryItem[]
   folders: ArchiveFolder[]
   /** サブフォルダも含めたファイルの件数 */
@@ -49,8 +53,7 @@ const entryItem = (archive: string, e: ArchiveEntry, formats: ReadonlyMap<string
     id: entryId(archive, e.path),
     note: false,
     name,
-    project: null,
-    group: null,
+    folder: null,
     tags: [],
     moved: 0,
     hue: 40,
@@ -69,10 +72,7 @@ const entryItem = (archive: string, e: ArchiveEntry, formats: ReadonlyMap<string
 const folderOf = (path: string, name: string, parent: string | null): ArchiveFolder => ({
   id: path,
   name,
-  project: null,
   parent,
-  touched: '',
-  mtime: 0,
   files: [],
   folders: [],
   count: 0,

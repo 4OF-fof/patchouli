@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Item, facesOf, thumbOf } from '../../model/library'
+import { type Item, ROOT, facesOf, thumbOf } from '../../model/library'
 import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState, IconButton } from '@patchouli/ui'
@@ -29,7 +29,7 @@ export function AllPage() {
   const c = createCollection({
     kind: 'all',
     items: () => lib().items,
-    facets: ['kind', 'tag', 'project', 'age', 'state'],
+    facets: ['kind', 'tag', 'folder', 'age', 'state'],
   })
   const [flat, setFlat] = createSignal(false)
 
@@ -42,15 +42,30 @@ export function AllPage() {
       .pins.flatMap((id) => lib().byId.get(id) ?? [])
       .filter(c.match()),
   )
+  // 印のないフォルダの中の項目は、フォルダのカードにまとめる
+  const grouped = createMemo(
+    () =>
+      new Set(
+        lib()
+          .folders.filter((f) =>
+            lib()
+              .folderPath(f.id)
+              .some((x) => x.type === null),
+          )
+          .map((f) => f.id),
+      ),
+  )
   const rest = createMemo(() => {
     const pins = new Set(lib().pins)
-    return c.arrange(lib().items.filter((it) => !pins.has(it.id) && (deep() || it.group === null)))
+    return c.arrange(
+      lib().items.filter((it) => !pins.has(it.id) && (deep() || it.folder === null || !grouped().has(it.folder))),
+    )
   })
   const folders = createMemo(() =>
     deep()
       ? []
       : lib()
-          .groups.filter((g) => g.parent === null)
+          .foldersIn(ROOT)
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
   const order = createMemo(() => [...pinned(), ...rest()].map((it) => it.id))
@@ -84,15 +99,15 @@ export function AllPage() {
           <Show when={total()} fallback={<EmptyState class={styles.empty} icon="grid" text="まだ項目がありません" />}>
             <Show when={pinned().length || folders().length || rest().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
-                <FolderSection label="グループ" count={folders().length}>
+                <FolderSection label="フォルダ" count={folders().length}>
                   <For each={folders()}>
                     {(g) => (
                       <FolderCard
                         name={g.name}
-                        count={lib().inGroup(g.id).length}
+                        count={lib().inFolder(g.id).length}
                         faces={facesOf(lib(), g.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
-                        onOpen={() => page.open({ s: 'group', id: g.id })}
+                        onOpen={() => page.open({ s: 'folder', id: g.id })}
                       />
                     )}
                   </For>

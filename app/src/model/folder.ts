@@ -1,16 +1,25 @@
 import type { PluginStatus, ScreenInfo } from '../plugins/types'
+import type { CoverPart } from './library'
 
-/** 拡張フォルダ。ライブラリの直下にあり、中はその種類のプラグインが読み書きする。 */
+export const PROJECT_TYPE = 'project'
+
+/** ライブラリのフォルダ。印のないフォルダ・プロジェクト・拡張フォルダをまとめて扱う。 */
 export interface Folder {
   id: string
   name: string
-  /** 種類。「<プラグイン ID>/<名前>」 */
-  type: string
-  cover: FolderCover
+  /** 印のないフォルダは null、プロジェクトは project、拡張フォルダは「<プラグイン ID>/<名前>」 */
+  type: string | null
+  /** 親のフォルダの ID。ライブラリの直下なら null */
+  parent: string | null
   mtime: number
   touched: string
-  /** 中のファイルを素材として扱う。中は同じ ID のプロジェクトとして読む */
+  hue: number
+  /** 中のファイルを素材として扱う */
   assets: boolean
+  /** プロジェクトの概要のカード */
+  card: CoverPart[]
+  /** 拡張フォルダのカードの表紙 */
+  cover: FolderCover
 }
 
 /** プラグインが決めるカードの表紙。image は中の画像のパス */
@@ -18,6 +27,12 @@ export interface FolderCover {
   image?: string
   text?: string
 }
+
+/** 拡張フォルダの種類。印のないフォルダとプロジェクトは undefined */
+export const extensionOf = (f: Pick<Folder, 'type'>) => (f.type && f.type !== PROJECT_TYPE ? f.type : undefined)
+
+/** 概要のカードを持ち、プロジェクトとして並べるもの。プロジェクトと、中を素材として扱う拡張フォルダ */
+export const isProjectLike = (f: Folder) => f.parent === null && f.type !== null && f.assets
 
 /** 種類を、プラグイン ID と種類の名前に分ける */
 export function splitType(type: string): { plugin: string; kind: string } {

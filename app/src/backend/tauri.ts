@@ -4,16 +4,14 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import {
   type ItemUrls,
   type StoredChanged,
-  type StoredGroup,
   type CustomThumb,
+  type StoredFolder,
   type StoredItem,
   type StoredLibrary,
-  type StoredProject,
   toChanged,
-  toGroup,
+  toFolder,
   toItem,
   toOpened,
-  toProject,
 } from './stored'
 import type { TextChange, Thumbnail } from '../model/library'
 import type { Hit } from '../model/search'
@@ -160,7 +158,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
         icon: pluginIcon(s.plugin, d.icon),
         app: d.app ?? !folder,
         tab: d.tab ?? true,
-        ...(typeof d.project === 'string' && d.project && { project: d.project }),
+        ...(typeof d.folderMenu === 'string' && d.folderMenu && { folderMenu: d.folderMenu }),
         ...(folder && { folder }),
         plugin: s.plugin,
         module: s.module,
@@ -612,15 +610,12 @@ export function tauriBackend(): Backend {
       const it = await invoke<TauriItem>('create_note', { name, place })
       return toItem(it, new Date(), formats, urlsOf(it))
     },
-    async createProject(name) {
-      return toProject(await invoke<StoredProject>('create_project', { name }), new Date())
+    async createFolder(name, place, project = false) {
+      return toFolder(await invoke<StoredFolder>('create_folder', { name, place, project }), new Date())
     },
-    async createGroup(name, place) {
-      return toGroup(await invoke<StoredGroup>('create_group', { name, place }), new Date())
-    },
-    saveProject: (id, cover) => invoke('save_project', { id, cover }),
-    renameProject: (id, to) => invoke('rename_project', { id, to }),
-    deleteProject: (id) => invoke('delete_project', { id }),
+    saveCard: (id, card) => invoke('save_card', { id, card }),
+    renameFolder: (id, to) => invoke('rename_folder', { id, to }),
+    deleteFolder: (id) => invoke('delete_folder', { id }),
     saveTagCover: (tag, cover) => invoke('save_tag_cover', { tag, cover }),
     renameTag: (from, to, keepFrom) => invoke('rename_tag', { from, to, keepFrom }),
     deleteTagCover: (tag) => invoke('delete_tag_cover', { tag }),
@@ -739,14 +734,14 @@ export function tauriBackend(): Backend {
       return () => void off.then((f) => f())
     },
     async importDropped(place) {
-      const r = await invoke<{ items: TauriItem[]; groups: StoredGroup[]; skipped: number; failed: string[] }>(
+      const r = await invoke<{ items: TauriItem[]; folders: StoredFolder[]; skipped: number; failed: string[] }>(
         'import_files',
         { paths: dropped, place },
       )
       const now = new Date()
       return {
         items: r.items.map((it) => toItem(it, now, formats, urlsOf(it))),
-        groups: r.groups.map((g) => toGroup(g, now)),
+        folders: r.folders.map((f) => toFolder(f, now)),
         skipped: r.skipped,
         failed: r.failed,
       }
@@ -769,12 +764,6 @@ export function tauriBackend(): Backend {
     },
     folders: {
       create: (type, name) => ops.folders.create({ type, name }),
-      rename: async (id, name) => {
-        await ops.folders.rename({ id, name })
-      },
-      delete: async (id) => {
-        await ops.folders.delete({ id })
-      },
       files: async (id) => (await ops.folders.files({ id })).files,
       url: (name, path, stamp) => {
         const sep = root.includes('\\') ? '\\' : '/'

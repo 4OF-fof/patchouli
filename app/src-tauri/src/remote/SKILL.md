@@ -1,6 +1,6 @@
 ---
 name: patchouli
-description: 素材とノートを管理するアプリ Patchouli のライブラリを CLI で検索・取り込み・編集する。ユーザーが Patchouli の素材・ノート・タグ・プロジェクトを検索・追加・編集したいときに使う。
+description: 素材とノートを管理するアプリ Patchouli のライブラリを CLI で検索・取り込み・編集する。ユーザーが Patchouli の素材・ノート・タグ・フォルダを検索・追加・編集したいときに使う。
 ---
 
 # Patchouli CLI
@@ -12,7 +12,7 @@ description: 素材とノートを管理するアプリ Patchouli のライブ�
 - 指定したライブラリがアプリで開かれていない場合はエラーになる。その場合はユーザーに伝え、指示なしに別のライブラリを指定して操作を続けない。
 - 標準の出力形式は人間向けのテキスト表示。プログラムから結果を読み取る場合は `--json` を付けて JSON で取得する。
 - 素材とノートは ID で指定する。ID は `list` や `show` で確認できる。
-- プロジェクトとグループも ID で指定する。ID は `projects` で確認できる。
+- フォルダも ID で指定する。ID は `folders` で確認できる。
 - `--body -` のようにテキストを受け取るオプションに `-` を指定すると標準入力から読み取る。長文を渡す際に使用する。
 - 削除操作はごみ箱への移動であり復元可能だが、ユーザーから指示されていない削除は行わない。
 
@@ -20,8 +20,8 @@ description: 素材とノートを管理するアプリ Patchouli のライブ�
 
 ```sh
 {{command}} list 夕焼け --tag 風景 --json
-{{command}} note create 打ち合わせメモ --project <プロジェクトの ID> --body -
-{{command}} import ./photos --project <プロジェクトの ID> --tag 参考
+{{command}} note create 打ち合わせメモ --folder <フォルダの ID> --body -
+{{command}} import ./photos --folder <フォルダの ID> --tag 参考
 {{command}} update <ID> --add-tag 採用 --remove-tag 候補
 ```
 

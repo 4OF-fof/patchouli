@@ -266,32 +266,24 @@ pub async fn create_note(
 }
 
 #[tauri::command]
-pub async fn create_project(
-    core: State<'_, Core>,
-    name: String,
-) -> Result<patchouli_core::library::StoredProject, String> {
-    let core = core.inner().clone();
-    run(move || patchouli_core::library::api::create_project(&core, name)).await
-}
-
-#[tauri::command]
-pub async fn create_group(
+pub async fn create_folder(
     core: State<'_, Core>,
     name: String,
     place: patchouli_core::library::Place,
-) -> Result<patchouli_core::library::StoredGroup, String> {
+    project: bool,
+) -> Result<patchouli_core::library::StoredFolder, String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::create_group(&core, name, place)).await
+    run(move || patchouli_core::library::api::create_folder(&core, name, place, project)).await
 }
 
 #[tauri::command]
-pub async fn save_project(
+pub async fn save_card(
     core: State<'_, Core>,
     id: String,
-    cover: serde_json::Value,
+    card: serde_json::Value,
 ) -> Result<(), String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::save_project(&core, id, cover)).await
+    run(move || patchouli_core::library::api::save_card(&core, id, card)).await
 }
 
 #[tauri::command]
@@ -322,15 +314,15 @@ pub async fn delete_tag_cover(core: State<'_, Core>, tag: String) -> Result<(), 
 }
 
 #[tauri::command]
-pub async fn rename_project(core: State<'_, Core>, id: String, to: String) -> Result<(), String> {
+pub async fn rename_folder(core: State<'_, Core>, id: String, to: String) -> Result<(), String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::rename_project(&core, id, to)).await
+    run(move || patchouli_core::library::api::rename_folder(&core, id, to)).await
 }
 
 #[tauri::command]
-pub async fn delete_project(core: State<'_, Core>, id: String) -> Result<(), String> {
+pub async fn delete_folder(core: State<'_, Core>, id: String) -> Result<(), String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::delete_project(&core, id)).await
+    run(move || patchouli_core::library::api::delete_folder(&core, id)).await
 }
 
 #[tauri::command]

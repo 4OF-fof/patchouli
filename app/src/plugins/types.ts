@@ -116,8 +116,8 @@ export interface ScreenInfo extends UiRef {
   app: boolean
   /** タブで開けるか。false ならアプリと同じく画面を 1 つだけ持つ。 */
   tab: boolean
-  /** プロジェクトの右クリックメニューに出す項目名。 */
-  project?: string
+  /** フォルダの右クリックメニューに出す項目名。 */
+  folderMenu?: string
   /** 開く拡張フォルダの種類の名前。plugin.json の folder の handles に書いたものだけ */
   folder?: string
 }
@@ -144,8 +144,8 @@ export type Setting = {
   | { kind: 'choice'; choices: { value: string; label: string }[] }
   /** 端末ごとに OS の資格情報の保管庫に入れる文字列。画面では伏せて出す。 */
   | { kind: 'secret' }
-  /** ライブラリのプロジェクトの ID。空文字列は none（省略時は「所属なし」）の選択肢。 */
-  | { kind: 'project'; none?: string | null }
+  /** ライブラリのフォルダの ID。空文字列は none（省略時は「フォルダなし」）の選択肢。 */
+  | { kind: 'folder'; none?: string | null }
 )
 
 export type PluginState = 'active' | 'missing' | 'broken' | 'blocked' | 'disabled'

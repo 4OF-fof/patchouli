@@ -36,7 +36,6 @@ import {
 import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
 import { type Library, hasTag, tagClash } from './model/library'
-import type { Folder } from './model/folder'
 import type { SmartFolder } from './model/smartFolder'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
@@ -66,7 +65,7 @@ import { createPlugins, reload } from './app/plugins'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
-import { folderScreen } from './model/folder'
+import { extensionOf, folderScreen } from './model/folder'
 import { PageProvider } from './shell/page'
 import { MAIN_WIN, PIN_KEY, createWorkspace } from './app/workspace'
 import { RenameDialog } from './shell/dialogs/RenameDialog'
@@ -74,7 +73,6 @@ import { RenameDialog } from './shell/dialogs/RenameDialog'
 export interface AppProps {
   lib: Library
   backend: Backend
-  folders?: Folder[]
   smartFolders?: SmartFolder[]
   /** 前に開いていたタブとピン。 */
   tabs?: SavedTabs
@@ -139,13 +137,12 @@ export function App(props: AppProps) {
   const library = createLibraryState({
     lib: props.lib,
     screens: props.screens,
-    folders: props.folders,
     smartFolders: props.smartFolders,
     backend,
     persist,
   })
-  const { lib, setLib, screens, setScreens, folders, setFolders, smartFolders, setSmartFolders, saveState } = library
-  const views = createViews({ lib, screens, folders, smartFolders })
+  const { lib, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
+  const views = createViews({ lib, screens, smartFolders })
   const { labelOf, iconOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
   // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める
@@ -218,11 +215,13 @@ export function App(props: AppProps) {
     return p ? pinViews(p).map(labelOf).join('・') : ''
   }
   const pinLabel = (id: string) => pins().find((x) => x.id === id)?.name ?? pinAuto(id)
-  const folderScreenOf = (id: string) => {
-    const f = folders().find((x) => x.id === id)
-    return f && folderScreen(screens(), f.type)
+  /** 見つからないか、受け持つ画面のない拡張フォルダ */
+  const folderFaded = (id: string) => {
+    const f = lib().folderBy.get(id)
+    const ext = f && extensionOf(f)
+    return !f || (!!ext && !folderScreen(screens(), ext))
   }
-  /** 消えた拡張フォルダの画面をタブから外す。 */
+  /** 消えたフォルダの画面をタブから外す。 */
   const forgetFolders = (ids: string[]) => dropViews((v) => v.s === 'folder' && ids.includes(v.id))
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchViewport(window))
@@ -253,7 +252,7 @@ export function App(props: AppProps) {
   const {
     view,
     go,
-    openGroup,
+    openFolder,
     openItem,
     peek,
     setPeek,
@@ -273,8 +272,6 @@ export function App(props: AppProps) {
     backend,
     lib,
     setLib,
-    folders,
-    setFolders,
     smartFolders,
     setSmartFolders,
     saveState,
@@ -317,8 +314,6 @@ export function App(props: AppProps) {
     backend,
     lib,
     setLib,
-    folders,
-    setFolders,
     setSmartFolders,
     setOrphans,
     setOrphansHeld,
@@ -340,7 +335,6 @@ export function App(props: AppProps) {
     screens,
     setScreens,
     setSmartFolders,
-    folders,
     selection,
     go,
     peekItem: nav.peekItem,
@@ -437,7 +431,7 @@ export function App(props: AppProps) {
             label: pinLabel(p.id),
             icon: vs.length > 1 ? ('splitRight' as const) : iconOf(vs[0] ?? { s: 'blank' }),
             current: dest() === PIN_KEY + p.id,
-            faded: vs.length === 1 && vs[0]?.s === 'folder' && !folderScreenOf(vs[0].id),
+            faded: vs.length === 1 && vs[0]?.s === 'folder' && folderFaded(vs[0].id),
             onSelect: () => showPin(p.id),
           }
         }),
@@ -808,7 +802,7 @@ export function App(props: AppProps) {
                                 !d().files
                                   ? 'ライブラリ内のファイルと空のフォルダは取り込めません'
                                   : d().folders.length
-                                    ? 'フォルダはグループとして取り込みます'
+                                    ? 'フォルダは中身ごと取り込みます'
                                     : flatSub()
                               }
                             />
@@ -959,8 +953,7 @@ export function App(props: AppProps) {
                                 recent={opened()}
                                 contentSearch={backend.contentSearch}
                                 autoTag={backend.autoTag}
-                                onOpenProject={(id) => go({ s: 'project', id })}
-                                onOpenGroup={openGroup}
+                                onOpenFolder={openFolder}
                                 onOpenTag={(tag) => go({ s: 'tag', tag })}
                                 onOpenItem={(id, at) => openItem(id, undefined, at)}
                                 onCreate={(name) => void createNote(name)}

@@ -150,18 +150,19 @@ interface types {
     url: option<string>,
   }
 
-  /// 項目が属するプロジェクト。
-  record project-info {
+  /// 項目が入っているいちばん内側のフォルダ。path は外側から順に並べたフォルダの名前を「 / 」でつないだもの。
+  record folder-info {
     id: string,
     name: string,
+    path: string,
   }
 
-  /// ライブラリが持つ、素材やノートの情報。
+  /// ライブラリが持つ、素材やノートの情報。folder はライブラリの直下なら none。
   record item-info {
     id: string,
     name: string,
     note: bool,
-    project: option<project-info>,
+    folder: option<folder-info>,
     tags: list<string>,
     meta: item-meta,
   }

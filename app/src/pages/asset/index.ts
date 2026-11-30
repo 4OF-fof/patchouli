@@ -20,13 +20,11 @@ function assetList(lib: Library, from: View | undefined, it: Item) {
   const items =
     from?.s === 'all'
       ? lib.items
-      : from?.s === 'project'
-        ? lib.inProject(from.id)
-        : from?.s === 'group'
-          ? lib.inGroup(from.id)
-          : from?.s === 'tag'
-            ? (lib.tagGroups().get(from.tag) ?? [])
-            : lib.items.filter((x) => samePlace(x, it))
+      : from?.s === 'folder'
+        ? lib.inFolder(from.id)
+        : from?.s === 'tag'
+          ? (lib.tagGroups().get(from.tag) ?? [])
+          : lib.items.filter((x) => samePlace(x, it))
   const ids = items
     .filter((x) => !x.note)
     .toSorted(sorter(prefs().sort, (x) => lib.formats.get(x.ext)?.name ?? x.ext))

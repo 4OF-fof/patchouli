@@ -32,15 +32,6 @@ export const opsOf = (op: OpCall): Ops => ({
     list: () => op('tags.list', {}),
     rename: (p) => op('tags.rename', p),
   },
-  projects: {
-    list: () => op('projects.list', {}),
-    create: (p) => op('projects.create', p),
-    rename: (p) => op('projects.rename', p),
-    delete: (p) => op('projects.delete', p),
-  },
-  groups: {
-    create: (p) => op('groups.create', p),
-  },
   folders: {
     list: (p = {}) => op('folders.list', p),
     create: (p) => op('folders.create', p),

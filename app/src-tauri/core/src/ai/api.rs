@@ -166,9 +166,10 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
         return;
     }
     let cur = core.current();
-    let Ok((root, thumbs, generation, source)) = with_session(cur, |s| {
+    let Ok((root, thumbs, generation, source, tops)) = with_session(cur, |s| {
         let cache = s.lib.cache();
         let generation = cache.generation();
+        let tops = crate::ops::Refs::new(&cache.folders()?).tops();
         let changed = suggest::built(s.lib.root())
             .filter(|_| !all)
             .and_then(|g| cache.changed_since(g));
@@ -190,6 +191,7 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
             s.thumbs.clone(),
             generation,
             source,
+            tops,
         ))
     }) else {
         return;
@@ -200,6 +202,7 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
         &root,
         &thumbs,
         source,
+        tops,
         generation,
         move |s| match settings::tag_suggest(&core).unwrap_or_default() {
             settings::TagSuggest::Off => off(&core),

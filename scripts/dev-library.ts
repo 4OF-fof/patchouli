@@ -172,23 +172,17 @@ fs.rmSync(root, { recursive: true, force: true })
 fs.mkdirSync(root, { recursive: true })
 
 const state = path.join(root, '.patchouli')
-for (const p of spec.projects) {
-  fs.mkdirSync(path.join(root, p.name))
-  const meta = p.type === undefined ? { [TYPE_KEY]: 'project' } : { [TYPE_KEY]: p.type, [ASSETS_KEY]: true }
-  fs.writeFileSync(path.join(root, `${p.name}.meta`), json({ [ID_KEY]: p.id, ...meta }))
-  if (p.cover.length) writeCards(path.join(state, 'projects', p.id), p.cover)
-}
-
 // 照合用の値（patchouli-print）は、アプリが最初に読んだときに書く
-const groupDir = new Map<string, string>()
-const projectDir = new Map(spec.projects.map((p) => [p.id, path.join(root, p.name)]))
-const dirOf = (place: { project: string | null; group: string | null }): string =>
-  (place.group && groupDir.get(place.group)) || (place.project && projectDir.get(place.project)) || root
-for (const g of spec.groups) {
-  const dir = path.join(dirOf({ project: g.project, group: g.parent }), g.name)
-  groupDir.set(g.id, dir)
+const folderDir = new Map<string, string>()
+const dirOf = (folder: string | null): string => (folder && folderDir.get(folder)) || root
+for (const f of spec.folders) {
+  const dir = path.join(dirOf(f.parent), f.name)
+  folderDir.set(f.id, dir)
   fs.mkdirSync(dir)
-  fs.writeFileSync(`${dir}.meta`, json({ [ID_KEY]: g.id }))
+  const type =
+    f.type === null ? {} : f.type === 'project' ? { [TYPE_KEY]: f.type } : { [TYPE_KEY]: f.type, [ASSETS_KEY]: true }
+  fs.writeFileSync(`${dir}.meta`, json({ [ID_KEY]: f.id, ...type }))
+  if (f.card.length) writeCards(path.join(state, 'projects', f.id), f.card)
 }
 
 const tagIds = Object.fromEntries([...spec.tagCovers.keys()].map((t, i) => [t, `t${i + 1}`]))
@@ -216,7 +210,7 @@ const bases = new Map<string, string>()
 const copies: { from: string; to: string }[] = []
 const fileBy = new Map<string, string>()
 for (const it of spec.items) {
-  const dir = dirOf(it)
+  const dir = dirOf(it.folder)
   if (it.media === 'note') {
     const file = path.join(dir, `${it.name}.md`)
     fs.writeFileSync(file, markdown(it))
@@ -280,7 +274,7 @@ function writeInside(dir: string, files: Record<string, string | { item: string 
     else {
       const src = spec.items.find((i) => i.name === from.item)
       if (!src) throw new Error(`${owner} に入れる「${from.item}」が見本にない`)
-      fs.copyFileSync(path.join(dirOf(src), `${src.name}.${src.ext}`), to)
+      fs.copyFileSync(path.join(dirOf(src.folder), `${src.name}.${src.ext}`), to)
     }
   }
 }
@@ -289,7 +283,7 @@ for (const { it, file } of archives) {
   writeInside(stage, it.archive ?? {}, `${it.name}.zip`)
   zipFiles(stage, file)
 }
-for (const f of spec.folders) {
+for (const f of spec.extensions) {
   const dir = path.join(root, f.name)
   writeInside(dir, f.files, f.name)
   const meta = `${dir}.meta`
@@ -306,8 +300,10 @@ for (const { file, moved } of touched) {
 fs.rmSync(tmp, { recursive: true, force: true })
 
 const count = (k: string) => spec.items.filter((i) => i.media === k).length
+const folders = (type: (t: string | null) => boolean) => spec.folders.filter((f) => type(f.type)).length
+const assetExtensions = folders((t) => t !== null && t !== 'project')
 console.log(
   `${path.relative(process.cwd(), root) || root} を作った（見本の今日 ${TODAY.toLocaleDateString('ja-JP')}）: ` +
-    `プロジェクト ${spec.projects.length}（うち素材を入れる拡張フォルダ ${spec.projects.filter((p) => p.type !== undefined).length}）、拡張フォルダ ${spec.folders.length}、グループ ${spec.groups.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
+    `プロジェクト ${folders((t) => t === 'project')}、フォルダ ${folders((t) => t === null)}、拡張フォルダ ${spec.extensions.length + assetExtensions}（うち素材を入れるもの ${assetExtensions}）、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
     `未対応 ${count('other')}`,
 )

@@ -213,8 +213,8 @@ pub struct ItemInfo {
     pub id: String,
     pub name: String,
     pub note: bool,
-    /// 属するプロジェクトの ID と名前
-    pub project: Option<(String, String)>,
+    /// 入っているいちばん内側のフォルダの ID・名前・道筋
+    pub folder: Option<(String, String, String)>,
     pub tags: Vec<String>,
     pub memo: String,
     pub url: Option<String>,
@@ -226,10 +226,10 @@ impl ItemInfo {
             id: self.id.clone(),
             name: self.name.clone(),
             note: self.note,
-            project: self
-                .project
+            folder: self
+                .folder
                 .clone()
-                .map(|(id, name)| types::ProjectInfo { id, name }),
+                .map(|(id, name, path)| types::FolderInfo { id, name, path }),
             tags: self.tags.clone(),
             meta: types::ItemMeta {
                 memo: self.memo.clone(),

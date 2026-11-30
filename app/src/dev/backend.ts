@@ -1,7 +1,7 @@
 import { entryId } from '../model/archive'
-import { type Item, type Library, buildLibrary, emptyNote, emptyProject, touchedLabel } from '../model/library'
+import { type Item, type Library, buildLibrary, emptyFolder, emptyNote } from '../model/library'
 import { searchSample, withBody } from './notes'
-import { SIDEBAR_PINS, SMART_FOLDERS, TODAY, sampleBodies, sampleLibrary } from './samples/library'
+import { SIDEBAR_PINS, SMART_FOLDERS, sampleBodies, sampleLibrary } from './samples/library'
 import { BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
 import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
@@ -25,15 +25,7 @@ export function sampleBackend(): Backend {
   const items = new Map(lib.items.map((i) => [i.id, i]))
   let now: Library | undefined = lib
   const current = () =>
-    (now ??= buildLibrary(
-      [...items.values()],
-      lib.projects,
-      lib.today,
-      lib.tagCovers,
-      lib.pins,
-      lib.formats,
-      lib.groups,
-    ))
+    (now ??= buildLibrary([...items.values()], lib.folders, lib.today, lib.tagCovers, lib.pins, lib.formats))
   const put = (it: Item) => {
     items.set(it.id, it)
     now = undefined
@@ -54,50 +46,19 @@ export function sampleBackend(): Backend {
     const f = filesIn(id)[path]
     return typeof f === 'object' ? byName.get(f.item) : undefined
   }
-  const folders = [
-    ...spec.folders.map((f) => {
-      const mtime = TODAY.getTime() - f.moved * 864e5
-      return {
-        id: f.id,
-        name: f.name,
-        type: f.type,
-        cover: f.cover,
-        mtime,
-        touched: touchedLabel(TODAY, new Date(mtime)),
-        assets: false,
-      }
-    }),
-    ...spec.projects.flatMap((p) =>
-      p.type === undefined
-        ? []
-        : [
-            {
-              id: p.id,
-              name: p.name,
-              type: p.type,
-              cover: {},
-              mtime: TODAY.getTime(),
-              touched: p.touched,
-              assets: true,
-            },
-          ],
-    ),
-  ]
   return {
     folders: {
-      create: async (_, name) => ({ id: `folder-${++n}`, name, assets: false }),
-      rename: async () => {},
-      delete: async () => {},
+      create: async (type, name) => ({ id: `folder-${++n}`, name, type, parent: null, count: 0 }),
       files: async (id) => {
-        const mtime = folders.find((x) => x.id === id)?.mtime ?? 0
-        return Object.entries(spec.folders.find((x) => x.id === id)?.files ?? {}).map(([path, v]) => ({
+        const mtime = lib.folderBy.get(id)?.mtime ?? 0
+        return Object.entries(spec.extensions.find((x) => x.id === id)?.files ?? {}).map(([path, v]) => ({
           path,
           size: typeof v === 'string' ? new Blob([v]).size : path.length * 73_000,
           mtime,
         }))
       },
       url: (name, path) => {
-        const v = spec.folders.find((x) => x.name === name)?.files[path]
+        const v = spec.extensions.find((x) => x.name === name)?.files[path]
         return (typeof v === 'object' && byName.get(v.item)?.src) || ''
       },
     },
@@ -137,7 +98,6 @@ export function sampleBackend(): Backend {
     async open() {
       return {
         lib,
-        folders,
         smartFolders: SMART_FOLDERS,
         tabs: { tabs: [], current: 0, pins: SIDEBAR_PINS },
         problems: [],
@@ -193,16 +153,12 @@ export function sampleBackend(): Backend {
         media,
       })
     },
-    async createProject(name) {
-      return emptyProject(`project-${++n}`, name)
+    async createFolder(name, place, project) {
+      return emptyFolder(`folder-${++n}`, name, place, project)
     },
-    async createGroup(name, place) {
-      const id = `group-${++n}`
-      return { id, name, project: place.project, parent: place.group, touched: '今日', mtime: Date.now() }
-    },
-    async saveProject() {},
-    async renameProject() {},
-    async deleteProject() {},
+    async saveCard() {},
+    async renameFolder() {},
+    async deleteFolder() {},
     async saveTagCover() {},
     async renameTag() {},
     async deleteTagCover() {},

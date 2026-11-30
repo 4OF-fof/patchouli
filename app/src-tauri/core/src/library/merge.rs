@@ -150,10 +150,7 @@ impl Library {
         let it = self
             .stored(id)?
             .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
-        let place = Place {
-            project: it.project,
-            group: it.group,
-        };
+        let place = Place { folder: it.folder };
         let copy = self.create_note(&format!("{}（競合したコピー）", it.name), &place)?;
         let patch = ItemPatch {
             body: Some(body),

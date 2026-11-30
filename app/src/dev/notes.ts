@@ -114,9 +114,9 @@ function marksOf(text: string, terms: string[]): Range[] {
 export function searchSample(lib: Library, bodyOf: (id: string) => string, query: string, chips: Filter[]): Hit[] {
   const q = parseQuery(query)
   const terms = markTerms(q)
-  const inGroups = new Map(
+  const inFolders = new Map(
     chips.flatMap((f) =>
-      f.kind === 'place' && f.place.group ? [[f.place.group, new Set(lib.inGroup(f.place.group))]] : [],
+      f.kind === 'place' && f.place.folder ? [[f.place.folder, new Set(lib.inFolder(f.place.folder))]] : [],
     ),
   )
   const matches = (it: Item, d: Doc, f: Filter) =>
@@ -126,9 +126,9 @@ export function searchSample(lib: Library, bodyOf: (id: string) => string, query
         ? it.ext === f.ext
         : f.kind === 'not'
           ? !contains(d, fold(f.text))
-          : f.place.group
-            ? !!inGroups.get(f.place.group)?.has(it)
-            : it.project === f.place.project
+          : f.place.folder
+            ? !!inFolders.get(f.place.folder)?.has(it)
+            : it.folder === null
   const out: Hit[] = []
   for (const it of lib.items) {
     const d = docOf(lib, it, it.note ? bodyOf(it.id) : '')

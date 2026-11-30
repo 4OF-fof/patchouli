@@ -55,7 +55,7 @@ export function strength(f: string, t: string): number {
 
 export type FilterKind = 'tag' | 'place' | 'ext' | 'not'
 
-/** 確定した絞り込み。place は、プロジェクトかグループ。not の text は fold したもの */
+/** 確定した絞り込み。place はフォルダで、中のフォルダも含む。not の text は fold したもの */
 export type Filter =
   | { kind: 'tag'; tag: string }
   | { kind: 'place'; place: Place }
@@ -121,9 +121,9 @@ export type Range = [number, number]
 export interface Hit {
   id: string
   score: number
-  /** 所属の名前。プロジェクトとグループの名前を「 / 」でつないだもの */
+  /** フォルダの道筋。外側から順にフォルダの名前を「 / 」でつないだもの */
   place?: string
-  /** 所属とタグからは分からない当たり（別名・メモ・本文） */
+  /** フォルダとタグからは分からない当たり（別名・メモ・本文） */
   why?: string
   marks: { name: Range[]; place: Range[]; tags: Range[][]; why: Range[] }
 }
@@ -165,7 +165,7 @@ const keyOf = (f: Filter) =>
       ? `.${f.ext}`
       : f.kind === 'not'
         ? `-${f.text}`
-        : `@${f.place.project}\n${f.place.group}`
+        : `@${f.place.folder}`
 
 const MARK = { tag: '# ', place: '@ ', ext: '', not: '- ' }
 
@@ -186,15 +186,14 @@ export function candidates(lib: Library, typing: Loose, chips: Filter[], contain
   if (typing.kind === 'tag')
     for (const [tag, items] of lib.tagGroups()) all.push({ filter: { kind: 'tag', tag }, label: tag, n: items.length })
   else if (typing.kind === 'place') {
-    for (const p of lib.projects)
+    for (const f of lib.folders) {
+      if (!f.assets) continue
+      const place = { folder: f.id }
       all.push({
-        filter: { kind: 'place', place: { project: p.id, group: null } },
-        label: p.name,
-        n: lib.inProject(p.id).length,
+        filter: { kind: 'place', place },
+        label: lib.placeName(place) ?? f.name,
+        n: lib.inFolder(f.id).length,
       })
-    for (const g of lib.groups) {
-      const place = { project: g.project, group: g.id }
-      all.push({ filter: { kind: 'place', place }, label: lib.placeName(place) ?? g.name, n: lib.inGroup(g.id).length })
     }
   } else {
     const byExt = new Map<string, Item[]>()

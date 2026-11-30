@@ -2,7 +2,8 @@ import { For, Show, createEffect } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { clock } from '../../media/PlayerBar/clock'
 import { Thumb } from '../../media/Thumb/Thumb'
-import { type Item, type Library, type Project, thumbOf } from '../../model/library'
+import type { Folder } from '../../model/folder'
+import { type Item, type Library, thumbOf } from '../../model/library'
 import { type Candidate, type Hit, type Range, foldMap } from '../../model/search'
 import { Icon, type IconName, type IconRef, Kbd } from '@patchouli/ui'
 import type { Action } from '../actions'
@@ -11,11 +12,11 @@ import styles from './Results.module.css'
 
 export type Row =
   | { type: 'action'; a: Action }
-  | { type: 'proj'; p: Project }
+  | { type: 'proj'; p: Folder }
   | { type: 'tag'; tag: string; n: number }
   /** 打っている途中の「#」「@」「.」「-」に合う、絞り込みの候補 */
   | { type: 'filter'; c: Candidate }
-  /** hit は、検索で当たったときの所属・当たりの説明・印を付ける範囲 */
+  /** hit は、検索で当たったときのフォルダ・当たりの説明・印を付ける範囲 */
   | { type: 'item'; it: Item; hit?: Hit }
   /** 何も入力していないときに出す、最近開いた項目 */
   | { type: 'recent'; it: Item }
@@ -66,12 +67,12 @@ function marked(text: string, terms: string[]): JSX.Element {
   return out
 }
 
-/** 所属とタグ。検索で当たったときは、当たりの説明も添える */
+/** フォルダとタグ。検索で当たったときは、当たりの説明も添える */
 function Where(props: { lib: Library; it: Item; hit?: Hit }) {
   const place = () => (props.hit ? props.hit.place : props.lib.placeName(props.it))
   return (
     <>
-      {place() ? ranged(place() ?? '', props.hit?.marks.place) : '所属なし'}
+      {place() ? ranged(place() ?? '', props.hit?.marks.place) : 'フォルダなし'}
       <Show when={props.it.tags.length}>
         {'・'}
         <For each={props.it.tags}>
@@ -90,11 +91,11 @@ function Where(props: { lib: Library; it: Item; hit?: Hit }) {
   )
 }
 
-const filterIcon = (c: Candidate): IconName =>
+const filterIcon = (c: Candidate, lib: Library): IconName =>
   c.filter.kind === 'tag'
     ? 'hash'
     : c.filter.kind === 'place'
-      ? c.filter.place.group
+      ? lib.folderBy.get(c.filter.place.folder ?? '')?.type === null
         ? 'group'
         : 'project'
       : c.filter.kind === 'ext'
@@ -233,7 +234,7 @@ export function Results(props: ResultsProps) {
                   : r.type === 'filter'
                     ? option(
                         <>
-                          {lead(filterIcon(r.c))}
+                          {lead(filterIcon(r.c, props.lib))}
                           {text(filterTitle(r.c, props.terms), r.c.sub)}
                           <span class={styles.aside}>{r.c.n} 件</span>
                         </>,
@@ -244,7 +245,7 @@ export function Results(props: ResultsProps) {
                             {lead('project')}
                             {text(
                               marked(r.p.name, props.terms),
-                              `${props.lib.inProject(r.p.id).length} 件・最終更新 ${r.p.touched}`,
+                              `${props.lib.inFolder(r.p.id).length} 件・最終更新 ${r.p.touched}`,
                             )}
                             {enter()}
                           </>,
@@ -350,7 +351,7 @@ export function Tiles(props: TilesProps) {
                 </Show>
               </span>
               <span class={styles.tileName}>{it.name}</span>
-              <span class={styles.tileSub}>{props.lib.placeName(it) ?? '所属なし'}</span>
+              <span class={styles.tileSub}>{props.lib.placeName(it) ?? 'フォルダなし'}</span>
             </Option>
           )}
         </For>

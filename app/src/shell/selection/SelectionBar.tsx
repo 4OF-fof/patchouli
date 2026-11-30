@@ -56,7 +56,7 @@ export function SelectionBar(props: SelectionBarProps) {
         icon="move"
         onClick={() => setPlacing(!placing())}
       >
-        所属を変更
+        フォルダを変更
       </Button>
       <Button
         ref={tagButton}

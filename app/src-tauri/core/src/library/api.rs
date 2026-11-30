@@ -14,8 +14,7 @@ use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
 use crate::library::{
-    self, ItemPatch, Library, LibraryState, Opened, Place, StoredGroup, StoredItem, StoredProject,
-    import,
+    self, ItemPatch, Library, LibraryState, Opened, Place, StoredFolder, StoredItem, import,
 };
 use crate::plugin::api::{dev_places, plugin_dir, plugin_ids};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
@@ -577,9 +576,9 @@ pub fn relinked(core: &Core, cur: &Current, id: &str) -> Result<(), String> {
 pub fn move_item(core: &Core, id: String, place: Place) -> Result<StoredItem, String> {
     let cur = core.current();
     let (it, moved) = with(cur, |l| {
-        let was = l.stored(&id)?.map(|it| (it.project, it.group));
+        let was = l.stored(&id)?.map(|it| it.folder);
         let it = l.move_item(&id, &place)?;
-        let moved = was.is_none_or(|(p, g)| p != it.project || g != it.group);
+        let moved = was.is_none_or(|f| f != it.folder);
         Ok((it, moved))
     })?;
     if moved {
@@ -701,19 +700,21 @@ pub fn create_note(core: &Core, name: String, place: Place) -> Result<StoredItem
     with(cur, |l| l.create_note(&name, &place))
 }
 
-pub fn create_project(core: &Core, name: String) -> Result<StoredProject, String> {
+/// 画面から作るフォルダ。拡張フォルダはプラグインのスクリプトが作るので、ここでは印のないフォルダとプロジェクトだけ。
+pub fn create_folder(
+    core: &Core,
+    name: String,
+    place: Place,
+    project: bool,
+) -> Result<StoredFolder, String> {
     let cur = core.current();
-    with(cur, |l| l.create_project(&name))
+    let kind = project.then_some(library::PROJECT_TYPE);
+    with(cur, |l| l.create_folder(&name, &place, kind, false))
 }
 
-pub fn create_group(core: &Core, name: String, place: Place) -> Result<StoredGroup, String> {
+pub fn save_card(core: &Core, id: String, card: serde_json::Value) -> Result<(), String> {
     let cur = core.current();
-    with(cur, |l| l.create_group(&name, &place))
-}
-
-pub fn save_project(core: &Core, id: String, cover: serde_json::Value) -> Result<(), String> {
-    let cur = core.current();
-    with(cur, |l| l.save_project(&id, cover))
+    with(cur, |l| l.save_card(&id, card))
 }
 
 pub fn save_tag_cover(core: &Core, tag: String, cover: serde_json::Value) -> Result<(), String> {
@@ -752,15 +753,15 @@ pub fn recheck(core: &Core) -> Result<(), String> {
     Ok(())
 }
 
-pub fn rename_project(core: &Core, id: String, to: String) -> Result<(), String> {
+pub fn rename_folder(core: &Core, id: String, to: String) -> Result<(), String> {
     let cur = core.current();
-    with(cur, |l| l.rename_project(&id, &to))?;
+    with(cur, |l| l.rename_folder(&id, &to))?;
     recheck(core)
 }
 
-pub fn delete_project(core: &Core, id: String) -> Result<(), String> {
+pub fn delete_folder(core: &Core, id: String) -> Result<(), String> {
     let cur = core.current();
-    let r = with(cur, |l| l.delete_project(&id));
+    let r = with(cur, |l| l.delete_folder(&id));
     recheck(core)?;
     r
 }

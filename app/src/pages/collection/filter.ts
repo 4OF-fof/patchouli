@@ -8,7 +8,7 @@ import {
   type Facts,
   type Field,
   type Match,
-  type ProjectName,
+  type FolderName,
   type Rule,
   STATES,
   fromSimple,
@@ -51,8 +51,8 @@ export function candidatesOf(items: Item[], facts: Facts, c: Condition, f: Field
       ? counted(items.map(facts.kindOf))
       : f === 'tag'
         ? counted(items.flatMap((it) => it.tags))
-        : f === 'project'
-          ? counted(items.map((it) => it.project ?? ''))
+        : f === 'folder'
+          ? counted(items.flatMap((it) => (it.folder ? facts.foldersOf(it) : [''])))
           : f === 'age'
             ? [...AGES]
             : STATES.filter((s) => items.some((it) => statesOf(it, facts.isDup).includes(s)))
@@ -61,7 +61,7 @@ export function candidatesOf(items: Item[], facts: Facts, c: Condition, f: Field
 }
 
 /** 候補に出す名前。段の名前で何の値かわかるので、タグに「#」を付けない */
-const optionLabel = (f: Field, v: string, facts: Facts) => (f === 'tag' ? v : valueLabel(f, v, facts.projectName))
+const optionLabel = (f: Field, v: string, facts: Facts) => (f === 'tag' ? v : valueLabel(f, v, facts.folderName))
 
 const countsIn = (items: Item[], facts: Facts, f: Field) => {
   const today = new Date()
@@ -122,14 +122,14 @@ export type ChipNode = ChipLeaf | ChipGroup
 
 export const isChipGroup = (n: ChipNode): n is ChipGroup => 'chips' in n
 
-const CHIP_KIND = { kind: 'state', tag: 'tag', project: 'project', age: 'state', state: 'state' } as const
+const CHIP_KIND = { kind: 'state', tag: 'tag', folder: 'project', age: 'state', state: 'state' } as const
 
 export const chipKindOf = (f: Field) => CHIP_KIND[f]
 
-const leaf = (r: Rule, id: string, remove: () => void, projectName: ProjectName): ChipLeaf => ({
+const leaf = (r: Rule, id: string, remove: () => void, folderName: FolderName): ChipLeaf => ({
   id,
   kind: CHIP_KIND[r.field],
-  label: ruleLabel(r, projectName),
+  label: ruleLabel(r, folderName),
   excluded: r.op === 'none',
   remove,
 })
@@ -141,7 +141,7 @@ const leaf = (r: Rule, id: string, remove: () => void, projectName: ProjectName)
 export function chipsOf(
   c: Condition,
   set: (c: Condition) => void,
-  projectName: ProjectName,
+  folderName: FolderName,
 ): { match: Match; nodes: ChipNode[] } {
   const name = c.name.trim()
   const nameChip: ChipLeaf[] = name
@@ -157,7 +157,7 @@ export function chipsOf(
           s[f].map((v): ChipLeaf => ({
             id: `${f}:${v}`,
             kind: CHIP_KIND[f],
-            label: valueLabel(f, v, projectName),
+            label: valueLabel(f, v, folderName),
             remove: () => set(fromSimple(c.name, { ...s, [f]: s[f].filter((x) => x !== v) })),
           })),
         ),
@@ -182,9 +182,9 @@ export function chipsOf(
           ? {
               id: `g${i}`,
               match: e.match,
-              chips: e.rules.map((r, j) => leaf(r, `g${i}:${j}`, () => set(without(i, j)), projectName)),
+              chips: e.rules.map((r, j) => leaf(r, `g${i}:${j}`, () => set(without(i, j)), folderName)),
             }
-          : leaf(e, `r${i}`, () => set(without(i)), projectName),
+          : leaf(e, `r${i}`, () => set(without(i)), folderName),
       ),
     ],
   }

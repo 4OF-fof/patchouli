@@ -1,6 +1,7 @@
 import { BUILTIN_FORMATS } from '../plugins/builtin'
 import { hostOf } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
+import { type Folder, isProjectLike, PROJECT_TYPE } from './folder'
 
 export interface TagCandidate {
   tag: string
@@ -10,8 +11,7 @@ export interface TagCandidate {
 }
 
 export interface PlaceCandidate {
-  project: string | null
-  group: string | null
+  folder: string
   /** 確度（0〜1） */
   p: number
   on: boolean
@@ -19,7 +19,7 @@ export interface PlaceCandidate {
 
 export interface Suggestion {
   tags: TagCandidate[]
-  /** 所属の候補。どこにも入っていない項目だけに出す */
+  /** フォルダの候補。どこにも入っていない項目だけに出す */
   places: PlaceCandidate[]
   order: number
   /** 提案元。AI のときは ai */
@@ -32,10 +32,8 @@ export interface Item {
   id: string
   note: boolean
   name: string
-  /** プロジェクトの ID */
-  project: string | null
-  /** 直接入っているグループの ID */
-  group: string | null
+  /** 入っているいちばん内側のフォルダの ID。ライブラリの直下なら null */
+  folder: string | null
   tags: string[]
   moved: number
   /** 更新した時刻（ミリ秒）。同じ日のものを並べるのに使う */
@@ -104,41 +102,16 @@ export type TagCoverPart = { id: string; type: 'desc'; text: string }
 export const COVER_TYPES: ReadonlySet<string> = new Set<CoverPart['type']>(['desc', 'todo', 'links'])
 export const TAG_COVER_TYPES: ReadonlySet<string> = new Set<TagCoverPart['type']>(['desc'])
 
-export interface Project {
-  id: string
-  name: string
-  hue: number
-  /** 更新日時（ミリ秒） */
-  mtime: number
-  touched: string
-  cover: CoverPart[]
-  /** 中のファイルを素材として扱う拡張フォルダの種類。「<プラグイン ID>/<名前>」 */
-  type?: string
-}
-
-export interface Group {
-  id: string
-  name: string
-  project: string | null
-  parent: string | null
-  touched: string
-  mtime: number
-}
-
-/** 素材を置く場所。project はプロジェクトの ID。group があれば、project はそのグループのものになる */
+/** 素材を置く場所。folder はフォルダの ID で、null はライブラリの直下 */
 export interface Place {
-  project: string | null
-  group: string | null
+  folder: string | null
 }
 
-export const ROOT: Place = { project: null, group: null }
+export const ROOT: Place = { folder: null }
 
-export const placeOf = (x: { project: string | null; group: string | null }): Place => ({
-  project: x.project,
-  group: x.group,
-})
+export const placeOf = (x: { folder: string | null }): Place => ({ folder: x.folder })
 
-export const samePlace = (a: Place, b: Place) => a.project === b.project && a.group === b.group
+export const samePlace = (a: Place, b: Place) => a.folder === b.folder
 
 export const LINK_SCHEME = 'patchouli:'
 
@@ -236,27 +209,28 @@ export function tagsUsed(lib: Library) {
 export interface Library {
   today: Date
   items: Item[]
-  projects: Project[]
+  /** すべてのフォルダ。更新が新しい順 */
+  folders: Folder[]
+  /** ID → フォルダ */
+  folderBy: Map<string, Folder>
+  /** 概要のカードを持ち、プロジェクトとして並べるフォルダ。更新が新しい順 */
+  projects: Folder[]
   byId: Map<string, Item>
   byName: Map<string, Item>
-  /** ID → プロジェクト */
-  projectBy: Map<string, Project>
-  groups: Group[]
-  groupBy: Map<string, Group>
   tagCovers: Map<string, TagCoverPart[]>
   pins: string[]
   backOf: (it: Item) => Item[]
-  /** プロジェクトの中の項目。グループの中のものも含む */
-  inProject: (id: string) => Item[]
-  /** グループの中の項目。下のグループの中のものも含む */
-  inGroup: (id: string) => Item[]
+  /** フォルダの中の項目。中のフォルダにあるものも含む */
+  inFolder: (id: string) => Item[]
   /** place に直接ある項目 */
   inPlace: (place: Place) => Item[]
-  /** place に直接あるグループ */
-  groupsIn: (place: Place) => Group[]
-  /** 上から順に並べた、グループの並び。いちばん下が id のグループ */
-  groupPath: (id: string) => Group[]
-  /** 「プロジェクト / グループ / …」の形の名前。どこにも属さなければ null */
+  /** place に直接ある印のないフォルダ */
+  foldersIn: (place: Place) => Folder[]
+  /** 外側から順に並べたフォルダの並び。いちばん後ろが id のフォルダ */
+  folderPath: (id: string) => Folder[]
+  /** id のフォルダを含む、いちばん外側のフォルダ */
+  topOf: (id: string | null) => Folder | undefined
+  /** 「フォルダ / フォルダ / …」の形の名前。ライブラリの直下なら null */
   placeName: (place: Place) => string | null
   tagGroups: () => Map<string, Item[]>
   /** ほかの素材と print が同じ素材の ID */
@@ -284,28 +258,26 @@ function bucket<K>(items: Item[], key: (i: Item) => K) {
 
 export function buildLibrary(
   items: Item[],
-  projects: Project[],
+  folders: Folder[],
   today: Date,
   tagCovers = new Map<string, TagCoverPart[]>(),
   pins: string[] = [],
   formats: ReadonlyMap<string, FormatInfo> = BUILTIN_FORMATS,
-  groups: Group[] = [],
 ): Library {
   const byId = new Map(items.map((i) => [i.id, i]))
   const byName = new Map(items.map((i) => [i.name, i]))
-  const projectBy = new Map(projects.map((p) => [p.id, p]))
-  const groupBy = new Map(groups.map((g) => [g.id, g]))
-  const groupPath = (id: string) => {
-    const out: Group[] = []
-    for (let g = groupBy.get(id); g && !out.includes(g); g = g.parent ? groupBy.get(g.parent) : undefined)
-      out.unshift(g)
+  const folderBy = new Map(folders.map((f) => [f.id, f]))
+  const folderPath = (id: string) => {
+    const out: Folder[] = []
+    for (let f = folderBy.get(id); f && !out.includes(f); f = f.parent ? folderBy.get(f.parent) : undefined)
+      out.unshift(f)
     return out
   }
   const below = (id: string) => {
     const ids = new Set([id])
     for (let n = 0; n !== ids.size;) {
       n = ids.size
-      for (const g of groups) if (g.parent && ids.has(g.parent)) ids.add(g.id)
+      for (const f of folders) if (f.parent && ids.has(f.parent)) ids.add(f.id)
     }
     return ids
   }
@@ -325,7 +297,7 @@ export function buildLibrary(
     return back
   })
   const backOf = (it: Item) => linked().get(it.id) ?? []
-  const byProject = once(() => bucket(items, (i) => i.project))
+  const byFolder = once(() => bucket(items, (i) => i.folder))
   const byTag = once(() => {
     const m = new Map<string, Item[]>()
     for (const i of items)
@@ -341,39 +313,33 @@ export function buildLibrary(
     for (const [print, l] of bucket(items, (i) => i.print)) if (print && l.length > 1) for (const i of l) ids.add(i.id)
     return ids
   })
-  const inGroups = new Map<string, Item[]>()
+  const inFolders = new Map<string, Item[]>()
   return {
     today,
     items,
-    projects,
+    folders,
+    folderBy,
+    projects: folders.filter(isProjectLike),
     byId,
     byName,
-    projectBy,
-    groups,
-    groupBy,
     tagCovers,
     pins,
     backOf,
-    inProject: (id) => byProject().get(id) ?? [],
-    inGroup: (id) => {
-      let got = inGroups.get(id)
+    inFolder: (id) => {
+      let got = inFolders.get(id)
       if (!got) {
         const ids = below(id)
-        got = items.filter((i) => i.group !== null && ids.has(i.group))
-        inGroups.set(id, got)
+        got = ids.size === 1 ? (byFolder().get(id) ?? []) : items.filter((i) => i.folder !== null && ids.has(i.folder))
+        inFolders.set(id, got)
       }
       return got
     },
-    inPlace: (place) =>
-      items.filter((i) => i.group === place.group && (place.group !== null || i.project === place.project)),
-    groupsIn: (place) =>
-      groups.filter((g) => g.parent === place.group && (place.group !== null || g.project === place.project)),
-    groupPath,
+    inPlace: (place) => byFolder().get(place.folder) ?? [],
+    foldersIn: (place) => folders.filter((f) => f.parent === place.folder && f.type === null),
+    folderPath,
+    topOf: (id) => (id ? folderPath(id)[0] : undefined),
     placeName: (place) => {
-      const names = [
-        ...(place.project ? [projectBy.get(place.project)?.name ?? place.project] : []),
-        ...(place.group ? groupPath(place.group) : []).map((g) => g.name),
-      ]
+      const names = place.folder ? folderPath(place.folder).map((f) => f.name) : []
       return names.length ? names.join(' / ') : null
     },
     tagGroups: byTag,
@@ -394,23 +360,38 @@ export function newProjectName(lib: Library) {
   return name
 }
 
-export const emptyProject = (id: string, name: string, now = new Date()): Project => ({
+/** project ならプロジェクト、そうでなければ印のないフォルダ */
+export const emptyFolder = (id: string, name: string, place: Place, project = false, now = new Date()): Folder => ({
   id,
   name,
+  type: project ? PROJECT_TYPE : null,
+  parent: place.folder,
   hue: 210,
   mtime: now.getTime(),
   touched: touchedLabel(now, now),
-  cover: [],
+  assets: true,
+  card: [],
+  cover: {},
 })
 
-export const withProject = (lib: Library, p: Project) =>
-  buildLibrary(lib.items, [...lib.projects, p], lib.today, lib.tagCovers, lib.pins, lib.formats, lib.groups)
+const rebuilt = (
+  lib: Library,
+  change: { items?: Item[]; folders?: Folder[]; tagCovers?: Map<string, TagCoverPart[]>; pins?: string[] },
+) =>
+  buildLibrary(
+    change.items ?? lib.items,
+    change.folders ?? lib.folders,
+    lib.today,
+    change.tagCovers ?? lib.tagCovers,
+    change.pins ?? lib.pins,
+    lib.formats,
+  )
 
-export const withGroup = (lib: Library, g: Group) =>
-  buildLibrary(lib.items, lib.projects, lib.today, lib.tagCovers, lib.pins, lib.formats, [...lib.groups, g])
+/** 新しいフォルダを先頭に足す。同じ ID があれば置き換える */
+export const withFolder = (lib: Library, f: Folder) =>
+  rebuilt(lib, { folders: [f, ...lib.folders.filter((x) => x.id !== f.id)] })
 
-export const withToggledPin = (lib: Library, id: string) =>
-  buildLibrary(lib.items, lib.projects, lib.today, lib.tagCovers, toggled(lib.pins, id), lib.formats, lib.groups)
+export const withToggledPin = (lib: Library, id: string) => rebuilt(lib, { pins: toggled(lib.pins, id) })
 
 /** WASM の thumbnail が返した出し方。 */
 export interface ThumbInfo {
@@ -425,8 +406,8 @@ export type Thumbnail =
 
 /** infos は、thumbs と同じときに届いた出し方。 */
 export const withThumbs = (lib: Library, thumbs: Map<string, Thumbnail>, infos = new Map<string, ThumbInfo>()) =>
-  buildLibrary(
-    lib.items.map((item) => {
+  rebuilt(lib, {
+    items: lib.items.map((item) => {
       const info = infos.get(item.id)
       const i = info ? { ...item, fit: info.fit, media: info.media } : item
       const t = thumbs.get(i.id)
@@ -444,13 +425,7 @@ export const withThumbs = (lib: Library, thumbs: Map<string, Thumbnail>, infos =
         jacketSrc: t.jacket,
       }
     }),
-    lib.projects,
-    lib.today,
-    lib.tagCovers,
-    lib.pins,
-    lib.formats,
-    lib.groups,
-  )
+  })
 
 export const retag = (from: string, to: string) => (t: string) =>
   t === from ? to : t.startsWith(from + '/') ? to + t.slice(from.length) : t
@@ -492,52 +467,34 @@ export function withRenamedTag(lib: Library, from: string, to: string, keepFrom 
   )
   const covers = new Map([...lib.tagCovers].filter(([t]) => re(t) === t))
   for (const [t, c] of lib.tagCovers) if (re(t) !== t && (keepFrom || !covers.has(re(t)))) covers.set(re(t), c)
-  return buildLibrary(items, lib.projects, lib.today, covers, lib.pins, lib.formats, lib.groups)
+  return rebuilt(lib, { items, tagCovers: covers })
 }
 
 export const newCardId = () => crypto.randomUUID().replaceAll('-', '')
 
-export const withProjectCover = (lib: Library, id: string, cover: CoverPart[]) =>
-  buildLibrary(
-    lib.items,
-    lib.projects.map((p) => (p.id === id ? { ...p, cover } : p)),
-    lib.today,
-    lib.tagCovers,
-    lib.pins,
-    lib.formats,
-    lib.groups,
-  )
+const withFolderChange = (lib: Library, id: string, change: Partial<Folder>) =>
+  rebuilt(lib, { folders: lib.folders.map((f) => (f.id === id ? { ...f, ...change } : f)) })
+
+export const withCard = (lib: Library, id: string, card: CoverPart[]) => withFolderChange(lib, id, { card })
 
 /** cover を渡さなければ、概要を消す。 */
 export function withTagCover(lib: Library, tag: string, cover?: TagCoverPart[]) {
   const covers = new Map(lib.tagCovers)
   if (cover) covers.set(tag, cover)
   else covers.delete(tag)
-  return buildLibrary(lib.items, lib.projects, lib.today, covers, lib.pins, lib.formats, lib.groups)
+  return rebuilt(lib, { tagCovers: covers })
 }
 
-export const withRenamedProject = (lib: Library, id: string, to: string) =>
-  buildLibrary(
-    lib.items,
-    lib.projects.map((p) => (p.id === id ? { ...p, name: to } : p)),
-    lib.today,
-    lib.tagCovers,
-    lib.pins,
-    lib.formats,
-    lib.groups,
-  )
+export const withRenamedFolder = (lib: Library, id: string, to: string) => withFolderChange(lib, id, { name: to })
 
-/** 中身は所属なしにする。 */
-export const withoutProject = (lib: Library, id: string) =>
-  buildLibrary(
-    lib.items.map((i) => (i.project === id ? { ...i, project: null } : i)),
-    lib.projects.filter((p) => p.id !== id),
-    lib.today,
-    lib.tagCovers,
-    lib.pins,
-    lib.formats,
-    lib.groups.map((g) => (g.project === id ? { ...g, project: null } : g)),
-  )
+/** 中の項目とフォルダは、消したフォルダの親に移す。 */
+export const withoutFolder = (lib: Library, id: string) => {
+  const parent = lib.folderBy.get(id)?.parent ?? null
+  return rebuilt(lib, {
+    items: lib.items.map((i) => (i.folder === id ? { ...i, folder: parent } : i)),
+    folders: lib.folders.flatMap((f) => (f.id === id ? [] : f.parent === id ? [{ ...f, parent }] : [f])),
+  })
+}
 
 export function newNoteName(lib: Library, name = '新しいノート') {
   let n = name
@@ -562,38 +519,24 @@ export const emptyNote = (id: string, name: string, place: Place = ROOT): Item =
 
 export const withItem = (lib: Library, it: Item) => withAdded(lib, [it])
 
-export const withAdded = (lib: Library, items: Item[], projects: Project[] = [], groups: Group[] = []) =>
-  buildLibrary(
-    [...lib.items, ...items],
-    [...projects, ...lib.projects],
-    lib.today,
-    lib.tagCovers,
-    lib.pins,
-    lib.formats,
-    [...lib.groups, ...groups],
-  )
+export const withAdded = (lib: Library, items: Item[], folders: Folder[] = []) =>
+  rebuilt(lib, {
+    items: [...lib.items, ...items],
+    folders: [...folders, ...lib.folders.filter((f) => !folders.some((x) => x.id === f.id))],
+  })
 
 /** タグのない項目の候補を、届いたものに置き換える。 */
 export function withSuggestions(lib: Library, s: Record<string, Suggestion>) {
-  return buildLibrary(
-    lib.items.map((i) => (s[i.id] === i.suggestion ? i : { ...i, suggestion: s[i.id] })),
-    lib.projects,
-    lib.today,
-    lib.tagCovers,
-    lib.pins,
-    lib.formats,
-    lib.groups,
-  )
+  return rebuilt(lib, { items: lib.items.map((i) => (s[i.id] === i.suggestion ? i : { ...i, suggestion: s[i.id] })) })
 }
 
 export function withChanged(
   lib: Library,
   items: Item[],
   removed: string[],
-  projects = lib.projects,
+  folders = lib.folders,
   tagCovers = lib.tagCovers,
   pins = lib.pins,
-  groups = lib.groups,
 ) {
   const gone = new Set(removed)
   const next = new Map(items.map((i) => [i.id, i]))
@@ -608,12 +551,11 @@ export function withChanged(
   const ids = new Set(all.map((i) => i.id))
   return buildLibrary(
     all,
-    projects,
+    folders,
     lib.today,
     tagCovers,
     pins.filter((id) => ids.has(id)),
     lib.formats,
-    groups,
   )
 }
 
@@ -642,11 +584,11 @@ export const newerFirst = (a: Item, b: Item) => a.moved - b.moved || (b.mtime ??
 const faceRank = (lib: Library, it: Item) =>
   it.note ? 2 : it.thumb ? 0 : lib.formats.get(it.ext)?.thumbnail && !it.thumbFailed ? 1 : 3
 
-/** グループの束に重ねて見せる項目。表紙に向くものを先に、新しい順で 3 件まで */
+/** フォルダの束に重ねて見せる項目。表紙に向くものを先に、新しい順で 3 件まで */
 export const facesIn = (lib: Library, items: readonly Item[]) =>
   items.toSorted((a, b) => faceRank(lib, a) - faceRank(lib, b) || newerFirst(a, b)).slice(0, 3)
 
-export const facesOf = (lib: Library, groupId: string) => facesIn(lib, lib.inGroup(groupId))
+export const facesOf = (lib: Library, folderId: string) => facesIn(lib, lib.inFolder(folderId))
 
 export const daysBefore = (today: Date, t: Date) => Math.max(0, Math.round((startOfDay(today) - startOfDay(t)) / DAY))
 
@@ -703,10 +645,10 @@ export function coverOrder(lib: Library) {
   return (a: Item, b: Item) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || newerFirst(a, b)
 }
 
-export function coverOf(lib: Library, p: Project, n: number) {
+export function coverOf(lib: Library, p: Folder, n: number) {
   const pinned = new Set(lib.pins)
   return lib
-    .inProject(p.id)
+    .inFolder(p.id)
     .toSorted(
       (a, b) =>
         Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || Number(a.note) - Number(b.note) || newerFirst(a, b),

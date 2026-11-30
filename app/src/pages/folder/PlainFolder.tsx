@@ -1,7 +1,8 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Group, type Item, facesOf, thumbOf } from '../../model/library'
+import type { Folder } from '../../model/folder'
+import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState, IconButton } from '@patchouli/ui'
@@ -18,28 +19,21 @@ import {
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import { LibraryTree } from '../collection/LibraryTree'
-import type { GroupView } from '.'
 import styles from '../collection/Collection.module.css'
 
-/** グループ。中の項目とサブフォルダのカードを並べる。 */
-export function GroupPage(props: { view: GroupView }) {
-  const { lib } = useLibrary()
-  const g = () => lib().groupBy.get(props.view.id)
-  return <Show when={g()}>{(gr) => <Body group={gr()} />}</Show>
-}
-
-function Body(props: { group: Group }) {
+/** 印のないフォルダ。中の項目とフォルダのカードを並べる。 */
+export function PlainFolder(props: { folder: Folder }) {
   const page = usePage()
   const { lib } = useLibrary()
   const nav = useNav()
-  const id = () => props.group.id
-  const all = () => lib().inGroup(id())
-  const c = createCollection({ kind: 'group', items: all, facets: ['kind', 'tag', 'age', 'state'] })
+  const id = () => props.folder.id
+  const all = () => lib().inFolder(id())
+  const c = createCollection({ kind: 'folder', items: all, facets: ['kind', 'tag', 'age', 'state'] })
   const [flat, setFlat] = createSignal(false)
 
   let scroll!: HTMLDivElement
 
-  const here = () => ({ project: props.group.project, group: id() })
+  const here = () => ({ folder: id() })
   // 絞り込んでいるときは、フォルダの中まで探す
   const deep = () => flat() || c.narrowed()
   const items = createMemo(() => c.arrange(deep() ? all() : lib().inPlace(here())))
@@ -47,7 +41,7 @@ function Body(props: { group: Group }) {
     deep()
       ? []
       : lib()
-          .groupsIn(here())
+          .foldersIn(here())
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
   const order = createMemo(() => items().map((it) => it.id))
@@ -83,15 +77,15 @@ function Body(props: { group: Group }) {
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
-                <FolderSection label="グループ" count={folders().length}>
+                <FolderSection label="フォルダ" count={folders().length}>
                   <For each={folders()}>
                     {(f) => (
                       <FolderCard
                         name={f.name}
-                        count={lib().inGroup(f.id).length}
+                        count={lib().inFolder(f.id).length}
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
-                        onOpen={() => page.open({ s: 'group', id: f.id })}
+                        onOpen={() => page.open({ s: 'folder', id: f.id })}
                       />
                     )}
                   </For>

@@ -71,7 +71,7 @@ export const itemIcon = (it: Item): IconName =>
 
 const section = (xs: MenuEntry[]): MenuEntry[] => (xs.length ? ['separator', ...xs] : [])
 
-/** 項目の右クリックメニュー。所属の変更・タグの追加・名前の変更は、メニューを閉じてから続きを出す。 */
+/** 項目の右クリックメニュー。フォルダの変更・タグの追加・名前の変更は、メニューを閉じてから続きを出す。 */
 export function ItemMenu(props: ItemMenuProps) {
   const [step, setStep] = createSignal<'menu' | Next>(untrack(() => (props.rename ? 'rename' : 'menu')))
   const key = (k: string) => (props.keys ? k : undefined)
@@ -127,7 +127,7 @@ export function ItemMenu(props: ItemMenuProps) {
       ...(page
         ? [
             {
-              label: '所属を変更',
+              label: 'フォルダを変更',
               icon: 'move' as const,
               onSelect: () => {
                 next = 'place'

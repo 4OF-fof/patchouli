@@ -13,7 +13,6 @@ import { BUILTIN_NOTES } from '../plugins/builtin'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
 import type { Blocker, HoverHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
-import type { Folder } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from './view'
 import { noteSyntax as syntaxFor } from '../editor/codeView'
@@ -41,7 +40,6 @@ export interface PluginsDeps {
   screens: Accessor<ScreenInfo[]>
   setScreens: (s: ScreenInfo[]) => void
   setSmartFolders: (f: SmartFolder[]) => void
-  folders: Accessor<Folder[]>
   selection: Selection
   go: (v: View) => void
   /** 重ねて表示で開く。 */
@@ -163,7 +161,7 @@ export function createPlugins(d: PluginsDeps) {
       openWith(screenView(s, 'screen', opts?.items ?? [], opts?.state), s.tab ? opts : undefined)
     },
     openFolder: (id, opts) => {
-      if (!d.folders().some((f) => f.id === id)) throw new Error(`ID「${id}」の拡張フォルダが見つかりません`)
+      if (!d.lib().folderBy.has(id)) throw new Error(`ID「${id}」のフォルダが見つかりません`)
       open({ s: 'folder', id, ...(opts?.state !== undefined && { state: opts.state }) }, opts)
     },
     pickItems,

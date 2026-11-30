@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use cache::{Cache, Row, Sig};
-use folder::StoredFolder;
+pub use folder::StoredFolder;
 use orphan::Orphan;
 
 use crate::plugin::{Fit, FormatInfo, IconSet, LinkInfo, Media, NotesInfo, Registry, ScriptInfo};
@@ -70,9 +70,8 @@ pub struct StoredItem {
     pub note: bool,
     pub name: String,
     pub ext: String,
-    /// プロジェクトの ID
-    pub project: Option<String>,
-    pub group: Option<String>,
+    /// 入っているいちばん内側のフォルダの ID。ライブラリの直下なら None
+    pub folder: Option<String>,
     pub tags: Vec<String>,
     pub memo: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -143,36 +142,11 @@ pub struct CustomThumb {
     pub stamp: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StoredProject {
-    pub id: String,
-    pub name: String,
-    pub cover: Value,
-    pub mtime: f64,
-    /// 中のファイルを素材として扱う拡張フォルダの種類
-    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StoredGroup {
-    pub id: String,
-    pub name: String,
-    /// プロジェクトの ID
-    pub project: Option<String>,
-    pub parent: Option<String>,
-    pub dir: PathBuf,
-    pub mtime: f64,
-}
-
-/// 素材を置く場所。project はプロジェクトの ID。group があれば、project はそのグループのものに合わせる
+/// 素材を置く場所。folder はフォルダの ID で、None ならライブラリの直下
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Place {
-    pub project: Option<String>,
-    pub group: Option<String>,
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -188,9 +162,7 @@ pub struct LibraryState {
 pub struct Opened {
     pub root: PathBuf,
     pub items: Vec<StoredItem>,
-    pub projects: Vec<StoredProject>,
     pub folders: Vec<StoredFolder>,
-    pub groups: Vec<StoredGroup>,
     pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
     pub orphans: Vec<Orphan>,
@@ -211,9 +183,7 @@ pub struct Opened {
 
 pub struct Scan {
     pub items: Vec<Row>,
-    pub projects: Vec<StoredProject>,
     pub folders: Vec<StoredFolder>,
-    pub groups: Vec<StoredGroup>,
     pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
     pub orphans: Vec<Orphan>,
@@ -226,11 +196,7 @@ pub struct Changes {
     pub items: Vec<StoredItem>,
     pub removed: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub projects: Option<Vec<StoredProject>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub folders: Option<Vec<StoredFolder>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub groups: Option<Vec<StoredGroup>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state: Option<LibraryState>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -250,9 +216,7 @@ impl Changes {
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
             && self.removed.is_empty()
-            && self.projects.is_none()
             && self.folders.is_none()
-            && self.groups.is_none()
             && self.state.is_none()
             && self.tag_covers.is_none()
             && self.orphans.is_none()
@@ -405,18 +369,14 @@ impl Library {
             .load()?
             .unwrap_or_else(|| crate::library::cache::Snapshot {
                 rows: Vec::new(),
-                projects: Vec::new(),
                 folders: Vec::new(),
-                groups: Vec::new(),
                 state: LibraryState::default(),
                 tag_covers: Map::new(),
             });
         Ok(Opened {
             root: self.root.clone(),
             items: snap.rows.into_iter().map(|r| r.item).collect(),
-            projects: snap.projects,
             folders: snap.folders,
-            groups: snap.groups,
             state: snap.state,
             tag_covers: snap.tag_covers,
             orphans: self.orphans.clone(),
@@ -522,9 +482,7 @@ impl Library {
             Opened {
                 root: root.to_owned(),
                 items,
-                projects: snap.projects,
                 folders: snap.folders,
-                groups: snap.groups,
                 state: snap.state,
                 tag_covers: snap.tag_covers,
                 orphans: vec![],
@@ -558,11 +516,9 @@ impl Library {
             known: &known,
             tend: orphan::Tend::new(root, &known),
             items: Vec::new(),
-            groups: Vec::new(),
+            folders: Vec::new(),
             problems: Vec::new(),
         };
-        let mut projects: Vec<StoredProject> = Vec::new();
-        let mut folders: Vec<StoredFolder> = Vec::new();
 
         for Listed {
             path,
@@ -571,8 +527,7 @@ impl Library {
         } in list_dir(root, &mut f)
         {
             if !is_dir {
-                let row =
-                    lib.read_item(&path, None, None, known.get(&path), times, &mut f.problems);
+                let row = lib.read_item(&path, None, known.get(&path), times, &mut f.problems);
                 f.items.extend(row);
                 continue;
             }
@@ -585,77 +540,39 @@ impl Library {
                     continue;
                 }
             };
-            let taken = |id: &str| {
-                projects.iter().any(|p| p.id == id) || folders.iter().any(|x| x.id == id)
-            };
             if let Some(kind) = m.as_ref().and_then(folder::closed_kind).map(str::to_owned) {
                 let found = folder::read(
                     &path,
                     &meta,
                     m.unwrap_or_default(),
                     kind,
-                    taken,
+                    |id| f.folders.iter().any(|x| x.id == id),
                     &mut f.problems,
                 );
-                folders.push(found);
+                f.folders.push(found);
                 continue;
             }
-            let kind = m.as_ref().and_then(folder::kind_of).map(str::to_owned);
-            let project = kind.is_some()
-                || m.as_ref()
-                    .is_some_and(|m| m.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE));
-            if !project {
-                lib.read_group(&path, None, None, m, &mut f);
-                continue;
-            }
-            let mut m = m.unwrap_or_default();
-            let name = name_of(&path);
-            // ID がないものと、コピーで ID が重なったあとのほうには新しい ID を書く。照合用の値を消して put_print に書かせる
-            let id = m
-                .get(ID_KEY)
-                .and_then(Value::as_str)
-                .filter(|id| check_name(id).is_ok() && !taken(id))
+            let kind = m
+                .as_ref()
+                .and_then(folder::kind_of)
                 .map(str::to_owned)
-                .unwrap_or_else(|| {
-                    let id = new_id();
-                    m.insert(ID_KEY.into(), json!(id));
-                    m.remove(PRINT_KEY);
-                    id
+                .or_else(|| {
+                    m.as_ref()
+                        .is_some_and(|m| {
+                            m.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
+                        })
+                        .then(|| PROJECT_TYPE.to_owned())
                 });
-            let (cover, cover_mtime) = cover::read(&lib.cards_dir(&id), &mut f.problems);
-            let from = f.items.len();
-            let kids = lib.read_dir(&path, Some(&id), None, &mut f);
-            put_print(&meta, &mut m, kids, &mut f.problems);
-            let mtime = f.items[from..].iter().map(|r| r.item.mtime).fold(
-                mtime_of(&path).max(mtime_of(&meta)).max(cover_mtime),
-                f64::max,
-            );
-            if let Some(kind) = &kind {
-                folders.push(StoredFolder {
-                    id: id.clone(),
-                    name: name.clone(),
-                    kind: kind.clone(),
-                    cover: folder::FolderCover::of(&m),
-                    mtime,
-                    assets: true,
-                });
-            }
-            projects.push(StoredProject {
-                id,
-                name,
-                cover,
-                mtime,
-                kind,
-            });
+            lib.read_folder(&path, None, kind, m, &mut f);
         }
         let Found {
             items,
-            mut groups,
+            mut folders,
             mut problems,
             tend,
             ..
         } = f;
-        groups.sort_by(|a, b| a.dir.cmp(&b.dir));
+        folders.sort_by(|a, b| a.dir.cmp(&b.dir));
 
         let state_path = lib.state_path();
         let state = match read_json(&state_path) {
@@ -677,9 +594,7 @@ impl Library {
             lib,
             Scan {
                 items,
-                projects,
                 folders,
-                groups,
                 state,
                 tag_covers,
                 orphans,
@@ -689,20 +604,14 @@ impl Library {
     }
 
     pub fn opened(&self, scan: Scan) -> Opened {
-        logged(self.cache.replace(
-            &scan.items,
-            &scan.projects,
-            &scan.folders,
-            &scan.groups,
-            &scan.state,
-            &scan.tag_covers,
-        ));
+        logged(
+            self.cache
+                .replace(&scan.items, &scan.folders, &scan.state, &scan.tag_covers),
+        );
         Opened {
             root: self.root.clone(),
             items: scan.items.into_iter().map(|r| r.item).collect(),
-            projects: scan.projects,
             folders: scan.folders,
-            groups: scan.groups,
             state: scan.state,
             tag_covers: scan.tag_covers,
             orphans: scan.orphans,
@@ -721,9 +630,7 @@ impl Library {
     /// 写しを読めないときは、比べられないので何も変えずに Err を返す。
     pub fn apply(&mut self, fresh: Library, scan: Scan) -> Result<Changes, String> {
         let before = self.cache.rows()?;
-        let was_projects = self.cache.projects()?;
         let was_folders = self.cache.folders()?;
-        let was_groups = self.cache.groups()?;
         let was_state = self.cache.state()?;
         let was_covers = self.cache.tag_covers()?;
         let touched = self.touched.take().unwrap_or_default();
@@ -790,45 +697,17 @@ impl Library {
         }
         self.entries = entries;
 
-        let was = was_projects;
-        let kept = |name: &str| touched.contains(&self.root.join(name));
-        let mut projects: Vec<StoredProject> = scan
-            .projects
-            .into_iter()
-            .filter(|p| !kept(&p.name))
-            .chain(was.iter().filter(|p| kept(&p.name)).cloned())
-            .collect();
-        projects.sort_by(|a, b| a.name.cmp(&b.name));
-        if serde_json::to_value(&projects).ok() != serde_json::to_value(&was).ok() {
-            logged(self.cache.replace_projects(&projects));
-            changes.projects = Some(projects);
-        }
-
         let was = was_folders;
         let mut folders: Vec<StoredFolder> = scan
             .folders
             .into_iter()
-            .filter(|x| !kept(&x.name))
-            .chain(was.iter().filter(|x| kept(&x.name)).cloned())
+            .filter(|x| !touched.contains(&x.dir))
+            .chain(was.iter().filter(|x| touched.contains(&x.dir)).cloned())
             .collect();
-        folders.sort_by(|a, b| a.name.cmp(&b.name));
+        folders.sort_by(|a, b| a.dir.cmp(&b.dir));
         if serde_json::to_value(&folders).ok() != serde_json::to_value(&was).ok() {
             logged(self.cache.replace_folders(&folders));
             changes.folders = Some(folders);
-        }
-
-        let mut was = was_groups;
-        was.sort_by(|a, b| a.dir.cmp(&b.dir));
-        let mut groups: Vec<StoredGroup> = scan
-            .groups
-            .into_iter()
-            .filter(|g| !touched.contains(&g.dir))
-            .chain(was.iter().filter(|g| touched.contains(&g.dir)).cloned())
-            .collect();
-        groups.sort_by(|a, b| a.dir.cmp(&b.dir));
-        if serde_json::to_value(&groups).ok() != serde_json::to_value(&was).ok() {
-            logged(self.cache.replace_groups(&groups));
-            changes.groups = Some(groups);
         }
 
         if !touched.contains(&self.state_path())
@@ -856,10 +735,10 @@ impl Library {
             .folders()?
             .into_iter()
             .map(|f| {
-                if !names.contains(&f.name) {
+                if f.parent.is_some() || f.extension().is_none() || !names.contains(&f.name) {
                     return f;
                 }
-                let fresh = folder::touched(&self.root, &f);
+                let fresh = folder::touched(&f);
                 changed |= fresh.mtime != f.mtime;
                 fresh
             })
@@ -882,14 +761,8 @@ impl Library {
         }
     }
 
-    /// 直下の項目とグループを読み、その ID を返す。
-    fn read_dir(
-        &mut self,
-        dir: &Path,
-        project: Option<&str>,
-        group: Option<&str>,
-        f: &mut Found,
-    ) -> Vec<String> {
+    /// 直下の項目とフォルダを読み、その ID を返す。folder は dir のフォルダの ID。
+    fn read_dir(&mut self, dir: &Path, folder: Option<&str>, f: &mut Found) -> Vec<String> {
         let mut kids = Vec::new();
         for Listed {
             path,
@@ -914,16 +787,9 @@ impl Library {
                     ));
                     continue;
                 }
-                kids.extend(self.read_group(&path, project, group, m, f));
+                kids.extend(self.read_folder(&path, folder, None, m, f));
             } else {
-                let row = self.read_item(
-                    &path,
-                    project,
-                    group,
-                    f.known.get(&path),
-                    times,
-                    &mut f.problems,
-                );
+                let row = self.read_item(&path, folder, f.known.get(&path), times, &mut f.problems);
                 if let Some(r) = row {
                     kids.push(r.item.id.clone());
                     f.items.push(r);
@@ -933,12 +799,13 @@ impl Library {
         kids
     }
 
-    /// グループのフォルダを読む。.meta がなければ ID を書く。コピーで ID が重なったら、あとのほうに新しい ID を書く。
-    fn read_group(
+    /// 中を素材として扱うフォルダを読む。kind はフォルダの種類。.meta がなければ ID を書く。
+    /// コピーで ID が重なったら、あとのほうに新しい ID を書き、照合用の値を消して put_print に書かせる。
+    fn read_folder(
         &mut self,
         dir: &Path,
-        project: Option<&str>,
         parent: Option<&str>,
+        kind: Option<String>,
         meta: Option<Map<String, Value>>,
         f: &mut Found,
     ) -> Option<String> {
@@ -946,7 +813,7 @@ impl Library {
         let id = m
             .get(ID_KEY)
             .and_then(Value::as_str)
-            .filter(|id| check_name(id).is_ok() && !f.groups.iter().any(|g| g.id == *id))
+            .filter(|id| check_name(id).is_ok() && !f.folders.iter().any(|x| x.id == *id))
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 let id = new_id();
@@ -954,31 +821,42 @@ impl Library {
                 m.remove(PRINT_KEY);
                 id
             });
-        let at = f.groups.len();
-        f.groups.push(StoredGroup {
+        let (card, card_mtime) = if kind.as_deref() == Some(PROJECT_TYPE) {
+            cover::read(&self.cards_dir(&id), &mut f.problems)
+        } else {
+            (Value::Null, 0.0)
+        };
+        let at = f.folders.len();
+        f.folders.push(StoredFolder {
             id: id.clone(),
             name: name_of(dir),
-            project: project.map(str::to_owned),
+            cover: if kind.as_deref().is_some_and(folder::is_kind) {
+                folder::FolderCover::of(&m)
+            } else {
+                folder::FolderCover::default()
+            },
+            kind,
             parent: parent.map(str::to_owned),
             dir: dir.to_owned(),
             mtime: 0.0,
+            assets: true,
+            card,
         });
         let from = f.items.len();
-        let kids = self.read_dir(dir, project, Some(&id), f);
+        let kids = self.read_dir(dir, Some(&id), f);
         let meta = meta_path(dir);
         put_print(&meta, &mut m, kids, &mut f.problems);
-        f.groups[at].mtime = f.items[from..]
+        f.folders[at].mtime = f.items[from..]
             .iter()
             .map(|r| r.item.mtime)
-            .fold(mtime_of(dir).max(mtime_of(&meta)), f64::max);
+            .fold(mtime_of(dir).max(mtime_of(&meta)).max(card_mtime), f64::max);
         Some(id)
     }
 
     pub fn read_item(
         &mut self,
         path: &Path,
-        project: Option<&str>,
-        group: Option<&str>,
+        folder: Option<&str>,
         known: Option<&Row>,
         times: Option<(f64, f64)>,
         problems: &mut Vec<String>,
@@ -1005,8 +883,7 @@ impl Library {
                 },
             );
             let mut k = k.clone();
-            k.item.project = project.map(str::to_owned);
-            k.item.group = group.map(str::to_owned);
+            k.item.folder = folder.map(str::to_owned);
             return Some(k);
         }
         let name = path
@@ -1065,8 +942,7 @@ impl Library {
             note,
             name,
             ext,
-            project: project.map(str::to_owned),
-            group: group.map(str::to_owned),
+            folder: folder.map(str::to_owned),
             tags: r.tags,
             memo: r.memo,
             url: r.url,
@@ -1232,8 +1108,8 @@ impl Library {
         self.ensure_saved(id)?;
         let from = self.entry(id)?.path.clone();
         let row = self.row_of(&from)?;
-        let (dir, project, group) = self.place_dir(place)?;
-        if row.item.project == project && row.item.group == group {
+        let (dir, folder) = self.place_dir(place)?;
+        if row.item.folder == folder {
             return Ok(row.item);
         }
         let name = from.file_name().ok_or("ファイル名がありません")?;
@@ -1244,39 +1120,27 @@ impl Library {
         );
         let to = dir.join(name);
         let it = self.relocate(id, row, &to, taken, |it| {
-            (it.project, it.group) = (project, group);
+            it.folder = folder;
         })?;
         self.reprint([from.parent().unwrap_or(&self.root).to_owned(), dir]);
         Ok(it)
     }
 
-    /// 置き場所のフォルダと、そこに置いた素材の project・group。
-    pub fn place_dir(
-        &self,
-        place: &Place,
-    ) -> Result<(PathBuf, Option<String>, Option<String>), String> {
-        if let Some(id) = &place.group {
-            let g = self
-                .cache
-                .group(id)?
-                .ok_or_else(|| format!("ID「{id}」のグループが見つかりません"))?;
-            if !store::is_dir(&g.dir) {
-                return Err(format!("グループ「{}」が見つかりません", g.name));
-            }
-            return Ok((g.dir, g.project, Some(g.id)));
+    /// 置き場所の場所と、そこに置いた素材の folder。
+    pub fn place_dir(&self, place: &Place) -> Result<(PathBuf, Option<String>), String> {
+        let Some(id) = &place.folder else {
+            return Ok((self.root.clone(), None));
+        };
+        let (f, dir) = self.folder(id)?;
+        if !f.assets {
+            return Err(format!("「{}」の中には項目を置けません", f.name));
         }
-        match &place.project {
-            Some(id) => {
-                let (p, d) = self.project(id)?;
-                Ok((d, Some(p.id), None))
-            }
-            None => Ok((self.root.clone(), None, None)),
-        }
+        Ok((dir, Some(f.id)))
     }
 
     pub fn place_name(&self, dir: &Path) -> String {
         if dir == self.root {
-            "所属なし".into()
+            "フォルダなし".into()
         } else {
             name_of(dir)
         }
@@ -1566,94 +1430,87 @@ impl Library {
         Ok(())
     }
 
-    fn project_dir(&self, name: &str) -> Result<PathBuf, String> {
-        check_name(name)?;
-        let dir = self.root.join(name);
-        if read_json(&meta_path(&dir))
-            .ok()
-            .flatten()
-            .is_some_and(|m| folder::closed_kind(&m).is_some())
-        {
-            return Err(format!("「{name}」は拡張フォルダです"));
-        }
-        Ok(dir)
-    }
-
-    /// ID のプロジェクトと、その場所。
-    pub fn project(&self, id: &str) -> Result<(StoredProject, PathBuf), String> {
-        let p = self
-            .cache
-            .projects()?
-            .into_iter()
-            .find(|p| p.id == id)
-            .ok_or_else(|| format!("ID「{id}」のプロジェクトが見つかりません"))?;
-        let dir = self.root.join(&p.name);
-        if !store::is_dir(&dir) {
-            return Err(format!("プロジェクト「{}」が見つかりません", p.name));
-        }
-        Ok((p, dir))
-    }
-
-    /// ID の拡張フォルダと、その場所。
+    /// ID のフォルダと、その場所。
     pub fn folder(&self, id: &str) -> Result<(StoredFolder, PathBuf), String> {
         let f = self
             .cache
-            .folders()?
-            .into_iter()
-            .find(|f| f.id == id)
-            .ok_or_else(|| format!("ID「{id}」の拡張フォルダが見つかりません"))?;
-        let dir = self.root.join(&f.name);
-        if !store::is_dir(&dir) {
-            return Err(format!("拡張フォルダ「{}」が見つかりません", f.name));
+            .folder(id)?
+            .ok_or_else(|| format!("ID「{id}」のフォルダが見つかりません"))?;
+        if !store::is_dir(&f.dir) {
+            return Err(format!("フォルダ「{}」が見つかりません", f.name));
         }
+        let dir = f.dir.clone();
         Ok((f, dir))
     }
 
-    /// ライブラリの直下に拡張フォルダを作る。同じ名前があれば番号を付ける。
-    /// assets なら印を書き、種類付きのプロジェクトとしても写しに載せる。
+    /// place の中にフォルダを作る。同じ名前があれば番号を付ける。kind は種類で、None なら印のないフォルダ。
+    /// プロジェクトと拡張フォルダはライブラリの直下にだけ作れる。拡張フォルダは assets なら中を素材として扱う印を書く。
     pub fn create_folder(
         &mut self,
-        kind: &str,
         base: &str,
+        place: &Place,
+        kind: Option<&str>,
         assets: bool,
     ) -> Result<StoredFolder, String> {
         check_name(base)?;
-        if !folder::is_kind(kind) {
-            return Err(format!("種類「{kind}」の拡張フォルダは作れません"));
+        let extension = kind.filter(|k| folder::is_kind(k));
+        if let Some(k) = kind
+            && k.is_empty()
+        {
+            return Err("種類が空です".into());
         }
+        if kind.is_some() && place.folder.is_some() {
+            return Err(format!(
+                "種類「{}」のフォルダは、ライブラリの直下にだけ作れます",
+                kind.unwrap_or_default()
+            ));
+        }
+        let (parent, parent_id) = self.place_dir(place)?;
+        let assets = extension.is_none() || assets;
         let name = numbered(base, |n| {
-            let d = self.root.join(n);
+            let d = parent.join(n);
             store::exists(&d) || store::exists(&meta_path(&d))
         });
-        let dir = self.root.join(&name);
+        let dir = parent.join(&name);
         let meta = meta_path(&dir);
         store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let id = new_id();
-        let mut m = folder::new_meta(&id, kind);
+        let mut m = match extension {
+            Some(k) => folder::new_meta(&id, k),
+            None => {
+                let mut m = Map::new();
+                m.insert(ID_KEY.into(), json!(id));
+                if let Some(k) = kind {
+                    m.insert(TYPE_KEY.into(), json!(k));
+                }
+                m
+            }
+        };
         if assets {
-            m.insert(folder::ASSETS_KEY.into(), json!(true));
+            if extension.is_some() {
+                m.insert(folder::ASSETS_KEY.into(), json!(true));
+            }
             m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
         }
         write_json(&meta, &m)?;
         let f = StoredFolder {
             id,
             name,
-            kind: kind.to_owned(),
-            cover: folder::FolderCover::default(),
+            kind: kind.map(str::to_owned),
+            parent: parent_id,
+            dir: dir.clone(),
             mtime: mtime_of(&meta),
             assets,
+            card: if kind == Some(PROJECT_TYPE) {
+                json!([])
+            } else {
+                Value::Null
+            },
+            cover: folder::FolderCover::default(),
         };
         self.mark(&dir);
-        if assets {
-            logged(self.cache.put_project(&StoredProject {
-                id: f.id.clone(),
-                name: f.name.clone(),
-                cover: json!([]),
-                mtime: f.mtime,
-                kind: Some(f.kind.clone()),
-            }));
-        }
         logged(self.cache.put_folder(&f));
+        self.reprint([parent]);
         Ok(f)
     }
 
@@ -1664,81 +1521,58 @@ impl Library {
         cover: folder::FolderCover,
     ) -> Result<StoredFolder, String> {
         let (f, dir) = self.folder(id)?;
+        if f.extension().is_none() {
+            return Err(format!("「{}」は拡張フォルダではありません", f.name));
+        }
         if let Some(image) = &cover.image {
             folder::inner(&dir, image)?;
         }
         let meta = meta_path(&dir);
         folder::put_cover(&meta, &cover)?;
         self.mark(&dir);
-        let f = folder::covered(&self.root, &f, cover);
+        let f = folder::covered(&f, cover);
         logged(self.cache.put_folder(&f));
         Ok(f)
     }
 
+    /// フォルダと .meta の名前を変える。中の項目は、次に突き合わせたときに読み直す。
     pub fn rename_folder(&mut self, id: &str, to: &str) -> Result<(), String> {
         check_name(to)?;
         let (f, dir) = self.folder(id)?;
         if f.name == to {
             return Ok(());
         }
-        let target = self.root.join(to);
+        let target = dir.parent().unwrap_or(&self.root).join(to);
         if store::exists(&target) || store::exists(&meta_path(&target)) {
             return Err(format!("「{to}」はすでに存在します"));
         }
         store::rename(&dir, &target).map_err(|e| format!("{}: {e}", dir.display()))?;
         let meta = meta_path(&dir);
-        if let Err(e) = store::rename(&meta, &meta_path(&target)) {
+        if store::exists(&meta)
+            && let Err(e) = store::rename(&meta, &meta_path(&target))
+        {
             let _ = store::rename(&target, &dir);
             return Err(format!("{}: {e}", meta.display()));
-        }
-        // 写しの表は名前が鍵なので、行を差し替える
-        let renamed = StoredFolder {
-            name: to.to_owned(),
-            ..f
-        };
-        logged(self.cache.folders().and_then(|fs| {
-            let fs: Vec<_> = fs
-                .into_iter()
-                .map(|x| {
-                    if x.id == renamed.id {
-                        renamed.clone()
-                    } else {
-                        x
-                    }
-                })
-                .collect();
-            self.cache.replace_folders(&fs)
-        }));
-        if renamed.assets {
-            logged(self.cache.projects().and_then(|ps| {
-                let ps: Vec<_> = ps
-                    .into_iter()
-                    .map(|p| {
-                        if p.id == renamed.id {
-                            StoredProject {
-                                name: renamed.name.clone(),
-                                ..p
-                            }
-                        } else {
-                            p
-                        }
-                    })
-                    .collect();
-                self.cache.replace_projects(&ps)
-            }));
         }
         Ok(())
     }
 
-    /// フォルダと .meta、概要のカードをまとめてごみ箱に移す。
+    /// プロジェクトは中のファイルとフォルダをルートの直下に移してから、拡張フォルダは中ごと、.meta と概要のカードと一緒にごみ箱に移す。
+    /// 印のないフォルダは消せない。中の項目は、次に突き合わせたときに読み直す。
     pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
-        let (_, dir) = self.folder(id)?;
-        self.trash_project(&dir)
+        let (f, dir) = self.folder(id)?;
+        if f.is_project() {
+            self.empty_project(&dir)
+        } else if f.extension().is_some() {
+            self.trash_folder(&dir)
+        } else {
+            Err(format!("フォルダ「{}」は消せません", f.name))
+        }
     }
 
     pub fn create_note(&mut self, name: &str, place: &Place) -> Result<StoredItem, String> {
         check_name(name)?;
-        let (dir, project, group) = self.place_dir(place)?;
+        let (dir, folder) = self.place_dir(place)?;
         // 画面の知らないファイルがあっても作れるよう、かぶったら番号を付ける
         let name = numbered(name, |n| {
             store::exists(&dir.join(format!("{n}.{NOTE_EXT}")))
@@ -1767,8 +1601,7 @@ impl Library {
             note: true,
             name,
             ext: NOTE_EXT.into(),
-            project,
-            group,
+            folder,
             tags: vec![],
             memo: String::new(),
             url: None,
@@ -1797,70 +1630,19 @@ impl Library {
         Ok(item)
     }
 
-    pub fn create_project(&mut self, name: &str) -> Result<StoredProject, String> {
-        let dir = self.project_dir(name)?;
-        let meta = meta_path(&dir);
-        if store::exists(&dir) || store::exists(&meta) {
-            return Err(format!("プロジェクト「{name}」はすでに存在します"));
+    /// プロジェクトの概要のカードを書く。
+    pub fn save_card(&mut self, id: &str, card: Value) -> Result<(), String> {
+        let (mut f, dir) = self.folder(id)?;
+        if !f.is_project() {
+            return Err(format!("「{}」はプロジェクトではありません", f.name));
         }
-        store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let id = new_id();
-        let mut m = Map::new();
-        m.insert(ID_KEY.into(), json!(id));
-        m.insert(TYPE_KEY.into(), json!(PROJECT_TYPE));
-        m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
-        write_json(&meta, &m)?;
-        let p = StoredProject {
-            id,
-            name: name.to_owned(),
-            cover: json!([]),
-            mtime: mtime_of(&meta),
-            kind: None,
-        };
-        self.mark(&dir);
-        logged(self.cache.put_project(&p));
-        Ok(p)
-    }
-
-    /// place の中にグループのフォルダを作る。同じ名前があれば番号を付ける。
-    pub fn create_group(&mut self, base: &str, place: &Place) -> Result<StoredGroup, String> {
-        check_name(base)?;
-        let (parent, project, group) = self.place_dir(place)?;
-        let name = numbered(base, |n| {
-            let d = parent.join(n);
-            store::exists(&d) || store::exists(&meta_path(&d))
-        });
-        let dir = parent.join(&name);
-        store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let id = new_id();
-        let meta = meta_path(&dir);
-        let mut m = Map::new();
-        m.insert(ID_KEY.into(), json!(id));
-        m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
-        write_json(&meta, &m)?;
-        let g = StoredGroup {
-            id,
-            name,
-            project,
-            parent: group,
-            dir: dir.clone(),
-            mtime: mtime_of(&meta),
-        };
-        self.mark(&dir);
-        logged(self.cache.put_group(&g));
-        self.reprint([parent]);
-        Ok(g)
-    }
-
-    pub fn save_project(&mut self, id: &str, cover: Value) -> Result<(), String> {
-        let (mut p, dir) = self.project(id)?;
         check_name(id)?;
         let cards = self.cards_dir(id);
-        cover::write(&cards, &cover)?;
+        cover::write(&cards, &card)?;
         self.mark(&dir);
-        p.cover = cover;
-        p.mtime = p.mtime.max(mtime_of(&cards.join(cover::LAYOUT)));
-        logged(self.cache.put_project(&p));
+        f.card = card;
+        f.mtime = f.mtime.max(mtime_of(&cards.join(cover::LAYOUT)));
+        logged(self.cache.put_folder(&f));
         Ok(())
     }
 
@@ -2020,28 +1802,10 @@ impl Library {
         );
     }
 
-    /// フォルダと .meta の名前を変える。中の項目は、次に突き合わせたときに読み直す。
-    pub fn rename_project(&mut self, id: &str, to: &str) -> Result<(), String> {
-        let (_, dir) = self.project(id)?;
-        let target = self.project_dir(to)?;
-        if store::exists(&target) || store::exists(&meta_path(&target)) {
-            return Err(format!("「{to}」はすでに存在します"));
-        }
-        store::rename(&dir, &target).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let meta = meta_path(&dir);
-        if store::exists(&meta)
-            && let Err(e) = store::rename(&meta, &meta_path(&target))
-        {
-            let _ = store::rename(&target, &dir);
-            return Err(format!("{}: {e}", meta.display()));
-        }
-        Ok(())
-    }
-
     /// 中のファイルとフォルダをルートの直下に移し、残ったフォルダと .meta、概要のカードをごみ箱に移す。
-    /// ルートに同じ名前があれば、番号を付けて移す。中の項目は、次に突き合わせたときに読み直す。
-    pub fn delete_project(&mut self, id: &str) -> Result<(), String> {
-        let (_, dir) = self.project(id)?;
+    /// ルートに同じ名前があれば、番号を付けて移す。
+    fn empty_project(&mut self, dir: &Path) -> Result<(), String> {
+        let dir = dir.to_owned();
         let rd = store::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
         let mut put = |from: PathBuf, to: PathBuf| match store::rename(&from, &to) {
@@ -2070,7 +1834,7 @@ impl Library {
         }
         let r = match failed {
             Some(e) => Err(e),
-            None => self.trash_project(&dir),
+            None => self.trash_folder(&dir),
         };
         if r.is_err() {
             for (from, to) in moved.into_iter().rev() {
@@ -2080,7 +1844,7 @@ impl Library {
         r
     }
 
-    fn trash_project(&self, dir: &Path) -> Result<(), String> {
+    fn trash_folder(&self, dir: &Path) -> Result<(), String> {
         let meta = meta_path(dir);
         let mut gone = vec![dir.to_owned()];
         let cards = read_json(&meta)?
@@ -2186,7 +1950,7 @@ struct Found<'a> {
     known: &'a HashMap<PathBuf, Row>,
     tend: orphan::Tend<'a>,
     items: Vec<Row>,
-    groups: Vec<StoredGroup>,
+    folders: Vec<StoredFolder>,
     problems: Vec<String>,
 }
 

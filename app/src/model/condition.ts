@@ -1,7 +1,7 @@
 import { type Item, hasTag } from './library'
 import { fold } from './search'
 
-export type Field = 'kind' | 'tag' | 'project' | 'age' | 'state'
+export type Field = 'kind' | 'tag' | 'folder' | 'age' | 'state'
 
 /** any はいずれか、all はすべて、none はいずれでもない */
 export type Op = 'any' | 'all' | 'none'
@@ -30,12 +30,12 @@ export interface Condition {
 
 export const NO_CONDITION: Condition = { name: '', match: 'all', rules: [] }
 
-export const FIELDS: readonly Field[] = ['kind', 'tag', 'project', 'age', 'state']
+export const FIELDS: readonly Field[] = ['kind', 'tag', 'folder', 'age', 'state']
 
 export const FIELD_LABELS: Record<Field, string> = {
   kind: '種類',
   tag: 'タグ',
-  project: 'プロジェクト',
+  folder: 'フォルダ',
   age: '更新日',
   state: '状態',
 }
@@ -66,25 +66,25 @@ export const opLabel = (f: Field, op: Op) =>
 const isAge = (v: string): v is Age => v in AGE_LABELS
 const isState = (v: string): v is State => v in STATE_LABELS
 
-/** プロジェクトの ID から名前を引く。project の値はプロジェクトの ID */
-export type ProjectName = (id: string) => string | undefined
+/** フォルダの ID から名前を引く。folder の値はフォルダの ID */
+export type FolderName = (id: string) => string | undefined
 
 /** 札や候補に出す名前。タグは「# 写真」 */
-export const valueLabel = (f: Field, v: string, projectName: ProjectName) =>
+export const valueLabel = (f: Field, v: string, folderName: FolderName) =>
   f === 'tag'
     ? `# ${v}`
-    : f === 'project'
+    : f === 'folder'
       ? v
-        ? (projectName(v) ?? '見つからないプロジェクト')
-        : '所属なし'
+        ? (folderName(v) ?? '見つからないフォルダ')
+        : 'フォルダなし'
       : f === 'age' && isAge(v)
         ? AGE_LABELS[v]
         : f === 'state' && isState(v)
           ? STATE_LABELS[v]
           : v
 
-/** 所属（プロジェクト・グループ）もタグもない */
-const unsorted = (it: Item) => !it.project && !it.group && !it.tags.length
+/** フォルダにもタグにも入っていない */
+const unsorted = (it: Item) => !it.folder && !it.tags.length
 
 export const statesOf = (it: Item, isDup: (it: Item) => boolean): State[] => [
   ...(unsorted(it) ? (['unsorted'] as const) : []),
@@ -99,7 +99,9 @@ export const ageOf = (it: Item, today = new Date()): Age =>
 export interface Facts {
   kindOf: (it: Item) => string
   isDup: (it: Item) => boolean
-  projectName: ProjectName
+  folderName: FolderName
+  /** 項目のフォルダと、その外側のフォルダの ID。ライブラリの直下なら空 */
+  foldersOf: (it: Item) => string[]
 }
 
 /** 項目がその段で持つ値。タグは付いているものだけで、上の階層は含めない */
@@ -108,8 +110,10 @@ export const valuesOf = (f: Field, it: Item, facts: Facts, today: Date): string[
     ? [facts.kindOf(it)]
     : f === 'tag'
       ? it.tags
-      : f === 'project'
-        ? [it.project ?? '']
+      : f === 'folder'
+        ? it.folder
+          ? facts.foldersOf(it)
+          : ['']
         : f === 'age'
           ? [ageOf(it, today)]
           : statesOf(it, facts.isDup)
@@ -150,7 +154,7 @@ export function matcher(c: Condition, facts: Facts) {
 /** 普段の絞り込みの列の形。段ごとに選んだ値 */
 export type Simple = Record<Field, string[]>
 
-const emptySimple = (): Simple => ({ kind: [], tag: [], project: [], age: [], state: [] })
+const emptySimple = (): Simple => ({ kind: [], tag: [], folder: [], age: [], state: [] })
 
 /**
  * 普段の列で表せるなら、その形にする。全体が「すべて」で、段ごとに「いずれか」の行が 1 つまでのとき表せる。
@@ -175,18 +179,18 @@ export const fromSimple = (name: string, s: Simple): Condition => ({
 })
 
 /** 詳細な絞り込みの行 1 つの札。any は値を並べ、all は「をすべて含む」を添え、none は「除外：」を付ける */
-export const ruleLabel = (r: Rule, projectName: ProjectName) => {
-  const vs = r.values.map((v) => valueLabel(r.field, v, projectName)).join('・')
+export const ruleLabel = (r: Rule, folderName: FolderName) => {
+  const vs = r.values.map((v) => valueLabel(r.field, v, folderName)).join('・')
   return r.op === 'none' ? `除外：${vs}` : r.op === 'all' && r.values.length > 1 ? `${vs} をすべて含む` : vs
 }
 
 const joined = (m: Match, xs: string[]) => xs.join(m === 'any' ? ' または ' : '・')
 
 /** 条件を 1 行の文にする。コレクションの行に出す */
-export function describe(c: Condition, projectName: ProjectName): string {
+export function describe(c: Condition, folderName: FolderName): string {
   const name = c.name.trim() ? [`名前：${c.name.trim()}`] : []
   const { match, rules } = pruned(c)
-  const label = (r: Rule) => ruleLabel(r, projectName)
+  const label = (r: Rule) => ruleLabel(r, folderName)
   const parts = rules.map((e) => (isGroup(e) ? `（${joined(e.match, e.rules.map(label))}）` : label(e)))
   return [...name, joined(match, parts)].filter(Boolean).join('・')
 }

@@ -18,7 +18,7 @@ export type Type = 'format' | 'link' | 'note' | 'page' | 'action' | 'inspect' | 
  * - menu: 右クリックメニューから選んだとき
  * - added: 取り込み時（右クリックメニューで作成したノートや追加した素材を含む）
  * - changed: 内容変更時（ノートは編集後に画面を離れたとき、ファイルは外部での変更を検出したとき）
- * - edited: 名前・タグ・所属の変更時
+ * - edited: 名前・タグ・フォルダの変更時
  *
  * フック内で行われた変更に対してはフックは再実行されない。
  */
@@ -99,16 +99,16 @@ export interface Capability {
    */
   fetch?: FetchTo[]
   dependencies?: Deps
-  /** folder で、中のファイルを素材として扱う種類（handles のうちのもの）。その種類の拡張フォルダは種類付きのプロジェクトになる。 */
+  /** folder で、中のファイルを素材として扱う種類（handles のうちのもの）。その種類の拡張フォルダには、項目を置ける。 */
   assets?: string[]
 }
 
 /**
- * 設定項目の種類。number は min・max・step、choice は choices、project は none を指定できる。
+ * 設定項目の種類。number は min・max・step、choice は choices、folder は none を指定できる。
  * secret は API のトークンなどに使う文字列。ライブラリでなく端末ごとに OS の資格情報の保管庫に保存し、画面では伏せて表示する。
- * project はライブラリのプロジェクトの ID。空文字列は none の選択肢になる。
+ * folder はライブラリのフォルダの ID。空文字列は none の選択肢になる。
  */
-export type SettingKind = 'toggle' | 'number' | 'text' | 'choice' | 'secret' | 'project'
+export type SettingKind = 'toggle' | 'number' | 'text' | 'choice' | 'secret' | 'folder'
 
 /** 設定項目 1 件。プラグイン一覧の設定欄に表示される。 */
 export interface SettingDecl {
@@ -121,11 +121,11 @@ export interface SettingDecl {
   max?: number
   step?: number
   choices?: { value: string; label: string }[]
-  /** project で、空文字列の選択肢に表示する名前。省略すると「所属なし」。 */
+  /** folder で、空文字列の選択肢に表示する名前。省略すると「フォルダなし」。 */
   none?: string
   /** text で、項目の下に幅いっぱいの複数行の入力欄を出す。「既定に戻す」で default に戻せる。 */
   multiline?: boolean
-  /** 既定値。kind に合う型（toggle は真偽値、number は数値、text・choice・secret・project は文字列）で指定する。 */
+  /** 既定値。kind に合う型（toggle は真偽値、number は数値、text・choice・secret・folder は文字列）で指定する。 */
   default: boolean | number | string
 }
 

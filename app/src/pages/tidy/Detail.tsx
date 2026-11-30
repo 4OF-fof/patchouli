@@ -34,7 +34,7 @@ function Bar(props: { p?: number | null }) {
   )
 }
 
-/** 展開した行。所属とタグの提案を見て、承認するか却下する。 */
+/** 展開した行。フォルダとタグの提案を見て、承認するか却下する。 */
 export function Detail(props: DetailProps) {
   const { lib } = useLibrary()
   const edits = useEdits()
@@ -56,7 +56,7 @@ export function Detail(props: DetailProps) {
       .filter(Boolean)
       .join('・')
   }
-  const placeName = () => lib().placeName(props.draft.place ?? placeOf(props.item)) ?? '所属なし'
+  const placeName = () => lib().placeName(props.draft.place ?? placeOf(props.item)) ?? 'フォルダなし'
   const placeNote = () => {
     if (!props.draft.place) return '変更なし'
     return props.draft.placeP === undefined ? '手動で変更' : `確度 ${pct(props.draft.placeP)}%`
@@ -98,7 +98,7 @@ export function Detail(props: DetailProps) {
         <span class={styles.facts}>{facts()}</span>
       </div>
       <div role="gridcell" class={styles.fields}>
-        <span class={styles.label}>所属</span>
+        <span class={styles.label}>フォルダ</span>
         <div class={styles.line}>
           <span class={styles.chipCol}>
             <button
@@ -108,7 +108,7 @@ export function Detail(props: DetailProps) {
               data-unchanged={props.draft.place ? undefined : ''}
               aria-haspopup="dialog"
               aria-expanded={picking() ? 'true' : 'false'}
-              aria-label={`所属を変更：${placeName()}`}
+              aria-label={`フォルダを変更：${placeName()}`}
               onClick={() => setPicking(!picking())}
             >
               <span class={styles.placeName}>{placeName()}</span>
@@ -121,7 +121,7 @@ export function Detail(props: DetailProps) {
             <IconButton
               icon="close"
               size="sm"
-              label="所属の提案を除外"
+              label="フォルダの提案を除外"
               onClick={() =>
                 props.onEdit((d) => {
                   d.place = undefined

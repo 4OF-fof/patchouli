@@ -299,13 +299,13 @@ export function UrlField(props: {
   )
 }
 
-/** 所属。押すと所属を変更するポップオーバーを出す */
+/** フォルダ。押すとフォルダを変更するポップオーバーを出す */
 export function PlaceField(props: { item: Item }) {
   const { lib } = useLibrary()
   const edits = useEdits()
   const [picking, setPicking] = createSignal(false)
   let button!: HTMLButtonElement
-  const name = () => lib().placeName(placeOf(props.item)) ?? '所属なし'
+  const name = () => lib().placeName(placeOf(props.item)) ?? 'フォルダなし'
   return (
     <>
       <button
@@ -314,7 +314,7 @@ export function PlaceField(props: { item: Item }) {
         class={styles.place}
         aria-haspopup="dialog"
         aria-expanded={ariaBool(picking())}
-        aria-label={`所属：${name()}`}
+        aria-label={`フォルダ：${name()}`}
         onClick={() => setPicking(!picking())}
       >
         <span class={styles.placeName}>{name()}</span>

@@ -626,8 +626,8 @@ pub enum SettingKind {
     },
     /// 端末ごとに OS の資格情報の保管庫に入れ、画面では伏せて出す文字列。
     Secret,
-    /// ライブラリのプロジェクトの名前。空文字列は none（省略時は「所属なし」）の選択肢。
-    Project {
+    /// ライブラリのフォルダの ID。空文字列は none（省略時は「フォルダなし」）の選択肢。
+    Folder {
         #[serde(skip_serializing_if = "Option::is_none")]
         none: Option<String>,
     },
@@ -665,7 +665,7 @@ impl SettingDecl {
                 serde_json::Number::from_f64(x).map(Value::Number)
             }
             (
-                SettingKind::Text { .. } | SettingKind::Secret | SettingKind::Project { .. },
+                SettingKind::Text { .. } | SettingKind::Secret | SettingKind::Folder { .. },
                 Value::String(_),
             ) => Some(v.clone()),
             (SettingKind::Choice { choices }, Value::String(s)) => {

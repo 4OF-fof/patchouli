@@ -7,7 +7,7 @@ export const REMOTE_PERMISSIONS: { id: RemotePermission; label: string }[] = [
   { id: 'search.similar', label: 'AI で内容の近い項目を検索' },
   { id: 'create.note', label: 'ノートを作成' },
   { id: 'write.note', label: 'ノートの本文を書き換え' },
-  { id: 'write.metadata', label: '名前・タグ・プロジェクトを変更' },
+  { id: 'write.metadata', label: '名前・タグ・フォルダを変更' },
   { id: 'create.asset', label: '素材を追加' },
   { id: 'delete.item', label: 'ごみ箱に移動' },
   { id: 'app.window', label: 'ウィンドウを表示・アプリを終了' },

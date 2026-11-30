@@ -1,5 +1,6 @@
-//! 拡張フォルダ。ライブラリの直下のフォルダのうち、.meta の種類がプロジェクト以外のもの。中はその種類のプラグインだけが読み書きする。
-//! 作るときに印を書いたものは、中のファイルを素材として、種類付きのプロジェクトとしても読む。
+//! ライブラリのフォルダ。印のないフォルダ・プロジェクト・拡張フォルダをまとめて扱う。
+//! 拡張フォルダは、.meta の種類がプロジェクト以外のもので、ライブラリの直下にだけ置ける。中を素材として読まないものは、その種類のプラグインだけが中を読み書きする。
+//! 作るときに印を書いたものは、中のファイルを素材として読む。
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -23,13 +24,31 @@ pub const ASSETS_KEY: &str = "patchouli-assets";
 pub struct StoredFolder {
     pub id: String,
     pub name: String,
+    /// 印のないフォルダは None、プロジェクトは project、拡張フォルダは <プラグイン ID>/<名前>
     #[serde(rename = "type")]
-    pub kind: String,
+    pub kind: Option<String>,
+    pub parent: Option<String>,
+    pub dir: PathBuf,
+    pub mtime: f64,
+    /// 中のファイルを素材として扱う
+    pub assets: bool,
+    /// プロジェクトの概要のカード
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub card: Value,
+    /// 拡張フォルダのカードの表紙
     #[serde(default)]
     pub cover: FolderCover,
-    pub mtime: f64,
-    /// 中のファイルを素材として扱う。中はプロジェクトとして読む
-    pub assets: bool,
+}
+
+impl StoredFolder {
+    pub fn is_project(&self) -> bool {
+        self.kind.as_deref() == Some(PROJECT_TYPE)
+    }
+
+    /// 拡張フォルダの種類。
+    pub fn extension(&self) -> Option<&str> {
+        self.kind.as_deref().filter(|k| is_kind(k))
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -166,10 +185,13 @@ pub fn read(
     StoredFolder {
         id,
         name: name_of(dir),
-        kind,
-        cover: FolderCover::of(&m),
+        kind: Some(kind),
+        parent: None,
+        dir: dir.to_owned(),
         mtime: latest(dir, meta, &files),
         assets: false,
+        card: Value::Null,
+        cover: FolderCover::of(&m),
     }
 }
 
@@ -238,19 +260,17 @@ pub fn remove_file(dir: &Path, path: &str) -> Result<(), String> {
 }
 
 /// 中が外で変わったときに、.meta は書かずに更新日時だけを読み直す。
-pub fn touched(root: &Path, f: &StoredFolder) -> StoredFolder {
-    let dir = root.join(&f.name);
-    let meta = super::meta_path(&dir);
+pub fn touched(f: &StoredFolder) -> StoredFolder {
+    let meta = super::meta_path(&f.dir);
     StoredFolder {
-        mtime: latest(&dir, &meta, &files(&dir)),
+        mtime: latest(&f.dir, &meta, &files(&f.dir)),
         ..f.clone()
     }
 }
 
 /// 表紙を変えたあとの、写しの値。
-pub fn covered(root: &Path, f: &StoredFolder, cover: FolderCover) -> StoredFolder {
-    let dir = root.join(&f.name);
-    let meta = super::meta_path(&dir);
+pub fn covered(f: &StoredFolder, cover: FolderCover) -> StoredFolder {
+    let meta = super::meta_path(&f.dir);
     StoredFolder {
         cover,
         mtime: f.mtime.max(mtime_of(&meta)),

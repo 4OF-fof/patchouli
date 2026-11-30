@@ -22,7 +22,7 @@ pub fn permission_label(p: &str) -> &str {
         "search.similar" => "AI で内容の近い項目を検索",
         "create.note" => "ノートを作成",
         "write.note" => "ノートの本文を書き換え",
-        "write.metadata" => "名前・タグ・プロジェクトを変更",
+        "write.metadata" => "名前・タグ・フォルダを変更",
         "create.asset" => "素材を追加",
         "write.asset" => "素材のファイルを置き換え",
         "export.clipboard" => "クリップボードにコピー",
@@ -128,19 +128,18 @@ const fn need(name: &'static str, flag: &'static str, kind: Kind, help: &'static
 }
 
 const ID: Param = arg("id", Kind::Str, "素材かノートの ID");
-const PROJECT: Param = opt(
-    "project",
-    "project",
+const PLACE: Param = opt(
+    "folder",
+    "folder",
     Kind::Str,
-    "プロジェクトの ID。グループを指定したときは、そのグループが属するプロジェクトになります",
+    "置き場のフォルダの ID。指定しなければ、ライブラリの直下（フォルダなし）",
 );
-const GROUP: Param = opt("group", "group", Kind::Str, "グループの ID");
-const FOLDER: Param = arg("id", Kind::Str, "拡張フォルダの ID");
-const FOLDER_TYPE: Param = need(
+const FOLDER: Param = arg("id", Kind::Str, "フォルダの ID");
+const FOLDER_TYPE: Param = opt(
     "type",
     "type",
     Kind::Str,
-    "拡張フォルダの種類（<プラグイン ID>/<名前>）",
+    "フォルダの種類。project（プロジェクト）か <プラグイン ID>/<名前>（拡張フォルダ）。指定しなければ、印のないフォルダ",
 );
 const INNER: Param = need(
     "path",
@@ -192,16 +191,16 @@ pub const OPS: &[Op] = &[
                 "タグ。サブタグも含みます。複数指定すると、すべてが付いている項目",
             ),
             opt(
-                "project",
-                "project",
+                "folder",
+                "folder",
                 Kind::Str,
-                "プロジェクトの ID。空にすると、所属なしの項目",
+                "フォルダの ID。直下の項目だけを表示します。空にすると、フォルダなしの項目",
             ),
             opt(
-                "group",
-                "group",
-                Kind::Str,
-                "グループの ID。サブグループの項目は含みません",
+                "deep",
+                "deep",
+                Kind::Bool,
+                "フォルダの中のフォルダにある項目も含める",
             ),
             opt(
                 "type",
@@ -239,12 +238,17 @@ pub const OPS: &[Op] = &[
         params: &[],
     },
     Op {
-        method: "projects.list",
-        cli: &["projects"],
+        method: "folders.list",
+        cli: &["folders"],
         permission: "read.metadata",
         reach: Reach::Library,
-        summary: "プロジェクトとグループの ID と名前の一覧を表示",
-        params: &[],
+        summary: "フォルダの ID・名前・種類・親・直下の項目数の一覧を表示。種類を指定すると、その種類だけ",
+        params: &[opt(
+            "type",
+            "type",
+            Kind::Str,
+            "フォルダの種類。project か <プラグイン ID>/<名前>",
+        )],
     },
     Op {
         method: "search.content",
@@ -270,11 +274,10 @@ pub const OPS: &[Op] = &[
         cli: &["import"],
         permission: "create.asset",
         reach: Reach::New,
-        summary: "ファイルかフォルダを取り込み。フォルダはグループとして取り込みます",
+        summary: "ファイルかフォルダを取り込み。フォルダは、中身ごとフォルダとして取り込みます",
         params: &[
             arg("paths", Kind::List, "ファイルかフォルダのパス"),
-            PROJECT,
-            GROUP,
+            PLACE,
             TAGS,
             URL,
             opt(
@@ -299,8 +302,7 @@ pub const OPS: &[Op] = &[
                 Kind::Str,
                 "ファイル名。拡張子がなければ、ダウンロードした形式から付けます",
             ),
-            PROJECT,
-            GROUP,
+            PLACE,
             TAGS,
             opt(
                 "referer",
@@ -330,8 +332,7 @@ pub const OPS: &[Op] = &[
                 Kind::Str,
                 "名前。指定しなければ、ページのタイトルにします",
             ),
-            PROJECT,
-            GROUP,
+            PLACE,
             TAGS,
         ],
     },
@@ -344,8 +345,7 @@ pub const OPS: &[Op] = &[
         params: &[
             need("name", "name", Kind::Str, "拡張子付きのファイル名"),
             need("data", "data", Kind::Text, "ファイルの中身（Base64）"),
-            PROJECT,
-            GROUP,
+            PLACE,
             TAGS,
             URL,
         ],
@@ -370,8 +370,7 @@ pub const OPS: &[Op] = &[
         params: &[
             arg("name", Kind::Str, "ノートの名前"),
             opt("body", "body", Kind::Text, "本文"),
-            PROJECT,
-            GROUP,
+            PLACE,
             TAGS,
             URL,
         ],
@@ -434,72 +433,24 @@ pub const OPS: &[Op] = &[
         cli: &["move"],
         permission: "write.metadata",
         reach: Reach::Item,
-        summary: "素材かノートを別のプロジェクトかグループに移動。どちらも指定しなければ所属なしに移動します",
-        params: &[ID, PROJECT, GROUP],
-    },
-    Op {
-        method: "projects.create",
-        cli: &["project", "create"],
-        permission: "write.metadata",
-        reach: Reach::Library,
-        summary: "プロジェクトを作成",
-        params: &[arg("name", Kind::Str, "プロジェクトの名前")],
-    },
-    Op {
-        method: "projects.rename",
-        cli: &["project", "rename"],
-        permission: "write.metadata",
-        reach: Reach::Library,
-        summary: "プロジェクトの名前を変更",
-        params: &[
-            arg("id", Kind::Str, "プロジェクトの ID"),
-            arg("name", Kind::Str, "新しい名前"),
-        ],
-    },
-    Op {
-        method: "groups.create",
-        cli: &["group", "create"],
-        permission: "write.metadata",
-        reach: Reach::Library,
-        summary: "グループを作成。グループを指定すると、そのサブグループとして作成します",
-        params: &[arg("name", Kind::Str, "グループの名前"), PROJECT, GROUP],
-    },
-    Op {
-        method: "folders.list",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "拡張フォルダの一覧。種類を指定すると、その種類だけ",
-        params: &[opt(
-            "type",
-            "type",
-            Kind::Str,
-            "拡張フォルダの種類（<プラグイン ID>/<名前>）",
-        )],
+        summary: "素材かノートを別のフォルダに移動。フォルダを指定しなければ、ライブラリの直下（フォルダなし）に移動します",
+        params: &[ID, PLACE],
     },
     Op {
         method: "folders.create",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "ライブラリの直下に拡張フォルダを作成。名前が重なったら番号を付けます",
-        params: &[FOLDER_TYPE, need("name", "name", Kind::Str, "名前")],
+        cli: &["folder", "create"],
+        permission: "write.metadata",
+        reach: Reach::Library,
+        summary: "フォルダを作成。名前が重なったら番号を付けます。プロジェクトと拡張フォルダは、ライブラリの直下にだけ作成できます",
+        params: &[arg("name", Kind::Str, "フォルダの名前"), PLACE, FOLDER_TYPE],
     },
     Op {
         method: "folders.rename",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "拡張フォルダの名前を変更",
-        params: &[FOLDER, need("name", "name", Kind::Str, "新しい名前")],
-    },
-    Op {
-        method: "folders.delete",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "拡張フォルダをごみ箱に移動",
-        params: &[FOLDER],
+        cli: &["folder", "rename"],
+        permission: "write.metadata",
+        reach: Reach::Library,
+        summary: "フォルダの名前を変更",
+        params: &[FOLDER, arg("name", Kind::Str, "新しい名前")],
     },
     Op {
         method: "folders.files",
@@ -578,12 +529,12 @@ pub const OPS: &[Op] = &[
         params: &[ID],
     },
     Op {
-        method: "projects.delete",
-        cli: &["project", "delete"],
+        method: "folders.delete",
+        cli: &["folder", "delete"],
         permission: "delete.item",
         reach: Reach::Library,
-        summary: "プロジェクトを削除。中の項目は所属なしに移動し、フォルダと概要はごみ箱に移動します",
-        params: &[arg("id", Kind::Str, "プロジェクトの ID")],
+        summary: "プロジェクトか拡張フォルダを削除。プロジェクトの中身はライブラリの直下に移動し、フォルダと概要はごみ箱に移動します。拡張フォルダは中身ごとごみ箱に移動します。印のないフォルダは削除できません",
+        params: &[FOLDER],
     },
     Op {
         method: "export.clipboard",

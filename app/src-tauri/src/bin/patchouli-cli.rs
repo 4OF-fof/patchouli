@@ -421,23 +421,22 @@ fn file_name(it: &Value) -> String {
     }
 }
 
-/// 所属（{ id, name }）の名前。
-fn ref_name<'a>(v: &'a Value, key: &str) -> &'a str {
-    v.get(key)
-        .and_then(|r| r.get("name"))
+/// 項目のフォルダ（{ id, name, path }）の道筋。
+fn place(it: &Value) -> String {
+    it.get("folder")
+        .and_then(|r| r.get("path"))
         .and_then(Value::as_str)
         .unwrap_or("")
+        .to_owned()
 }
 
-fn place(it: &Value) -> String {
-    let project = ref_name(it, "project");
-    let group = ref_name(it, "group");
-    match (project.is_empty(), group.is_empty()) {
-        (true, true) => String::new(),
-        (false, true) => project.to_owned(),
-        (true, false) => group.to_owned(),
-        (false, false) => format!("{project} / {group}"),
-    }
+fn folder_line(f: &Value) -> String {
+    let kind = match f.get("type").and_then(Value::as_str) {
+        Some("project") => "  [プロジェクト]".to_owned(),
+        Some(t) => format!("  [{t}]"),
+        None => String::new(),
+    };
+    format!("{}  {}{kind}", str_of(f, "id"), str_of(f, "name"))
 }
 
 fn item_line(it: &Value) -> String {
@@ -492,7 +491,7 @@ fn show_item(it: &Value) {
                 "素材".into()
             },
         ),
-        ("所属", place(it)),
+        ("フォルダ", place(it)),
         ("タグ", strs(it, "tags").join(", ")),
         ("別名", strs(it, "aliases").join(", ")),
         ("メモ", str_of(it, "memo").to_owned()),
@@ -576,33 +575,25 @@ fn show(op: &Op, v: &Value) {
                 );
             }
         }
-        ("projects.list", _) => {
-            println!("プロジェクト");
-            for p in v
-                .get("projects")
+        ("folders.list", _) => {
+            let folders = v
+                .get("folders")
                 .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                let n = p.get("count").and_then(Value::as_u64).unwrap_or(0);
-                println!("  {}  {}  {n} 件", str_of(p, "id"), str_of(p, "name"));
+                .cloned()
+                .unwrap_or_default();
+            fn walk(all: &[Value], parent: Option<&str>, depth: usize) {
+                for f in all
+                    .iter()
+                    .filter(|f| f.get("parent").and_then(Value::as_str) == parent)
+                {
+                    let n = f.get("count").and_then(Value::as_u64).unwrap_or(0);
+                    println!("{}{}  {n} 件", "  ".repeat(depth), folder_line(f));
+                    walk(all, Some(str_of(f, "id")), depth + 1);
+                }
             }
-            println!("グループ");
-            for g in v
-                .get("groups")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                let project = ref_name(g, "project");
-                let at = if project.is_empty() {
-                    String::new()
-                } else {
-                    format!("  [{project}]")
-                };
-                println!("  {}  {}{at}", str_of(g, "id"), str_of(g, "name"));
-            }
+            walk(&folders, None, 0);
         }
+        ("folders.create", _) => println!("{}", folder_line(v)),
         ("libraries.list", Value::Array(a)) => {
             for l in a {
                 let mut marks = Vec::new();
@@ -627,8 +618,7 @@ fn show(op: &Op, v: &Value) {
             for (k, label) in [
                 ("assets", "素材"),
                 ("notes", "ノート"),
-                ("projects", "プロジェクト"),
-                ("groups", "グループ"),
+                ("folders", "フォルダ"),
                 ("tags", "タグ"),
             ] {
                 println!(

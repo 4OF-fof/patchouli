@@ -19,18 +19,16 @@ export interface PlacePickerProps {
   at?: { x: number; y: number }
   side?: Side
   align?: Align
-  /** 提案の候補。すべての所属より先に出す */
+  /** 提案の候補。すべてのフォルダより先に出す */
   candidates?: PlaceOption[]
-  /** 対象の項目が入っている所属。1 つならチェックを、2 つ以上なら一部の印を付ける */
+  /** 対象の項目が入っているフォルダ。1 つならチェックを、2 つ以上なら一部の印を付ける */
   current: Place[]
   onPick: (o: PlaceOption) => void
 }
 
 type State = 'on' | 'off' | 'mixed'
 
-const iconOf = (p: Place): IconName => (p.group ? 'folder' : p.project ? 'project' : 'box')
-
-/** 所属を選ぶポップオーバー。欄に入力した名前の所属がなければ作成できる。 */
+/** フォルダを選ぶポップオーバー。欄に入力した名前のフォルダがなければ作成できる。 */
 export function PlacePicker(props: PlacePickerProps) {
   const { lib } = useLibrary()
   const backend = useBackend()
@@ -39,7 +37,11 @@ export function PlacePicker(props: PlacePickerProps) {
   const [creating, setCreating] = createSignal(false)
   let input: HTMLInputElement | undefined
   let list!: HTMLDivElement
-  const nameOf = (p: Place) => lib().placeName(p) ?? '所属なし'
+  const nameOf = (p: Place) => lib().placeName(p) ?? 'フォルダなし'
+  const iconOf = (p: Place): IconName => {
+    const f = p.folder ? lib().folderBy.get(p.folder) : undefined
+    return !f ? 'box' : f.type === null ? 'folder' : 'project'
+  }
   const q = () => foldPath(query())
   const hit = (p: Place) => !q() || foldPath(nameOf(p)).includes(q())
   const candidates = () => (props.candidates ?? []).filter((o) => hit(o.place))
@@ -48,9 +50,8 @@ export function PlacePicker(props: PlacePickerProps) {
     const path = pathOf(query())
     if (!path || all().some((p) => foldPath(nameOf(p)) === q())) return undefined
     const { at, rest } = resolvePath(lib(), path)
-    const groups = at ? rest.length : rest.length - 1
-    if (!rest.length || (groups > 0 && !backend.createGroup)) return undefined
-    const icon: IconName = path.length > 1 ? 'folder' : 'project'
+    if (!rest.length || !backend.createFolder) return undefined
+    const icon: IconName = !at && rest.length === 1 ? 'project' : 'folder'
     return { path, label: path.join(' / '), icon }
   })
   const state = (p: Place): State =>
@@ -84,7 +85,7 @@ export function PlacePicker(props: PlacePickerProps) {
       class={styles.row}
       data-state={state(o.place)}
       aria-current={state(o.place) === 'on' ? 'true' : undefined}
-      aria-label={state(o.place) === 'mixed' ? `${nameOf(o.place)}（一部の項目の所属）` : undefined}
+      aria-label={state(o.place) === 'mixed' ? `${nameOf(o.place)}（一部の項目のフォルダ）` : undefined}
       onClick={() => pick(o)}
     >
       <Icon name={state(o.place) === 'mixed' ? 'minus' : 'check'} size={12} class={styles.check} />
@@ -107,7 +108,7 @@ export function PlacePicker(props: PlacePickerProps) {
       side={props.side ?? 'bottom'}
       align={props.align ?? 'start'}
       role="dialog"
-      aria-label="所属を選択"
+      aria-label="フォルダを選択"
       class={styles.root}
       onOpen={() => input?.focus()}
       onKeyDown={onKeyDown}
@@ -115,8 +116,8 @@ export function PlacePicker(props: PlacePickerProps) {
       <Input
         ref={(el) => (input = el)}
         icon="search"
-        aria-label="所属を検索または作成"
-        placeholder="所属を検索または作成"
+        aria-label="フォルダを検索または作成"
+        placeholder="フォルダを検索または作成"
         value={query()}
         onInput={setQuery}
         onKeyDown={(e) => {
@@ -145,13 +146,13 @@ export function PlacePicker(props: PlacePickerProps) {
           <div class={styles.sep} />
         </Show>
         <Show when={all().length || !fresh()}>
-          <span class={styles.group}>すべての所属</span>
+          <span class={styles.group}>すべてのフォルダ</span>
         </Show>
         <For
           each={all()}
           fallback={
             <Show when={!fresh()}>
-              <p class={styles.none}>一致する所属がありません</p>
+              <p class={styles.none}>一致するフォルダがありません</p>
             </Show>
           }
         >

@@ -5,9 +5,7 @@ import { blankPage } from './blank'
 import { assetPage } from './asset'
 import { entryPage } from './entry'
 import { folderPage } from './folder'
-import { groupPage } from './group'
 import { notePage } from './note'
-import { projectPage } from './project'
 import { collectionsPage } from './collections'
 import { screenPage } from './screen'
 import { settingsPage } from './settings'
@@ -22,8 +20,6 @@ import { webPage } from './web'
 export const PAGES = {
   all: allPage,
   blank: blankPage,
-  project: projectPage,
-  group: groupPage,
   clist: collectionsPage,
   smart: smartPage,
   tlist: tagsPage,

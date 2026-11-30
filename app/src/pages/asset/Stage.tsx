@@ -441,7 +441,7 @@ export function Stage(props: StageProps) {
   )
 }
 
-/** 音声の右の列の上に出す、種類と更新日・名前・所属とタグ */
+/** 音声の右の列の上に出す、種類と更新日・名前・フォルダとタグ */
 function AudioHead(props: { item: Item; outside: boolean }) {
   const { lib } = useLibrary()
   const meta = () =>

@@ -62,7 +62,7 @@ export function Related(props: RelatedProps) {
   })
   const hopCount = () => hops().reduce((n, h) => n + h.items.length, 0)
   const count = () => linked().length + near().length + hopCount()
-  const placeOf = (it: Item) => lib().placeName(it) ?? '所属なし'
+  const placeOf = (it: Item) => lib().placeName(it) ?? 'フォルダなし'
 
   return (
     <section class={styles.root} aria-label="関連">
