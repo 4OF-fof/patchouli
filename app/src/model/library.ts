@@ -224,7 +224,7 @@ export interface Library {
   inFolder: (id: string) => Item[]
   /** place に直接ある項目 */
   inPlace: (place: Place) => Item[]
-  /** place に直接ある印のないフォルダ */
+  /** place に直接あるフォルダ */
   foldersIn: (place: Place) => Folder[]
   /** 外側から順に並べたフォルダの並び。いちばん後ろが id のフォルダ */
   folderPath: (id: string) => Folder[]
@@ -335,7 +335,7 @@ export function buildLibrary(
       return got
     },
     inPlace: (place) => byFolder().get(place.folder) ?? [],
-    foldersIn: (place) => folders.filter((f) => f.parent === place.folder && f.type === null),
+    foldersIn: (place) => folders.filter((f) => f.parent === (place.folder ?? null)),
     folderPath,
     topOf: (id) => (id ? folderPath(id)[0] : undefined),
     placeName: (place) => {

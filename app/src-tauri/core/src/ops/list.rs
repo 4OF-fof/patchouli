@@ -441,7 +441,7 @@ pub const OPS: &[Op] = &[
         cli: &["folder", "create"],
         permission: "write.metadata",
         reach: Reach::Library,
-        summary: "フォルダを作成。名前が重なったら番号を付けます。プロジェクトと拡張フォルダは、ライブラリの直下にだけ作成できます",
+        summary: "フォルダを作成。名前が重なったら番号を付けます",
         params: &[arg("name", Kind::Str, "フォルダの名前"), PLACE, FOLDER_TYPE],
     },
     Op {
@@ -533,7 +533,7 @@ pub const OPS: &[Op] = &[
         cli: &["folder", "delete"],
         permission: "delete.item",
         reach: Reach::Library,
-        summary: "プロジェクトか拡張フォルダを削除。プロジェクトの中身はライブラリの直下に移動し、フォルダと概要はごみ箱に移動します。拡張フォルダは中身ごとごみ箱に移動します。印のないフォルダは削除できません",
+        summary: "プロジェクトか拡張フォルダを削除。プロジェクトの中身はひとつ上のフォルダに移動し、フォルダと概要はごみ箱に移動します。拡張フォルダは中身ごとごみ箱に移動します。印のないフォルダは削除できません",
         params: &[FOLDER],
     },
     Op {

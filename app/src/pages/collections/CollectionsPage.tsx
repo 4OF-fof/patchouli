@@ -150,7 +150,7 @@ export function CollectionsPage() {
     ]
   }
 
-  const extensions = createMemo(() => lib().folders.filter((f) => f.parent === null && extensionOf(f)))
+  const extensions = createMemo(() => lib().folders.filter((f) => extensionOf(f)))
   const sortedFolders = createMemo(() =>
     extensions().toSorted(sortBy() === 'name' ? byName : (a, b) => b.mtime - a.mtime || byName(a, b)),
   )

@@ -1,7 +1,7 @@
 import { For, Show } from 'solid-js'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
 import { middleClick } from '../../shell/tabs/newTab'
-import { Icon, type IconName } from '@patchouli/ui'
+import { Icon, type IconRef } from '@patchouli/ui'
 import styles from './FolderCard.module.css'
 
 export interface FolderCardProps {
@@ -14,7 +14,7 @@ export interface FolderCardProps {
   /** 一覧の段の高さ（px）。表紙の大きさをこれに合わせる */
   size: number
   /** アーカイブは box */
-  icon?: IconName
+  icon?: IconRef
   onOpen: () => void
 }
 

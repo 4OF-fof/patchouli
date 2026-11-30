@@ -68,12 +68,13 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
     props.onChange(s().default)
   }
   const { lib } = useLibrary()
-  /** 先頭が空文字列の none。値はフォルダの ID。保存した ID のフォルダがなくなっていたら、そう出す */
+  /** 先頭が空文字列の none。値はフォルダの ID。types があればその種類だけ。保存した ID のフォルダがなくなっていたら、そう出す */
   const folders = () => {
     const x = s()
     if (x.kind !== 'folder') return []
+    const fits = (id: string) => !x.types || x.types.includes(lib().folderBy.get(id)?.type ?? null)
     const all = allPlaces(lib()).flatMap((p) =>
-      p.folder ? [{ value: p.folder, label: lib().placeName(p) ?? '' }] : [],
+      p.folder && fits(p.folder) ? [{ value: p.folder, label: lib().placeName(p) ?? '' }] : [],
     )
     const v = String(x.value)
     const gone = v && !all.some((p) => p.value === v) ? [{ value: v, label: '見つからないフォルダ' }] : []

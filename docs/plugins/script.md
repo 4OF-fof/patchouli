@@ -309,8 +309,8 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `notes.read`・`notes.create`・`notes.write`・`notes.append`           | ノートの本文の読み取り・作成・書き換え・追記                                         |
 | `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
 | `folders.list(p?)`                                                    | すべてのフォルダの `{ id, name, type, parent, count }`（`parent` は親のフォルダの ID で、直下なら `null`。`count` は直下の項目数）。拡張フォルダには表紙の `cover` も付く。`type` を指定するとその種類だけ |
-| `folders.create({ name, folder?, type? })`                            | `folder` の中にフォルダを作り、`folders.list` と同じ形で返す。名前が重なったら番号を付ける。`type` を省略すると印のないフォルダ。プロジェクトと拡張フォルダはライブラリの直下にだけ作れる |
-| `folders.rename({ id, name })`・`folders.delete({ id })`              | 名前の変更と削除。プロジェクトは中身をライブラリの直下に移してから、拡張フォルダは中身ごと、`.meta` と一緒にごみ箱に移す。印のないフォルダは削除できない |
+| `folders.create({ name, folder?, type? })`                            | `folder` の中にフォルダを作り、`folders.list` と同じ形で返す。名前が重なったら番号を付ける。`type` を省略すると印のないフォルダ |
+| `folders.rename({ id, name })`・`folders.delete({ id })`              | 名前の変更と削除。プロジェクトは中身をひとつ上のフォルダに移してから、拡張フォルダは中身ごと、`.meta` と一緒にごみ箱に移す。印のないフォルダは削除できない |
 | `folders.files`・`folders.read`・`folders.readText`・`folders.write`・`folders.remove` | 拡張フォルダの中のファイルの一覧・読み取り（Base64・文字列）・書き込み（`data` か `text`。途中のフォルダは作る）・削除。パスは `/` 区切り。中を素材として扱う拡張フォルダでは使えない。スクリプトからだけ使える |
 | `folders.setCover({ id, image?, text? })`                              | コレクションのページのカードの表紙。`image` は中の画像のパス、`text` は説明 1 行。書いた表紙は `folders.list` の `cover` で読める。スクリプトからだけ使える |
 | `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |

@@ -1,7 +1,7 @@
 import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary, useNav, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Folder, extensionOf, folderScreen } from '../../model/folder'
+import { type Folder, extensionOf, folderIcon, folderScreen } from '../../model/folder'
 import { type CoverPart, type Item, facesOf, newCardId, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar, useTabShown } from '@patchouli/frame'
@@ -195,6 +195,7 @@ function Body(props: { project: Folder; editing: boolean }) {
                     {(g) => (
                       <FolderCard
                         name={g.name}
+                        icon={folderIcon(g, screens())}
                         count={lib().inFolder(g.id).length}
                         faces={facesOf(lib(), g.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}

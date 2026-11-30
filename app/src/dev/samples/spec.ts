@@ -183,6 +183,8 @@ interface RawProject {
   /** 中を素材として扱う拡張フォルダの種類。省くとプロジェクト */
   type?: string
   cover: RawCard<CoverPart>[]
+  /** 入れる印のないフォルダ。ライブラリ直下のグループからの名前の並び。省くとライブラリの直下 */
+  parent?: string[]
 }
 
 const PROJECTS: (RawProject & { pinNames: string[] })[] = [
@@ -261,6 +263,14 @@ const PROJECTS: (RawProject & { pinNames: string[] })[] = [
   },
   // 中を素材として扱う拡張フォルダ。種類のプラグインは入れていない
   { name: 'ポーズ集', hue: 330, touched: '2 日前', cover: [], pinNames: [], type: 'sample/set' },
+  {
+    name: '装丁の研究',
+    hue: 18,
+    touched: '4 日前',
+    cover: [{ type: 'desc', text: '気になった本の装丁を集める。' }],
+    pinNames: [],
+    parent: ['参考', '本'],
+  },
 ]
 
 /** ノートで使える書き方をひととおり並べたノート。ほかの見本の id をずらさないよう、最後に足す。 */
@@ -897,6 +907,11 @@ export function sampleSpec(): Spec {
     ['pose-back', 3],
   ] as const)
     add({ name, ext: 'png', tags: ['参考'], project: 'ポーズ集', group: null, moved, hue: 330, sat: 18 })
+  for (const [name, moved] of [
+    ['binding-cloth', 4],
+    ['binding-paper', 5],
+  ] as const)
+    add({ name, ext: 'jpg', tags: ['参考'], project: '装丁の研究', group: null, moved, hue: 18, sat: 16 })
 
   const byName = new Map(items.map((i) => [i.name, i]))
   const groups: RawGroup[] = []
@@ -919,6 +934,13 @@ export function sampleSpec(): Spec {
   linkByName(items, byName)
   const withId = cardIds()
   const projects = PROJECTS.map((p, i) => projectOf(p, i, withId, byName))
+  for (const [i, p] of PROJECTS.entries()) {
+    let at: RawGroup | undefined
+    for (const name of p.parent ?? [])
+      at = groups.find((g) => g.name === name && g.project === null && g.parent === (at?.id ?? null))
+    const f = projects[i]
+    if (f && at) f.parent = at.id
+  }
   const tagCovers = new Map(Object.entries(TAG_COVERS).map(([t, c]) => [t, c.map(withId) as TagCoverPart[]]))
   const pins = [...PROJECTS.flatMap((p) => p.pinNames), ...PINNED_ITEMS].flatMap((n) => byName.get(n)?.id ?? [])
   return toSpec({

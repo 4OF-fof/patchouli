@@ -1,5 +1,5 @@
 //! ライブラリのフォルダ。印のないフォルダ・プロジェクト・拡張フォルダをまとめて扱う。
-//! 拡張フォルダは、.meta の種類がプロジェクト以外のもので、ライブラリの直下にだけ置ける。中を素材として読まないものは、その種類のプラグインだけが中を読み書きする。
+//! 拡張フォルダは、.meta の種類がプロジェクト以外のもの。種類の付いたフォルダも、中を素材として扱うフォルダの中ならどこにでも置ける。中を素材として読まないものは、その種類のプラグインだけが中を読み書きする。
 //! 作るときに印を書いたものは、中のファイルを素材として読む。
 
 use std::path::{Path, PathBuf};
@@ -91,6 +91,11 @@ pub fn kind_of(m: &Map<String, Value>) -> Option<&str> {
     m.get(TYPE_KEY)?.as_str().filter(|t| is_kind(t))
 }
 
+/// プロジェクトと拡張フォルダの種類。
+pub fn type_of(m: &Map<String, Value>) -> Option<&str> {
+    m.get(TYPE_KEY)?.as_str().filter(|t| !t.is_empty())
+}
+
 pub fn holds_assets(m: &Map<String, Value>) -> bool {
     m.get(ASSETS_KEY) == Some(&Value::Bool(true))
 }
@@ -161,6 +166,7 @@ pub fn read(
     meta: &Path,
     mut m: Map<String, Value>,
     kind: String,
+    parent: Option<&str>,
     taken: impl Fn(&str) -> bool,
     problems: &mut Vec<String>,
 ) -> StoredFolder {
@@ -186,7 +192,7 @@ pub fn read(
         id,
         name: name_of(dir),
         kind: Some(kind),
-        parent: None,
+        parent: parent.map(str::to_owned),
         dir: dir.to_owned(),
         mtime: latest(dir, meta, &files),
         assets: false,

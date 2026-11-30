@@ -1,3 +1,4 @@
+import type { IconRef } from '@patchouli/ui'
 import type { PluginStatus, ScreenInfo } from '../plugins/types'
 import type { CoverPart } from './library'
 
@@ -32,7 +33,14 @@ export interface FolderCover {
 export const extensionOf = (f: Pick<Folder, 'type'>) => (f.type && f.type !== PROJECT_TYPE ? f.type : undefined)
 
 /** 概要のカードを持ち、プロジェクトとして並べるもの。プロジェクトと、中を素材として扱う拡張フォルダ */
-export const isProjectLike = (f: Folder) => f.parent === null && f.type !== null && f.assets
+export const isProjectLike = (f: Folder) => f.type !== null && f.assets
+
+/** フォルダのアイコン。拡張フォルダは種類の画面のアイコン */
+export function folderIcon(f: Pick<Folder, 'type'>, screens: ScreenInfo[]): IconRef {
+  if (f.type === null) return 'folder'
+  if (f.type === PROJECT_TYPE) return 'project'
+  return folderScreen(screens, f.type)?.icon ?? 'folder'
+}
 
 /** 種類を、プラグイン ID と種類の名前に分ける */
 export function splitType(type: string): { plugin: string; kind: string } {

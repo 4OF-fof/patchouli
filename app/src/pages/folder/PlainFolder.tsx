@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import type { Folder } from '../../model/folder'
+import { type Folder, folderIcon } from '../../model/folder'
 import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
@@ -24,7 +24,7 @@ import styles from '../collection/Collection.module.css'
 /** 印のないフォルダ。中の項目とフォルダのカードを並べる。 */
 export function PlainFolder(props: { folder: Folder }) {
   const page = usePage()
-  const { lib } = useLibrary()
+  const { lib, screens } = useLibrary()
   const nav = useNav()
   const id = () => props.folder.id
   const all = () => lib().inFolder(id())
@@ -82,6 +82,7 @@ export function PlainFolder(props: { folder: Folder }) {
                     {(f) => (
                       <FolderCard
                         name={f.name}
+                        icon={folderIcon(f, screens())}
                         count={lib().inFolder(f.id).length}
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}

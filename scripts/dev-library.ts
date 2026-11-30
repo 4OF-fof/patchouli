@@ -175,7 +175,13 @@ const state = path.join(root, '.patchouli')
 // 照合用の値（patchouli-print）は、アプリが最初に読んだときに書く
 const folderDir = new Map<string, string>()
 const dirOf = (folder: string | null): string => (folder && folderDir.get(folder)) || root
-for (const f of spec.folders) {
+// 親を先に作る
+const pending = [...spec.folders]
+while (pending.length) {
+  const at = pending.findIndex((f) => f.parent === null || folderDir.has(f.parent))
+  if (at < 0) throw new Error(`親が見本にないフォルダがある：${pending.map((f) => f.name).join('、')}`)
+  const [f] = pending.splice(at, 1)
+  if (!f) break
   const dir = path.join(dirOf(f.parent), f.name)
   folderDir.set(f.id, dir)
   fs.mkdirSync(dir)

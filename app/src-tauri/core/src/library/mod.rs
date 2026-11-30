@@ -518,58 +518,16 @@ impl Library {
             items: Vec::new(),
             folders: Vec::new(),
             problems: Vec::new(),
+            unread: false,
         };
 
-        for Listed {
-            path,
-            is_dir,
-            times,
-        } in list_dir(root, &mut f)
-        {
-            if !is_dir {
-                let row = lib.read_item(&path, None, known.get(&path), times, &mut f.problems);
-                f.items.extend(row);
-                continue;
-            }
-            let meta = meta_path(&path);
-            let m = match read_json(&meta) {
-                Ok(m) => m,
-                Err(e) => {
-                    f.problems.push(format!("{}: {e}", meta.display()));
-                    f.tend.tree(&path, &mut f.problems);
-                    continue;
-                }
-            };
-            if let Some(kind) = m.as_ref().and_then(folder::closed_kind).map(str::to_owned) {
-                let found = folder::read(
-                    &path,
-                    &meta,
-                    m.unwrap_or_default(),
-                    kind,
-                    |id| f.folders.iter().any(|x| x.id == id),
-                    &mut f.problems,
-                );
-                f.folders.push(found);
-                continue;
-            }
-            let kind = m
-                .as_ref()
-                .and_then(folder::kind_of)
-                .map(str::to_owned)
-                .or_else(|| {
-                    m.as_ref()
-                        .is_some_and(|m| {
-                            m.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
-                        })
-                        .then(|| PROJECT_TYPE.to_owned())
-                });
-            lib.read_folder(&path, None, kind, m, &mut f);
-        }
+        lib.read_dir(root, None, &mut f);
         let Found {
             items,
             mut folders,
             mut problems,
             tend,
+            unread,
             ..
         } = f;
         folders.sort_by(|a, b| a.dir.cmp(&b.dir));
@@ -587,7 +545,15 @@ impl Library {
             }
         };
         let tag_covers = lib.read_tag_covers(&mut problems);
-        orphan::sweep(root, &mut problems);
+        // .meta を読めなかったフォルダのカードは、消えたのではないので片付けない
+        let keep = (!unread).then(|| {
+            folders
+                .iter()
+                .map(|x| x.id.clone())
+                .chain(tend.orphans.iter().filter_map(|o| orphan::id_of(&o.meta)))
+                .collect()
+        });
+        orphan::sweep(root, keep, &mut problems);
         let orphans = tend.orphans;
         lib.orphans = orphans.clone();
         Ok((
@@ -727,7 +693,7 @@ impl Library {
     /// 中が外で変わった拡張フォルダの更新日時を読み直す。変わったものがあれば、拡張フォルダの一覧を返す。
     pub fn touch_folders(
         &self,
-        names: &HashSet<String>,
+        ids: &HashSet<String>,
     ) -> Result<Option<Vec<StoredFolder>>, String> {
         let mut changed = false;
         let folders: Vec<StoredFolder> = self
@@ -735,7 +701,7 @@ impl Library {
             .folders()?
             .into_iter()
             .map(|f| {
-                if f.parent.is_some() || f.extension().is_none() || !names.contains(&f.name) {
+                if f.extension().is_none() || !ids.contains(&f.id) {
                     return f;
                 }
                 let fresh = folder::touched(&f);
@@ -771,23 +737,32 @@ impl Library {
         } in list_dir(dir, f)
         {
             if is_dir {
-                let m = match read_json(&meta_path(&path)) {
+                let meta = meta_path(&path);
+                let m = match read_json(&meta) {
                     Ok(m) => m,
                     Err(e) => {
-                        f.problems
-                            .push(format!("{}: {e}", meta_path(&path).display()));
+                        f.problems.push(format!("{}: {e}", meta.display()));
+                        f.unread = true;
                         f.tend.tree(&path, &mut f.problems);
                         continue;
                     }
                 };
-                if let Some(kind) = m.as_ref().and_then(folder::kind_of) {
-                    f.problems.push(format!(
-                        "{}: 拡張フォルダ（{kind}）はライブラリの直下にだけ置けます。中は読みません",
-                        path.display()
-                    ));
+                if let Some(kind) = m.as_ref().and_then(folder::closed_kind).map(str::to_owned) {
+                    let found = folder::read(
+                        &path,
+                        &meta,
+                        m.unwrap_or_default(),
+                        kind,
+                        folder,
+                        |id| f.folders.iter().any(|x| x.id == id),
+                        &mut f.problems,
+                    );
+                    kids.push(found.id.clone());
+                    f.folders.push(found);
                     continue;
                 }
-                kids.extend(self.read_folder(&path, folder, None, m, f));
+                let kind = m.as_ref().and_then(folder::type_of).map(str::to_owned);
+                kids.extend(self.read_folder(&path, folder, kind, m, f));
             } else {
                 let row = self.read_item(&path, folder, f.known.get(&path), times, &mut f.problems);
                 if let Some(r) = row {
@@ -1444,7 +1419,7 @@ impl Library {
     }
 
     /// place の中にフォルダを作る。同じ名前があれば番号を付ける。kind は種類で、None なら印のないフォルダ。
-    /// プロジェクトと拡張フォルダはライブラリの直下にだけ作れる。拡張フォルダは assets なら中を素材として扱う印を書く。
+    /// 拡張フォルダは assets なら中を素材として扱う印を書く。
     pub fn create_folder(
         &mut self,
         base: &str,
@@ -1458,12 +1433,6 @@ impl Library {
             && k.is_empty()
         {
             return Err("種類が空です".into());
-        }
-        if kind.is_some() && place.folder.is_some() {
-            return Err(format!(
-                "種類「{}」のフォルダは、ライブラリの直下にだけ作れます",
-                kind.unwrap_or_default()
-            ));
         }
         let (parent, parent_id) = self.place_dir(place)?;
         let assets = extension.is_none() || assets;
@@ -1557,7 +1526,7 @@ impl Library {
         Ok(())
     }
 
-    /// プロジェクトは中のファイルとフォルダをルートの直下に移してから、拡張フォルダは中ごと、.meta と概要のカードと一緒にごみ箱に移す。
+    /// プロジェクトは中のファイルとフォルダをひとつ上のフォルダに移してから、拡張フォルダは中ごと、.meta と概要のカードと一緒にごみ箱に移す。
     /// 印のないフォルダは消せない。中の項目は、次に突き合わせたときに読み直す。
     pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
         let (f, dir) = self.folder(id)?;
@@ -1802,8 +1771,8 @@ impl Library {
         );
     }
 
-    /// 中のファイルとフォルダをルートの直下に移し、残ったフォルダと .meta、概要のカードをごみ箱に移す。
-    /// ルートに同じ名前があれば、番号を付けて移す。
+    /// 中のファイルとフォルダをひとつ上のフォルダに移し、残ったフォルダと .meta、概要のカードをごみ箱に移す。
+    /// 移し先に同じ名前があれば、番号を付けて移す。
     fn empty_project(&mut self, dir: &Path) -> Result<(), String> {
         let dir = dir.to_owned();
         let rd = store::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -1817,7 +1786,7 @@ impl Library {
         };
         let mut failed = None;
         for e in rd.into_iter().filter(listed_entry) {
-            let to = free_path(&self.root, &e.name, e.is_dir());
+            let to = free_path(dir.parent().unwrap_or(&self.root), &e.name, e.is_dir());
             let from = e.path;
             let meta = meta_path(&from);
             let r = put(from, to.clone()).and_then(|()| {
@@ -1952,6 +1921,8 @@ struct Found<'a> {
     items: Vec<Row>,
     folders: Vec<StoredFolder>,
     problems: Vec<String>,
+    /// 読めない .meta があった
+    unread: bool,
 }
 
 pub fn name_of(path: &Path) -> String {

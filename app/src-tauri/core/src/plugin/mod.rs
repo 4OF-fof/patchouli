@@ -630,6 +630,9 @@ pub enum SettingKind {
     Folder {
         #[serde(skip_serializing_if = "Option::is_none")]
         none: Option<String>,
+        /// 選べるフォルダの種類。None は印のないフォルダ。省略するとすべて。
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        types: Option<Vec<Option<String>>>,
     },
 }
 

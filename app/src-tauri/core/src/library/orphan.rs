@@ -194,7 +194,7 @@ fn is_note(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case(NOTE_EXT))
 }
 
-fn id_of(meta: &Path) -> Option<String> {
+pub fn id_of(meta: &Path) -> Option<String> {
     read_json(meta)
         .ok()??
         .get(ID_KEY)?
@@ -351,12 +351,11 @@ impl<'a> Tend<'a> {
             let map = read_json(m).ok().flatten().unwrap_or_default();
             let kind = if !map.contains_key(PRINT_KEY) && !map.contains_key(TYPE_KEY) {
                 OrphanKind::Asset
-            } else if dir == self.root
-                && (map.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
-                    || folder::holds_assets(&map) && folder::kind_of(&map).is_some())
+            } else if map.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
+                || folder::holds_assets(&map) && folder::kind_of(&map).is_some()
             {
                 OrphanKind::Project
-            } else if dir == self.root && folder::kind_of(&map).is_some() {
+            } else if folder::kind_of(&map).is_some() {
                 OrphanKind::Folder
             } else {
                 OrphanKind::Group
@@ -410,16 +409,10 @@ pub fn discard(root: &Path, o: &Orphan) -> Result<(), String> {
     store::trash(&files).map_err(|e| format!("{}: {e}", o.meta.display()))
 }
 
-/// どの .meta からも、タグの一覧からも指されていないカードのフォルダを、ごみ箱に移す。
-pub fn sweep(root: &Path, problems: &mut Vec<String>) {
-    let metas = listing(&store::read_dir(root).unwrap_or_default()).metas;
-    let mut projects = HashSet::new();
-    for m in &metas {
-        match read_json(m) {
-            Ok(m) => projects.extend(m.and_then(|m| m.get(ID_KEY)?.as_str().map(str::to_owned))),
-            Err(_) => return,
-        }
-    }
+/// どのフォルダと孤立した .meta からも、タグの一覧からも指されていないカードのフォルダを、ごみ箱に移す。
+/// folders は見つけたフォルダと孤立した .meta の ID。読めない .meta があったときは None にする。
+pub fn sweep(root: &Path, folders: Option<HashSet<String>>, problems: &mut Vec<String>) {
+    let Some(projects) = folders else { return };
     let projects_dir = root.join(STATE_DIR).join(PROJECTS_DIR);
     let tags_dir = root.join(STATE_DIR).join(TAGS_DIR);
     let index = match read_json(&tags_dir.join(TAG_INDEX)) {
@@ -449,7 +442,7 @@ pub fn sweep(root: &Path, problems: &mut Vec<String>) {
         }
         None => Some(HashSet::new()),
     };
-    let projects = if metas.is_empty() && has_cards(&projects_dir) {
+    let projects = if projects.is_empty() && has_cards(&projects_dir) {
         log::warn!("プロジェクトの .meta が見つからないので、プロジェクトのカードは片付けない");
         None
     } else {

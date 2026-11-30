@@ -154,7 +154,9 @@ export function createNavigation(d: NavigationDeps) {
     const kin = !folder
       ? undefined
       : folder.type === null
-        ? lib().foldersIn({ folder: folder.parent })
+        ? lib()
+            .foldersIn({ folder: folder.parent })
+            .filter((f) => f.type === null)
         : isProjectLike(folder) && (!extensionOf(folder) || (v.s === 'folder' && v.list))
           ? lib().projects
           : undefined

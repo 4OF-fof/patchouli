@@ -64,7 +64,7 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
             })
             .filter(|p| watched(root, p))
             .collect();
-        let (inner, paths) = split_folders(core, id, root, paths);
+        let (inner, paths) = split_folders(core, id, paths);
         if !inner.is_empty() {
             touch_folders(core, id, &inner);
         }
@@ -103,65 +103,50 @@ fn watched(root: &Path, path: &Path) -> bool {
     }
 }
 
-/// 拡張フォルダの中のパスを分け、変わった拡張フォルダの名前と、残りのパスを返す。
-fn split_folders(
-    core: &Core,
-    id: u64,
-    root: &Path,
-    paths: Vec<PathBuf>,
-) -> (HashSet<String>, Vec<PathBuf>) {
-    let names: HashSet<String> = with_session(core.current(), |s| {
+/// 中を素材として扱わない拡張フォルダの中のパスを分け、変わった拡張フォルダの ID と、残りのパスを返す。
+fn split_folders(core: &Core, id: u64, paths: Vec<PathBuf>) -> (HashSet<String>, Vec<PathBuf>) {
+    let dirs: Vec<(PathBuf, String)> = with_session(core.current(), |s| {
         if s.id != id {
-            return Ok(HashSet::new());
+            return Ok(Vec::new());
         }
         Ok(s.lib
             .cache()
             .folders()?
             .into_iter()
             .filter(|f| !f.assets)
-            .map(|f| f.name)
+            .map(|f| (f.dir, f.id))
             .collect())
     })
     .unwrap_or_default();
-    if names.is_empty() {
+    if dirs.is_empty() {
         return (HashSet::new(), paths);
     }
     let mut inner = HashSet::new();
     let rest = paths
         .into_iter()
-        .filter(|p| {
-            let mut parts = p.strip_prefix(root).into_iter().flat_map(Path::components);
-            match (parts.next(), parts.next()) {
-                (Some(Component::Normal(first)), Some(_)) => {
-                    let first = first.to_string_lossy();
-                    if names.contains(first.as_ref()) {
-                        inner.insert(first.into_owned());
-                        return false;
-                    }
-                    true
+        .filter(
+            |p| match dirs.iter().find(|(d, _)| p != d && p.starts_with(d)) {
+                Some((_, id)) => {
+                    inner.insert(id.clone());
+                    false
                 }
-                _ => true,
-            }
-        })
+                None => true,
+            },
+        )
         .collect();
     (inner, rest)
 }
 
 /// 中が変わった拡張フォルダを開いている画面に知らせ、更新日時を読み直して送る。
-fn touch_folders(core: &Core, id: u64, names: &HashSet<String>) {
+fn touch_folders(core: &Core, id: u64, ids: &HashSet<String>) {
     let changed = with_session(core.current(), |s| {
         if s.id != id {
             return Ok(None);
         }
-        let ids: Vec<String> = s
-            .lib
-            .cache()
-            .folders()?
-            .into_iter()
-            .filter(|f| names.contains(&f.name))
-            .map(|f| f.id)
-            .collect();
-        Ok(Some((ids, s.lib.touch_folders(names)?)))
+        Ok(Some((
+            ids.iter().cloned().collect::<Vec<_>>(),
+            s.lib.touch_folders(ids)?,
+        )))
     });
     match changed {
         Ok(Some((ids, folders))) => {

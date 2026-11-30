@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Item, ROOT, facesOf, thumbOf } from '../../model/library'
+import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState, IconButton } from '@patchouli/ui'
@@ -61,11 +61,19 @@ export function AllPage() {
       lib().items.filter((it) => !pins.has(it.id) && (deep() || it.folder === null || !grouped().has(it.folder))),
     )
   })
+  // 外側に印のないフォルダがない、印のないフォルダ。プロジェクトと拡張フォルダの中にあるものも並べる
   const folders = createMemo(() =>
     deep()
       ? []
       : lib()
-          .foldersIn(ROOT)
+          .folders.filter(
+            (f) =>
+              f.type === null &&
+              !lib()
+                .folderPath(f.id)
+                .slice(0, -1)
+                .some((x) => x.type === null),
+          )
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
   const order = createMemo(() => [...pinned(), ...rest()].map((it) => it.id))

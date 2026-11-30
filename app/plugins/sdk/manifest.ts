@@ -123,6 +123,8 @@ export interface SettingDecl {
   choices?: { value: string; label: string }[]
   /** folder で、空文字列の選択肢に表示する名前。省略すると「フォルダなし」。 */
   none?: string
+  /** folder で、選べるフォルダの種類（project・<プラグイン ID>/<名前>）。null は印のないフォルダ。省略するとすべて。 */
+  types?: (string | null)[]
   /** text で、項目の下に幅いっぱいの複数行の入力欄を出す。「既定に戻す」で default に戻せる。 */
   multiline?: boolean
   /** 既定値。kind に合う型（toggle は真偽値、number は数値、text・choice・secret・folder は文字列）で指定する。 */

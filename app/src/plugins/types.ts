@@ -145,7 +145,7 @@ export type Setting = {
   /** 端末ごとに OS の資格情報の保管庫に入れる文字列。画面では伏せて出す。 */
   | { kind: 'secret' }
   /** ライブラリのフォルダの ID。空文字列は none（省略時は「フォルダなし」）の選択肢。 */
-  | { kind: 'folder'; none?: string | null }
+  | { kind: 'folder'; none?: string | null; types?: (string | null)[] }
 )
 
 export type PluginState = 'active' | 'missing' | 'broken' | 'blocked' | 'disabled'

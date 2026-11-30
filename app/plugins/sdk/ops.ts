@@ -147,14 +147,11 @@ export interface Ops {
   folders: {
     /** すべてのフォルダ。type を指定すると、その種類だけ。 */
     list(p?: { type?: string }): Promise<{ folders: OpFolder[] }>
-    /**
-     * folder の中に作る。名前が重なったら番号を付ける。type を省略すると印のないフォルダ。
-     * プロジェクト（project）と拡張フォルダ（<プラグイン ID>/<名前>）は、ライブラリの直下にだけ作れる。
-     */
+    /** folder の中に作る。名前が重なったら番号を付ける。type を省略すると印のないフォルダ。 */
     create(p: OpPlace & { name: string; type?: string }): Promise<OpFolder>
     rename(p: { id: string; name: string }): Promise<{ name: string }>
     /**
-     * プロジェクトは中身をライブラリの直下に移してから、拡張フォルダは中身ごと、.meta と一緒にごみ箱に移す。
+     * プロジェクトは中身をひとつ上のフォルダに移してから、拡張フォルダは中身ごと、.meta と一緒にごみ箱に移す。
      * 印のないフォルダは消せない。
      */
     delete(p: { id: string }): Promise<null>

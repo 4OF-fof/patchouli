@@ -212,6 +212,7 @@ WASM から行えるライブラリの操作。指定していない権限の WI
 | `min`・`max`・`step` | `number` の範囲と刻み                                                       |
 | `choices` | `choice` の選択肢。`{ "value": "…", "label": "…" }` の配列                             |
 | `none`    | `folder` で、空文字列の選択肢に表示する名前。省略すると「フォルダなし」                |
+| `types`   | `folder` で、選べるフォルダの種類（`project`・`<プラグイン ID>/<名前>`）の配列。`null` は印のないフォルダ。省略するとすべて |
 | `multiline` | `text` で `true` にすると、項目の下に幅いっぱいの複数行の入力欄を出し、「既定に戻す」で `default` に戻せる |
 | `default` | 既定値。`toggle` は真偽値、`number` は数値、`text`・`choice`・`secret`・`folder` は文字列 |
 
