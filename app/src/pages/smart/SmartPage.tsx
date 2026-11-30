@@ -129,11 +129,11 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
               ref={(el) => (title = el)}
             />
           </h1>
-          <Show when={narrowing(c.filter())} fallback={<p class={head.desc}>条件はまだありません</p>}>
-            <div class={styles.chips}>
+          <div class={styles.chips}>
+            <Show when={narrowing(c.filter())} fallback={<p class={head.desc}>条件はまだありません</p>}>
               <ConditionChips chips={c.chips()} unsaved={(x) => !saved().has(x.label)} />
-            </div>
-          </Show>
+            </Show>
+          </div>
         </header>
         <SelectArea class={shared.content} order={order}>
           <Show

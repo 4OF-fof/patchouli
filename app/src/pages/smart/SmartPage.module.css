@@ -4,6 +4,7 @@
 }
 .chips {
   max-width: 640px;
+  min-height: var(--h-sm);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
