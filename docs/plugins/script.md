@@ -216,6 +216,7 @@ export default definePlugin({
 | `onChange(fn)`                                  | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
 | `open(id)`・`openTag(tag)`・`openProject(id)`・`openGroup(id)` | 項目・タグ・プロジェクト・グループを開く。プロジェクトとグループは ID で指す。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
+| `side`                                          | サイドバーの「画面ごとの表示」に置く要素の入れ物。子の要素があるあいだだけ選べ、ないときはタブの一覧を出す。縦に伸びる列なので、長い中身は自分でスクロールさせる。サイドバーのない所では表示されない |
 | `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
 `libraryItems()` が返す項目には、所属するプロジェクトとグループの `{ id, name }`（`project`・`group`。所属がなければ `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。

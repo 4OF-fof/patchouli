@@ -1,5 +1,5 @@
 import type { JSX } from '@solidjs/web'
-import { Show, createEffect, createMemo, onCleanup } from 'solid-js'
+import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
 import type { LibraryItem, OpenOptions, ScreenApi } from '../../../plugins/sdk'
 import type { View } from '../../app/view'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
@@ -7,7 +7,7 @@ import { PluginView } from '../../media/PluginView/PluginView'
 import type { Item } from '../../model/library'
 import { libraryItemOf, projectRef } from '../../plugins/libraryItem'
 import { NO_OWN } from '../../plugins/ops'
-import { PageBar } from '@patchouli/frame'
+import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState } from '@patchouli/ui'
 import { type ScreenView, screenOfView } from './view'
@@ -61,6 +61,12 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
   const band = { meta: document.createElement('span'), tools: document.createElement('span') }
   band.meta.className = styles.band
   band.tools.className = styles.band
+  const side = document.createElement('div')
+  side.className = styles.side
+  const [sided, setSided] = createSignal(false)
+  const watchSide = new MutationObserver(() => setSided(side.childElementCount > 0))
+  watchSide.observe(side, { childList: true })
+  onCleanup(() => watchSide.disconnect())
   const api: ScreenApi = {
     ...own,
     ...plugins.pageOf(v.plugin),
@@ -108,6 +114,7 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
       openView({ s: 'folder', id }, opts)
     },
     band,
+    side,
   }
   return (
     <section class={styles.root} aria-label={info()?.label ?? '画面'}>
@@ -115,6 +122,9 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; tools?:
         {props.tools}
         {band.tools}
       </PageBar>
+      <Show when={sided()}>
+        <PageSide>{side}</PageSide>
+      </Show>
       <Show
         when={url()}
         fallback={

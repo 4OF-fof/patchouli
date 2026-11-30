@@ -422,6 +422,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   openGroup(id: string, opts?: OpenOptions): void
   /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
   band: { meta: HTMLElement; tools: HTMLElement }
+  /** サイドバーの「画面ごとの表示」に置く要素の入れ物。子の要素があるあいだだけ選べる。サイドバーのない所では表示されない。 */
+  side: HTMLElement
 }
 
 /** アプリ本体に追加するカスタム画面 1 つ。「すべて」「プロジェクト」「タグ」と並ぶアプリとしてサイドバーの上段に置き、コマンドからも開ける。plugin.json の page の type が必要。 */
