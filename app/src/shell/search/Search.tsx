@@ -105,10 +105,10 @@ export function Search(props: SearchProps) {
           .slice(0, 3)
           .map((a): Row => ({ type: 'action', a })),
       )
-      for (const pr of lib()
-        .projects.filter((x) => has(x.name))
+      for (const f of lib()
+        .folders.filter((x) => has(x.name))
         .slice(0, 3))
-        out.push({ type: 'proj', p: pr })
+        out.push({ type: 'folder', f })
     }
     const items = q.found()
     for (const f of items.slice(0, shown())) out.push({ type: 'item', ...f })
@@ -173,7 +173,7 @@ export function Search(props: SearchProps) {
     props.onClose()
     via(() => {
       if (r.type === 'action') r.a.run()
-      else if (r.type === 'proj') props.onOpenFolder(r.p.id)
+      else if (r.type === 'folder') props.onOpenFolder(r.f.id)
       else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id)
       else if (r.type === 'hit') props.onOpenItem(r.it.id, r.at)
       else if (r.type === 'tag') props.onOpenTag(r.tag)

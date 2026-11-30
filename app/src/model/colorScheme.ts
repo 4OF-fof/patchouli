@@ -64,7 +64,7 @@ export const COLOR_GROUPS: { label: string; entries: ColorEntry[] }[] = [
     label: '色',
     entries: [
       { key: 'accent', label: 'アクセント', against: 'paper' },
-      { key: 'project', label: 'プロジェクト', against: 'paper' },
+      { key: 'project', label: 'フォルダ', against: 'paper' },
       { key: 'danger', label: '危険', against: 'paper' },
       { key: 'ok', label: '成功', against: 'paper' },
     ],

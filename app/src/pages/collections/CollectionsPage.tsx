@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary, usePins, usePlugins } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { NO_CONDITION, describe, matcher } from '../../model/condition'
-import { type Folder, PROJECT_TYPE, extensionOf, folderScreen, missingText, splitType } from '../../model/folder'
+import { type Folder, extensionOf, folderScreen, missingText, splitType } from '../../model/folder'
 import { type Item, coverOf, coverTile, facesIn, newestMoved, thumbOf } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 import { PageBar } from '@patchouli/frame'
@@ -14,7 +14,6 @@ import { Button, EmptyState, Icon, type IconRef, type MenuAction } from '@patcho
 import { SortButton } from '../../shell/band/SortButton'
 import { Presence } from '@patchouli/motion'
 import { Heading, useFacts } from '../collection/collection'
-import { nextDue, taskCount } from '../project/due'
 import { useRemoveSmartFolder } from '../smart/remove'
 import { useRemoveFolder } from '../folder/remove'
 import { folderMenuItems } from '../folder/menu'
@@ -50,7 +49,7 @@ interface FolderKind {
   icon: IconRef
 }
 
-/** コレクション。ピン留め・プロジェクトのカード・拡張フォルダの種類ごとのカード・スマートフォルダの行の順に並べる。 */
+/** コレクション。ピン留め・拡張フォルダの種類ごとのカード・スマートフォルダの行の順に並べる。 */
 export function CollectionsPage() {
   const page = usePage()
   const backend = useBackend()
@@ -112,12 +111,6 @@ export function CollectionsPage() {
       label: 'コレクションを作成',
       anchor,
       items: [
-        {
-          label: 'プロジェクト',
-          icon: 'project',
-          disabled: !backend.createFolder,
-          onSelect: () => void edits.createProject(),
-        },
         { label: 'スマートフォルダ', icon: 'smartFolder', onSelect: () => edits.newSmartFolder(NO_CONDITION) },
         ...(backend.folders && kinds().length
           ? [
@@ -150,10 +143,19 @@ export function CollectionsPage() {
     ]
   }
 
-  const extensions = createMemo(() => lib().folders.filter((f) => extensionOf(f)))
-  const sortedFolders = createMemo(() =>
-    extensions().toSorted(sortBy() === 'name' ? byName : (a, b) => b.mtime - a.mtime || byName(a, b)),
-  )
+  const extensions = () => lib().extensions
+  const sortedFolders = createMemo(() => {
+    const l = lib()
+    const key = new Map(
+      extensions().map((f) => {
+        const items = l.inFolder(f.id)
+        if (sortBy() === 'count') return [f.id, -items.length]
+        return [f.id, f.touched.startsWith('今日') ? 0 : newestMoved(items, 999)]
+      }),
+    )
+    const k = (f: Folder) => key.get(f.id) ?? 0
+    return extensions().toSorted(sortBy() === 'name' ? byName : (a, b) => k(a) - k(b) || byName(a, b))
+  })
   // そのフォルダだけを出すピンがあるもの
   const pinnedFolderIds = createMemo(
     () =>
@@ -186,22 +188,6 @@ export function CollectionsPage() {
     })
   }
 
-  // 中を素材として扱う拡張フォルダは、拡張フォルダとして並べる
-  const sorted = createMemo(() => {
-    const l = lib()
-    const plain = l.folders.filter((f) => f.type === PROJECT_TYPE)
-    const key = new Map(
-      plain.map((p) => {
-        const items = l.inFolder(p.id)
-        if (sortBy() === 'count') return [p.id, -items.length]
-        return [p.id, p.touched.startsWith('今日') ? 0 : newestMoved(items, 999)]
-      }),
-    )
-    const k = (p: Folder) => key.get(p.id) ?? 0
-    return plain.toSorted(sortBy() === 'name' ? byName : (a, b) => k(a) - k(b) || byName(a, b))
-  })
-  const pinned = () => sorted().filter((p) => pinnedFolderIds().has(p.id))
-  const others = () => sorted().filter((p) => !pinnedFolderIds().has(p.id))
   // そのスマートフォルダだけを出すピンがあるもの
   const pinnedIds = createMemo(
     () =>
@@ -209,24 +195,6 @@ export function CollectionsPage() {
   )
   const pinnedSmart = () => smart().filter((x) => pinnedIds().has(x.folder.id))
   const otherSmart = () => smart().filter((x) => !pinnedIds().has(x.folder.id))
-  const openMenu = (e: MouseEvent, p: Folder) => {
-    e.preventDefault()
-    overlay.menu({
-      label: `プロジェクト「${p.name}」`,
-      at: { x: e.clientX, y: e.clientY },
-      items: [
-        { label: '開く', icon: 'newTab', onSelect: () => open(p.id, true) },
-        { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'folder', id: p.id }) },
-        ...folderItems(p),
-      ],
-    })
-  }
-
-  const projectCards = (list: () => Folder[]) => (
-    <For each={list()} keyed={(p) => p.id}>
-      {(p) => <Card project={p()} onOpen={() => open(p().id)} onMenu={(e) => openMenu(e, p())} />}
-    </For>
-  )
   const folderCards = (list: () => Folder[]) => (
     <For each={list()} keyed={(f) => f.id}>
       {(f) => <TypedCard folder={f()} onOpen={() => open(f().id)} onMenu={(e) => openFolderMenu(e, f())} />}
@@ -242,8 +210,8 @@ export function CollectionsPage() {
     </div>
   )
 
-  const total = () => sorted().length + extensions().length + smartFolders().length
-  const pinnedCount = () => pinned().length + pinnedFolders().length + pinnedSmart().length
+  const total = () => extensions().length + smartFolders().length
+  const pinnedCount = () => pinnedFolders().length + pinnedSmart().length
 
   return (
     <div class={shared.root}>
@@ -261,19 +229,12 @@ export function CollectionsPage() {
           >
             <Show when={pinnedCount()}>
               <Heading class={styles.heading} label="ピン留め" count={pinnedCount()} />
-              <Show when={pinned().length + pinnedFolders().length}>
+              <Show when={pinnedFolders().length}>
                 <div class={styles.grid} data-reflow>
-                  {projectCards(pinned)}
                   {folderCards(pinnedFolders)}
                 </div>
               </Show>
               <Show when={pinnedSmart().length}>{rows(pinnedSmart)}</Show>
-            </Show>
-            <Show when={others().length}>
-              <Heading class={styles.heading} label="プロジェクト" count={others().length} />
-              <div class={styles.grid} data-reflow>
-                {projectCards(others)}
-              </div>
             </Show>
             <For each={folderKinds()} keyed={(k) => k.type}>
               {(k) => (
@@ -350,7 +311,7 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
   )
 }
 
-/** 拡張フォルダのカード。中の素材を並べ、プラグインがなければそのわけを出す。 */
+/** 拡張フォルダのカード。中の素材と件数を並べ、プラグインがなければそのわけを出す。 */
 function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
   const { lib, screens } = useLibrary()
   const plugins = usePlugins()
@@ -358,10 +319,6 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
   const screen = () => folderScreen(screens(), type())
   const plugin = () => plugins.pluginOf(splitType(type()).plugin)
   const faces = () => coverOf(lib(), props.folder, 5).map(coverTile)
-  const desc = () => {
-    const d = props.folder.card.find((c) => c.type === 'desc')
-    return d?.type === 'desc' ? d.text : ''
-  }
   return (
     <button
       type="button"
@@ -385,76 +342,13 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
         <span class={styles.name}>{props.folder.name}</span>
         <span class={styles.faint}>{props.folder.touched}</span>
       </span>
-      <span class={styles.desc}>{desc()}</span>
+      <span class={styles.desc}>{lib().inFolder(props.folder.id).length} 件</span>
       <Show when={!screen()}>
         <span class={[styles.row, styles.missing]}>
           <Icon name="warning" size={14} />
           <span class={styles.ell}>{missingText(type(), plugin())}</span>
         </span>
       </Show>
-    </button>
-  )
-}
-
-function Card(props: { project: Folder; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
-  const { lib } = useLibrary()
-  const name = () => props.project.name
-  const items = () => lib().inFolder(props.project.id)
-  const week = () => items().filter((i) => i.moved <= 7).length
-  const desc = () => {
-    const d = props.project.card.find((c) => c.type === 'desc')
-    return d?.type === 'desc' ? d.text : ''
-  }
-  const due = () => nextDue(lib(), props.project.card)
-  const tasks = () => taskCount(props.project.card)
-  const faces = () => coverOf(lib(), props.project, 5).map(coverTile)
-  return (
-    <button
-      type="button"
-      class={styles.card}
-      onClick={() => props.onOpen()}
-      {...middleClick(() => props.onOpen())}
-      onContextMenu={(e) => props.onMenu(e)}
-    >
-      <span class={styles.faces} data-n={faces().length} aria-hidden="true">
-        <Show when={faces().length} fallback={<Icon name="project" size={24} />}>
-          <For each={faces()}>
-            {(f) => (
-              <span class={styles.face}>
-                <Thumb {...f} menu={false} />
-              </span>
-            )}
-          </For>
-        </Show>
-      </span>
-      <span class={styles.row}>
-        <span class={styles.name}>{name()}</span>
-        <span class={styles.faint}>{props.project.touched}</span>
-      </span>
-      <span class={styles.desc}>{desc()}</span>
-      <span class={styles.row}>
-        <span>{items().length} 件</span>
-        <span data-on={week() > 0 || undefined} class={styles.week}>
-          今週 +{week()}
-        </span>
-        <span class={styles.grow} />
-        <Show when={due()} fallback={<span class={styles.faint}>期日なし</span>}>
-          {(d) => (
-            <span class={styles.due} data-late={d().late || undefined}>
-              {d().label}・{d().left}
-            </span>
-          )}
-        </Show>
-      </span>
-      <span class={styles.tasks} data-hidden={!tasks()?.total || undefined}>
-        <span class={styles.bar}>
-          <span
-            class={styles.fill}
-            style={{ width: `${tasks()?.total ? (tasks()!.done / tasks()!.total) * 100 : 0}%` }}
-          />
-        </span>
-        タスク {tasks()?.done ?? 0} / {tasks()?.total ?? 0}
-      </span>
     </button>
   )
 }

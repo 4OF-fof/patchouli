@@ -5,7 +5,7 @@ import styles from './dialogs.module.css'
 
 const KIND: Record<Orphan['kind'], string> = {
   asset: '素材',
-  project: 'プロジェクト',
+  folderItem: 'フォルダの素材',
   folder: '拡張フォルダ',
   group: 'フォルダ',
 }
@@ -52,7 +52,7 @@ export function OrphanDialog(props: OrphanDialogProps) {
       open
       class={styles.wide}
       title={`本体が見つからないメタ情報が ${props.orphans.length} 件あります`}
-      description="名前を変更した素材やプロジェクトに再リンクするか、削除します。削除したメタ情報は、プロジェクトの概要とあわせてごみ箱に移動します。"
+      description="名前を変更した素材やフォルダに再リンクするか、削除します。削除したメタ情報はごみ箱に移動します。"
       onClose={props.onClose}
       actions={<Button onClick={() => props.onClose()}>保留</Button>}
     >

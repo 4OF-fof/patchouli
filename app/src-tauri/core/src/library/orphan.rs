@@ -11,8 +11,8 @@ use sha2::{Digest, Sha256};
 
 use crate::library::cache::Row;
 use crate::library::{
-    ID_KEY, NOTE_EXT, PRINT_KEY, PROJECT_TYPE, PROJECTS_DIR, STATE_DIR, TAG_INDEX, TAGS_DIR,
-    TYPE_KEY, cards_dir, check_name, listed_entry, meta_path, name_of, read_json, write_json,
+    ID_KEY, NOTE_EXT, PRINT_KEY, STATE_DIR, TAG_INDEX, TAGS_DIR, TYPE_KEY, check_name,
+    listed_entry, meta_path, name_of, read_json, write_json,
 };
 use crate::library::{folder, note};
 use crate::store::{self, DirItem};
@@ -124,7 +124,9 @@ pub fn reprint(dir: &Path) -> Result<(), String> {
 #[serde(rename_all = "camelCase")]
 pub enum OrphanKind {
     Asset,
-    Project,
+    /// フォルダの素材
+    FolderItem,
+    /// 拡張フォルダ
     Folder,
     Group,
 }
@@ -291,7 +293,7 @@ impl<'a> Tend<'a> {
     /// 同じフォルダに 1 つだけあれば、.meta をその名前に変える。
     fn relink(&self, l: &Listing, problems: &mut Vec<String>) -> bool {
         let mut renamed = false;
-        // 拡張フォルダは中のファイルから、グループとプロジェクトは直下の ID から照合用の値を作る
+        // フォルダの素材は中のファイルから、ほかのフォルダは直下の ID から照合用の値を作る
         let mut lost_dirs: Vec<(&PathBuf, String)> = Vec::new();
         let mut lost_folders: Vec<(&PathBuf, String)> = Vec::new();
         for m in l.metas.iter().filter(|m| !owned(l, m)) {
@@ -351,10 +353,8 @@ impl<'a> Tend<'a> {
             let map = read_json(m).ok().flatten().unwrap_or_default();
             let kind = if !map.contains_key(PRINT_KEY) && !map.contains_key(TYPE_KEY) {
                 OrphanKind::Asset
-            } else if map.get(TYPE_KEY).and_then(Value::as_str) == Some(PROJECT_TYPE)
-                || folder::holds_assets(&map) && folder::kind_of(&map).is_some()
-            {
-                OrphanKind::Project
+            } else if folder::closed_kind(&map).is_some() {
+                OrphanKind::FolderItem
             } else if folder::kind_of(&map).is_some() {
                 OrphanKind::Folder
             } else {
@@ -398,71 +398,34 @@ pub fn relink_to(root: &Path, o: &Orphan, to: &str) -> Result<(), String> {
     store::rename(&o.meta, &meta).map_err(|e| format!("{}: {e}", o.meta.display()))
 }
 
-pub fn discard(root: &Path, o: &Orphan) -> Result<(), String> {
-    let mut files = vec![o.meta.clone()];
-    if o.kind == OrphanKind::Project
-        && let Some(id) = id_of(&o.meta).filter(|id| check_name(id).is_ok())
-        && store::is_dir(&cards_dir(root, &id))
-    {
-        files.push(cards_dir(root, &id));
-    }
-    store::trash(&files).map_err(|e| format!("{}: {e}", o.meta.display()))
+pub fn discard(o: &Orphan) -> Result<(), String> {
+    store::trash(std::slice::from_ref(&o.meta)).map_err(|e| format!("{}: {e}", o.meta.display()))
 }
 
-/// どのフォルダと孤立した .meta からも、タグの一覧からも指されていないカードのフォルダを、ごみ箱に移す。
-/// folders は見つけたフォルダと孤立した .meta の ID。読めない .meta があったときは None にする。
-pub fn sweep(root: &Path, folders: Option<HashSet<String>>, problems: &mut Vec<String>) {
-    let Some(projects) = folders else { return };
-    let projects_dir = root.join(STATE_DIR).join(PROJECTS_DIR);
-    let tags_dir = root.join(STATE_DIR).join(TAGS_DIR);
-    let index = match read_json(&tags_dir.join(TAG_INDEX)) {
-        Ok(m) => m,
+/// タグの一覧から指されていないカードのフォルダを、ごみ箱に移す。
+pub fn sweep(root: &Path, problems: &mut Vec<String>) {
+    let dir = root.join(STATE_DIR).join(TAGS_DIR);
+    let keep: HashSet<String> = match read_json(&dir.join(TAG_INDEX)) {
+        Ok(Some(m)) => m
+            .values()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        Ok(None) => HashSet::new(),
         Err(_) => return,
     };
-    // 指すものが見つからないのは、消えたのではなく読めていないこともあるので、カードがあれば消さない
-    let has_cards = |dir: &Path| {
-        store::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .any(|e| e.is_dir())
+    let Ok(rd) = store::read_dir(&dir) else {
+        return;
     };
-    let tags: Option<HashSet<String>> = match index {
-        Some(m) => Some(
-            m.values()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect(),
-        ),
-        None if has_cards(&tags_dir) => {
-            log::warn!(
-                "{} がないので、タグの概要のカードは片付けない",
-                tags_dir.join(TAG_INDEX).display()
-            );
-            None
-        }
-        None => Some(HashSet::new()),
-    };
-    let projects = if projects.is_empty() && has_cards(&projects_dir) {
-        log::warn!("プロジェクトの .meta が見つからないので、プロジェクトのカードは片付けない");
-        None
-    } else {
-        Some(projects)
-    };
-    for (dir, keep) in [(projects_dir, projects), (tags_dir, tags)] {
-        let Some(keep) = keep else { continue };
-        let Ok(rd) = store::read_dir(&dir) else {
-            continue;
-        };
-        let gone: Vec<PathBuf> = rd
-            .into_iter()
-            .filter(|e| e.is_dir())
-            .filter(|e| !keep.contains(&*e.name.to_string_lossy()))
-            .map(|e| e.path)
-            .collect();
-        if !gone.is_empty()
-            && let Err(e) = store::trash(&gone)
-        {
-            problems.push(format!("{}: {e}", dir.display()));
-        }
+    let gone: Vec<PathBuf> = rd
+        .into_iter()
+        .filter(|e| e.is_dir())
+        .filter(|e| !keep.contains(&*e.name.to_string_lossy()))
+        .map(|e| e.path)
+        .collect();
+    if !gone.is_empty()
+        && let Err(e) = store::trash(&gone)
+    {
+        problems.push(format!("{}: {e}", dir.display()));
     }
 }

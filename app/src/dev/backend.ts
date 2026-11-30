@@ -156,10 +156,9 @@ export function sampleBackend(): Backend {
         media,
       })
     },
-    async createFolder(name, place, project) {
-      return emptyFolder(`folder-${++n}`, name, place, project)
+    async createFolder(name, place) {
+      return emptyFolder(`folder-${++n}`, name, place)
     },
-    async saveCard() {},
     async renameFolder() {},
     async deleteFolder() {},
     async saveTagCover() {},

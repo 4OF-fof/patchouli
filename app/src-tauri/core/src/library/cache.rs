@@ -14,7 +14,7 @@ use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 15;
+const VERSION: i32 = 16;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {

@@ -45,7 +45,6 @@ pub fn run() {
             commands::library::save_tabs,
             commands::library::create_note,
             commands::library::create_folder,
-            commands::library::save_card,
             commands::library::save_tag_cover,
             commands::library::rename_tag,
             commands::library::delete_tag_cover,

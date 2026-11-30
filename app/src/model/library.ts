@@ -1,7 +1,7 @@
 import { BUILTIN_FORMATS } from '../plugins/builtin'
 import { hostOf } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
-import { type Folder, isFolderItem, isProjectLike, PROJECT_TYPE, splitType } from './folder'
+import { type Folder, isFolderItem, splitType } from './folder'
 
 export interface TagCandidate {
   tag: string
@@ -91,15 +91,8 @@ export interface Synced {
   item?: Item
 }
 
-export type CoverPart = { id: string } & (
-  | { type: 'desc'; text: string }
-  | { type: 'todo'; items: { t: string; ref?: string; done: boolean; due?: string }[] }
-  | { type: 'links'; items: { t: string; u: string }[] }
-)
-
 export type TagCoverPart = { id: string; type: 'desc'; text: string }
 
-export const COVER_TYPES: ReadonlySet<string> = new Set<CoverPart['type']>(['desc', 'todo', 'links'])
 export const TAG_COVER_TYPES: ReadonlySet<string> = new Set<TagCoverPart['type']>(['desc'])
 
 /** 素材を置く場所。folder はフォルダの ID で、null はライブラリの直下 */
@@ -213,8 +206,8 @@ export interface Library {
   folders: Folder[]
   /** ID → フォルダ */
   folderBy: Map<string, Folder>
-  /** 概要のカードを持ち、プロジェクトとして並べるフォルダ。更新が新しい順 */
-  projects: Folder[]
+  /** 拡張フォルダ。更新が新しい順 */
+  extensions: Folder[]
   byId: Map<string, Item>
   byName: Map<string, Item>
   tagCovers: Map<string, TagCoverPart[]>
@@ -319,7 +312,7 @@ export function buildLibrary(
     items,
     folders,
     folderBy,
-    projects: folders.filter(isProjectLike),
+    extensions: folders.filter((f) => f.type !== null),
     byId,
     byName,
     tagCovers,
@@ -356,23 +349,14 @@ export function buildLibrary(
   }
 }
 
-export function newProjectName(lib: Library) {
-  const base = '新しいプロジェクト'
-  let name = base
-  for (let n = 2; lib.projects.some((p) => p.name === name); n++) name = `${base} ${n}`
-  return name
-}
-
-/** project ならプロジェクト、そうでなければ印のないフォルダ */
-export const emptyFolder = (id: string, name: string, place: Place, project = false, now = new Date()): Folder => ({
+export const emptyFolder = (id: string, name: string, place: Place, now = new Date()): Folder => ({
   id,
   name,
-  type: project ? PROJECT_TYPE : null,
+  type: null,
   parent: place.folder,
   hue: 210,
   mtime: now.getTime(),
   touched: touchedLabel(now, now),
-  card: [],
 })
 
 const rebuilt = (
@@ -471,12 +455,8 @@ export function withRenamedTag(lib: Library, from: string, to: string, keepFrom 
   return rebuilt(lib, { items, tagCovers: covers })
 }
 
-export const newCardId = () => crypto.randomUUID().replaceAll('-', '')
-
 const withFolderChange = (lib: Library, id: string, change: Partial<Folder>) =>
   rebuilt(lib, { folders: lib.folders.map((f) => (f.id === id ? { ...f, ...change } : f)) })
-
-export const withCard = (lib: Library, id: string, card: CoverPart[]) => withFolderChange(lib, id, { card })
 
 /** cover を渡さなければ、概要を消す。 */
 export function withTagCover(lib: Library, tag: string, cover?: TagCoverPart[]) {
@@ -600,16 +580,6 @@ export function touchedLabel(today: Date, t: Date) {
   if (d < 7) return `${d} 日前`
   const md = `${t.getMonth() + 1}/${t.getDate()}`
   return t.getFullYear() === today.getFullYear() ? md : `${t.getFullYear()}/${md}`
-}
-
-export function dueLabel(lib: Library, date: string) {
-  const t = new Date(date + 'T12:00')
-  const d = Math.round((t.getTime() - lib.today.getTime()) / DAY)
-  return {
-    date: `${t.getMonth() + 1}/${t.getDate()}`,
-    left: d > 0 ? `あと ${d} 日` : d === 0 ? '今日まで' : `${-d} 日超過`,
-    late: d < 0,
-  }
 }
 
 /** 音声のジャケット。音声のサムネイルは、波形から描いたものでなければジャケット */

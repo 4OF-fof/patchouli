@@ -1,5 +1,5 @@
-//! ライブラリのフォルダ。印のないフォルダ・プロジェクト・拡張フォルダをまとめて扱う。
-//! 拡張フォルダは、.meta の種類がプロジェクト以外のもの。中を素材として扱う種類はフォルダとして読み、
+//! ライブラリのフォルダ。印のないフォルダと拡張フォルダをまとめて扱う。
+//! .meta に種類（<プラグイン ID>/<名前>）のあるフォルダのうち、中を素材として扱う種類は拡張フォルダとして読み、
 //! ほかは 1 つの素材として読む。どちらも、中を素材として扱うフォルダの中ならどこにでも置ける。
 
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{ID_KEY, PRINT_KEY, PROJECT_TYPE, TYPE_KEY, check_name};
+use super::{ID_KEY, PRINT_KEY, TYPE_KEY, check_name};
 use crate::store::{self, Meta};
 
 /// 中のファイルを素材として扱う印。作るときにプラグインの宣言を見て書く。
@@ -20,26 +20,12 @@ pub const ASSETS_KEY: &str = "patchouli-assets";
 pub struct StoredFolder {
     pub id: String,
     pub name: String,
-    /// 印のないフォルダは None、プロジェクトは project、拡張フォルダは <プラグイン ID>/<名前>
+    /// 印のないフォルダは None、拡張フォルダは <プラグイン ID>/<名前>
     #[serde(rename = "type")]
     pub kind: Option<String>,
     pub parent: Option<String>,
     pub dir: PathBuf,
     pub mtime: f64,
-    /// プロジェクトの概要のカード
-    #[serde(default, skip_serializing_if = "Value::is_null")]
-    pub card: Value,
-}
-
-impl StoredFolder {
-    pub fn is_project(&self) -> bool {
-        self.kind.as_deref() == Some(PROJECT_TYPE)
-    }
-
-    /// 拡張フォルダの種類。
-    pub fn extension(&self) -> Option<&str> {
-        self.kind.as_deref().filter(|k| is_kind(k))
-    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -51,8 +37,10 @@ pub struct FolderFile {
     pub mtime: f64,
 }
 
+/// <プラグイン ID>/<名前> の形の種類か。ほかの値は種類として扱わない。
 pub fn is_kind(t: &str) -> bool {
-    !t.is_empty() && t != PROJECT_TYPE
+    t.split_once('/')
+        .is_some_and(|(p, k)| !p.is_empty() && !k.is_empty())
 }
 
 /// 項目の ext が、1 つの素材の形のフォルダの種類か。
@@ -62,11 +50,6 @@ pub fn is_item(ext: &str) -> bool {
 
 pub fn kind_of(m: &Map<String, Value>) -> Option<&str> {
     m.get(TYPE_KEY)?.as_str().filter(|t| is_kind(t))
-}
-
-/// プロジェクトと拡張フォルダの種類。
-pub fn type_of(m: &Map<String, Value>) -> Option<&str> {
-    m.get(TYPE_KEY)?.as_str().filter(|t| !t.is_empty())
 }
 
 pub fn holds_assets(m: &Map<String, Value>) -> bool {

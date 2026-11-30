@@ -213,6 +213,7 @@ export default definePlugin({
 | `open(id)`・`openTag(tag)`                      | 項目・タグを開く。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く。フォルダは `openFolder` で開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
 | `side`                                          | サイドバーの「画面ごとの表示」に置く要素の入れ物。子の要素があるあいだだけ選べ、ないときはタブの一覧を出す。縦に伸びる列なので、長い中身は自分でスクロールさせる。サイドバーのない所では表示されない |
+| `list.el`・`list.show(p)`                       | 本体が描く素材の一覧。`el` を画面に置いて `show` を呼ぶと、`p` の `{ folder?, deep?, tags?, exts? }` で絞った素材を本体の一覧と同じカードで並べる。`folder` を指定すると中のフォルダのカードも並ぶ。`show` を呼ぶと帯に表示・並べ替え・絞り込みの操作が出る。`el` は中でスクロールするので、高さは置いた先で決める |
 | `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
 `libraryItems()` が返す項目には、入っているいちばん内側のフォルダの `{ id, name, path }`（`folder`。`path` は外側からの名前を「 / 」でつないだもの。ライブラリの直下なら `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
@@ -297,7 +298,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 
 - フォルダは ID で指す（引数の `folder`）。返す項目の `folder` は入っているいちばん内側のフォルダの `{ id, name, path }` で、ライブラリの直下なら `null`
 - ID は `folders.list` で調べる。名前を変えても変わらない
-- フォルダの種類（`type`）は、印のないフォルダが `null`、プロジェクトが `project`、拡張フォルダが `<プラグイン ID>/<名前>`
+- フォルダの種類（`type`）は、印のないフォルダが `null`、拡張フォルダが `<プラグイン ID>/<名前>`
 
 | 操作                                                                  | 内容                                                                                 |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
@@ -313,7 +314,7 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 | `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
 | `folders.list(p?)`                                                    | すべてのフォルダの `{ id, name, type, parent, count }`（`parent` は親のフォルダの ID で、直下なら `null`。`count` は直下の項目数）。`type` を指定するとその種類だけ |
 | `folders.create({ name, folder?, type? })`                            | `folder` の中にフォルダを作り、`folders.list` と同じ形で返す。名前が重なったら番号を付ける。`type` を省略すると印のないフォルダ |
-| `folders.rename({ id, name })`・`folders.delete({ id })`              | 名前の変更と削除。プロジェクトは中身をひとつ上のフォルダに移してから、拡張フォルダは中身ごと、`.meta` と一緒にごみ箱に移す。印のないフォルダは削除できない |
+| `folders.rename({ id, name })`・`folders.delete({ id })`              | 名前の変更と削除。拡張フォルダは中身をひとつ上のフォルダに移してから、`.meta` と一緒にごみ箱に移す。印のないフォルダは削除できない |
 | `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |
 | `export.clipboard({ text })`・`export.file({ name, data })`           | クリップボードへのコピーと、保存先をユーザーに選ばせるファイルの書き出し             |
 | `app.show(p?)`・`app.quit()`                                          | ウィンドウの表示（`id` を指定するとその項目を開く）とアプリの終了                    |

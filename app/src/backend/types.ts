@@ -1,4 +1,4 @@
-import type { CoverPart, Item, Library, Place, Suggestion, Synced, TagCoverPart, Thumbnail } from '../model/library'
+import type { Item, Library, Place, Suggestion, Synced, TagCoverPart, Thumbnail } from '../model/library'
 import type {
   Fit,
   ItemDetails,
@@ -81,8 +81,8 @@ export interface Orphan {
   name: string
   /** ある場所。ライブラリからのフォルダの並びを / でつないだもの */
   place: string | null
-  kind: 'asset' | 'project' | 'folder' | 'group'
-  /** つなぎ直せる先の名前。素材なら同じフォルダのタグもメモもない素材、フォルダなら種類のないフォルダ */
+  kind: 'asset' | 'folderItem' | 'folder' | 'group'
+  /** つなぎ直せる先の名前。素材なら同じフォルダのタグもメモもない素材、フォルダなら .meta に ID しかないフォルダ */
   candidates: string[]
 }
 
@@ -524,16 +524,11 @@ export interface Backend {
   /** 開いているタブとピンを書き出す。読むのはライブラリを開くとき（Opened の tabs）。 */
   saveTabs?: (tabs: SavedTabs) => Promise<void>
   createNote(name: string, place: Place): Promise<Item>
-  /** place の中にフォルダを作る。project ならプロジェクトにする（ライブラリの直下だけ）。 */
-  createFolder?: (name: string, place: Place, project?: boolean) => Promise<Folder>
-  /** プロジェクトの概要のカードを書く。 */
-  saveCard(id: string, card: CoverPart[]): Promise<void>
+  /** place の中に印のないフォルダを作る。 */
+  createFolder?: (name: string, place: Place) => Promise<Folder>
   /** フォルダの名前を変える。中の項目は、あとで onChanged で届く。 */
   renameFolder?: (id: string, to: string) => Promise<void>
-  /**
-   * プロジェクトは中身を直下に移してからフォルダと概要を、拡張フォルダは中身ごとごみ箱に移す。印のないフォルダは消せない。
-   * 中の項目は、あとで onChanged で届く。
-   */
+  /** 拡張フォルダの中身をひとつ上のフォルダに移してから、フォルダをごみ箱に移す。印のないフォルダは消せない。中の項目は、あとで onChanged で届く。 */
   deleteFolder?: (id: string) => Promise<void>
   saveTagCover(tag: string, cover: TagCoverPart[]): Promise<void>
   /**
@@ -544,7 +539,7 @@ export interface Backend {
   /** タグの概要をごみ箱に移す。 */
   deleteTagCover(tag: string): Promise<void>
   relinkMeta?: (meta: string, to: string) => Promise<void>
-  /** .meta をごみ箱に移す。プロジェクトなら、概要のカードも合わせて移す。 */
+  /** .meta をごみ箱に移す。 */
   discardMeta?: (meta: string) => Promise<void>
   chooseLibrary?(): Promise<boolean>
   libraries?: LibraryActions

@@ -5,10 +5,20 @@
  */
 import type { Rule } from '../../model/condition'
 import type { Folder } from '../../model/folder'
-import type { CoverPart, Item, Suggestion, TagCoverPart } from '../../model/library'
+import type { Item, Suggestion, TagCoverPart } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 
 export const TODAY = new Date(2026, 9, 22, 12)
+
+/** プロジェクトのプラグインの拡張フォルダの種類 */
+export const PROJECT_KIND = 'project/project'
+
+/** プロジェクトのプラグインの概要のカード。プラグインのデータの cards:<フォルダの ID> に、配列の JSON で書く */
+export type ProjectCard = { id: string } & (
+  | { type: 'desc'; text: string }
+  | { type: 'todo'; items: { t: string; ref?: string; done: boolean; due?: string }[] }
+  | { type: 'links'; items: { t: string; u: string }[] }
+)
 
 /** サイドバーのピン。.patchouli/tabs.json に書く形で、tabs はペインごとの画面、tree は分割 */
 export interface SpecPin {
@@ -115,8 +125,10 @@ export interface Spec {
   /** library.json に書く ID と名前 */
   library: { id: string; name: string }
   items: SpecItem[]
-  /** プロジェクト・印のないフォルダ・拡張フォルダ */
+  /** 印のないフォルダと拡張フォルダ */
   folders: Folder[]
+  /** プロジェクトの概要のカード。フォルダの ID → カード */
+  projectCards: Map<string, ProjectCard[]>
   /** フォルダの素材。ライブラリの直下に置く */
   folderItems: SpecFolderItem[]
   tagCovers: Map<string, TagCoverPart[]>
@@ -179,9 +191,9 @@ interface RawProject {
   name: string
   hue: number
   touched: string
-  /** 中を素材として扱う拡張フォルダの種類。省くとプロジェクト */
+  /** 拡張フォルダの種類。省くとプロジェクト */
   type?: string
-  cover: RawCard<CoverPart>[]
+  cover: RawCard<ProjectCard>[]
   /** 入れる印のないフォルダ。ライブラリ直下のグループからの名前の並び。省くとライブラリの直下 */
   parent?: string[]
 }
@@ -931,7 +943,8 @@ export function sampleSpec(): Spec {
   }
   linkByName(items, byName)
   const withId = cardIds()
-  const projects = PROJECTS.map((p, i) => projectOf(p, i, withId, byName))
+  const projects = PROJECTS.map(projectOf)
+  const cards = projectCards(PROJECTS, withId, byName)
   for (const [i, p] of PROJECTS.entries()) {
     let at: RawGroup | undefined
     for (const name of p.parent ?? [])
@@ -945,6 +958,7 @@ export function sampleSpec(): Spec {
     library: { id: '5a3f0c1e8b2d4f6a9c7e1b3d5f7a9c0e', name: '動作確認用' },
     items,
     projects,
+    projectCards: cards,
     groups,
     folderItems: FOLDER_ITEMS,
     tagCovers,
@@ -984,7 +998,6 @@ function toSpec({ items, projects, groups, ...s }: RawSpec): Spec {
           hue: (top === null ? undefined : hueOf.get(top)) ?? 40,
           mtime: TODAY.getTime(),
           touched: '今日',
-          card: [],
         }
       }),
     ],
@@ -1023,27 +1036,37 @@ function cardIds() {
   })
 }
 
-/** タスクの参照も名前で書き、素材の id に直す */
-function projectOf(
-  { name, hue, touched, cover, type }: RawProject,
-  i: number,
-  withId: ReturnType<typeof cardIds>,
-  byName: Map<string, { id: string }>,
-): Folder {
+function projectOf({ name, hue, touched, type }: RawProject, i: number): Folder {
   return {
     id: `p${i + 1}`,
     name,
-    type: type ?? 'project',
+    type: type ?? PROJECT_KIND,
     parent: null,
     hue,
     mtime: TODAY.getTime(),
     touched,
-    card: cover
-      .map(withId)
-      .map((c) =>
-        c.type === 'todo' ? { ...c, items: c.items.map((x) => (x.ref ? { ...x, ref: byName.get(x.ref)?.id } : x)) } : c,
-      ),
   }
+}
+
+/** プロジェクトの概要のカード。タスクの参照も名前で書き、素材の id に直す */
+function projectCards(
+  raw: RawProject[],
+  withId: ReturnType<typeof cardIds>,
+  byName: Map<string, { id: string }>,
+): Map<string, ProjectCard[]> {
+  return new Map(
+    raw.flatMap((p, i): [string, ProjectCard[]][] => {
+      if (p.type || !p.cover.length) return []
+      const cards = p.cover
+        .map(withId)
+        .map((c) =>
+          c.type === 'todo'
+            ? { ...c, items: c.items.map((x) => (x.ref ? { ...x, ref: byName.get(x.ref)?.id } : x)) }
+            : c,
+        )
+      return [[`p${i + 1}`, cards]]
+    }),
+  )
 }
 
 /** 負荷を調べるためのライブラリの項目の数 */
@@ -1305,7 +1328,8 @@ export function stressSpec(): Spec {
   return toSpec({
     library: { id: '9e1d7b3f5a0c4e2b8d6f0a2c4e6b8d1f', name: '負荷検証用' },
     items,
-    projects: raw.map((p, i) => projectOf(p, i, withId, byName)),
+    projects: raw.map(projectOf),
+    projectCards: projectCards(raw, withId, byName),
     groups,
     folderItems: [],
     tagCovers,

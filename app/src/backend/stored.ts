@@ -1,6 +1,4 @@
 import {
-  COVER_TYPES,
-  type CoverPart,
   type Item,
   NOTE_RATIO,
   TAG_COVER_TYPES,
@@ -52,8 +50,6 @@ export interface StoredFolder {
   type: string | null
   parent: string | null
   mtime: number
-  /** プロジェクトの概要のカード */
-  card?: CoverPart[]
 }
 
 /** スマートフォルダはファイルから読んだままなので、確かめてから使う */
@@ -145,7 +141,7 @@ export function toItem(
   }
 }
 
-const known = (types: ReadonlySet<string>, c: CoverPart | TagCoverPart) => types.has(c.type)
+const known = (types: ReadonlySet<string>, c: TagCoverPart) => types.has(c.type)
 
 export const toFolder = (s: StoredFolder, today: Date): Folder => ({
   id: s.id,
@@ -155,7 +151,6 @@ export const toFolder = (s: StoredFolder, today: Date): Folder => ({
   hue: hueOfName(s.id),
   mtime: s.mtime,
   touched: touchedLabel(today, new Date(s.mtime)),
-  card: (s.card ?? []).filter((c) => known(COVER_TYPES, c)),
 })
 
 const toFolders = (s: StoredFolder[], today: Date) =>

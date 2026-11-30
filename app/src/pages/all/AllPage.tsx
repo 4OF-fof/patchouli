@@ -61,7 +61,7 @@ export function AllPage() {
       lib().items.filter((it) => !pins.has(it.id) && (deep() || it.folder === null || !grouped().has(it.folder))),
     )
   })
-  // 外側に印のないフォルダがない、印のないフォルダ。プロジェクトと拡張フォルダの中にあるものも並べる
+  // 外側に印のないフォルダがない、印のないフォルダ。拡張フォルダの中にあるものも並べる
   const folders = createMemo(() =>
     deep()
       ? []

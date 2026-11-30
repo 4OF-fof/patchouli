@@ -4,7 +4,7 @@ import type { Selection } from './selection'
 import type { BandSibling } from '@patchouli/frame'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { isInside } from '../model/archive'
-import { type Folder, extensionOf, isProjectLike } from '../model/folder'
+import { type Folder, extensionOf } from '../model/folder'
 import { type Item, type Library, samePlace } from '../model/library'
 import { prefs, screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
@@ -157,8 +157,8 @@ export function createNavigation(d: NavigationDeps) {
         ? lib()
             .foldersIn({ folder: folder.parent })
             .filter((f) => f.type === null)
-        : isProjectLike(folder) && (!extensionOf(folder) || (v.s === 'folder' && v.list))
-          ? lib().projects
+        : extensionOf(folder) && v.s === 'folder' && v.list
+          ? lib().extensions
           : undefined
     const list: BandSibling[] | undefined = kin
       ? kin.map((f) => ({

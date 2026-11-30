@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { zipDir as zipFiles } from '../app/plugins/sdk/cli.ts'
-import { type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/samples/spec.ts'
+import { PROJECT_KIND, type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/samples/spec.ts'
 
 const ID_KEY = 'patchouli-id'
 const TYPE_KEY = 'patchouli-type'
@@ -184,10 +184,15 @@ while (pending.length) {
   const dir = path.join(dirOf(f.parent), f.name)
   folderDir.set(f.id, dir)
   fs.mkdirSync(dir)
-  const type =
-    f.type === null ? {} : f.type === 'project' ? { [TYPE_KEY]: f.type } : { [TYPE_KEY]: f.type, [ASSETS_KEY]: true }
+  const type = f.type === null ? {} : { [TYPE_KEY]: f.type, [ASSETS_KEY]: true }
   fs.writeFileSync(`${dir}.meta`, json({ [ID_KEY]: f.id, ...type }))
-  if (f.card.length) writeCards(path.join(state, 'projects', f.id), f.card)
+}
+
+// プロジェクトの概要のカードは、プロジェクトのプラグインのデータに書く
+if (spec.projectCards.size) {
+  const data = Object.fromEntries([...spec.projectCards].map(([id, cards]) => [`cards:${id}`, JSON.stringify(cards)]))
+  fs.mkdirSync(path.join(state, 'plugins'), { recursive: true })
+  fs.writeFileSync(path.join(state, 'plugins', `${PROJECT_KIND.split('/')[0]}.json`), json({ data }))
 }
 
 const tagIds = Object.fromEntries([...spec.tagCovers.keys()].map((t, i) => [t, `t${i + 1}`]))
@@ -306,9 +311,9 @@ fs.rmSync(tmp, { recursive: true, force: true })
 
 const count = (k: string) => spec.items.filter((i) => i.media === k).length
 const folders = (type: (t: string | null) => boolean) => spec.folders.filter((f) => type(f.type)).length
-const extensions = folders((t) => t !== null && t !== 'project')
+const extensions = folders((t) => t !== null && t !== PROJECT_KIND)
 console.log(
   `${path.relative(process.cwd(), root) || root} を作った（見本の今日 ${TODAY.toLocaleDateString('ja-JP')}）: ` +
-    `プロジェクト ${folders((t) => t === 'project')}、フォルダ ${folders((t) => t === null)}、拡張フォルダ ${extensions}、フォルダの素材 ${spec.folderItems.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
+    `プロジェクト ${folders((t) => t === PROJECT_KIND)}、フォルダ ${folders((t) => t === null)}、拡張フォルダ ${extensions}、フォルダの素材 ${spec.folderItems.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
     `未対応 ${count('other')}`,
 )

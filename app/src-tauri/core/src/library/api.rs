@@ -700,21 +700,10 @@ pub fn create_note(core: &Core, name: String, place: Place) -> Result<StoredItem
     with(cur, |l| l.create_note(&name, &place))
 }
 
-/// 画面から作るフォルダ。拡張フォルダはプラグインのスクリプトが作るので、ここでは印のないフォルダとプロジェクトだけ。
-pub fn create_folder(
-    core: &Core,
-    name: String,
-    place: Place,
-    project: bool,
-) -> Result<StoredFolder, String> {
+/// 画面から作る印のないフォルダ。拡張フォルダはプラグインのスクリプトが作る。
+pub fn create_folder(core: &Core, name: String, place: Place) -> Result<StoredFolder, String> {
     let cur = core.current();
-    let kind = project.then_some(library::PROJECT_TYPE);
-    with(cur, |l| l.create_folder(&name, &place, kind))
-}
-
-pub fn save_card(core: &Core, id: String, card: serde_json::Value) -> Result<(), String> {
-    let cur = core.current();
-    with(cur, |l| l.save_card(&id, card))
+    with(cur, |l| l.create_folder(&name, &place, None))
 }
 
 pub fn save_tag_cover(core: &Core, tag: String, cover: serde_json::Value) -> Result<(), String> {

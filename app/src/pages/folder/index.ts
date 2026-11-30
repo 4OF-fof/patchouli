@@ -7,8 +7,6 @@ import { FolderPage } from './FolderPage'
 export interface FolderView {
   s: 'folder'
   id: string
-  /** プロジェクトの概要を書き換えている。作ったばかりのときに付ける */
-  editing?: boolean
   /** 画面のある拡張フォルダで、中の素材の一覧を出す */
   list?: boolean
   /** openFolder の state で渡された値。 */
@@ -26,7 +24,6 @@ export const folderPage: Page<FolderView> = definePage({
     if (!ext || v.list) return 'project'
     return folderScreen(screens(), ext)?.icon ?? 'warning'
   },
-  save: (v) => ({ ...v, editing: undefined }),
   restore: (x, { lib }) => {
     const id = str(x.id)
     if (!id || !lib().folderBy.has(id)) return undefined

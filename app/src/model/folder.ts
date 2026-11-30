@@ -1,29 +1,20 @@
 import type { IconRef } from '@patchouli/ui'
 import type { PluginStatus, ScreenInfo } from '../plugins/types'
-import type { CoverPart } from './library'
-
-export const PROJECT_TYPE = 'project'
-
-/** ライブラリのフォルダ。印のないフォルダ・プロジェクト・拡張フォルダをまとめて扱う。 */
+/** ライブラリのフォルダ。印のないフォルダと拡張フォルダをまとめて扱う。 */
 export interface Folder {
   id: string
   name: string
-  /** 印のないフォルダは null、プロジェクトは project、拡張フォルダは「<プラグイン ID>/<名前>」 */
+  /** 印のないフォルダは null、拡張フォルダは「<プラグイン ID>/<名前>」 */
   type: string | null
   /** 親のフォルダの ID。ライブラリの直下なら null */
   parent: string | null
   mtime: number
   touched: string
   hue: number
-  /** プロジェクトの概要のカード */
-  card: CoverPart[]
 }
 
-/** 拡張フォルダの種類。印のないフォルダとプロジェクトは undefined。フォルダの素材の種類は項目の ext に入る */
-export const extensionOf = (f: Pick<Folder, 'type'>) => (f.type && f.type !== PROJECT_TYPE ? f.type : undefined)
-
-/** 概要のカードを持ち、プロジェクトとして並べるもの。プロジェクトと拡張フォルダ */
-export const isProjectLike = (f: Folder) => f.type !== null
+/** 拡張フォルダの種類。印のないフォルダは undefined。フォルダの素材の種類は項目の ext に入る */
+export const extensionOf = (f: Pick<Folder, 'type'>) => f.type ?? undefined
 
 /** 項目の ext が、フォルダの素材の種類（<プラグイン ID>/<名前>）か */
 export const isFolderItem = (ext: string) => ext.includes('/')
@@ -31,7 +22,6 @@ export const isFolderItem = (ext: string) => ext.includes('/')
 /** フォルダのアイコン。拡張フォルダは種類の画面のアイコン */
 export function folderIcon(f: Pick<Folder, 'type'>, screens: ScreenInfo[]): IconRef {
   if (f.type === null) return 'folder'
-  if (f.type === PROJECT_TYPE) return 'project'
   return folderScreen(screens, f.type)?.icon ?? 'folder'
 }
 

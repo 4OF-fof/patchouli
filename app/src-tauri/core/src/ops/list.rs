@@ -139,7 +139,7 @@ const FOLDER_TYPE: Param = opt(
     "type",
     "type",
     Kind::Str,
-    "フォルダの種類。project（プロジェクト）か、中を素材として扱う拡張フォルダの <プラグイン ID>/<名前>。指定しなければ、印のないフォルダ",
+    "フォルダの種類。拡張フォルダの <プラグイン ID>/<名前>。指定しなければ、印のないフォルダ",
 );
 const INNER: Param = need(
     "path",
@@ -247,7 +247,7 @@ pub const OPS: &[Op] = &[
             "type",
             "type",
             Kind::Str,
-            "フォルダの種類。project か <プラグイン ID>/<名前>",
+            "フォルダの種類（<プラグイン ID>/<名前>）",
         )],
     },
     Op {
@@ -534,7 +534,7 @@ pub const OPS: &[Op] = &[
         cli: &["folder", "delete"],
         permission: "delete.item",
         reach: Reach::Library,
-        summary: "プロジェクトか拡張フォルダを削除。プロジェクトの中身はひとつ上のフォルダに移動し、フォルダと概要はごみ箱に移動します。拡張フォルダは中身ごとごみ箱に移動します。印のないフォルダは削除できません",
+        summary: "拡張フォルダを削除。中身はひとつ上のフォルダに移動し、フォルダはごみ箱に移動します。印のないフォルダは削除できません",
         params: &[FOLDER],
     },
     Op {

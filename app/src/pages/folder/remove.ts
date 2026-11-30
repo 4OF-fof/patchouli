@@ -1,8 +1,7 @@
 import { useEdits, useLibrary } from '../../app/services'
-import { extensionOf } from '../../model/folder'
 import { useOverlay } from '../../shell/overlay'
 
-/** プロジェクトか拡張フォルダを削除する前に確かめる。 */
+/** 拡張フォルダを削除する前に確かめる。 */
 export function useRemoveFolder() {
   const { lib } = useLibrary()
   const edits = useEdits()
@@ -12,9 +11,7 @@ export function useRemoveFolder() {
     if (!f) return
     const ok = await overlay.confirm({
       title: `「${f.name}」を削除しますか？`,
-      description: extensionOf(f)
-        ? 'フォルダと中のファイルをごみ箱に移動します。'
-        : `中の項目（${lib().inFolder(id).length} 件）とフォルダはフォルダなしに移動し、概要はごみ箱に移動します。`,
+      description: `中の項目（${lib().inFolder(id).length} 件）とフォルダを${lib().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動し、フォルダをごみ箱に移動します。`,
       confirmLabel: '削除',
       danger: true,
     })

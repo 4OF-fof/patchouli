@@ -12,7 +12,7 @@ import styles from './Results.module.css'
 
 export type Row =
   | { type: 'action'; a: Action }
-  | { type: 'proj'; p: Folder }
+  | { type: 'folder'; f: Folder }
   | { type: 'tag'; tag: string; n: number }
   /** 打っている途中の「#」「@」「.」「-」に合う、絞り込みの候補 */
   | { type: 'filter'; c: Candidate }
@@ -26,7 +26,7 @@ export type Row =
 
 const SECTION: Record<Row['type'], string> = {
   action: '操作',
-  proj: 'プロジェクト',
+  folder: 'フォルダ',
   tag: 'タグ',
   filter: '絞り込み',
   item: '項目',
@@ -239,13 +239,13 @@ export function Results(props: ResultsProps) {
                           <span class={styles.aside}>{r.c.n} 件</span>
                         </>,
                       )
-                    : r.type === 'proj'
+                    : r.type === 'folder'
                       ? option(
                           <>
-                            {lead('project')}
+                            {lead(r.f.type === null ? 'group' : 'project')}
                             {text(
-                              marked(r.p.name, props.terms),
-                              `${props.lib.inFolder(r.p.id).length} 件・最終更新 ${r.p.touched}`,
+                              marked(r.f.name, props.terms),
+                              `${props.lib.inFolder(r.f.id).length} 件・最終更新 ${r.f.touched}`,
                             )}
                             {enter()}
                           </>,

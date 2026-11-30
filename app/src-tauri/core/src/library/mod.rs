@@ -32,13 +32,11 @@ use crate::store::{self, DirItem};
 pub const ID_KEY: &str = "patchouli-id";
 pub const TYPE_KEY: &str = "patchouli-type";
 pub const PRINT_KEY: &str = "patchouli-print";
-pub const PROJECT_TYPE: &str = "project";
 pub const STATE_DIR: &str = ".patchouli";
 const STATE_FILE: &str = "library.json";
 const TAG_HISTORY: &str = "tag-history.json";
 const OPEN_HISTORY: &str = "open-history.json";
 const TABS: &str = "tabs.json";
-pub const PROJECTS_DIR: &str = "projects";
 pub const TAGS_DIR: &str = "tags";
 pub const TAG_INDEX: &str = "index.json";
 
@@ -416,10 +414,6 @@ impl Library {
         self.root.join(STATE_DIR).join(STATE_FILE)
     }
 
-    fn cards_dir(&self, id: &str) -> PathBuf {
-        cards_dir(&self.root, id)
-    }
-
     fn tags_dir(&self) -> PathBuf {
         self.root.join(STATE_DIR).join(TAGS_DIR)
     }
@@ -521,7 +515,6 @@ impl Library {
             items: Vec::new(),
             folders: Vec::new(),
             problems: Vec::new(),
-            unread: false,
         };
 
         lib.read_dir(root, None, &mut f);
@@ -530,7 +523,6 @@ impl Library {
             mut folders,
             mut problems,
             tend,
-            unread,
             ..
         } = f;
         folders.sort_by(|a, b| a.dir.cmp(&b.dir));
@@ -548,15 +540,7 @@ impl Library {
             }
         };
         let tag_covers = lib.read_tag_covers(&mut problems);
-        // .meta を読めなかったフォルダのカードは、消えたのではないので片付けない
-        let keep = (!unread).then(|| {
-            folders
-                .iter()
-                .map(|x| x.id.clone())
-                .chain(tend.orphans.iter().filter_map(|o| orphan::id_of(&o.meta)))
-                .collect()
-        });
-        orphan::sweep(root, keep, &mut problems);
+        orphan::sweep(root, &mut problems);
         let orphans = tend.orphans;
         lib.orphans = orphans.clone();
         Ok((
@@ -719,7 +703,6 @@ impl Library {
                     Ok(m) => m,
                     Err(e) => {
                         f.problems.push(format!("{}: {e}", meta.display()));
-                        f.unread = true;
                         f.tend.tree(&path, &mut f.problems);
                         continue;
                     }
@@ -739,7 +722,7 @@ impl Library {
                     }
                     continue;
                 }
-                let kind = m.as_ref().and_then(folder::type_of).map(str::to_owned);
+                let kind = m.as_ref().and_then(folder::kind_of).map(str::to_owned);
                 kids.extend(self.read_folder(&path, folder, kind, m, f));
             } else {
                 let row = self.read_item(
@@ -781,11 +764,6 @@ impl Library {
                 m.remove(PRINT_KEY);
                 id
             });
-        let (card, card_mtime) = if kind.as_deref() == Some(PROJECT_TYPE) {
-            cover::read(&self.cards_dir(&id), &mut f.problems)
-        } else {
-            (Value::Null, 0.0)
-        };
         let at = f.folders.len();
         f.folders.push(StoredFolder {
             id: id.clone(),
@@ -794,7 +772,6 @@ impl Library {
             parent: parent.map(str::to_owned),
             dir: dir.to_owned(),
             mtime: 0.0,
-            card,
         });
         let from = f.items.len();
         let kids = self.read_dir(dir, Some(&id), f);
@@ -803,7 +780,7 @@ impl Library {
         f.folders[at].mtime = f.items[from..]
             .iter()
             .map(|r| r.item.mtime)
-            .fold(mtime_of(dir).max(mtime_of(&meta)).max(card_mtime), f64::max);
+            .fold(mtime_of(dir).max(mtime_of(&meta)), f64::max);
         Some(id)
     }
 
@@ -1475,12 +1452,13 @@ impl Library {
     ) -> Result<StoredFolder, String> {
         check_name(base)?;
         if let Some(k) = kind
-            && k.is_empty()
+            && !folder::is_kind(k)
         {
-            return Err("種類が空です".into());
+            return Err(format!(
+                "種類「{k}」は <プラグイン ID>/<名前> の形ではありません"
+            ));
         }
-        let extension = kind.filter(|k| folder::is_kind(k));
-        if let Some(k) = extension
+        if let Some(k) = kind
             && !self.plugins.folder_assets(k)
         {
             return Err(format!(
@@ -1497,7 +1475,7 @@ impl Library {
         if let Some(k) = kind {
             m.insert(TYPE_KEY.into(), json!(k));
         }
-        if extension.is_some() {
+        if kind.is_some() {
             m.insert(folder::ASSETS_KEY.into(), json!(true));
         }
         m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
@@ -1509,11 +1487,6 @@ impl Library {
             parent: parent_id,
             dir: dir.clone(),
             mtime: mtime_of(&meta),
-            card: if kind == Some(PROJECT_TYPE) {
-                json!([])
-            } else {
-                Value::Null
-            },
         };
         self.mark(&dir);
         logged(self.cache.put_folder(&f));
@@ -1593,14 +1566,12 @@ impl Library {
         Ok(())
     }
 
-    /// プロジェクトは中のファイルとフォルダをひとつ上のフォルダに移してから、拡張フォルダは中ごと、.meta と概要のカードと一緒にごみ箱に移す。
+    /// 拡張フォルダの中のファイルとフォルダをひとつ上のフォルダに移してから、フォルダを .meta と一緒にごみ箱に移す。
     /// 印のないフォルダは消せない。中の項目は、次に突き合わせたときに読み直す。
     pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
         let (f, dir) = self.folder(id)?;
-        if f.is_project() {
-            self.empty_project(&dir)
-        } else if f.extension().is_some() {
-            self.trash_folder(&dir)
+        if f.kind.is_some() {
+            self.empty_folder(&dir)
         } else {
             Err(format!("フォルダ「{}」は消せません", f.name))
         }
@@ -1665,22 +1636,6 @@ impl Library {
         });
         self.reprint([dir]);
         Ok(item)
-    }
-
-    /// プロジェクトの概要のカードを書く。
-    pub fn save_card(&mut self, id: &str, card: Value) -> Result<(), String> {
-        let (mut f, dir) = self.folder(id)?;
-        if !f.is_project() {
-            return Err(format!("「{}」はプロジェクトではありません", f.name));
-        }
-        check_name(id)?;
-        let cards = self.cards_dir(id);
-        cover::write(&cards, &card)?;
-        self.mark(&dir);
-        f.card = card;
-        f.mtime = f.mtime.max(mtime_of(&cards.join(cover::LAYOUT)));
-        logged(self.cache.put_folder(&f));
-        Ok(())
     }
 
     pub fn save_tag_cover(&mut self, tag: &str, cover: Value) -> Result<(), String> {
@@ -1841,7 +1796,7 @@ impl Library {
 
     /// 中のファイルとフォルダをひとつ上のフォルダに移し、残ったフォルダと .meta、概要のカードをごみ箱に移す。
     /// 移し先に同じ名前があれば、番号を付けて移す。
-    fn empty_project(&mut self, dir: &Path) -> Result<(), String> {
+    fn empty_folder(&mut self, dir: &Path) -> Result<(), String> {
         let dir = dir.to_owned();
         let rd = store::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -1884,14 +1839,6 @@ impl Library {
     fn trash_folder(&self, dir: &Path) -> Result<(), String> {
         let meta = meta_path(dir);
         let mut gone = vec![dir.to_owned()];
-        let cards = read_json(&meta)?
-            .as_ref()
-            .and_then(|m| m.get(ID_KEY))
-            .and_then(Value::as_str)
-            .filter(|id| check_name(id).is_ok())
-            .map(|id| self.cards_dir(id))
-            .filter(|d| store::is_dir(d));
-        gone.extend(cards);
         if store::exists(&meta) {
             gone.push(meta);
         }
@@ -1911,7 +1858,7 @@ impl Library {
     }
 
     pub fn discard_meta(&mut self, meta: &Path) -> Result<(), String> {
-        orphan::discard(&self.root, &self.orphan(meta)?)
+        orphan::discard(&self.orphan(meta)?)
     }
 }
 
@@ -1952,11 +1899,6 @@ pub fn numbered(base: &str, taken: impl Fn(&str) -> bool) -> String {
     name
 }
 
-/// プロジェクトの概要のカードを置くフォルダ。
-pub fn cards_dir(root: &Path, id: &str) -> PathBuf {
-    root.join(STATE_DIR).join(PROJECTS_DIR).join(id)
-}
-
 /// ライブラリのフォルダの正規の場所。秘匿ライブラリでもフォルダそのものは暗号化しないので、鍵がなくてもたどれる。
 pub fn canonical(root: &Path) -> Result<PathBuf, String> {
     let p = std::fs::canonicalize(root).map_err(|e| format!("{}: {e}", root.display()))?;
@@ -1989,8 +1931,6 @@ struct Found<'a> {
     items: Vec<Row>,
     folders: Vec<StoredFolder>,
     problems: Vec<String>,
-    /// 読めない .meta があった
-    unread: bool,
 }
 
 pub fn name_of(path: &Path) -> String {

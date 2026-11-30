@@ -28,3 +28,10 @@
   display: grid;
   place-items: center;
 }
+
+/* プラグインが置く素材の一覧。高さは置いた先で決まる */
+.list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}

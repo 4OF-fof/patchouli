@@ -433,7 +433,7 @@ export interface Inspection {
 export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
   /** 画面を開いた経路と、渡された値。 */
   entry(): Entry
-  /** フォルダの一覧が変わったとき（作成・名前の変更・削除・表紙・中の変化）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
+  /** フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
   onFoldersChange(fn: () => void): () => void
   /** 現在のライブラリ内の全項目。 */
   libraryItems(): LibraryItem[]
@@ -446,6 +446,30 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   band: { meta: HTMLElement; tools: HTMLElement }
   /** サイドバーの「画面ごとの表示」に置く要素の入れ物。子の要素があるあいだだけ選べる。サイドバーのない所では表示されない。 */
   side: HTMLElement
+  /** 本体が描く素材の一覧。 */
+  list: ItemList
+}
+
+/**
+ * 本体が描く素材の一覧。絞り込み・並べ替え・選択・右クリック・ドラッグ・のぞき見は本体の一覧と同じに動く。
+ * show を呼ぶと、画面の上の帯に一覧の表示・並べ替え・絞り込みの操作が出る。
+ */
+export interface ItemList {
+  /** 一覧の要素。画面の好きな場所に置く。中でスクロールするので、高さは置いた先で決める。 */
+  el: HTMLElement
+  /** 出すものを決める。呼ぶまでは何も描かない。 */
+  show(p: ItemListShow): void
+}
+
+export interface ItemListShow {
+  /** 出すフォルダの ID。省略するとライブラリ全体。フォルダを指定すると、中のフォルダのカードも並べる。 */
+  folder?: string
+  /** 中のフォルダの項目も出す。 */
+  deep?: boolean
+  /** すべてを持つ項目だけを出す。 */
+  tags?: string[]
+  /** どれかの拡張子（フォルダの素材は種類）の項目だけを出す。 */
+  exts?: string[]
 }
 
 /** アプリ本体に追加するカスタム画面 1 つ。「すべて」「コレクション」「タグ一覧」と並ぶアプリとしてサイドバーの上段に置き、コマンドからも開ける。plugin.json の page の type が必要。 */

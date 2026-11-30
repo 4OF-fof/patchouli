@@ -4,7 +4,6 @@ import type { Selection } from './selection'
 import type { ToastInit, ToastLevel } from '@patchouli/ui'
 import { onFlush } from '../model/persist'
 import {
-  type CoverPart,
   type Item,
   type Library,
   type Place as ItemPlace,
@@ -14,13 +13,11 @@ import {
   emptyFolder,
   hasTag,
   newNoteName,
-  newProjectName,
   placeOf,
   retag,
   samePlace,
   tagClash,
   tagsUsed,
-  withCard,
   withChanged,
   withFolder,
   withItem,
@@ -33,7 +30,6 @@ import {
 import { resolvePath } from '../shell/places/places'
 import { type Condition, pruned, withValues } from '../model/condition'
 import { type SmartFolder, newSmartFolderId, newSmartFolderName } from '../model/smartFolder'
-import { extensionOf } from '../model/folder'
 import { asNewTab, inNewTab } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
@@ -268,17 +264,6 @@ export function createEdits(d: EditsDeps) {
 
   const allTags = () => [...lib().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
 
-  const createProject = async () => {
-    const create = backend.createFolder
-    if (!create) return
-    try {
-      const p = await create(newProjectName(lib()), ROOT, true)
-      setLib(withFolder(lib(), p))
-      go({ s: 'folder', id: p.id, editing: true })
-    } catch (e) {
-      fail(e)
-    }
-  }
   const createFolder = async (place: ItemPlace) => {
     const create = backend.createFolder
     if (!create) return undefined
@@ -291,7 +276,7 @@ export function createEdits(d: EditsDeps) {
       return undefined
     }
   }
-  /** 「フォルダ / フォルダ / …」の並びのうち、まだないフォルダを作る。ライブラリの直下に作るものはプロジェクトにする。作れなければ undefined */
+  /** 「フォルダ / フォルダ / …」の並びのうち、まだないフォルダを作る。作れなければ undefined */
   const createPlace = async (path: string[]): Promise<ItemPlace | undefined> => {
     const create = backend.createFolder
     if (!create) return undefined
@@ -299,7 +284,7 @@ export function createEdits(d: EditsDeps) {
     try {
       let place = at ?? ROOT
       for (const name of rest) {
-        const f = await create(name, place, place.folder === null)
+        const f = await create(name, place)
         setLib(withFolder(lib(), f))
         place = { folder: f.id }
       }
@@ -398,10 +383,6 @@ export function createEdits(d: EditsDeps) {
       if (gone.length) setGoneTags((g) => [...new Set([...g, ...gone])])
     },
   )
-  const saveCard = (id: string, card: CoverPart[]) => {
-    setLib(withCard(lib(), id, card))
-    persist(() => backend.saveCard(id, card))
-  }
   const renameFolder = (id: string, to: string) => {
     const rename = backend.renameFolder
     const f = lib().folderBy.get(id)
@@ -415,32 +396,17 @@ export function createEdits(d: EditsDeps) {
       setLib(withRenamedFolder(lib(), id, to))
     })
   }
-  // プロジェクトは中の項目を外に出し、拡張フォルダは中身ごと消す
+  // 中の項目は外に出す
   const deleteFolder = (id: string) => {
     const del = backend.deleteFolder
     const f = lib().folderBy.get(id)
     if (!del || !f) return
     persist(async () => {
-      const inner = lib().folderPath
-      const gone = lib().folders.flatMap((x) => (inner(x.id).includes(f) ? [x.id] : []))
       await del(id)
-      if (extensionOf(f))
-        setLib(
-          withChanged(
-            lib(),
-            [],
-            lib()
-              .inFolder(id)
-              .map((it) => it.id),
-            lib().folders.filter((x) => !gone.includes(x.id)),
-          ),
-        )
-      else setLib(withoutFolder(lib(), id))
-      forgetFolders(extensionOf(f) ? gone : [id])
+      setLib(withoutFolder(lib(), id))
+      forgetFolders([id])
       notify(
-        extensionOf(f)
-          ? `「${f.name}」をごみ箱に移動しました`
-          : `「${f.name}」を削除し、中の項目を${lib().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
+        `「${f.name}」を削除し、中の項目を${lib().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
         'success',
       )
     })
@@ -455,7 +421,7 @@ export function createEdits(d: EditsDeps) {
         const now = new Date()
         setLib(
           withFolder(lib(), {
-            ...emptyFolder(f.id, f.name, ROOT, false, now),
+            ...emptyFolder(f.id, f.name, ROOT, now),
             type,
           }),
         )
@@ -552,7 +518,6 @@ export function createEdits(d: EditsDeps) {
     renameItem,
     deleteItems,
     allTags,
-    createProject,
     createFolder,
     createPlace,
     addNote,
@@ -566,7 +531,6 @@ export function createEdits(d: EditsDeps) {
     deleteTagCover,
     goneTags,
     nextGoneTag,
-    saveCard,
     renameFolder,
     deleteFolder,
     createExtensionFolder,

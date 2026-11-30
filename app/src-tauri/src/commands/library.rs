@@ -270,20 +270,9 @@ pub async fn create_folder(
     core: State<'_, Core>,
     name: String,
     place: patchouli_core::library::Place,
-    project: bool,
 ) -> Result<patchouli_core::library::StoredFolder, String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::create_folder(&core, name, place, project)).await
-}
-
-#[tauri::command]
-pub async fn save_card(
-    core: State<'_, Core>,
-    id: String,
-    card: serde_json::Value,
-) -> Result<(), String> {
-    let core = core.inner().clone();
-    run(move || patchouli_core::library::api::save_card(&core, id, card)).await
+    run(move || patchouli_core::library::api::create_folder(&core, name, place)).await
 }
 
 #[tauri::command]

@@ -431,11 +431,10 @@ fn place(it: &Value) -> String {
 }
 
 fn folder_line(f: &Value) -> String {
-    let kind = match f.get("type").and_then(Value::as_str) {
-        Some("project") => "  [プロジェクト]".to_owned(),
-        Some(t) => format!("  [{t}]"),
-        None => String::new(),
-    };
+    let kind = f
+        .get("type")
+        .and_then(Value::as_str)
+        .map_or_else(String::new, |t| format!("  [{t}]"));
     format!("{}  {}{kind}", str_of(f, "id"), str_of(f, "name"))
 }
 

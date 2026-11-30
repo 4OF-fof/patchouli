@@ -1,11 +1,11 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Folder, folderIcon } from '../../model/folder'
+import { type Folder, extensionOf, folderIcon, folderScreen } from '../../model/folder'
 import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
-import { EmptyState, IconButton } from '@patchouli/ui'
+import { Button, EmptyState, IconButton } from '@patchouli/ui'
 import {
   FilterChips,
   FilterSide,
@@ -19,14 +19,20 @@ import {
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import { LibraryTree } from '../collection/LibraryTree'
+import { MissingNotice } from './MissingNotice'
 import styles from '../collection/Collection.module.css'
 
-/** 印のないフォルダ。中の項目とフォルダのカードを並べる。 */
+/** フォルダの中の項目とフォルダのカードを並べる。拡張フォルダは種類の画面への入口か、画面がないことを知らせる帯も出す。 */
 export function PlainFolder(props: { folder: Folder }) {
   const page = usePage()
   const { lib, screens } = useLibrary()
   const nav = useNav()
   const id = () => props.folder.id
+  const type = () => extensionOf(props.folder)
+  const screen = () => {
+    const t = type()
+    return t === undefined ? undefined : folderScreen(screens(), t)
+  }
   const all = () => lib().inFolder(id())
   const c = createCollection({ kind: 'folder', items: all, facets: ['kind', 'tag', 'age', 'state'] })
   const [flat, setFlat] = createSignal(false)
@@ -55,6 +61,13 @@ export function PlainFolder(props: { folder: Folder }) {
   return (
     <div class={styles.root}>
       <PageBar meta={meta()}>
+        <Show when={screen()}>
+          {(s) => (
+            <Button variant="quiet" icon="plugin" onClick={() => page.open({ s: 'folder', id: id() })}>
+              {s().label}を開く
+            </Button>
+          )}
+        </Show>
         <ViewTools c={c} />
         <IconButton
           icon="subfolders"
@@ -70,10 +83,15 @@ export function PlainFolder(props: { folder: Folder }) {
       </PageSide>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
+          <Show when={!screen() && type()}>
+            {(t) => <MissingNotice type={t()} detail="中の素材を扱うことだけができます。" />}
+          </Show>
           <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
           <Show
             when={all().length || folders().length}
-            fallback={<EmptyState class={styles.empty} icon="group" text="まだ項目がありません" />}
+            fallback={
+              <EmptyState class={styles.empty} icon={type() ? 'project' : 'group'} text="まだ項目がありません" />
+            }
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>

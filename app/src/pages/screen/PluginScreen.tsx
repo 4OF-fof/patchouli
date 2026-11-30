@@ -1,6 +1,6 @@
-import type { JSX } from '@solidjs/web'
+import { type JSX, Portal } from '@solidjs/web'
 import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
-import type { Json, LibraryItem, OpFolder, OpenOptions, ScreenApi } from '../../../plugins/sdk'
+import type { ItemListShow, Json, LibraryItem, OpFolder, OpenOptions, ScreenApi } from '../../../plugins/sdk'
 import type { View } from '../../app/view'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
@@ -10,6 +10,8 @@ import { NO_OWN } from '../../plugins/ops'
 import { PageBar, PageSide } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import { EmptyState } from '@patchouli/ui'
+import { FilterToggle, ItemSort, ViewTools, createCollection } from '../collection/collection'
+import { ScreenList, itemsOf } from './ScreenList'
 import { type ScreenView, screenOfView } from './view'
 import styles from './PluginScreen.module.css'
 
@@ -60,6 +62,14 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
   band.tools.className = styles.band
   const side = document.createElement('div')
   side.className = styles.side
+  const list = document.createElement('div')
+  list.className = styles.list
+  const [shown, setShown] = createSignal<ItemListShow>()
+  const listed = createMemo(() => {
+    const p = shown()
+    return p ? itemsOf(lib(), p) : []
+  })
+  const c = createCollection({ kind: `screen:${v.plugin}`, items: listed, facets: ['kind', 'tag', 'age', 'state'] })
   const [sided, setSided] = createSignal(false)
   const watchSide = new MutationObserver(() => setSided(side.childElementCount > 0))
   watchSide.observe(side, { childList: true })
@@ -112,13 +122,29 @@ export function PluginScreen(props: { view: ScreenView; folder?: string; state?:
     openTag: (tag, opts) => openView({ s: 'tag', tag }, opts),
     band,
     side,
+    list: {
+      el: list,
+      show: (p) => setShown({ ...p, ...(p.tags && { tags: [...p.tags] }), ...(p.exts && { exts: [...p.exts] }) }),
+    },
   }
   return (
     <section class={styles.root} aria-label={info()?.label ?? '画面'}>
       <PageBar meta={band.meta}>
         {props.tools}
         {band.tools}
+        <Show when={shown()}>
+          <ViewTools c={c} />
+          <ItemSort c={c} />
+          <FilterToggle c={c} />
+        </Show>
       </PageBar>
+      <Show when={shown()}>
+        {(p) => (
+          <Portal mount={list}>
+            <ScreenList show={p()} all={listed()} c={c} />
+          </Portal>
+        )}
+      </Show>
       <Show when={sided()}>
         <PageSide>{side}</PageSide>
       </Show>

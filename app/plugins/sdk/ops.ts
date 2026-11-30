@@ -49,7 +49,7 @@ export interface OpFolder {
   /** 名前を変えても変わらない ID。 */
   id: string
   name: string
-  /** 印のないフォルダは null、プロジェクトは project、拡張フォルダは <プラグイン ID>/<名前>。 */
+  /** 印のないフォルダは null、拡張フォルダは <プラグイン ID>/<名前>。 */
   type: string | null
   /** 親のフォルダの ID。ライブラリの直下なら null。 */
   parent: string | null
@@ -161,10 +161,7 @@ export interface Ops {
     /** folder の中に作る。名前が重なったら番号を付ける。type を省略すると印のないフォルダ。拡張フォルダは中を素材として扱う種類だけ。 */
     create(p: OpPlace & { name: string; type?: string }): Promise<OpFolder>
     rename(p: { id: string; name: string }): Promise<{ name: string }>
-    /**
-     * プロジェクトは中身をひとつ上のフォルダに移してから、拡張フォルダは中身ごと、.meta と一緒にごみ箱に移す。
-     * 印のないフォルダは消せない。
-     */
+    /** 拡張フォルダの中身をひとつ上のフォルダに移してから、フォルダを .meta と一緒にごみ箱に移す。印のないフォルダは消せない。 */
     delete(p: { id: string }): Promise<null>
   }
   search: {

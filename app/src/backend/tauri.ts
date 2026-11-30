@@ -608,10 +608,9 @@ export function tauriBackend(): Backend {
       const it = await invoke<TauriItem>('create_note', { name, place })
       return toItem(it, new Date(), formats, urlsOf(it))
     },
-    async createFolder(name, place, project = false) {
-      return toFolder(await invoke<StoredFolder>('create_folder', { name, place, project }), new Date())
+    async createFolder(name, place) {
+      return toFolder(await invoke<StoredFolder>('create_folder', { name, place }), new Date())
     },
-    saveCard: (id, card) => invoke('save_card', { id, card }),
     renameFolder: (id, to) => invoke('rename_folder', { id, to }),
     deleteFolder: (id) => invoke('delete_folder', { id }),
     saveTagCover: (tag, cover) => invoke('save_tag_cover', { tag, cover }),
