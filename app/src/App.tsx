@@ -141,7 +141,7 @@ export function App(props: AppProps) {
     persist,
   })
   const { lib, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
-  const views = createViews({ lib, screens, smartFolders })
+  const views = createViews({ lib, screens, smartFolders, linkPlugin: (url) => backend.linkPlugin?.(url) })
   const { labelOf, iconOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
   // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める

@@ -4,6 +4,7 @@ import { prefs } from '../../model/prefs'
 import { type Page, definePage, str } from '../../shell/page'
 import type { View } from '..'
 import { AssetPage } from './AssetPage'
+import { assetIcon } from './icon'
 import { assetIndex } from './position'
 
 export interface AssetView {
@@ -35,7 +36,7 @@ function assetList(lib: Library, from: View | undefined, it: Item) {
 export const assetPage: Page<AssetView> = definePage({
   kind: 'asset',
   label: (v, { lib }) => lib().byId.get(v.list[assetIndex(v)] ?? '')?.name ?? '素材',
-  icon: () => 'file',
+  icon: (v, { lib, linkPlugin }) => assetIcon(lib().byId.get(v.list[assetIndex(v)] ?? ''), lib(), linkPlugin),
   // 前後の並びは数千件になることがあるので書かず、開き直すときに来た画面から作り直す
   save: (v) => ({ s: 'asset', id: v.list[assetIndex(v)] }),
   restore: (x, { lib, from }) => {

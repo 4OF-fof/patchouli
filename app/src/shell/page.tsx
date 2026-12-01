@@ -11,6 +11,8 @@ export interface PageEnv {
   lib: Accessor<Library>
   screens: Accessor<ScreenInfo[]>
   smartFolders: Accessor<SmartFolder[]>
+  /** URL を受け持つプラグインの ID。 */
+  linkPlugin: (url: string) => string | undefined
 }
 
 export interface PageDef<V extends { s: string }> {

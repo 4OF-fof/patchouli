@@ -2,7 +2,8 @@ import { entryId } from '../model/archive'
 import { type Item, type Library, buildLibrary, emptyFolder, emptyNote } from '../model/library'
 import { searchSample, withBody } from './notes'
 import { SIDEBAR_PINS, SMART_FOLDERS, sampleBodies, sampleLibrary } from './samples/library'
-import { BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
+import { BUILTIN_ICONS, BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
+import { setPluginIcons } from '../plugins/icons'
 import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
 import { sampleSpec } from './samples/spec'
@@ -18,6 +19,7 @@ const applied = (list: string[], d: ListDiff) => [
 
 /** 開発時に Tauri の外で開く見本。書き換えは覚えておくだけで、ファイルには書かない。 */
 export function sampleBackend(): Backend {
+  setPluginIcons(BUILTIN_ICONS)
   let n = 0
   const lib = sampleLibrary()
   const bodies = sampleBodies()

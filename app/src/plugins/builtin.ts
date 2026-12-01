@@ -9,6 +9,7 @@ import mermaid from '../../plugins/mermaid/plugin.json'
 import rules from '../../plugins/sdk/rules.json'
 import video from '../../plugins/video/plugin.json'
 import youtube from '../../plugins/youtube/plugin.json'
+import type { IconSet } from './icons'
 import type {
   CapPart,
   CodeInfo,
@@ -143,6 +144,8 @@ export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
 })
 
 export const BUILTIN_FORMATS: ReadonlyMap<string, FormatInfo> = formatsOf()
+
+export const BUILTIN_ICONS: IconSet[] = BUILTIN_MANIFESTS.map((m) => ({ plugin: m.id, icon: m.icon, icons: {} }))
 
 /** ノートに足すもの。コア機能はスクリプトが描く。 */
 export const BUILTIN_NOTES: NotesInfo = {

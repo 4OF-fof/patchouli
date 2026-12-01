@@ -899,6 +899,7 @@ export function tauriBackend(): Backend {
     },
     pluginFetch: fetchVia,
     uiUrl: (ui) => pluginUrl(ui.plugin, ui.module),
+    linkPlugin: (url) => handlerOf(links, url)?.plugin,
     linkOf(url, part) {
       const h = handlerOf(links, url)
       return {
