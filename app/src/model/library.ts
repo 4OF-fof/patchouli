@@ -177,8 +177,8 @@ export const NOTE_LABEL = 'ノート'
 export const NOTE_RATIO = 0.8
 /** サムネイルの代わりにアイコンを出すカードの縦横比。 */
 export const ICON_RATIO = 1
-/** フォルダの素材のカード（Book）の縦横比。表紙の画像によらず同じにする。 */
-export const BOOK_RATIO = 0.84
+/** フォルダの素材のカード（FolderItemCard）の縦横比。表紙の画像によらず同じにする。 */
+export const FOLDER_ITEM_RATIO = 0.84
 /** サムネイルができるまでのカードの縦横比。src-tauri/core/src/plugin/mod.rs の DEFAULT_RATIO と合わせる。 */
 export const FRAME_RATIO = 1.6
 
@@ -404,7 +404,7 @@ export const withThumbs = (lib: Library, thumbs: Map<string, Thumbnail>, infos =
       return {
         ...i,
         thumb: t.url,
-        ratio: isFolderItem(i.ext) ? BOOK_RATIO : t.ratio,
+        ratio: isFolderItem(i.ext) ? FOLDER_ITEM_RATIO : t.ratio,
         waveThumb: t.wave === true,
         thumbIcon: t.icon === true && !!lib.formats.get(i.ext)?.link,
         thumbFailed: false,

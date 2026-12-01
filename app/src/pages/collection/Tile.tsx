@@ -1,6 +1,6 @@
 import { Show, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Book } from '../../media/Book/Book'
+import { FolderItemCard } from '../../media/FolderItemCard/FolderItemCard'
 import { useSelectArea } from '../../media/Selection/Selection'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { isFolderItem } from '../../model/folder'
@@ -64,7 +64,7 @@ export function Tile(props: TileProps) {
             <Thumb {...thumbOf(props.item, excerptSize(props.size))} title={props.item.name} card={props.item} />
           }
         >
-          <Book item={props.item} />
+          <FolderItemCard item={props.item} />
         </Show>
         <Show when={hovered() && props.preview}>{(p) => p()()}</Show>
       </button>

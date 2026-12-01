@@ -78,6 +78,19 @@ export interface ThumbProps {
   onDecline?: () => void
 }
 
+/** 一覧のカードの項目を形式のスクリプトの thumb が描けるなら、描くスクリプトを返す。 */
+export function useCardScript() {
+  const formats = useFormats()
+  const itemUi = useItemUi()
+  return (it: Item) => {
+    const f = formats().get(it.ext)
+    return f?.scriptThumb && f.plugin && f.module && itemUi.ui ? { plugin: f.plugin, module: f.module } : undefined
+  }
+}
+
+/** スクリプトの thumb に描き直させる鍵。名前・中身・サムネイルが変わると変わる。 */
+export const cardKey = (it: Item) => `${it.id}:${it.name}:${it.mtime ?? ''}:${it.thumb ?? ''}`
+
 /** スクリプトの thumb が描くカードの画像。false を返したら onDecline を呼ぶ。 */
 function ScriptThumb(props: { url: string; api: UiApi; onDecline: () => void }) {
   let el!: HTMLSpanElement
@@ -156,14 +169,15 @@ export function Thumb(props: ThumbProps) {
     return props.failed ? { icon: 'imageOff' } : undefined
   }
   const itemUi = useItemUi()
+  const script = useCardScript()
   /** スクリプトが描かなかったときの鍵。素材が変わって鍵が変われば描かせ直す。 */
   const [declined, setDeclined] = createSignal<string>()
   const drawn = () => {
     const it = props.card
-    const f = it && formats().get(it.ext)
-    if (!it || !f?.scriptThumb || !f.plugin || !f.module || !itemUi.ui) return undefined
-    const key = `${it.id}:${it.mtime ?? ''}:${it.thumb ?? ''}`
-    return key === declined() ? undefined : { key, it, ui: { plugin: f.plugin, module: f.module } }
+    const ui = it && script(it)
+    if (!it || !ui) return undefined
+    const key = cardKey(it)
+    return key === declined() ? undefined : { key, it, ui }
   }
   const drawKey = () => drawn()?.key
   const waiting = () => !drawKey() && !props.src && !props.note && !face() && isMaking()

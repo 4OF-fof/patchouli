@@ -1,5 +1,5 @@
 import {
-  BOOK_RATIO,
+  FOLDER_ITEM_RATIO,
   type Item,
   NOTE_RATIO,
   TAG_COVER_TYPES,
@@ -90,7 +90,7 @@ const hueOfName = (name: string) => hash(name) % 360
 
 function ratioOf(s: StoredItem, formats: ReadonlyMap<string, FormatInfo>) {
   if (s.note) return NOTE_RATIO
-  if (isFolderItem(s.ext)) return BOOK_RATIO
+  if (isFolderItem(s.ext)) return FOLDER_ITEM_RATIO
   if (s.customThumb) return s.customThumb.width / s.customThumb.height
   const f = formats.get(s.ext)
   // サムネイルを作らない形式に残っている幅と高さは、以前のサムネイルのもの

@@ -1,11 +1,11 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary, useNav, usePins, usePlugins } from '../../app/services'
-import { Book } from '../../media/Book/Book'
+import { FolderItemCard } from '../../media/FolderItemCard/FolderItemCard'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { NO_CONDITION, describe, matcher } from '../../model/condition'
 import { type Folder, extensionOf, folderKind, isFolderItem, missingText, splitType } from '../../model/folder'
 import {
-  BOOK_RATIO,
+  FOLDER_ITEM_RATIO,
   type Item,
   ROOT,
   coverOf,
@@ -133,7 +133,7 @@ export function CollectionsPage() {
   )
   const pinnedFolders = () => sortedFolders().filter((f) => pinnedFolderIds().has(f.id))
   const plainFolders = () => sortedFolders().filter((f) => f.type === null && !pinnedFolderIds().has(f.id))
-  const books = createMemo(() => lib().items.filter((it) => isFolderItem(it.ext)))
+  const folderItems = createMemo(() => lib().items.filter((it) => isFolderItem(it.ext)))
   // 拡張フォルダとフォルダの素材の種類ごとの節。kinds の順に並べ、プラグインがない種類は種類の値を見出しにして後ろに置く
   const kindSections = createMemo(() => {
     const formats = lib().formats
@@ -147,7 +147,7 @@ export function CollectionsPage() {
       const type = extensionOf(f)
       if (type !== undefined && !pinnedFolderIds().has(f.id)) sectionOf(type).folders.push(f)
     }
-    for (const it of books().toSorted(sortBy() === 'name' ? byName : (a, b) => newerFirst(a, b) || byName(a, b)))
+    for (const it of folderItems().toSorted(sortBy() === 'name' ? byName : (a, b) => newerFirst(a, b) || byName(a, b)))
       sectionOf(it.ext).items.push(it)
     const rank = new Map(folderKinds(formats).map((k, i) => [k.ext, i]))
     const rankOf = (s: KindSection) => rank.get(s.type) ?? rank.size
@@ -173,20 +173,20 @@ export function CollectionsPage() {
       </For>
     </div>
   )
-  const bookCards = (list: () => Item[]) => (
-    <div class={styles.books} data-reflow>
+  const folderItemCards = (list: () => Item[]) => (
+    <div class={styles.folderItems} data-reflow>
       <For each={list()} keyed={(it) => it.id}>
         {(it) => (
           <button
             type="button"
-            class={styles.book}
-            style={{ '--thumb-ar': BOOK_RATIO }}
+            class={styles.folderItem}
+            style={{ '--thumb-ar': FOLDER_ITEM_RATIO }}
             data-card
             aria-label={it().name}
             onClick={() => openItem(it())}
             {...middleClick(() => openItem(it()))}
           >
-            <Book item={it()} />
+            <FolderItemCard item={it()} />
           </button>
         )}
       </For>
@@ -202,7 +202,7 @@ export function CollectionsPage() {
     </div>
   )
 
-  const total = () => listed().length + books().length + smartFolders().length
+  const total = () => listed().length + folderItems().length + smartFolders().length
   const pinnedCount = () => pinnedFolders().length + pinnedSmart().length
 
   return (
@@ -233,7 +233,7 @@ export function CollectionsPage() {
                 <>
                   <Heading class={styles.heading} label={k().label} count={k().folders.length + k().items.length} />
                   <Show when={k().folders.length}>{folderCards(() => k().folders)}</Show>
-                  <Show when={k().items.length}>{bookCards(() => k().items)}</Show>
+                  <Show when={k().items.length}>{folderItemCards(() => k().items)}</Show>
                 </>
               )}
             </For>

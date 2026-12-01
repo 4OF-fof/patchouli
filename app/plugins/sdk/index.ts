@@ -559,9 +559,9 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
    */
   mount?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
   /**
-   * 一覧のカードのサムネイルを el 内に描画する。item の files と kinds の素材で使い、WASM の thumbnail の画像より優先する。フォルダの素材のカードでは表紙の部分を描く。
-   * el はカードの画像の大きさを持つ。カードはボタンなので、操作できる要素は置かない。戻り値の関数は、カードが破棄されるときと、素材が変わって描き直す前に呼ばれる。
-   * false（または false になる Promise）を返すと、WASM の thumbnail の画像に切り替わる。
+   * 一覧のカードのサムネイルを el 内に描画する。item の files と kinds の素材で使い、WASM の thumbnail の画像より優先する。フォルダの素材のカードでは、枠の中（表紙・名前・種類など）をすべて描く。
+   * el はカードの大きさを持ち、枠はアプリ本体が描く。カードはボタンなので、操作できる要素は置かない。戻り値の関数は、カードが破棄されるときと、素材の名前や中身が変わって描き直す前に呼ばれる。
+   * false（または false になる Promise）を返すと、WASM の thumbnail の画像に切り替わる。フォルダの素材では、その画像を表紙にしてアプリ本体が名前と種類を添える。
    */
   thumb?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
   /**
