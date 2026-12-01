@@ -6,8 +6,9 @@ use serde_json::Value;
 
 use crate::Core;
 use crate::framed;
-use crate::library::shortcut;
+use crate::library::{Place, shortcut};
 use crate::net;
+use crate::plugin::api::menu::add_from_call;
 use crate::plugin::api::{Found, Target, env_of, found};
 use crate::plugin::{self, CodeOut, Part, Reads, Runner, TargetFile, ViewOut, inspect};
 use crate::session::{with, with_session};
@@ -61,7 +62,10 @@ pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
         .then(|| shortcut::url_of(&t.path))
         .flatten();
     let (cache, it) = with_session(cur, |s| {
-        let it = s.lib.stored(&id)?.map(|it| inspect::Subject::of(&s.lib, it));
+        let it = s
+            .lib
+            .stored(&id)?
+            .map(|it| inspect::Subject::of(&s.lib, it));
         Ok((s.lib.cache(), it))
     })?;
     let rows = it.map_or_else(
@@ -181,6 +185,7 @@ pub fn plugin_read(core: &Core, id: String, offset: u64, length: u32) -> Result<
 }
 
 /// 素材の画面のスクリプトから、WASM の call を呼ぶ。id は開いている素材、plugin は依存先を呼ぶときのプラグイン。
+/// 作ったものは開いている素材と同じ場所に置く。
 pub fn plugin_call(
     core: &Core,
     id: String,
@@ -191,7 +196,10 @@ pub fn plugin_call(
     let cur = core.current();
     let t = Target::of(cur, &id)?;
     let found = with(cur, |l| found(l, std::slice::from_ref(&id)))?;
-    t.runner(|r| r.format_call(&found[0].file(), plugin.as_deref(), &method, &args))
+    let (out, ran) =
+        t.runner(|r| r.format_call(&found[0].file(), plugin.as_deref(), &method, &args))?;
+    add_from_call(core, std::slice::from_ref(&id), None, ran)?;
+    Ok(out)
 }
 
 /// ノートのコードブロックを WASM で描く。SVG は UTF-8 の文字、PNG はそのままで返し、画面は先頭のバイトで見分ける
@@ -216,13 +224,15 @@ pub fn render_code(
     })
 }
 
-/// page の画面と詳細欄の節のスクリプトから、WASM の call を呼ぶ。items は targets に渡す項目。
+/// 画面と詳細欄の節のスクリプトから、WASM の call を呼ぶ。items は targets に渡す項目。
+/// 作ったものは place に置き、なければ items の先頭と同じ場所に置く。
 pub fn page_call(
     core: &Core,
     plugin: String,
     method: String,
     args: String,
     items: Vec<String>,
+    place: Option<Place>,
 ) -> Result<String, String> {
     let cur = core.current();
     let (runner, plugins, thumbs, found) = with_session(cur, |s| {
@@ -241,10 +251,12 @@ pub fn page_call(
         r.set_env(None);
         out
     };
-    match runner.try_lock() {
+    let (out, ran) = match runner.try_lock() {
         Ok(mut r) => call(&mut r),
         Err(_) => call(&mut Runner::new(plugins)),
-    }
+    }?;
+    add_from_call(core, &items, place, ran)?;
+    Ok(out)
 }
 
 /// 素材の詳細欄に足す、プラグインの inspect の節。
@@ -252,7 +264,10 @@ pub fn item_inspections(core: &Core, id: String) -> Result<Vec<inspect::Section>
     let cur = core.current();
     let t = Target::of(cur, &id)?;
     let (cache, it) = with_session(cur, |s| {
-        let it = s.lib.stored(&id)?.map(|it| inspect::Subject::of(&s.lib, it));
+        let it = s
+            .lib
+            .stored(&id)?
+            .map(|it| inspect::Subject::of(&s.lib, it));
         Ok((s.lib.cache(), it))
     })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;

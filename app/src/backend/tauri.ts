@@ -327,6 +327,7 @@ const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs' | 'models'> => {
         method,
         args: JSON.stringify(args ?? null),
         items: opts?.items ?? [],
+        place: opts?.place ?? null,
       })
       return r === '' ? undefined : JSON.parse(r)
     },

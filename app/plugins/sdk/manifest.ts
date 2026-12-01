@@ -24,7 +24,7 @@ export type On = 'added' | 'changed' | 'edited'
 /**
  * プラグインに許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
  * item・folder は read.asset を指定しなくても使用できる。使える場面は決まっている。
- * 表示の処理（サムネイル・詳細・inspect など）と call は読み取り（read.*・search.similar）だけ、job は作る（create.*）まで、右クリックメニューとフックはすべて。
+ * 表示の処理（サムネイル・詳細・inspect など）は読み取り（read.*・search.similar）だけ、call・job は作る（create.*）まで、右クリックメニューとフックはすべて。
  */
 export type Permission =
   | 'read.metadata'

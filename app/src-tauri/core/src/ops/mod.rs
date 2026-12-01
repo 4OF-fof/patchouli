@@ -32,7 +32,7 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 pub enum Caller<'a> {
     /// CLI・拡張機能・ほかのアプリ。許した権限で、ライブラリ全体に届く。
     Remote(&'a [String]),
-    /// プラグインの WASM。届くのは渡された項目だけで、作る・書き換える・外に出すのは action と job の中だけ。
+    /// プラグインの WASM。届くのは渡された項目だけで、作る・書き換える・外に出すのは右クリックメニュー・フック・call・job の中だけ。
     Plugin {
         permissions: &'a [String],
         scope: &'a [String],
@@ -90,7 +90,7 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
                 .any(|x| op.permission.starts_with(x));
             if changes && !action {
                 return Err(Refused::Denied(format!(
-                    "「{label}」は、右クリックメニュー・フック・job の中でだけ使えます"
+                    "「{label}」は、右クリックメニュー・フック・call・job の中でだけ使えます"
                 )));
             }
             match op.reach {

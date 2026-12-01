@@ -17,7 +17,9 @@ use wasmtime::component::{
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use super::{Fit, Manifest, Media, Part, Reads, Registry, Scene, Slot, UiRef, commands, logs, models};
+use super::{
+    Fit, Manifest, Media, Part, Reads, Registry, Scene, Slot, UiRef, commands, logs, models,
+};
 use crate::ai::{embed, search};
 use crate::net;
 use crate::ops::{self, Caller};
@@ -247,7 +249,6 @@ pub struct TargetFile<'a> {
     pub info: Option<ItemInfo>,
 }
 
-
 fn inputs<'a>(files: &[TargetFile<'a>]) -> Vec<Input<'a>> {
     files
         .iter()
@@ -284,9 +285,11 @@ pub struct Env {
 enum Context {
     Menu,
     Hook,
-    /// page の job。作ったものはその場で取り込む。
+    /// スクリプトから呼ぶ call。作ったものは終わってから取り込む。
+    Call,
+    /// job。作ったものはその場で取り込む。
     Job,
-    /// 右クリックメニュー・フック・job のほか。ライブラリを書き換えられない
+    /// 右クリックメニュー・フック・call・job のほか。ライブラリを書き換えられない
     Other,
 }
 
@@ -621,6 +624,7 @@ impl HostState {
         match self.context {
             Context::Menu => Ok(()),
             Context::Hook => Err(format!("{what} は、フックの中では使えません")),
+            Context::Call => Err(format!("{what} は、call の中では使えません")),
             Context::Job => Err(format!("{what} は、job の中では使えません")),
             Context::Other => Err(format!("{what} は、右クリックメニューの中でだけ使えます")),
         }
@@ -628,9 +632,9 @@ impl HostState {
 
     fn acting(&self, what: &str) -> Result<(), String> {
         match self.context {
-            Context::Menu | Context::Hook | Context::Job => Ok(()),
+            Context::Menu | Context::Hook | Context::Call | Context::Job => Ok(()),
             Context::Other => Err(format!(
-                "{what} は、右クリックメニュー・フック・job の中でだけ使えます"
+                "{what} は、右クリックメニュー・フック・call・job の中でだけ使えます"
             )),
         }
     }
@@ -2455,12 +2459,17 @@ impl Runner {
             Vec<types::Target>,
         ) -> wasmtime::Result<Result<T, String>>,
     ) -> Result<(Result<T, String>, Ran), String> {
+        let scene = if context == Context::Call {
+            Scene::Call
+        } else {
+            Scene::Act
+        };
         let st = self.store.data_mut();
         st.items = files.iter().map(|m| m.info.clone()).collect();
         st.targets = files.len();
         st.context = context;
         st.env.clone_from(&self.env);
-        let r = self.run_files(i, Scene::Act, &inputs(files), limit, |p, s, handles| {
+        let r = self.run_files(i, scene, &inputs(files), limit, |p, s, handles| {
             f(p, s, targets_of(files, handles))
         });
         let st = self.store.data_mut();
@@ -2608,7 +2617,7 @@ impl Runner {
         target: Option<&str>,
         method: &str,
         args: &str,
-    ) -> Result<String, String> {
+    ) -> Result<(String, Ran), String> {
         let (i, _) = self
             .reg
             .format_owner(file.ext)
@@ -2638,46 +2647,37 @@ impl Runner {
         }
         // 読んだ設定はサムネイルを受け持つプラグインのものとして残すので、依存先が読んだものは残さない
         let reads = target.and_then(|_| self.store.data_mut().reads.take());
-        let r = self.call_with(i, Scene::Call, std::slice::from_ref(file), method, args);
+        let r = self.call_with(i, std::slice::from_ref(file), method, args);
         if reads.is_some() {
             self.store.data_mut().reads = reads;
         }
         r
     }
 
-    /// page の画面と詳細欄の節のスクリプトから、plugin の WASM の call を呼ぶ。files は api.call の items で渡された項目。
+    /// 画面と詳細欄の節のスクリプトから、plugin の WASM の call を呼ぶ。files は api.call の items で渡された項目。
     pub fn page_call(
         &mut self,
         plugin: &str,
         files: &[TargetFile],
         method: &str,
         args: &str,
-    ) -> Result<String, String> {
+    ) -> Result<(String, Ran), String> {
         let i = self.reg.call_wasm(plugin, false)?;
-        self.call_with(i, Scene::Call, files, method, args)
+        self.call_with(i, files, method, args)
     }
 
-    /// files を targets に渡して、i 番目のプラグインの WASM の call を呼ぶ。scene は呼ぶ場面で、使える権限が決まる。
+    /// files を targets に渡して、i 番目のプラグインの WASM の call を呼ぶ。作ったものも返す。失敗したときは、作ったものを捨てる。
     fn call_with(
         &mut self,
         i: usize,
-        scene: Scene,
         files: &[TargetFile],
         method: &str,
         args: &str,
-    ) -> Result<String, String> {
-        let st = self.store.data_mut();
-        st.items = files.iter().map(|m| m.info.clone()).collect();
-        st.targets = files.len();
-        st.env.clone_from(&self.env);
-        let r = self.run_files(i, scene, &inputs(files), CALL_LIMIT, |p, s, handles| {
-            p.call_call(s, method, args, &targets_of(files, handles))
-        });
-        let st = self.store.data_mut();
-        st.items.clear();
-        st.targets = 0;
-        st.env = None;
-        r?
+    ) -> Result<(String, Ran), String> {
+        let (out, ran) = self.call_targets(i, files, Context::Call, CALL_LIMIT, |p, s, ts| {
+            p.call_call(s, method, args, &ts)
+        })?;
+        Ok((out?, ran))
     }
 
     /// WASM の job を動かす。作ったものと進み具合は ctx の受け手に渡す。
@@ -2698,10 +2698,16 @@ impl Runner {
         st.env.clone_from(&self.env);
         st.items = files.iter().map(|m| m.info.clone()).collect();
         st.targets = files.len();
-        let r = self.run_files(i, Scene::Call, &inputs(files), JOB_LIMIT, |p, s, handles| {
-            s.data_mut().job_targets = targets_of(files, handles);
-            p.call_job(s, name, args)
-        });
+        let r = self.run_files(
+            i,
+            Scene::Call,
+            &inputs(files),
+            JOB_LIMIT,
+            |p, s, handles| {
+                s.data_mut().job_targets = targets_of(files, handles);
+                p.call_job(s, name, args)
+            },
+        );
         let st = self.store.data_mut();
         st.job = None;
         st.job_targets.clear();
@@ -2743,7 +2749,12 @@ impl Runner {
     }
 
     /// plugins の i 番目の inspect に、ext の素材を渡す。
-    pub fn inspect(&mut self, i: usize, ext: &str, path: &Path) -> Result<Option<Inspected>, String> {
+    pub fn inspect(
+        &mut self,
+        i: usize,
+        ext: &str,
+        path: &Path,
+    ) -> Result<Option<Inspected>, String> {
         let out = self.run(
             i,
             Scene::Show,

@@ -146,10 +146,13 @@ pub async fn page_call(
     method: String,
     args: String,
     items: Vec<String>,
+    place: Option<patchouli_core::library::Place>,
 ) -> Result<String, String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::plugin::api::call::page_call(&core, plugin, method, args, items))
-        .await
+    run(move || {
+        patchouli_core::plugin::api::call::page_call(&core, plugin, method, args, items, place)
+    })
+    .await
 }
 
 #[tauri::command]

@@ -148,16 +148,8 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
     if notes.is_empty() && assets.is_empty() && edits.is_empty() {
         return Ok(out);
     }
-    let first = ids.first().map(String::as_str);
     let mut changed: Vec<StoredItem> = Vec::new();
-    let place = with_session(cur, |s| {
-        Ok(first
-            .map(|id| s.lib.stored(id))
-            .transpose()?
-            .flatten()
-            .map(|it| Place { folder: it.folder })
-            .unwrap_or_default())
-    })?;
+    let place = place_of(cur, ids)?;
     add_made(cur, &place, notes, &assets, &mut out)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         let mut renamed: HashMap<String, String> = HashMap::new();
@@ -217,6 +209,19 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
     Ok(out)
 }
 
+/// ids の先頭の項目と同じ置き場。なければライブラリの直下。
+fn place_of(cur: &Current, ids: &[String]) -> Result<Place, String> {
+    with_session(cur, |s| {
+        Ok(ids
+            .first()
+            .map(|id| s.lib.stored(id))
+            .transpose()?
+            .flatten()
+            .map(|it| Place { folder: it.folder })
+            .unwrap_or_default())
+    })
+}
+
 /// 作ったノートと素材を place に置く。
 fn add_made(
     cur: &Current,
@@ -258,8 +263,8 @@ fn spawn_thumbs<'a>(
     }
 }
 
-/// job が作ったものを place に置き、サムネイルとフックを用意して画面に知らせる。
-pub fn add_from_job(
+/// job と call が作ったものを place に置き、サムネイルとフックを用意して画面に知らせる。
+pub fn add_created(
     core: &Core,
     place: &Place,
     notes: Vec<(String, String)>,
@@ -285,6 +290,41 @@ pub fn add_from_job(
     } else {
         Err(out.failed.join("\n"))
     }
+}
+
+/// call が作ったものを place に置く。place がなければ ids（call の targets）の先頭と同じ場所にする。
+pub fn add_from_call(
+    core: &Core,
+    ids: &[String],
+    place: Option<Place>,
+    ran: Ran,
+) -> Result<(), String> {
+    let Ran {
+        actions, scratch, ..
+    } = ran;
+    let mut notes = Vec::new();
+    let mut assets = Vec::new();
+    let mut failed = Vec::new();
+    for a in actions {
+        match a {
+            Action::Note { name, body } => notes.push((name, body)),
+            Action::Asset { path, name } => assets.push(named(path, name, &mut failed)),
+            _ => {}
+        }
+    }
+    for e in failed {
+        log::warn!("call で作ったファイルの名前を変えられない: {e}");
+    }
+    if notes.is_empty() && assets.is_empty() {
+        return Ok(());
+    }
+    let place = match place {
+        Some(p) => p,
+        None => place_of(core.current(), ids)?,
+    };
+    let r = add_created(core, &place, notes, assets);
+    drop(scratch);
+    r.map(|_| ())
 }
 
 /// ids の target 番目を書き換える。書き換えたものの ID を返す。

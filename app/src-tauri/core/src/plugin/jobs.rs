@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Core;
 use crate::library::Place;
-use crate::plugin::api::menu::{add_from_job, named};
+use crate::plugin::api::menu::{add_created, named};
 use crate::plugin::api::{Found, env_of, found};
 use crate::plugin::{JobCtx, JobSink, Runner, TargetFile};
 use crate::priority::Priority;
@@ -441,7 +441,7 @@ impl Sink {
 
     fn add(&self, notes: Vec<(String, String)>, assets: Vec<PathBuf>) -> Result<(), String> {
         self.same_session()?;
-        let items = add_from_job(&self.core, &self.place, notes, assets)?;
+        let items = add_created(&self.core, &self.place, notes, assets)?;
         if let Some(e) = board().entries.iter_mut().find(|e| e.status.id == self.id) {
             e.status.items.extend(items.into_iter().map(|it| it.id));
         }

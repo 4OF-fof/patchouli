@@ -117,7 +117,10 @@ type CallArgsOf<F> = F extends (...args: infer A) => unknown
 
 /** 素材の詳細表示のスクリプトから WASM の call を呼び出すインターフェース。 */
 export interface Caller<M extends object = AnyMethods> {
-  /** WASM の call を呼び出す。開いている素材を targets に渡す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
+  /**
+   * WASM の call を呼び出す。開いている素材を targets に渡す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。
+   * WASM が作った素材とノートは、開いている素材と同じ場所に置く。
+   */
   call<K extends keyof M & string>(method: K, ...args: ArgsOf<M[K]>): Promise<ResultOf<M[K]>>
 }
 
@@ -125,6 +128,8 @@ export interface Caller<M extends object = AnyMethods> {
 export interface CallOptions {
   /** WASM の targets に渡す項目の ID。省略時は渡さない。 */
   items?: string[]
+  /** WASM が作った素材とノートを置く場所。省略時は items の先頭と同じ場所（items がなければライブラリの直下）。 */
+  place?: OpPlace
 }
 
 /** どのスクリプトの API にもある部分。ライブラリの操作（Ops）と、プラグインの設定・保存データ。 */

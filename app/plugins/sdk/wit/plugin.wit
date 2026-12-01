@@ -410,7 +410,7 @@ interface models {
 }
 
 /// targets の項目を読んだり変えたりする。関数ごとに、書いた権限が plugin.json の permissions に要る。
-/// 変えるのは右クリックメニューやフックが終わったときで、失敗を返したときは変えない。job の中の import はその場で取り込む。
+/// 変えるのは右クリックメニュー・フック・call が終わったときで、失敗を返したときは変えない。job の中の import はその場で取り込む。
 interface items {
   use types.{file, item-info};
 
@@ -424,7 +424,7 @@ interface items {
   set-tags: func(f: file, tags: list<string>) -> result<_, string>;
 
   /// create.asset。files の create で用意したファイルを素材として登録する。name を渡すと、その名前（拡張子を除く）にする。
-  /// 置き場は、targets の先頭と同じ。job の中では、job を始めたときに渡した置き場。
+  /// 置き場は、targets の先頭と同じ。call の中では api.call の place があればそこ、job の中では job を始めたときに渡した置き場。
   %import: func(f: file, name: option<string>) -> result<_, string>;
 
   /// write.asset。targets の素材 target の中身を、files の create で用意したファイル source に置き換える。
@@ -432,12 +432,12 @@ interface items {
   replace: func(target: file, source: file) -> result<_, string>;
 }
 
-/// ノートを作ったり、本文を書き換えたりする。書くのは右クリックメニューやフックが終わったときで、失敗を返したときは書かない。
+/// ノートを作ったり、本文を書き換えたりする。書くのは右クリックメニュー・フック・call が終わったときで、失敗を返したときは書かない。
 /// job の中の create はその場で作る。
 interface notes {
   use types.{file};
 
-  /// create.note。置き場は、targets の先頭と同じ。job の中では、job を始めたときに渡した置き場。
+  /// create.note。置き場は、targets の先頭と同じ。call の中では api.call の place があればそこ、job の中では job を始めたときに渡した置き場。
   create: func(name: string, body: string) -> result<_, string>;
 
   /// write.note。f は targets のノート。body は本文で、先頭のメタ情報（---）は含めない。
@@ -473,7 +473,7 @@ interface %export {
   file: func(f: file-handle) -> result<_, string>;
 }
 
-/// 書き込み用のファイル。items の import・replace と export の file に渡す。右クリックメニュー・フック・job の中でだけ使える。
+/// 書き込み用のファイル。items の import・replace と export の file に渡す。右クリックメニュー・フック・call・job の中でだけ使える。
 /// plugin.json の permissions に create.asset・write.asset・export.file のどれかを書いたときだけ使える。
 interface files {
   use types.{file};
