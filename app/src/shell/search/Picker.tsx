@@ -34,7 +34,7 @@ const COLUMNS = 5
 const PAGE = COLUMNS * 4
 
 const chipKind = (c: Chip): PaletteChip['kind'] =>
-  c.filter.kind === 'tag' ? 'tag' : c.filter.kind === 'place' ? 'project' : 'state'
+  c.filter.kind === 'tag' ? 'tag' : c.filter.kind === 'place' ? 'folder' : 'state'
 
 /** ノートからリンクする項目や埋め込む素材を選ぶパレット。 */
 export function Picker(props: PickerProps) {

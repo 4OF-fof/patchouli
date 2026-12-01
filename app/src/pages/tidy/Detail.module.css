@@ -86,10 +86,10 @@
   align-items: center;
   gap: var(--space-4);
   padding: 0 var(--space-6) 0 var(--space-8);
-  border: 1px solid var(--project-line);
+  border: 1px solid var(--folder-line);
   border-radius: var(--radius-sm);
-  background: var(--project-bg);
-  color: var(--project-ink);
+  background: var(--folder-bg);
+  color: var(--folder-ink);
   font: inherit;
   font-size: var(--fs-meta);
   cursor: pointer;

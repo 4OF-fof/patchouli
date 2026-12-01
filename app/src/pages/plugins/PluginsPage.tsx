@@ -115,7 +115,7 @@ export function PluginsPage(props: { view: PluginsView }) {
       <div class={styles.perms} aria-label="権限">
         <Icon name="lock" size={12} class={styles.lock} />
         <For each={badges(p)} fallback={<Chip kind="permission">なし</Chip>}>
-          {(b) => <Chip kind={b.strong ? 'project' : 'permission'}>{b.label}</Chip>}
+          {(b) => <Chip kind={b.strong ? 'warn' : 'permission'}>{b.label}</Chip>}
         </For>
       </div>
       <Show when={warning(p)}>{(w) => <span class={styles.warn}>{w()}</span>}</Show>

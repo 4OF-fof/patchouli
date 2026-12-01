@@ -3,15 +3,15 @@
   align-items: center;
   gap: var(--space-8);
   padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--project-line);
+  border: 1px solid var(--warn-line);
   border-radius: var(--radius-md);
-  background: var(--project-bg);
-  color: var(--project-ink);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   font-size: var(--fs-control);
 }
 .icon {
   flex: none;
-  color: var(--project);
+  color: var(--warn);
 }
 .text {
   flex: 1;

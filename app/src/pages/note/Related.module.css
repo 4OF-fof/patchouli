@@ -110,7 +110,7 @@
 
 .card[data-broken] .name,
 .card[data-broken] .sub {
-  color: var(--project);
+  color: var(--warn);
 }
 
 .open {

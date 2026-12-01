@@ -28,10 +28,16 @@
   color: var(--tag-ink);
 }
 
-.project {
-  border-color: var(--project-line);
-  background: var(--project-bg);
-  color: var(--project-ink);
+.folder {
+  border-color: var(--folder-line);
+  background: var(--folder-bg);
+  color: var(--folder-ink);
+}
+
+.warn {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 
 .permission {

@@ -48,7 +48,8 @@
 | `--ink` | 本文・名前 |
 | `--muted` | メタ情報・プレースホルダー |
 | `--accent` | 選択・フォーカス・リンク |
-| `--project` | フォルダの札・警告 |
+| `--folder` | フォルダの札 |
+| `--warn` | 警告・見つからないものの知らせ・リンク切れ |
 | `--danger` | 削除・エラー |
 | `--ok` | 成功 |
 | `--base08`〜`--base0f` | コードの色 |
@@ -67,7 +68,8 @@
 | `--accent-soft`・`--accent-ink` | 選択中の背景と文字 |
 | `--accent-strong`・`--on-accent-strong` | 主要なボタンの面と文字 |
 | `--tag-line`・`--tag-bg`・`--tag-ink` | タグの札。候補のタグは `--tag-line-weak` の破線 |
-| `--project-line`・`--project-bg`・`--project-ink` | フォルダの札と、本体と同じ権限で動くプラグインの札 |
+| `--folder-line`・`--folder-bg`・`--folder-ink` | フォルダの札 |
+| `--warn-line`・`--warn-bg`・`--warn-ink` | 本体と同じ権限で動くプラグインの札・見つからないものの知らせの枠と面 |
 | `--danger-soft`・`--danger-line` | 危険な操作の面と枠 |
 | `--mark` | 検索の一致 |
 | `--overlay`・`--overlay-ink`・`--overlay-track`・`--overlay-hover` | 画像・動画の上に重ねる操作 |
@@ -77,6 +79,7 @@
 
 - 文字は濃い順に `--ink`・`--ink-2`・`--ink-3`・`--muted`・`--faint`・`--disabled`。読ませる文字には `--muted` までを使う。
 - 状態は色とアイコンか文言を組み合わせて示す。
+- フォルダを表すものは `--folder`、注意を促すもの（警告・見つからないもの・リンク切れ・未保存・本体と同じ権限など）は `--warn` で示す。初期値は同じ色だが、配色で別々に変えられる。
 
 ## 文字
 
@@ -164,7 +167,7 @@
 | --- | --- |
 | ボタン | 高さ `--h-md`、角丸 `--radius-md`。主要な操作は `--accent-strong` の面で、1 つの領域に 1 つだけ置く。ほかは `--line-strong` の枠か面なし。危険な操作は `--danger` の文字と `--danger-line` の枠 |
 | アイコンボタン | 面なしで、ホバーで `--hover`。`aria-label` を付け、ツールチップで名前を出す |
-| 札 | 高さ `--h-sm`、角丸 `--radius-sm`。タグは `--tag-*`、フォルダは `--project-*`。状態の札は漢字 2〜3 字（有効・無効・未確認など） |
+| 札 | 高さ `--h-sm`、角丸 `--radius-sm`。タグは `--tag-*`、フォルダは `--folder-*`、本体と同じ権限のように注意を促すものは `--warn-*`。状態の札は漢字 2〜3 字（有効・無効・未確認など） |
 | 一覧と表 | 行の高さ `--h-lg`。ホバーは `--hover`、選択は `--accent-soft` の面と `--accent-ink` の文字、区切りは `--line` |
 | 選択肢 | 2〜4 個はセグメント（`radiogroup`）、それより多いときはドロップダウン、オンとオフはスイッチ。スイッチはオンを `--accent` の面と `--paper` のつまみ、オフを `--line-strong` の面と `--muted` のつまみにする |
 | 入力欄 | 高さ `--h-md`、枠 `--line-strong`、面なし。フォーカスで枠を `--accent` にする |
@@ -185,10 +188,10 @@
 
 | 種類 | トークン |
 | --- | --- |
-| 面 | `--paper`・`--card`・`--side` |
+| 面 | `--paper`・`--card`・`--side`・`--stage` |
 | 文字 | `--ink`・`--ink-2`・`--ink-3`・`--muted`・`--faint`・`--disabled` |
 | 線 | `--line`・`--line-strong` |
-| 色 | `--accent`・`--accent-soft`・`--accent-ink`・`--danger`・`--ok`・`--hover` |
+| 色 | `--accent`・`--accent-soft`・`--accent-ink`・`--folder`・`--warn`・`--danger`・`--danger-soft`・`--ok`・`--hover` |
 | 影 | `--shadow-popover`・`--shadow-dialog`・`--scrim` |
 | 角丸 | `--radius-sm`・`--radius-md`・`--radius-lg`・`--radius-full` |
 | 間隔 | `--space-2`〜`--space-48` |

@@ -39,7 +39,7 @@
 }
 
 .edge[data-kind='broken'] {
-  stroke: var(--project);
+  stroke: var(--warn);
   stroke-dasharray: 2 3;
 }
 
@@ -75,7 +75,7 @@
 
 .node[data-kind='broken'] .dot {
   fill: none;
-  stroke: var(--project);
+  stroke: var(--warn);
   stroke-width: 1.5;
 }
 
@@ -111,7 +111,7 @@
 }
 
 .node[data-kind='broken'] .label {
-  fill: var(--project);
+  fill: var(--warn);
 }
 
 .node[data-kind='near'] .label {

@@ -14,7 +14,8 @@
   --ink: oklch(0.925 0 0);
   --muted: oklch(0.676 0 0);
   --accent: oklch(0.673 0.035 235);
-  --project: oklch(0.68 0.075 54);
+  --folder: oklch(0.68 0.075 54);
+  --warn: oklch(0.68 0.075 54);
   --danger: oklch(0.69 0.13 25);
   --ok: oklch(0.665 0.09 155);
   --base08: oklch(0.729 0.1 25);
@@ -36,7 +37,8 @@
   --ink: oklch(0.307 0 0);
   --muted: oklch(0.523 0 0);
   --accent: oklch(0.52 0.045 235);
-  --project: oklch(0.529 0.09 55);
+  --folder: oklch(0.529 0.09 55);
+  --warn: oklch(0.529 0.09 55);
   --danger: oklch(0.54 0.15 25);
   --ok: oklch(0.508 0.11 155);
   --base08: oklch(0.455 0.12 25);
@@ -85,9 +87,12 @@
   --tag-line-weak: color-mix(in oklch, var(--accent) 78%, var(--paper));
   --tag-bg: color-mix(in oklch, var(--accent) 14%, transparent);
   --tag-ink: color-mix(in oklch, var(--accent) 15%, var(--ink));
-  --project-line: color-mix(in oklch, var(--project) 50%, var(--paper));
-  --project-bg: color-mix(in oklch, var(--project) 14%, transparent);
-  --project-ink: color-mix(in oklch, var(--project) 36%, var(--ink));
+  --folder-line: color-mix(in oklch, var(--folder) 50%, var(--paper));
+  --folder-bg: color-mix(in oklch, var(--folder) 14%, transparent);
+  --folder-ink: color-mix(in oklch, var(--folder) 36%, var(--ink));
+  --warn-line: color-mix(in oklch, var(--warn) 50%, var(--paper));
+  --warn-bg: color-mix(in oklch, var(--warn) 14%, transparent);
+  --warn-ink: color-mix(in oklch, var(--warn) 36%, var(--ink));
   --danger-line: color-mix(in oklch, var(--danger) 45%, transparent);
 }
 :where(:root[data-theme='light']) {
@@ -95,7 +100,8 @@
   --accent-strong: var(--accent);
   --on-accent-strong: var(--paper);
   --tag-bg: color-mix(in oklch, var(--accent) 10%, transparent);
-  --project-bg: color-mix(in oklch, var(--project) 10%, transparent);
+  --folder-bg: color-mix(in oklch, var(--folder) 10%, transparent);
+  --warn-bg: color-mix(in oklch, var(--warn) 10%, transparent);
   --danger-line: color-mix(in oklch, var(--danger) 35%, transparent);
 }
 

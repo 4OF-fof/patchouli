@@ -106,7 +106,7 @@ export function facetsOf(items: Item[], facts: Facts, c: Condition, fields: read
 
 export interface ChipLeaf {
   id: string
-  kind: 'state' | 'tag' | 'project'
+  kind: 'state' | 'tag' | 'folder'
   label: string
   excluded?: boolean
   remove: () => void
@@ -122,7 +122,7 @@ export type ChipNode = ChipLeaf | ChipGroup
 
 export const isChipGroup = (n: ChipNode): n is ChipGroup => 'chips' in n
 
-const CHIP_KIND = { kind: 'state', tag: 'tag', folder: 'project', age: 'state', state: 'state' } as const
+const CHIP_KIND = { kind: 'state', tag: 'tag', folder: 'folder', age: 'state', state: 'state' } as const
 
 export const chipKindOf = (f: Field) => CHIP_KIND[f]
 

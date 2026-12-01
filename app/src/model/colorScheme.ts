@@ -13,7 +13,8 @@ export type ColorKey =
   | 'ink'
   | 'muted'
   | 'accent'
-  | 'project'
+  | 'folder'
+  | 'warn'
   | 'danger'
   | 'ok'
   | 'base08'
@@ -64,7 +65,8 @@ export const COLOR_GROUPS: { label: string; entries: ColorEntry[] }[] = [
     label: '色',
     entries: [
       { key: 'accent', label: 'アクセント', against: 'paper' },
-      { key: 'project', label: 'フォルダ', against: 'paper' },
+      { key: 'folder', label: 'フォルダ', against: 'paper' },
+      { key: 'warn', label: '警告', against: 'paper' },
       { key: 'danger', label: '危険', against: 'paper' },
       { key: 'ok', label: '成功', against: 'paper' },
     ],
@@ -99,7 +101,8 @@ export const STANDARD: Record<Mode, Record<ColorKey, string>> = {
     ink: 'oklch(0.925 0 0)',
     muted: 'oklch(0.676 0 0)',
     accent: 'oklch(0.673 0.035 235)',
-    project: 'oklch(0.68 0.075 54)',
+    folder: 'oklch(0.68 0.075 54)',
+    warn: 'oklch(0.68 0.075 54)',
     danger: 'oklch(0.69 0.13 25)',
     ok: 'oklch(0.665 0.09 155)',
     base08: 'oklch(0.729 0.1 25)',
@@ -120,7 +123,8 @@ export const STANDARD: Record<Mode, Record<ColorKey, string>> = {
     ink: 'oklch(0.307 0 0)',
     muted: 'oklch(0.523 0 0)',
     accent: 'oklch(0.52 0.045 235)',
-    project: 'oklch(0.529 0.09 55)',
+    folder: 'oklch(0.529 0.09 55)',
+    warn: 'oklch(0.529 0.09 55)',
     danger: 'oklch(0.54 0.15 25)',
     ok: 'oklch(0.508 0.11 155)',
     base08: 'oklch(0.455 0.12 25)',
@@ -197,7 +201,7 @@ export const uniqueName = (name: string, list: ColorScheme[]) => {
 }
 
 const FILE_TYPE = 'patchouli-color-scheme'
-const FILE_VERSION = 2
+const FILE_VERSION = 3
 
 /** 書き出す JSON。変えた色だけを並べる。 */
 export const schemeJson = (s: ColorScheme) =>

@@ -53,9 +53,7 @@ function Proposal(props: { draft: Draft }) {
   const { lib } = useLibrary()
   return (
     <>
-      <Show when={props.draft.place}>
-        {(p) => <Chip kind="project">{lib().placeName(p()) ?? 'フォルダなし'}</Chip>}
-      </Show>
+      <Show when={props.draft.place}>{(p) => <Chip kind="folder">{lib().placeName(p()) ?? 'フォルダなし'}</Chip>}</Show>
       <For each={props.draft.tags.filter((t) => t.on)} keyed={(t) => t.tag}>
         {(t) => <Chip kind="tag"># {t().tag}</Chip>}
       </For>

@@ -41,7 +41,7 @@ const PAGE = 30
 const SYNTAX = '# タグ　@ 場所　. 種類　- 除外　> 操作'
 
 const chipKind = (c: Chip): PaletteChip['kind'] =>
-  c.filter.kind === 'tag' ? 'tag' : c.filter.kind === 'place' ? 'project' : 'state'
+  c.filter.kind === 'tag' ? 'tag' : c.filter.kind === 'place' ? 'folder' : 'state'
 
 const enabled = (a: Action) => a.enabled?.() ?? true
 

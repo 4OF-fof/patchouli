@@ -158,9 +158,9 @@
 }
 
 .filter[data-kind='place'] {
-  border-color: var(--project-line);
-  background: var(--project-bg);
-  color: var(--project-ink);
+  border-color: var(--folder-line);
+  background: var(--folder-bg);
+  color: var(--folder-ink);
 }
 
 .grid {

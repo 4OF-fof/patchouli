@@ -25,11 +25,11 @@ export const タグ: Story = {
   ),
 }
 
-export const 所属: Story = {
+export const フォルダ: Story = {
   render: () => (
     <div style={row}>
-      <Chip kind="project">秋の企画</Chip>
-      <Chip kind="project">配色メモ</Chip>
+      <Chip kind="folder">秋の企画</Chip>
+      <Chip kind="folder">配色メモ</Chip>
     </div>
   ),
 }
@@ -51,8 +51,8 @@ export const 権限: Story = {
       <Chip kind="permission">ノートの読み取り</Chip>
       <Chip kind="permission">名前とタグの変更</Chip>
       <Chip kind="permission">通信（api.example.com）</Chip>
-      <Chip kind="project">スクリプト</Chip>
-      <Chip kind="project">外部ツールの実行</Chip>
+      <Chip kind="warn">スクリプト</Chip>
+      <Chip kind="warn">外部ツールの実行</Chip>
     </div>
   ),
 }

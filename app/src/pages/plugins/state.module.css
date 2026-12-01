@@ -59,7 +59,7 @@
 .full {
   margin: 0;
   font-size: var(--fs-meta);
-  color: var(--project);
+  color: var(--warn);
 }
 
 .risks {
@@ -82,7 +82,7 @@
 }
 
 .risks li[data-full] {
-  color: var(--project);
+  color: var(--warn);
 }
 
 .hint {

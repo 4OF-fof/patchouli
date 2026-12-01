@@ -73,7 +73,7 @@
 }
 
 .card[data-warn='true'] {
-  outline: 1px solid var(--project-line);
+  outline: 1px solid var(--warn-line);
 }
 
 .card:hover,
@@ -189,7 +189,7 @@
 .warn {
   margin-top: auto;
   font-size: var(--fs-tiny);
-  color: var(--project);
+  color: var(--warn);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

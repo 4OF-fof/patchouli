@@ -59,7 +59,7 @@
 }
 
 .warning .icon {
-  color: var(--project);
+  color: var(--warn);
 }
 
 .error {

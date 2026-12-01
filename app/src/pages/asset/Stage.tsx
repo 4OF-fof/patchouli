@@ -463,7 +463,7 @@ function AudioHead(props: { item: Item; outside: boolean }) {
       <span class={styles.audioName}>{props.item.name}</span>
       <Show when={!props.outside && (lib().placeName(placeOf(props.item)) || props.item.tags.length)}>
         <span class={styles.audioChips}>
-          <Show when={lib().placeName(placeOf(props.item))}>{(p) => <Chip kind="project">{p()}</Chip>}</Show>
+          <Show when={lib().placeName(placeOf(props.item))}>{(p) => <Chip kind="folder">{p()}</Chip>}</Show>
           <For each={props.item.tags}>{(t) => <Chip kind="tag"># {t}</Chip>}</For>
         </span>
       </Show>

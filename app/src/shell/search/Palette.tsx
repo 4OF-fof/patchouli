@@ -10,7 +10,7 @@ export type Hint = [keys: string, label: string]
 
 export interface PaletteChip {
   label: string
-  kind: 'tag' | 'project' | 'state'
+  kind: 'tag' | 'folder' | 'state'
 }
 
 export interface PaletteProps {
