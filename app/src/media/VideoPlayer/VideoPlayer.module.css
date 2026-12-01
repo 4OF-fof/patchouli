@@ -88,6 +88,13 @@
   max-height: none;
   border-radius: 0;
 }
+/* 素材の詳細では置き場所の側が全画面になる */
+:fullscreen .root[data-stage] {
+  padding: 0;
+}
+:fullscreen .root[data-stage] .video {
+  border-radius: 0;
+}
 .root:fullscreen .bar {
   left: 50%;
   right: auto;
