@@ -25,9 +25,9 @@ use serde_json::Value;
 use crate::library::shortcut;
 use record::{Record, Source, Stored};
 pub use runtime::{
-    Action, ArchiveOut, CodeOut, Env, ExcerptBudget, ExcerptMedia, ExcerptPart, HookEvent,
-    Detailed, Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner, TargetFile,
-    ViewOut, read, set_compiled_dir,
+    Action, ArchiveOut, CodeOut, Detailed, Env, ExcerptBudget, ExcerptMedia, ExcerptPart,
+    HookEvent, Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner,
+    TargetFile, ViewOut, read, set_compiled_dir,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -827,9 +827,10 @@ fn block_unmet(plugins: &mut [Loaded]) {
             let d = &p.manifest.dependencies;
             let unmet = d.commands.iter().any(|(name, d)| {
                 !d.optional && (!commands::valid(name) || commands::check(name, d).is_err())
-            }) || d.plugins.iter().any(|(id, d)| {
-                !d.optional && !plugin_met(active.get(id).map(String::as_str), d)
-            });
+            }) || d
+                .plugins
+                .iter()
+                .any(|(id, d)| !d.optional && !plugin_met(active.get(id).map(String::as_str), d));
             if unmet {
                 p.blocked = true;
                 changed = true;
@@ -1876,11 +1877,7 @@ impl Registry {
 
     /// 利用者が選んだ、t の v を扱うプラグイン。
     pub fn choice(&self, t: Slot, v: &str) -> Option<&str> {
-        self.record
-            .choices
-            .get(t.key())?
-            .get(v)
-            .map(String::as_str)
+        self.record.choices.get(t.key())?.get(v).map(String::as_str)
     }
 
     /// m を入れたときに競合する値と、いま使っているプラグインの名前。導入時の画面に出す。

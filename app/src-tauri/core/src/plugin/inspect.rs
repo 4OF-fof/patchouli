@@ -70,7 +70,10 @@ impl Subject {
     fn meta(&self) -> u64 {
         let i = &self.info;
         let tags = i.tags.join("\u{1f}");
-        let folder = i.folder.as_ref().map(|(id, _, path)| format!("{id}\u{1f}{path}"));
+        let folder = i
+            .folder
+            .as_ref()
+            .map(|(id, _, path)| format!("{id}\u{1f}{path}"));
         fnv(&[
             i.name.as_bytes(),
             &[0],
@@ -131,12 +134,22 @@ fn wants(reg: &Registry, s: &Subject, file: f64) -> Vec<Want> {
     if reg.by_link(&s.ext, Part::Details) {
         if let Some(url) = s.url.clone() {
             out.push(match reg.link_wasm(&url, runtime::Role::LinkDetails) {
-                Some(i) => details(reg.plugin_id(i).to_owned(), Some(i), reg.result_sig(i), Some(url)),
+                Some(i) => details(
+                    reg.plugin_id(i).to_owned(),
+                    Some(i),
+                    reg.result_sig(i),
+                    Some(url),
+                ),
                 None => details(CORE.to_owned(), None, "core".to_owned(), Some(url)),
             });
         }
     } else if let Some((i, _)) = reg.slot(&s.ext, Part::Details) {
-        out.push(details(reg.plugin_id(i).to_owned(), Some(i), reg.result_sig(i), None));
+        out.push(details(
+            reg.plugin_id(i).to_owned(),
+            Some(i),
+            reg.result_sig(i),
+            None,
+        ));
     }
     for i in reg.inspectors(&s.ext) {
         let sig = format!("{}|{file}", reg.result_sig(i));
@@ -212,7 +225,10 @@ fn plan_rows(core: &Core, rows: impl FnOnce(&Cache) -> Result<Vec<CacheRow>, Str
         let item = Subject::with(r.item, |it| info_in(&refs, it));
         let ws = wants(&reg, &item, file);
         let saved = marks.remove(&item.path).unwrap_or_default();
-        for m in saved.iter().filter(|m| !ws.iter().any(|w| w.is(&m.plugin, &m.kind))) {
+        for m in saved
+            .iter()
+            .filter(|m| !ws.iter().any(|w| w.is(&m.plugin, &m.kind)))
+        {
             stale.push((item.path.clone(), m.plugin.clone(), m.kind.clone()));
         }
         for w in ws {
@@ -296,7 +312,11 @@ fn work(core: &Core) {
     loop {
         let task = QUEUE.lock().ok().and_then(|mut q| {
             priority::take(&mut q, |s, t| {
-                let p = if t.tell { Priority::High } else { s.of(&t.item.id) };
+                let p = if t.tell {
+                    Priority::High
+                } else {
+                    s.of(&t.item.id)
+                };
                 (p, served.get(&t.plugin).copied().unwrap_or(0))
             })
         });
@@ -459,13 +479,24 @@ fn detailed(s: &Saved) -> Option<Detailed> {
 
 /// 詳細欄に出す、プラグインの details の行。写しにあればそれを使い、なければその場で作って残す。
 /// URL の details は写しにあればそれを返し、裏で取り直して終わったら画面に知らせる。
-pub fn details_rows(core: &Core, r: &mut Runner, cache: &Cache, s: &Subject) -> Result<Vec<Row>, String> {
+pub fn details_rows(
+    core: &Core,
+    r: &mut Runner,
+    cache: &Cache,
+    s: &Subject,
+) -> Result<Vec<Row>, String> {
     let reg = Arc::clone(r.registry());
     let file = Sig::of(&s.path, false).file();
-    let Some(w) = wants(&reg, s, file).into_iter().find(|w| w.kind == Kind::Details) else {
+    let Some(w) = wants(&reg, s, file)
+        .into_iter()
+        .find(|w| w.kind == Kind::Details)
+    else {
         return Ok(Vec::new());
     };
-    let prev = cache.results(&s.path)?.into_iter().find(|x| w.is(&x.plugin, &x.kind));
+    let prev = cache
+        .results(&s.path)?
+        .into_iter()
+        .find(|x| w.is(&x.plugin, &x.kind));
     let kept = prev
         .as_ref()
         .filter(|x| w.fresh(&x.sig, &x.cond, x.applies, x.json.is_some()))
@@ -514,7 +545,10 @@ pub fn sections(r: &mut Runner, cache: &Cache, s: &Subject) -> Result<Vec<Sectio
     let mut saved = cache.results(&s.path)?;
     let file = Sig::of(&s.path, false).file();
     let mut out = Vec::new();
-    for w in wants(&reg, s, file).into_iter().filter(|w| w.kind == Kind::Inspect) {
+    for w in wants(&reg, s, file)
+        .into_iter()
+        .filter(|w| w.kind == Kind::Inspect)
+    {
         let prev = saved
             .iter()
             .position(|x| w.is(&x.plugin, &x.kind))

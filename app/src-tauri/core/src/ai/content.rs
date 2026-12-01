@@ -194,7 +194,9 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     crate::background::spawn(move || {
         let mut runner = Runner::new(plugins);
         runner.set_stop(Arc::clone(&stop));
-        while let Some((source, mut work)) = crate::priority::take(&mut wasm, |s, (_, w)| s.of(&w.id)) {
+        while let Some((source, mut work)) =
+            crate::priority::take(&mut wasm, |s, (_, w)| s.of(&w.id))
+        {
             if stop.load(Ordering::Relaxed) {
                 return;
             }
