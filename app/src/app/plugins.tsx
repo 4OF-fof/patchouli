@@ -118,7 +118,7 @@ export function createPlugins(d: PluginsDeps) {
           setMenuResult({ title: r.output.overlay.title ?? label ?? 'プラグインの結果', rows: r.output.overlay.rows })
         if (r.output && 'screen' in r.output) {
           const { id, state } = r.output.screen
-          const s = screens().find((x) => x.plugin === plugin && x.id === id)
+          const s = screens().find((x) => x.plugin === plugin && x.id === id && !x.folder)
           if (s) go(screenView(s, 'menu', ids, state))
           else notify(`プラグインの画面「${id}」が見つかりません`, 'error')
         }
@@ -155,11 +155,11 @@ export function createPlugins(d: PluginsDeps) {
       )}
     </Presence>
   )
-  /** プラグインの page の WASM と、そのプラグインの画面を開く口。open は拡張フォルダを開く所で、画面は自分のペインに開くものを渡す。 */
+  /** プラグインの WASM と、そのプラグインの画面を開く口。open は拡張フォルダを開く所で、画面は自分のペインに開くものを渡す。 */
   const pageOf = (plugin: string, open: (v: View, opts: OpenOptions | undefined) => void = openWith): PageApi => ({
     ...(backend.pageApi?.(plugin) ?? NO_PAGE),
     openScreen: (id, opts) => {
-      const s = screens().find((x) => x.plugin === plugin && x.id === id)
+      const s = screens().find((x) => x.plugin === plugin && x.id === id && !x.folder)
       if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
       openWith(screenView(s, 'screen', opts?.items ?? [], opts?.state), s.tab ? opts : undefined)
     },
@@ -183,7 +183,7 @@ export function createPlugins(d: PluginsDeps) {
     { defer: true },
   )
   const itemOf = (it: Item) => libraryItemOf(it, lib(), new Set(lib().pins))
-  /** フォルダの素材と拡張フォルダの詳細表示に足す口。 */
+  /** フォルダの素材の詳細表示に足す口。 */
   const folderItemPage = (plugin: string): FolderItemPage => ({
     ...pageOf(plugin),
     libraryItems: () => {

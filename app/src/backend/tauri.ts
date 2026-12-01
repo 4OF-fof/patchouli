@@ -157,16 +157,17 @@ async function fromScripts(scripts: ScriptInfo[]) {
   const modOf = (s: ScriptInfo, t: ScriptInfo['types'][number]) =>
     s.types.includes(t) ? mods.get(s.plugin) : undefined
   const screens = scripts.flatMap((s): ScreenInfo[] =>
-    Object.entries(mods.get(s.plugin)?.screens ?? {}).map(([id, d]) => ({
-      id,
-      label: d.label,
-      icon: pluginIcon(s.plugin, d.icon),
-      app: d.app ?? true,
-      tab: d.tab ?? true,
-      ...(typeof d.folderMenu === 'string' && d.folderMenu && { folderMenu: d.folderMenu }),
-      plugin: s.plugin,
-      module: s.module,
-    })),
+    Object.entries(mods.get(s.plugin)?.screens ?? {}).map(([id, d]): ScreenInfo => {
+      const base = { id, label: d.label, icon: pluginIcon(s.plugin, d.icon), plugin: s.plugin, module: s.module }
+      if (typeof d.folder === 'string' && d.folder)
+        return { ...base, app: false, tab: false, folder: `${s.plugin}/${d.folder}` }
+      return {
+        ...base,
+        app: d.app ?? true,
+        tab: d.tab ?? true,
+        ...(typeof d.folderMenu === 'string' && d.folderMenu && { folderMenu: d.folderMenu }),
+      }
+    }),
   )
   // フォルダの素材と拡張フォルダの種類の表示名とアイコン。kinds に書いた順で、書いていない種類は後ろに種類の名前で並べる
   const kinds = new Map(

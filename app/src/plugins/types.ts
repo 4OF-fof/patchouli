@@ -126,6 +126,8 @@ export interface ScreenInfo extends UiRef {
   tab: boolean
   /** フォルダの右クリックメニューに出す項目名。 */
   folderMenu?: string
+  /** 拡張フォルダの画面なら、その種類（<プラグイン ID>/<名前>）。 */
+  folder?: string
 }
 
 export interface Problem {

@@ -90,7 +90,7 @@ export interface Item {
 
 /**
  * プラグインごとの型定義。definePlugin に型引数として渡すと call・jobs と settings に型が付く。
- * - methods: WASM の call で呼び出せる関数（名前 → 関数型、引数は 0 個または 1 個）。引数と戻り値は JSON として受け渡される。format と page のスクリプトで共通
+ * - methods: WASM の call で呼び出せる関数（名前 → 関数型、引数は 0 個または 1 個）。引数と戻り値は JSON として受け渡される。どのスクリプトからも呼び出せる
  * - jobs: WASM の job の名前 → 関数型（引数は 0 個または 1 個）。引数は JSON として渡される
  * - settings: 設定のキー → 値の型。plugin.json の settings の key と合わせる
  */
@@ -115,13 +115,13 @@ type CallArgsOf<F> = F extends (...args: infer A) => unknown
     : [args?: A[0], opts?: CallOptions]
   : never
 
-/** 素材の画面（format）のスクリプトから WASM の call を呼び出すインターフェース。 */
+/** 素材の詳細表示のスクリプトから WASM の call を呼び出すインターフェース。 */
 export interface Caller<M extends object = AnyMethods> {
   /** WASM の call を呼び出す。開いている素材を targets に渡す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
   call<K extends keyof M & string>(method: K, ...args: ArgsOf<M[K]>): Promise<ResultOf<M[K]>>
 }
 
-/** 画面と詳細欄の節（page）のスクリプトから WASM の call を呼び出すときの指定。 */
+/** 画面と詳細欄の節のスクリプトから WASM の call を呼び出すときの指定。 */
 export interface CallOptions {
   /** WASM の targets に渡す項目の ID。省略時は渡さない。 */
   items?: string[]
@@ -148,27 +148,11 @@ export interface Api<T extends PluginTypes = PluginTypes> extends Caller<Methods
    * 対象プラグインが有効かつ最小バージョンを満たしている場合のみ呼び出し可能。
    */
   plugin<M extends object = AnyMethods>(id: string): Caller<M>
-  /** フォルダの素材と拡張フォルダの詳細表示（mount）でだけある。call と jobs には plugin.json の page が要る。 */
+  /** フォルダの素材の詳細表示（mount）でだけある。 */
   page?: FolderItemPage<T>
-  /** 拡張フォルダの詳細表示（mount）でだけある。item は開いた拡張フォルダで、read と call は使えない。 */
-  folder?: FolderScreen
 }
 
-/** 拡張フォルダの詳細表示に渡す、開いたフォルダと画面の帯・素材の一覧。 */
-export interface FolderScreen {
-  /** 開いた拡張フォルダ。名前を変えると新しい名前になる。 */
-  info(): OpFolder
-  /** openFolder の state で渡された値。 */
-  state?: Json
-  /** フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
-  onFoldersChange(fn: () => void): () => void
-  /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。 */
-  band: { meta: HTMLElement; tools: HTMLElement }
-  /** 本体が描く素材の一覧。 */
-  list: ItemList
-}
-
-/** フォルダの素材の詳細表示に渡す、page の口とライブラリの読み取り。 */
+/** フォルダの素材の詳細表示に渡す、WASM の呼び出しとライブラリの読み取り。 */
 export interface FolderItemPage<T extends PluginTypes = PluginTypes> extends PageApi<T> {
   /** 現在のライブラリ内の全項目。 */
   libraryItems(): LibraryItem[]
@@ -207,14 +191,14 @@ export interface Fetched {
 
 /**
  * URL 用の API。fetch はアプリ本体経由で通信するため CORS の制限を受けない。
- * 通信先は plugin.json の types の fetch に指定したホスト名に制限される（最大 16 MB）。
+ * 通信先は plugin.json の fetch に指定したホスト名に制限される（最大 16 MB）。
  */
 export interface LinkApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
   url: string
   fetch(url: string, init?: FetchInit): Promise<Fetched>
 }
 
-/** plugin.json の link の handles に書いたホスト名の URL を描画する実装。サムネイル・詳細欄・区間データは WASM の link-thumbnail・link-details・link-excerpt が作る。 */
+/** plugin.json の item の links に書いたホスト名の URL を描画する実装。サムネイル・詳細欄・区間データは WASM の link-thumbnail・link-details・link-excerpt が作る。 */
 export interface LinkModule<T extends PluginTypes = PluginTypes> {
   /** 詳細表示を描画する。戻り値の関数は画面を閉じるときに呼ばれる。 */
   mount?(el: HTMLElement, api: LinkApi<T>, host: () => Host): void | (() => void)
@@ -228,7 +212,7 @@ export interface LinkModule<T extends PluginTypes = PluginTypes> {
 export type CodeImage = { svg: string } | { png: Uint8Array<ArrayBuffer> }
 
 /**
- * ノートのコードブロック 1 件に対する API。fetch は LinkApi と同様に plugin.json の types の fetch に指定したホストへのみ通信可能。
+ * ノートのコードブロック 1 件に対する API。fetch は LinkApi と同様に plugin.json の fetch に指定したホストへのみ通信可能。
  */
 export interface CodeApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> {
   /** ``` の直後に指定された言語名（小文字）。 */
@@ -310,7 +294,7 @@ export interface ScreenOptions extends OpenOptions {
 
 /** フォルダのページを開く際のオプション。 */
 export interface FolderOptions extends OpenOptions {
-  /** 開いた拡張フォルダの api.folder.state に渡す値。開いているタブと一緒に保存され、アプリを開き直しても渡される。 */
+  /** 開いた拡張フォルダの画面の entry().state に渡す値。開いているタブと一緒に保存され、アプリを開き直しても渡される。 */
   state?: Json
 }
 
@@ -321,12 +305,12 @@ export interface FolderOptions extends OpenOptions {
  * - screen: openScreen から
  */
 export interface Entry {
-  from: 'app' | 'menu' | 'screen'
+  from: 'app' | 'menu' | 'screen' | 'folder'
   /** 右クリックメニューで選んでいた項目か、openScreen の items で渡された項目。ないときは空配列。 */
   items: LibraryItem[]
-  /** 右クリックメニューを開いたフォルダ。名前を変えると新しい名前になる。 */
+  /** 右クリックメニューを開いたフォルダか、開いた拡張フォルダ。名前を変えると新しい名前になる。 */
   folder?: OpFolder
-  /** openScreen の state で渡された値。 */
+  /** openScreen か openFolder の state で渡された値。 */
   state?: Json
 }
 
@@ -433,7 +417,7 @@ export interface Models {
   onChange(fn: (state: ModelsState) => void): () => void
 }
 
-/** page の WASM を呼び出す API。plugin.json の page と、plugin.wasm の call・job の export が必要。 */
+/** プラグインの WASM を呼び出す API。call と jobs には plugin.wasm の call・job の export が必要。 */
 export interface PageApi<T extends PluginTypes = PluginTypes> {
   /** WASM の call を呼び出す。opts.items の項目を targets に渡す。引数は JSON に変換して渡し、戻り値の JSON をパースして返す（空文字列なら undefined）。 */
   call<K extends keyof MethodsOf<T> & string>(
@@ -446,7 +430,7 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   openScreen(id: string, opts?: ScreenOptions): void
   /** フォルダの ID（folders.list の id や items.list の folder の id）で、フォルダのページを開く。 */
   openFolder(id: string, opts?: FolderOptions): void
-  /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の inspect が必要。 */
+  /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の item の inspect が必要。 */
   inspection(id: string): Promise<Inspection | undefined>
   /** アプリ本体の通知を表示する。 */
   toast(message: string, opts?: ToastOptions): void
@@ -504,10 +488,18 @@ export interface ItemListShow {
   exts?: string[]
 }
 
-/** アプリ本体に追加するカスタム画面 1 つ。「すべて」「フォルダ」「タグ一覧」と並ぶアプリとしてサイドバーの上段に置き、コマンドからも開ける。plugin.json の page の type が必要。 */
+/**
+ * アプリ本体に追加するカスタム画面 1 つ。「すべて」「フォルダ」「タグ一覧」と並ぶアプリとしてサイドバーの上段に置き、コマンドからも開ける。
+ * folder を書いた画面は拡張フォルダの画面になり、その種類のフォルダを開いたときに出す。
+ */
 export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   /** アプリのツールチップやタブに表示する名前。 */
   label: string
+  /**
+   * 拡張フォルダの種類の名前（plugin.json の folder の handles）。書くと、その種類のフォルダを開いたときにこの画面を出し、api.entry().folder で開いたフォルダを渡す。
+   * app・tab・folderMenu は無視し、openScreen でも開けない。
+   */
+  folder?: string
   /** アプリ（サイドバー）・タブ・コマンドに表示するアイコン。省略時はプラグイン自体のアイコン（plugin.json の icon）になる。 */
   icon?: IconKey
   /** アプリ（サイドバー上段のアイコン）・コマンド・起動時に開くアプリの選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
@@ -532,7 +524,7 @@ export interface SlashItem {
   insert: string
 }
 
-/** 素材の詳細欄の節に対する API。call と jobs を使うには、plugin.json の page も必要。 */
+/** 素材の詳細欄の節に対する API。 */
 export interface InspectApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
   /** 詳細欄を開いている素材。 */
   target: Item
@@ -542,11 +534,11 @@ export interface InspectApi<T extends PluginTypes = PluginTypes> extends OwnApi<
   data?: string
 }
 
-/** plugin.json の inspect の handles に書いた拡張子の素材の、詳細欄に足す節。 */
+/** plugin.json の item の inspect に書いた拡張子の素材の、詳細欄に足す節。 */
 export interface InspectModule<T extends PluginTypes = PluginTypes> {
   /** 節の見出し。省略時はプラグインの名前。 */
   label?: string
-  /** 節の中身を el 内に描画する。WASM の inspect が none を返した素材では呼ばれない。戻り値の関数は詳細欄を閉じるときに呼ばれる。 */
+  /** 節の中身を el 内に描画する。WASM の applies が false を返した素材と、inspect が none を返した素材では呼ばれない。戻り値の関数は詳細欄を閉じるときに呼ばれる。 */
   mount(el: HTMLElement, api: InspectApi<T>, host: () => Host): void | (() => void)
 }
 
@@ -556,12 +548,12 @@ export type Mounted = void | (() => void) | false
 /** スクリプト（script.ts）の ES モジュールが default エクスポートするオブジェクト。plugin.json の types に書いた機能のものだけを実装すればよい。 */
 export interface PluginModule<T extends PluginTypes = PluginTypes> {
   /**
-   * format・フォルダの素材・拡張フォルダの詳細表示を el 内に描画する。拡張フォルダでは el が画面全体の領域を持ち、api.folder を渡す。戻り値の関数は画面を閉じるときに呼ばれる。
-   * false（または false になる Promise）を返すと、WASM の view が作った画像か、本体が読める形式ならその表示（拡張フォルダは印のないフォルダと同じ画面）に切り替わる。
+   * plugin.json の item の files と kinds の素材の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。
+   * false（または false になる Promise）を返すと、WASM の view が作った画像か、本体が読める形式ならその表示に切り替わる。
    */
   mount?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
   /**
-   * 一覧のカードのサムネイルを el 内に描画する。format とフォルダの素材で使い、WASM の thumbnail の画像より優先する。フォルダの素材のカードでは表紙の部分を描く。
+   * 一覧のカードのサムネイルを el 内に描画する。item の files と kinds の素材で使い、WASM の thumbnail の画像より優先する。フォルダの素材のカードでは表紙の部分を描く。
    * el はカードの画像の大きさを持つ。カードはボタンなので、操作できる要素は置かない。戻り値の関数は、カードが破棄されるときと、素材が変わって描き直す前に呼ばれる。
    * false（または false になる Promise）を返すと、WASM の thumbnail の画像に切り替わる。
    */
@@ -576,7 +568,7 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
    * 戻り値の関数は埋め込み要素が破棄されるときに呼ばれる。
    */
   embed?(el: HTMLElement, api: Api<T>, host: () => Host): void | (() => void)
-  /** link の実装。 */
+  /** item の links の実装。 */
   links?: LinkModule<T>
   /** 画面 ID → 画面の実装。ID には英数字・ハイフン・アンダースコアのみ使用可能。 */
   screens?: Record<string, ScreenModule<T>>
@@ -584,9 +576,9 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
   code?: Record<string, CodeModule<T>>
   /** ノートの / メニューに追加する項目。 */
   slash?: SlashItem[]
-  /** inspect の節の実装。省略時は WASM の inspect が返した rows を表で表示する。 */
+  /** item の inspect の節の実装。省略時は WASM の inspect が返した rows を表で表示する。 */
   inspect?: InspectModule<T>
-  /** フォルダの種類の名前（plugin.json の folder の handles） → 表示名とアイコン。書いた順に作成メニューとフォルダの画面に並ぶ。省略時は種類の名前を出す。 */
+  /** 種類の名前（plugin.json の item の kinds と folder の handles） → 表示名とアイコン。書いた順に作成メニューとフォルダの画面に並ぶ。省略時は種類の名前を出す。 */
   kinds?: Record<string, KindInfo>
 }
 
