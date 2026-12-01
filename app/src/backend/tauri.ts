@@ -512,7 +512,7 @@ export function tauriBackend(): Backend {
     links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
     notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
     inspects = from.inspects
-    return { ...toOpened(s, new Date(), urlsOf), screens: from.screens }
+    return { ...toOpened({ ...s, formats: [...formats.values()] }, new Date(), urlsOf), screens: from.screens }
   }
   let archiveJob = 0
   const archiveThumbs = new Map<number, (t: ArchiveThumb) => void>()
