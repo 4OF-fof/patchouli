@@ -1,6 +1,6 @@
 /*
  * 動きのトークンの初期値。使う側が :root で書けば上書きできるよう、:where で詳細度を 0 にする。
- * 「公開」の節はプラグインのスクリプトからも使えるため、名前を変えるときは docs/plugins/script.md と SDK の Token も変える。
+ * 「公開」の節はプラグインのスクリプトからも使えるため、名前を変えるときはドキュメントサイト（patchouli-docs）の docs/plugins/reference/script.md と SDK の Token も変える。
  */
 
 /* 公開 */

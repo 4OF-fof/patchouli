@@ -26,7 +26,7 @@ export type On = 'menu' | 'added' | 'changed' | 'edited'
 
 /**
  * 機能に許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
- * format と inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
+ * format・folder・inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
  */
 export type Permission =
   | 'read.metadata'

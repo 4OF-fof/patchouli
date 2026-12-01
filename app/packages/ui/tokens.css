@@ -1,7 +1,7 @@
 /*
  * 部品のトークンの初期値。決まりと使い分けは docs/design.md。
  * 使う側が :root で書けば上書きできるよう、:where で詳細度を 0 にする。ライトの値を変えるときは :root[data-theme='light'] に書く。
- * 「公開」の節はプラグインのスクリプトからも使えるため、名前を変えるときは docs/plugins/script.md と SDK の Token も変える。
+ * 「公開」の節はプラグインのスクリプトからも使えるため、名前を変えるときはドキュメントサイト（patchouli-docs）の docs/plugins/reference/script.md と SDK の Token も変える。
  */
 
 /* 公開：配色で変えられる色 */

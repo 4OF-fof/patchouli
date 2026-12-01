@@ -22,6 +22,7 @@
 - SDK（型定義・`definePlugin`・build / zip の CLI・WIT）の元ファイルは `app/plugins/sdk/` にある。編集したら `node scripts/plugin-template.ts` で別リポジトリのテンプレート（`../patchouli-plugin/patchouli-plugin-template/patchouli/`）にコピーする。このときテンプレートの `plugin.json` の `version` も本体の版に書き換わり、push するとその版でテンプレートがリリースされる。コピー先は直接編集しない。
 - `node scripts/plugin-template.ts` は、プラグインに渡す部品（`app/packages/ui/`）と動き（`app/packages/motion/`）の型の宣言も `patchouli/types/` に書き出し、テンプレートの `solid-js`・`@solidjs/web`・`@solidjs/compiler` の版を本体にそろえる。ui や motion の公開する型を変えたときも実行する。公開する型に依存先のパッケージ（`@lucide/solid`・`animejs` など）の型を出さない（プラグインの側にはない）。
 - npm には公開しない。外部のプラグイン作成者は SDK を同梱した [patchouli-plugin-template](https://github.com/4OF-fof/patchouli-plugin-template) をコピーして使用する。
+- プラグインのドキュメントは別リポジトリのドキュメントサイト（`../patchouli-app/patchouli-docs/`）の `docs/plugins/` にある。
 - `plugin.json` の `types`（`format`・`link`・`note`・`page`・`action`）に書いた機能のうち、サムネイルなどの生成とライブラリの操作は権限を制限した WASM（`plugin.wasm`）、画面への描画はアプリと同じ WebView で動作する TypeScript（スクリプト、`script.js`）が処理する。スクリプトから `api.call` で WASM の `call` を呼び出せる。
 - スクリプトはコア機能も外部プラグインも `script.ts` に TypeScript で実装し、`@patchouli/plugin` から import する。
 - コア機能のスクリプトは `core/build.rs` が CLI でビルドしてバイナリに埋め込む。スクリプトを持つコア機能は `core/build.rs` の `UI_PLUGINS` に記載する。
@@ -45,7 +46,7 @@
 
 - CSS は CSS Modules（`Name.module.css`）で記述する。グローバル CSS にしてよいのは `src/index.css`・`src/styles/tokens.css` と、ライブラリのトークンの初期値（`app/packages/*/tokens.css`）のみ。
 - 色・文字サイズ・間隔・角丸・影・重なりはトークンを使い、[docs/design.md](docs/design.md) の規則に従う。部品が使うものとプラグインに公開するものは `app/packages/ui/tokens.css`、動きは `app/packages/motion/tokens.css`、外郭が使うものは `app/packages/frame/tokens.css` が初期値を持つ。本体だけが使うものと、ライブラリの値の上書きは `src/styles/tokens.css` に書く。CSS を変えたら `node scripts/check-css.ts` で確かめる。
-- トークンのうちプラグインに公開する分を変えたら、`docs/design.md`・`docs/plugins/script.md`・SDK の `Token` 型をそろえる。
+- トークンのうちプラグインに公開する分を変えたら、`docs/design.md`・ドキュメントサイトのスクリプトのページ（`../patchouli-app/patchouli-docs/docs/plugins/reference/script.md`）・SDK の `Token` 型をそろえる。
 - `app/packages/` のライブラリ（外郭の `frame`、部品の `ui`、動きの `motion` など）は、あとで切り出せるように `@patchouli/<名前>` の別名で読み込む。別名は `tsconfig.app.json` の `paths` と `vite.config.ts` の `resolve.alias` にそろえて書く。ライブラリから本体のコード（`app/src/`）は参照しない。ライブラリどうしは `frame` → `ui` → `motion` の向きにだけ参照する。`frame` は Tauri を参照してよい。
 - 外郭（`frame`）は窓の骨組み・窓のボタン・サイドバー・帯・タブ・ペイン分割・別ウィンドウを持つ。中身は props や slot で本体から渡す。
 - 部品に窓（`HostProvider`）を渡す処理は `frame` にまとめ、窓ごとの `HostProvider` は `frame` が置く。部品と外郭への外のページの受け渡しは、本体の `src/index.tsx` が最初の描画より前に `frame` の `connect` を 1 回呼んで行う。

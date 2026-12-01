@@ -180,11 +180,11 @@
 - エラー・警告・説明は「です・ます」の文で書く。ボタン・メニュー・見出し・ラベルは「承認」「テーマを切り替え」のように体言止めか連用形で終える。
 - 同じものは画面をまたいで同じ語で呼ぶ（素材・ノート・項目・フォルダ・タグ）。
 - 日本語と英数字の間には半角スペースを入れる。
-- プラグインの権限の札は [manifest.md](plugins/manifest.md) の permissions の表の「画面の表記」を使う。
+- プラグインの権限の札は、ドキュメントサイト（patchouli-docs）の `docs/plugins/reference/manifest.md` の permissions の表の「画面の表記」を使う。
 
 ## プラグインに公開するトークン
 
-プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。値は `app/packages/ui/tokens.css` と `app/packages/motion/tokens.css` の「公開」の節にある。同じ一覧を [script.md](plugins/script.md) と SDK の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
+プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。値は `app/packages/ui/tokens.css` と `app/packages/motion/tokens.css` の「公開」の節にある。同じ一覧をドキュメントサイト（patchouli-docs）の `docs/plugins/reference/script.md` と SDK の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
 
 | 種類 | トークン |
 | --- | --- |
