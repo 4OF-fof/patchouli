@@ -12,7 +12,7 @@
 - 内容は `app/src/dev/samples/spec.ts` の 1 か所で定義する。画面のサンプル（`library.ts`）と `example/dev-library/` はどちらもここから生成するため、内容を変えるときは `spec.ts` を編集する。
 - `example/dev-library/` は `node scripts/dev-library.ts` で生成する（`ffmpeg` と `app` の `pnpm install` が必要）。再生成するたびに上書きされるため、直接編集しない。
 - 負荷検証時は `node scripts/dev-library.ts --stress` で `example/stress-library/` に大規模ライブラリを生成し、`PATCHOULI_LIBRARY` で開く。内容は `spec.ts` の `stressSpec` で定義する。
-- 開発中のアプリは既定でこのライブラリと `example/dev-plugins/` のプラグイン保存先を使用する。プラグイン保存先はライブラリを再生成するたびに空にする。設定は `example/dev-settings.json` に保存する。
+- 開発中のアプリは既定でこのライブラリと `example/dev-plugins/` のプラグイン保存先を使用する。プラグイン保存先はライブラリを再生成するたびに空にする。設定は `example/dev-settings.json`、開いていたタブとサイドバーのピンは `example/dev-state.sqlite` に保存する。
 - 開発時のみ有効な環境変数：`PATCHOULI_LIBRARY`（開くライブラリ）、`PATCHOULI_PLUGIN_DIR`（プラグインの保存先）、`PATCHOULI_NO_COMMANDS`（`ffmpeg,magick` のように指定したコマンドを未検出扱いにする）、`PATCHOULI_EMBED_DIR`（AI 機能のモデルの保存先。既定は `example/dev-embed/`）、`PATCHOULI_PLUGIN_MODEL_DIR`（プラグインの `models` の保存先。既定は `example/dev-plugin-models/`）、`PATCHOULI_PLUGIN_WORK_DIR`（プラグインの作業フォルダ（`commands::work-dir`）の置き場。既定は `example/dev-plugin-work/`）。リリースビルドには含めない。
 - `spec.ts` は Node が直接実行するため、型以外の import は行わない。
 - ライブラリの仕様が決まったり変更されたりしたら、`spec.ts` と生成スクリプトにも反映する。

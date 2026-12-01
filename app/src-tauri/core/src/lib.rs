@@ -20,5 +20,6 @@ pub mod settings;
 pub mod store;
 pub mod thumb;
 pub mod tidy;
+pub mod workspace;
 
 pub use app::{Core, Host, Paths};

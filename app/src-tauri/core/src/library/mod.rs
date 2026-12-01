@@ -34,9 +34,7 @@ pub const TYPE_KEY: &str = "patchouli-type";
 pub const PRINT_KEY: &str = "patchouli-print";
 pub const STATE_DIR: &str = ".patchouli";
 const STATE_FILE: &str = "library.json";
-const TAG_HISTORY: &str = "tag-history.json";
-const OPEN_HISTORY: &str = "open-history.json";
-const TABS: &str = "tabs.json";
+const HISTORY: &str = "history.json";
 pub const TAGS_DIR: &str = "tags";
 pub const TAG_INDEX: &str = "index.json";
 
@@ -1387,46 +1385,36 @@ impl Library {
         Ok(())
     }
 
+    fn history(&self, key: &str) -> Result<Vec<String>, String> {
+        let m = read_json(&self.root.join(STATE_DIR).join(HISTORY))?;
+        Ok(strings(m.as_ref().and_then(|m| m.get(key))))
+    }
+
+    fn save_history(&mut self, key: &str, list: &[String]) -> Result<(), String> {
+        let dir = self.root.join(STATE_DIR);
+        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let path = dir.join(HISTORY);
+        let mut m = read_json(&path)?.unwrap_or_default();
+        m.insert(key.to_owned(), json!(list));
+        write_json(&path, &m)?;
+        self.mark(&path);
+        Ok(())
+    }
+
     pub fn tag_history(&self) -> Result<Vec<String>, String> {
-        let m = read_json(&self.root.join(STATE_DIR).join(TAG_HISTORY))?;
-        Ok(strings(m.as_ref().and_then(|m| m.get("tags"))))
+        self.history("tags")
     }
 
     pub fn save_tag_history(&mut self, tags: &[String]) -> Result<(), String> {
-        let dir = self.root.join(STATE_DIR);
-        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let path = dir.join(TAG_HISTORY);
-        write_json(&path, &Map::from_iter([("tags".to_owned(), json!(tags))]))?;
-        self.mark(&path);
-        Ok(())
+        self.save_history("tags", tags)
     }
 
     pub fn open_history(&self) -> Result<Vec<String>, String> {
-        let m = read_json(&self.root.join(STATE_DIR).join(OPEN_HISTORY))?;
-        Ok(strings(m.as_ref().and_then(|m| m.get("items"))))
+        self.history("items")
     }
 
     pub fn save_open_history(&mut self, ids: &[String]) -> Result<(), String> {
-        let dir = self.root.join(STATE_DIR);
-        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let path = dir.join(OPEN_HISTORY);
-        write_json(&path, &Map::from_iter([("items".to_owned(), json!(ids))]))?;
-        self.mark(&path);
-        Ok(())
-    }
-
-    /// 開いていたタブ。中身は画面側が決めるので、そのまま渡す
-    pub fn tabs(&self) -> Result<Option<Map<String, Value>>, String> {
-        read_json(&self.root.join(STATE_DIR).join(TABS))
-    }
-
-    pub fn save_tabs(&mut self, tabs: &Map<String, Value>) -> Result<(), String> {
-        let dir = self.root.join(STATE_DIR);
-        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let path = dir.join(TABS);
-        write_json(&path, tabs)?;
-        self.mark(&path);
-        Ok(())
+        self.save_history("items", ids)
     }
 
     /// ID のフォルダと、その場所。

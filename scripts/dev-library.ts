@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { zipDir as zipFiles } from '../app/plugins/sdk/cli.ts'
 import { PROJECT_KIND, type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/samples/spec.ts'
 
@@ -209,7 +210,14 @@ fs.writeFileSync(
     smartFolders: spec.smartFolders,
   }),
 )
-fs.writeFileSync(path.join(state, 'tabs.json'), json({ tabs: [], current: 0, pins: spec.sidebarPins }))
+// タブとサイドバーのピンは、アプリ側の SQLite にライブラリの ID ごとに持つ（core/src/workspace.rs）
+const db = new DatabaseSync(path.join(example, 'dev-state.sqlite'))
+db.exec('CREATE TABLE IF NOT EXISTS tabs (library TEXT PRIMARY KEY, tabs TEXT NOT NULL);')
+db.prepare('INSERT OR REPLACE INTO tabs (library, tabs) VALUES (?, ?)').run(
+  spec.library.id,
+  JSON.stringify({ tabs: [], current: 0, pins: spec.sidebarPins }),
+)
+db.close()
 for (const d of [pluginDir, zipDir]) fs.rmSync(d, { recursive: true, force: true })
 
 const jobs: (() => Promise<void>)[] = []

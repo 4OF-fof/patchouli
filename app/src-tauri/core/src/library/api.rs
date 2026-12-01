@@ -24,6 +24,7 @@ use crate::settings;
 use crate::store::{self, seal, vault};
 use crate::thumb;
 use crate::thumb::api::{make_thumbs, plan_thumbs, spawn_thumbs};
+use crate::workspace;
 
 /// 開いているライブラリのロック。ほかのアプリが同じライブラリを開いて、キャッシュやメタ情報を書き合わないようにする。
 static LOCKED: Mutex<Option<(PathBuf, std::fs::File)>> = Mutex::new(None);
@@ -121,7 +122,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     opened.problems.extend(plugin_problems);
     opened.library = Some(identity.clone());
     opened.secret = secret;
-    opened.tabs = lib.tabs().unwrap_or_else(|e| {
+    opened.tabs = workspace::tabs(core, &root, &identity.id).unwrap_or_else(|e| {
         opened.problems.push(e);
         None
     });
@@ -179,21 +180,25 @@ pub fn open(core: &Core) -> Result<Opened, String> {
 /// 画面を作り直したとき。画面に頼む区間集めは、前の画面に頼んだまま終わっていないことがあるので、頼み直す。
 fn reopen(core: &Core, root: &Path) -> Option<Result<Opened, String>> {
     let cur = core.current();
-    let (opened, plugins, thumbs) = {
+    let (opened, library, plugins, thumbs) = {
         let g = cur.lock();
         let s = g.as_ref().filter(|s| s.lib.root() == root)?;
         let opened = s.lib.snapshot().map(|mut o| {
             o.problems = s.problems.clone();
             o.library = Some(s.library.clone());
             o.secret = vault::mounted(root);
-            o.tabs = s.lib.tabs().unwrap_or_else(|e| {
-                o.problems.push(e);
-                None
-            });
             o
         });
-        (opened, Arc::clone(&s.plugins), s.thumbs.clone())
+        let library = s.library.id.clone();
+        (opened, library, Arc::clone(&s.plugins), s.thumbs.clone())
     };
+    let opened = opened.map(|mut o| {
+        o.tabs = workspace::tabs(core, root, &library).unwrap_or_else(|e| {
+            o.problems.push(e);
+            None
+        });
+        o
+    });
     if let Ok(o) = &opened
         && settings::auto_tag(core).unwrap_or(false)
     {
@@ -691,8 +696,10 @@ pub fn save_open_history(core: &Core, ids: Vec<String>) -> Result<(), String> {
 }
 
 pub fn save_tabs(core: &Core, tabs: serde_json::Map<String, Value>) -> Result<(), String> {
-    let cur = core.current();
-    with(cur, |l| l.save_tabs(&tabs))
+    let (root, library) = with_session(core.current(), |s| {
+        Ok((s.lib.root().to_owned(), s.library.id.clone()))
+    })?;
+    workspace::save_tabs(core, &root, &library, &tabs)
 }
 
 pub fn create_note(core: &Core, name: String, place: Place) -> Result<StoredItem, String> {

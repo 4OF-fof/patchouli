@@ -20,7 +20,7 @@ export type ProjectCard = { id: string } & (
   | { type: 'links'; items: { t: string; u: string }[] }
 )
 
-/** サイドバーのピン。.patchouli/tabs.json に書く形で、tabs はペインごとの画面、tree は分割 */
+/** サイドバーのピン。アプリ側に持つタブの pins に書く形で、tabs はペインごとの画面、tree は分割 */
 export interface SpecPin {
   id: string
   name?: string
