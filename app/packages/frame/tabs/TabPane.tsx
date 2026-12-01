@@ -1,4 +1,4 @@
-import { type Accessor, createContext, createEffect, onCleanup, useContext } from 'solid-js'
+import { type Accessor, createContext, createEffect, createMemo, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { enter } from '@patchouli/motion'
 import { type Host, HostProvider, MAIN_HOST } from '@patchouli/ui'
@@ -59,7 +59,11 @@ const edgesOf = (r: Rect | undefined) => {
 
 /** 1 つのタブの画面。裏に回っても消さずに隠しておき、スクロールや再生の位置を残す。 */
 export function TabPane(props: TabPaneProps) {
-  const shown = () => props.shown ?? props.active
+  // 渡された式によっては props を読むたびに計算を作るので、memo にしてから渡す。受け取る側が effect の関数の中で読むと、
+  // 開発版では計算を作れずに例外になり、本体全体の反応が止まる
+  const active = createMemo(() => props.active)
+  const shown = createMemo(() => props.shown ?? props.active)
+  const dim = createMemo(() => !!props.dim)
   const focus = () => props.onFocus?.()
   let root: HTMLDivElement | undefined
   // 画面の下の表示の上では :hover にならないので、カーソルの位置で見る
@@ -89,9 +93,9 @@ export function TabPane(props: TabPaneProps) {
   )
   return (
     <HostProvider value={() => props.host?.() ?? MAIN_HOST}>
-      <ActiveContext value={() => props.active}>
+      <ActiveContext value={active}>
         <ShownContext value={shown}>
-          <DimContext value={() => !!props.dim}>
+          <DimContext value={dim}>
             <FocusContext value={focus}>
               <div
                 ref={(el) => {
@@ -100,7 +104,7 @@ export function TabPane(props: TabPaneProps) {
                 }}
                 class={styles.root}
                 data-active={shown()}
-                data-dim={props.dim || undefined}
+                data-dim={dim() || undefined}
                 data-pointed={pointed() || undefined}
                 inert={!shown() || undefined}
                 style={
