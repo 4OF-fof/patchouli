@@ -4,6 +4,7 @@ import { type UiApi, holdStyle, loadUi, scriptFailed } from '../../plugins/ui'
 import { onFailureIn } from '../../plugins/shared'
 import { Menu, useHost } from '@patchouli/ui'
 import { message } from '../../model/busy'
+import { useSound } from '../../shell/sound'
 import styles from './PluginView.module.css'
 
 export type PluginViewProps = {
@@ -38,6 +39,10 @@ export function PluginView(props: PluginViewProps) {
   let el!: HTMLDivElement
   // プラグインの描く根は本体と別の render なので、部品を出す窓は描く関数に渡す
   const host = useHost()
+  // API はほかの画面でも作るので、setPlaying の知らせる先だけを、この画面を置いたタブに差し替えて渡す
+  const sound = useSound()
+  const drawn = <A extends object>(api: A): A =>
+    new Proxy(api, { get: (o, k) => (k === 'setPlaying' ? sound : Reflect.get(o, k)) })
   const [error, setError] = createSignal<string>()
   // プラグインが描いた素の select は、OS の一覧の代わりに本体の一覧で開く。値と input・change は素の select と同じに扱う
   const [picking, setPicking] = createSignal<HTMLSelectElement>()
@@ -112,11 +117,11 @@ export function PluginView(props: PluginViewProps) {
       const api = codeApi()
       if (!c || !api) return
       try {
-        if (c.update) c.update(el, api)
+        if (c.update) c.update(el, drawn(api))
         else {
           unmount?.()
           el.replaceChildren()
-          unmount = c.render(el, api, host) ?? undefined
+          unmount = c.render(el, drawn(api), host) ?? undefined
         }
       } catch (e) {
         scriptFailed(props.url, e)
@@ -150,30 +155,30 @@ export function PluginView(props: PluginViewProps) {
         if (props.code !== undefined) {
           const c = mod.code?.[props.code]
           if (!c) throw new Error(`コードブロックの関数（code.${props.code}.render）が見つかりません`)
-          unmount = c.render(el, props.api, host) ?? undefined
+          unmount = c.render(el, drawn(props.api), host) ?? undefined
           setCode(() => c)
           return
         }
         if (props.screen !== undefined) {
           const screen = mod.screens?.[props.screen]
           if (!screen) throw new Error(`画面の関数（screens.${props.screen}.mount）が見つかりません`)
-          unmount = screen.mount(el, props.api, host) ?? undefined
+          unmount = screen.mount(el, drawn(props.api), host) ?? undefined
           return
         }
         if (props.inspect) {
           if (!mod.inspect) throw new Error('詳細欄の関数（inspect.mount）が見つかりません')
-          unmount = mod.inspect.mount(el, props.api, host) ?? undefined
+          unmount = mod.inspect.mount(el, drawn(props.api), host) ?? undefined
           return
         }
         if (props.link) {
           const fn = mod.links?.[draw]
           if (!fn) throw new Error(`URL の${what}の関数（links.${draw}）が見つかりません`)
-          unmount = fn(el, props.api, host) ?? undefined
+          unmount = fn(el, drawn(props.api), host) ?? undefined
           return
         }
         const fn = mod[draw]
         if (!fn) throw new Error(`${what}の関数（${draw}）が見つかりません`)
-        await settle(fn(el, props.api, host))
+        await settle(fn(el, drawn(props.api), host))
       })
       .catch((e: unknown) => {
         // 読み込みの失敗は loadUi が知らせる

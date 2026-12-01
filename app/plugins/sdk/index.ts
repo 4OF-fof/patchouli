@@ -132,7 +132,7 @@ export interface CallOptions {
   place?: OpPlace
 }
 
-/** どのスクリプトの API にもある部分。ライブラリの操作（Ops）と、プラグインの設定・保存データ。 */
+/** どのスクリプトの API にもある部分。ライブラリの操作（Ops）と、プラグインの設定・保存データ、描いた画面の音。 */
 export interface OwnApi<T extends PluginTypes = PluginTypes> extends Ops {
   /** 現在の設定値を取得する。secret の値も含む。 */
   settings(): Promise<SettingsOf<T>>
@@ -141,6 +141,11 @@ export interface OwnApi<T extends PluginTypes = PluginTypes> extends Ops {
   getData(key: string): Promise<string | undefined>
   /** データを保存する。value を省略すると削除される。 */
   setData(key: string, value?: string): Promise<void>
+  /**
+   * 描いた画面で音が鳴っているかを知らせる。鳴っているあいだ、画面を置いたタブのアイコンがスピーカーになる。
+   * 画面の中の video・audio の要素は本体が見るので、知らせるのは iframe の中など本体から見えないものだけでよい。画面を閉じると止んだとみなす。
+   */
+  setPlaying(playing: boolean): void
 }
 
 /** 素材 1 件に対してスクリプトに渡される API。 */

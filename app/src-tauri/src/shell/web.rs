@@ -218,6 +218,14 @@ struct Popup {
     url: String,
 }
 
+/// 外のページの中で音が鳴っているか。
+#[cfg(windows)]
+#[derive(Clone, Serialize)]
+struct Audio {
+    key: String,
+    playing: bool,
+}
+
 fn tell(wv: &Webview, moved: Moved) {
     if let Err(e) = wv.emit_to(MAIN, "browser-url", moved) {
         eprintln!("外のページの URL を知らせられません：{e}");
@@ -247,13 +255,51 @@ pub fn shade(app: &AppHandle, key: &str, color: Option<&str>) -> Result<(), Stri
 
 #[cfg(windows)]
 fn watch(wv: &Webview, key: String) -> tauri::Result<()> {
-    use webview2_com::{FocusChangedEventHandler, HistoryChangedEventHandler, take_pwstr};
-    use windows_core::{BOOL, PWSTR};
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+    use webview2_com::{
+        FocusChangedEventHandler, HistoryChangedEventHandler,
+        IsDocumentPlayingAudioChangedEventHandler, take_pwstr,
+    };
+    use windows_core::{BOOL, Interface, PWSTR};
     let to = wv.clone();
     // ページの中を押すと WebView2 にフォーカスが移る。本体の画面はそれを見て、そのペインを操作するタブにする
     let focus_to = wv.clone();
     let focus_key = key.clone();
+    // 音が鳴りはじめたか止んだかを、本体の画面がタブに出す
+    let audio_to = wv.clone();
+    let audio_key = key.clone();
     wv.with_webview(move |pv| {
+        let audible =
+            IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |core, _| {
+                let Some(core) = core else {
+                    return Ok(());
+                };
+                let mut playing = BOOL::default();
+                // SAFETY: WebView2 の UI スレッドで、渡された ICoreWebView2 に問い合わせるだけ
+                unsafe {
+                    core.cast::<ICoreWebView2_8>()?
+                        .IsDocumentPlayingAudio(&mut playing)?
+                };
+                let audio = Audio {
+                    key: audio_key.clone(),
+                    playing: playing.as_bool(),
+                };
+                if let Err(e) = audio_to.emit_to(MAIN, "browser-audio", audio) {
+                    eprintln!("外のページの音を知らせられません：{e}");
+                }
+                Ok(())
+            }));
+        let mut audio_token = 0;
+        // SAFETY: with_webview は UI スレッドで呼ばれる
+        let added = unsafe {
+            pv.controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_8>())
+                .and_then(|c| c.add_IsDocumentPlayingAudioChanged(&audible, &mut audio_token))
+        };
+        if let Err(e) = added {
+            eprintln!("外のページの音を見張れません：{e}");
+        }
         let focused = FocusChangedEventHandler::create(Box::new(move |_, _| {
             if let Err(e) = focus_to.emit_to(MAIN, "browser-focus", &focus_key) {
                 eprintln!("外のページのフォーカスを知らせられません：{e}");

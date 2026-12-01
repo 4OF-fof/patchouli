@@ -427,6 +427,8 @@ export function tauriBackend(): Backend {
     setSetting: (key, value) => setSetting(plugin, key, value),
     getData: async (key) => (await invoke<string | null>('plugin_data', { plugin, key })) ?? undefined,
     setData: (key, value) => invoke('set_plugin_data', { plugin, key, value: value ?? null }),
+    // 描いた画面の音は、置いたタブに知らせるよう PluginView が差し替える
+    setPlaying: () => {},
   })
 
   const uiApi = (item: UiItem, plugin: string): UiApi => ({
@@ -935,6 +937,12 @@ export function tauriBackend(): Backend {
       },
       onPopup: (fn) => {
         const off = listen<{ key: string; url: string }>('browser-popup', ({ payload }) => fn(payload.key, payload.url))
+        return () => void off.then((f) => f())
+      },
+      onAudio: (fn) => {
+        const off = listen<{ key: string; playing: boolean }>('browser-audio', ({ payload }) =>
+          fn(payload.key, payload.playing),
+        )
         return () => void off.then((f) => f())
       },
     },

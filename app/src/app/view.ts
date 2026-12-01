@@ -25,6 +25,10 @@ export interface Tab {
   from?: Tab
   /** サイドバーの行き先から開いたタブの、その行き先の名前。そのタブから開いたタブも引き継ぐ。 */
   origin?: string
+  /** 中で音が鳴っているか。 */
+  playing: Accessor<boolean>
+  /** 中で音を出すもの（source）が、鳴っているかを知らせる。どれか 1 つでも鳴っていれば playing にする */
+  sound: (source: object, on: boolean) => void
 }
 
 export const sameView = (a: View | undefined, b: View) => JSON.stringify(a) === JSON.stringify(b)

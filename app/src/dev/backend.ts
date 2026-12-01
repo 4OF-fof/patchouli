@@ -185,6 +185,7 @@ ${key}`,
             value,
           )
       },
+      setPlaying: () => {},
     }),
     async itemView(id) {
       const media = lib.byId.get(id)?.media ?? imported.get(id)

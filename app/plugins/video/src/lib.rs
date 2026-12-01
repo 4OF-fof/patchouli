@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:video;
 
         world video {
-            include patchouli:plugin/thumbnail-role@0.19.0;
-            include patchouli:plugin/details-role@0.19.0;
-            include patchouli:plugin/excerpt-role@0.19.0;
+            include patchouli:plugin/thumbnail-role@0.19.1;
+            include patchouli:plugin/details-role@0.19.1;
+            include patchouli:plugin/excerpt-role@0.19.1;
         }
     ",
     path: "../sdk/wit",

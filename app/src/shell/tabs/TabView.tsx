@@ -5,10 +5,13 @@ import { useNav, useViews } from '../../app/services'
 import type { Tab } from '../../app/view'
 import { MAIN_WIN, type Workspace, splitSpace } from '../../app/workspace'
 import { type PageContext, PageProvider } from '../page'
+import { SoundProvider } from '../sound'
 import { TabSelectionBar } from '../selection/TabSelectionBar'
 import { inNewTab } from './newTab'
 
 const bodies = new WeakMap<Tab, HTMLElement>()
+
+const MEDIA_EVENTS = ['play', 'pause', 'ended', 'emptied', 'volumechange'] as const
 
 /** タブの、帯の下の中の画面を置く所。通知をそのペインに出すために使う。 */
 export const tabBody = (t: Tab) => bodies.get(t)
@@ -117,18 +120,34 @@ export function TabView(props: TabViewProps) {
         />
       }
     >
-      <PageProvider value={page}>
-        <BandSlotsProvider value={{ meta, tools }}>{props.page(t)}</BandSlotsProvider>
-      </PageProvider>
+      <SoundProvider value={t.sound}>
+        <PageProvider value={page}>
+          <BandSlotsProvider value={{ meta, tools }}>{props.page(t)}</BandSlotsProvider>
+        </PageProvider>
+      </SoundProvider>
       <TabSelectionBar />
     </TabPane>
   ))
-  // 裏に回したタブの映像と音声は止める。表に戻しても再生し直さない
-  createEffect(shown, (on) => {
-    if (on) return
-    for (const n of el.toArray())
-      if (n instanceof Element) for (const m of n.querySelectorAll<HTMLMediaElement>('video, audio')) m.pause()
-  })
+  // タブの中の映像と音声は、鳴っているあいだタブに知らせる。play は泡立たないので根で捕まえ、
+  // そのあとの知らせは要素に付けて受ける（外されて止まったときの pause は根まで届かない）
+  const heard = new WeakSet<HTMLMediaElement>()
+  const hear = (e: Event) => {
+    const m = e.target
+    if (!(m instanceof HTMLMediaElement)) return
+    t.sound(m, m.isConnected && !m.paused && !m.ended && !m.muted && m.volume > 0)
+    if (heard.has(m)) return
+    heard.add(m)
+    for (const k of MEDIA_EVENTS) m.addEventListener(k, hear)
+  }
+  createEffect(
+    () => el.toArray(),
+    (nodes) => {
+      for (const n of nodes) if (n instanceof Element) n.addEventListener('play', hear, true)
+      return () => {
+        for (const n of nodes) if (n instanceof Element) n.removeEventListener('play', hear, true)
+      }
+    },
+  )
   createEffect(
     () => ({ to: ws.stageOfTab(t), nodes: el.toArray() }),
     ({ to, nodes }) => {

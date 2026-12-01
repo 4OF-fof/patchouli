@@ -652,6 +652,8 @@ export interface BrowserActions {
   onMoved(fn: (key: string, at: PageAt) => void): () => void
   /** 外のページが新しいウィンドウで URL を開こうとしたら知らせる。ウィンドウは開かない。戻り値で知らせをやめる。 */
   onPopup(fn: (key: string, url: string) => void): () => void
+  /** 外のページの中で音が鳴りはじめたか止んだら知らせる（Windows のみ）。戻り値で知らせをやめる。 */
+  onAudio(fn: (key: string, playing: boolean) => void): () => void
 }
 
 export interface PageLayer extends Bounds {

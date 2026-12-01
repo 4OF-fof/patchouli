@@ -125,6 +125,7 @@ export function createWorkspace(d: WorkspaceDeps) {
       setAhead(kept ? [...now.slice(s.length), ...ahead()] : [])
       setRawStack(s)
     }
+    const [sounds, setSounds] = createSignal<ReadonlySet<object>>(new Set())
     const t: Tab = {
       id: tabSeq++,
       stack,
@@ -141,6 +142,15 @@ export function createWorkspace(d: WorkspaceDeps) {
       },
       from,
       origin,
+      playing: () => sounds().size > 0,
+      sound: (source, on) =>
+        setSounds((s) => {
+          if (s.has(source) === on) return s
+          const n = new Set(s)
+          if (on) n.add(source)
+          else n.delete(source)
+          return n
+        }),
     }
     parts.set(t, {
       plain: setStack,
@@ -742,6 +752,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   const pinTabs = (p: Pin) => panesOf(p.space).flatMap((x) => pool.get(x.active) ?? [])
   /** ピンのペインごとの画面。 */
   const pinViews = (p: Pin) => pinTabs(p).map((t) => t.stack()[0] ?? BLANK)
+  const pinPlaying = (p: Pin) => pinTabs(p).some((t) => t.playing())
   /** 画面を作ってあるタブを出す前に、行き先の画面の並びに入れる。 */
   const makePinPages = (list: Tab[]) => setDestTabs((l) => [...l, ...list.filter((t) => !l.includes(t))])
   /** t をピンのタブにする。出している画面だけを残し、中で別の画面に移ったら重ねて出す。ピンは開いた元の行き先を持たない。 */
@@ -1096,10 +1107,12 @@ export function createWorkspace(d: WorkspaceDeps) {
     if ((paneOf(t)?.tabs.length ?? 0) > 1) return ['right', 'down', 'window']
     return aloneInWindow(s) ? [] : ['window']
   }
-  const tabEntry = (t: Tab): TabEntry => {
+  /** タブの列の項目。together のどれかで音が鳴っているあいだは、アイコンをスピーカーにする。 */
+  const tabEntry = (t: Tab, together: readonly Tab[] = [t]): TabEntry => {
     const v = t.stack().at(-1) ?? { s: 'all' }
-    return { id: t.id, label: labelOf(v), icon: iconOf(v) }
+    return { id: t.id, label: labelOf(v), icon: together.some((x) => x.playing()) ? 'volume' : iconOf(v) }
   }
+  const tabsIn = (ids: readonly number[]) => ids.flatMap((id) => pool.get(id) ?? [])
   /**
    * k の窓で操作しているタブ。操作しているタブがほかの窓にあるときは、その窓に出しているワークスペースで最後に操作したもの。
    * 本体の窓に行き先を出しているときは、その行き先
@@ -1128,10 +1141,10 @@ export function createWorkspace(d: WorkspaceDeps) {
       const panes = isSplit(s)
         ? panesOf(s).flatMap((p) => {
             const t = pool.get(p.active)
-            return t ? [tabEntry(t)] : []
+            return t ? [tabEntry(t, tabsIn(p.tabs))] : []
           })
         : undefined
-      return [{ ...tabEntry(f), count: tabsOf(s).length, panes, key: s.id }]
+      return [{ ...tabEntry(f, tabsIn(tabsOf(s))), count: tabsOf(s).length, panes, key: s.id }]
     }),
     current: tabIn(k)?.id ?? -1,
     onSelect: (id) => {
@@ -1348,6 +1361,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     pins,
     pinOfTab,
     pinViews,
+    pinPlaying,
     showPin,
     removePin,
     movePin,

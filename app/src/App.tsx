@@ -194,6 +194,7 @@ export function App(props: AppProps) {
     showDest,
     pins,
     pinViews,
+    pinPlaying,
     showPin,
     removePin,
     movePin,
@@ -423,7 +424,11 @@ export function App(props: AppProps) {
           return {
             id: p.id,
             label: pinLabel(p.id),
-            icon: vs.length > 1 ? ('splitRight' as const) : iconOf(vs[0] ?? { s: 'blank' }),
+            icon: pinPlaying(p)
+              ? ('volume' as const)
+              : vs.length > 1
+                ? ('splitRight' as const)
+                : iconOf(vs[0] ?? { s: 'blank' }),
             current: dest() === PIN_KEY + p.id,
             faded: vs.length === 1 && vs[0]?.s === 'folder' && folderFaded(vs[0].id),
             onSelect: () => showPin(p.id),

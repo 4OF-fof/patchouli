@@ -3,6 +3,7 @@ import { type JSX, Portal } from '@solidjs/web'
 import type { BrowserActions } from '../../backend/types'
 import { Button, IconButton, useHost } from '@patchouli/ui'
 import { useTabDim, useTabFocus, useTabShown } from '@patchouli/frame'
+import { useSound } from '../../shell/sound'
 import { coverPage, onLayout, pagePointer, setHole } from './layer'
 import styles from './WebPage.module.css'
 
@@ -38,6 +39,7 @@ function Page(props: WebPageProps) {
   const active = useTabShown()
   const dim = useTabDim()
   const focusTab = useTabFocus()
+  const sound = useSound()
   let frame!: HTMLDivElement
   let iframe: HTMLIFrameElement | undefined
   let last = ''
@@ -84,6 +86,7 @@ function Page(props: WebPageProps) {
       setCan({ back: p.back, forward: p.forward })
     })
     const offPopup = props.browser.onPopup((k, url) => k === key && props.onOpenDefault && setPopup(url))
+    const offAudio = props.browser.onAudio((k, on) => k === key && sound(on))
     // 作ったときにもフォーカスが移るので、カーソルがページの上にあるときだけ、押されたとみなす
     const offFocus = props.browser.onFocus((k) => {
       const p = pagePointer()
@@ -95,6 +98,7 @@ function Page(props: WebPageProps) {
       offLayout()
       off()
       offPopup()
+      offAudio()
       offFocus()
       setHole(key, undefined)
       props.browser?.close(key).catch((e: unknown) => console.warn('外のページを閉じられない', e))
