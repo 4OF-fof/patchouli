@@ -123,6 +123,12 @@ export function TabView(props: TabViewProps) {
       <TabSelectionBar />
     </TabPane>
   ))
+  // 裏に回したタブの映像と音声は止める。表に戻しても再生し直さない
+  createEffect(shown, (on) => {
+    if (on) return
+    for (const n of el.toArray())
+      if (n instanceof Element) for (const m of n.querySelectorAll<HTMLMediaElement>('video, audio')) m.pause()
+  })
   createEffect(
     () => ({ to: ws.stageOfTab(t), nodes: el.toArray() }),
     ({ to, nodes }) => {
