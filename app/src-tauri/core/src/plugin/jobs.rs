@@ -188,7 +188,7 @@ pub fn start(
         check_lane(l)?;
     }
     let (session, label) = with_session(core.current(), |s| {
-        let i = s.plugins.page_wasm(&plugin, true)?;
+        let i = s.plugins.call_wasm(&plugin, true)?;
         for id in &targets {
             s.lib.file(id)?;
         }

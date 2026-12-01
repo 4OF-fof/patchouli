@@ -5,8 +5,8 @@
   "description": "音声のジャケットと波形、再生、長さと BPM",
   "icon": "audio",
   "types": {
-    "format": {
-      "handles": ["mp3", "wav", "flac"]
+    "item": {
+      "files": ["mp3", "wav", "flac"]
     }
   }
 }

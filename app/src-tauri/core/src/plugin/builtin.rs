@@ -103,7 +103,6 @@ pub(super) fn load() -> Vec<Loaded> {
                 source: None,
                 recorded: None,
                 blocked: false,
-                off: Default::default(),
                 dev: false,
                 installed: 0,
                 icons,

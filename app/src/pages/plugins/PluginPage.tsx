@@ -338,10 +338,18 @@ export function PluginPage(props: { view: PluginView }) {
           <Heading>対応 URL</Heading>
           <Chips list={p().links} />
         </Show>
-        <Show when={p().actions}>
+        <Show when={p().menu}>
           {(t) => (
             <>
-              <Heading>右クリックメニューとフック</Heading>
+              <Heading>右クリックメニュー</Heading>
+              <Chips list={targets(t())} />
+            </>
+          )}
+        </Show>
+        <Show when={p().hook}>
+          {(t) => (
+            <>
+              <Heading>フック</Heading>
               <Chips list={[...targets(t()), ...p().on.map((o) => ON[o])]} />
             </>
           )}

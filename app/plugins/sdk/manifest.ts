@@ -3,30 +3,28 @@ import rules from './rules.json' with { type: 'json' }
 
 /**
  * プラグインが持つ機能の種類。plugin.json の types のキー。
- * - format: ファイルの形式（拡張子）。WASM がサムネイル・詳細・区間データ・波形・アーカイブを処理し、スクリプトが詳細表示・ホバー・埋め込みを描画する
- * - link: URL のホスト名。WASM の link-thumbnail・link-details・link-excerpt かスクリプトが処理する
+ * - item: 項目の表示と情報。ファイルの形式（files）・URL のホスト名（links）・フォルダの素材の種類（kinds）を受け持ち、素材の詳細欄に節（inspect）を足す
  * - note: ノートのコードブロック（言語名）。WASM の code の render かスクリプトが描画する
- * - page: カスタム画面。スクリプトが描画し、画面から呼ぶ処理を WASM の call、裏で動かす処理を WASM の job が受け持つ
- * - action: 右クリックメニューとフック。WASM の menu・run-menu・hook が処理する
- * - inspect: 素材の詳細欄に足す節と、検索に使う文。WASM の inspect がファイルを読み、スクリプトがあれば節を描画する
- * - folder: フォルダの素材と拡張フォルダの種類。format と同じく WASM がサムネイルを処理し、スクリプトの mount が詳細表示を描画する。表示名とアイコンはスクリプトの kinds に書く
+ * - folder: 中に素材を置く拡張フォルダの種類。画面はスクリプトの screens に folder を書いて描画する
+ * - menu: 右クリックメニュー。WASM の menu・run-menu が処理する
+ * - hook: 取り込みや変更のときに呼ぶフック。WASM の hook が処理する
  */
-export type Type = 'format' | 'link' | 'note' | 'page' | 'action' | 'inspect' | 'folder'
+export type Type = 'item' | 'note' | 'folder' | 'menu' | 'hook'
 
 /**
- * action が動くとき。
- * - menu: 右クリックメニューから選んだとき
+ * フックが動くとき。
  * - added: 取り込み時（右クリックメニューで作成したノートや追加した素材を含む）
  * - changed: 内容変更時（ノートは編集後に画面を離れたとき、ファイルは外部での変更を検出したとき）
  * - edited: 名前・タグ・フォルダの変更時
  *
  * フック内で行われた変更に対してはフックは再実行されない。
  */
-export type On = 'menu' | 'added' | 'changed' | 'edited'
+export type On = 'added' | 'changed' | 'edited'
 
 /**
- * 機能に許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
- * format・folder・inspect は read.asset を指定しなくても使用できる。作る（create.*）権限は action と page に、書き換える（write.*）・外に出す（export.*）権限は action にだけ指定できる。
+ * プラグインに許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
+ * item・folder は read.asset を指定しなくても使用できる。使える場面は決まっている。
+ * 表示の処理（サムネイル・詳細・inspect など）は読み取り（read.*・search.similar）だけ、call・job は作る（create.*）まで、右クリックメニューとフックはすべて。
  */
 export type Permission =
   | 'read.metadata'
@@ -64,7 +62,7 @@ export interface PluginDep {
   optional?: boolean
 }
 
-/** 依存関係の設定。optional でない依存を満たさない機能は使用されない。 */
+/** 依存関係の設定。optional でない依存を満たさないプラグインは使用されない。 */
 export interface Deps {
   /**
    * 外部コマンド（コマンド名 → 最小バージョンなど）。PATH または設定で指定された場所から検索する。
@@ -81,26 +79,49 @@ export interface Deps {
  */
 export type FetchTo = string | { setting: string }
 
-/** 機能 1 つの設定。 */
-export interface Capability {
+/**
+ * item の対象。拡張子・種類は小文字に正規化される。
+ * files・links の同じ値を複数のプラグインが指定した場合は、設定で選んだもの（未選択なら後からインストールしたもの）が使われる。
+ */
+export interface ItemCap {
+  /** 受け持つファイルの形式（拡張子）。WASM がサムネイル・詳細・区間データ・波形・アーカイブを処理し、スクリプトが詳細表示・ホバー・埋め込みを描画する。 */
+  files?: string[]
+  /** 受け持つ URL のホスト名（サブドメインも含む）。WASM の link-thumbnail・link-details・link-excerpt かスクリプトが処理する。 */
+  links?: string[]
   /**
-   * 扱う対象。format・inspect は拡張子、link はホスト名（サブドメインも含む）、note はコードブロックの言語名、
-   * action は拡張子の配列か all（ノートを含む全項目）・files（ノートを除く全ファイル）のいずれか（ノートの拡張子は md）、
-   * folder は拡張フォルダの種類の名前（英小文字・数字・_・-）。ライブラリでは「<プラグイン ID>/<名前>」として保存される。
-   * 拡張子と言語名は小文字に正規化される。format・link・note の同じ値を複数のプラグインが指定した場合は、設定で選んだもの（未選択なら後からインストールしたもの）が使われる。
+   * フォルダ全体を 1 つの素材として扱う拡張フォルダの種類（英小文字・数字・_・-）。ライブラリでは「<プラグイン ID>/<名前>」として保存される。
+   * files と同じく WASM がサムネイルを処理し、スクリプトの mount が詳細表示を描画する。表示名とアイコンはスクリプトの kinds に書く。
    */
-  handles?: string[] | 'all' | 'files'
-  /** action が動くとき。 */
-  on?: On[]
-  permissions?: Permission[]
-  /**
-   * api.fetch と WASM の host::fetch・socket::connect で通信を許可する先。
-   * WASM の host::fetch・socket::connect は link・action・page の中でだけ使用できる。
-   */
-  fetch?: FetchTo[]
-  dependencies?: Deps
-  /** folder で、中に素材を置く拡張フォルダの種類（handles のうちのもの）。ほかの種類はフォルダ全体を 1 つの素材として扱う。 */
-  assets?: string[]
+  kinds?: string[]
+  /** 詳細欄に節を足す素材の拡張子。受け持たない形式にも足せる。WASM の applies が対象を決め、inspect がファイルを読む。 */
+  inspect?: string[]
+}
+
+/** note・folder の対象。 */
+export interface Listed {
+  /** note はコードブロックの言語名、folder は中に素材を置く拡張フォルダの種類（英小文字・数字・_・-）。 */
+  handles: string[]
+}
+
+/** 右クリックメニューとフックの対象。拡張子の配列か all（ノートを含む全項目）・files（ノートを除く全ファイル）のいずれか（ノートの拡張子は md）。 */
+export type Targets = string[] | 'all' | 'files'
+
+export interface MenuCap {
+  handles: Targets
+}
+
+export interface HookCap {
+  handles: Targets
+  on: On[]
+}
+
+/** plugin.json の types。 */
+export interface Types {
+  item?: ItemCap
+  note?: Listed
+  folder?: Listed
+  menu?: MenuCap
+  hook?: HookCap
 }
 
 /**
@@ -154,8 +175,11 @@ export interface Manifest {
   name: string
   version: string
   description?: string
-  /** 機能の種類 → 機能の設定。 */
-  types: Partial<Record<Type, Capability>>
+  permissions?: Permission[]
+  /** api.fetch と WASM の host::fetch・socket::connect で通信を許可する先。WASM は表示の処理のうち URL のもの（link-*）と、call・job・右クリックメニュー・フックの中で通信できる。 */
+  fetch?: FetchTo[]
+  dependencies?: Deps
+  types: Types
   settings?: SettingDecl[]
   /**
    * アイコンの名前 → パッケージ内の SVG。スクリプトの画面・/ メニューの項目と、WASM の右クリックメニューの icon に名前で指定する。
@@ -177,74 +201,84 @@ export const TYPES: readonly string[] = rules.types
 /** permissions に指定可能な値の一覧。 */
 export const PERMISSIONS: readonly string[] = rules.permissions
 
-const ON: readonly string[] = ['menu', 'added', 'changed', 'edited'] satisfies On[]
+const ON: readonly string[] = ['added', 'changed', 'edited'] satisfies On[]
 
-/** t の permissions に書ける権限か。src-tauri/core/src/plugin/mod.rs の Type::allows と合わせる。 */
-const allows = (t: string, p: string) =>
-  t === 'action' ||
-  (t === 'page' && p.startsWith('create.')) ||
-  !['create.', 'write.', 'export.'].some((x) => p.startsWith(x))
+/** 欄の名前（問題の文に使う）と、予約された値を探すときの rules.json の reserved のキー。 */
+const SLOTS = [
+  ['files', 'item の files'],
+  ['links', 'item の links'],
+  ['kinds', 'item の kinds'],
+  ['inspect', 'item の inspect'],
+  ['note', 'note の handles'],
+  ['folder', 'folder の handles'],
+] as const
+
+type Slot = (typeof SLOTS)[number][0]
+
+const slotValues = (m: Manifest, s: Slot): string[] => {
+  const t = m.types ?? {}
+  const v = s === 'note' ? t.note?.handles : s === 'folder' ? t.folder?.handles : t.item?.[s]
+  return Array.isArray(v) ? v : []
+}
 
 /**
- * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。
+ * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。src-tauri/core/src/plugin/mod.rs の check と合わせる。
  */
 export function checkManifest(m: Manifest): { errors: string[]; warnings: string[] } {
   const errors: string[] = []
   const warnings: string[] = []
   if (!new RegExp(rules.id).test(m.id)) errors.push(`プラグイン ID「${m.id}」の形式が正しくありません`)
-  const types = Object.entries(m.types ?? {})
+  const types = Object.keys(m.types ?? {})
   if (!types.length) errors.push(`types に ${TYPES.join('・')} のいずれかを指定してください`)
-  for (const [t, c] of types) {
-    if (!TYPES.includes(t)) {
+  for (const t of types)
+    if (!TYPES.includes(t))
       errors.push(`types の「${t}」は無効です（${TYPES.join('・')} のいずれかを指定してください）`)
-      continue
-    }
-    const h = c.handles
-    if (t === 'action') {
-      if (!Array.isArray(h) && h !== 'all' && h !== 'files')
-        errors.push('action の handles には、拡張子の配列または all・files を指定してください')
-      if (!c.on?.length) errors.push('action の on に menu・added・changed・edited のいずれかを指定してください')
-      for (const o of c.on ?? [])
-        if (!ON.includes(o))
-          errors.push(`action の on の「${o}」は無効です（menu・added・changed・edited のいずれかを指定してください）`)
-    } else {
-      if (c.on) errors.push(`${t} に on は指定できません（action にだけ指定できます）`)
-      if (t !== 'page') {
-        if (!Array.isArray(h)) errors.push(`${t} の handles には配列を指定してください`)
-        else if (!h.length) errors.push(`${t} の handles が空です`)
-      }
-    }
-    const reserved: readonly string[] = (rules.reserved as Record<string, string[]>)[t] ?? []
-    for (const v of Array.isArray(h) ? h : []) {
-      if (reserved.includes(v.toLowerCase()))
-        warnings.push(`${t} の handles の「${v}」は予約されているため使用できません`)
-      if (t === 'note' && !new RegExp(rules.codeLang).test(v))
+  const { item, note, folder, menu, hook } = m.types ?? {}
+  if (item && !(['files', 'links', 'kinds', 'inspect'] as const).some((s) => slotValues(m, s).length))
+    errors.push('item に files・links・kinds・inspect のいずれかを指定してください')
+  if (note && !slotValues(m, 'note').length) errors.push('note の handles が空です')
+  if (folder && !slotValues(m, 'folder').length) errors.push('folder の handles が空です')
+  const reserved = rules.reserved as Record<string, string[]>
+  const kinds = new Set<string>()
+  for (const [s, name] of SLOTS) {
+    const seen = new Set<string>()
+    for (const v of slotValues(m, s)) {
+      const key = s === 'links' ? v.replace(/\.+$/, '').toLowerCase() : v.toLowerCase()
+      if (reserved[s]?.includes(key)) warnings.push(`${name} の「${v}」は予約されているため使用できません`)
+      if (s !== 'links' && v !== key) warnings.push(`${name} の「${v}」は小文字として扱われます`)
+      if (s === 'note' && !new RegExp(rules.codeLang).test(v))
         errors.push(`note の handles の「${v}」に空白や \` は使用できません`)
-      if (t === 'folder' && !new RegExp(rules.folderKind).test(v))
-        errors.push(`folder の handles の「${v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）`)
-      if (t !== 'link' && v !== v.toLowerCase()) warnings.push(`${t} の handles の「${v}」は小文字として扱われます`)
+      if (s === 'kinds' || s === 'folder') {
+        if (!new RegExp(rules.folderKind).test(v))
+          errors.push(`${name} の「${v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）`)
+        else if (kinds.has(key))
+          errors.push(`拡張フォルダの種類「${v}」が item の kinds と folder の handles に重複して指定されています`)
+        kinds.add(key)
+      } else if (seen.has(key)) errors.push(`「${v}」が ${name} に重複して指定されています`)
+      seen.add(key)
     }
-    if (c.assets?.length && t !== 'folder') errors.push(`${t} に assets は指定できません（folder にだけ指定できます）`)
-    else
-      for (const v of c.assets ?? [])
-        if (!(Array.isArray(h) ? h : []).some((x) => x.toLowerCase() === v.toLowerCase()))
-          errors.push(`folder の assets の「${v}」が handles にありません`)
-    for (const x of c.permissions ?? [])
-      if (!PERMISSIONS.includes(x))
-        errors.push(
-          `${t} の permissions の「${x}」は無効です（${PERMISSIONS.join('・')} のいずれかを指定してください）`,
-        )
-      else if (!allows(t, x))
-        errors.push(
-          `${t} の permissions に「${x}」は指定できません（create.* は action と page に、write.*・export.* は action にだけ指定できます）`,
-        )
-    for (const f of c.fetch ?? [])
-      if (typeof f !== 'string') {
-        if (!m.settings?.some((s) => s.key === f.setting && s.kind === 'text'))
-          errors.push(`${t} の fetch の設定「${f.setting}」は settings の text の項目ではありません`)
-      } else if (!new RegExp(rules.fetchHost).test(f.replace(/\.+$/, '').toLowerCase()))
-        errors.push(`${t} の fetch の「${f}」は無効です（「example.com」のようにドメイン名を指定してください）`)
   }
+  for (const [t, c] of [
+    ['menu', menu],
+    ['hook', hook],
+  ] as const) {
+    if (!c) continue
+    const h = c.handles
+    if (!Array.isArray(h) && h !== 'all' && h !== 'files')
+      errors.push(`${t} の handles には、拡張子の配列または all・files を指定してください`)
+    else if (Array.isArray(h) && !h.length) errors.push(`${t} の handles が空です`)
+  }
+  if (hook && (!hook.on?.length || hook.on.some((o) => !ON.includes(o))))
+    errors.push('hook の on には added・changed・edited のいずれかを指定してください')
+  for (const x of m.permissions ?? [])
+    if (!PERMISSIONS.includes(x))
+      errors.push(`permissions の「${x}」は無効です（${PERMISSIONS.join('・')} のいずれかを指定してください）`)
+  for (const f of m.fetch ?? [])
+    if (typeof f !== 'string') {
+      if (!m.settings?.some((s) => s.key === f.setting && s.kind === 'text'))
+        errors.push(`fetch の設定「${f.setting}」は settings の text の項目ではありません`)
+    } else if (!new RegExp(rules.fetchHost).test(f.replace(/\.+$/, '').toLowerCase()))
+      errors.push(`fetch の「${f}」は無効です（「example.com」のようにドメイン名を指定してください）`)
   for (const [name, file] of Object.entries(m.icons ?? {})) {
     if (!name.trim()) errors.push('icons の名前が空です')
     if (!/\.svg$/i.test(file) || /^([a-z]:|[/\\])/i.test(file) || file.split(/[/\\]/).includes('..'))

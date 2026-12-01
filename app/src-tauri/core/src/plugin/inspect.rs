@@ -51,7 +51,7 @@ static STOP: LazyLock<Arc<AtomicBool>> = LazyLock::new(|| Arc::new(AtomicBool::n
 fn sig_of(reg: &Registry, i: usize, file: f64, s: &Subject) -> String {
     format!(
         "{}|{file}|{}|{}",
-        reg.inspect_sig(i),
+        reg.result_sig(i),
         s.name,
         s.tags.join("\u{1f}")
     )

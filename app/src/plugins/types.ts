@@ -1,12 +1,12 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { Deps, Detail, Json, LinkApi, On, Permission, SettingValue, Type } from '../../plugins/sdk'
+import type { Deps, Detail, Json, LinkApi, On, Permission, SettingValue, Targets, Type } from '../../plugins/sdk'
 import type { Item } from '../model/library'
 import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { UiApi } from './ui'
 
 export type {
-  Capability,
+  ItemCap,
   CommandDep,
   Deps,
   Manifest,
@@ -83,9 +83,9 @@ export interface LinkInfo extends UiRef {
 export interface ScriptInfo extends UiRef {
   name: string
   types: Type[]
-  /** plugin.json の folder の handles のうち、中を素材として扱う種類。 */
+  /** plugin.json の folder の handles（中に素材を置く拡張フォルダの種類）。 */
   folders?: string[]
-  /** plugin.json の folder の handles のうち、フォルダの素材として読む種類。 */
+  /** plugin.json の item の kinds（フォルダの素材として読む種類）。 */
   items?: string[]
 }
 
@@ -173,7 +173,7 @@ export interface PluginStatus {
   state: PluginState
   /** plugin.json に書いた type。 */
   types: Type[]
-  /** すべての type の依存をまとめたもの。 */
+  /** plugin.json の dependencies。 */
   dependencies: Deps
   via: Via[]
   /** WASM が受け持つもの。 */
@@ -181,15 +181,21 @@ export interface PluginStatus {
   formats: string[]
   /** 受け持つ URL のホスト名。 */
   links: string[]
-  /** inspect の対象の拡張子。 */
+  /** item の inspect の対象の拡張子。 */
   inspects: string[]
   /** 描くコードブロックの言語。 */
   code: string[]
-  /** 右クリックメニューとフックの対象。 */
-  actions?: string[] | 'all' | 'files'
-  /** action が動くとき。 */
+  /** フォルダの素材として読む種類。 */
+  kinds: string[]
+  /** 中に素材を置く拡張フォルダの種類。 */
+  folders: string[]
+  /** 右クリックメニューの対象。 */
+  menu?: Targets
+  /** フックの対象。 */
+  hook?: Targets
+  /** フックが動くとき。 */
   on: On[]
-  /** すべての type の権限をまとめたもの。type が前提とする権限も含む。 */
+  /** plugin.json の permissions。item・folder が前提とする権限も含む。 */
   permissions: Permission[]
   /** スクリプトを持つか。持つものは本体と同じ権限で動く。 */
   script: boolean
@@ -240,8 +246,8 @@ export interface PluginReport {
   conflicts?: Conflict[]
 }
 
-/** 競合を選べる type。 */
-export type ConflictType = Extract<Type, 'format' | 'link' | 'note'>
+/** 競合を選べる欄。item の files・links と note の handles。 */
+export type ConflictType = 'files' | 'links' | 'note'
 
 /** 複数のプラグインが扱う handles の値。plugins はプラグインの id で、選んでいなければ先頭のもの（後から入れたもの）を使う。 */
 export interface Conflict {

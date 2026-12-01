@@ -157,7 +157,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
   const modOf = (s: ScriptInfo, t: ScriptInfo['types'][number]) =>
     s.types.includes(t) ? mods.get(s.plugin) : undefined
   const screens = scripts.flatMap((s): ScreenInfo[] =>
-    Object.entries(modOf(s, 'page')?.screens ?? {}).map(([id, d]) => ({
+    Object.entries(mods.get(s.plugin)?.screens ?? {}).map(([id, d]) => ({
       id,
       label: d.label,
       icon: pluginIcon(s.plugin, d.icon),
@@ -171,7 +171,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
   // フォルダの素材と拡張フォルダの種類の表示名とアイコン。kinds に書いた順で、書いていない種類は後ろに種類の名前で並べる
   const kinds = new Map(
     scripts.flatMap((s) => {
-      const mod = modOf(s, 'folder')
+      const mod = modOf(s, 'item') ?? modOf(s, 'folder')
       if (!mod) return []
       const folders = new Set(s.folders ?? [])
       const handles = new Set([...(s.items ?? []), ...folders])
@@ -213,14 +213,12 @@ async function fromScripts(scripts: ScriptInfo[]) {
   }
   const inspects = new Map(
     scripts.flatMap((s): [string, ShownInspect][] => {
-      const i = modOf(s, 'inspect')?.inspect
+      const i = modOf(s, 'item')?.inspect
       return i ? [[s.plugin, { label: i.label, ui: { plugin: s.plugin, module: s.module } }]] : []
     }),
   )
-  /** 一覧のカードの画像を描く thumb を書き出しているプラグイン。format とフォルダの素材で使う。 */
-  const thumbs = new Set(
-    scripts.flatMap((s) => (typeof (modOf(s, 'format') ?? modOf(s, 'folder'))?.thumb === 'function' ? [s.plugin] : [])),
-  )
+  /** 一覧のカードの画像を描く thumb を書き出しているプラグイン。ファイルとフォルダの素材で使う。 */
+  const thumbs = new Set(scripts.flatMap((s) => (typeof modOf(s, 'item')?.thumb === 'function' ? [s.plugin] : [])))
   return { screens, kinds, slash, codeOf, linkOf, inspects, thumbs }
 }
 

@@ -40,18 +40,17 @@ const SCRIPTS = new Set(['patchouli.youtube', 'patchouli.mermaid'])
 
 const SCRIPT = 'script.js'
 
-const TYPES: readonly Type[] = ['format', 'link', 'note', 'page', 'action', 'inspect']
-const EXCLUSIVE: readonly ConflictType[] = ['format', 'link', 'note']
+const TYPES: readonly Type[] = ['item', 'note', 'folder', 'menu', 'hook']
+const EXCLUSIVE: readonly ConflictType[] = ['files', 'links', 'note']
 
 /** 本体が読むショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
 const SHORTCUT: FormatInfo = { ext: 'url', name: 'ショートカット', thumbnail: true, link: true }
 
-const RESERVED: Partial<Record<Type, string[]>> = rules.reserved
+const RESERVED: Partial<Record<ConflictType, string[]>> = rules.reserved
 
-const handlesOf = (m: Manifest, t: Type) => {
-  const h = m.types[t]?.handles
-  return Array.isArray(h) ? [...new Set(h.map((v) => v.toLowerCase()))] : []
-}
+const lower = (h: string[] | undefined) => [...new Set((h ?? []).map((v) => v.toLowerCase()))]
+
+const handlesOf = (m: Manifest, t: ConflictType) => lower(t === 'note' ? m.types.note?.handles : m.types.item?.[t])
 
 /** handles の値ごとに使うプラグイン。src-tauri/core/src/plugin/mod.rs と同じく、競合したら後のものを使う。 */
 function resolve(manifests: Manifest[]) {
@@ -80,7 +79,7 @@ const owned = (t: ConflictType, m: Manifest) =>
 
 function formatsOf(): Map<string, FormatInfo> {
   const formats = new Map<string, FormatInfo>([[SHORTCUT.ext, SHORTCUT]])
-  for (const [ext, m] of resolved.owners.get('format') ?? []) {
+  for (const [ext, m] of resolved.owners.get('files') ?? []) {
     const parts = WASM_PARTS[m.id] ?? []
     formats.set(ext, {
       ext,
@@ -94,35 +93,24 @@ function formatsOf(): Map<string, FormatInfo> {
   return formats
 }
 
-const depsOf = (m: Manifest): Deps => {
-  const commands: NonNullable<Deps['commands']> = {}
-  const plugins: NonNullable<Deps['plugins']> = {}
-  for (const c of Object.values(m.types)) {
-    for (const [name, d] of Object.entries(c?.dependencies?.commands ?? {}))
-      commands[name] = { ...(commands[name] ?? d), optional: (commands[name]?.optional ?? true) && !!d.optional }
-    for (const [id, d] of Object.entries(c?.dependencies?.plugins ?? {}))
-      plugins[id] = { ...(plugins[id] ?? d), optional: (plugins[id]?.optional ?? true) && !!d.optional }
-  }
-  return { commands, plugins }
-}
+const depsOf = (m: Manifest): Deps => ({
+  commands: m.dependencies?.commands ?? {},
+  plugins: m.dependencies?.plugins ?? {},
+})
 
-/** src-tauri/core/src/plugin/mod.rs の Manifest::fetch と合わせる。 */
+/** src-tauri/core/src/plugin/mod.rs の Manifest::fetch_labels と合わせる。 */
 const fetchOf = (m: Manifest) => [
   ...new Set(
-    Object.values(m.types).flatMap((c) =>
-      (c?.fetch ?? []).map((f) =>
-        typeof f === 'string' ? f : `設定：${m.settings?.find((s) => s.key === f.setting)?.label ?? f.setting}`,
-      ),
+    (m.fetch ?? []).map((f) =>
+      typeof f === 'string' ? f : `設定：${m.settings?.find((s) => s.key === f.setting)?.label ?? f.setting}`,
     ),
   ),
 ]
 
-const permissionsOf = (m: Manifest): Permission[] => [
-  ...new Set([
-    ...(m.types.format ? (['read.asset'] as const) : []),
-    ...Object.values(m.types).flatMap((c) => c?.permissions ?? []),
-  ]),
-]
+const permissionsOf = (m: Manifest): Permission[] =>
+  [
+    ...new Set([...(m.types.item || m.types.folder ? (['read.asset'] as const) : []), ...(m.permissions ?? [])]),
+  ].toSorted()
 
 export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
   id: m.id,
@@ -138,12 +126,15 @@ export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
   dependencies: depsOf(m),
   via: [],
   caps: (WASM_PARTS[m.id] ?? []).map((part) => ({ part, by: 'wasm' })),
-  formats: owned('format', m),
-  links: owned('link', m),
-  inspects: handlesOf(m, 'inspect'),
+  formats: owned('files', m),
+  links: owned('links', m),
+  inspects: lower(m.types.item?.inspect),
   code: owned('note', m),
-  ...(m.types.action && { actions: m.types.action.handles ?? [] }),
-  on: m.types.action?.on ?? [],
+  kinds: lower(m.types.item?.kinds),
+  folders: lower(m.types.folder?.handles),
+  ...(m.types.menu && { menu: m.types.menu.handles }),
+  ...(m.types.hook && { hook: m.types.hook.handles }),
+  on: m.types.hook?.on ?? [],
   permissions: permissionsOf(m),
   script: SCRIPTS.has(m.id),
   fetch: fetchOf(m),

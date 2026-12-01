@@ -4,10 +4,10 @@
   "version": "0.3.0",
   "description": "YouTube の動画 URL のサムネイルとプレーヤー表示",
   "icon": "globe",
+  "fetch": ["youtube.com", "ytimg.com"],
   "types": {
-    "link": {
-      "handles": ["youtube.com", "youtu.be"],
-      "fetch": ["youtube.com", "ytimg.com"]
+    "item": {
+      "links": ["youtube.com", "youtu.be"]
     }
   }
 }

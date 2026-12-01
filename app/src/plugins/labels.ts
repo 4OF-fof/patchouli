@@ -21,21 +21,20 @@ export const SCRIPT_ACCESS = {
 }
 
 export const ON: Record<On, string> = {
-  menu: '右クリックメニュー',
   added: '取り込んだとき',
   changed: '内容を変更したとき',
   edited: '名前・タグ・フォルダを変更したとき',
 }
 
 export const CONFLICT_TYPE: Record<ConflictType, string> = {
-  format: 'ファイル形式',
-  link: 'URL',
+  files: 'ファイル形式',
+  links: 'URL',
   note: 'コードブロック',
 }
 
-export const handleLabel = (type: ConflictType, value: string) => (type === 'format' ? `.${value}` : value)
+export const handleLabel = (type: ConflictType, value: string) => (type === 'files' ? `.${value}` : value)
 
-/** src-tauri/core/src/plugin/mod.rs の Type::subject と合わせる。 */
+/** src-tauri/core/src/plugin/mod.rs の Slot::subject と合わせる。 */
 export const clashTarget = (type: ConflictType, value: string) =>
   type === 'note' ? `コードブロックの「${value}」` : `「${handleLabel(type, value)}」`
 

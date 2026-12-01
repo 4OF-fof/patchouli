@@ -17,7 +17,7 @@ use wasmtime::component::{
 use wasmtime::{Config, Engine, Store, StoreLimits, StoreLimitsBuilder, UpdateDeadline};
 use wasmtime_wasi::{WasiCtx, WasiCtxView, WasiView};
 
-use super::{Fit, Manifest, Media, Part, Reads, Registry, Type, UiRef, commands, logs, models};
+use super::{Fit, Manifest, Media, Part, Reads, Registry, Scene, Slot, UiRef, commands, logs, models};
 use crate::ai::{embed, search};
 use crate::net;
 use crate::ops::{self, Caller};
@@ -247,14 +247,6 @@ pub struct TargetFile<'a> {
     pub info: Option<ItemInfo>,
 }
 
-/// format の値で動かす機能。フォルダの素材の種類なら、plugin.json の folder の権限で動かす。
-fn kind_of(format: &str) -> Type {
-    if library::folder::is_kind(format) {
-        Type::Folder
-    } else {
-        Type::Format
-    }
-}
 
 fn inputs<'a>(files: &[TargetFile<'a>]) -> Vec<Input<'a>> {
     files
@@ -411,8 +403,8 @@ pub struct HostState {
     /// files の頭からこの数だけが targets。
     targets: usize,
     context: Context,
-    /// 動かしている機能の type。使える権限が決まる。
-    kind: Type,
+    /// プラグインの関数を呼んでいる場面。使える権限が決まる。
+    scene: Scene,
     env: Option<Arc<Env>>,
     created: Vec<u32>,
     added: Vec<u32>,
@@ -456,7 +448,7 @@ impl HostState {
             items: Vec::new(),
             targets: 0,
             context: Context::Other,
-            kind: Type::Format,
+            scene: Scene::Show,
             env: None,
             created: Vec::new(),
             added: Vec::new(),
@@ -572,7 +564,7 @@ impl HostState {
         if let Some(p) = self.need.get(f.handle as usize).copied().flatten() {
             let reg = self.reg.as_ref().ok_or("現在はファイルを読み取れません")?;
             if !reg
-                .permissions_at(self.index, self.kind)
+                .permissions_at(self.index, self.scene)
                 .iter()
                 .any(|x| x == p)
             {
@@ -643,13 +635,13 @@ impl HostState {
         }
     }
 
-    /// 接続できる機能の中か。
+    /// 接続できる場面か。
     fn connecting(&self, what: &str) -> Result<(), String> {
-        if matches!(self.kind, Type::Link | Type::Action | Type::Page) {
+        if self.scene.connects() {
             Ok(())
         } else {
             Err(format!(
-                "{what} は、link・action・page の機能の中でだけ使えます"
+                "{what} は、URL の表示・call・job・右クリックメニュー・フックの中でだけ使えます"
             ))
         }
     }
@@ -660,7 +652,7 @@ impl HostState {
             .reg
             .as_ref()
             .ok_or("現在はライブラリを操作できません")?;
-        let permissions = reg.permissions_at(self.index, self.kind);
+        let permissions = reg.permissions_at(self.index, self.scene);
         let scope: Vec<String> = self.items[..self.targets.min(self.items.len())]
             .iter()
             .flatten()
@@ -1593,8 +1585,6 @@ pub struct Prepared {
     pre: InstancePre<HostState>,
     roles: Vec<Role>,
     funcs: Arc<Funcs>,
-    /// WASM の中身から作った短い印。
-    digest: String,
 }
 
 /// interface を渡す権限。どれかを書いていれば渡す。
@@ -1684,24 +1674,15 @@ impl Prepared {
         let pre = linker
             .instantiate_pre(&component)
             .map_err(|e| e.to_string())?;
-        let digest = Sha256::digest(wasm)[..8]
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
         Ok(Prepared {
             pre,
             roles,
             funcs: Arc::new(funcs),
-            digest,
         })
     }
 
     pub fn has(&self, role: Role) -> bool {
         self.roles.contains(&role)
-    }
-
-    pub fn digest(&self) -> &str {
-        &self.digest
     }
 
     fn instantiate(&self, store: &mut Store<HostState>) -> wasmtime::Result<Plugin> {
@@ -2112,13 +2093,13 @@ impl Runner {
     ) -> Option<Result<Result<T, String>, String>> {
         let (i, format) = self.reg.slot(ext, part)?;
         let format = format.to_owned();
-        Some(self.run(i, kind_of(&format), &format, (ext, path, READ_ASSET), limit, f))
+        Some(self.run(i, Scene::Show, &format, (ext, path, READ_ASSET), limit, f))
     }
 
     fn run<T>(
         &mut self,
         i: usize,
-        kind: Type,
+        scene: Scene,
         format: &str,
         file: Input,
         limit: Budget,
@@ -2129,17 +2110,17 @@ impl Runner {
             File,
         ) -> wasmtime::Result<Result<T, String>>,
     ) -> Result<Result<T, String>, String> {
-        self.run_files(i, kind, &[file], limit, |p, s, mut files| {
+        self.run_files(i, scene, &[file], limit, |p, s, mut files| {
             f(p, s, format, files.remove(0))
         })
     }
 
-    /// files の順に handle を 0 から振って渡す。kind は動かす機能の type で、使える権限が決まる。
+    /// files の順に handle を 0 から振って渡す。scene は呼ぶ場面で、使える権限が決まる。
     /// 失敗はプラグインのログにも残す。
     fn run_files<T>(
         &mut self,
         i: usize,
-        kind: Type,
+        scene: Scene,
         files: &[Input],
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<Result<T, String>>,
@@ -2150,7 +2131,7 @@ impl Runner {
             .and_then(|(_, p, _)| p.file_name())
             .map(|n| format!("{}: ", n.to_string_lossy()))
             .unwrap_or_default();
-        let r = self.run_files_raw(i, kind, files, limit, f);
+        let r = self.run_files_raw(i, scene, files, limit, f);
         match &r {
             Ok(Err(e)) | Err(e) => logs::warn(&id, &format!("{at}{e}")),
             Ok(Ok(_)) => {}
@@ -2161,7 +2142,7 @@ impl Runner {
     fn run_files_raw<R>(
         &mut self,
         i: usize,
-        kind: Type,
+        scene: Scene,
         files: &[Input],
         limit: Budget,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<R>,
@@ -2174,7 +2155,7 @@ impl Runner {
         st.need = files.iter().map(|(_, _, n)| *n).collect();
         st.current = id.clone();
         st.index = i;
-        st.kind = kind;
+        st.scene = scene;
         if !self.instances.contains_key(&i) {
             let Some(pre) = self.reg.plugins[i].wasm.as_ref() else {
                 let st = self.store.data_mut();
@@ -2294,7 +2275,7 @@ impl Runner {
     ) -> Option<Result<R, String>> {
         let i = self.reg.link_wasm(url, role)?;
         Some(
-            self.run_files(i, Type::Link, &[], limit, |p, s, _| f(p, s))
+            self.run_files(i, Scene::Url, &[], limit, |p, s, _| f(p, s))
                 .and_then(|x| x),
         )
     }
@@ -2368,7 +2349,7 @@ impl Runner {
         let format = format.to_owned();
         let mut files: Vec<Input> = vec![(ext, path, READ_ASSET)];
         files.extend(outputs.iter().map(|o| ("", o.file.as_path(), None)));
-        let r = self.run_files(i, kind_of(&format), &files, ARCHIVE_LIMIT, |p, s, files| {
+        let r = self.run_files(i, Scene::Show, &files, ARCHIVE_LIMIT, |p, s, files| {
             let st = s.data_mut();
             st.outputs = (1u32..).zip(outputs).map(|(h, o)| (h, o.size)).collect();
             st.finished = finished;
@@ -2432,7 +2413,7 @@ impl Runner {
         st.targets = files.len();
         st.context = context;
         st.env.clone_from(&self.env);
-        let r = self.run_files(i, Type::Action, &inputs(files), limit, |p, s, handles| {
+        let r = self.run_files(i, Scene::Act, &inputs(files), limit, |p, s, handles| {
             f(p, s, targets_of(files, handles))
         });
         let st = self.store.data_mut();
@@ -2550,7 +2531,7 @@ impl Runner {
         source: &str,
     ) -> Result<CodeOut, String> {
         let i = self.reg.index_of(plugin)?;
-        if self.reg.owner(Type::Note, &lang.to_ascii_lowercase()) != Some(i) {
+        if self.reg.owner(Slot::Note, &lang.to_ascii_lowercase()) != Some(i) {
             return Err(format!(
                 "プラグイン「{plugin}」はコードブロック「{lang}」に対応していません"
             ));
@@ -2564,7 +2545,7 @@ impl Runner {
                 "プラグイン「{plugin}」の WASM は code の render を export していません"
             ));
         }
-        let out = self.run_files(i, Type::Note, &[], RENDER_LIMIT, |p, s, _| {
+        let out = self.run_files(i, Scene::Show, &[], RENDER_LIMIT, |p, s, _| {
             p.call_render(s, lang, source)
         })??;
         Ok(match out {
@@ -2610,12 +2591,7 @@ impl Runner {
         }
         // 読んだ設定はサムネイルを受け持つプラグインのものとして残すので、依存先が読んだものは残さない
         let reads = target.and_then(|_| self.store.data_mut().reads.take());
-        let kind = if target.is_none() {
-            kind_of(file.ext)
-        } else {
-            Type::Format
-        };
-        let r = self.call_with(i, kind, std::slice::from_ref(file), method, args);
+        let r = self.call_with(i, Scene::Call, std::slice::from_ref(file), method, args);
         if reads.is_some() {
             self.store.data_mut().reads = reads;
         }
@@ -2630,15 +2606,15 @@ impl Runner {
         method: &str,
         args: &str,
     ) -> Result<String, String> {
-        let i = self.reg.page_wasm(plugin, false)?;
-        self.call_with(i, Type::Page, files, method, args)
+        let i = self.reg.call_wasm(plugin, false)?;
+        self.call_with(i, Scene::Call, files, method, args)
     }
 
-    /// files を targets に渡して、i 番目のプラグインの WASM の call を呼ぶ。kind は呼んだスクリプトの機能で、使える権限が決まる。
+    /// files を targets に渡して、i 番目のプラグインの WASM の call を呼ぶ。scene は呼ぶ場面で、使える権限が決まる。
     fn call_with(
         &mut self,
         i: usize,
-        kind: Type,
+        scene: Scene,
         files: &[TargetFile],
         method: &str,
         args: &str,
@@ -2647,7 +2623,7 @@ impl Runner {
         st.items = files.iter().map(|m| m.info.clone()).collect();
         st.targets = files.len();
         st.env.clone_from(&self.env);
-        let r = self.run_files(i, kind, &inputs(files), CALL_LIMIT, |p, s, handles| {
+        let r = self.run_files(i, scene, &inputs(files), CALL_LIMIT, |p, s, handles| {
             p.call_call(s, method, args, &targets_of(files, handles))
         });
         let st = self.store.data_mut();
@@ -2667,7 +2643,7 @@ impl Runner {
         files: &[TargetFile],
         ctx: JobCtx,
     ) -> Result<Option<String>, String> {
-        let i = self.reg.page_wasm(plugin, true)?;
+        let i = self.reg.call_wasm(plugin, true)?;
         let st = self.store.data_mut();
         st.job = Some(ctx);
         st.stop_seen = None;
@@ -2675,7 +2651,7 @@ impl Runner {
         st.env.clone_from(&self.env);
         st.items = files.iter().map(|m| m.info.clone()).collect();
         st.targets = files.len();
-        let r = self.run_files(i, Type::Page, &inputs(files), JOB_LIMIT, |p, s, handles| {
+        let r = self.run_files(i, Scene::Call, &inputs(files), JOB_LIMIT, |p, s, handles| {
             s.data_mut().job_targets = targets_of(files, handles);
             p.call_job(s, name, args)
         });
@@ -2705,7 +2681,7 @@ impl Runner {
     ) -> Result<Option<Inspected>, String> {
         let out = self.run(
             i,
-            Type::Inspect,
+            Scene::Show,
             ext,
             (ext, path, READ_ASSET),
             INSPECT_LIMIT,

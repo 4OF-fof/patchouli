@@ -432,7 +432,7 @@ pub fn set_plugin_setting(
 /// t の value を扱うプラグインのうち、使うものを選ぶ。plugin が None のときは選んだものを消し、既定の順に戻す。
 pub fn set_plugin_choice(
     core: &Core,
-    kind: plugin::Type,
+    kind: plugin::Slot,
     value: String,
     plugin: Option<String>,
 ) -> Result<(), String> {
@@ -442,7 +442,7 @@ pub fn set_plugin_choice(
         install::check_id(id)?;
     }
     record::update(&root, |r| {
-        let m = r.choices.entry(kind.name().to_owned()).or_default();
+        let m = r.choices.entry(kind.key().to_owned()).or_default();
         match plugin {
             Some(id) => {
                 m.insert(value, id);
@@ -452,7 +452,7 @@ pub fn set_plugin_choice(
             }
         }
         if m.is_empty() {
-            r.choices.remove(kind.name());
+            r.choices.remove(kind.key());
         }
     })
 }

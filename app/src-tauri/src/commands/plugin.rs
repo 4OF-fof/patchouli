@@ -379,7 +379,7 @@ pub async fn set_plugin_setting(
 #[tauri::command]
 pub async fn set_plugin_choice(
     core: State<'_, Core>,
-    kind: patchouli_core::plugin::Type,
+    kind: patchouli_core::plugin::Slot,
     value: String,
     plugin: Option<String>,
 ) -> Result<(), String> {

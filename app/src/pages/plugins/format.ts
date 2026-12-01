@@ -50,7 +50,7 @@ export const fromGithub = (p: PluginStatus) => !!p.source && 'github' in p.sourc
 export const quiet = (r: Prepared) =>
   !r.first && !r.added.full && !r.added.permissions.length && !r.added.commands.length && !r.added.fetch.length
 
-export const targets = (t: NonNullable<PluginStatus['actions']>) =>
+export const targets = (t: NonNullable<PluginStatus['menu']>) =>
   t === 'all' ? ['すべての項目'] : t === 'files' ? ['ノート以外のファイル'] : t.map((x) => `.${x}`)
 
 const describe = (d: object) => ('description' in d && typeof d.description === 'string' ? d.description : undefined)

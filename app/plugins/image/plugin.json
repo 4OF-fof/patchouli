@@ -5,8 +5,8 @@
   "description": "写真やイラストのサムネイルと表示",
   "icon": "image",
   "types": {
-    "format": {
-      "handles": ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"]
+    "item": {
+      "files": ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"]
     }
   }
 }

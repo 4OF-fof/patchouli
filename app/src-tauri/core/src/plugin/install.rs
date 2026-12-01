@@ -39,8 +39,8 @@ impl Risk {
         Risk {
             full: dir.join(SCRIPT).is_file(),
             permissions: m.permissions(),
-            commands: m.dependencies().commands.into_keys().collect(),
-            fetch: m.fetch(),
+            commands: m.dependencies.commands.keys().cloned().collect(),
+            fetch: m.fetch_labels(),
         }
     }
 
