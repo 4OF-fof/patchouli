@@ -14,7 +14,7 @@ export interface BookProps {
 }
 
 /**
- * フォルダの素材のカード。左に背を付け、表紙の画像の下に名前と種類を出す。表紙はスクリプトの thumb が描き、なければ WASM の thumbnail の画像を出す。
+ * フォルダの素材のカード。表紙の画像の下に名前と種類を出す。表紙はスクリプトの thumb が描き、なければ WASM の thumbnail の画像を出す。
  * どちらもなければ、種類のアイコンと名前を表紙にする。
  */
 export function Book(props: BookProps) {
@@ -37,7 +37,6 @@ export function Book(props: BookProps) {
   }
   return (
     <span class={`${styles.root} ${props.class ?? ''}`} onContextMenu={onContextMenu}>
-      <span class={styles.spine} />
       <span class={styles.page}>
         <Show
           when={cover()}

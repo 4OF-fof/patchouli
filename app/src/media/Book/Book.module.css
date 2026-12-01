@@ -11,12 +11,6 @@
   container-type: size;
   text-align: left;
 }
-.spine {
-  flex: none;
-  width: var(--space-8);
-  background: var(--side);
-  border-right: 1px solid var(--line-strong);
-}
 .page {
   flex: 1;
   min-width: 0;
