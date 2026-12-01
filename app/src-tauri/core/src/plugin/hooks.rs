@@ -41,7 +41,7 @@ pub fn queue_items(core: &Core, event: HookEvent, items: &[StoredItem]) {
 }
 
 /// ids のうち、event のフックのあるものを待ち行列に入れる。同じものを同じときで待っていれば、足さない。
-/// inspect にも渡す。inspect は、ファイル・名前・タグが変わったものだけを呼び直す。
+/// details と inspect にも渡す。ファイルかプラグインの版が変わったものと、read.metadata を持つ inspect は名前などが変わったものだけを作り直す。
 pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
     super::inspect::plan_ids(core, ids);
     let Ok((session, jobs)) = with_session(core.current(), |s| {

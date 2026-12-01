@@ -654,12 +654,12 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
         .split_whitespace()
         .map(str::to_owned)
         .collect();
-    // プラグインの inspect が返した文も照らし合わせる。いま使っているプラグインのものだけ
+    // プラグインの details と inspect が返した文も照らし合わせる。いま使っているプラグインのものだけ
     let inspected = if words.is_empty() {
         HashMap::new()
     } else {
-        let names = plugins.inspect_names();
-        let mut texts = cache.inspect_texts(None)?;
+        let names = plugins.result_names();
+        let mut texts = cache.result_texts(None)?;
         for v in texts.values_mut() {
             v.retain(|(plugin, _)| names.contains_key(plugin));
         }

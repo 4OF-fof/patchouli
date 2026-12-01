@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:image;
 
         world image {
-            include patchouli:plugin/thumbnail-role@0.18.0;
-            include patchouli:plugin/details-role@0.18.0;
-            include patchouli:plugin/excerpt-role@0.18.0;
+            include patchouli:plugin/thumbnail-role@0.19.0;
+            include patchouli:plugin/details-role@0.19.0;
+            include patchouli:plugin/excerpt-role@0.19.0;
         }
     ",
     path: "../sdk/wit",
@@ -16,7 +16,8 @@ wit_bindgen::generate!({
 use exports::patchouli::plugin as role;
 use patchouli::plugin::host;
 use patchouli::plugin::types::{
-    Detail, ExcerptBudget, ExcerptMedia, ExcerptPart, File, Fit, Media, ThumbnailResult,
+    Detail, DetailsResult, ExcerptBudget, ExcerptMedia, ExcerptPart, File, Fit, Media,
+    ThumbnailResult,
 };
 
 struct Image;
@@ -34,14 +35,15 @@ impl role::thumbnail::Guest for Image {
 }
 
 impl role::details::Guest for Image {
-    fn details(_format: String, f: File) -> Result<Vec<Detail>, String> {
-        Ok(host::image_size(&f)
+    fn details(_format: String, f: File) -> Result<DetailsResult, String> {
+        let rows = host::image_size(&f)
             .map(|d| Detail {
                 label: "解像度".into(),
                 value: format!("{} × {}", d.width, d.height),
             })
             .into_iter()
-            .collect())
+            .collect();
+        Ok(DetailsResult { rows, text: None })
     }
 }
 

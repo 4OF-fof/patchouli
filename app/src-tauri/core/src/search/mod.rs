@@ -1,4 +1,4 @@
-//! 項目の検索。名前・別名・タグ・メモ・場所・本文・形式と、プラグインの inspect が返した文を、表記をそろえて探す。
+//! 項目の検索。名前・別名・タグ・メモ・場所・本文・形式と、プラグインの details と inspect が返した文を、表記をそろえて探す。
 //! 本文を平文にしてそろえたものを索引に持ち、写しの番号で変わった項目だけを作り直す。
 
 mod fold;
@@ -31,7 +31,7 @@ struct Doc {
     plain: String,
     folder: Option<String>,
     ext: String,
-    /// プラグインの inspect が返した文。プラグインの ID と文。
+    /// プラグインの details と inspect が返した文。プラグインの ID と文。
     inspect: Vec<(String, String)>,
     f: Folded,
 }
@@ -100,12 +100,12 @@ impl Index {
                 }
                 let rows = cache.rows_by_id(&ids)?;
                 let paths: Vec<PathBuf> = rows.iter().map(|r| r.item.file.clone()).collect();
-                let mut texts = cache.inspect_texts(Some(&paths))?;
+                let mut texts = cache.result_texts(Some(&paths))?;
                 self.docs
                     .extend(rows.into_iter().map(|r| doc_of(r, &mut texts)));
             }
             None => {
-                let mut texts = cache.inspect_texts(None)?;
+                let mut texts = cache.result_texts(None)?;
                 self.docs = cache
                     .rows()?
                     .into_values()
@@ -150,7 +150,7 @@ pub struct Hit {
     /// フォルダの道筋。外側から順に並べたフォルダの名前を「 / 」でつないだもの。
     #[serde(skip_serializing_if = "Option::is_none")]
     place: Option<String>,
-    /// フォルダとタグからは分からない当たり（別名・メモ・本文・inspect の文）。
+    /// フォルダとタグからは分からない当たり（別名・メモ・本文・details と inspect の文）。
     #[serde(skip_serializing_if = "Option::is_none")]
     why: Option<String>,
     marks: Marks,
@@ -180,7 +180,7 @@ impl Field {
     }
 }
 
-/// inspect の文のうち、いま使っているプラグインのもので t を含むものの番号。
+/// details と inspect の文のうち、いま使っているプラグインのもので t を含むものの番号。
 fn inspect_hit(d: &Doc, t: &str, names: &HashMap<String, String>) -> Option<usize> {
     d.f.inspect
         .iter()
@@ -317,7 +317,7 @@ pub fn search(
         .into_iter()
         .map(|f| (f.ext, fold(&f.name)))
         .collect();
-    let names = plugins.inspect_names();
+    let names = plugins.result_names();
     let within: HashMap<&str, HashSet<String>> = chips
         .iter()
         .filter_map(|c| match c {

@@ -3,10 +3,10 @@ wit_bindgen::generate!({
         package local:audio;
 
         world audio {
-            include patchouli:plugin/thumbnail-role@0.18.0;
-            include patchouli:plugin/details-role@0.18.0;
-            include patchouli:plugin/excerpt-role@0.18.0;
-            include patchouli:plugin/waveform-role@0.18.0;
+            include patchouli:plugin/thumbnail-role@0.19.0;
+            include patchouli:plugin/details-role@0.19.0;
+            include patchouli:plugin/excerpt-role@0.19.0;
+            include patchouli:plugin/waveform-role@0.19.0;
         }
     ",
     path: "../sdk/wit",
@@ -17,7 +17,7 @@ wit_bindgen::generate!({
 use exports::patchouli::plugin as role;
 use patchouli::plugin::host;
 use patchouli::plugin::types::{
-    Detail, ExcerptBudget, ExcerptPart, File, Fit, Media, ThumbnailResult,
+    Detail, DetailsResult, ExcerptBudget, ExcerptPart, File, Fit, Media, ThumbnailResult,
 };
 
 #[path = "../../shared/clock.rs"]
@@ -55,21 +55,23 @@ fn row(label: &str, value: String) -> Detail {
 
 impl role::details::Guest for Audio {
     /// symphonia で読めなければ、再生時間だけを OS のメディア機能で読む。
-    fn details(format: String, f: File) -> Result<Vec<Detail>, String> {
-        let a = match analyze::analyze(&format, &f) {
-            Ok(a) => a,
+    fn details(format: String, f: File) -> Result<DetailsResult, String> {
+        let rows = match analyze::analyze(&format, &f) {
+            Ok(a) => {
+                let bpm = a.bpm.map_or("—".into(), |b| format!("{b:.0}"));
+                let kbps = a.kbps.map_or("—".into(), |k| format!("{k:.0} kbps"));
+                vec![
+                    row("BPM", bpm),
+                    row("再生時間", clock::clock(a.secs)),
+                    row("ビットレート", kbps),
+                ]
+            }
             Err(e) => {
                 let m = host::media_info(&f).map_err(|e2| format!("{e} / {e2}"))?;
-                return Ok(vec![row("再生時間", clock::clock(m.duration))]);
+                vec![row("再生時間", clock::clock(m.duration))]
             }
         };
-        let bpm = a.bpm.map_or("—".into(), |b| format!("{b:.0}"));
-        let kbps = a.kbps.map_or("—".into(), |k| format!("{k:.0} kbps"));
-        Ok(vec![
-            row("BPM", bpm),
-            row("再生時間", clock::clock(a.secs)),
-            row("ビットレート", kbps),
-        ])
+        Ok(DetailsResult { rows, text: None })
     }
 }
 

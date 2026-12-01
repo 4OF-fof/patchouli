@@ -7,10 +7,9 @@ use serde_json::Value;
 use crate::Core;
 use crate::framed;
 use crate::library::shortcut;
-use crate::link;
 use crate::net;
 use crate::plugin::api::{Found, Target, env_of, found};
-use crate::plugin::{self, CodeOut, Part, Reads, Runner, TargetFile, ViewOut};
+use crate::plugin::{self, CodeOut, Part, Reads, Runner, TargetFile, ViewOut, inspect};
 use crate::session::{with, with_session};
 use crate::thumb;
 
@@ -30,22 +29,23 @@ pub struct Detail {
     value: String,
 }
 
-#[derive(Serialize)]
-pub struct Details {
-    size: u64,
-    rows: Vec<Detail>,
-    /// ショートカットが指す URL。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    url: Option<String>,
-}
-
 pub fn rows_of(rows: Vec<(String, String)>) -> Vec<Detail> {
     rows.into_iter()
         .map(|(label, value)| Detail { label, value })
         .collect()
 }
 
-/// ショートカットの行は、URL を受け持つ link のプラグインの link-details か、本体がページの OGP から作る。
+#[derive(Serialize)]
+pub struct Details {
+    size: u64,
+    rows: Vec<plugin::Row>,
+    /// ショートカットが指す URL。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+}
+
+/// プラグインの details の行。写しにあればそれを使う。
+/// ショートカットの行は、URL を受け持つ link のプラグインの link-details か、本体がページの OGP から作り、開くたびに裏で取り直す。
 pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
@@ -55,38 +55,27 @@ pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     } else {
         m.len()
     };
-    if t.plugins.by_link(&t.ext, Part::Details) {
-        let url = shortcut::url_of(&t.path);
-        let rows = url.as_deref().map_or_else(Vec::new, |u| {
-            link_rows(&t.plugins, u).unwrap_or_else(|e| {
-                log::warn!("URL の詳細を足せない: {u}: {e}");
-                Vec::new()
-            })
-        });
-        return Ok(Details {
-            size,
-            rows: rows_of(rows),
-            url,
-        });
-    }
-    let rows = t
-        .run(|r, ext, path| r.details(ext, path))
-        .unwrap_or_else(|e| {
-            log::warn!("ファイルの詳細を足せない: {}: {e}", t.path.display());
-            Vec::new()
-        });
+    let url = t
+        .plugins
+        .by_link(&t.ext, Part::Details)
+        .then(|| shortcut::url_of(&t.path))
+        .flatten();
+    let (cache, it) = with_session(cur, |s| {
+        let it = s.lib.stored(&id)?.map(|it| inspect::Subject::of(&s.lib, it));
+        Ok((s.lib.cache(), it))
+    })?;
+    let rows = it.map_or_else(
+        || Ok(Vec::new()),
+        |it| t.runner(|r| inspect::details_rows(core, r, &cache, &it)),
+    );
     Ok(Details {
         size,
-        rows: rows_of(rows),
-        url: None,
+        rows: rows.unwrap_or_else(|e| {
+            log::warn!("詳細を足せない: {}: {e}", t.path.display());
+            Vec::new()
+        }),
+        url,
     })
-}
-
-fn link_rows(plugins: &Arc<plugin::Registry>, url: &str) -> Result<Vec<(String, String)>, String> {
-    match Runner::new(Arc::clone(plugins)).link_details(url) {
-        Some(rows) => rows,
-        None => Ok(link::rows(&link::page(url)?)),
-    }
 }
 
 pub fn item_decoded(core: &Core, id: String) -> Result<Vec<u8>, String> {
@@ -259,12 +248,15 @@ pub fn page_call(
 }
 
 /// 素材の詳細欄に足す、プラグインの inspect の節。
-pub fn item_inspections(core: &Core, id: String) -> Result<Vec<plugin::inspect::Section>, String> {
+pub fn item_inspections(core: &Core, id: String) -> Result<Vec<inspect::Section>, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
-    let (cache, it) = with_session(cur, |s| Ok((s.lib.cache(), s.lib.stored(&id)?)))?;
+    let (cache, it) = with_session(cur, |s| {
+        let it = s.lib.stored(&id)?.map(|it| inspect::Subject::of(&s.lib, it));
+        Ok((s.lib.cache(), it))
+    })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
-    t.runner(|r| plugin::inspect::sections(r, &cache, &plugin::inspect::Subject::of(&it)))
+    t.runner(|r| inspect::sections(r, &cache, &it))
 }
 
 pub fn start_job(

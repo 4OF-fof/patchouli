@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:video;
 
         world video {
-            include patchouli:plugin/thumbnail-role@0.18.0;
-            include patchouli:plugin/details-role@0.18.0;
-            include patchouli:plugin/excerpt-role@0.18.0;
+            include patchouli:plugin/thumbnail-role@0.19.0;
+            include patchouli:plugin/details-role@0.19.0;
+            include patchouli:plugin/excerpt-role@0.19.0;
         }
     ",
     path: "../sdk/wit",
@@ -16,7 +16,8 @@ wit_bindgen::generate!({
 use exports::patchouli::plugin as role;
 use patchouli::plugin::host;
 use patchouli::plugin::types::{
-    Detail, ExcerptBudget, ExcerptMedia, ExcerptPart, File, Fit, Media, ThumbnailResult,
+    Detail, DetailsResult, ExcerptBudget, ExcerptMedia, ExcerptPart, File, Fit, Media,
+    ThumbnailResult,
 };
 
 #[path = "../../shared/clock.rs"]
@@ -54,7 +55,7 @@ impl role::thumbnail::Guest for Video {
 }
 
 impl role::details::Guest for Video {
-    fn details(_format: String, f: File) -> Result<Vec<Detail>, String> {
+    fn details(_format: String, f: File) -> Result<DetailsResult, String> {
         let m = host::media_info(&f)?;
         let size = m.video.map(|d| Detail {
             label: "解像度".into(),
@@ -64,7 +65,10 @@ impl role::details::Guest for Video {
             label: "再生時間".into(),
             value: clock::clock(m.duration),
         });
-        Ok(size.into_iter().chain(secs).collect())
+        Ok(DetailsResult {
+            rows: size.into_iter().chain(secs).collect(),
+            text: None,
+        })
     }
 }
 

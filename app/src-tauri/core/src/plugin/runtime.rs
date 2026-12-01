@@ -36,7 +36,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 18, 0);
+const WIT_VERSION: (u64, u64, u64) = (0, 19, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -1518,7 +1518,7 @@ const ROLES: [(Role, &str, &[&str]); 15] = [
     (Role::Code, "code", &["render"]),
     (Role::Archive, "archive", &["entries", "extract"]),
     (Role::Job, "job", &["run"]),
-    (Role::Inspect, "inspect", &["inspect"]),
+    (Role::Inspect, "inspect", &["applies", "inspect"]),
 ];
 
 /// 役割と関数の名前ごとの、export の場所。
@@ -1748,11 +1748,11 @@ impl Plugin {
         s: &mut Store<HostState>,
         fmt: &str,
         f: &File,
-    ) -> wasmtime::Result<Result<Vec<types::Detail>, String>> {
-        let (r,) = self
+    ) -> wasmtime::Result<Result<types::DetailsResult, String>> {
+        let (r,): (Result<types::DetailsResult, String>,) = self
             .func::<(&str, &File), _>(s, Role::Details, "details")?
             .call(&mut *s, (fmt, f))?;
-        Ok(r)
+        Ok(r.and_then(details_within))
     }
 
     fn call_excerpt(
@@ -1797,11 +1797,11 @@ impl Plugin {
         &self,
         s: &mut Store<HostState>,
         url: &str,
-    ) -> wasmtime::Result<Result<Vec<types::Detail>, String>> {
-        let (r,) = self
+    ) -> wasmtime::Result<Result<types::DetailsResult, String>> {
+        let (r,): (Result<types::DetailsResult, String>,) = self
             .func::<(&str,), _>(s, Role::LinkDetails, "details")?
             .call(&mut *s, (url,))?;
-        Ok(r)
+        Ok(r.and_then(details_within))
     }
 
     fn call_link_excerpt(
@@ -1919,17 +1919,27 @@ impl Plugin {
         Ok(r.and_then(|x| within(x.as_ref().map_or(0, String::len)).map(|()| x)))
     }
 
+    fn call_applies(
+        &self,
+        s: &mut Store<HostState>,
+        fmt: &str,
+        f: &File,
+    ) -> wasmtime::Result<Result<bool, String>> {
+        let (r,) = self
+            .func::<(&str, &File), _>(s, Role::Inspect, "applies")?
+            .call(&mut *s, (fmt, f))?;
+        Ok(r)
+    }
+
     fn call_inspect(
         &self,
         s: &mut Store<HostState>,
         fmt: &str,
         f: &File,
-        name: &str,
-        tags: &[String],
     ) -> wasmtime::Result<Result<Option<types::Inspection>, String>> {
         let (r,): (Result<Option<types::Inspection>, String>,) = self
-            .func::<(&str, &File, &str, &[String]), _>(s, Role::Inspect, "inspect")?
-            .call(&mut *s, (fmt, f, name, tags))?;
+            .func::<(&str, &File), _>(s, Role::Inspect, "inspect")?
+            .call(&mut *s, (fmt, f))?;
         Ok(r.and_then(|x| {
             let size = x.as_ref().map_or(0, |x| {
                 x.rows
@@ -1942,6 +1952,16 @@ impl Plugin {
             within(size).map(|()| x)
         }))
     }
+}
+
+fn details_within(d: types::DetailsResult) -> Result<types::DetailsResult, String> {
+    let size = d
+        .rows
+        .iter()
+        .map(|x| x.label.len() + x.value.len())
+        .sum::<usize>()
+        + d.text.as_ref().map_or(0, String::len);
+    within(size).map(|()| d)
 }
 
 fn within(len: usize) -> Result<(), String> {
@@ -2045,6 +2065,32 @@ pub enum CodeOut {
 pub struct Row {
     pub label: String,
     pub value: String,
+}
+
+impl Row {
+    fn of(d: types::Detail) -> Row {
+        Row {
+            label: d.label,
+            value: d.value,
+        }
+    }
+}
+
+/// details の結果。キャッシュに JSON で残す。
+#[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
+pub struct Detailed {
+    pub rows: Vec<Row>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+impl Detailed {
+    fn of(d: types::DetailsResult) -> Detailed {
+        Detailed {
+            rows: d.rows.into_iter().map(Row::of).collect(),
+            text: d.text,
+        }
+    }
 }
 
 /// inspect の結果。キャッシュに JSON で残す。
@@ -2289,11 +2335,12 @@ impl Runner {
         Some(t?.map(|t| t.map(|t| Made::of(t, reads))))
     }
 
-    pub fn link_details(&mut self, url: &str) -> Option<Result<Vec<(String, String)>, String>> {
+    /// url の link-details。受け持つものがいなければ None。
+    pub fn link_details(&mut self, url: &str) -> Option<Result<Detailed, String>> {
         let ds = self.link_run(url, Role::LinkDetails, DETAILS_LIMIT, |p, s| {
             p.call_link_details(s, url)
         })?;
-        Some(ds.map(|ds| ds.into_iter().map(|d| (d.label, d.value)).collect()))
+        Some(ds.map(Detailed::of))
     }
 
     pub fn link_excerpt(
@@ -2306,16 +2353,16 @@ impl Runner {
         })
     }
 
-    pub fn details(&mut self, ext: &str, path: &Path) -> Result<Vec<(String, String)>, String> {
+    /// ext の素材の details。受け持つものがいなければ None。
+    pub fn details(&mut self, ext: &str, path: &Path) -> Option<Result<Detailed, String>> {
         let r = self.call(
             ext,
             Part::Details,
             path,
             DETAILS_LIMIT,
             |p, s, fmt, file| p.call_details(s, fmt, &file),
-        );
-        let ds = r.unwrap_or(Ok(Ok(Vec::new())))??;
-        Ok(ds.into_iter().map(|d| (d.label, d.value)).collect())
+        )?;
+        Some(r.and_then(|x| x).map(Detailed::of))
     }
 
     /// アーカイブの中のファイルの一覧。受け持つものがいなければ None。
@@ -2670,32 +2717,43 @@ impl Runner {
         r?
     }
 
-    /// plugins の i 番目の inspect に、ext の素材を渡す。name は拡張子を除いた名前。
-    pub fn inspect(
+    /// plugins の i 番目の inspect の applies に、ext の素材を渡す。info は items の get で返すもの。
+    pub fn applies(
         &mut self,
         i: usize,
         ext: &str,
         path: &Path,
-        name: &str,
-        tags: &[String],
-    ) -> Result<Option<Inspected>, String> {
+        info: Option<ItemInfo>,
+    ) -> Result<bool, String> {
+        let st = self.store.data_mut();
+        st.items = vec![info];
+        st.targets = 1;
+        let r = self.run(
+            i,
+            Scene::Show,
+            ext,
+            (ext, path, READ_ASSET),
+            INSPECT_LIMIT,
+            |p, s, fmt, file| p.call_applies(s, fmt, &file),
+        );
+        let st = self.store.data_mut();
+        st.items.clear();
+        st.targets = 0;
+        r?
+    }
+
+    /// plugins の i 番目の inspect に、ext の素材を渡す。
+    pub fn inspect(&mut self, i: usize, ext: &str, path: &Path) -> Result<Option<Inspected>, String> {
         let out = self.run(
             i,
             Scene::Show,
             ext,
             (ext, path, READ_ASSET),
             INSPECT_LIMIT,
-            |p, s, fmt, file| p.call_inspect(s, fmt, &file, name, tags),
+            |p, s, fmt, file| p.call_inspect(s, fmt, &file),
         )??;
         Ok(out.map(|x| Inspected {
-            rows: x
-                .rows
-                .into_iter()
-                .map(|d| Row {
-                    label: d.label,
-                    value: d.value,
-                })
-                .collect(),
+            rows: x.rows.into_iter().map(Row::of).collect(),
             data: x.data,
             text: x.text,
         }))

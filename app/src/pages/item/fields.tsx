@@ -54,10 +54,20 @@ export function useLoaded<T>(id: () => string | undefined, load: (id: string) =>
   return value
 }
 
-/** ファイルの大きさと、プラグインが足す詳細。取れない環境では undefined のまま */
+/** ファイルの大きさと、プラグインが足す詳細。取れない環境では undefined のまま。ショートカットは取り直した行が届いたら差し替える */
 export function useDetails(id: () => string | undefined) {
   const backend = useBackend()
-  return useLoaded<ItemDetails>(id, (i) => backend.itemDetails?.(i))
+  const [fresh, setFresh] = createSignal<{ id: string; rows: ItemDetails['rows'] }>()
+  const loaded = useLoaded<ItemDetails>(id, (i) => {
+    setFresh(undefined)
+    return backend.itemDetails?.(i)
+  })
+  onCleanup(backend.onDetails?.((i, rows) => setFresh({ id: i, rows })) ?? (() => {}))
+  return () => {
+    const d = loaded()
+    const f = fresh()
+    return d && f && f.id === id() ? { ...d, rows: f.rows } : d
+  }
 }
 
 /** 項目の page の右に置く情報の列。上に見出しの行、下に節を並べる */

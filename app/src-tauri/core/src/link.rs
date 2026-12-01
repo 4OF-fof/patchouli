@@ -49,6 +49,11 @@ pub fn page(url: &str) -> Result<Page, String> {
     if let Some(p) = pages().lock().ok().and_then(|m| m.get(url).cloned()) {
         return Ok(p);
     }
+    refetch(url)
+}
+
+/// page と同じく読むが、前に読んだものを使わずに取り直す。
+pub fn refetch(url: &str) -> Result<Page, String> {
     let (head, body) = get(url)?;
     let html = head
         .kind

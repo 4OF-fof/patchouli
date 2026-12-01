@@ -3,8 +3,8 @@ wit_bindgen::generate!({
         package local:youtube;
 
         world youtube {
-            include patchouli:plugin/link-thumbnail-role@0.18.0;
-            include patchouli:plugin/link-details-role@0.18.0;
+            include patchouli:plugin/link-thumbnail-role@0.19.0;
+            include patchouli:plugin/link-details-role@0.19.0;
         }
     ",
     path: "../sdk/wit",
@@ -16,7 +16,9 @@ use std::io::Cursor;
 
 use exports::patchouli::plugin as role;
 use patchouli::plugin::host;
-use patchouli::plugin::types::{Detail, Dimensions, Fetched, Fit, Method, Request, ThumbnailResult};
+use patchouli::plugin::types::{
+    Detail, DetailsResult, Dimensions, Fetched, Fit, Method, Request, ThumbnailResult,
+};
 
 struct YouTube;
 
@@ -108,25 +110,34 @@ impl role::link_thumbnail::Guest for YouTube {
 }
 
 impl role::link_details::Guest for YouTube {
-    /// oEmbed の動画のタイトル。
-    fn details(url: String) -> Result<Vec<Detail>, String> {
+    /// oEmbed の動画のタイトル。タイトルで検索できるようにする。
+    fn details(url: String) -> Result<DetailsResult, String> {
         let f = get(format!(
             "https://www.youtube.com/oembed?format=json&url={}",
             encode(&url)
         ))?;
         if f.status >= 400 {
-            return Ok(Vec::new());
+            return Ok(DetailsResult {
+                rows: Vec::new(),
+                text: None,
+            });
         }
         let o: serde_json::Value = serde_json::from_slice(&f.body).map_err(|e| e.to_string())?;
-        Ok(o.get("title")
+        let title = o
+            .get("title")
             .and_then(|t| t.as_str())
             .filter(|t| !t.is_empty())
-            .map(|t| Detail {
-                label: "タイトル".into(),
-                value: t.into(),
-            })
-            .into_iter()
-            .collect())
+            .map(str::to_owned);
+        Ok(DetailsResult {
+            rows: title
+                .iter()
+                .map(|t| Detail {
+                    label: "タイトル".into(),
+                    value: t.clone(),
+                })
+                .collect(),
+            text: title,
+        })
     }
 }
 

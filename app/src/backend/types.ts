@@ -574,7 +574,9 @@ export interface Backend {
   reloadPlugins?(wait: boolean): Promise<Opened>
   /** image の url が blob のときは、使い終わったら呼び出し元で revoke する。 */
   itemView?: (id: string) => Promise<ItemView | null>
+  /** ショートカットは前に読んだ行を返し、裏で取り直す。取り直した行は onDetails で届く。 */
   itemDetails?: (id: string) => Promise<ItemDetails>
+  onDetails?: (fn: (id: string, rows: ItemDetails['rows']) => void) => () => void
   itemInspections?: (id: string) => Promise<InspectSection[]>
   revealItem?: (id: string) => Promise<void>
   /** 秘匿ライブラリを開いているとき。既定のアプリで開く操作を無効にして表示する */

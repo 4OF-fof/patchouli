@@ -26,7 +26,7 @@ use crate::library::shortcut;
 use record::{Record, Source, Stored};
 pub use runtime::{
     Action, ArchiveOut, CodeOut, Env, ExcerptBudget, ExcerptMedia, ExcerptPart, HookEvent,
-    Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner, TargetFile,
+    Detailed, Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner, TargetFile,
     ViewOut, read, set_compiled_dir,
 };
 
@@ -1536,14 +1536,16 @@ impl Registry {
             .collect()
     }
 
-    /// inspect を使っているプラグインの ID と名前。
-    pub fn inspect_names(&self) -> HashMap<String, String> {
+    /// details か inspect の結果を残すプラグインの ID と名前。検索は、ここにあるプラグインの文だけを照らし合わせる。
+    pub fn result_names(&self) -> HashMap<String, String> {
+        use runtime::Role;
         self.plugins
             .iter()
             .filter(|p| {
-                !p.blocked
-                    && !p.manifest.handles(Slot::Inspect).is_empty()
-                    && p.exports(runtime::Role::Inspect)
+                p.uses(Type::Item)
+                    && [Role::Details, Role::LinkDetails, Role::Inspect]
+                        .into_iter()
+                        .any(|r| p.exports(r))
             })
             .map(|p| (p.manifest.id.clone(), p.manifest.name.clone()))
             .collect()

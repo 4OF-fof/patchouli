@@ -164,8 +164,17 @@ pub fn found(l: &Library, ids: &[String]) -> Result<Vec<Found>, String> {
 }
 
 pub fn info_of(l: &Library, it: StoredItem) -> ItemInfo {
+    let folders = if it.folder.is_some() {
+        l.cache().folders().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    info_in(&Refs::new(&folders), it)
+}
+
+/// info_of と同じものを、読んでおいたフォルダから作る。
+pub fn info_in(refs: &Refs, it: StoredItem) -> ItemInfo {
     let folder = it.folder.map(|id| {
-        let refs = Refs::new(&l.cache().folders().unwrap_or_default());
         let name = refs.name(&id).unwrap_or_default().to_owned();
         let path = refs.path(&id);
         (id, name, path)

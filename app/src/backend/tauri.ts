@@ -849,6 +849,10 @@ export function tauriBackend(): Backend {
       return viewOf(await invoke<TauriView | null>('item_view', { id }))
     },
     itemDetails: (id) => invoke<ItemDetails>('item_details', { id }),
+    onDetails: (fn) =>
+      unlistenOf(
+        listen<{ id: string; rows: ItemDetails['rows'] }>('item-details', ({ payload: p }) => fn(p.id, p.rows)),
+      ),
     async itemInspections(id) {
       const got = await invoke<TauriInspection[]>('item_inspections', { id })
       return got.map(({ name, ...s }): InspectSection => {
