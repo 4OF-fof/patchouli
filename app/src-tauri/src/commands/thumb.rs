@@ -27,11 +27,6 @@ pub async fn pick_custom_thumb(
 }
 
 #[tauri::command]
-pub fn seen_thumbs(ids: Vec<String>) {
-    patchouli_core::thumb::api::seen_thumbs(ids)
-}
-
-#[tauri::command]
 pub async fn paste_custom_thumb(
     core: State<'_, Core>,
     id: String,

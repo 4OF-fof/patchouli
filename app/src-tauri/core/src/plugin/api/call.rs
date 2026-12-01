@@ -265,13 +265,12 @@ pub fn start_job(
     name: String,
     args: String,
     place: crate::library::Place,
-    lane: Option<String>,
-    targets: Vec<String>,
+    opts: plugin::jobs::JobOptions,
 ) -> Result<u64, String> {
     if place.folder.is_some() {
         with(core.current(), |l| l.place_dir(&place).map(drop))?;
     }
-    plugin::jobs::start(core, plugin, name, args, place, lane, targets)
+    plugin::jobs::start(core, plugin, name, args, place, opts)
 }
 
 pub fn stop_job(core: &Core, id: u64) -> Result<(), String> {

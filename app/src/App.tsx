@@ -320,7 +320,7 @@ export function App(props: AppProps) {
     forgetFolders,
     notify,
   })
-  const { suggestions, drag, making, waves, seenThumbs, activities, flatSub, intoNote } = background
+  const { suggestions, drag, making, waves, seenItems, activities, flatSub, intoNote } = background
   const [choosing, setChoosing] = createSignal(false)
   const plugins = createPlugins({
     backend,
@@ -646,7 +646,7 @@ export function App(props: AppProps) {
         <ActionsProvider value={actions}>
           <FormatsProvider value={() => lib().formats}>
             <ThumbMakingProvider value={(id) => making.ids().has(id) || waves.ids().has(id)}>
-              <ThumbSeenProvider value={seenThumbs ?? (() => () => {})}>
+              <ThumbSeenProvider value={seenItems ?? (() => () => {})}>
                 <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
                   <SelectionProvider value={selection}>
                     <ItemUiProvider value={itemUi}>

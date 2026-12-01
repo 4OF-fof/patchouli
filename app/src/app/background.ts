@@ -3,7 +3,7 @@ import type { Backend, Dropped, Imported, JobStatus, Orphan } from '../backend'
 import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { NoteEditorApi } from '../editor/NoteEditor'
 import { ownIcon } from '../plugins/icons'
-import { watchSeen } from './seen'
+import { watchOpened, watchSeen } from './seen'
 import {
   type Library,
   type Place as ItemPlace,
@@ -251,7 +251,8 @@ export function createBackground(d: BackgroundDeps) {
       }
     })
   }
-  const seenThumbs = backend.seenThumbs && watchSeen((ids) => backend.seenThumbs?.(ids))
+  const seenItems = backend.seenItems && watchSeen((ids) => backend.seenItems?.(ids))
+  const openItem = backend.openedItems && watchOpened((ids) => backend.openedItems?.(ids))
   const [checking, setChecking] = createSignal(false)
   if (backend.pluginWork || backend.checking) {
     const poll = window.setInterval(() => {
@@ -294,7 +295,9 @@ export function createBackground(d: BackgroundDeps) {
     importFiles,
     making,
     waves,
-    seenThumbs,
+    seenItems,
+    /** 開いている項目を足す。裏の処理でいちばん先にする */
+    openItem,
     activities,
     flatSub,
     intoNote,

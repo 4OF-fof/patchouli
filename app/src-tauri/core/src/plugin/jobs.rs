@@ -1,4 +1,5 @@
-//! page の job。プラグインの列ごとに待ち行列を持ち、列ごとに 1 つずつ順に動かす。列どうしは同時に動く。
+//! スクリプトの jobs.start で始める job。プラグインの列ごとに待ち行列を持ち、列ごとに 1 つずつ動かす。列どうしは同時に動く。
+//! 列の中では優先度の高いものを先に、同じ優先度なら入れた順に動かす。
 //! 状態が変わるたびに plugin-jobs、失敗したら job-failed で画面に知らせる。
 
 use std::collections::HashMap;
@@ -7,14 +8,26 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::Core;
 use crate::library::Place;
 use crate::plugin::api::menu::{add_from_job, named};
 use crate::plugin::api::{Found, env_of, found};
 use crate::plugin::{JobCtx, JobSink, Runner, TargetFile};
+use crate::priority::Priority;
 use crate::session::with_session;
+
+/// jobs.start の opts。
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct JobOptions {
+    /// 入れる列の名前。none なら既定の列。
+    pub lane: Option<String>,
+    /// WASM が task の targets で受け取る項目の ID。
+    pub items: Vec<String>,
+    pub priority: Priority,
+}
 
 /// 終わった job を、プラグインの列ごとに残しておく数。
 const KEEP: usize = 20;
@@ -74,6 +87,7 @@ struct Entry {
     /// WASM に task の targets で渡す項目の ID。
     targets: Vec<String>,
     place: Place,
+    priority: Priority,
     stop: Arc<AtomicBool>,
 }
 
@@ -173,17 +187,20 @@ fn check_lane(lane: &str) -> Result<(), String> {
     }
 }
 
-/// plugin の job の name を列 lane（none なら既定の列）の待ち行列に入れる。作ったものは place に置く。
-/// targets の項目は WASM が task の targets で受け取る。
+/// plugin の job の name を opts の列の待ち行列に入れる。作ったものは place に置く。
 pub fn start(
     core: &Core,
     plugin: String,
     name: String,
     args: String,
     place: Place,
-    lane: Option<String>,
-    targets: Vec<String>,
+    opts: JobOptions,
 ) -> Result<u64, String> {
+    let JobOptions {
+        lane,
+        items: targets,
+        priority,
+    } = opts;
     if let Some(l) = &lane {
         check_lane(l)?;
     }
@@ -228,6 +245,7 @@ pub fn start(
             args,
             targets,
             place,
+            priority,
             stop: Arc::new(AtomicBool::new(false)),
         });
         trim(&mut b);
@@ -308,11 +326,17 @@ fn work(core: &Core, key: &LaneKey) {
     loop {
         let next = {
             let mut b = board();
-            let found = b.entries.iter_mut().find(|e| {
-                e.status.plugin == *plugin
-                    && e.status.lane == *lane
-                    && e.status.state == State::Waiting
-            });
+            let found = b
+                .entries
+                .iter_mut()
+                .enumerate()
+                .filter(|(_, e)| {
+                    e.status.plugin == *plugin
+                        && e.status.lane == *lane
+                        && e.status.state == State::Waiting
+                })
+                .min_by_key(|(i, e)| (e.priority, *i))
+                .map(|(_, e)| e);
             match found {
                 Some(e) => {
                     e.status.state = State::Running;

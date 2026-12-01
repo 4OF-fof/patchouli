@@ -568,8 +568,10 @@ export interface Backend {
   onHookFailed?(fn: (f: HookFailed) => void): () => void
   jobs?: JobActions
   pluginLogs?: PluginLogActions
-  /** 画面に見えている作成待ちの項目。サムネイルをこれから先に作る。 */
-  seenThumbs?(ids: string[]): void
+  /** 開いている項目。裏の処理（サムネイル・AI の区間・フック・details と inspect）でいちばん先にする。 */
+  openedItems?(ids: string[]): void
+  /** 一覧に見えている項目。裏の処理で、開いている項目の次にする。 */
+  seenItems?(ids: string[]): void
   checking?(): Promise<boolean>
   reloadPlugins?(wait: boolean): Promise<Opened>
   /** image の url が blob のときは、使い終わったら呼び出し元で revoke する。 */

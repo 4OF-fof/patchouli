@@ -12,6 +12,7 @@ pub mod link;
 pub mod net;
 pub mod ops;
 pub mod plugin;
+pub mod priority;
 pub mod search;
 mod secret;
 pub mod session;

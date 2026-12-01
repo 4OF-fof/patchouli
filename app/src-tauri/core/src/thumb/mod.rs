@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::library::shortcut;
 use crate::link;
 use crate::plugin::{Fit, Media, Reads, Registry, Runner};
+use crate::priority;
 
 /// WASM の thumbnail が返した、項目の出し方。画像を返さなくても残す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -615,19 +616,7 @@ fn drop_jobs(jobs: &[Job]) {
     }
 }
 
-/// 画面に見えている項目の ID。make_all は、これを先に作る。
-fn seen() -> &'static Mutex<HashSet<String>> {
-    static S: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    S.get_or_init(Default::default)
-}
-
-pub fn set_seen(ids: Vec<String>) {
-    if let Ok(mut s) = seen().lock() {
-        *s = ids.into_iter().collect();
-    }
-}
-
-/// 次に作るもの。波形より先にサムネイルを、それぞれ画面に見えている項目を先にする。止めた種類のものは捨てる。
+/// 次に作るもの。優先度の高い項目を先に、同じ優先度なら波形より先にサムネイルを作る。止めた種類のものは捨てる。
 fn next_job(jobs: &Mutex<VecDeque<Job>>, started: [usize; 2]) -> Option<Job> {
     let mut q = jobs.lock().ok()?;
     let live = |j: &Job| {
@@ -636,19 +625,7 @@ fn next_job(jobs: &Mutex<VecDeque<Job>>, started: [usize; 2]) -> Option<Job> {
     let (keep, gone): (Vec<Job>, Vec<Job>) = q.drain(..).partition(live);
     *q = keep.into();
     drop_jobs(&gone);
-    let at = {
-        let waves = q
-            .iter()
-            .position(|j| j.work == Work::Wave)
-            .unwrap_or(q.len());
-        let range = if waves > 0 { 0..waves } else { 0..q.len() };
-        seen()
-            .lock()
-            .ok()
-            .and_then(|s| q.range(range).position(|j| s.contains(&j.id)))
-            .unwrap_or(0)
-    };
-    q.remove(at)
+    priority::take(&mut q, |s, j| (s.of(&j.id), j.work == Work::Wave))
 }
 
 /// jobs を作る。wave_limit は波形 1 つにかける時間の上限（秒）で、0 なら上限なし。

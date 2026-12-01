@@ -1,5 +1,5 @@
-import { Show, createMemo, flush } from 'solid-js'
-import { useEdits, useLibrary } from '../../app/services'
+import { Show, createEffect, createMemo, flush } from 'solid-js'
+import { useBackground, useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import type { Item } from '../../model/library'
 import { prefs, setPrefs } from '../../model/prefs'
@@ -24,6 +24,7 @@ const toggleInfo = () => setPrefs({ assetInfo: !prefs().assetInfo })
 export function AssetPage(props: { view: AssetView | EntryView }) {
   const { lib } = useLibrary()
   const edits = useEdits()
+  const background = useBackground()
   const itemMenu = useItemMenu()
   const v = props.view
   const bare = v.s === 'asset' && v.info === false
@@ -77,6 +78,10 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
     { id: 'info', label: '情報を表示 / 非表示', keys: 'I', enabled: () => !bare, run: toggleInfo },
     { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !bare && !!it() && !outside, run: rename },
   ])
+  createEffect(
+    () => (outside ? undefined : it()?.id),
+    (id) => (id ? background.openItem?.(id) : undefined),
+  )
 
   return (
     <div class={styles.root}>

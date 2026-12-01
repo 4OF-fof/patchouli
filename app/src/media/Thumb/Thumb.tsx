@@ -173,7 +173,7 @@ export function Thumb(props: ThumbProps) {
     () => {
       const e = el()
       const id = props.id
-      return watch && e && id && waiting() ? { id, e } : undefined
+      return watch && e && id ? { id, e } : undefined
     },
     (v) => (watch && v ? watch(v.id, v.e) : undefined),
   )

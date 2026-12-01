@@ -347,10 +347,6 @@ pub fn tell_thumb(
     core.emit("thumbnail", ready);
 }
 
-pub fn seen_thumbs(ids: Vec<String>) {
-    thumb::set_seen(ids);
-}
-
 pub fn spawn_thumbs(
     core: &Core,
     plugins: &Arc<Registry>,

@@ -336,8 +336,7 @@ const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs' | 'models'> => {
           name,
           args: JSON.stringify(args ?? null),
           place: place ?? {},
-          lane: opts?.lane ?? null,
-          items: opts?.items ?? null,
+          opts: { lane: opts?.lane ?? null, items: opts?.items ?? [], priority: opts?.priority ?? 'normal' },
         }),
       stop: (id) => jobs.stop(id),
       list: async () => mine(await jobs.list()),
@@ -595,7 +594,8 @@ export function tauriBackend(): Backend {
       if (part === 'hook') return invoke('stop_hooks')
       await invoke('stop_plugin_work', { part: part ?? null })
     },
-    seenThumbs: (ids) => void invoke('seen_thumbs', { ids }),
+    openedItems: (ids) => void invoke('opened_items', { ids }),
+    seenItems: (ids) => void invoke('seen_items', { ids }),
     checking: () => invoke<boolean>('checking'),
     async reloadPlugins(wait) {
       const s = await invoke<TauriLibrary>('reload_plugins', { wait })

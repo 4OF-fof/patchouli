@@ -35,6 +35,18 @@ pub fn checking() -> bool {
     patchouli_core::library::api::checking()
 }
 
+/// 画面が開いている項目。裏の処理でいちばん先にする。
+#[tauri::command]
+pub fn opened_items(ids: Vec<String>) {
+    patchouli_core::priority::set_opened(ids);
+}
+
+/// 一覧に見えている項目。裏の処理で、開いている項目の次にする。
+#[tauri::command]
+pub fn seen_items(ids: Vec<String>) {
+    patchouli_core::priority::set_seen(ids);
+}
+
 /// 保存先を選んでもらって項目を書き出し、書き出した場所を返す。選ぶのをやめたら None。
 #[tauri::command]
 pub async fn export_items(

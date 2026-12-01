@@ -2,7 +2,7 @@
 //! 形式の excerpt と、ショートカットの URL を受け持つ link の link-excerpt を裏で呼ぶ。
 //! ベクトルにするのは 1 つのスレッドで、区間を作る側はそこへ 1 件ずつ渡す。
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
@@ -133,7 +133,7 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
         })
         .collect();
     let (tx, rx) = sync_channel::<Work>(1);
-    let mut wasm = Vec::new();
+    let mut wasm = VecDeque::new();
     let mut by_thumb = Vec::new();
     let key = budget_key();
     for it in items.iter().filter(|it| !it.note) {
@@ -171,7 +171,7 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
             thumb,
         };
         match source {
-            Some(s) => wasm.push((s, work)),
+            Some(s) => wasm.push_back((s, work)),
             None => by_thumb.push(work),
         }
     }
@@ -194,7 +194,7 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     crate::background::spawn(move || {
         let mut runner = Runner::new(plugins);
         runner.set_stop(Arc::clone(&stop));
-        for (source, mut work) in wasm {
+        while let Some((source, mut work)) = crate::priority::take(&mut wasm, |s, (_, w)| s.of(&w.id)) {
             if stop.load(Ordering::Relaxed) {
                 return;
             }

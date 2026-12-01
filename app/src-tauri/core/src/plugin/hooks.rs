@@ -110,7 +110,10 @@ pub fn stop() {
 fn work(core: &Core) {
     let mut runner: Option<Runner> = None;
     loop {
-        let job = QUEUE.lock().ok().and_then(|mut q| q.pop_front());
+        let job = QUEUE
+            .lock()
+            .ok()
+            .and_then(|mut q| crate::priority::take(&mut q, |s, j| s.of(&j.id)));
         let Some(job) = job else {
             WORKING.store(false, Ordering::Release);
             // 止めたあとに入ったものは、ここで拾う

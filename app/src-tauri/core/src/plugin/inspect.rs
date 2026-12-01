@@ -3,7 +3,7 @@
 //! inspect は applies で素材に節を足すかを決め、read.metadata を持つプラグインは名前・タグ・メモ・置き場が変わったときにも決め直す。
 //! URL の details は、詳細を開くたびに裏で取り直す。
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -17,6 +17,7 @@ use crate::link;
 use crate::ops::Refs;
 use crate::plugin::api::{info_in, info_of};
 use crate::plugin::{Detailed, Inspected, ItemInfo, Part, Registry, Row, Runner, runtime};
+use crate::priority::{self, Priority};
 use crate::session::with_session;
 use crate::thumb::fnv;
 
@@ -233,25 +234,23 @@ fn plan_rows(core: &Core, rows: impl FnOnce(&Cache) -> Result<Vec<CacheRow>, Str
     if let Err(e) = cache.drop_results(&stale) {
         log::warn!("受け持つものがいなくなった結果を消せない: {e}");
     }
-    enqueue(core, tasks, false);
+    enqueue(core, tasks);
 }
 
-/// tasks を待ち行列に入れて、動かしていなければ動かす。first なら先頭に入れる。
-fn enqueue(core: &Core, tasks: Vec<Task>, first: bool) {
+/// tasks を待ち行列に入れて、動かしていなければ動かす。
+fn enqueue(core: &Core, tasks: Vec<Task>) {
     if tasks.is_empty() {
         return;
     }
     STOP.store(false, Ordering::Relaxed);
     if let Ok(mut q) = QUEUE.lock() {
-        for t in tasks {
+        for mut t in tasks {
             // 待っている間に名前やタグが変わったものは、新しいほうで置き換える
-            match q.iter().position(|x| x.same(&t)) {
-                Some(at) if !first => q[at] = t,
-                Some(at) => {
-                    q.remove(at);
-                    q.push_front(t);
+            match q.iter_mut().find(|x| x.same(&t)) {
+                Some(x) => {
+                    t.tell |= x.tell;
+                    *x = t;
                 }
-                None if first => q.push_front(t),
                 None => q.push_back(t),
             }
         }
@@ -288,10 +287,23 @@ pub fn stop() {
     STOP.store(true, Ordering::Relaxed);
 }
 
+/// 優先度の高い素材を先にする。同じ優先度なら、1 つのプラグインの重い処理がほかを待たせないよう、
+/// いちばん前に渡したプラグインのものにする。開いた素材の URL の details はいちばん先にする。
 fn work(core: &Core) {
     let mut runner: Option<Runner> = None;
+    let mut served: HashMap<String, u64> = HashMap::new();
+    let mut tick = 0;
     loop {
-        let task = QUEUE.lock().ok().and_then(|mut q| q.pop_front());
+        let task = QUEUE.lock().ok().and_then(|mut q| {
+            priority::take(&mut q, |s, t| {
+                let p = if t.tell { Priority::High } else { s.of(&t.item.id) };
+                (p, served.get(&t.plugin).copied().unwrap_or(0))
+            })
+        });
+        if let Some(t) = &task {
+            tick += 1;
+            served.insert(t.plugin.clone(), tick);
+        }
         let Some(task) = task else {
             WORKING.store(false, Ordering::Release);
             let more = QUEUE.lock().is_ok_and(|q| !q.is_empty());
@@ -482,7 +494,6 @@ fn refresh(core: &Core, s: Subject, plugin: String) {
             plugin,
             tell: true,
         }],
-        true,
     );
 }
 

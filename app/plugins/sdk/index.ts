@@ -380,6 +380,8 @@ export interface JobOptions {
   lane?: string
   /** WASM に渡す項目の ID。WASM は task の targets で受け取る。中身を読むには、素材は read.asset、ノートは read.note の権限が要る。 */
   items?: string[]
+  /** 列の中で動かす順。高いものから、同じなら入れた順に動く。既定は normal。 */
+  priority?: 'high' | 'normal' | 'low'
 }
 
 /** WASM の job を動かす API。job はプラグインの列ごとに 1 つずつ順に動く。 */

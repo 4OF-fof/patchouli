@@ -47,6 +47,7 @@ export function NotePage(props: { view: NoteView }) {
   const id = () => props.view.id
   const note = () => lib().byId.get(id())
   const pinned = () => lib().pins.includes(id())
+  createEffect(id, (i) => background.openItem?.(i))
 
   // 本文は開いたときに読む。読み終えるまでは、前のノートの本文を書き込まないよう編集欄を出さない
   const [doc, setDoc] = createSignal<Doc>()
