@@ -89,15 +89,22 @@ export const NO_PAGE: Pick<PageApi, 'call' | 'jobs' | 'models'> = {
   },
 }
 
-/** フォルダの素材の作成と中の読み書きを、プラグインの自分の種類（<プラグイン ID>/<名前>）だけに絞る。 */
+/** フォルダの素材と拡張フォルダの作成と、フォルダの素材の中の読み書きを、プラグインの自分の種類（<プラグイン ID>/<名前>）だけに絞る。 */
 export const ownedOps = (ops: Ops, plugin: string): Ops => {
   const mine = (type: string) => {
     if (!type.startsWith(`${plugin}/`)) throw new Error(`種類「${type}」は、このプラグインの種類ではありません`)
   }
   const inside = async (id: string) => mine((await ops.items.get({ id })).ext)
-  const { items } = ops
+  const { items, folders } = ops
   return {
     ...ops,
+    folders: {
+      ...folders,
+      create: async (p) => {
+        if (p.type !== undefined) mine(p.type)
+        return folders.create(p)
+      },
+    },
     items: {
       ...items,
       create: async (p) => {

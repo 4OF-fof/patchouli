@@ -247,6 +247,15 @@ pub struct TargetFile<'a> {
     pub info: Option<ItemInfo>,
 }
 
+/// format の値で動かす機能。フォルダの素材の種類なら、plugin.json の folder の権限で動かす。
+fn kind_of(format: &str) -> Type {
+    if library::folder::is_kind(format) {
+        Type::Folder
+    } else {
+        Type::Format
+    }
+}
+
 fn inputs<'a>(files: &[TargetFile<'a>]) -> Vec<Input<'a>> {
     files
         .iter()
@@ -983,7 +992,11 @@ impl patchouli::plugin::host::Host for HostState {
     }
 
     fn image_thumbnail(&mut self, f: File, edge: u32) -> Result<Vec<u8>, String> {
-        thumb::shrink(self.readable(&f)?, edge)
+        let path = self.readable(&f)?;
+        let begun = Instant::now();
+        let png = thumb::shrink(path, edge);
+        self.outside += begun.elapsed();
+        png
     }
 
     fn media_info(&mut self, f: File) -> Result<types::MediaMeta, String> {
@@ -2099,7 +2112,7 @@ impl Runner {
     ) -> Option<Result<Result<T, String>, String>> {
         let (i, format) = self.reg.slot(ext, part)?;
         let format = format.to_owned();
-        Some(self.run(i, Type::Format, &format, (ext, path, READ_ASSET), limit, f))
+        Some(self.run(i, kind_of(&format), &format, (ext, path, READ_ASSET), limit, f))
     }
 
     fn run<T>(
@@ -2355,7 +2368,7 @@ impl Runner {
         let format = format.to_owned();
         let mut files: Vec<Input> = vec![(ext, path, READ_ASSET)];
         files.extend(outputs.iter().map(|o| ("", o.file.as_path(), None)));
-        let r = self.run_files(i, Type::Format, &files, ARCHIVE_LIMIT, |p, s, files| {
+        let r = self.run_files(i, kind_of(&format), &files, ARCHIVE_LIMIT, |p, s, files| {
             let st = s.data_mut();
             st.outputs = (1u32..).zip(outputs).map(|(h, o)| (h, o.size)).collect();
             st.finished = finished;
@@ -2597,7 +2610,12 @@ impl Runner {
         }
         // 読んだ設定はサムネイルを受け持つプラグインのものとして残すので、依存先が読んだものは残さない
         let reads = target.and_then(|_| self.store.data_mut().reads.take());
-        let r = self.call_with(i, Type::Format, std::slice::from_ref(file), method, args);
+        let kind = if target.is_none() {
+            kind_of(file.ext)
+        } else {
+            Type::Format
+        };
+        let r = self.call_with(i, kind, std::slice::from_ref(file), method, args);
         if reads.is_some() {
             self.store.data_mut().reads = reads;
         }

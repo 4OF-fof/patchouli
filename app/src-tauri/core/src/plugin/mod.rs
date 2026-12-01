@@ -190,7 +190,7 @@ impl Type {
     /// 機能が前提とする権限。plugin.json に書かなくても足す。
     fn implied(self) -> &'static [&'static str] {
         match self {
-            Type::Format | Type::Inspect => &["read.asset"],
+            Type::Format | Type::Inspect | Type::Folder => &["read.asset"],
             _ => &[],
         }
     }
