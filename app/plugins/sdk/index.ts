@@ -303,6 +303,7 @@ export interface FolderOptions extends OpenOptions {
  * - app: サイドバー・コマンド・起動時に開く画面から
  * - menu: 項目の右クリックメニュー（WASM の run-menu が返した screen）か、フォルダの右クリックメニュー（screens の folderMenu）から
  * - screen: openScreen から
+ * - folder: 拡張フォルダを開いたとき（screens の folder）
  */
 export interface Entry {
   from: 'app' | 'menu' | 'screen' | 'folder'
