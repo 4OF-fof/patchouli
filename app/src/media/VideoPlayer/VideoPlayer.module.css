@@ -46,27 +46,6 @@
   border-radius: var(--radius-md);
   transform: none;
 }
-/* 素材の詳細。映像の色を背後ににじませる */
-.root[data-stage] {
-  padding: var(--space-24);
-}
-.root[data-stage] .frame {
-  isolation: isolate;
-}
-.root[data-stage] .video {
-  border-radius: var(--radius-lg);
-}
-.glow {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  filter: blur(64px);
-  opacity: 0.6;
-  pointer-events: none;
-}
 .stack {
   position: absolute;
   left: var(--space-16);
@@ -86,13 +65,6 @@
 .root:fullscreen .frame {
   width: min(100cqw, 100cqh * var(--ratio));
   max-height: none;
-  border-radius: 0;
-}
-/* 素材の詳細では置き場所の側が全画面になる */
-:fullscreen .root[data-stage] {
-  padding: 0;
-}
-:fullscreen .root[data-stage] .video {
   border-radius: 0;
 }
 .root:fullscreen .bar {
