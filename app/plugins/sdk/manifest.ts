@@ -179,6 +179,7 @@ export interface Manifest {
   /** api.fetch と WASM の host::fetch・socket::connect で通信を許可する先。WASM は表示の処理のうち URL のもの（link-*）と、call・job・右クリックメニュー・フックの中で通信できる。 */
   fetch?: FetchTo[]
   dependencies?: Deps
+  /** 画面（スクリプトの screens）だけのプラグインは空にする。 */
   types: Types
   settings?: SettingDecl[]
   /**
@@ -228,9 +229,7 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
   const errors: string[] = []
   const warnings: string[] = []
   if (!new RegExp(rules.id).test(m.id)) errors.push(`プラグイン ID「${m.id}」の形式が正しくありません`)
-  const types = Object.keys(m.types ?? {})
-  if (!types.length) errors.push(`types に ${TYPES.join('・')} のいずれかを指定してください`)
-  for (const t of types)
+  for (const t of Object.keys(m.types ?? {}))
     if (!TYPES.includes(t))
       errors.push(`types の「${t}」は無効です（${TYPES.join('・')} のいずれかを指定してください）`)
   const { item, note, folder, menu, hook } = m.types ?? {}
