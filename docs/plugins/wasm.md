@@ -68,9 +68,11 @@ crate-type = ["cdylib"]
 | `job-role`            | `page`   | `run(name, args)`                                   | スクリプトの `api.jobs.start` で待ち行列に入れた job の実行時            | 600 秒   | 1 GiB  |
 | `inspect-role`        | `inspect` | `inspect(format, f, name, tags)`                   | 解析結果がない素材を裏で解析するとき・詳細欄を開いたとき                 | 30 秒    | 1 GiB  |
 
-- 制限時間を超えると実行は強制終了される。外部コマンド・`host::fetch`・`socket`・`task::sleep`・`search` と、`image-thumbnail`・`media-info`・`video-frame`・`decode-audio` の待機時間は制限時間に含まれない
+- `folder` のフォルダの素材は、`format` と同じロール（`thumbnail`・`view`・`details`・`excerpt`・`waveform`・`archive`・`call`）で受け持つ。`format` には種類（`<プラグイン ID>/<名前>`）が渡る
+- 制限時間を超えると実行は強制終了される。外部コマンド・`host::fetch`・`socket`・`task::sleep`・`search` と、`image-thumbnail`・`media-info`・`video-frame`・`decode-audio` の待機時間は制限時間に含まれない。`extract` の `host::write` で受け手を待つ時間と、job の中の `items::import`・`notes::create` の時間も含まれない
+- 設定の「波形の作成時間の上限」を 0 にすると、`waveform` の制限時間はなくなる
 - メモリは線形メモリ 1 つの上限で、超えて確保しようとすると実行が止まる
-- WASM が返すバイト列（サムネイル・`decode`・`excerpt`・`call`）は最大 256 MB
+- WASM が返すデータ（サムネイル・`decode`・`excerpt`・`call`・`render`・`waveform`・`entries`・job の結果・`inspect` など）は最大 256 MB
 
 ### thumbnail
 
@@ -142,13 +144,13 @@ crate-type = ["cdylib"]
 
 ### menu と run-menu
 
-`menu` はメニュー項目（`menu-item { id, label, icon }`）の配列を返す。`icon` は `plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`sparkles`・`rename`・`image` など）で、省略時や、どちらにもない名前はプラグイン自体のアイコン（`plugin.json` の `icon`）になる。`targets` には選択中の全項目が `target { format, file }` で渡されるため、件数に応じて単一選択時のみの項目などを出し分けられる。`format` は拡張子で、ノートなら `md`。項目が選択されると、同じ `targets` と選択された項目の `id` が `run-menu` に渡される。
+`menu` はメニュー項目（`menu-item { id, label, icon }`）の配列を返す。`icon` は `plugin.json` の `icons` の名前か、アプリ本体のアイコン名（`sparkles`・`rename`・`image` など）で、省略時や、どちらにもない名前はプラグイン自体のアイコン（`plugin.json` の `icon`）になる。`targets` には選択中の全項目が `target { format, file }` で渡されるため、件数に応じて単一選択時のみの項目などを出し分けられる。`format` は拡張子で、ノートなら `md`、フォルダの素材なら種類（`<プラグイン ID>/<名前>`）。項目が選択されると、同じ `targets` と選択された項目の `id` が `run-menu` に渡される。
 
 | `menu-output`              | 表示方法                                                                       |
 | -------------------------- | ------------------------------------------------------------------------------ |
 | `none`                     | 何も表示しない                                                                 |
 | `toast({ text, level })`   | トースト通知を表示する。`level` が `info`・`success` なら 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される |
-| `overlay({ title, rows })` | ラベルと値の一覧をダイアログで表示する。各行の値をコピーできる                 |
+| `overlay({ title, rows })` | ラベルと値の一覧をダイアログで表示する。各行の値をコピーできる。`title` は省略できる |
 | `screen({ id, state })`    | スクリプトの `screens` の画面をタブで開き、`targets` を渡す。`state` は JSON の文字列で、画面の `api.entry()` の `state` に渡す |
 
 ### hook
@@ -198,13 +200,13 @@ crate-type = ["cdylib"]
 | ---------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------ |
 | `host`     | `read(f, offset, len)`：ファイル内容の読み取り（1 回につき最大 16 MB）。フォルダの素材には使えない | ノートは `read.note`、素材は `read.asset`        |
 | `host`     | `entries(f)`・`open-entry(f, path)`：フォルダの素材の中のファイルの `folder-entry { path, size, mtime }` の一覧と、`read` で読むための中のファイルの `file`。`path` は `/` 区切り | `read` と同じ                                    |
-| `host`     | `image-size(f)`・`image-thumbnail(f, edge)`：アプリが読める画像のサイズ取得と縮小 PNG 生成 | `read` と同じ                                    |
+| `host`     | `image-size(f)`・`image-thumbnail(f, edge)`：アプリが読める画像のサイズ取得と縮小 PNG 生成。サイズは写真の向き（EXIF）を反映し、読めなければ `none` | `read` と同じ                                    |
 | `host`     | `media-info(f)`：動画・音声の長さと映像のサイズ、音声の有無                                | `read` と同じ                                    |
-| `host`     | `video-frame(f, at, edge)`：動画の `at` 秒のフレームの縮小 PNG                             | `read` と同じ                                    |
-| `host`     | `decode-audio(f, start, end, sample-rate)`：音声を指定の周波数のモノラル（-1〜1）にデコード | `read` と同じ                                    |
+| `host`     | `video-frame(f, at, edge)`：動画の `at` 秒のフレームの縮小 PNG。`edge` は 1 以上           | `read` と同じ                                    |
+| `host`     | `decode-audio(f, start, end, sample-rate)`：音声を指定の周波数のモノラル（-1〜1）にデコード。1 回に 6400 万サンプルまでで、長いものは範囲に分けて読む | `read` と同じ                                    |
 | `host`     | `write(f, data)`：`extract` の `outputs` への書き込み                                      |                                                  |
-| `host`     | `setting(key)`：プラグイン設定値の取得                                                     |                                                  |
-| `host`     | `get-data(key)`・`set-data(key, value)`：ライブラリごとに保存するデータの取得・更新        |                                                  |
+| `host`     | `setting(key)`：プラグイン設定値の取得。変えていなければ既定値、知らない `key` は `none`。`choice` は選んだ `value` を `text` で返す |                                                  |
+| `host`     | `get-data(key)`・`set-data(key, value)`：ライブラリごとに保存するデータの取得・更新。`set-data` に `none` を渡すと消す |                                                  |
 | `host`     | `fetch(req)`：HTTP リクエスト（`get`・`post`・`put`・`patch`・`delete`）                   | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
 | `host`     | `log(message)`：ログ出力。開発者モードのとき、プラグインの詳細画面の「ログ」に表示される   |                                                  |
 | `socket`   | `connect(url, headers)`：WebSocket の接続。返した `connection` の `send(m)`・`receive(timeout-ms)` で送受信する | `fetch`。`link`・`action`・`page` の中でのみ使用可能 |
@@ -214,7 +216,7 @@ crate-type = ["cdylib"]
 | `commands` | `write(key, data)`・`close-stdin(key)`：常駐させたコマンドの標準入力への書き込みと、閉じること | `dependencies` の `commands`                     |
 | `commands` | `temp-dir(key)`・`work-dir()`：常駐させるコマンドに渡す一時フォルダと、残しておくファイルの作業フォルダの取得 | `dependencies` の `commands`                     |
 | `models`   | `path(name)`・`open(name)`：`plugin.json` の `models` に書いたファイルの場所と、`host::read` で読むための `file` の取得 |                                                  |
-| `items`    | `get(f)`：ID・名前・ノートかどうか・フォルダ・タグ・メモの取得                           | `read.metadata`                                  |
+| `items`    | `get(f)`：ID・名前・ノートかどうか・フォルダ・タグ・メモと取得元の URL の取得           | `read.metadata`                                  |
 | `items`    | `rename(f, name)`・`set-tags(f, tags)`：名前とタグの変更                                   | `write.metadata`                                 |
 | `items`    | `import(f, name)`：`files::create` で用意したファイルを素材として追加                      | `create.asset`                                   |
 | `items`    | `replace(target, source)`：素材のファイル内容の置き換え                                    | `write.asset`                                    |
@@ -240,4 +242,4 @@ crate-type = ["cdylib"]
 - 作成したノートと追加した素材は、`targets` の先頭項目と同じフォルダに配置される。job では `api.jobs.start` に渡した `place` に配置される
 - `files::create` で作成したファイルには、`write` でデータを書き込むか、`commands::run` の引数に渡して外部コマンドに出力させる
 - `items::replace` は `source` の拡張子に合わせて対象ファイルを置き換え、元のファイルは削除される。名前・タグ・メモは維持される
-- `search` は AI 機能が有効かつモデルがインストールされている場合のみ使用できる。`content` は AI 検索と同じインデックスを使用するため、インデックス未作成の項目は結果に含まれない
+- `search` は AI 機能が有効かつモデルがインストールされている場合のみ使用できる。`content` は AI 検索と同じインデックスを使用するため、インデックス未作成の項目は結果に含まれない。`content` は `similar-item { info, score }` を返し、`score` は内積で大きいほど近い

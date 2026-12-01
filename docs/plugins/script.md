@@ -41,9 +41,10 @@ export default definePlugin<Csv>({
 | `inspect`              | `inspect` | `{ label?, mount(el, api, host) }`。素材の詳細欄の節                                                         |
 
 - 描画する関数はクリーンアップ関数を返せる。画面を閉じる・カーソルが離れる・要素が破棄されるときに呼ばれる
+- `mount`・`thumb` は Promise を返してもよい。`false` になる Promise も `false` と同じく「扱わない」になる
 - `host` は描画領域のある窓（`Host`）を返す関数。タブを別のウィンドウに出すと返す窓が変わる。`@patchouli/ui` のポップオーバー・ダイアログ・ツールチップなどをその窓に出すには、描く根を `HostProvider` で包む（[Solid で描く](#solid-で描く)）。包まない部品はアプリ本体の窓に出る
 - 描画領域の外に要素を置くときや、フォーカス・選択範囲を調べるときは、グローバルの `document` でなく `host().doc` を使う。別のウィンドウに出したタブでは `document` がアプリ本体の窓を指す
-- `script.ts` から `css` という名前を export することはできない（build が `.module.css` を渡すのに使う）
+- `script.ts` から `css`・`sdk` という名前を export することはできない（build が `.module.css` と SDK のバージョンを渡すのに使う）。export すると build が失敗する
 - `thumb` は「すべて」・フォルダの中・タグ・検索結果・フォルダのページのカードで呼ばれる。詳細欄やノートの埋め込みなどの小さなサムネイルは WASM の `thumbnail` の画像のまま。カードはボタンなので操作できる要素は置かない。素材が変わると、クリーンアップ関数を呼んでから描き直す
 - `hover` はカーソルを合わせているサムネイル 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能
 - `embed` の `el` はノート本文の幅になり、高さは描画内容に合わせて決まる
@@ -148,7 +149,7 @@ export default definePlugin({
 
 | プロパティ・メソッド   | 内容                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `item`                 | `{ id, name, ext, url? }`。`url` は実ファイルの URL で、`fetch` や `img`・`video` の `src` に使用可能。フォルダの素材には `url` がない |
+| `item`                 | `{ id, name, ext, url? }`。`url` は実ファイルの URL で、`fetch` や `img`・`video` の `src` に使用可能。フォルダの素材には `url` がなく、`ext` は種類（`<プラグイン ID>/<名前>`） |
 | `read(offset, length)` | ファイル内容を `Uint8Array` で読み取る。1 回につき最大 16 MB。フォルダの素材の中は `items.readFile` などで読む |
 | `call(method, args?)`  | 同じプラグインの WASM の `call` を呼び出す                                                              |
 | `plugin(id).call(...)` | `dependencies` の `plugins` に指定した依存プラグインの WASM の `call` を呼び出す。対象が有効かつ最小バージョンを満たす場合のみ |
@@ -174,7 +175,7 @@ export default definePlugin({
 | `url`                | 対象の URL                                                                                                                                 |
 | `fetch(url, init?)`  | アプリ本体経由で HTTP リクエストを送り、`{ status, url, type?, headers, body }` を返す。CORS の制限を受けない。`plugin.json` の `fetch` に指定したホストのみ、最大 16 MB |
 
-`fetch` の `init` は `{ method?, headers?, body?, timeout? }`。`method` は `GET`（既定）・`POST`・`PUT`・`PATCH`・`DELETE` のいずれかで、`GET` では `body` を送れない。`timeout` は送信開始から受信完了までの時間の上限（ミリ秒）。省略時は 20 秒で、10 分を超える値は 10 分として扱う。
+`fetch` の戻り値の `url` はリダイレクト後の URL、`type` は Content-Type、`body` は `Uint8Array`。`headers` の名前は小文字で、同じ名前が複数あれば「, 」でつなぐ。`init` は `{ method?, headers?, body?, timeout? }`。`method` は `GET`（既定）・`POST`・`PUT`・`PATCH`・`DELETE` のいずれかで、`GET` では `body` を送れない。`timeout` は送信開始から受信完了までの時間の上限（ミリ秒）。省略時は 20 秒で、10 分を超える値は 10 分として扱う。
 
 `embed` はショートカットファイル（`.url`）をノートに埋め込んだ場合と、URL を直接ノートに埋め込んだ場合の両方で使われる。
 
@@ -223,12 +224,30 @@ export default definePlugin({
 | `onFoldersChange(fn)`                           | フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。`folders.list` で読み直す。戻り値の関数で解除する |
 | `libraryItems()`・`findItem(id)`                | ライブラリ内の全項目・指定 ID の項目を取得                                     |
 | `onItemsChange(fn)`                             | 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する   |
-| `open(id)`・`openTag(tag)`                      | 項目・タグを開く。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く。フォルダは `openFolder` で開く |
+| `open(id)`・`openTag(tag)`                      | 項目・タグを開く。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く。両方を指定すると `peek` を優先する。フォルダは `openFolder` で開く |
 | `band.meta`・`band.tools`                       | 画面の上の帯に置く要素の入れ物。`meta` は画面の名前の横、`tools` は右端。帯のない所では表示されない |
 | `list.el`・`list.show(p)`                       | 本体が描く素材の一覧。`el` を画面に置いて `show` を呼ぶと、`p` の `{ folder?, deep?, tags?, exts? }` で絞った素材を本体の一覧と同じカードで並べる。`folder` を指定すると中のフォルダのカードも並ぶ。`show` を呼ぶと帯に表示・並べ替え・絞り込みの操作が出る。`el` は中でスクロールするので、高さは置いた先で決める |
 | `call`・`jobs`・`models`・`openScreen`・`openFolder`・`inspection`・`toast`・`pickItems`      | [page の WASM と画面](#page-の-wasm-と画面)                                    |
 
-`libraryItems()` が返す項目には、入っているいちばん内側のフォルダの `{ id, name, path }`（`folder`。`path` は外側からの名前を「 / 」でつないだもの。ライブラリの直下なら `null`）、ノートの本文の先頭（`excerpt`）とリンク先の ID（`links`）が含まれる。本文は `api.notes.read` で読む。ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
+`libraryItems()`・`findItem(id)`・`entry().items` が返す項目（`LibraryItem`）：
+
+| プロパティ | 内容                                                                                                 |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `id`・`name` | ID と名前                                                                                          |
+| `note`     | ノートなら `true`、素材なら `false`                                                                  |
+| `ext`      | 拡張子（小文字）。フォルダの素材は種類（`<プラグイン ID>/<名前>`）                                   |
+| `folder`   | 入っているいちばん内側のフォルダの `{ id, name, path }`。`path` は外側からの名前を「 / 」でつないだもの。ライブラリの直下なら `null` |
+| `tags`     | タグ                                                                                                 |
+| `meta`     | `{ memo, url? }`。メモと、取得元のページなどの URL                                                   |
+| `mtime`    | 更新日時（ミリ秒）                                                                                   |
+| `pinned`   | ピン留めしているか                                                                                   |
+| `ratio`    | 縦横比（幅 / 高さ）                                                                                  |
+| `thumb`    | サムネイルの URL。まだ作っていなければない                                                           |
+| `url`      | 実ファイルの URL。ノートにはない                                                                     |
+| `excerpt`  | ノートの本文を平文にした先頭（400 文字まで）。本文は `api.notes.read` で読む                         |
+| `links`    | ノートの本文にあるリンクと埋め込みのリンク先の ID                                                    |
+
+ノートの本文内では他項目へのリンクを `[名前](patchouli:<id>)`、埋め込みを `![名前](patchouli:<id>)` と記述する。
 
 `libraryItems()`・`findItem(id)`・`entry()` はアプリ本体のシグナルを読むため、Solid の計算や JSX の中で呼ぶとライブラリが変わるたびに計算し直す。追わない場合は `untrack` の中で呼ぶ。
 
@@ -257,7 +276,7 @@ export default definePlugin({
 | `openFolder(id, opts?)`          | フォルダのページを開く。`id` は `folders.list` の `id`。`state` に JSON の値を渡すと、開いた拡張フォルダの詳細表示の `api.folder.state` で受け取れる。`{ newTab: true }` で新しいタブ、`{ peek: true }` で重ねて表示（Peek）で開く |
 | `inspection(id)`                 | このプラグインの WASM の `inspect` が項目について返した `{ rows, data? }`。返していなければ `undefined` |
 | `toast(message, opts?)`          | アプリ本体の通知を表示する。`opts` は `{ level?, action? }`。`level` は `info`（既定）・`success`・`warning`・`error` で、色とアイコンが変わる。`info`・`success` は 4 秒後に自動で閉じ、`warning`・`error` は閉じるボタンを押すまで表示される。`action`（`{ label, run }`）を渡すと通知にボタンが付き、押すと `run` を呼んで閉じる |
-| `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する。`multiple` が `true` なら複数を選べる（クリックと Enter で選択を切り替え、Ctrl Enter かパレットの下の「N 件を選択」で決める） |
+| `pickItems(opts?)`               | アプリ本体の素材選びのパレットを開き、選んだ素材の ID を選んだ順に配列で返す。閉じたときは空配列。`exts` で拡張子を絞り、`title` は入力欄に表示する（既定は「素材を検索」）。`multiple` が `true` なら複数を選べる（クリックと Enter で選択を切り替え、Ctrl Enter かパレットの下の「N 件を選択」で決める） |
 
 job はプラグインの列ごとに 1 つずつ順に動き、列どうしは同時に動く。たとえば時間のかかる生成を既定の列で動かしながら、短い job を `jobs.start('prompt', args, place, { lane: 'llm' })` で別の列に入れると、生成を待たずに動く。
 
@@ -314,22 +333,46 @@ job はプラグインの列ごとに 1 つずつ順に動き、列どうしは�
 
 | 操作                                                                  | 内容                                                                                 |
 | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `library.info()`                                                      | 開いているライブラリの場所と件数                                                     |
-| `items.list(p?)`・`items.get({ id })`                                 | 項目の一覧（更新順。`query`・`tags`・`folder`・`type`・`exts` で絞り込む。`folder` は直下の項目だけで、`deep: true` で中のフォルダの項目も含める。`folder` が空文字列ならフォルダなし）と取得 |
-| `items.import`・`items.importUrl`・`items.addLink`・`items.importData` | ファイル・URL のファイル・ショートカット・Base64 のデータの取り込み                  |
-| `items.create({ type, name, folder?, tags? })`                        | 自分の種類（`plugin.json` の `folder` の `handles` のうち `assets` にないもの）のフォルダの素材を作る。名前が重なったら番号を付ける。スクリプトからだけ使える |
-| `items.files`・`items.readFile`・`items.readText`・`items.writeFile`・`items.removeFile` | フォルダの素材の中のファイルの一覧・読み取り（Base64・文字列）・書き込み（`data` か `text`。途中のフォルダは作る）・削除。パスは `/` 区切り。自分の種類の素材にだけ使える。スクリプトからだけ使える |
-| `items.replace({ id, data })`                                         | 素材のファイル内容の置き換え                                                         |
-| `items.update`・`items.setTags`・`items.rename`・`items.move`          | タグ・別名・メモ・URL・名前・フォルダの変更                                          |
+| `library.info()`                                                      | 開いているライブラリの `{ root, name, assets, notes, folders, tags }`（場所・名前・素材とノートとフォルダとタグの数） |
+| `items.list(p?)`・`items.get({ id })`                                 | 項目の一覧と取得。一覧は更新順で `{ total, items }` を返す（下記）                    |
+| `items.import({ paths, url?, move?, folder?, tags? })`                | ファイルかフォルダを取り込み、`{ items, folders, skipped, failed }` を返す。フォルダは中身ごとフォルダになり、`.meta` にフォルダの素材の種類があるフォルダは 1 件の素材になる。`move` を省略すると設定の取り込み方に従う |
+| `items.importUrl({ url, name?, referer?, cookie?, folder?, tags? })`  | URL のファイルをダウンロードして取り込む。`cookie` はダウンロード元と同じホストにだけ送る |
+| `items.addLink({ url, name?, folder?, tags? })`                       | ページの URL をショートカットとして追加する。`name` を省略するとページのタイトル    |
+| `items.importData({ name, data, url?, folder?, tags? })`              | Base64 のデータを取り込む。`name` は拡張子つきのファイル名                           |
+| `items.create({ type, name, folder?, tags? })`                        | 自分の種類（`plugin.json` の `folder` の `handles` のうち `assets` にないもの）のフォルダの素材を空で作る。名前が重なったら番号を付ける。スクリプトからだけ使える |
+| `items.files`・`items.readFile`・`items.readText`・`items.writeFile`・`items.removeFile` | フォルダの素材の中のファイル（サブフォルダの中を含む）の一覧（`{ path, size, mtime }`）・読み取り（Base64・文字列）・書き込み（`data` か `text`。一時ファイルに書いてから置き換え、途中のフォルダは作る）・削除。パスは `/` 区切り。自分の種類の素材にだけ使える。スクリプトからだけ使える |
+| `items.replace({ id, data })`                                         | 素材のファイル内容を Base64 の `data` に置き換える。フォルダの素材には使えない      |
+| `items.update({ id, addTags?, removeTags?, addAliases?, removeAliases?, memo?, url? })` | タグと別名の追加・削除、メモと URL の変更。`memo`・`url` は空文字列で消す |
+| `items.setTags({ id, tags })`・`items.rename({ id, name })`・`items.move({ id, folder? })` | タグの置き換え・名前の変更・フォルダの移動（`folder` を省略するとライブラリの直下） |
 | `items.delete({ id })`                                                | ごみ箱に移動                                                                         |
-| `notes.read`・`notes.create`・`notes.write`・`notes.append`           | ノートの本文の読み取り・作成・書き換え・追記                                         |
-| `tags.list()`・`tags.rename({ from, to })`                            | タグの一覧と名前の変更                                                               |
+| `notes.read({ id })`                                                  | ノートの本文（Markdown）の読み取り                                                   |
+| `notes.create({ name, body?, url?, folder?, tags? })`                 | ノートの作成。同じ名前のノートがあれば名前の末尾に番号を付ける                      |
+| `notes.write({ id, body })`・`notes.append({ id, text })`             | 本文の書き換えと末尾への追記                                                         |
+| `tags.list()`・`tags.rename({ from, to })`                            | タグと件数の一覧と、名前の変更。`rename` はサブタグと項目に付いたタグも変え、変えた項目の数を `{ items }` で返す |
 | `folders.list(p?)`                                                    | すべてのフォルダの `{ id, name, type, parent, count }`（`parent` は親のフォルダの ID で、直下なら `null`。`count` は直下の項目数）。`type` を指定するとその種類だけ |
-| `folders.create({ name, folder?, type? })`                            | `folder` の中にフォルダを作り、`folders.list` と同じ形で返す。名前が重なったら番号を付ける。`type` を省略すると印のないフォルダ |
+| `folders.create({ name, folder?, type? })`                            | `folder` の中にフォルダを作り、`folders.list` と同じ形で返す。名前が重なったら番号を付ける。`type` を省略すると印のないフォルダ。`type` に書けるのは拡張フォルダの種類（`plugin.json` の `folder` の `assets`）だけで、フォルダの素材は `items.create` で作る |
 | `folders.rename({ id, name })`・`folders.delete({ id })`              | 名前の変更と削除。拡張フォルダは中身をひとつ上のフォルダに移してから、`.meta` と一緒にごみ箱に移す。印のないフォルダは削除できない |
-| `search.content({ query, limit? })`・`search.embed({ text })`         | AI 検索と文のベクトル化。AI 機能が有効なときのみ使用できる                           |
-| `export.clipboard({ text })`・`export.file({ name, data })`           | クリップボードへのコピーと、保存先をユーザーに選ばせるファイルの書き出し             |
+| `search.content({ query, limit? })`                                   | AI 検索。AI 機能と AI 検索が有効なときだけ使える。項目に一致の度合い（`score`）と、当たった区間の始まりの秒（`at`）を足して返す。`limit` の既定は 20 |
+| `search.embed({ text })`                                              | 文の埋め込みベクトル。AI 機能が有効なときだけ使える                                  |
+| `export.clipboard({ text })`                                          | クリップボードへのコピー                                                             |
+| `export.file({ name, data })`                                         | 保存先をユーザーに選ばせて Base64 の `data` を書き出し、書き出した先のパスを返す。選ばれなければ `null` |
 | `app.show(p?)`・`app.quit()`                                          | ウィンドウの表示（`id` を指定するとその項目を開く）とアプリの終了                    |
+
+- `items.removeFile` はごみ箱に移さずに消す。消したファイルは戻せない
+- `items.list` の引数は `{ query?, tags?, folder?, deep?, type?, exts?, limit?, offset? }`。`query` は名前・別名・メモ・ノートの本文で探す語で、空白で区切るとすべてを含む項目になる。`tags` はサブタグも含み、複数指定するとすべてが付いている項目。`folder` は直下の項目だけで、`deep: true` で中のフォルダの項目も含める。`folder` が空文字列ならフォルダなし。`type` は `note` か `asset`。`limit` の既定は 50
+
+操作が返す項目（`OpItem`）は次のプロパティを持つ。
+
+| プロパティ | 内容                                                                     |
+| ---------- | ------------------------------------------------------------------------ |
+| `id`・`name` | ID と名前                                                              |
+| `ext`      | 拡張子（小文字）。フォルダの素材は種類（`<プラグイン ID>/<名前>`）       |
+| `type`     | `note` か `asset`                                                        |
+| `folder`   | 入っているいちばん内側のフォルダの `{ id, name, path }`。直下なら `null` |
+| `tags`・`aliases`・`memo`・`url` | タグ・別名・メモ・URL（ないときは `null`）           |
+| `file`     | ファイルのパス。フォルダの素材はフォルダのパス                           |
+| `mtime`    | 更新日時（ミリ秒）                                                       |
+| `width`・`height` | 画像などの大きさ。分かるものだけ                                  |
 
 ## スタイルと UI 要素
 

@@ -534,7 +534,7 @@ interface thumbnail {
   thumbnail: func(format: string, f: file, edge: u32) -> result<option<thumbnail-result>, string>;
 }
 
-/// 詳細の表示。アプリが読めない画像を PNG にし、アプリが画像として出す。スクリプトが view を書き出していれば、そちらを先に使う。
+/// 詳細の表示。アプリが読めない画像を PNG にし、アプリが画像として出す。スクリプトが mount を書き出していれば、そちらを先に使う。
 interface view {
   use types.{file};
 

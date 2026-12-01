@@ -431,7 +431,7 @@ pub struct Manifest {
     /// プラグイン自体のアイコン。icons の名前か、本体のアイコン名。
     #[serde(default)]
     pub icon: Option<String>,
-    /// プラグインが使うモデル。本体がダウンロードし、WASM は commands の model-path で場所を受け取る。
+    /// プラグインが使うモデル。本体がダウンロードし、WASM は models::path で場所を受け取る。
     #[serde(default)]
     pub models: Vec<models::ModelDecl>,
 }
@@ -1625,7 +1625,7 @@ impl Registry {
         Some((self.plugins[i].manifest.id.as_str(), format))
     }
 
-    /// 詳細に出すもの。スクリプトの view を先に使い、書き出していなければ WASM の view、なければ media の標準のプレーヤー。
+    /// 詳細に出すもの。スクリプトの mount を先に使い、書き出していなければ WASM の view、なければ media の標準のプレーヤー。
     pub fn view(&self, ext: &str, media: Option<Media>) -> Option<ViewOut> {
         let then = if self.slot(ext, Part::View).is_some() {
             Some(ViewOut::Decoded)

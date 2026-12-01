@@ -24,8 +24,8 @@
 
 | 構成要素   | 実装言語   | 実行環境                    | 処理するもの                                                                                                 |
 | ---------- | ---------- | --------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| WASM       | Rust       | サンドボックス化された WASM | `format` のサムネイル・詳細表示の画像・詳細欄・AI 解析・波形・アーカイブ、`link` のサムネイル・詳細欄・AI 解析、`note` の描画、`page` の画面から呼ぶ処理と job、`action`、`inspect` |
-| スクリプト | TypeScript | アプリ本体と同じ WebView    | `format` と `link` の詳細表示・ホバー表示・埋め込み表示、`note` の描画と `/` メニュー、`page` の画面、`inspect` の節の描画、`folder` の画面 |
+| WASM       | Rust       | サンドボックス化された WASM | `format` とフォルダの素材のサムネイル・詳細表示の画像・詳細欄・AI 解析・波形・アーカイブ、`link` のサムネイル・詳細欄・AI 解析、`note` の描画、`page` の画面から呼ぶ処理と job、`action`、`inspect` |
+| スクリプト | TypeScript | アプリ本体と同じ WebView    | `format` の詳細表示・一覧のカードのサムネイル・ホバー表示・埋め込み表示、`link` の詳細表示・ホバー表示・埋め込み表示、`note` の描画と `/` メニュー、`page` の画面、`inspect` の節の描画、`folder` の詳細表示・カードの表紙・種類の表示名 |
 
 - サムネイル・AI 解析・job の取り込みのようにアプリが裏で作るものは WASM、画面への描画と、画面の操作によるライブラリの書き換え（項目の移動など）はスクリプトが受け持つ。スクリプトからは `api.call` で同じプラグインの WASM を呼び出せる
 - WASM は `plugin.json` の `permissions` に指定した操作だけを行え、通信先は `fetch` に指定したホストに限られる
@@ -50,7 +50,7 @@
 
    - `dist/` に `plugin.json`・`plugin.wasm`・`script.js` が出力される
    - `plugin.wasm` は `Cargo.toml` がある場合に `cargo build --release --target wasm32-wasip2` でビルドされる。WASM の SIMD（`simd128`）は有効になる
-   - `script.js` は `script.ts` を esbuild で単一の ES モジュールにバンドルしたもの。`@patchouli/plugin` は SDK に解決される
+   - `script.js` は `script.ts` を esbuild で単一の ES モジュールにバンドルしたもの。`@patchouli/plugin` は SDK に解決される。入口は `script.ts` だけで、`script.tsx` は読まない（JSX は別のファイルに書いて import する）
    - `.tsx`・`.jsx` は Solid の JSX として変換され、`solid-js`・`@solidjs/web` はアプリ本体の読み込んだものを参照する（[Solid で描く](script.md#solid-で描く)）
    - `.module.css` は CSS Modules として `script.js` に入る。素の `.css` は読み込めない（[独自のスタイル](script.md#独自のスタイル)）
    - `plugin.json` の `icons` に書いた SVG は確かめてから同じパスに写す（[icons](manifest.md#icons)）
@@ -74,6 +74,11 @@
 node patchouli/cli.ts build [フォルダ] [--out <dir>] [--no-wasm]
 node patchouli/cli.ts zip [フォルダ] [--out <file>]
 ```
+
+- `build` は、まず `plugin.json` を確かめる。アプリが読み込むときの検証のうち、`plugin.json` だけで分かるものを同じ規則で行い、エラーがあれば失敗し、警告は表示して続ける
+- `build` の `--out` は出力先のフォルダ（既定は `dist/`）。中を消してから作るため、ほかのファイルを置いたフォルダを指定しない
+- `build` の `--no-wasm` は `Cargo.toml` があっても `plugin.wasm` を作らない。スクリプトだけを作り直すときに使う
+- `zip` は `dist/` に WASM も含めてビルドし直してから ZIP にする。`--out` は ZIP の出力先（既定は `<id>-<version>.zip`）
 
 ## SDK の更新
 
