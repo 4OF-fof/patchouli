@@ -21,9 +21,9 @@ export interface AudioPlayerProps {
   /** キーを、この中にフォーカスがあるときだけ受ける */
   local?: boolean
   class?: string
-  /** あれば、読み込めたときにこの秒から再生する */
+  /** あれば、読み込めたときにこの秒に移る */
   start?: number
-  /** 読み込めたら先頭から再生する */
+  /** 読み込めたら再生する */
   autoplay?: boolean
   /** 読み込めたとき。読めなかったときも呼ぶ */
   onReady?: () => void
@@ -210,7 +210,7 @@ export function AudioPlayer(props: AudioPlayerProps) {
       preload="metadata"
       onLoadedMetadata={(e) => {
         if (props.start !== undefined) e.currentTarget.currentTime = props.start
-        if (props.start !== undefined || props.autoplay) void e.currentTarget.play().catch(() => undefined)
+        if (props.autoplay) void e.currentTarget.play().catch(() => undefined)
         props.onReady?.()
       }}
       onError={(e) => {

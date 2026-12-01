@@ -20,9 +20,9 @@ export interface VideoPlayerProps {
   /** 全画面にする要素。既定はこの部品 */
   fullscreen?: () => HTMLElement | undefined
   class?: string
-  /** あれば、読み込めたときにこの秒から再生する */
+  /** あれば、読み込めたときにこの秒に移る */
   start?: number
-  /** 読み込めたら先頭から再生する */
+  /** 読み込めたら再生する */
   autoplay?: boolean
   /** 読み込めたとき。読めなかったときも呼ぶ */
   onReady?: () => void
@@ -76,7 +76,7 @@ export function VideoPlayer(props: VideoPlayerProps) {
             const v = e.currentTarget
             if (v.videoWidth && v.videoHeight) setNatural(v.videoWidth / v.videoHeight)
             if (props.start !== undefined) v.currentTime = props.start
-            if (props.start !== undefined || props.autoplay) void v.play().catch(() => undefined)
+            if (props.autoplay) void v.play().catch(() => undefined)
           }}
           onLoadedData={(e) => {
             // 映像を読めず音だけ流れるときは、エラーにならず大きさが 0 になる

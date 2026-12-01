@@ -10,6 +10,7 @@ import {
   isPending,
   latest,
   onCleanup,
+  untrack,
 } from 'solid-js'
 import { type Services, useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { LinkShown } from '../../backend/types'
@@ -28,6 +29,7 @@ import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Blocker, ItemView } from '../../plugins/types'
 import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
+import { useTabShown } from '@patchouli/frame'
 import { type Motion, animate, msOf, reduced, timing } from '@patchouli/motion'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
@@ -282,12 +284,23 @@ export function Stage(props: StageProps) {
   }
   onCleanup(() => clearTimeout(timer))
 
+  // 裏のタブで開いた素材は鳴らさず、初めて表に出したときに鳴らす
+  const tabShown = useTabShown()
+  const [seen, setSeen] = createSignal(untrack(tabShown))
+  createEffect(tabShown, (on) => {
+    if (!on || seen()) return
+    setSeen(true)
+    const [l] = looks()
+    for (const m of (l && panels.get(l)?.querySelectorAll<HTMLMediaElement>('video, audio')) || [])
+      if (m.readyState >= HTMLMediaElement.HAVE_METADATA) void m.play().catch(() => undefined)
+  })
+
   const lookView = (l: Look) => {
     const a = ownerOf(l)
     const onReady = () => ready(l)
     const onUnsupported = () => setBroken(l.src)
     // 裏で読み直しているものは鳴らさない。looks はプレーヤーが読むときに調べる。ここで読むと替えるたびにビューが作り直される
-    const autoplay = () => looks()[0] === l
+    const autoplay = () => looks()[0] === l && seen()
     if (l.kind === 'ui')
       return (
         <PluginView url={l.src} api={l.api()} class={styles.fill} onReady={onReady} onDecline={() => decline(l.id)} />
