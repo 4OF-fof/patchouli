@@ -1,18 +1,10 @@
 .root[data-look='stage'] {
   position: relative;
-  isolation: isolate;
   display: flex;
   min-width: 0;
   min-height: 0;
-  color: var(--jacket-ink, var(--overlay-ink));
+  color: var(--overlay-ink);
   container-type: size;
-}
-.backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
 }
 /* 広い窓では、ジャケット・操作の列・波形を幅に合わせて大きくする */
 .body {
@@ -98,13 +90,13 @@
 .times {
   display: flex;
   justify-content: space-between;
-  color: var(--jacket-muted, var(--muted));
+  color: var(--muted);
   font-family: var(--f-mono);
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
 }
 .now {
-  color: var(--jacket-ink, var(--ink-2));
+  color: var(--ink-2);
 }
 /* 狭いときは、ジャケットを上に小さく出す */
 @container (max-width: 600px) {

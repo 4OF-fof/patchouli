@@ -5,12 +5,12 @@ export interface Art {
   lum: number
 }
 
-/** 舞台の地の色とジャケットから決めた、背景と波形の塗り方。 */
+/** 舞台の地の色とジャケットから決めた、波形の塗り方。 */
 export interface Tone {
   dark: boolean
-  /** 背景に重ねて明るさを揃える、舞台の地の色 */
+  /** 絵に重ねて明るさを揃える、舞台の地の色 */
   veil: string
-  /** veil を重ねたあとの背景の明るさ */
+  /** veil を重ねたあとの絵の明るさ */
   bg: number
   lum: number
 }
@@ -28,7 +28,7 @@ const BLUR = 24
 const SCALE = 4
 /** ぼかした縁が見えないよう、舞台より大きく敷く */
 const BLEED = 80
-/** 背景を舞台の地の色に寄せる割合。ジャケットの明るさをこの割合で寄せたところへ揃える */
+/** 絵を舞台の地の色に寄せる割合。ジャケットの明るさをこの割合で寄せたところへ揃える */
 const VEIL = { dark: 0.6, light: 0.4 }
 
 const canvas = (w: number, h: number) => {
@@ -112,17 +112,9 @@ export function toneOf(art: Art, stage: string): Tone {
   return { dark, veil: `rgb(${r} ${g} ${b} / ${a})`, bg: L * (1 - a) + base * a, lum: L }
 }
 
-/** 背景の上に置く文字の色。背景とのコントラストが大きいほうを、黒か白から選ぶ。on は ink で塗った上に置く色。 */
-export function inkOf(tone: Tone) {
-  const lin = ((tone.bg + 0.055) / 1.055) ** 2.4
-  const dark = (lin + 0.05) / 0.05 > 1.05 / (lin + 0.05)
-  const [c, o] = dark ? ['20 20 20', '255 255 255'] : ['255 255 255', '20 20 20']
-  return { ink: `rgb(${c})`, muted: `rgb(${c} / 0.78)`, on: `rgb(${o})` }
-}
-
 const blurs = new WeakMap<HTMLCanvasElement, { key: string; out: HTMLCanvasElement }>()
 
-/** 舞台（w × h）に敷く、ぼかした絵。1/SCALE の大きさで返す。 */
+/** 舞台（w × h）に広げた、ぼかした絵。1/SCALE の大きさで返す。 */
 function blurred(src: HTMLCanvasElement, w: number, h: number) {
   const cw = Math.ceil(w / SCALE)
   const ch = Math.ceil(h / SCALE)
@@ -158,17 +150,9 @@ const fill = (g: CanvasRenderingContext2D, op: GlobalCompositeOperation, color: 
   g.restore()
 }
 
-/** 舞台の背景。ぼかしたジャケットに舞台の地の色を重ねて、明るさを揃える。 */
-export function paintStage(c: HTMLCanvasElement, art: Art, tone: Tone, w: number, h: number) {
-  const g = fit(c, w, h)
-  const b = blurred(art.color, w, h)
-  g.drawImage(b, 0, 0, b.width * SCALE, b.height * SCALE)
-  fill(g, 'source-over', tone.veil, w, h)
-}
-
 /**
- * 波形の棒を、背景と同じ絵で切り抜く。box は舞台の中の波形の場所。
- * 再生したところ（done）はダークでは背景より明るく、ライトでは濃い灰色にし、まだのところ（base）は灰色の絵を背景から少し浮かせる。
+ * 波形の棒を、舞台に広げたジャケットの絵で切り抜く。box は舞台の中の波形の場所。
+ * 再生したところ（done）はダークでは絵より明るく、ライトでは濃い灰色にし、まだのところ（base）は灰色の絵を少し浮かせる。
  */
 export function paintWave(
   canvases: { base: HTMLCanvasElement; done: HTMLCanvasElement },

@@ -6,7 +6,7 @@ import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
 import { undecodable } from '../PlayerBar/undecodable'
 import styles from './AudioPlayer.module.css'
-import { inkOf, loadArt, paintStage, paintWave, toneOf } from './jacket'
+import { loadArt, paintWave, toneOf } from './jacket'
 
 export interface AudioPlayerProps {
   src: string
@@ -14,9 +14,9 @@ export interface AudioPlayerProps {
   name: string
   /** stage は左にジャケット、右に children・波形・時間・操作を並べる。row は再生のボタン・波形・時間・音量を 1 行に並べる */
   look?: 'stage' | 'row'
-  /** stage では左に出し、ぼかして背景に敷き、波形の棒をその絵で切り抜く。row では左端に出す */
+  /** stage では左に出し、波形の棒をその絵で切り抜く。row では左端に出す */
   jacket?: string
-  /** stage で、波形の上に出すもの。ジャケットを敷いたときは、背景に合う文字の色を --jacket-ink と --jacket-muted で渡す */
+  /** stage で、波形の上に出すもの */
   children?: JSX.Element
   /** キーを、この中にフォーカスがあるときだけ受ける */
   local?: boolean
@@ -77,12 +77,10 @@ export function AudioPlayer(props: AudioPlayerProps) {
     return src ? loadArt(src).catch(() => null) : undefined
   })
   const shownArt = () => art() ?? undefined
-  const [backdrop, setBackdrop] = createSignal<HTMLCanvasElement>()
   const [baseCv, setBaseCv] = createSignal<HTMLCanvasElement>()
   const [doneCv, setDoneCv] = createSignal<HTMLCanvasElement>()
   const [stage, setStage] = createSignal({ w: 0, h: 0 })
   const [theme, setTheme] = createSignal(0)
-  const [ink, setInk] = createSignal<{ ink: string; muted: string; on: string }>()
   createEffect(
     () => {
       const r = root()
@@ -103,21 +101,17 @@ export function AudioPlayer(props: AudioPlayerProps) {
   createEffect(
     () => {
       const a = shownArt()
-      const [r, bg, base, done] = [root(), backdrop(), baseCv(), doneCv()]
+      const [r, base, done] = [root(), baseCv(), doneCv()]
       const s = stage()
       const { w, h } = box()
       const d = path()
       theme()
-      return { a, r, bg, base, done, s, w, h, d }
+      return { a, r, base, done, s, w, h, d }
     },
-    ({ a, r, bg, base, done, s, w, h, d }) => {
-      // 読み込み中の絵は root の style から読めないので、絵がないときは ink を外して style を出し分ける
-      if (!a) setInk(undefined)
-      if (!a || !r || !bg || !base || !done || !s.w || !s.h || !w || !h) return
+    ({ a, r, base, done, s, w, h, d }) => {
+      if (!a || !r || !base || !done || !s.w || !s.h || !w || !h) return
       const tone = toneOf(a, getComputedStyle(r).getPropertyValue('--stage').trim())
-      setInk(inkOf(tone))
       const [R, A] = [r.getBoundingClientRect(), area.getBoundingClientRect()]
-      paintStage(bg, a, tone, s.w, s.h)
       paintWave({ base, done }, a, tone, s, { x: A.left - R.left, y: A.top - R.top, w, h }, d)
     },
   )
@@ -223,19 +217,7 @@ export function AudioPlayer(props: AudioPlayerProps) {
     <Show
       when={look() === 'row'}
       fallback={
-        <div
-          ref={setRoot}
-          class={`${styles.root} ${props.class ?? ''}`}
-          data-look="stage"
-          style={
-            ink() ? { '--jacket-ink': ink()?.ink, '--jacket-muted': ink()?.muted, '--player-on': ink()?.on } : undefined
-          }
-        >
-          <Loading>
-            <Show when={shownArt()}>
-              <canvas ref={setBackdrop} class={styles.backdrop} aria-hidden="true" />
-            </Show>
-          </Loading>
+        <div ref={setRoot} class={`${styles.root} ${props.class ?? ''}`} data-look="stage">
           <div class={styles.body}>
             <div class={styles.cover}>
               <Show when={props.jacket !== brokenJacket() && props.jacket} fallback={<Icon name="audio" size={48} />}>

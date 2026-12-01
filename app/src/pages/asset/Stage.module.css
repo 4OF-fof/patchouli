@@ -64,7 +64,7 @@
 }
 
 .audioMeta {
-  color: var(--jacket-muted, var(--muted));
+  color: var(--muted);
   font-size: var(--fs-meta);
 }
 
