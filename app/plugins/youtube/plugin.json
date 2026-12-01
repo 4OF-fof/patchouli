@@ -3,7 +3,8 @@
   "name": "YouTube",
   "version": "0.5.0",
   "description": "YouTube の動画 URL のサムネイルとプレーヤー表示",
-  "icon": "globe",
+  "icon": "youtube",
+  "icons": { "youtube": "youtube.svg" },
   "fetch": ["youtube.com", "ytimg.com"],
   "types": {
     "item": {

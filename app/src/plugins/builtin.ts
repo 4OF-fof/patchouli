@@ -17,6 +17,7 @@ import type {
   ConflictType,
   Deps,
   FormatInfo,
+  LinkInfo,
   Manifest,
   NotesInfo,
   Permission,
@@ -26,6 +27,8 @@ import type {
 } from './types'
 
 export const BUILTIN_MANIFESTS: Manifest[] = [image, video, audio, archive, youtube, mermaid]
+/** BUILTIN_MANIFESTS のそれぞれのフォルダ。 */
+const DIRS = ['image', 'video', 'audio', 'archive', 'youtube', 'mermaid']
 
 /** コア機能の WASM が受け持つもの。デスクトップでは Rust 側が WASM の書き出しから決める。 */
 const WASM_PARTS: Record<string, CapPart[]> = {
@@ -145,7 +148,23 @@ export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
 
 export const BUILTIN_FORMATS: ReadonlyMap<string, FormatInfo> = formatsOf()
 
-export const BUILTIN_ICONS: IconSet[] = BUILTIN_MANIFESTS.map((m) => ({ plugin: m.id, icon: m.icon, icons: {} }))
+const SVGS = import.meta.glob<string>('../../plugins/*/*.svg', { eager: true, query: '?inline', import: 'default' })
+
+export const BUILTIN_ICONS: IconSet[] = BUILTIN_MANIFESTS.map((m, i) => ({
+  plugin: m.id,
+  icon: m.icon,
+  icons: Object.fromEntries(
+    Object.entries(m.icons ?? {}).flatMap(([name, file]) => {
+      const src = SVGS[`../../plugins/${DIRS[i]}/${file}`]
+      return src ? [[name, src]] : []
+    }),
+  ),
+}))
+
+/** URL のホスト → 受け持つコア機能。 */
+export const BUILTIN_LINKS: ReadonlyMap<string, LinkInfo> = new Map(
+  [...(resolved.owners.get('links') ?? [])].map(([host, m]) => [host, { host, plugin: m.id, module: SCRIPT }]),
+)
 
 /** ノートに足すもの。コア機能はスクリプトが描く。 */
 export const BUILTIN_NOTES: NotesInfo = {

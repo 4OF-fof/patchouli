@@ -2,7 +2,8 @@ import { entryId } from '../model/archive'
 import { type Item, type Library, buildLibrary, emptyFolder, emptyNote } from '../model/library'
 import { searchSample, withBody } from './notes'
 import { SIDEBAR_PINS, SMART_FOLDERS, sampleBodies, sampleLibrary } from './samples/library'
-import { BUILTIN_ICONS, BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
+import { BUILTIN_ICONS, BUILTIN_LINKS, BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
+import { handlerOf } from '../plugins/links'
 import { setPluginIcons } from '../plugins/icons'
 import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
@@ -169,6 +170,7 @@ export function sampleBackend(): Backend {
     onThumbnail: () => () => {},
     plugins: async () => builtinReport(),
     notes: () => BUILTIN_NOTES,
+    linkPlugin: (url) => handlerOf(BUILTIN_LINKS, url)?.plugin,
     ownApi: (plugin) => ({
       ...NO_OPS,
       settings: async () => ({ ...settings.get(plugin) }),
