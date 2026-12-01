@@ -1,6 +1,5 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { useTabShown } from '@patchouli/frame'
 import { type Box, type Frames, flip, measure, onReflow, reduced, timing } from '@patchouli/motion'
 import styles from './JustifiedList.module.css'
 
@@ -219,11 +218,9 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     },
   )
 
-  // 裏のタブの一覧は見えたときにいまの幅で並べ直す。列の開け閉めで幅が変わるたびに並べ直すとカードを作り直し続けて重い
-  const visible = useTabShown()
   const update = () => {
     const s = props.scroll()
-    if (!s || (width() && !visible())) return
+    if (!s) return
     const w = root.clientWidth
     if (w !== width() && rows().length) keep = !!anchor
     else if (!anchor || anchor.top !== s.scrollTop || anchor.items !== props.items) anchor = anchorAt(s)
@@ -232,13 +229,6 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     const h = s.clientHeight
     setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
   }
-  createEffect(
-    visible,
-    (on) => {
-      if (on) update()
-    },
-    { defer: true },
-  )
   onSettled(() => {
     // 列の開け閉めで幅を止めたときは、止めた幅ですぐに並べ直す。並べ直すとカードを作り直すので、カードは項目で対応させる
     onReflow(root, { lock: update, items: cards })

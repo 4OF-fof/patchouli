@@ -1,4 +1,3 @@
-/* display: none にするとスクロールの位置が消えるので、場所は取ったまま見えなくする */
 /* 中の浮かべた部品の重なり順をペインの中に閉じ込め、移動先の印などをペインの上に重ねられるようにする */
 .root {
   position: absolute;
@@ -25,10 +24,9 @@
   min-height: 0;
   isolation: isolate;
 }
-/* 中の部品が visibility: visible を指定すると hidden を上書きして表に透けるので、opacity でも隠す */
+/* 裏のペインは中身のレイアウトと描画を止める。display: none と違ってスクロールの位置が残る */
 .root:not([data-active]) {
-  visibility: hidden;
-  opacity: 0;
+  content-visibility: hidden;
 }
 /* 操作していないペインは暗くする。ペインの操作の札はその上に出す */
 .root[data-dim]::before {
