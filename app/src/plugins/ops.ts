@@ -61,12 +61,25 @@ export const opsOf = (op: OpCall): Ops => ({
 /** ライブラリを操作できない環境（見本・Storybook）の窓口。 */
 export const NO_OPS = opsOf(() => Promise.reject(new Error('この環境ではライブラリを操作できません')))
 
+/** value を 1 回だけ非同期に渡す watch。 */
+const once =
+  <T>(value: T) =>
+  (fn: (v: T) => void) => {
+    let live = true
+    queueMicrotask(() => live && fn(value))
+    return () => {
+      live = false
+    }
+  }
+
 /** 設定と残した値を持てないときに、プラグインの画面に渡す窓口。 */
 export const NO_OWN: OwnApi = {
   ...NO_OPS,
   settings: async () => ({}),
+  watchSettings: once({}),
   setSetting: async () => {},
   getData: async () => undefined,
+  watchData: (_, fn) => once(undefined)(fn),
   setData: async () => {},
   setPlaying: () => {},
   shown: () => true,

@@ -55,6 +55,8 @@ export interface PluginsDeps {
   setSmartFolders: (f: SmartFolder[]) => void
   selection: Selection
   go: (v: View, o?: OpenIn) => void
+  /** 素材かノートを開く画面。 */
+  itemView: (id: string) => View | undefined
   /** 重ねて表示で開く。 */
   peekItem: (id: string) => void
   peekOpen: (v: View) => void
@@ -177,6 +179,18 @@ export function createPlugins(d: PluginsDeps) {
       if (!d.lib().folderBy.has(id)) throw new Error(`ID「${id}」のフォルダが見つかりません`)
       open({ s: 'folder', id, ...(opts?.state !== undefined && { state: opts.state }) }, opts)
     },
+    open: (id, opts) => {
+      const to = d.itemView(id)
+      if (!to) throw new Error(`項目「${id}」が見つかりません`)
+      if (opts?.peek) d.peekItem(id)
+      else open(to, opts)
+    },
+    openTag: (tag, opts) => open({ s: 'tag', tag }, opts),
+    openSettings: (opts) => {
+      const p = statuses().find((x) => x.id === plugin)
+      if (!p) throw new Error(`プラグイン「${plugin}」が見つかりません`)
+      open({ s: 'plugin', id: p.id, dev: p.dev, name: p.name }, opts)
+    },
     pickItems,
     inspection: async (id) => {
       const s = (await backend.itemInspections?.(id))?.find((x) => x.plugin === plugin)
@@ -194,22 +208,7 @@ export function createPlugins(d: PluginsDeps) {
     onItemsChange: (fn: () => void) => pluginItems().onChange(fn),
   }
   /** フォルダの素材の詳細表示に足す口。 */
-  const folderItemPage = (plugin: string): FolderItemPage => ({
-    ...pageOf(plugin),
-    ...itemsApi,
-    open: (id, opts) => {
-      const it = lib().byId.get(id)
-      if (!it) throw new Error(`項目「${id}」が見つかりません`)
-      if (opts?.peek) return d.peekItem(id)
-      const to: View = it.note
-        ? { s: 'note', id }
-        : lib().formats.get(it.ext)?.archive
-          ? { s: 'archive', id, name: it.name, path: '' }
-          : { s: 'asset', list: [id], index: 0 }
-      openWith(to, opts)
-    },
-    openTag: (tag, opts) => openWith({ s: 'tag', tag }, opts),
-  })
+  const folderItemPage = (plugin: string): FolderItemPage => ({ ...pageOf(plugin), ...itemsApi })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),
     view: backend.itemView,

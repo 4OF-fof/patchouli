@@ -134,9 +134,16 @@ export interface CallOptions {
 export interface OwnApi<T extends PluginTypes = PluginTypes> extends Ops {
   /** 現在の設定値を取得する。secret の値も含む。 */
   settings(): Promise<SettingsOf<T>>
+  /** 現在の設定値を渡し、以降は変わるたびに渡す。本体の設定画面や setSetting で変えたときも届く。戻り値の関数で解除する。画面を閉じると解除される。 */
+  watchSettings(fn: (settings: SettingsOf<T>) => void): () => void
   setSetting<K extends keyof SettingsOf<T> & string>(key: K, value: SettingsOf<T>[K]): Promise<void>
   /** ライブラリごとに保存されたプラグイン固有データを取得する（WASM の get-data と共通）。未保存の場合は undefined。 */
   getData(key: string): Promise<string | undefined>
+  /**
+   * key のデータを渡し、以降は変わるたびに渡す。ほかの画面や WASM の set-data で書き換えたときも届く。未保存か削除されたときは undefined。
+   * 戻り値の関数で解除する。画面を閉じると解除される。
+   */
+  watchData(key: string, fn: (value: string | undefined) => void): () => void
   /** データを保存する。value を省略すると削除される。 */
   setData(key: string, value?: string): Promise<void>
   /**
@@ -173,10 +180,8 @@ export interface FolderItemPage<T extends PluginTypes = PluginTypes> extends Pag
   libraryItems(): LibraryItem[]
   /** Solid の計算の中で読むと、その項目の変化を追える。返す項目は libraryItems と同じ。 */
   findItem(id: string): LibraryItem | undefined
-  /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
+  /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。画面を閉じると解除される。 */
   onItemsChange(fn: () => void): () => void
-  open(id: string, opts?: OpenOptions): void
-  openTag(tag: string, opts?: OpenOptions): void
 }
 
 /** ファイルの詳細欄に追加する 1 行。 */
@@ -398,7 +403,7 @@ export interface Jobs<J extends object = AnyMethods> {
   stop(id: number): Promise<void>
   /** このプラグインの job。古いものから。終わったものは列ごとに新しい 20 件まで。 */
   list(): Promise<Job[]>
-  /** job の状態が変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
+  /** job の状態が変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する。画面を閉じると解除される。 */
   onChange(fn: (jobs: Job[]) => void): () => void
 }
 
@@ -430,7 +435,7 @@ export interface Models {
   /** ないものをダウンロードする。終わると解決し、失敗したときと cancel で止めたときは reject する。途中で止めたものは次は続きから読む。 */
   download(): Promise<void>
   cancel(): Promise<void>
-  /** 状態が変わったときに呼ばれるリスナーを登録する。ダウンロード中は進み具合が変わるたびに呼ぶ。戻り値の関数で解除する。 */
+  /** 状態が変わったときに呼ばれるリスナーを登録する。ダウンロード中は進み具合が変わるたびに呼ぶ。戻り値の関数で解除する。画面を閉じると解除される。 */
   onChange(fn: (state: ModelsState) => void): () => void
 }
 
@@ -447,6 +452,11 @@ export interface PageApi<T extends PluginTypes = PluginTypes> {
   openScreen(id: string, opts?: ScreenOptions): void
   /** フォルダの ID（folders.list の id や items.list の folder の id）で、フォルダのページを開く。 */
   openFolder(id: string, opts?: FolderOptions): void
+  /** 素材かノートを開く。 */
+  open(id: string, opts?: OpenOptions): void
+  openTag(tag: string, opts?: OpenOptions): void
+  /** 本体でこのプラグインのページを開く。設定を編集できる。 */
+  openSettings(opts?: OpenOptions): void
   /** このプラグインの WASM の inspect が項目 id について返したもの。返していなければ undefined。plugin.json の item の inspect が必要。 */
   inspection(id: string): Promise<Inspection | undefined>
   /** アプリ本体の通知を表示する。 */
@@ -468,16 +478,17 @@ export interface Inspection {
 export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T>, PageApi<T> {
   /** 画面を開いた経路と、渡された値。 */
   entry(): Entry
-  /** フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
+  /**
+   * フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。
+   * 戻り値の関数で解除する。画面を閉じると解除される。
+   */
   onFoldersChange(fn: () => void): () => void
   /** 現在のライブラリ内の全項目。Solid の計算の中で読むと、項目の追加・変更・削除を追える。項目は凍結してあり、中身が変わっていなければ前と同じオブジェクトを返す。 */
   libraryItems(): LibraryItem[]
   /** Solid の計算の中で読むと、その項目の変化を追える。返す項目は libraryItems と同じ。 */
   findItem(id: string): LibraryItem | undefined
-  /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
+  /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。画面を閉じると解除される。 */
   onItemsChange(fn: () => void): () => void
-  open(id: string, opts?: OpenOptions): void
-  openTag(tag: string, opts?: OpenOptions): void
   /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
   band: { meta: HTMLElement; tools: HTMLElement }
   /** 本体が描く素材の一覧。 */

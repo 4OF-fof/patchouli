@@ -7,7 +7,7 @@ import { usePlaced } from './placed'
 /** スクリプトの描く関数を、描く要素に当てたもの。false を返すと描かなかったことにする。 */
 export type ScriptDraw = (el: HTMLElement) => Mounted | Promise<Mounted>
 
-/** API を、描く所のもの（音・見えているか）に差し替える。 */
+/** API を、描く所のもの（音・見えているか）に差し替え、リスナーを描いたものを片付けるときに解除するようにする。 */
 export type Place = <A extends object>(api: A) => A
 
 export interface ScriptOptions<S extends { url: string }> {
@@ -31,7 +31,7 @@ export interface ScriptOptions<S extends { url: string }> {
  */
 export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
   const owner = getOwner()
-  const place = usePlaced()
+  const { place, release: releaseSubs } = usePlaced()
   let closed = false
   /** 読み込んだスクリプトの版。失敗をそのプラグインに知らせるのに使う */
   let url: string | undefined
@@ -50,6 +50,7 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
     } catch (e) {
       console.warn('プラグインの表示を閉じられない', e)
     }
+    releaseSubs()
   }
   // 読み込みの失敗は loadUi が知らせる
   const fail = (e: unknown) => {
@@ -61,6 +62,7 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
   }
   const decline = () => {
     if (closed) return
+    releaseSubs()
     o.el().replaceChildren()
     o.onDecline?.()
   }

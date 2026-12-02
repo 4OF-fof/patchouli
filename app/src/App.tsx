@@ -313,6 +313,7 @@ export function App(props: AppProps) {
     setSmartFolders,
     selection,
     go,
+    itemView: (id) => nav.itemView(id),
     peekItem,
     peekOpen,
     suggestions,

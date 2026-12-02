@@ -82,11 +82,6 @@ export function createScreen(plugin: string, from: ScreenEntry) {
   const nav = useNav()
   const plugins = usePlugins()
   const page = usePage()
-  const need = (id: string) => {
-    const it = lib().byId.get(id)
-    if (!it) throw new Error(`項目「${id}」が見つかりません`)
-    return it
-  }
   const openView = (to: View, opts?: OpenOptions) => (opts?.peek ? nav.peekOpen(to) : page.open(to, opts))
   const parts = createScreenParts(`screen:${plugin}`)
   const api: ScreenApi = {
@@ -103,13 +98,6 @@ export function createScreen(plugin: string, from: ScreenEntry) {
     },
     onFoldersChange: parts.onFoldersChange,
     ...plugins.itemsApi,
-    open: (id, opts) => {
-      const it = need(id)
-      if (opts?.peek) return nav.peekItem(it.id)
-      const to = nav.itemView(it.id)
-      if (to) page.open(to, opts)
-    },
-    openTag: (tag, opts) => openView({ s: 'tag', tag }, opts),
     band: parts.band,
     list: parts.list,
   }

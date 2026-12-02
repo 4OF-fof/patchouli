@@ -41,6 +41,17 @@ export function sampleBackend(): Backend {
   const imported = new Map<string, Media | undefined>()
   const data = new Map<string, string>()
   const settings = new Map<string, Record<string, SettingValue>>()
+  /** 設定（key なし）とデータを見ているもの。 */
+  const watching = new Set<{ plugin: string; key?: string; load: () => void }>()
+  const stored = (plugin: string, key?: string) => {
+    for (const w of watching) if (w.plugin === plugin && w.key === key) w.load()
+  }
+  const watch = (plugin: string, key: string | undefined, load: () => void) => {
+    const w = { plugin, key, load }
+    watching.add(w)
+    queueMicrotask(() => watching.has(w) && load())
+    return () => void watching.delete(w)
+  }
   const spec = sampleSpec()
   const specs = new Map(spec.items.map((i) => [i.id, i]))
   const byName = new Map(lib.items.map((i) => [i.name, i]))
@@ -178,28 +189,28 @@ export function sampleBackend(): Backend {
     plugins: async () => builtinReport(),
     notes: () => BUILTIN_NOTES,
     linkPlugin: (url) => handlerOf(BUILTIN_LINKS, url)?.plugin,
-    ownApi: (plugin) => ({
-      ...NO_OPS,
-      settings: async () => ({ ...settings.get(plugin) }),
-      setSetting: async (key, value) => void settings.set(plugin, { ...settings.get(plugin), [key]: value }),
-      getData: async (key) =>
-        data.get(`${plugin}
-${key}`),
-      setData: async (key, value) => {
-        if (value === undefined)
-          data.delete(`${plugin}
-${key}`)
-        else
-          data.set(
-            `${plugin}
-${key}`,
-            value,
-          )
-      },
-      setPlaying: () => {},
-      shown: () => true,
-      onShownChange: () => () => {},
-    }),
+    ownApi: (plugin) => {
+      const keyOf = (key: string) => `${plugin}\n${key}`
+      return {
+        ...NO_OPS,
+        settings: async () => ({ ...settings.get(plugin) }),
+        watchSettings: (fn) => watch(plugin, undefined, () => fn({ ...settings.get(plugin) })),
+        setSetting: async (key, value) => {
+          settings.set(plugin, { ...settings.get(plugin), [key]: value })
+          stored(plugin)
+        },
+        getData: async (key) => data.get(keyOf(key)),
+        watchData: (key, fn) => watch(plugin, key, () => fn(data.get(keyOf(key)))),
+        setData: async (key, value) => {
+          if (value === undefined) data.delete(keyOf(key))
+          else data.set(keyOf(key), value)
+          stored(plugin, key)
+        },
+        setPlaying: () => {},
+        shown: () => true,
+        onShownChange: () => () => {},
+      }
+    },
     async itemView(id) {
       const media = lib.byId.get(id)?.media ?? imported.get(id)
       return media ? { kind: media } : null

@@ -337,6 +337,30 @@ const watched =
     }
   }
 
+/**
+ * read で読んだいまの値を 1 回渡し、以降は on が知らせるたびに読み直して渡す。知らせには値を載せないものに使う。
+ * 読み直しが続いたときは最後に始めた読み直しの値だけを渡し、追い越された古い値で上書きしない。
+ */
+const reread =
+  <T>(read: () => Promise<T>, on: (load: () => void) => Promise<() => void>) =>
+  (fn: (v: T) => void) => {
+    let n = 0
+    let live = true
+    const load = () => {
+      const mine = ++n
+      read().then(
+        (v) => live && mine === n && fn(v),
+        (e: unknown) => console.warn('読み直せない', e),
+      )
+    }
+    const off = on(load)
+    void off.then(load)
+    return () => {
+      live = false
+      void off.then((f) => f())
+    }
+  }
+
 const jobs: JobActions = {
   list: () => invoke<JobStatus[]>('jobs'),
   stop: (id) => invoke('stop_job', { id }),
@@ -457,17 +481,29 @@ export function tauriBackend(): Backend {
   // 落としたもののパスは画面に渡さず、取り込むときまでここで持つ
   let dropped: string[] = []
 
-  const ownApi = (plugin: string): OwnApi => ({
-    ...ownedOps(ops, plugin),
-    settings: () => invoke('plugin_settings', { plugin }),
-    setSetting: (key, value) => setSetting(plugin, key, value),
-    getData: async (key) => (await invoke<string | null>('plugin_data', { plugin, key })) ?? undefined,
-    setData: (key, value) => invoke('set_plugin_data', { plugin, key, value: value ?? null }),
-    // 描いた画面の音と見えているかは、置いたタブのものに PluginView が差し替える
-    setPlaying: () => {},
-    shown: () => true,
-    onShownChange: () => () => {},
-  })
+  const ownApi = (plugin: string): OwnApi => {
+    const settings = () => invoke<Record<string, SettingValue>>('plugin_settings', { plugin })
+    const getData = async (key: string) => (await invoke<string | null>('plugin_data', { plugin, key })) ?? undefined
+    return {
+      ...ownedOps(ops, plugin),
+      settings,
+      watchSettings: reread(settings, (load) =>
+        listen<string[]>('plugin-settings', (e) => e.payload.includes(plugin) && load()),
+      ),
+      setSetting: (key, value) => setSetting(plugin, key, value),
+      getData,
+      watchData: (key, fn) =>
+        reread(
+          () => getData(key),
+          (load) => listen<Record<string, string[]>>('plugin-data', (e) => e.payload[plugin]?.includes(key) && load()),
+        )(fn),
+      setData: (key, value) => invoke('set_plugin_data', { plugin, key, value: value ?? null }),
+      // 描いた画面の音と見えているかは、置いたタブのものに PluginView が差し替える
+      setPlaying: () => {},
+      shown: () => true,
+      onShownChange: () => () => {},
+    }
+  }
 
   const uiApi = (item: UiItem, plugin: string): UiApi => ({
     item,

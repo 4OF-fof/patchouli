@@ -1782,7 +1782,9 @@ impl Registry {
             None => {
                 s.data.remove(key);
             }
-        })
+        })?;
+        crate::news::data_changed(&self.plugins[i].manifest.id, key);
+        Ok(())
     }
 
     /// models のうち使えるもの。
@@ -1827,16 +1829,16 @@ impl Registry {
         let v = decl
             .accept(value)
             .ok_or_else(|| format!("「{key}」の設定値が無効です：{value}"))?;
+        let id = &self.plugins[i].manifest.id;
         if matches!(decl.kind, SettingKind::Secret) {
-            return crate::secret::set(
-                &self.plugins[i].manifest.id,
-                key,
-                v.as_str().unwrap_or_default(),
-            );
+            crate::secret::set(id, key, v.as_str().unwrap_or_default())?;
+        } else {
+            self.store(i, |s| {
+                s.settings.insert(key.to_owned(), v);
+            })?;
         }
-        self.store(i, |s| {
-            s.settings.insert(key.to_owned(), v);
-        })
+        crate::news::settings_changed(id);
+        Ok(())
     }
 
     pub fn formats(&self) -> Vec<FormatInfo> {
