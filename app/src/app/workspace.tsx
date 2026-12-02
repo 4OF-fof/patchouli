@@ -1112,10 +1112,10 @@ export function createWorkspace(d: WorkspaceDeps) {
     if ((paneOf(t)?.tabs.length ?? 0) > 1) return ['right', 'down', 'window']
     return aloneInWindow(s) ? [] : ['window']
   }
-  /** タブの列の項目。together のどれかで音が鳴っているあいだは、アイコンをスピーカーにする。 */
-  const tabEntry = (t: Tab, together: readonly Tab[] = [t]): TabEntry => {
+  /** タブの列の項目。group のどれかで音が鳴っているあいだは、アイコンをスピーカーにする。 */
+  const tabEntry = (t: Tab, group: readonly Tab[] = [t]): TabEntry => {
     const v = t.stack().at(-1) ?? { s: 'all' }
-    return { id: t.id, label: labelOf(v), icon: together.some((x) => x.playing()) ? 'volume' : iconOf(v) }
+    return { id: t.id, label: labelOf(v), icon: group.some((x) => x.playing()) ? 'volume' : iconOf(v) }
   }
   const tabsIn = (ids: readonly number[]) => ids.flatMap((id) => pool.get(id) ?? [])
   /**
