@@ -29,6 +29,7 @@ export const opFolderOf = (lib: Library, id: string): OpFolder | undefined => {
       name: f.name,
       type: f.type,
       parent: f.parent,
+      path: lib.folderPath(f.id).map((x) => x.name),
       count: lib.inPlace({ folder: f.id }).length,
     }
   )

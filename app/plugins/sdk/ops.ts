@@ -53,6 +53,8 @@ export interface OpFolder {
   type: string | null
   /** 親のフォルダの ID。ライブラリの直下なら null。 */
   parent: string | null
+  /** 外側のフォルダから順の名前。最後はこのフォルダの name。 */
+  path: string[]
   /** 直下の素材とノートの数。 */
   count: number
 }

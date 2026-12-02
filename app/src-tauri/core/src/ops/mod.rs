@@ -268,22 +268,24 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
         for f in s.items.iter().filter_map(|i| i.folder.as_deref()) {
             *counts.entry(f).or_default() += 1;
         }
+        let by = folders_by(&s.folders);
         let folders: Vec<Value> = s
             .folders
             .iter()
             .filter(|f| kind.is_none() || f.kind == kind)
-            .map(|f| folder_out(f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
+            .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
             .collect();
         return Ok(json!({ "folders": folders }));
     }
     if method == "folders.create" {
         let kind = opt_text(p, "type").filter(|k| !k.is_empty());
         let at = place(p);
-        let f = with(cur, |l| {
-            l.create_folder(&text(p, "name")?, &at, kind.as_deref())
+        let (f, all) = with(cur, |l| {
+            let f = l.create_folder(&text(p, "name")?, &at, kind.as_deref())?;
+            Ok((f, l.cache().folders()?))
         })?;
         emit_folders(core)?;
-        return Ok(folder_out(&f, 0));
+        return Ok(folder_out(&folders_by(&all), &f, 0));
     }
     let id = text(p, "id")?;
     match method {
@@ -555,13 +557,27 @@ fn refs(cur: &Current) -> Result<Refs, String> {
     with(cur, |l| Ok(Refs::new(&l.cache().folders()?)))
 }
 
-/// フォルダの一覧と、作ったフォルダの返り値。
-fn folder_out(f: &StoredFolder, count: usize) -> Value {
+fn folders_by(all: &[StoredFolder]) -> HashMap<&str, &StoredFolder> {
+    all.iter().map(|f| (f.id.as_str(), f)).collect()
+}
+
+/// フォルダの一覧と、作ったフォルダの返り値。by はライブラリのすべてのフォルダ。
+fn folder_out(by: &HashMap<&str, &StoredFolder>, f: &StoredFolder, count: usize) -> Value {
+    let mut path = vec![f.name.as_str()];
+    let mut parent = f.parent.as_deref();
+    while let Some(p) = parent.and_then(|id| by.get(id))
+        && path.len() <= by.len()
+    {
+        path.push(&p.name);
+        parent = p.parent.as_deref();
+    }
+    path.reverse();
     json!({
         "id": f.id,
         "name": f.name,
         "type": f.kind,
         "parent": f.parent,
+        "path": path,
         "count": count,
     })
 }
