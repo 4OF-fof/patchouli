@@ -161,6 +161,7 @@ export function App(props: AppProps) {
     spaces,
     setSpaces,
     spaceOf,
+    paneOf,
     winOf,
     mainSpace,
     stack,
@@ -645,11 +646,15 @@ export function App(props: AppProps) {
             closePeek()
             setCurrentTab(openTab(list))
           }}
-          onSplit={(side) => {
-            const list = (peek() ?? []).map(unpeeked)
-            closePeek()
-            openBeside(side, () => openTab(list))
-          }}
+          onSplit={
+            paneOf(currentTab())
+              ? (side) => {
+                  const list = (peek() ?? []).map(unpeeked)
+                  closePeek()
+                  openBeside(side, () => openTab(list))
+                }
+              : undefined
+          }
           onOpenDefault={
             backend.openUrl && peekUrl(top()) !== undefined
               ? () => {
