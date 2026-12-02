@@ -22,7 +22,8 @@ import { noteSyntax as syntaxFor } from '../editor/codeView'
 import { embedOf as embedFor } from '../editor/embed'
 import { messageOf } from './notice'
 
-const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.length : 0)
+// プラグインを読み直すときに待つもの
+const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.length + w.inspections.length : 0)
 
 /** 読み直した一覧のうち、中身が前と同じものは前のものを使う。変わっていない画面を作り直さないため */
 const sameAs = <T,>(prev: readonly T[], next: T[]): T[] => {
@@ -295,12 +296,9 @@ export function createPlugins(d: PluginsDeps) {
       wait = a === 'wait'
     }
     setReloading({ step: wait && work > 0 ? 'wait' : 'load', quiet })
-    const poll = window.setInterval(() => {
-      if (reloading()?.step === 'wait')
-        void backend
-          .pluginWork?.()
-          .then((w) => reloading()?.step === 'wait' && setReloading({ step: 'wait', work: workCount(w) }))
-    }, 500)
+    const stopWork = backend.watchWork?.(
+      (w) => reloading()?.step === 'wait' && setReloading({ step: 'wait', work: workCount(w) }),
+    )
     try {
       const o = await backend.reloadPlugins(wait)
       const suggestions = d.suggestions()
@@ -315,7 +313,7 @@ export function createPlugins(d: PluginsDeps) {
     } catch (e) {
       notify(`プラグインの読み込みに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
     } finally {
-      clearInterval(poll)
+      stopWork?.()
       setReloading(undefined)
     }
   }

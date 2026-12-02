@@ -55,6 +55,8 @@ pub fn push(plugin: &str, level: Level, text: &str) {
         lines.pop_front();
     }
     lines.push_back(line);
+    drop(logs);
+    crate::news::log_added(plugin);
 }
 
 pub fn warn(plugin: &str, text: &str) {

@@ -214,8 +214,7 @@ export function createBackground(d: BackgroundDeps) {
   const [jobs, setJobs] = createSignal<JobStatus[]>([])
   if (backend.jobs) {
     const j = backend.jobs
-    void j.list().then(setJobs, (e: unknown) => console.warn('job を読めない', e))
-    onCleanup(j.onChange(setJobs))
+    onCleanup(j.watch(setJobs))
     onCleanup(j.onFailed((f) => notify(`プラグイン「${f.plugin}」の処理に失敗しました：${f.message}`, 'error')))
   }
   const stopJob = (id: number) =>
@@ -245,18 +244,15 @@ export function createBackground(d: BackgroundDeps) {
   const seenItems = backend.seenItems && watchSeen((ids) => backend.seenItems?.(ids))
   const openItem = backend.openedItems && watchOpened((ids) => backend.openedItems?.(ids))
   const [checking, setChecking] = createSignal(false)
-  if (backend.pluginWork || backend.checking) {
-    const poll = window.setInterval(() => {
-      void backend.pluginWork?.().then((w) => {
-        making.update(w.thumbnails)
-        waves.update(w.waveforms)
-        hooking.update(w.hooks)
-        inspecting.update(w.inspections)
-      })
-      void backend.checking?.().then(setChecking)
-    }, 1000)
-    onCleanup(() => clearInterval(poll))
-  }
+  const stopWork =
+    backend.watchWork?.((w) => {
+      making.update(w.thumbnails)
+      waves.update(w.waveforms)
+      hooking.update(w.hooks)
+      inspecting.update(w.inspections)
+      setChecking(w.checking)
+    }) ?? (() => {})
+  onCleanup(stopWork)
   const working = (
     key: string,
     icon: IconRef,

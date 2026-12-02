@@ -68,11 +68,6 @@ pub async fn choose_library(app: AppHandle, core: State<'_, Core>) -> Result<boo
     Ok(true)
 }
 
-#[tauri::command]
-pub fn checking() -> bool {
-    patchouli_core::library::api::checking()
-}
-
 /// 画面が開いている項目。裏の処理でいちばん先にする。
 #[tauri::command]
 pub fn opened_items(ids: Vec<String>) {

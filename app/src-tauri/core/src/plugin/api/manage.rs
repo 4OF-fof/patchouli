@@ -56,12 +56,15 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
     Ok(opened)
 }
 
-/// 裏で作っているか、作るのを待っているものの ID。
+/// 裏で作っているか、作るのを待っているものの ID と、ライブラリを確かめ直しているか。変わったら news で知らせる。
 #[derive(Serialize)]
 pub struct Work {
     thumbnails: Vec<String>,
     waveforms: Vec<String>,
     inspections: Vec<String>,
+    /// フックを待っているものと、いま渡しているもの。
+    hooks: Vec<String>,
+    checking: bool,
 }
 
 pub fn plugin_work() -> Work {
@@ -69,6 +72,8 @@ pub fn plugin_work() -> Work {
         thumbnails: thumb::pending_items(),
         waveforms: thumb::pending_waves(),
         inspections: plugin::inspect::pending(),
+        hooks: hooks::pending(),
+        checking: library::api::checking(),
     }
 }
 
@@ -83,11 +88,6 @@ pub fn stop_plugin_work(part: Option<Part>) {
             plugin::inspect::stop();
         }
     }
-}
-
-/// フックを待っているものと、いま渡しているものの ID。
-pub fn hook_work() -> Vec<String> {
-    hooks::pending()
 }
 
 pub fn stop_hooks() {

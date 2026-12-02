@@ -68,6 +68,7 @@ impl Core {
         if let Ok(s) = settings::app_settings(&core) {
             settings::apply(&s);
         }
+        crate::news::start(core.clone());
         core
     }
 

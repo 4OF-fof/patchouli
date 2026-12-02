@@ -315,16 +315,40 @@ const setSetting = (plugin: string, key: string, value: SettingValue) =>
 
 const unlistenOf = (off: Promise<() => void>) => () => void off.then((f) => f())
 
+/** command で読んだいまの値を 1 回渡し、以降は event で届く値を渡す。読み終える前に event が届いたら、読んだ値は古いので渡さない。 */
+const watched =
+  <T>(command: string, event: string) =>
+  (fn: (v: T) => void) => {
+    let heard = false
+    let live = true
+    const off = listen<T>(event, (e) => {
+      heard = true
+      fn(e.payload)
+    })
+    void off
+      .then(() => invoke<T>(command))
+      .then(
+        (v) => live && !heard && fn(v),
+        (e: unknown) => console.warn(`${command} を読めない`, e),
+      )
+    return () => {
+      live = false
+      void off.then((f) => f())
+    }
+  }
+
 const jobs: JobActions = {
   list: () => invoke<JobStatus[]>('jobs'),
   stop: (id) => invoke('stop_job', { id }),
   onChange: (fn) => unlistenOf(listen<JobStatus[]>('plugin-jobs', (e) => fn(e.payload))),
+  watch: watched<JobStatus[]>('jobs', 'plugin-jobs'),
   onFailed: (fn) => unlistenOf(listen<JobFailed>('job-failed', (e) => fn(e.payload))),
 }
 
 const pluginLogs: PluginLogActions = {
   list: (plugin) => invoke('plugin_logs', { plugin }),
   clear: (plugin) => invoke('clear_plugin_logs', { plugin }),
+  onAdded: (fn) => unlistenOf(listen<string[]>('plugin-logs', (e) => fn(e.payload))),
 }
 
 /** pluginUrl で作った URL のプラグインの ID。 */
@@ -602,10 +626,8 @@ export function tauriBackend(): Backend {
       await Promise.all([listenThumbs(), listenChanges(), listenSuggestions(), listenOpens()])
       return openedOf(await invoke<TauriLibrary>('open_library'))
     },
-    async pluginWork() {
-      const work = await invoke<Omit<PluginWork, 'hooks'>>('plugin_work')
-      return { ...work, hooks: await invoke<string[]>('hook_work') }
-    },
+    pluginWork: () => invoke<PluginWork>('plugin_work'),
+    watchWork: watched<PluginWork>('plugin_work', 'work'),
     onHookFailed: (fn) => unlistenOf(listen<HookFailed>('hook-failed', (e) => fn(e.payload))),
     jobs,
     pluginLogs,
@@ -615,7 +637,6 @@ export function tauriBackend(): Backend {
     },
     openedItems: (ids) => void invoke('opened_items', { ids }),
     seenItems: (ids) => void invoke('seen_items', { ids }),
-    checking: () => invoke<boolean>('checking'),
     async reloadPlugins(wait) {
       return openedOf(await invoke<TauriLibrary>('reload_plugins', { wait }))
     },

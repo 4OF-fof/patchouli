@@ -272,6 +272,7 @@ fn enqueue(core: &Core, tasks: Vec<Task>) {
             }
         }
     }
+    crate::news::work_changed();
     if !WORKING.swap(true, Ordering::AcqRel) {
         let core = core.clone();
         background::spawn(&WORK, move || work(&core));
@@ -302,6 +303,7 @@ pub fn stop() {
         q.clear();
     }
     STOP.store(true, Ordering::Relaxed);
+    crate::news::work_changed();
 }
 
 /// details と inspect を作る裏の処理。プラグインを読み直すときは、頼まれたら作り終えるのを待つ。
@@ -346,10 +348,12 @@ fn work(core: &Core) {
         if let Ok(mut r) = RUNNING.lock() {
             *r = Some(task.item.id.clone());
         }
+        crate::news::work_changed();
         run(core, &mut runner, &task);
         if let Ok(mut r) = RUNNING.lock() {
             *r = None;
         }
+        crate::news::work_changed();
     }
 }
 

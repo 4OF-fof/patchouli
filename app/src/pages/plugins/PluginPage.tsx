@@ -161,7 +161,7 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
 
 const clock = (t: number) => new Date(t).toLocaleTimeString('ja-JP', { hour12: false })
 
-/** 開発者モードのとき、プラグインの直近のログを出す。開いているあいだは読み直し続ける。 */
+/** 開発者モードのとき、プラグインの直近のログを出す。開いているあいだは、行が増えるたびに読み直す。 */
 function Logs(props: { plugin: string }) {
   const backend = useBackend()
   const logs = backend.pluginLogs
@@ -174,10 +174,10 @@ function Logs(props: { plugin: string }) {
     )
   const load = () => void logs?.list(props.plugin).then(setLines, () => {})
   createEffect(dev, (on) => {
-    if (!on) return undefined
+    if (!on || !logs) return undefined
+    const off = logs.onAdded((plugins) => plugins.includes(props.plugin) && load())
     load()
-    const t = window.setInterval(load, 1000)
-    return () => clearInterval(t)
+    return off
   })
   const clear = async () => {
     await logs?.clear(props.plugin)

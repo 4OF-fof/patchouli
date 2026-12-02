@@ -169,6 +169,8 @@ export interface JobActions {
   list(): Promise<JobStatus[]>
   stop(id: number): Promise<void>
   onChange(fn: (jobs: JobStatus[]) => void): () => void
+  /** いまの job を 1 回渡し、以降は変わるたびに渡す。 */
+  watch(fn: (jobs: JobStatus[]) => void): () => void
   onFailed(fn: (f: JobFailed) => void): () => void
 }
 
@@ -184,6 +186,8 @@ export interface PluginLog {
 export interface PluginLogActions {
   list(plugin: string): Promise<PluginLog[]>
   clear(plugin: string): Promise<void>
+  /** ログに行が増えるたびに、増えたプラグインの ID を渡す。 */
+  onAdded(fn: (plugins: string[]) => void): () => void
 }
 
 /** 素材の詳細欄に足す、プラグインの inspect の節。label はスクリプトの inspect.label か、プラグインの名前。 */
@@ -460,6 +464,8 @@ export interface PluginWork {
   hooks: string[]
   /** inspect を待っているもの。 */
   inspections: string[]
+  /** ライブラリを確かめ直している。 */
+  checking: boolean
 }
 
 export interface ArchiveEntry {
@@ -564,6 +570,8 @@ export interface Backend {
   plugins(): Promise<PluginReport>
   pluginActions?: PluginActions
   pluginWork?(): Promise<PluginWork>
+  /** いまの PluginWork を 1 回渡し、以降は変わるたびに渡す。 */
+  watchWork?(fn: (w: PluginWork) => void): () => void
   stopPluginWork?(part?: 'thumbnail' | 'waveform' | 'hook' | 'inspect'): Promise<void>
   onHookFailed?(fn: (f: HookFailed) => void): () => void
   jobs?: JobActions
@@ -572,7 +580,6 @@ export interface Backend {
   openedItems?(ids: string[]): void
   /** 一覧に見えている項目。裏の処理で、開いている項目の次にする。 */
   seenItems?(ids: string[]): void
-  checking?(): Promise<boolean>
   reloadPlugins?(wait: boolean): Promise<Opened>
   /** image の url が blob のときは、使い終わったら呼び出し元で revoke する。 */
   itemView?: (id: string) => Promise<ItemView | null>

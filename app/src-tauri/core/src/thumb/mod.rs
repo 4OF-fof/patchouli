@@ -601,10 +601,13 @@ pub fn stop_waves() {
 
 fn set_pending(job: &Job, on: bool) {
     if let Ok(mut p) = pending_ids(job.work).lock() {
-        if on {
-            p.insert(job.id.clone());
+        let changed = if on {
+            p.insert(job.id.clone())
         } else {
-            p.remove(&job.id);
+            p.remove(&job.id)
+        };
+        if changed {
+            crate::news::work_changed();
         }
     }
 }

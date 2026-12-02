@@ -276,11 +276,6 @@ pub fn stop_plugin_work(part: Option<patchouli_core::plugin::Part>) {
 }
 
 #[tauri::command]
-pub fn hook_work() -> Vec<String> {
-    patchouli_core::plugin::api::manage::hook_work()
-}
-
-#[tauri::command]
 pub fn stop_hooks() {
     patchouli_core::plugin::api::manage::stop_hooks()
 }

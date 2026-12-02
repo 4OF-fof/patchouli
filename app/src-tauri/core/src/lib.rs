@@ -10,6 +10,7 @@ pub mod framed;
 pub mod library;
 pub mod link;
 pub mod net;
+pub mod news;
 pub mod ops;
 pub mod plugin;
 pub mod priority;

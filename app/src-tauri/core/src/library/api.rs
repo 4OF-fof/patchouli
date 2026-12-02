@@ -167,12 +167,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         crate::plugin::inspect::plan(core);
     }
     if checking {
-        CHECKING.fetch_add(1, Ordering::Relaxed);
-        let core = core.clone();
-        background::spawn(&library::WORK, move || {
-            check(&core, id, &root, &plugins, &cache, &thumbs);
-            CHECKING.fetch_sub(1, Ordering::Relaxed);
-        });
+        start_check(core, id, root, plugins, cache, thumbs);
     }
     Ok(opened)
 }
@@ -213,7 +208,26 @@ pub fn checking() -> bool {
     CHECKING.load(Ordering::Relaxed) > 0
 }
 
-pub fn check(
+/// 裏でライブラリを確かめ直す。確かめているあいだは checking が true になる。
+fn start_check(
+    core: &Core,
+    id: u64,
+    root: PathBuf,
+    plugins: Arc<Registry>,
+    cache: Arc<Cache>,
+    thumbs: PathBuf,
+) {
+    CHECKING.fetch_add(1, Ordering::Relaxed);
+    crate::news::work_changed();
+    let core = core.clone();
+    background::spawn(&library::WORK, move || {
+        check(&core, id, &root, &plugins, &cache, &thumbs);
+        CHECKING.fetch_sub(1, Ordering::Relaxed);
+        crate::news::work_changed();
+    });
+}
+
+pub(crate) fn check(
     core: &Core,
     id: u64,
     root: &Path,
@@ -746,12 +760,7 @@ pub fn recheck(core: &Core) -> Result<(), String> {
             s.thumbs.clone(),
         ))
     })?;
-    let core = core.clone();
-    CHECKING.fetch_add(1, Ordering::Relaxed);
-    background::spawn(&library::WORK, move || {
-        check(&core, id, &root, &plugins, &cache, &thumbs);
-        CHECKING.fetch_sub(1, Ordering::Relaxed);
-    });
+    start_check(core, id, root, plugins, cache, thumbs);
     Ok(())
 }
 

@@ -71,6 +71,7 @@ pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
             }
         }
     }
+    crate::news::work_changed();
     if !WORKING.swap(true, Ordering::AcqRel) {
         let core = core.clone();
         background::spawn(&WORK, move || work(&core));
@@ -97,6 +98,7 @@ pub fn stop() {
         q.clear();
     }
     STOP.store(true, Ordering::Relaxed);
+    crate::news::work_changed();
 }
 
 /// フックに渡す裏の処理。渡すたびにいまのプラグインを使うので、プラグインを読み直しても続ける。
@@ -129,10 +131,12 @@ fn work(core: &Core) {
         if let Ok(mut r) = RUNNING.lock() {
             *r = Some(job.id.clone());
         }
+        crate::news::work_changed();
         run(core, &mut runner, &job);
         if let Ok(mut r) = RUNNING.lock() {
             *r = None;
         }
+        crate::news::work_changed();
     }
 }
 

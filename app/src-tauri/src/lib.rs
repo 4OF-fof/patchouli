@@ -17,7 +17,6 @@ pub fn run() {
         Box::new(tauri::generate_handler![
             commands::library::open_library,
             commands::library::choose_library,
-            commands::library::checking,
             commands::library::export_items,
             commands::library::inspect_drop,
             commands::library::import_files,
@@ -78,7 +77,6 @@ pub fn run() {
             commands::plugin::reload_plugins,
             commands::plugin::plugin_work,
             commands::plugin::stop_plugin_work,
-            commands::plugin::hook_work,
             commands::plugin::stop_hooks,
             commands::plugin::plugins,
             commands::plugin::prepare_plugin,
