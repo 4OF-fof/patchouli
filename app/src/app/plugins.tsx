@@ -4,8 +4,8 @@ import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
 import type { OpenIn } from '../shell/tabs/newTab'
-import { Presence, msOf } from '@patchouli/motion'
-import { type Host, HostProvider, Toast, type ToastInit, type ToastLevel } from '@patchouli/ui'
+import { Presence } from '@patchouli/motion'
+import { type Host, HostProvider, Toast, type ToastInit, type ToastLevel, useDelayed } from '@patchouli/ui'
 import { Picker } from '../shell/search/Picker'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
@@ -266,6 +266,13 @@ export function createPlugins(d: PluginsDeps) {
     </Presence>
   )
   const [reloading, setReloading] = createSignal<{ step: 'ask' | 'wait' | 'load'; work?: number; quiet?: boolean }>()
+  // すぐ終わる読み込みで画面を暗くしないよう、読み込んでいるあいだの表示は時間がかかったときだけ出す
+  const slowLoad = useDelayed(() => reloading()?.step === 'load' && !reloading()?.quiet, '--delay-busy')
+  /** 出している再読み込みの表示 */
+  const shownReload = () => {
+    const r = reloading()
+    return r && (r.step !== 'load' || slowLoad()) ? r : undefined
+  }
   let answer: ((a: 'wait' | 'stop') => void) | undefined
   /** quiet のときは、読み込んでいるあいだの表示を出さない。 */
   const reloadPlugins = async (quiet?: boolean) => {
@@ -282,17 +289,7 @@ export function createPlugins(d: PluginsDeps) {
       answer = undefined
       wait = a === 'wait'
     }
-    setReloading({ step: wait && work > 0 ? 'wait' : 'load', quiet: true })
-    // すぐ終わる読み込みで画面を暗くしないよう、読み込んでいるあいだの表示は時間がかかったときだけ出す
-    const slow = quiet
-      ? undefined
-      : window.setTimeout(
-          () => {
-            const r = reloading()
-            if (r?.step === 'load') setReloading({ ...r, quiet: false })
-          },
-          msOf(document.documentElement, '--delay-busy'),
-        )
+    setReloading({ step: wait && work > 0 ? 'wait' : 'load', quiet })
     const poll = window.setInterval(() => {
       if (reloading()?.step === 'wait')
         void backend
@@ -314,7 +311,6 @@ export function createPlugins(d: PluginsDeps) {
     } catch (e) {
       notify(`プラグインの読み込みに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
     } finally {
-      clearTimeout(slow)
       clearInterval(poll)
       setReloading(undefined)
     }
@@ -432,7 +428,7 @@ export function createPlugins(d: PluginsDeps) {
     drawn,
     reloadNotice,
     itemPicker,
-    reloading,
+    reloading: shownReload,
     reloadPlugins,
     answerReload: (a: 'wait' | 'stop') => answer?.(a),
     blockerOf,

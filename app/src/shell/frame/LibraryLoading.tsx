@@ -1,19 +1,13 @@
-import { Show, createSignal, onSettled } from 'solid-js'
-import { msOf } from '@patchouli/motion'
-import { Spinner } from '@patchouli/ui'
+import { Show } from 'solid-js'
+import { Spinner, useDelayed } from '@patchouli/ui'
 import { WindowButtons } from '@patchouli/frame'
 import styles from './LibraryLoading.module.css'
 
 /** ライブラリを開いているあいだアプリの代わりに出す画面。すぐ開けたときのちらつきを防ぐため、スピナーは少し待ってから出す。 */
 export function LibraryLoading() {
-  let root!: HTMLDivElement
-  const [slow, setSlow] = createSignal(false)
-  onSettled(() => {
-    const t = window.setTimeout(() => setSlow(true), msOf(root, '--delay-busy'))
-    return () => clearTimeout(t)
-  })
+  const slow = useDelayed(() => true, '--delay-busy')
   return (
-    <div ref={root} class={styles.root}>
+    <div class={styles.root}>
       <header class={styles.top} data-tauri-drag-region>
         <span class={styles.drag} data-tauri-drag-region />
         <WindowButtons />

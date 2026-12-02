@@ -13,7 +13,7 @@ import {
 } from 'solid-js'
 import { type Services, useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { LinkShown } from '../../backend/types'
-import { Button, Chip, Spinner, useSeen } from '@patchouli/ui'
+import { Button, Chip, Spinner, useDelayed, useSeen } from '@patchouli/ui'
 import { AudioPlayer } from '../../media/AudioPlayer/AudioPlayer'
 import { ImageZoom } from '../../media/ImageZoom/ImageZoom'
 import { PluginView } from '../../media/PluginView/PluginView'
@@ -28,7 +28,7 @@ import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Blocker, ItemView } from '../../plugins/types'
 import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
-import { type Motion, animate, msOf, reduced, timing } from '@patchouli/motion'
+import { type Motion, animate, reduced, timing } from '@patchouli/motion'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
 import { createViews } from './views'
@@ -252,16 +252,7 @@ export function Stage(props: StageProps) {
     if (looks()[1] === l) put([l])
   }
   // 裏で読んでいるものが手間取るときだけ、待っていることを示す
-  const [slow, setSlow] = createSignal(false)
-  createEffect(
-    () => looks().length > 1,
-    (waiting) => {
-      setSlow(false)
-      if (!waiting) return undefined
-      const t = window.setTimeout(() => setSlow(true), msOf(root, '--delay-busy'))
-      return () => clearTimeout(t)
-    },
-  )
+  const slow = useDelayed(() => looks().length > 1, '--delay-busy')
   /** WebView のデコーダーで読めなかったものの src。 */
   const [broken, setBroken] = createSignal<string>()
   const undecoded = () => {

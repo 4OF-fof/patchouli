@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, isPending, latest, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { isFolderItem } from '../../model/folder'
@@ -10,7 +10,7 @@ import type { ItemDetails } from '../../plugins/types'
 import { usePage } from '../../shell/page'
 import { PlacePicker } from '../../shell/places/PlacePicker'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
-import { Chip, Icon, IconButton, TagPicker, ariaBool } from '@patchouli/ui'
+import { Chip, Icon, IconButton, TagPicker, ariaBool, useDelayed } from '@patchouli/ui'
 import styles from './fields.module.css'
 
 /** 「JPEG 画像」のように、拡張子と受け持つプラグインの名前を並べる。ノートは「ノート」 */
@@ -24,44 +24,25 @@ export const kindOf = (lib: Library, it: Item) =>
 /** 前の項目の値を残す長さ。読み終えるまで空にすると、送るたびに欄が消えて点滅する */
 const KEEP_MS = 200
 
-/** 項目ごとに読む値。読み終えるまでは前の項目の値を残し、KEEP_MS を過ぎたら空にする */
+/** 項目ごとに読む値。読み終えるまでは前の項目の値を残し、続けて KEEP_MS 待っても読み終えなければ空にする */
 export function useLoaded<T>(id: () => string | undefined, load: (id: string) => Promise<T> | undefined) {
-  const [value, setValue] = createSignal<T>()
-  let clear: ReturnType<typeof setTimeout> | undefined
-  const settle = (v: T | undefined) => {
-    clearTimeout(clear)
-    clear = undefined
-    setValue(() => v)
-  }
-  createEffect(id, (i) => {
-    let live = true
-    const got = i === undefined ? undefined : load(i)
-    if (!got) {
-      settle(undefined)
-      return undefined
-    }
-    // 続けて送っている間は、最初に送ったときから数える
-    clear ??= setTimeout(() => settle(undefined), KEEP_MS)
-    void got.then(
-      (v) => live && settle(v),
-      () => live && settle(undefined),
-    )
-    return () => {
-      live = false
-    }
-  })
-  onCleanup(() => clearTimeout(clear))
-  return value
+  const value = createMemo<T | undefined>(
+    () => {
+      const i = id()
+      return i === undefined ? undefined : untrack(() => load(i))?.catch(() => undefined)
+    },
+    { loadingValue: undefined },
+  )
+  const stale = useDelayed(() => isPending(value), KEEP_MS)
+  return () => (stale() ? undefined : latest(value))
 }
 
 /** ファイルの大きさと、プラグインが足す詳細。取れない環境では undefined のまま。ショートカットは取り直した行が届いたら差し替える */
 export function useDetails(id: () => string | undefined) {
   const backend = useBackend()
-  const [fresh, setFresh] = createSignal<{ id: string; rows: ItemDetails['rows'] }>()
-  const loaded = useLoaded<ItemDetails>(id, (i) => {
-    setFresh(undefined)
-    return backend.itemDetails?.(i)
-  })
+  const loaded = useLoaded<ItemDetails>(id, (i) => backend.itemDetails?.(i))
+  // 項目を替えたら、前に届いた行は捨てる
+  const [fresh, setFresh] = createSignal<{ id: string; rows: ItemDetails['rows'] } | undefined>(() => (id(), undefined))
   onCleanup(backend.onDetails?.((i, rows) => setFresh({ id: i, rows })) ?? (() => {}))
   return () => {
     const d = loaded()

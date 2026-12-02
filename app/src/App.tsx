@@ -722,7 +722,7 @@ export function App(props: AppProps) {
                             />
                           )}
                         </Presence>
-                        <Presence when={reloading()?.step !== 'load' || !reloading()?.quiet ? reloading() : undefined}>
+                        <Presence when={reloading()}>
                           {(r) => (
                             <ReloadDialog
                               step={r().step}
