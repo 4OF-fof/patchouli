@@ -48,7 +48,8 @@ export interface TidyDecision {
 
 export interface EditsDeps {
   backend: Backend
-  lib: Accessor<Library>
+  /** ライブラリの値。作り直したものを setLib に渡す */
+  value: Accessor<Library>
   setLib: Setter<Library>
   smartFolders: Accessor<SmartFolder[]>
   setSmartFolders: (f: SmartFolder[]) => void
@@ -66,11 +67,11 @@ export interface EditsDeps {
 
 /** 項目・タグ・フォルダを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
-  const { backend, lib, setLib, smartFolders, setSmartFolders, saveState } = d
+  const { backend, value, setLib, smartFolders, setSmartFolders, saveState } = d
   const { selection, eachView, go, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
-    const it = lib().byId.get(id)
+    const it = value().byId.get(id)
     if (!it) return
     const undo: Partial<Item> = Object.fromEntries(Object.entries(it).filter(([k]) => k in change))
     changeFile(id, change, undo, async () => {
@@ -84,7 +85,7 @@ export function createEdits(d: EditsDeps) {
   onSettled(() => void backend.tagHistory?.().then(setRecentTags, failLoad))
 
   const tagItem = (id: string, tag: string, on: boolean) => {
-    const tags = lib().byId.get(id)?.tags ?? []
+    const tags = value().byId.get(id)?.tags ?? []
     if (on) {
       const next = [tag, ...recentTags().filter((t) => t !== tag)].slice(0, 8)
       setRecentTags(next)
@@ -97,7 +98,7 @@ export function createEdits(d: EditsDeps) {
     )
   }
   const setAliases = (id: string, aliases: string[]) => {
-    const old = lib().byId.get(id)?.aliases ?? []
+    const old = value().byId.get(id)?.aliases ?? []
     editItem(
       id,
       { aliases },
@@ -116,7 +117,7 @@ export function createEdits(d: EditsDeps) {
     persist(async () => {
       try {
         const done = await run()
-        if (done) setLib(withChanged(lib(), [done], []))
+        if (done) setLib(withChanged(value(), [done], []))
       } catch (e) {
         put(undo)
         throw e
@@ -124,20 +125,20 @@ export function createEdits(d: EditsDeps) {
     })
   }
   const moveItem = (id: string, to: ItemPlace) => {
-    const it = lib().byId.get(id)
+    const it = value().byId.get(id)
     if (it && !samePlace(it, to)) changeFile(id, { ...to }, placeOf(it), () => backend.moveItem(id, to))
   }
   // 1 件ずつ動かし、動かせなかったものは元に戻して名前を知らせる。
   // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、結果は一定の間隔でまとめて反映する
   const moveItems = (ids: string[], to: ItemPlace) => {
-    const its = ids.flatMap((id) => lib().byId.get(id) ?? []).filter((it) => !samePlace(it, to))
+    const its = ids.flatMap((id) => value().byId.get(id) ?? []).filter((it) => !samePlace(it, to))
     if (its.length <= 1) {
       if (its[0]) moveItem(its[0].id, to)
       return
     }
     setLib(
       withChanged(
-        lib(),
+        value(),
         its.map((it) => ({ ...it, ...to })),
         [],
       ),
@@ -148,7 +149,7 @@ export function createEdits(d: EditsDeps) {
       let changed: Item[] = []
       let shown = performance.now()
       const show = () => {
-        if (changed.length) setLib(withChanged(lib(), changed, []))
+        if (changed.length) setLib(withChanged(value(), changed, []))
         changed = []
         shown = performance.now()
       }
@@ -157,14 +158,14 @@ export function createEdits(d: EditsDeps) {
           const done = await backend.moveItem(it.id, to)
           if (done) changed.push(done)
         } catch {
-          const now = lib().byId.get(it.id)
+          const now = value().byId.get(it.id)
           if (now) changed.push({ ...now, ...placeOf(it) })
           failed.push(it)
         }
         if (performance.now() - shown >= MOVE_SHOW_MS) show()
       }
       show()
-      const place = `「${lib().placeName(to) ?? 'フォルダなし'}」へ`
+      const place = `「${value().placeName(to) ?? 'フォルダなし'}」へ`
       const moved = its.length - failed.length
       if (failed.length)
         notify(
@@ -174,52 +175,52 @@ export function createEdits(d: EditsDeps) {
       else notify(`${moved} 件を${place}移動しました`, 'success')
     })
   }
+  /** 戻り値は、承認する前のタグと場所に戻す処理。 */
   const approveTags = (id: string, decision: TidyDecision) => {
-    const it = lib().byId.get(id)
-    if (!it) return
-    const add = decision.tags.filter((t) => !it.tags.includes(t))
-    if (add.length) editItem(id, { tags: [...it.tags, ...add] }, { tags: { add } })
+    const before = value().byId.get(id)
+    if (!before) return () => {}
+    const add = decision.tags.filter((t) => !before.tags.includes(t))
+    if (add.length) editItem(id, { tags: [...before.tags, ...add] }, { tags: { add } })
     if (decision.place) moveItem(id, decision.place)
     const decisions = backend.tagDecisions
     if (decisions) persist(() => decisions.record(id, decision.tags, decision.rejected))
-  }
-  const undoTags = (before: Item) => {
-    const it = lib().byId.get(before.id)
-    if (!it) return
-    const remove = it.tags.filter((t) => !before.tags.includes(t))
-    if (remove.length) editItem(it.id, { tags: before.tags }, { tags: { remove } })
-    moveItem(it.id, placeOf(before))
-    const decisions = backend.tagDecisions
-    if (decisions) persist(() => decisions.undo(it.id))
+    return () => {
+      const it = value().byId.get(id)
+      if (!it) return
+      const remove = it.tags.filter((t) => !before.tags.includes(t))
+      if (remove.length) editItem(id, { tags: before.tags }, { tags: { remove } })
+      moveItem(id, placeOf(before))
+      if (decisions) persist(() => decisions.undo(id))
+    }
   }
   const tagItems = (ids: string[], tag: string, on: boolean) => {
-    for (const id of ids) if (lib().byId.get(id)?.tags.includes(tag) !== on) tagItem(id, tag, on)
+    for (const id of ids) if (value().byId.get(id)?.tags.includes(tag) !== on) tagItem(id, tag, on)
   }
   const renameItem = (id: string, name: string) => {
-    const it = lib().byId.get(id)
+    const it = value().byId.get(id)
     if (it && it.name !== name) changeFile(id, { name }, { name: it.name }, () => backend.renameItem(id, name))
   }
 
   // 画面からはすぐに消し、ごみ箱へは「元に戻す」の通知が消えてから移す。窓を閉じるときは待たずに移す
   const deleteItems = (ids: string[]) => {
     const del = backend.deleteItem
-    const its = ids.flatMap((id) => lib().byId.get(id) ?? [])
+    const its = ids.flatMap((id) => value().byId.get(id) ?? [])
     if (!del || !its.length) return
-    const pins = lib().pins
+    const pins = value().pins
     const pinned = its.some((it) => pins.includes(it.id))
     const restore = (back: Item[]) => {
-      const now = lib().pins
+      const now = value().pins
       const want = new Set(back.map((it) => it.id))
       const order = [
         ...pins.filter((id) => now.includes(id) || want.has(id)),
         ...now.filter((id) => !pins.includes(id)),
       ]
-      setLib(withChanged(lib(), back, [], lib().folders, lib().tagCovers, order))
+      setLib(withChanged(value(), back, [], value().folders, value().tagCovers, order))
       if (back.some((it) => pins.includes(it.id))) saveState()
     }
     setLib(
       withChanged(
-        lib(),
+        value(),
         [],
         its.map((it) => it.id),
       ),
@@ -257,14 +258,14 @@ export function createEdits(d: EditsDeps) {
     })
   }
 
-  const allTags = () => [...lib().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
+  const allTags = () => [...value().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
 
   const createFolder = async (name: string, place: ItemPlace) => {
     const create = backend.createFolder
     if (!create) return undefined
     try {
       const f = await create(name, place)
-      setLib(withFolder(lib(), f))
+      setLib(withFolder(value(), f))
       return f
     } catch (e) {
       fail(e)
@@ -275,12 +276,12 @@ export function createEdits(d: EditsDeps) {
   const createPlace = async (path: string[]): Promise<ItemPlace | undefined> => {
     const create = backend.createFolder
     if (!create) return undefined
-    const { at, rest } = resolvePath(lib(), path)
+    const { at, rest } = resolvePath(value(), path)
     try {
       let place = at ?? ROOT
       for (const name of rest) {
         const f = await create(name, place)
-        setLib(withFolder(lib(), f))
+        setLib(withFolder(value(), f))
         place = { folder: f.id }
       }
       return place
@@ -291,8 +292,8 @@ export function createEdits(d: EditsDeps) {
   }
   const addNote = async (name: string | undefined, place: ItemPlace) => {
     try {
-      const it = await backend.createNote(newNoteName(lib(), name), place)
-      setLib(withItem(lib(), it))
+      const it = await backend.createNote(newNoteName(value(), name), place)
+      setLib(withItem(value(), it))
       return it
     } catch (e) {
       fail(e)
@@ -306,7 +307,7 @@ export function createEdits(d: EditsDeps) {
 
   const renameTag = (from: string, to: string, keepFrom = false) => {
     const re = retag(from, to)
-    setLib(withRenamedTag(lib(), from, to, keepFrom))
+    setLib(withRenamedTag(value(), from, to, keepFrom))
     setSmartFolders(smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'tag', re) })))
     const renamed = (v: View): View => (v.s === 'tag' ? { ...v, tag: re(v.tag) } : v)
     eachView(renamed)
@@ -316,11 +317,11 @@ export function createEdits(d: EditsDeps) {
   // 件数が多いと 1 件ずつライブラリを作り直すのが重いので、画面はまとめて変え、ファイルは 1 件ずつ書く
   const removeTag = (tag: string) => {
     const gone = (t: string) => t === tag || t.startsWith(tag + '/')
-    const its = lib().items.filter((it) => hasTag(it, tag))
+    const its = value().items.filter((it) => hasTag(it, tag))
     if (!its.length) return
     setLib(
       withChanged(
-        lib(),
+        value(),
         its.map((it) => ({ ...it, tags: it.tags.filter((t) => !gone(t)) })),
         [],
       ),
@@ -330,10 +331,10 @@ export function createEdits(d: EditsDeps) {
       persist(async () => {
         try {
           const r = await backend.saveItem(it.id, { tags: { remove } })
-          if (r.external) setLib(withChanged(lib(), [r.item], []))
+          if (r.external) setLib(withChanged(value(), [r.item], []))
         } catch (e) {
-          const now = lib().byId.get(it.id)
-          if (now) setLib(withChanged(lib(), [{ ...now, tags: [...new Set([...now.tags, ...remove])] }], []))
+          const now = value().byId.get(it.id)
+          if (now) setLib(withChanged(value(), [{ ...now, tags: [...new Set([...now.tags, ...remove])] }], []))
           throw e
         }
       })
@@ -342,7 +343,7 @@ export function createEdits(d: EditsDeps) {
   const [merging, setMerging] = createSignal<{ from: string; to: string }>()
   // すでにあるタグの名前に変えるときは、統合するか別の名前にするかを聞く
   const requestRenameTag = (from: string, to: string) => {
-    if (tagClash(lib(), from, to).clash) {
+    if (tagClash(value(), from, to).clash) {
       setMerging({ from, to })
     } else {
       setMerging(undefined)
@@ -350,19 +351,19 @@ export function createEdits(d: EditsDeps) {
     }
   }
   const saveTagCover = (tag: string, cover: TagCoverPart[]) => {
-    setLib(withTagCover(lib(), tag, cover))
+    setLib(withTagCover(value(), tag, cover))
     persist(() => backend.saveTagCover(tag, cover))
   }
   const deleteTagCover = (tag: string) => {
-    setLib(withTagCover(lib(), tag))
+    setLib(withTagCover(value(), tag))
     persist(() => backend.deleteTagCover(tag))
   }
   // 概要のあるタグが、どの項目にも付かなくなったら、概要を削除するか聞く
   const [goneTags, setGoneTags] = createSignal<string[]>([])
   const nextGoneTag = () => setGoneTags(goneTags().slice(1))
-  let tagsBefore = lib()
+  let tagsBefore = value()
   createEffect(
-    () => lib(),
+    () => value(),
     (now) => {
       const before = tagsBefore
       tagsBefore = now
@@ -374,27 +375,27 @@ export function createEdits(d: EditsDeps) {
   )
   const renameFolder = (id: string, to: string) => {
     const rename = backend.renameFolder
-    const f = lib().folderBy.get(id)
+    const f = value().folderBy.get(id)
     if (!rename || !f || f.name === to) return
-    if (lib().folders.some((x) => x.parent === f.parent && x.name === to)) {
+    if (value().folders.some((x) => x.parent === f.parent && x.name === to)) {
       notify(`フォルダ「${to}」はすでに存在します`, 'error')
       return
     }
     persist(async () => {
       await rename(id, to)
-      setLib(withRenamedFolder(lib(), id, to))
+      setLib(withRenamedFolder(value(), id, to))
     })
   }
   // 中の項目は外に出す
   const deleteFolder = (id: string) => {
     const del = backend.deleteFolder
-    const f = lib().folderBy.get(id)
+    const f = value().folderBy.get(id)
     if (!del || !f) return
     persist(async () => {
       await del(id)
-      setLib(withoutFolder(lib(), id))
+      setLib(withoutFolder(value(), id))
       notify(
-        `「${f.name}」を削除し、中の項目を${lib().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
+        `「${f.name}」を削除し、中の項目を${value().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
         'success',
       )
     })
@@ -405,10 +406,10 @@ export function createEdits(d: EditsDeps) {
     if (!create) return
     try {
       const f = await create(type, name, place)
-      if (!lib().folderBy.has(f.id)) {
+      if (!value().folderBy.has(f.id)) {
         const now = new Date()
         setLib(
-          withFolder(lib(), {
+          withFolder(value(), {
             ...emptyFolder(f.id, f.name, place, now),
             type,
           }),
@@ -479,7 +480,7 @@ export function createEdits(d: EditsDeps) {
   /** ノートの本文を合わせた結果を一覧に入れ、外部やプラグインの変更と重なったときは知らせる */
   const noteSynced = (r: Synced) => {
     const done = [r.item, r.copy].filter((it) => it !== undefined)
-    if (done.length) setLib(withChanged(lib(), done, []))
+    if (done.length) setLib(withChanged(value(), done, []))
     const name = r.item?.name ?? ''
     if (r.copy)
       notify(`「${name}」の本文が外部での変更と重なったため、外部の内容を「${r.copy.name}」として保存しました`, 'info')
@@ -491,11 +492,11 @@ export function createEdits(d: EditsDeps) {
   }
 
   const togglePin = (id: string) => {
-    setLib(withToggledPin(lib(), id))
+    setLib(withToggledPin(value(), id))
     saveState()
   }
   const pinItems = (ids: string[], on: boolean) => {
-    let next = lib()
+    let next = value()
     for (const id of ids) if (next.pins.includes(id) !== on) next = withToggledPin(next, id)
     setLib(next)
     saveState()
@@ -508,7 +509,6 @@ export function createEdits(d: EditsDeps) {
     moveItem,
     moveItems,
     approveTags,
-    undoTags,
     tagItems,
     renameItem,
     deleteItems,

@@ -14,7 +14,7 @@ import {
 } from '../../model/condition'
 import { sorter } from '../../model/filter'
 import { isFolderItem, splitType } from '../../model/folder'
-import { type Item, type Library, NOTE_LABEL } from '../../model/library'
+import { type Item, NOTE_LABEL } from '../../model/library'
 import { CARD_SIZES, type Sort, cardGapOf, cardSizeOf, prefs, setCardSize } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import { Button, Chip, EmptyState, IconButton, Slide, Slider } from '@patchouli/ui'
@@ -209,15 +209,17 @@ export interface ItemGridProps {
 export function ItemGrid(props: ItemGridProps) {
   const preview = useHoverPreview()
   const { lib } = useLibrary()
-  // ひとつ前のライブラリ。そこになかった項目を、新しく加わった項目とする
-  const libs = createMemo((p?: readonly [Library | undefined, Library]) => [p?.[1], lib()] as const)
+  // ひとつ前の項目の表。そこになかった項目を、新しく加わった項目とする
+  const ids = createMemo(
+    (p?: readonly [ReadonlyMap<string, Item> | undefined, ReadonlyMap<string, Item>]) => [p?.[1], lib().byId] as const,
+  )
   return (
     <JustifiedList
       scroll={props.scroll}
       items={props.items}
       ratio={(it) => it.ratio}
       key={(it) => it.id}
-      fresh={(it) => !libs()[0]?.byId.has(it.id)}
+      fresh={(it) => !ids()[0]?.has(it.id)}
       height={props.c.size()}
       gap={cardGapOf(props.c.size())}
     >

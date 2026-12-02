@@ -1,4 +1,4 @@
-import { For, Loading, Show, createMemo, createSignal, untrack } from 'solid-js'
+import { For, Loading, Show, createMemo, createSignal } from 'solid-js'
 import { messageOf } from '../../app/notice'
 import { useBackend, useLibrary } from '../../app/services'
 import { ImageZoom } from '../../media/ImageZoom/ImageZoom'
@@ -44,8 +44,7 @@ export function FolderFiles(props: { item: Item; missing: boolean }) {
       return { error }
     }
   })
-  // lib は項目が変わるたびに作り直される。形式はそのたびに読み直さない
-  const formats = () => untrack(() => lib().formats)
+  const formats = () => lib().formats
   const tree = createMemo(() => {
     const inside = listed().inside
     if (!inside) return undefined

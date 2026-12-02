@@ -132,7 +132,7 @@ export function App(props: AppProps) {
     backend,
     persist,
   })
-  const { lib, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
+  const { lib, value, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
   const views = createViews({ lib, screens, smartFolders, linkPlugin: (url) => backend.linkPlugin?.(url) })
   const { labelOf, iconOf, keepOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
@@ -250,7 +250,7 @@ export function App(props: AppProps) {
   } = nav
   const edits = createEdits({
     backend,
-    lib,
+    value,
     setLib,
     smartFolders,
     setSmartFolders,
@@ -289,7 +289,7 @@ export function App(props: AppProps) {
   } = edits
   const background = createBackground({
     backend,
-    lib,
+    value,
     setLib,
     setSmartFolders,
     setOrphans,
@@ -306,6 +306,7 @@ export function App(props: AppProps) {
   const plugins = createPlugins({
     backend,
     lib,
+    value,
     setLib,
     screens,
     setScreens,

@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createMemo, createSignal } from 'solid-js'
+import { type Accessor, createEffect, createMemo, createSignal, getOwner, runWithOwner } from 'solid-js'
 import type { FolderItemPage, Json, OpenOptions, PageApi, PickOptions } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
@@ -10,7 +10,7 @@ import { Picker } from '../shell/search/Picker'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
-import { libraryItemOf } from '../plugins/libraryItem'
+import { type PluginItems, createPluginItems } from '../plugins/libraryItem'
 import type { UiApi, UiItem } from '../plugins/ui'
 import { isFolderItem } from '../model/folder'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
@@ -45,7 +45,10 @@ const screenView = (s: ScreenInfo, from: 'menu' | 'screen', items: string[], sta
 
 export interface PluginsDeps {
   backend: Backend
+  /** 画面が読む形のライブラリ。 */
   lib: Accessor<Library>
+  /** ライブラリの値。作り直したものを setLib に渡す */
+  value: Accessor<Library>
   setLib: (l: Library) => void
   screens: Accessor<ScreenInfo[]>
   setScreens: (s: ScreenInfo[]) => void
@@ -76,7 +79,7 @@ export interface MenuAt {
 
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
-  const { backend, lib, setLib, screens, setScreens, setSmartFolders, selection } = d
+  const { backend, lib, value, setLib, screens, setScreens, setSmartFolders, selection } = d
   const { go, notify, failOpen } = d
   const openWith = (v: View, opts: OpenOptions | undefined) =>
     opts?.peek ? d.peekOpen(v) : go(v, { newTab: opts?.newTab })
@@ -111,7 +114,7 @@ export function createPlugins(d: PluginsDeps) {
       ?.items.find((e) => e.id === entry)?.label
     return backend.runItemMenu?.(ids, plugin, entry).then(
       (r) => {
-        if (r.items.length) setLib(withChanged(lib(), r.items, []))
+        if (r.items.length) setLib(withChanged(value(), r.items, []))
         if (r.copy !== undefined)
           navigator.clipboard
             .writeText(r.copy)
@@ -181,30 +184,19 @@ export function createPlugins(d: PluginsDeps) {
     },
     toast: (message, opts) => notify(message, opts?.level ?? 'info', opts?.action && { action: opts.action }),
   })
-  const itemSubs = new Set<() => void>()
-  createEffect(
-    () => lib(),
-    () => {
-      for (const fn of itemSubs) fn()
-    },
-    { defer: true },
-  )
-  const itemOf = (it: Item) => libraryItemOf(it, lib(), new Set(lib().pins))
+  // プラグインに渡す項目の一覧は、初めて使うときに作り、アプリを閉じるまで持つ
+  const owner = getOwner()
+  let made: PluginItems | undefined
+  const pluginItems = () => (made ??= runWithOwner(owner, () => createPluginItems(lib())))
+  const itemsApi = {
+    libraryItems: () => [...pluginItems().all()],
+    findItem: (id: string) => pluginItems().find(id),
+    onItemsChange: (fn: () => void) => pluginItems().onChange(fn),
+  }
   /** フォルダの素材の詳細表示に足す口。 */
   const folderItemPage = (plugin: string): FolderItemPage => ({
     ...pageOf(plugin),
-    libraryItems: () => {
-      const pins = new Set(lib().pins)
-      return lib().items.map((it) => libraryItemOf(it, lib(), pins))
-    },
-    findItem: (id) => {
-      const it = lib().byId.get(id)
-      return it && itemOf(it)
-    },
-    onItemsChange: (fn) => {
-      itemSubs.add(fn)
-      return () => itemSubs.delete(fn)
-    },
+    ...itemsApi,
     open: (id, opts) => {
       const it = lib().byId.get(id)
       if (!it) throw new Error(`項目「${id}」が見つかりません`)
@@ -425,6 +417,8 @@ export function createPlugins(d: PluginsDeps) {
     urlPreviewOf,
     noteSyntax,
     pageOf,
+    /** プラグインに渡す項目の一覧と、その変更の知らせ。 */
+    itemsApi,
     folderItemPage,
     plugged,
     reloadNotice,

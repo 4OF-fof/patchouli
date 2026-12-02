@@ -1,4 +1,4 @@
-import { For, Loading, Show, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
+import { For, Loading, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
 import { useBackend, useLibrary, useNotify } from '../../app/services'
 import { messageOf } from '../../app/notice'
 import { ThumbMakingProvider } from '../../media/Thumb/Thumb'
@@ -41,8 +41,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
       return { error }
     }
   })
-  // lib は項目が変わるたびに作り直される。形式はそのたびに読み直さない
-  const formats = () => untrack(() => lib().formats)
+  const formats = () => lib().formats
   const tree = createMemo(() => {
     const list = entries().list
     return list && archiveTree(props.view.id, list, formats())

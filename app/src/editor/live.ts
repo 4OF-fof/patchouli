@@ -351,7 +351,7 @@ class EmbedView extends WidgetType {
   }
 
   /**
-   * 同じリンク先なら作り直さない。ライブラリが変わったとき（ノートを保存するたびに変わる）は中身を確かめ直し、
+   * 同じリンク先なら作り直さない。リンク先が変わったときは中身を確かめ直し、
    * 変わっていたときだけ描き直す。作り直すと読み込み直す間に高さが変わり、本文がずれる。
    */
   updateDOM(dom: HTMLElement, view: EditorView, from: this) {

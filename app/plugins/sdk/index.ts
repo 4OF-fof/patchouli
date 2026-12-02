@@ -169,8 +169,9 @@ export interface Api<T extends PluginTypes = PluginTypes> extends Caller<Methods
 
 /** フォルダの素材の詳細表示に渡す、WASM の呼び出しとライブラリの読み取り。 */
 export interface FolderItemPage<T extends PluginTypes = PluginTypes> extends PageApi<T> {
-  /** 現在のライブラリ内の全項目。 */
+  /** 現在のライブラリ内の全項目。Solid の計算の中で読むと、項目の追加・変更・削除を追える。項目は凍結してあり、中身が変わっていなければ前と同じオブジェクトを返す。 */
   libraryItems(): LibraryItem[]
+  /** Solid の計算の中で読むと、その項目の変化を追える。返す項目は libraryItems と同じ。 */
   findItem(id: string): LibraryItem | undefined
   /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onItemsChange(fn: () => void): () => void
@@ -469,8 +470,9 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   entry(): Entry
   /** フォルダの一覧が変わったとき（作成・名前の変更・削除）に呼ばれるリスナーを登録する。種類は問わない。folders.list で読み直す。戻り値の関数で解除する。 */
   onFoldersChange(fn: () => void): () => void
-  /** 現在のライブラリ内の全項目。 */
+  /** 現在のライブラリ内の全項目。Solid の計算の中で読むと、項目の追加・変更・削除を追える。項目は凍結してあり、中身が変わっていなければ前と同じオブジェクトを返す。 */
   libraryItems(): LibraryItem[]
+  /** Solid の計算の中で読むと、その項目の変化を追える。返す項目は libraryItems と同じ。 */
   findItem(id: string): LibraryItem | undefined
   /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。 */
   onItemsChange(fn: () => void): () => void

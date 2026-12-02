@@ -1,19 +1,9 @@
 import { type JSX, Portal } from '@solidjs/web'
 import { Show, createEffect, createMemo, createSignal } from 'solid-js'
-import type {
-  Entry,
-  ItemList,
-  ItemListShow,
-  Json,
-  LibraryItem,
-  OpFolder,
-  OpenOptions,
-  ScreenApi,
-} from '../../../plugins/sdk'
+import type { Entry, ItemList, ItemListShow, Json, OpFolder, OpenOptions, ScreenApi } from '../../../plugins/sdk'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { View } from '../../app/view'
-import type { Item, Library } from '../../model/library'
-import { libraryItemOf } from '../../plugins/libraryItem'
+import type { Library } from '../../model/library'
 import { NO_OWN } from '../../plugins/ops'
 import { usePage } from '../../shell/page'
 import { PageBar } from '@patchouli/frame'
@@ -50,8 +40,9 @@ export function createScreenParts(kind: string) {
   })
   const c = createCollection({ kind, items: listed, facets: ['kind', 'tag', 'age', 'state'] })
   const foldersSubs = new Set<() => void>()
+  // folders.list で渡す中身のうち、件数のほかが変わったときに知らせる
   createEffect(
-    () => lib().folders,
+    () => JSON.stringify(lib().folders.map((f) => [f.id, f.name, f.type, f.parent])),
     () => {
       for (const fn of foldersSubs) fn()
     },
@@ -91,17 +82,6 @@ export function createScreen(plugin: string, from: ScreenEntry) {
   const nav = useNav()
   const plugins = usePlugins()
   const page = usePage()
-  const pins = createMemo(() => new Set(lib().pins))
-  const itemOf = (it: Item): LibraryItem => libraryItemOf(it, lib(), pins())
-  const items = createMemo(() => lib().items.map(itemOf))
-  const subs = new Set<() => void>()
-  createEffect(
-    () => lib(),
-    () => {
-      for (const fn of subs) fn()
-    },
-    { defer: true },
-  )
   const need = (id: string) => {
     const it = lib().byId.get(id)
     if (!it) throw new Error(`項目「${id}」が見つかりません`)
@@ -122,15 +102,7 @@ export function createScreen(plugin: string, from: ScreenEntry) {
       }
     },
     onFoldersChange: parts.onFoldersChange,
-    libraryItems: () => items(),
-    findItem: (id) => {
-      const it = lib().byId.get(id)
-      return it && itemOf(it)
-    },
-    onItemsChange: (fn) => {
-      subs.add(fn)
-      return () => subs.delete(fn)
-    },
+    ...plugins.itemsApi,
     open: (id, opts) => {
       const it = need(id)
       if (opts?.peek) return nav.peekItem(it.id)

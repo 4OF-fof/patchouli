@@ -1,3 +1,4 @@
+import { untrack } from 'solid-js'
 import { BUILTIN_FORMATS } from '../plugins/builtin'
 import { hostOf } from '../plugins/links'
 import type { Fit, FormatInfo, Media } from '../plugins/types'
@@ -251,38 +252,52 @@ function bucket<K>(items: Item[], key: (i: Item) => K) {
   return m
 }
 
-export function buildLibrary(
-  items: Item[],
-  folders: Folder[],
-  today: Date,
-  tagCovers = new Map<string, TagCoverPart[]>(),
-  pins: string[] = [],
-  formats: ReadonlyMap<string, FormatInfo> = BUILTIN_FORMATS,
-): Library {
-  const byId = new Map(items.map((i) => [i.id, i]))
-  const byName = new Map(items.map((i) => [i.name, i]))
-  const folderBy = new Map(folders.map((f) => [f.id, f]))
+/** ライブラリの元になる値。 */
+export interface LibrarySource {
+  today: () => Date
+  items: () => Item[]
+  folders: () => Folder[]
+  tagCovers: () => Map<string, TagCoverPart[]>
+  pins: () => string[]
+  formats: () => ReadonlyMap<string, FormatInfo>
+}
+
+/** 引くものを作って持つ方法。値では 1 度だけ作り、画面が読む形（libraryView.ts）では元が変わったら作り直す。 */
+export type Cache = <T>(make: () => T) => () => T
+
+/** 元の値に、引くもの（ID の表・フォルダの中・タグごとの項目など）を足す。引くものは使うときに作る。 */
+export function libraryOf(src: LibrarySource, cache: Cache): Library {
+  const { items, folders, formats } = src
+  // 項目とフォルダの ID は変わらないので、ID の表は並びが変わったときだけ作り直す
+  const byId = cache(() => {
+    const l = items()
+    return untrack(() => new Map(l.map((i) => [i.id, i])))
+  })
+  const byName = cache(() => new Map(items().map((i) => [i.name, i])))
+  const folderBy = cache(() => {
+    const l = folders()
+    return untrack(() => new Map(l.map((f) => [f.id, f])))
+  })
   const folderPath = (id: string) => {
+    const by = folderBy()
     const out: Folder[] = []
-    for (let f = folderBy.get(id); f && !out.includes(f); f = f.parent ? folderBy.get(f.parent) : undefined)
-      out.unshift(f)
+    for (let f = by.get(id); f && !out.includes(f); f = f.parent ? by.get(f.parent) : undefined) out.unshift(f)
     return out
   }
   const below = (id: string) => {
     const ids = new Set([id])
     for (let n = 0; n !== ids.size;) {
       n = ids.size
-      for (const f of folders) if (f.parent && ids.has(f.parent)) ids.add(f.id)
+      for (const f of folders()) if (f.parent && ids.has(f.parent)) ids.add(f.id)
     }
     return ids
   }
-  // サムネイルが届くたびに作り直すので、重いものは使うときに 1 度だけ作る
-  const linked = once(() => {
+  const linked = cache(() => {
     const back = new Map<string, Item[]>()
-    for (const n of items) {
+    for (const n of items()) {
       if (!n.note) continue
       for (const r of n.links ?? []) {
-        const t = byId.get(r)
+        const t = byId().get(r)
         if (!t || t === n) continue
         const b = back.get(t.id)
         if (b) b.push(n)
@@ -291,11 +306,10 @@ export function buildLibrary(
     }
     return back
   })
-  const backOf = (it: Item) => linked().get(it.id) ?? []
-  const byFolder = once(() => bucket(items, (i) => i.folder))
-  const byTag = once(() => {
+  const byFolder = cache(() => bucket(items(), (i) => i.folder))
+  const byTag = cache(() => {
     const m = new Map<string, Item[]>()
-    for (const i of items)
+    for (const i of items())
       for (const t of i.tags) {
         const l = m.get(t)
         if (l) l.push(i)
@@ -303,34 +317,69 @@ export function buildLibrary(
       }
     return m
   })
-  const dups = once(() => {
+  const dups = cache(() => {
     const ids = new Set<string>()
-    for (const [print, l] of bucket(items, (i) => i.print)) if (print && l.length > 1) for (const i of l) ids.add(i.id)
+    for (const [print, l] of bucket(items(), (i) => i.print))
+      if (print && l.length > 1) for (const i of l) ids.add(i.id)
     return ids
   })
-  const inFolders = new Map<string, Item[]>()
+  const extensions = cache(() => folders().filter((f) => f.type !== null))
+  const pending = cache(() =>
+    items()
+      .filter((i) => i.suggestion && !i.tags.length)
+      .toSorted((a, b) => (a.suggestion?.order ?? 0) - (b.suggestion?.order ?? 0)),
+  )
+  // 中のフォルダの項目も含めた一覧は、項目のフォルダかフォルダの親が変わったら作り直す
+  const inFolders = cache(() => {
+    byFolder()
+    for (const f of folders()) void f.parent
+    return new Map<string, Item[]>()
+  })
   return {
-    today,
-    items,
-    folders,
-    folderBy,
-    extensions: folders.filter((f) => f.type !== null),
-    byId,
-    byName,
-    tagCovers,
-    pins,
-    backOf,
+    get today() {
+      return src.today()
+    },
+    get items() {
+      return items()
+    },
+    get folders() {
+      return folders()
+    },
+    get folderBy() {
+      return folderBy()
+    },
+    get extensions() {
+      return extensions()
+    },
+    get byId() {
+      return byId()
+    },
+    get byName() {
+      return byName()
+    },
+    get tagCovers() {
+      return src.tagCovers()
+    },
+    get pins() {
+      return src.pins()
+    },
+    backOf: (it) => linked().get(it.id) ?? [],
     inFolder: (id) => {
-      let got = inFolders.get(id)
+      const m = inFolders()
+      let got = m.get(id)
       if (!got) {
-        const ids = below(id)
-        got = ids.size === 1 ? (byFolder().get(id) ?? []) : items.filter((i) => i.folder !== null && ids.has(i.folder))
-        inFolders.set(id, got)
+        got = untrack(() => {
+          const ids = below(id)
+          return ids.size === 1
+            ? (byFolder().get(id) ?? [])
+            : items().filter((i) => i.folder !== null && ids.has(i.folder))
+        })
+        m.set(id, got)
       }
       return got
     },
     inPlace: (place) => byFolder().get(place.folder) ?? [],
-    foldersIn: (place) => folders.filter((f) => f.parent === (place.folder ?? null)),
+    foldersIn: (place) => folders().filter((f) => f.parent === (place.folder ?? null)),
     folderPath,
     topOf: (id) => (id ? folderPath(id)[0] : undefined),
     placeName: (place) => {
@@ -339,16 +388,36 @@ export function buildLibrary(
     },
     tagGroups: byTag,
     dups,
-    pending: () =>
-      items
-        .filter((i) => i.suggestion && !i.tags.length)
-        .toSorted((a, b) => (a.suggestion?.order ?? 0) - (b.suggestion?.order ?? 0)),
-    formats,
+    pending,
+    get formats() {
+      return formats()
+    },
     formatLabel: (it) =>
       it.note
         ? NOTE_LABEL
-        : (formats.get(it.ext)?.name ?? (isFolderItem(it.ext) ? splitType(it.ext).kind : it.ext.toUpperCase())),
+        : (formats().get(it.ext)?.name ?? (isFolderItem(it.ext) ? splitType(it.ext).kind : it.ext.toUpperCase())),
   }
+}
+
+export function buildLibrary(
+  items: Item[],
+  folders: Folder[],
+  today: Date,
+  tagCovers = new Map<string, TagCoverPart[]>(),
+  pins: string[] = [],
+  formats: ReadonlyMap<string, FormatInfo> = BUILTIN_FORMATS,
+): Library {
+  return libraryOf(
+    {
+      today: () => today,
+      items: () => items,
+      folders: () => folders,
+      tagCovers: () => tagCovers,
+      pins: () => pins,
+      formats: () => formats,
+    },
+    once,
+  )
 }
 
 export const emptyFolder = (id: string, name: string, place: Place, now = new Date()): Folder => ({

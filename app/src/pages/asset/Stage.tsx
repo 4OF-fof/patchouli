@@ -142,7 +142,7 @@ export function Stage(props: StageProps) {
       () => setDeclined({ id, view: null }),
     )
   }
-  const shownWave = useWaveform(() => ({ id: it().id, thumb: it().thumb }), host?.waveform)
+  const shownWave = useWaveform(it, host?.waveform)
   /** いまの素材について決まったもの。決まるまでは、前の素材のものもサムネイルも出さない。 */
   const settled = () => !host || viewReady() !== undefined
   /** サムネイルを出す素材。次の素材の表示方法が決まるまでは、前の素材のものを出しておく。 */

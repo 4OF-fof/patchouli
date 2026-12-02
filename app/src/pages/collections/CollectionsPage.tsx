@@ -168,25 +168,25 @@ export function CollectionsPage() {
   const otherSmart = () => smart().filter((x) => !pinnedIds().has(x.folder.id))
   const folderCards = (list: () => Folder[]) => (
     <div class={styles.grid} data-reflow>
-      <For each={list()} keyed={(f) => f.id}>
-        {(f) => <TypedCard folder={f()} onOpen={(o) => open(f().id, o)} onMenu={(e) => actions.menu(e, f())} />}
+      <For each={list()}>
+        {(f) => <TypedCard folder={f} onOpen={(o) => open(f.id, o)} onMenu={(e) => actions.menu(e, f)} />}
       </For>
     </div>
   )
   const folderItemCards = (list: () => Item[]) => (
     <div class={styles.folderItems} data-reflow>
-      <For each={list()} keyed={(it) => it.id}>
+      <For each={list()}>
         {(it) => (
           <button
             type="button"
             class={styles.folderItem}
             style={{ '--thumb-ar': FOLDER_ITEM_RATIO }}
             data-card
-            aria-label={it().name}
-            onClick={() => openItem(it())}
-            {...middleClick((o) => openItem(it(), o))}
+            aria-label={it.name}
+            onClick={() => openItem(it)}
+            {...middleClick((o) => openItem(it, o))}
           >
-            <FolderItemCard item={it()} />
+            <FolderItemCard item={it} />
           </button>
         )}
       </For>

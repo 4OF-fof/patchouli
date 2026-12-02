@@ -7,9 +7,14 @@ export type WaveformOf = (id: string) => Promise<Uint8Array | null>
  * 波形はサムネイルと一緒にできるので、素材かサムネイルが変わったら読み直す。読み直しのあいだは、同じ素材なら前の波形を返す。
  */
 export function useWaveform(item: () => { id: string; thumb?: string } | undefined, of: WaveformOf | undefined) {
-  const target = createMemo(() => (of ? item() : undefined), {
-    equals: (x, y) => x?.id === y?.id && x?.thumb === y?.thumb,
-  })
+  // 項目は同じオブジェクトのまま中身が変わるので、比べる値は写してから返す
+  const target = createMemo(
+    () => {
+      const it = of ? item() : undefined
+      return it && { id: it.id, thumb: it.thumb }
+    },
+    { equals: (x, y) => x?.id === y?.id && x?.thumb === y?.thumb },
+  )
   const [shown, setShown] = createSignal<{ id: string; wave: Uint8Array | null }>()
   createEffect(target, (t) => {
     if (!t || !of) return undefined

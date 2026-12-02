@@ -644,8 +644,13 @@ export function NoteEditor(props: NoteEditorProps) {
     { defer: true },
   )
 
+  // リンク先が変わったら、リンクの名前と埋め込みを確かめ直す
   createEffect(
-    () => props.lib,
+    () => {
+      const l = props.lib
+      const ids = l.byId.get(props.noteId)?.links ?? []
+      return [l.formats, JSON.stringify(ids.map((id) => l.byId.get(id) ?? null))]
+    },
     () => {
       afterFlush(() => view?.dispatch({ effects: refresh.of(null) }))
     },

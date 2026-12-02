@@ -64,7 +64,8 @@ export interface Activity {
 
 export interface BackgroundDeps {
   backend: Backend
-  lib: Accessor<Library>
+  /** ライブラリの値。作り直したものを setLib に渡す */
+  value: Accessor<Library>
   setLib: (l: Library) => void
   setSmartFolders: (f: SmartFolder[]) => void
   setOrphans: (o: Orphan[]) => void
@@ -80,7 +81,7 @@ export interface BackgroundDeps {
 
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
-  const { backend, lib, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
+  const { backend, value, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
   const { currentTab, view, peek, editors, approveTags, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
@@ -90,7 +91,7 @@ export function createBackground(d: BackgroundDeps) {
     if ('info' in t) infos.set(id, t.info)
     else thumbs.set(id, t)
     flush ||= window.setTimeout(() => {
-      setLib(withThumbs(lib(), thumbs, infos))
+      setLib(withThumbs(value(), thumbs, infos))
       thumbs = new Map()
       infos = new Map()
       flush = 0
@@ -104,7 +105,7 @@ export function createBackground(d: BackgroundDeps) {
   let suggestions: Record<string, Suggestion> | undefined
   const stopSuggestions = backend.tagDecisions?.onSuggestions((s) => {
     suggestions = s.items
-    const next = withSuggestions(lib(), s.items)
+    const next = withSuggestions(value(), s.items)
     setLib(next)
     // 選択済みの候補がないものは、分類の確認に残す
     if (s.apply)
@@ -125,7 +126,7 @@ export function createBackground(d: BackgroundDeps) {
   const stopChanged =
     backend.onChanged?.((c) => {
       const s = c.state
-      setLib(withChanged(lib(), c.items, c.removed, c.folders, c.tagCovers, s?.pins))
+      setLib(withChanged(value(), c.items, c.removed, c.folders, c.tagCovers, s?.pins))
       if (s?.smartFolders) setSmartFolders(s.smartFolders)
       if (c.orphans) {
         setOrphans(c.orphans)
@@ -142,7 +143,7 @@ export function createBackground(d: BackgroundDeps) {
   const dropPlace = (): ItemPlace => {
     const v = view()
     if (v.s !== 'folder') return ROOT
-    const f = lib().folderBy.get(v.id)
+    const f = value().folderBy.get(v.id)
     return f && (!extensionOf(f) || v.list) ? { folder: f.id } : ROOT
   }
   const [importing, setImporting] = createSignal(0)
@@ -152,7 +153,7 @@ export function createBackground(d: BackgroundDeps) {
     try {
       const r = await backend.importDropped(place)
       if (r.failed.length) console.warn('取り込めなかったもの', r.failed)
-      setLib(withAdded(lib(), r.items, r.folders))
+      setLib(withAdded(value(), r.items, r.folders))
       notify(importedNotice(r), r.failed.length ? 'error' : r.items.length ? 'success' : 'info')
       return r.items
     } catch (e) {
@@ -171,7 +172,7 @@ export function createBackground(d: BackgroundDeps) {
       const items = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
       const failed = done.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
       if (failed.length) console.warn('取り込めなかったもの', failed)
-      setLib(withAdded(lib(), items))
+      setLib(withAdded(value(), items))
       if (failed.length) notify(`${failed.length} 件の取り込みに失敗しました`, 'error')
       return items
     } finally {
@@ -182,7 +183,7 @@ export function createBackground(d: BackgroundDeps) {
   const intoNote = () => {
     const v = view()
     const editor = editors.get(currentTab().id)
-    return v.s === 'note' && editor && !peek() ? { editor, place: placeOf(lib().byId.get(v.id) ?? ROOT) } : undefined
+    return v.s === 'note' && editor && !peek() ? { editor, place: placeOf(value().byId.get(v.id) ?? ROOT) } : undefined
   }
   const stopDrag =
     backend.onFileDrag?.((e) => {
@@ -273,7 +274,7 @@ export function createBackground(d: BackgroundDeps) {
     ...(importing() ? [{ key: 'import', icon: 'import' as const, label: 'ファイルを取り込み中' }] : []),
   ]
   const flatSub = () => {
-    const f = lib().placeName(dropPlace())
+    const f = value().placeName(dropPlace())
     return f ? `ドロップして「${f}」に追加します` : 'ドロップしてフォルダなしで取り込みます'
   }
   return {
