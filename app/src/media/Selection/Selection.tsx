@@ -1,6 +1,6 @@
-import { Show, createContext, createSignal, onCleanup, useContext } from 'solid-js'
+import { Show, createContext, createSignal, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { heldKeys, isElement, isHTMLElement, requestFrame, useActive, useKeys } from '@patchouli/ui'
+import { heldKeys, isElement, isHTMLElement, startDrag, useActive, useKeys } from '@patchouli/ui'
 import { type Selection, createSelection } from '../../app/selection'
 import { useActions } from '../../shell/actions'
 import { useItemMenu } from '../Thumb/Thumb'
@@ -33,7 +33,6 @@ export interface SelectAreaProps {
 
 type Rect = { x0: number; y0: number; x1: number; y1: number }
 
-const MOVED = 4
 const SKIP = 'button, a, input, textarea, select, label, [role="tab"], [contenteditable="true"]'
 
 /**
@@ -46,8 +45,6 @@ export function SelectArea(props: SelectAreaProps) {
   const sel = useSelection() ?? createSelection()
   const [rect, setRect] = createSignal<Rect>()
   let el!: HTMLDivElement
-  let base: string[] = []
-  let dragged = false
 
   const click = (e: MouseEvent, id: string, open: () => void) => {
     if (e.shiftKey) sel.extend(id, props.order())
@@ -102,12 +99,9 @@ export function SelectArea(props: SelectAreaProps) {
     },
   ])
 
-  // 囲んでいるあいだは、カードの位置を囲み始めに 1 度だけ測り、カーソルの動きは 1 フレームに 1 回まとめて見る。
-  // 位置はスクロールしても合うよう、範囲の中の位置で控える
+  // 囲んでいるあいだは、カードの位置を囲み始めに 1 度だけ測る。位置はスクロールしても合うよう、範囲の中の位置で控える
   let boxes: { id: string; l: number; t: number; r: number; b: number }[] = []
   let hit = ''
-  let at: { x: number; y: number } | undefined
-  let frame: (() => void) | undefined
   const origin = () => {
     const r = el.getBoundingClientRect()
     return { x: r.left - el.scrollLeft, y: r.top - el.scrollTop }
@@ -120,18 +114,11 @@ export function SelectArea(props: SelectAreaProps) {
       return id ? [{ id, l: b.left - o.x, t: b.top - o.y, r: b.right - o.x, b: b.bottom - o.y }] : []
     })
   }
-  const update = () => {
-    frame = undefined
-    const r = rect()
-    if (!r || !at) return
-    const next = { ...r, x1: at.x, y1: at.y }
-    setRect(next)
-    if (!dragged && Math.abs(next.x1 - next.x0) + Math.abs(next.y1 - next.y0) <= MOVED) return
-    if (!dragged) measure()
-    dragged = true
+  const update = (r: Rect, base: string[]) => {
+    setRect(r)
     const o = origin()
-    const [l, rr] = [Math.min(next.x0, next.x1) - o.x, Math.max(next.x0, next.x1) - o.x]
-    const [t, b] = [Math.min(next.y0, next.y1) - o.y, Math.max(next.y0, next.y1) - o.y]
+    const [l, rr] = [Math.min(r.x0, r.x1) - o.x, Math.max(r.x0, r.x1) - o.x]
+    const [t, b] = [Math.min(r.y0, r.y1) - o.y, Math.max(r.y0, r.y1) - o.y]
     const ids = boxes.filter((c) => c.l < rr && c.r > l && c.t < b && c.b > t).map((c) => c.id)
     const key = ids.join('\n')
     if (key === hit) return
@@ -139,36 +126,28 @@ export function SelectArea(props: SelectAreaProps) {
     sel.set([...new Set([...base, ...ids])])
   }
   const onDown = (e: PointerEvent) => {
-    dragged = false
-    if (e.button !== 0 || !isElement(e.target) || e.target.closest(`${SKIP}, [data-select]`)) return
-    base = e.ctrlKey || e.metaKey || e.shiftKey ? sel.ids() : []
-    hit = ''
-    setRect({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY })
-    el.setPointerCapture(e.pointerId)
+    if (!isElement(e.target) || e.target.closest(`${SKIP}, [data-select]`)) return
+    const base = e.ctrlKey || e.metaKey || e.shiftKey ? sel.ids() : []
+    startDrag(e, {
+      perFrame: true,
+      start: () => {
+        hit = ''
+        measure()
+      },
+      move: (m) => update({ x0: e.clientX, y0: e.clientY, x1: m.clientX, y1: m.clientY }, base),
+      end: () => {
+        setRect(undefined)
+        boxes = []
+      },
+    })
   }
-  const onMove = (e: PointerEvent) => {
-    if (!rect()) return
-    at = { x: e.clientX, y: e.clientY }
-    frame ??= requestFrame(el, update)
-  }
-  // 離す前の最後の動きを、続く click の前に反映する
-  const onUp = () => {
-    if (frame) {
-      frame()
-      update()
-    }
-    setRect(undefined)
-    boxes = []
-    at = undefined
-  }
-  onCleanup(() => frame?.())
   const onClick = (e: MouseEvent) => {
-    if (dragged || !isElement(e.target) || e.target.closest(`${SKIP}, [data-select]`)) return
+    if (!isElement(e.target) || e.target.closest(`${SKIP}, [data-select]`)) return
     if (!(e.ctrlKey || e.metaKey || e.shiftKey)) sel.clear()
   }
   const box = () => {
     const r = rect()
-    if (!r || !dragged) return undefined
+    if (!r) return undefined
     return {
       left: `${Math.min(r.x0, r.x1)}px`,
       top: `${Math.min(r.y0, r.y1)}px`,
@@ -188,11 +167,7 @@ export function SelectArea(props: SelectAreaProps) {
         class={`${styles.root} ${props.class ?? ''}`}
         data-mod={mod() || undefined}
         data-any={sel.ids().length > 0 || undefined}
-        data-dragging={!!rect() || undefined}
         onPointerDown={onDown}
-        onPointerMove={onMove}
-        onPointerUp={onUp}
-        onPointerCancel={onUp}
         onClick={onClick}
       >
         {props.children}

@@ -8,9 +8,6 @@
 .root[data-any] {
   --select-mark: visible;
 }
-.root[data-dragging] {
-  user-select: none;
-}
 .rect {
   position: fixed;
   z-index: 5;

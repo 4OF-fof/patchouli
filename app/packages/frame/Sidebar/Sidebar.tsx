@@ -1,7 +1,7 @@
-import { For, Show, createSignal, onCleanup, onSettled } from 'solid-js'
+import { For, Show } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon, type IconRef } from '@patchouli/ui'
-import { type Drag, type TabSlots, carrying, dragTab, shiftOf } from '../tabs/row'
+import { type TabSlots, carrying, createSortRow, useSlots } from '../tabs/row'
 import styles from './Sidebar.module.css'
 
 export interface SidebarEntry {
@@ -47,8 +47,6 @@ const APPS_PER_ROW = 4
 /** 段の数を変えずに、各段の数がそろう列の数。5 個なら 3 列にして 3+2 にする。 */
 const appColumns = (n: number) => Math.ceil(n / Math.max(1, Math.ceil(n / APPS_PER_ROW)))
 
-const PIN = ':scope > [data-tab]'
-
 const entry = (p: SidebarEntry) => (
   <>
     <Icon name={p.icon} size={14} class={styles.icon} />
@@ -68,52 +66,29 @@ export function Sidebar(props: SidebarProps) {
   let list: HTMLDivElement | undefined
   const fixed = () => props.pinned.filter((p) => p.fixed)
   const movable = () => props.pinned.filter((p) => !p.fixed)
-  const [drag, setDrag] = createSignal<Drag>()
-  const [incoming, setIncoming] = createSignal<number>()
-  const startDrag = (i: number, e: PointerEvent) => {
-    const id = movable()[i]?.id
-    if (id === undefined || !list || !props.onPinMove) return
-    dragTab(e, i, list, 'y', {
-      onDrag: setDrag,
-      onDrop: (d) => {
-        if (d.to === d.from) return
-        const others = movable().filter((_, j) => j !== d.from)
-        props.onPinMove?.(id, others[d.to]?.id)
-      },
-      onAway: props.onPinDragAway && ((at) => props.onPinDragAway?.(id, at)),
-      onDropAway: props.onPinDropAway && ((x, y) => props.onPinDropAway?.(id, x, y)),
-      bounded: true,
-    })
-  }
-  const shift = (i: number) => {
-    const d = drag()
-    const by = d && shiftOf(d, i)
-    return by ? `translateY(${by}px)` : undefined
-  }
-  /** 運んできたタブが入る印。i 番目のつかめるピンの前（last なら後ろ）。 */
-  const dropAt = (i: number) => {
-    const n = incoming()
-    if (n === i) return 'before'
-    return n === movable().length && i === movable().length - 1 ? 'after' : undefined
-  }
-  /** 運んできたタブを受けるのは、アプリの下の線からピンの欄の下の線まで（欄の上の余白を含む）の、サイドバーの幅いっぱい。 */
-  const slots: TabSlots = {
-    slotAt: (x, y) => {
-      if (!list || !root) return undefined
+  const row = createSortRow({
+    ids: () => movable().map((p) => p.id),
+    axis: 'y',
+    list: () => list,
+    get onMove() {
+      return props.onPinMove
+    },
+    get onDragAway() {
+      return props.onPinDragAway
+    },
+    get onDropAway() {
+      return props.onPinDropAway
+    },
+    bounded: true,
+    // 運んできたタブを受けるのは、アプリの下の線からピンの欄の下の線まで（欄の上の余白を含む）の、サイドバーの幅いっぱい
+    accepts: (x, y) => {
+      if (!list || !root) return false
       const r = list.getBoundingClientRect()
       const w = root.getBoundingClientRect()
-      if (!r.height || x < w.left || x > w.right || y < r.top || y > r.bottom) return undefined
-      return [...list.querySelectorAll(PIN)].filter((el) => {
-        const b = el.getBoundingClientRect()
-        return y > (b.top + b.bottom) / 2
-      }).length
+      return !!r.height && x >= w.left && x <= w.right && y >= r.top && y <= r.bottom
     },
-    mark: setIncoming,
-  }
-  onSettled(() => {
-    props.pinSlots?.(slots)
   })
-  onCleanup(() => props.pinSlots?.(undefined))
+  useSlots((s) => props.pinSlots?.(s), row)
   return (
     <nav ref={root} class={[styles.root, props.class]} aria-label="サイドバー">
       <Show when={props.head}>
@@ -140,12 +115,12 @@ export function Sidebar(props: SidebarProps) {
       <div class={styles.scroll}>
         <div
           ref={list}
-          class={styles.list}
+          class={[styles.list, row.listClass]}
           role="group"
           aria-label="ピン留め"
           hidden={!props.pinned.length && !carrying()}
           data-tab-drop
-          data-dragging={drag() !== undefined || undefined}
+          data-dragging={row.dragging() !== undefined || undefined}
         >
           <For each={fixed()} keyed={(p) => p.id}>
             {(p) => (
@@ -163,15 +138,15 @@ export function Sidebar(props: SidebarProps) {
             {(p, i) => (
               <button
                 type="button"
-                class={styles.entry}
-                style={{ transform: shift(i) }}
+                class={[styles.entry, row.itemClass]}
+                style={{ transform: row.shift(i) }}
                 aria-current={p().current ? 'page' : undefined}
                 data-faded={p().faded || undefined}
                 data-tab
-                data-dragged={drag()?.from === i || undefined}
-                data-lifted={(drag()?.lifted && drag()?.from === i) || undefined}
-                data-drop={dropAt(i)}
-                onPointerDown={(e) => startDrag(i, e)}
+                data-dragged={row.dragging() === i || undefined}
+                data-lifted={row.lifted() === i || undefined}
+                data-drop={row.dropAt(i)}
+                onPointerDown={(e) => row.startDrag(i, e)}
                 onClick={() => p().onSelect()}
                 onContextMenu={(e) => {
                   if (!props.onPinMenu) return
@@ -184,7 +159,7 @@ export function Sidebar(props: SidebarProps) {
             )}
           </For>
           <Show when={!movable().length && carrying()}>
-            <div class={styles.slot} data-drop={incoming() !== undefined ? 'before' : undefined} />
+            <div class={[styles.slot, row.itemClass]} data-drop={row.receiving() ? 'before' : undefined} />
           </Show>
         </div>
         {props.tabs}

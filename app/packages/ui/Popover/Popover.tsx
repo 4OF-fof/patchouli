@@ -1,6 +1,7 @@
 import { createContext, createEffect, omit, onSettled, useContext } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { isHTMLElement, isNode } from '../dom'
+import { isHTMLElement, isNode, winOf } from '../dom'
+import { swallowClick } from '../drag'
 import { useHost } from '../host'
 import { useResize } from '../size'
 import { useLeaving } from '@patchouli/motion'
@@ -65,7 +66,6 @@ export function Popover(props: PopoverProps) {
   let opener: Element | null = null
   let selfClosing = false
   let downOnAnchor = false
-  let swallow = false
 
   const shown = () => el.matches(':popover-open')
   const inAnchor = (t: EventTarget | null) => isNode(t) && !!target.anchor?.contains(t)
@@ -110,7 +110,8 @@ export function Popover(props: PopoverProps) {
     if (e.newState !== 'closed') return
     returnFocus()
     if (selfClosing) return
-    swallow = downOnAnchor && !props.passAnchorClick
+    // 開いた元のボタンを押すと、押した時点で外側のクリックとして閉じ、続く click で開き直してしまう。その click を捨てる
+    if (downOnAnchor && !props.passAnchorClick && target.anchor) swallowClick(winOf(el), target.anchor)
     props.onClose()
   }
 
@@ -162,31 +163,19 @@ export function Popover(props: PopoverProps) {
     },
   )
 
-  // 開いた元のボタンを押すと、押した時点で外側のクリックとして閉じ、続く click で開き直してしまう。その click を捨てる
   const onDown = (e: PointerEvent) => {
-    swallow = false
     downOnAnchor = inAnchor(e.target)
-  }
-  const onClick = (e: MouseEvent) => {
-    if (swallow && inAnchor(e.target)) {
-      e.stopPropagation()
-      e.preventDefault()
-    }
-    swallow = false
-    downOnAnchor = false
   }
   const onKey = () => {
     downOnAnchor = false
   }
 
-  createEffect(host, ({ doc, win }) => {
+  createEffect(host, ({ doc }) => {
     doc.addEventListener('pointerdown', onDown, true)
     doc.addEventListener('keydown', onKey, true)
-    win.addEventListener('click', onClick, true)
     return () => {
       doc.removeEventListener('pointerdown', onDown, true)
       doc.removeEventListener('keydown', onKey, true)
-      win.removeEventListener('click', onClick, true)
     }
   })
 

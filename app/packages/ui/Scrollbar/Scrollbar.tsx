@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { isElement, isNode, requestFrame } from '../dom'
+import { startDrag } from '../drag'
 import { useHost } from '../host'
 import { useResize } from '../size'
 import styles from './Scrollbar.module.css'
@@ -186,8 +187,6 @@ export function ScrollbarHost() {
     if (!b || !s) return
     e.preventDefault()
     e.stopPropagation()
-    const thumb = e.currentTarget
-    thumb.setPointerCapture(e.pointerId)
     const along = (p: PointerEvent) => (b.axis === 'y' ? p.clientY : p.clientX)
     const start = along(e)
     const from = b.axis === 'y' ? b.el.scrollTop : b.el.scrollLeft
@@ -195,17 +194,14 @@ export function ScrollbarHost() {
     const full = b.axis === 'y' ? b.el.scrollHeight : b.el.scrollWidth
     const room = b.axis === 'y' ? s.height : s.width
     const per = (full - len) / Math.max(1, room - s.size)
-    setDragging(true)
-    const move = (m: PointerEvent) => scrollTo(b, from + (along(m) - start) * per)
-    const up = () => {
-      setDragging(false)
-      thumb.removeEventListener('pointermove', move)
-      thumb.removeEventListener('pointerup', up)
-      thumb.removeEventListener('pointercancel', up)
-    }
-    thumb.addEventListener('pointermove', move)
-    thumb.addEventListener('pointerup', up)
-    thumb.addEventListener('pointercancel', up)
+    startDrag(e, {
+      slop: 0,
+      start: () => {
+        setDragging(true)
+      },
+      move: (m) => scrollTo(b, from + (along(m) - start) * per),
+      end: () => setDragging(false),
+    })
   }
   // 溝を押したら、その向きに 1 画面近く送る
   const onTrackDown = (e: PointerEvent & { currentTarget: HTMLElement }) => {

@@ -14,6 +14,8 @@
 }
 /* 表のタブは、下の段の上の線にかぶせて、下の段とつなげる */
 .list {
+  --sort-z: 3;
+  --sort-raised: var(--paper);
   display: flex;
   align-items: stretch;
   min-width: 0;
@@ -100,21 +102,6 @@
 .close:hover {
   background: var(--card);
   color: var(--ink);
-}
-/* ドラッグ中は、ほかのタブがよけて入る場所を空ける。列の外へ引き出したタブは、もとの場所を薄くして残す */
-.list[data-dragging] .tab {
-  transition: transform 0.15s ease;
-}
-.list[data-dragging] .tab[data-dragged] {
-  z-index: 3;
-  background: var(--paper);
-  box-shadow: var(--shadow-popover);
-  transition: none;
-  cursor: grabbing;
-}
-.list[data-dragging] .tab[data-lifted] {
-  box-shadow: none;
-  opacity: 0.4;
 }
 .add {
   width: var(--h-md);

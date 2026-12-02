@@ -41,7 +41,7 @@ export interface TabStripProps {
 export function TabStrip(props: TabStripProps) {
   let list!: HTMLDivElement
   const row = createTabRow(props, 'y', () => list)
-  useSlots(props, row)
+  useSlots((s) => props.slots?.(s), row)
   animateTabs(
     () => list,
     () => props.tabs,
@@ -52,7 +52,7 @@ export function TabStrip(props: TabStripProps) {
     <div class={styles.root}>
       <div
         ref={list}
-        class={styles.list}
+        class={[styles.list, row.listClass]}
         role="tablist"
         aria-label="タブ"
         aria-orientation="vertical"

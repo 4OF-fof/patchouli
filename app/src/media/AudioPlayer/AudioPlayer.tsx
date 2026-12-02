@@ -1,6 +1,6 @@
 import { Loading, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon, useSize } from '@patchouli/ui'
+import { Icon, startDrag, useSize } from '@patchouli/ui'
 import { PlayerBar } from '../PlayerBar/PlayerBar'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
@@ -115,20 +115,14 @@ export function AudioPlayer(props: AudioPlayerProps) {
     if (!m || !r.width || !Number.isFinite(m.duration)) return
     m.currentTime = Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * m.duration
   }
-  const onDown = (e: PointerEvent) => {
-    if (e.button !== 0) return
-    area.setPointerCapture(e.pointerId)
-    seekAt(e.clientX)
-    const move = (m: PointerEvent) => seekAt(m.clientX)
-    const up = () => {
-      area.removeEventListener('pointermove', move)
-      area.removeEventListener('pointerup', up)
-      area.removeEventListener('pointercancel', up)
-    }
-    area.addEventListener('pointermove', move)
-    area.addEventListener('pointerup', up)
-    area.addEventListener('pointercancel', up)
-  }
+  const onDown = (e: PointerEvent) =>
+    startDrag(e, {
+      slop: 0,
+      start: (d) => {
+        seekAt(d.clientX)
+      },
+      move: (m) => seekAt(m.clientX),
+    })
   const played = () => (length() > 0 ? Math.min(100, (at() / length()) * 100) : 0)
   const clip = () => `inset(0 ${100 - played()}% 0 0)`
   const [brokenJacket, setBrokenJacket] = createSignal<string>()

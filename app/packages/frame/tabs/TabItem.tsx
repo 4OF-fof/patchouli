@@ -32,7 +32,7 @@ export function TabItem(props: {
   return (
     <div
       ref={el}
-      class={c().tab}
+      class={[c().tab, props.row.itemClass]}
       style={{ transform: props.row.shift(props.index) }}
       data-tab
       data-current={selected()}

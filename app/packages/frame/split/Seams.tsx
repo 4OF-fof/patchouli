@@ -1,5 +1,5 @@
 import { For } from 'solid-js'
-import { isHTMLElement } from '@patchouli/ui'
+import { isHTMLElement, startDrag } from '@patchouli/ui'
 import { type Seam, type SplitNode, seamsOf, sizesAt } from './split'
 import styles from './Seams.module.css'
 
@@ -23,7 +23,6 @@ export function Seams(props: SeamsProps) {
     const box = el.offsetParent?.getBoundingClientRect()
     if (!box) return
     e.preventDefault()
-    el.setPointerCapture(e.pointerId)
     const row = seam.dir === 'row'
     const span = row ? box.width * seam.box.w : box.height * seam.box.h
     const start = sizesAt(props.node, seam.path)
@@ -31,19 +30,14 @@ export function Seams(props: SeamsProps) {
     const a = start[seam.i] ?? 0
     const b = start[seam.i + 1] ?? 0
     const min = Math.min(MIN / span, (a + b) / 2)
-    const move = (m: PointerEvent) => {
-      const d = ((row ? m.clientX : m.clientY) - from) / span
-      const next = Math.min(Math.max(a + d, min), a + b - min)
-      props.onSizes(seam.path, start.toSpliced(seam.i, 2, next, a + b - next))
-    }
-    const up = () => {
-      el.removeEventListener('pointermove', move)
-      el.removeEventListener('pointerup', up)
-      el.removeEventListener('pointercancel', up)
-    }
-    el.addEventListener('pointermove', move)
-    el.addEventListener('pointerup', up)
-    el.addEventListener('pointercancel', up)
+    startDrag(e, {
+      slop: 0,
+      move: (m) => {
+        const d = ((row ? m.clientX : m.clientY) - from) / span
+        const next = Math.min(Math.max(a + d, min), a + b - min)
+        props.onSizes(seam.path, start.toSpliced(seam.i, 2, next, a + b - next))
+      },
+    })
   }
   return (
     <For keyed={false} each={seamsOf(props.node)}>

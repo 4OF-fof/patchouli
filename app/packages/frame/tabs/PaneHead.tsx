@@ -22,7 +22,7 @@ export function PaneHead(props: TabStripProps) {
       <div class={styles.bar} data-tauri-drag-region>
         <div
           ref={list}
-          class={styles.list}
+          class={[styles.list, row.listClass]}
           role="tablist"
           aria-label="ペインのタブ"
           data-dragging={row.dragging() !== undefined || undefined}

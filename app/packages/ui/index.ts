@@ -11,6 +11,7 @@ export { type SwitchProps, Switch } from './Choice/Switch'
 export { type ConfirmDialogProps, type DialogProps, ConfirmDialog, Dialog } from './Dialog/Dialog'
 export { type EmptyStateProps, EmptyState } from './EmptyState/EmptyState'
 export { isElement, isHTMLElement, isNode, isTag, onConnected, requestFrame, winOf } from './dom'
+export { type DragOptions, startDrag, swallowClick } from './drag'
 export {
   type Host,
   type WindowEventOptions,

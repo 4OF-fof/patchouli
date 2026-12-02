@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal, onSettled } from 'solid-js'
 import type { Item } from '../../model/library'
-import { Button, IconButton, Popover, ariaBool } from '@patchouli/ui'
+import { Button, IconButton, Popover, ariaBool, startDrag } from '@patchouli/ui'
 import { type Hop, type Linked, type Near, nearLabel } from './links'
 import styles from './RelatedGraph.module.css'
 
@@ -43,8 +43,6 @@ const ZOOM_MIN = 0.6
 const ZOOM_MAX = 4
 /** ホイールの 1 目盛り（deltaY 100）で約 1.2 倍 */
 const ZOOM_RATE = 0.0018
-/** これだけ動かしたら、点を押したのでなく図を動かしたとみなす */
-const DRAG_START = 4
 
 const around = (a: number, rx: number, ry: number): Point => ({ x: C.x + rx * Math.cos(a), y: C.y + ry * Math.sin(a) })
 const short = (s: string) => (s.length > MAX_LABEL ? `${s.slice(0, MAX_LABEL - 1)}…` : s)
@@ -96,10 +94,7 @@ export function RelatedGraph(props: RelatedGraphProps) {
   })
 
   const [picked, setPicked] = createSignal<{ node: Node; el: Element }>()
-  const pick = (node: Node, el: Element) => {
-    if (dragged) return
-    setPicked(picked()?.node.key === node.key ? undefined : { node, el })
-  }
+  const pick = (node: Node, el: Element) => setPicked(picked()?.node.key === node.key ? undefined : { node, el })
   const right = (n: Point) => n.x >= C.x
 
   // 拡大しても点と文字の大きさは変えず、置く位置の間を広げて、重なった名前を読めるようにする
@@ -122,34 +117,22 @@ export function RelatedGraph(props: RelatedGraphProps) {
     const k = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, v.k * Math.exp(-e.deltaY * ZOOM_RATE)))
     setView({ k, x: p.x - ((p.x - v.x) * k) / v.k, y: p.y - ((p.y - v.y) * k) / v.k })
   }
-  let drag: { id: number; x: number; y: number } | undefined
-  let dragged = false
   const [grabbing, setGrabbing] = createSignal(false)
   const down = (e: PointerEvent) => {
-    if (e.button !== 0) return
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY }
-    dragged = false
-  }
-  const move = (e: PointerEvent) => {
-    if (!drag || drag.id !== e.pointerId) return
-    const dx = e.clientX - drag.x
-    const dy = e.clientY - drag.y
-    if (!grabbing()) {
-      if (Math.hypot(dx, dy) < DRAG_START) return
-      svg.setPointerCapture(e.pointerId)
-      setPicked(undefined)
-      setGrabbing(true)
-    }
-    const { sx, sy } = scaleOf()
-    const v = view()
-    setView({ ...v, x: v.x + dx * sx, y: v.y + dy * sy })
-    drag = { ...drag, x: e.clientX, y: e.clientY }
-  }
-  // 動かしたあとに続く click で、点を選ばない
-  const up = () => {
-    dragged = grabbing()
-    drag = undefined
-    setGrabbing(false)
+    let last = { x: e.clientX, y: e.clientY }
+    startDrag(e, {
+      start: () => {
+        setPicked(undefined)
+        setGrabbing(true)
+      },
+      move: (m) => {
+        const { sx, sy } = scaleOf()
+        const v = view()
+        setView({ ...v, x: v.x + (m.clientX - last.x) * sx, y: v.y + (m.clientY - last.y) * sy })
+        last = { x: m.clientX, y: m.clientY }
+      },
+      end: () => setGrabbing(false),
+    })
   }
   const moved = () => {
     const v = view()
@@ -171,9 +154,6 @@ export function RelatedGraph(props: RelatedGraphProps) {
           aria-label="関連の図"
           data-grabbing={grabbing() || undefined}
           onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
         >
           <For each={nodes()}>
             {(n) => (

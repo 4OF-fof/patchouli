@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onSettled } from 'solid-js'
 import styles from './ImageZoom.module.css'
-import { Icon, useSize } from '@patchouli/ui'
+import { Icon, startDrag, useSize } from '@patchouli/ui'
 import { useFullscreen } from '../PlayerBar/fullscreen'
 
 export interface ImageZoomProps {
@@ -70,20 +70,15 @@ export function ImageZoom(props: ImageZoomProps) {
   const onDown = (e: PointerEvent) => {
     if (e.button !== 0 || !pannable()) return
     e.preventDefault()
-    view.setPointerCapture(e.pointerId)
-    setDragging(true)
     const start = { x: e.clientX, y: e.clientY, p: shown() }
-    const move = (m: PointerEvent) =>
-      setPos(clamp({ x: start.p.x + m.clientX - start.x, y: start.p.y + m.clientY - start.y }, scale()))
-    const up = () => {
-      setDragging(false)
-      view.removeEventListener('pointermove', move)
-      view.removeEventListener('pointerup', up)
-      view.removeEventListener('pointercancel', up)
-    }
-    view.addEventListener('pointermove', move)
-    view.addEventListener('pointerup', up)
-    view.addEventListener('pointercancel', up)
+    startDrag(e, {
+      slop: 0,
+      start: () => {
+        setDragging(true)
+      },
+      move: (m) => setPos(clamp({ x: start.p.x + m.clientX - start.x, y: start.p.y + m.clientY - start.y }, scale())),
+      end: () => setDragging(false),
+    })
   }
   onSettled(() => {
     // ホイールで画面ごと動かないよう、passive にしない
