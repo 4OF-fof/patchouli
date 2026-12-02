@@ -17,7 +17,7 @@ export interface DragOptions {
   end?: (up: PointerEvent | undefined) => void
   /** move を 1 フレームに 1 回にまとめる。離す前に最後の動きを渡す */
   perFrame?: boolean
-  /** Esc でやめる */
+  /** Esc でやめる。動かしたあとなら、離したときの click も捨てる */
   escape?: boolean
 }
 
@@ -126,6 +126,7 @@ export function startDrag(e: PointerEvent, o: DragOptions) {
     k.preventDefault()
     k.stopPropagation()
     cancel()
+    if (moved) swallowClick(win)
   }
   win.addEventListener('pointermove', onMove, true)
   win.addEventListener('pointerup', onUp, true)
