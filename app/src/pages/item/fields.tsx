@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo, createSignal, isPending, latest, onCleanup, untrack } from 'solid-js'
+import { For, Show, createMemo, createSignal, isPending, latest, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { isFolderItem } from '../../model/folder'
@@ -10,7 +10,7 @@ import type { ItemDetails } from '../../plugins/types'
 import { usePage } from '../../shell/page'
 import { PlacePicker } from '../../shell/places/PlacePicker'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
-import { Chip, Icon, IconButton, TagPicker, ariaBool, useDelayed } from '@patchouli/ui'
+import { Chip, CommitInput, CommitTextArea, Icon, IconButton, TagPicker, ariaBool, useDelayed } from '@patchouli/ui'
 import styles from './fields.module.css'
 
 /** 「JPEG 画像」のように、拡張子と受け持つプラグインの名前を並べる。ノートは「ノート」 */
@@ -69,10 +69,20 @@ export function InfoTitle(props: { children: JSX.Element }) {
 /** 見出しの行で編集する名前 */
 export function InfoName(props: {
   value: string
+  /** 名前を持つ項目の ID */
+  target?: string
   onChange: (name: string) => void
   ref?: (el: HTMLInputElement) => void
 }) {
-  return <NameField class={styles.paneName} value={props.value} onChange={props.onChange} ref={props.ref} />
+  return (
+    <NameField
+      class={styles.paneName}
+      value={props.value}
+      target={props.target}
+      onChange={props.onChange}
+      ref={props.ref}
+    />
+  )
 }
 
 const [shut, setShut] = createSignal<ReadonlySet<string>>(new Set(['リンク']))
@@ -174,7 +184,9 @@ export function TextButton(props: {
 /** Enter か離れたときに onChange を呼ぶ。空にしたときと Esc では元に戻す。 */
 export function NameField(props: {
   value: string
-  onChange: (name: string) => void
+  /** 名前を持つものの ID。変わったら打っていた名前を捨てる */
+  target?: string
+  onChange: (name: string) => unknown
   /** 確定する前に名前を整える */
   clean?: (name: string) => string
   /** Enter で確定したあと。なければフォーカスを外す */
@@ -182,49 +194,18 @@ export function NameField(props: {
   ref?: (el: HTMLInputElement) => void
   class?: string
 }) {
-  let el!: HTMLInputElement
-  // Enter で確定したあとに離れても、名前が届くまでは同じ名前を送り直さない
-  let sent: string | undefined
-  createEffect(
-    () => props.value,
-    (v) => {
-      sent = undefined
-      if (el.ownerDocument.activeElement !== el) el.value = v
-    },
-  )
-  const commit = () => {
-    const raw = el.value.trim()
-    const v = props.clean ? props.clean(raw) : raw
-    el.value = v || props.value
-    if (!v || v === props.value || v === sent) return
-    sent = v
-    props.onChange(v)
-  }
   return (
-    <input
-      ref={(e) => {
-        el = e
-        props.ref?.(e)
-      }}
+    <CommitInput
+      ref={props.ref}
       class={[styles.name, props.class]}
-      type="text"
-      autocomplete="off"
       aria-label="名前"
       spellcheck={false}
-      onKeyDown={(e) => {
-        if (e.isComposing) return
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          commit()
-          if (props.onEnter) props.onEnter()
-          else el.blur()
-        } else if (e.key === 'Escape') {
-          e.stopPropagation()
-          el.value = props.value
-          el.blur()
-        }
-      }}
-      onBlur={commit}
+      required
+      value={props.value}
+      target={props.target}
+      clean={props.clean}
+      onEnter={props.onEnter}
+      onCommit={(name) => props.onChange(name)}
     />
   )
 }
@@ -234,57 +215,27 @@ const isWeb = (s: string) => /^https?:\/\//i.test(s)
 /** 項目の URL。Enter か離れたときに確定し、Esc では元に戻す。空にしたときは '' を渡す */
 export function UrlField(props: {
   value?: string
+  /** URL を持つ項目の ID。変わったら打っていた URL を捨てる */
+  target?: string
   onChange: (url: string) => void
   onOpen?: (url: string) => void
   /** 空にできないもの（ショートカットのリンク先など）。空にしたら元に戻す */
   required?: boolean
 }) {
-  let el!: HTMLInputElement
   const [text, setText] = createSignal(props.value ?? '')
-  createEffect(
-    () => props.value ?? '',
-    (v) => {
-      if (el.ownerDocument.activeElement !== el) {
-        el.value = v
-        setText(v)
-      }
-    },
-  )
-  const reset = () => {
-    el.value = props.value ?? ''
-    setText(el.value)
-  }
-  const commit = () => {
-    const v = el.value.trim()
-    if (v === (props.value ?? '') || (!v && props.required)) return reset()
-    el.value = v
-    props.onChange(v)
-  }
   return (
     <div class={styles.url}>
-      <input
-        ref={el}
+      <CommitInput
         class={styles.urlInput}
-        type="text"
-        autocomplete="off"
         inputmode="url"
         spellcheck={false}
         placeholder="URL を入力"
         aria-label="URL"
-        onInput={(e) => setText(e.currentTarget.value.trim())}
-        onKeyDown={(e) => {
-          if (e.isComposing) return
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            el.blur()
-          } else if (e.key === 'Escape') {
-            e.preventDefault()
-            e.stopPropagation()
-            reset()
-            el.blur()
-          }
-        }}
-        onBlur={commit}
+        required={props.required}
+        value={props.value ?? ''}
+        target={props.target}
+        onText={(t) => setText(t.trim())}
+        onCommit={(url) => props.onChange(url)}
       />
       <Show when={props.onOpen && isWeb(text())}>
         <IconButton size="sm" icon="external" label="URL を開く" onClick={() => props.onOpen?.(text())} />
@@ -386,40 +337,16 @@ export function TagField(props: { item: Item }) {
 /** 書いている間は、保存した値で書き換えない。手が止まったとき、離れたとき、閉じたときに保存する。 */
 export function MemoField(props: { item: Item }) {
   const edits = useEdits()
-  let el!: HTMLTextAreaElement
-  let timer = 0
-  let saved = props.item.memo
-  // 書いている途中で別の項目に替わっても、書いた項目に保存する
-  let of = props.item.id
-  const save = () => {
-    clearTimeout(timer)
-    if (el.value === saved) return
-    saved = el.value
-    edits.editItem(of, { memo: saved }, { memo: saved })
-  }
-  createEffect(
-    () => ({ id: props.item.id, memo: props.item.memo }),
-    (v) => {
-      if (v.id !== of) {
-        save()
-        of = v.id
-      } else if (el.ownerDocument.activeElement === el) return
-      el.value = saved = v.memo
-    },
-  )
-  onCleanup(onFlush(save))
-  onCleanup(save)
   return (
-    <textarea
-      ref={el}
+    <CommitTextArea
       class={styles.memo}
       aria-label="メモ"
       placeholder="メモを入力"
-      onInput={() => {
-        clearTimeout(timer)
-        timer = window.setTimeout(save, 500)
-      }}
-      onBlur={save}
+      value={props.item.memo}
+      target={props.item.id}
+      idle={500}
+      commitOn={onFlush}
+      onCommit={(memo, id) => id && edits.editItem(id, { memo }, { memo })}
     />
   )
 }

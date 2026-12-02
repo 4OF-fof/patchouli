@@ -196,8 +196,8 @@ export function SettingsPage(props: { view: SettingsView }) {
   const setAppPart = (patch: Partial<AppSettings>, label: string) => {
     const a = app()
     const s = backend.appSettings
-    if (!a || !s) return
-    void run(label, async () => {
+    if (!a || !s) return undefined
+    return run(label, async () => {
       await s.set({ ...a, ...patch })
       await loadApp()
       if (patch.thumbSize && patch.thumbSize !== a.thumbSize) reload()
@@ -597,18 +597,14 @@ export function SettingsPage(props: { view: SettingsView }) {
             words: 'ライブラリの名前 CLI 外部アプリ 指定',
             body: () => {
               const name = shell.libraryName!
-              const [text, setText] = createSignal(name())
-              const commit = () => {
-                const next = text().trim()
-                if (!next || next === name()) {
-                  setText(name())
-                  return
-                }
-                void run('ライブラリの名前を変更しています', () => shell.renameLibrary!(next))
-              }
               return (
                 <Row name="ライブラリの名前" help="CLI や外部アプリから、このライブラリを指定するときに使います">
-                  <Input aria-label="ライブラリの名前" value={text()} onInput={setText} onChange={commit} />
+                  <Input
+                    aria-label="ライブラリの名前"
+                    value={name()}
+                    required
+                    onCommit={(next) => run('ライブラリの名前を変更しています', () => shell.renameLibrary!(next))}
+                  />
                 </Row>
               )
             },
@@ -652,12 +648,11 @@ export function SettingsPage(props: { view: SettingsView }) {
               body: () => (
                 <Show when={app()}>
                   {(a) => {
-                    const [text, setText] = createSignal(String(a().waveLimit))
-                    const commit = () => {
-                      const n = Number(text())
-                      if (Number.isFinite(n) && n >= 0 && Math.round(n) !== a().waveLimit)
-                        setAppPart({ waveLimit: Math.round(n) }, '波形の作成時間の上限を変更しています')
-                      else setText(String(a().waveLimit))
+                    const commit = (text: string) => {
+                      const n = Math.round(Number(text))
+                      if (Number.isFinite(n) && n >= 0 && n !== a().waveLimit)
+                        return setAppPart({ waveLimit: n }, '波形の作成時間の上限を変更しています')
+                      return undefined
                     }
                     return (
                       <Row name="波形の作成時間の上限（秒）" help="0 にすると、上限なしで最後まで作成します">
@@ -667,9 +662,9 @@ export function SettingsPage(props: { view: SettingsView }) {
                           type="number"
                           min={0}
                           step={1}
-                          value={text()}
-                          onInput={setText}
-                          onChange={commit}
+                          value={String(a().waveLimit)}
+                          required
+                          onCommit={commit}
                         />
                       </Row>
                     )

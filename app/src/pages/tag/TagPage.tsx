@@ -7,7 +7,7 @@ import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import type { OpenIn } from '../../shell/tabs/newTab'
-import { Button, EmptyState, IconButton, ariaBool } from '@patchouli/ui'
+import { Button, CommitTextArea, EmptyState, IconButton, ariaBool } from '@patchouli/ui'
 import {
   FilterChips,
   FilterSide,
@@ -92,10 +92,6 @@ export function TagPage(props: { view: TagView }) {
     title?.focus()
     title?.select()
   }
-  // 統合を聞かれて取りやめたときは、欄を今の名前に戻す
-  createEffect(edits.merging, (m) => {
-    if (!m && title && title.ownerDocument.activeElement !== title) title.value = tag()
-  })
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
     overlay.menu({
       label: 'その他',
@@ -134,6 +130,7 @@ export function TagPage(props: { view: TagView }) {
             </span>
             <NameField
               class={head.name}
+              target={tag()}
               value={tag()}
               clean={cleanTag}
               onChange={(to) => edits.requestRenameTag(tag(), to)}
@@ -141,12 +138,13 @@ export function TagPage(props: { view: TagView }) {
             />
           </h1>
           <Show when={editing()} fallback={<Show when={desc()}>{(t) => <p class={head.desc}>{t()}</p>}</Show>}>
-            <textarea
+            <CommitTextArea
               class={head.descEdit}
               aria-label="説明"
               placeholder="説明を入力"
               value={desc()}
-              onChange={(e) => setDesc(e.currentTarget.value)}
+              target={tag()}
+              onCommit={setDesc}
             />
           </Show>
           <Show when={kids().length}>

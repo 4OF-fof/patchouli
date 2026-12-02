@@ -80,7 +80,12 @@ export function AssetInfo(props: AssetInfoProps) {
               </InfoTitle>
             }
           >
-            <InfoName value={props.item.name} onChange={(name) => edits.renameItem(id(), name)} ref={props.nameRef} />
+            <InfoName
+              value={props.item.name}
+              target={id()}
+              onChange={(name) => edits.renameItem(id(), name)}
+              ref={props.nameRef}
+            />
           </Show>
           <span class={styles.pos}>
             {props.index + 1} / {props.count}
@@ -118,6 +123,7 @@ export function AssetInfo(props: AssetInfoProps) {
           <InfoRow label="URL">
             <UrlField
               value={props.item.url}
+              target={id()}
               required={props.item.ext === SHORTCUT_EXT}
               onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
               onOpen={openLink}

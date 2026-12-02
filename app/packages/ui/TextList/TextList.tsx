@@ -1,6 +1,7 @@
-import { For, Show, createEffect, createSignal, flush } from 'solid-js'
+import { For, Show, createEffect, createSignal } from 'solid-js'
 import { Button } from '../Button/Button'
 import { IconButton } from '../Button/IconButton'
+import { CommitInput } from '../Input/Input'
 import styles from './TextList.module.css'
 
 export interface TextListProps {
@@ -27,16 +28,10 @@ export function TextList(props: TextListProps) {
   const ok = (v: string, except?: number) =>
     !!v && !props.values.some((x, i) => x === v && i !== except) && !props.reject?.(v)
 
-  const commit = (i: number, el: HTMLInputElement) => {
-    const v = el.value.trim()
-    const now = props.values[i]
-    if (now === undefined || v === now) return
-    if (!v) return props.onChange(props.values.filter((_, k) => k !== i))
-    if (!ok(v, i)) {
-      el.value = now
-      return
-    }
-    props.onChange(props.values.map((x, k) => (k === i ? v : x)))
+  const commit = (i: number, v: string) => {
+    if (props.values[i] === undefined) return
+    if (!v) props.onChange(props.values.filter((_, k) => k !== i))
+    else if (ok(v, i)) props.onChange(props.values.map((x, k) => (k === i ? v : x)))
   }
   const add = (el: HTMLInputElement) => {
     const v = el.value.trim()
@@ -44,20 +39,9 @@ export function TextList(props: TextListProps) {
     if (ok(v)) props.onChange([...props.values, v])
   }
   const focusRow = (i: number) => root.querySelectorAll<HTMLInputElement>('input')[i]?.focus()
-  const onRowKey = (e: KeyboardEvent & { currentTarget: HTMLInputElement }, i: number) => {
-    if (e.isComposing) return
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      commit(i, e.currentTarget)
-      flush()
-      if (i + 1 < props.values.length) focusRow(i + 1)
-      else setAdding(true)
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      e.stopPropagation()
-      e.currentTarget.value = props.values[i] ?? ''
-      e.currentTarget.blur()
-    }
+  const next = (i: number) => {
+    if (i + 1 < props.values.length) focusRow(i + 1)
+    else setAdding(true)
   }
   const onAddKey = (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
     if (e.isComposing) return
@@ -81,14 +65,12 @@ export function TextList(props: TextListProps) {
       <For keyed={false} each={props.values}>
         {(v, i) => (
           <div class={styles.row}>
-            <input
-              type="text"
-              autocomplete="off"
+            <CommitInput
               class={styles.input}
               value={v()}
               aria-label={`${props.name} ${i + 1}`}
-              onKeyDown={(e) => onRowKey(e, i)}
-              onBlur={(e) => commit(i, e.currentTarget)}
+              onCommit={(x) => commit(i, x)}
+              onEnter={() => next(i)}
             />
             <IconButton
               size="sm"

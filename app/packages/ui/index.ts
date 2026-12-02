@@ -41,7 +41,17 @@ export { type VisibleRows, type VisibleRowsOptions, useVisibleRows } from './row
 export { ActiveProvider, SeenProvider, ShownProvider, useActive, useSeen, useShown } from './scope'
 export { type ResizeOptions, type ResizeWatch, type Size, contain, useResize, useSize } from './size'
 export { type IconImage, type IconName, type IconProps, type IconRef, ICON_NAMES, Icon } from './Icon/Icon'
-export { type InputProps, type TextAreaProps, Input, TextArea } from './Input/Input'
+export {
+  type CommitInputProps,
+  type CommitOptions,
+  type CommitTextAreaProps,
+  type InputProps,
+  type TextAreaProps,
+  CommitInput,
+  CommitTextArea,
+  Input,
+  TextArea,
+} from './Input/Input'
 export { Kbd } from './Kbd/Kbd'
 export { type ListProps, type ListRowProps, List, ListCell, ListHead, ListName, ListRow, ListThumb } from './List/List'
 export { type MenuAction, type MenuEntry, type MenuGroup, type MenuProps, Menu } from './Menu/Menu'

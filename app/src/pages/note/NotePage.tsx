@@ -198,6 +198,7 @@ export function NotePage(props: { view: NoteView }) {
                 <article class={styles.doc}>
                   <NameField
                     class={styles.title}
+                    target={n().id}
                     value={n().name}
                     clean={fileSafe}
                     onChange={(name) => edits.renameItem(n().id, name)}

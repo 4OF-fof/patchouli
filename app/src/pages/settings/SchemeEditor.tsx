@@ -11,7 +11,18 @@ import {
   schemeJson,
   uniqueName,
 } from '../../model/colorScheme'
-import { Button, ConfirmDialog, Icon, IconButton, Input, Menu, Segmented, Select, onConnected } from '@patchouli/ui'
+import {
+  Button,
+  CommitInput,
+  ConfirmDialog,
+  Icon,
+  IconButton,
+  Input,
+  Menu,
+  Segmented,
+  Select,
+  onConnected,
+} from '@patchouli/ui'
 import { ColorField } from './ColorField'
 import { Row } from './Row'
 import styles from './SchemeEditor.module.css'
@@ -29,6 +40,11 @@ export interface SchemeEditorProps {
   /** 書き出したファイルの場所を返す。選ぶのをやめたら undefined。省くと、ブラウザのダウンロードにする。 */
   onExport?: (name: string, data: string) => Promise<string | undefined>
   onMessage: (m: { error?: string; done?: string }) => void
+}
+
+const hexOf = (t: string) => {
+  const s = t.toLowerCase()
+  return s.startsWith('#') ? s : `#${s}`
 }
 
 const MODES: { value: Mode; label: string }[] = [
@@ -270,14 +286,8 @@ export function SchemeEditor(props: SchemeEditorProps) {
                         return a && contrast(value(), a)
                       }
                       const changed = () => current()?.[mode()][e.key] !== undefined
-                      const commitHex = (el: HTMLInputElement) => {
-                        const t = el.value.trim().toLowerCase()
-                        const hex = t.startsWith('#') ? t : `#${t}`
-                        const parsed = parseColor(hex)
-                        if (parsed && hex !== toHex(value())) {
-                          setColor(e.key, hex)
-                          el.value = toHex(parsed)
-                        } else el.value = toHex(value())
+                      const commitHex = (hex: string) => {
+                        if (parseColor(hex)) setColor(e.key, hex)
                       }
                       return (
                         <div class={styles.color}>
@@ -288,15 +298,15 @@ export function SchemeEditor(props: SchemeEditorProps) {
                             onChange={(v) => setColor(e.key, v)}
                           />
                           <span class={styles.colorName}>{e.label}</span>
-                          <input
+                          <CommitInput
                             class={styles.hex}
-                            autocomplete="off"
                             value={toHex(value())}
                             aria-label={`${e.label}のカラーコード`}
-                            spellcheck="false"
+                            spellcheck={false}
                             disabled={!current()}
-                            onChange={(ev) => commitHex(ev.currentTarget)}
-                            onKeyDown={(ev) => ev.key === 'Enter' && commitHex(ev.currentTarget)}
+                            required
+                            clean={hexOf}
+                            onCommit={commitHex}
                           />
                           <span class={styles.ratio} data-low={(ratio() ?? 99) < ENOUGH_CONTRAST}>
                             {ratio()?.toFixed(1)}

@@ -53,6 +53,7 @@ export function NoteInfo(props: { item: Item; onClose: () => void }) {
         <InfoRow label="URL">
           <UrlField
             value={props.item.url}
+            target={id()}
             onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
             onOpen={(url) => page.open({ s: 'web', url })}
           />

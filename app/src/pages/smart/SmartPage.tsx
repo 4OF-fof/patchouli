@@ -125,6 +125,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
             <Icon name="smartFolder" size={24} class={styles.icon} />
             <NameField
               class={head.name}
+              target={id()}
               value={props.folder.name}
               onChange={(to) => edits.renameSmartFolder(id(), to)}
               ref={(el) => (title = el)}
