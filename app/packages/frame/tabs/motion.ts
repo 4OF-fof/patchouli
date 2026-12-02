@@ -1,5 +1,6 @@
 import { createEffect } from 'solid-js'
 import { type Frames, animate, linger, reduced, reverse, timing } from '@patchouli/motion'
+import { isHTMLElement } from '@patchouli/ui'
 
 const ITEM = ':scope > [data-tab]'
 
@@ -86,7 +87,7 @@ export function animateTabs(
       faces = new Map(
         next.flatMap((id, i) => {
           const face = items[i]?.cloneNode(true)
-          return face instanceof HTMLElement ? [[id, face] as const] : []
+          return isHTMLElement(face) ? [[id, face] as const] : []
         }),
       )
     },

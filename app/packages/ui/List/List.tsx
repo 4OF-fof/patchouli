@@ -1,5 +1,6 @@
 import type { JSX } from '@solidjs/web'
 import { ariaBool } from '../aria'
+import { isNode } from '../dom'
 import styles from './List.module.css'
 
 export interface ListProps {
@@ -46,7 +47,7 @@ export function List(props: ListProps) {
         if (e.target !== el) el.tabIndex = -1
       }}
       onFocusOut={(e) => {
-        if (!(e.relatedTarget instanceof Node && el.contains(e.relatedTarget))) el.tabIndex = 0
+        if (!(isNode(e.relatedTarget) && el.contains(e.relatedTarget))) el.tabIndex = 0
       }}
     >
       {props.children}

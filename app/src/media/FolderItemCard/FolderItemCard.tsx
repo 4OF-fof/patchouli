@@ -2,7 +2,7 @@ import { Show, createSignal } from 'solid-js'
 import { splitType } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
 import { useFormats } from '../../plugins/formats'
-import { Icon } from '@patchouli/ui'
+import { Icon, isElement } from '@patchouli/ui'
 import { Thumb, cardKey, useCardScript, useItemMenu, useThumbMaking } from '../Thumb/Thumb'
 import styles from './FolderItemCard.module.css'
 
@@ -31,7 +31,7 @@ export function FolderItemCard(props: FolderItemCardProps) {
     if (!menu || props.menu === false) return
     e.preventDefault()
     e.stopPropagation()
-    const list = e.currentTarget instanceof Element && !!e.currentTarget.closest('[data-card]')
+    const list = isElement(e.currentTarget) && !!e.currentTarget.closest('[data-card]')
     menu.open(props.item.id, { x: e.clientX, y: e.clientY, list })
   }
   return (

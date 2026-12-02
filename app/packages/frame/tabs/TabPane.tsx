@@ -1,23 +1,14 @@
 import { type Accessor, createContext, createEffect, createMemo, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { enter } from '@patchouli/motion'
-import { type Host, HostProvider, MAIN_HOST } from '@patchouli/ui'
+import { ActiveProvider, type Host, HostProvider, MAIN_HOST, SeenProvider, ShownProvider } from '@patchouli/ui'
 import { underPointer } from '../connect'
 import type { Rect } from '../split/split'
 import styles from './TabPane.module.css'
 
-const ActiveContext = createContext<Accessor<boolean>>(() => true)
-const ShownContext = createContext<Accessor<boolean>>(() => true)
-const SeenContext = createContext<Accessor<boolean>>(() => true)
 const DimContext = createContext<Accessor<boolean>>(() => false)
 const FocusContext = createContext<() => void>(() => {})
 
-/** 中の画面が、いま操作しているタブのものか。窓全体で受けるキー操作は、ほかのタブでは受けない。 */
-export const useTabActive = () => useContext(ActiveContext)
-/** 中の画面が、いま見えているか。分割したときは、操作していないペインも見えている。 */
-export const useTabShown = () => useContext(ShownContext)
-/** 中の画面が、一度でも見えたか。裏のタブで開いた画面で、大きさや再生を見えてから決めるものを待つのに使う。 */
-export const useTabSeen = () => useContext(SeenContext)
 /** 分割したときに、操作していないペインとして暗くしているか。 */
 export const useTabDim = () => useContext(DimContext)
 /** このタブを操作するタブにする。窓の画面の外（画面の下の表示）で押されたときに呼ぶ。 */
@@ -97,9 +88,9 @@ export function TabPane(props: TabPaneProps) {
   )
   return (
     <HostProvider value={() => props.host?.() ?? MAIN_HOST}>
-      <ActiveContext value={active}>
-        <ShownContext value={shown}>
-          <SeenContext value={seen}>
+      <ActiveProvider value={active}>
+        <ShownProvider value={shown}>
+          <SeenProvider value={seen}>
             <DimContext value={dim}>
               <FocusContext value={focus}>
                 <div
@@ -139,9 +130,9 @@ export function TabPane(props: TabPaneProps) {
                 </div>
               </FocusContext>
             </DimContext>
-          </SeenContext>
-        </ShownContext>
-      </ActiveContext>
+          </SeenProvider>
+        </ShownProvider>
+      </ActiveProvider>
     </HostProvider>
   )
 }

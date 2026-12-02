@@ -5,7 +5,7 @@ import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, type Place, type TagCandidate, placeOf, samePlace, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
-import { Button, Chip, EmptyState } from '@patchouli/ui'
+import { Button, Chip, EmptyState, requestFrame } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
 import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
 import { Detail } from './Detail'
@@ -217,10 +217,10 @@ export function TidyPage(props: { view: TidyView }) {
   )
   onSettled(() => {
     // ResizeObserver の中で描き直すと、そのフレームで測り切れずにエラーになるので、次のフレームに回す
-    let frame = 0
+    let frame: (() => void) | undefined
     const ro = new ResizeObserver(() => {
-      frame ||= requestAnimationFrame(() => {
-        frame = 0
+      frame ??= requestFrame(scroll, () => {
+        frame = undefined
         update()
       })
     })
@@ -230,7 +230,7 @@ export function TidyPage(props: { view: TidyView }) {
     update()
     return () => {
       ro.disconnect()
-      cancelAnimationFrame(frame)
+      frame?.()
       scroll.removeEventListener('scroll', update)
     }
   })

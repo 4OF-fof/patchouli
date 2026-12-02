@@ -1,5 +1,6 @@
 import { createContext, createEffect, omit, onSettled, useContext } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
+import { isHTMLElement, isNode } from '../dom'
 import { coverLayer, useHost } from '../host'
 import { useLeaving } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
@@ -66,7 +67,7 @@ export function Popover(props: PopoverProps) {
   let swallow = false
 
   const shown = () => el.matches(':popover-open')
-  const inAnchor = (t: EventTarget | null) => t instanceof Node && !!target.anchor?.contains(t)
+  const inAnchor = (t: EventTarget | null) => isNode(t) && !!target.anchor?.contains(t)
 
   const reposition = () => {
     if (!shown()) return
@@ -85,7 +86,7 @@ export function Popover(props: PopoverProps) {
 
   const returnFocus = () => {
     if (!el.contains(el.ownerDocument.activeElement)) return
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
+    if (isHTMLElement(opener) && opener.isConnected) opener.focus({ preventScroll: true })
   }
 
   const hide = () => {
@@ -98,7 +99,7 @@ export function Popover(props: PopoverProps) {
     }
   }
 
-  // 中のキー操作を、後ろの画面のショートカットに渡さない
+  // 中のキー操作を、DOM の上で外側にある要素の onKeyDown に渡さない（inline のときは画面の中に置かれる）
   const onKeyDown = (e: KeyboardEvent) => {
     props.onKeyDown?.(e)
     e.stopPropagation()
@@ -137,7 +138,7 @@ export function Popover(props: PopoverProps) {
 
   const follow = () => (target.anchor ? reposition() : props.onClose())
   const onScroll = (e: Event) => {
-    if (!(e.target instanceof Node && el.contains(e.target))) follow()
+    if (!(isNode(e.target) && el.contains(e.target))) follow()
   }
   const onBlur = () => props.onClose()
 

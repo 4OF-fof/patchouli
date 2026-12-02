@@ -1,5 +1,5 @@
 import { Show, createSignal } from 'solid-js'
-import { Button, Kbd, TagPicker, type TagPickerProps } from '@patchouli/ui'
+import { Button, Kbd, TagPicker, type TagPickerProps, isTag } from '@patchouli/ui'
 import { useLeaving } from '@patchouli/motion'
 import { fold } from '../../model/search'
 import { PlacePicker, type PlacePickerProps } from '../places/PlacePicker'
@@ -27,7 +27,7 @@ export function SelectionBar(props: SelectionBarProps) {
   // 矢印キーでボタンを移る
   const onKeyDown = (e: KeyboardEvent) => {
     const all = [...root.querySelectorAll<HTMLButtonElement>(':scope > button')]
-    const now = e.target instanceof HTMLButtonElement ? all.indexOf(e.target) : -1
+    const now = isTag(e.target, 'button') ? all.indexOf(e.target) : -1
     if (now < 0) return
     const step = MOVES[e.key]
     const next = step ? now + step : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : undefined

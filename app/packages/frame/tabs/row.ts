@@ -1,4 +1,5 @@
 import { createSignal, onCleanup, onSettled } from 'solid-js'
+import { isHTMLElement } from '@patchouli/ui'
 import type { TabAction } from './TabMenu'
 import { ghostOf } from './ghost'
 import type { TabEntry, TabStripProps } from './TabStrip'
@@ -75,7 +76,7 @@ const offWindow = (w: Window, p: PointerEvent) =>
 export function dragTab(e: PointerEvent, from: number, list: HTMLElement, axis: 'x' | 'y', h: DragHandlers) {
   const el = e.currentTarget
   const win = list.ownerDocument.defaultView
-  if (e.button !== 0 || !(el instanceof HTMLElement) || !win) return
+  if (e.button !== 0 || !isHTMLElement(el) || !win) return
   const pos = (p: PointerEvent) => (axis === 'x' ? p.clientX : p.clientY)
   const start = pos(e)
   const rects = rectsOf(list)

@@ -1,5 +1,6 @@
 import { createEffect, createSignal } from 'solid-js'
 import { Portal } from '@solidjs/web'
+import { isElement } from '../dom'
 import { coverLayer, useHost } from '../host'
 import { place } from '../Popover/place'
 import { msOf } from '@patchouli/motion'
@@ -7,7 +8,7 @@ import styles from './Tooltip.module.css'
 
 const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta'])
 
-const tipOf = (n: EventTarget | null) => (n instanceof Element ? (n.closest('[data-tip]') ?? undefined) : undefined)
+const tipOf = (n: EventTarget | null) => (isElement(n) ? (n.closest('[data-tip]') ?? undefined) : undefined)
 
 /**
  * data-tip を持つ要素にカーソルを合わせるかキーボードでフォーカスすると、その文言を要素の下に出す。
@@ -55,7 +56,7 @@ export function TooltipHost() {
   }
   const onFocusIn = (e: FocusEvent) => {
     const t = tipOf(e.target)
-    if (t && e.target instanceof Element && e.target.matches(':focus-visible')) later(t)
+    if (t && isElement(e.target) && e.target.matches(':focus-visible')) later(t)
   }
   const onFocusOut = (e: FocusEvent) => {
     if (tipOf(e.target) !== over) hide()

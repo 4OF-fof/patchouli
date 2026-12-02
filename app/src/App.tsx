@@ -1,4 +1,4 @@
-import { For, Loading, Show, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js'
+import { For, Loading, Show, createEffect, createMemo, createSignal, onSettled, untrack } from 'solid-js'
 import type { Backend, Orphan, SavedTabs, ThumbApplied } from './backend'
 import type { RemoteAsk, RemotePermission } from './backend/types'
 import { RemoteAskDialog } from './shell/dialogs/RemoteAskDialog'
@@ -8,7 +8,7 @@ import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
 import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
 import { Presence } from '@patchouli/motion'
-import { type Host, HostProvider, MAIN_HOST, Toast } from '@patchouli/ui'
+import { type Host, HostProvider, MAIN_HOST, Toast, useKeys } from '@patchouli/ui'
 import {
   type SidebarEntry,
   type SidebarSlot,
@@ -20,7 +20,6 @@ import {
   rememberBackground,
   swappedIn,
   watchPopouts,
-  watchViewport,
 } from '@patchouli/frame'
 import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
@@ -211,7 +210,6 @@ export function App(props: AppProps) {
   /** 消えたフォルダの画面をタブから外す。 */
   const forgetFolders = (ids: string[]) => dropViews((v) => v.s === 'folder' && ids.includes(v.id))
   createEffect(() => [prefs(), schemes()], showPrefs)
-  onSettled(() => watchViewport(window))
   onSettled(() => watchPopouts())
   onSettled(() => {
     if (typeof matchMedia !== 'function') return undefined
@@ -535,8 +533,7 @@ export function App(props: AppProps) {
       ],
     }),
   )
-  onSettled(() => window.addEventListener('keydown', actions.onKey))
-  onCleanup(() => window.removeEventListener('keydown', actions.onKey))
+  useKeys(actions.onKey, { rank: 'app', every: true })
 
   const [asks, setAsks] = createSignal<RemoteAsk[]>([])
   const addAsks = (list: RemoteAsk[]) =>

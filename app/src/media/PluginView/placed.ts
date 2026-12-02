@@ -1,5 +1,5 @@
 import { createEffect, onCleanup } from 'solid-js'
-import { useTabShown } from '@patchouli/frame'
+import { useShown } from '@patchouli/ui'
 import type { OwnApi } from '../../../plugins/sdk'
 import { useSound } from '../../shell/sound'
 
@@ -10,7 +10,7 @@ type Placed = Pick<OwnApi, 'setPlaying' | 'shown' | 'onShownChange'>
  * API はほかの画面でも作るので、描く所で差し替える。
  */
 export function usePlaced() {
-  const shown = useTabShown()
+  const shown = useShown()
   const subs = new Set<(shown: boolean) => void>()
   createEffect(
     shown,

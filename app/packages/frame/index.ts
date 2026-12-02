@@ -44,18 +44,10 @@ export { Stage } from './split/Stage'
 export { PaneHead } from './tabs/PaneHead'
 export { type TabGripProps, TabGrip } from './tabs/TabGrip'
 export { type TabAction } from './tabs/TabMenu'
-export {
-  type TabPaneProps,
-  TabPane,
-  useTabActive,
-  useTabDim,
-  useTabFocus,
-  useTabSeen,
-  useTabShown,
-} from './tabs/TabPane'
+export { type TabPaneProps, TabPane, useTabDim, useTabFocus } from './tabs/TabPane'
 export { type TabSlots } from './tabs/row'
 export { type TabEntry, type TabStripProps, TabStrip } from './tabs/TabStrip'
 export { type WindowControls, nextPopout, rememberBackground, watchPopouts } from './window/controls'
 export { DesktopWindow } from './window/DesktopWindow'
 export { type PopoutProps, Popout } from './window/Popout'
-export { viewportOf, watchViewport } from './window/viewport'
+export { viewportOf } from './window/viewport'

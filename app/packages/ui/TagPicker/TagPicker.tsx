@@ -1,4 +1,5 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
+import { isHTMLElement } from '../dom'
 import { Icon } from '../Icon/Icon'
 import { Input } from '../Input/Input'
 import { Popover } from '../Popover/Popover'
@@ -61,7 +62,7 @@ export function TagPicker(props: TagPickerProps) {
   const rows = () => [...list.querySelectorAll<HTMLElement>('button')]
   const move = (e: KeyboardEvent, input?: HTMLInputElement) => {
     const all = rows()
-    const now = e.target instanceof HTMLElement ? all.indexOf(e.target) : -1
+    const now = isHTMLElement(e.target) ? all.indexOf(e.target) : -1
     if (now < 0) return
     const next = e.key === 'ArrowDown' ? now + 1 : now - 1
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return

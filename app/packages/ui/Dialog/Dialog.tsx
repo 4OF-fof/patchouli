@@ -6,9 +6,6 @@ import { InLayer } from '../Popover/Popover'
 import { useLeaving } from '@patchouli/motion'
 import styles from './Dialog.module.css'
 
-// 中のキー操作を、後ろの画面のショートカットに渡さない
-const stopKeys = (e: KeyboardEvent) => e.stopPropagation()
-
 export interface DialogProps {
   open: boolean
   onClose: () => void
@@ -51,7 +48,6 @@ export function Dialog(props: DialogProps) {
           props.onClose()
         }}
         onClose={() => open() && props.onClose()}
-        onKeyDown={stopKeys}
       >
         <div class={[styles.panel, props.class]}>
           <InLayer value={true}>

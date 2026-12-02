@@ -23,7 +23,17 @@ import type { CodeInfo, NotesInfo } from '../plugins/types'
 import { EMBED_SCALES, type Item, type Library, type Place, type TextChange, hrefOf, thumbOf } from '../model/library'
 import { onFlush } from '../model/persist'
 import type { SearchFn } from '../model/search'
-import { Icon, type IconName, raise } from '@patchouli/ui'
+import {
+  Icon,
+  type IconName,
+  isElement,
+  isHTMLElement,
+  isNode,
+  isTag,
+  raise,
+  requestFrame,
+  useDocumentEvent,
+} from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { Picker } from '../shell/search/Picker'
 import { QuickView } from './QuickView'
@@ -307,7 +317,9 @@ export function NoteEditor(props: NoteEditorProps) {
     const focused = v.hasFocus
     const code = inCodeBlock(state, sel.from, 1) || inCodeBlock(state, sel.to, -1)
     const c =
-      !sel.empty && !code && (focused || !!bar?.contains(document.activeElement)) ? coords(v, sel.from) : undefined
+      !sel.empty && !code && (focused || !!bar?.contains(v.dom.ownerDocument.activeElement))
+        ? coords(v, sel.from)
+        : undefined
     setSelected(c && { ...c, marks: marksAt(state, sel.from, sel.to) })
     const r = sel.empty && focused ? refAt(state, sel.head) : undefined
     const rc = r && coords(v, r.from)
@@ -411,8 +423,8 @@ export function NoteEditor(props: NoteEditorProps) {
   let hoverTimer: ReturnType<typeof setTimeout> | undefined
   const hoverOn = (el: Element | null) => {
     if (hoverTimer) clearTimeout(hoverTimer)
-    const id = el instanceof HTMLElement ? el.dataset.ref : undefined
-    const url = el instanceof HTMLElement && !id ? el.dataset.href : undefined
+    const id = isHTMLElement(el) ? el.dataset.ref : undefined
+    const url = isHTMLElement(el) && !id ? el.dataset.href : undefined
     if (!el || (!id && !url)) {
       hoverTimer = setTimeout(() => setHover(undefined), 120)
       return
@@ -487,10 +499,9 @@ export function NoteEditor(props: NoteEditorProps) {
             mousedown: (e) => {
               const middle = e.button === 1
               if (!middle && (!(e.ctrlKey || e.metaKey) || e.button !== 0)) return false
-              const el =
-                e.target instanceof Element
-                  ? e.target.closest<HTMLElement>('[data-ref], [data-href], [data-page]')
-                  : null
+              const el = isElement(e.target)
+                ? e.target.closest<HTMLElement>('[data-ref], [data-href], [data-page]')
+                : null
               const id = el?.dataset.ref
               const href = el?.dataset.href
               const page = el?.dataset.page
@@ -503,7 +514,7 @@ export function NoteEditor(props: NoteEditorProps) {
               return true
             },
             mouseover: (e) => {
-              const el = e.target instanceof Element ? e.target.closest('[data-ref], [data-href]') : null
+              const el = isElement(e.target) ? e.target.closest('[data-ref], [data-href]') : null
               // 埋め込みは中身がもう見えているので、浮かべない
               hoverOn(el?.classList.contains(styles.embed) ? null : el)
             },
@@ -546,7 +557,7 @@ export function NoteEditor(props: NoteEditorProps) {
         // 上に重なる帯に隠れないよう、少し下に置く。まだ描いていない行の高さは見積もりなので、描いてから合わせ直す
         const topOf = () => {
           const { node } = v.domAtPos(at)
-          const line = (node instanceof Element ? node : node.parentElement)?.closest('.cm-line')
+          const line = (isElement(node) ? node : node.parentElement)?.closest('.cm-line')
           return line && at >= v.viewport.from && at <= v.viewport.to
             ? line.getBoundingClientRect().top
             : v.lineBlockAt(at).top + v.documentTop
@@ -556,7 +567,7 @@ export function NoteEditor(props: NoteEditorProps) {
           if (Math.abs(off) < 2) return
           const before = el.scrollTop
           el.scrollTo({ top: before + off })
-          if (tries > 0 && el.scrollTop !== before) requestAnimationFrame(() => go(tries - 1))
+          if (tries > 0 && el.scrollTop !== before) requestFrame(el, () => go(tries - 1))
         }
         go(6)
       },
@@ -661,23 +672,19 @@ export function NoteEditor(props: NoteEditorProps) {
     { defer: true },
   )
 
-  let frame = 0
+  let frame: (() => void) | undefined
   // 送ってリンクが動いたら、浮かべた表示は元の位置に残さず消す
   const onScroll = () => {
     setHover(undefined)
-    if (frame) return
-    frame = requestAnimationFrame(() => {
-      frame = 0
-      const v = view
-      if (!v) return
-      place(v, false)
+    const v = view
+    if (frame || !v) return
+    frame = requestFrame(v.dom, () => {
+      frame = undefined
+      if (view) place(view, false)
     })
   }
-  onSettled(() => document.addEventListener('scroll', onScroll, true))
-  onCleanup(() => {
-    document.removeEventListener('scroll', onScroll, true)
-    cancelAnimationFrame(frame)
-  })
+  useDocumentEvent('scroll', onScroll, { capture: true, passive: true })
+  onCleanup(() => frame?.())
 
   const chooseSlash = (a: SlashAction) => {
     const s = slash()
@@ -756,7 +763,7 @@ export function NoteEditor(props: NoteEditorProps) {
   // 画像の大きさは読み込んでから分かるので、読み込むたびに数え直す
   const [loads, setLoads] = createSignal(0)
   const loaded = (e: Event) => {
-    if (e.target instanceof HTMLImageElement) setLoads((n) => n + 1)
+    if (isTag(e.target, 'img')) setLoads((n) => n + 1)
   }
   onSettled(() => root.addEventListener('load', loaded, true))
   onCleanup(() => root.removeEventListener('load', loaded, true))
@@ -998,7 +1005,7 @@ export function NoteEditor(props: NoteEditorProps) {
               view?.focus()
             }}
             onFocusOut={(e) => {
-              if (!(e.relatedTarget instanceof Node && bar?.contains(e.relatedTarget)) && view) place(view, false)
+              if (!(isNode(e.relatedTarget) && bar?.contains(e.relatedTarget)) && view) place(view, false)
             }}
           >
             <For each={BAR}>

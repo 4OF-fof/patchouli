@@ -1,7 +1,6 @@
-import { Match, Show, Switch, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
+import { Match, Show, Switch, createEffect, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon, ariaBool } from '@patchouli/ui'
-import { useTabActive } from '@patchouli/frame'
+import { Icon, ariaBool, useKeys } from '@patchouli/ui'
 import { clock } from './clock'
 import { useFullscreen } from './fullscreen'
 import { createMediaState } from './media'
@@ -36,13 +35,6 @@ const SKIP = 5
 const PEEK_HALF = 86
 
 const pct = (v: number, max: number) => `${max > 0 ? Math.min(100, (v / max) * 100) : 0}%`
-
-const typing = (t: EventTarget | null, within?: HTMLElement) => {
-  const hit =
-    t instanceof HTMLElement &&
-    t.closest('input:not([type="range"]), select, textarea, [contenteditable], [role="dialog"], [role="menu"]')
-  return !!hit && (!within || within.contains(hit))
-}
 
 export function PlayerBar(props: PlayerBarProps) {
   const { playing, at, length, muted, volume, rate } = createMediaState(props.media)
@@ -80,30 +72,27 @@ export function PlayerBar(props: PlayerBarProps) {
     m.loop = !m.loop
     setLoop(m.loop)
   }
-  const active = useTabActive()
-  const onKey = (e: KeyboardEvent) => {
-    if (!active()) return
-    const scope = props.scope?.()
-    if (scope && !(e.target instanceof Node && scope.contains(e.target))) return
-    if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target, scope)) return
-    if (e.key === ' ') {
+  useKeys(
+    (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return false
       // ボタンにフォーカスがあっても、押したことにはせず再生を切り替える
-      e.preventDefault()
-      if (e.type === 'keydown' && !e.repeat) toggle()
-    } else if (e.type !== 'keydown') return
-    else if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-      e.preventDefault()
-      skip(e.key === 'ArrowLeft' ? -SKIP : SKIP)
-    } else if (!e.shiftKey && e.key.toLowerCase() === 'm') toggleMuted()
-  }
-  onSettled(() => {
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('keyup', onKey)
-  })
-  onCleanup(() => {
-    window.removeEventListener('keydown', onKey)
-    window.removeEventListener('keyup', onKey)
-  })
+      if (e.key === ' ') {
+        if (e.type === 'keydown' && !e.repeat) toggle()
+        return true
+      }
+      if (e.type !== 'keydown') return false
+      if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        skip(e.key === 'ArrowLeft' ? -SKIP : SKIP)
+        return true
+      }
+      if (!e.shiftKey && e.key.toLowerCase() === 'm') {
+        toggleMuted()
+        return true
+      }
+      return false
+    },
+    { root: () => props.scope?.(), inside: !!props.scope },
+  )
   const playButton = (
     <button
       type="button"

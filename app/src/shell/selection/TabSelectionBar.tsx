@@ -1,8 +1,7 @@
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { useSelection } from '../../media/Selection/Selection'
 import { Presence } from '@patchouli/motion'
-import type { TagState } from '@patchouli/ui'
-import { useTabActive } from '@patchouli/frame'
+import { type TagState, useActive } from '@patchouli/ui'
 import { placesOf } from '../places/places'
 import { SelectionBar } from './SelectionBar'
 
@@ -12,7 +11,7 @@ export function TabSelectionBar() {
   const { lib } = useLibrary()
   const { moveItems, tagItems, deleteItems, allTags, recentTags } = useEdits()
   const selection = useSelection()
-  const active = useTabActive()
+  const active = useActive()
   const ids = () => selection?.ids() ?? []
   const items = () => ids().flatMap((id) => lib().byId.get(id) ?? [])
   const tagState = (tag: string): TagState => {

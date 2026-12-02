@@ -1,6 +1,6 @@
-import { Show, onCleanup, onSettled } from 'solid-js'
+import { Show, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { IconButton } from '@patchouli/ui'
+import { IconButton, eachHost, useKeys, winOf } from '@patchouli/ui'
 import { coverPage } from '../../media/WebPage/layer'
 import type { SplitSide } from '@patchouli/frame'
 import styles from './Peek.module.css'
@@ -19,40 +19,38 @@ export interface PeekProps {
 }
 
 // Peek はリンクやメニューのクリックから開くので、直前に押した位置を覚えておき、そこから広げて出す
-let pressed: { x: number; y: number; at: number } | undefined
-window.addEventListener(
-  'pointerdown',
-  (e) => {
-    pressed = { x: e.clientX, y: e.clientY, at: e.timeStamp }
-  },
-  { capture: true, passive: true },
-)
+let pressed: { x: number; y: number; at: number; win: Window } | undefined
+eachHost(({ win }) => {
+  const press = (e: PointerEvent) => {
+    pressed = { x: e.clientX, y: e.clientY, at: e.timeStamp, win }
+  }
+  win.addEventListener('pointerdown', press, { capture: true, passive: true })
+  return () => win.removeEventListener('pointerdown', press, { capture: true })
+})
 const PRESS_FRESH = 1000
 
 export function Peek(props: PeekProps) {
   let panel!: HTMLDivElement
   // 広げている途中の見た目の位置でなく、置いた位置から求める
   const grow = () => {
-    const p = pressed && performance.now() - pressed.at < PRESS_FRESH ? pressed : undefined
+    const p =
+      pressed && pressed.win === winOf(panel) && performance.now() - pressed.at < PRESS_FRESH ? pressed : undefined
     const ov = panel.offsetParent?.getBoundingClientRect()
     if (!p || !ov) return
     panel.style.transformOrigin = `${p.x - ov.left - panel.offsetLeft}px ${p.y - ov.top - panel.offsetTop}px`
   }
-  // 中の入力欄や一覧が Esc を使ったときは閉じない
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
-    e.preventDefault()
-    props.onClose()
-  }
+  let layer!: HTMLDivElement
+  useKeys({ Escape: () => props.onClose() }, { rank: 'overlay', root: () => layer, contain: true })
   onSettled(() => {
     grow()
     panel.focus()
-    window.addEventListener('keydown', onKey)
   })
-  onCleanup(() => window.removeEventListener('keydown', onKey))
   return (
     <div
-      ref={coverPage}
+      ref={(el) => {
+        layer = el
+        coverPage(el)
+      }}
       class={styles.ov}
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}

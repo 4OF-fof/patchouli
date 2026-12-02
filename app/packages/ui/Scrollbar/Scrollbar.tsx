@@ -1,5 +1,6 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { Portal } from '@solidjs/web'
+import { isElement, isNode, requestFrame } from '../dom'
 import { useHost } from '../host'
 import styles from './Scrollbar.module.css'
 
@@ -101,7 +102,7 @@ export function ScrollbarHost() {
   const [dragging, setDragging] = createSignal(false)
   let el!: HTMLDivElement
   let idle: ReturnType<typeof setTimeout> | undefined
-  let frame = 0
+  let frame: (() => void) | undefined
   // 要素ごとの前回の位置。どちらの向きにスクロールしたかを見る
   const last = new WeakMap<Element, { x: number; y: number }>()
 
@@ -119,7 +120,7 @@ export function ScrollbarHost() {
   )
   const onScroll = (e: Event) => {
     const t = e.target
-    if (!(t instanceof Element) || t.matches(BARE)) return
+    if (!isElement(t) || t.matches(BARE)) return
     const now = { x: t.scrollLeft, y: t.scrollTop }
     const was = last.get(t)
     last.set(t, now)
@@ -133,10 +134,10 @@ export function ScrollbarHost() {
   const onMove = (e: PointerEvent) => {
     if (dragging() || frame) return
     const { target, clientX, clientY } = e
-    frame = requestAnimationFrame(() => {
-      frame = 0
-      if (target instanceof Node && el.contains(target)) return
-      const b = barAt(target instanceof Element ? target : null, clientX, clientY)
+    frame = requestFrame(host().doc, () => {
+      frame = undefined
+      if (isNode(target) && el.contains(target)) return
+      const b = barAt(isElement(target) ? target : null, clientX, clientY)
       setNear(!!b)
       if (b) show(b.el === bar()?.el && b.axis === bar()?.axis ? bar() : b)
     })
@@ -157,7 +158,8 @@ export function ScrollbarHost() {
     sized = ro
     return () => {
       clearTimeout(idle)
-      cancelAnimationFrame(frame)
+      frame?.()
+      frame = undefined
       doc.removeEventListener('scroll', onScroll, true)
       doc.removeEventListener('pointermove', onMove)
       doc.removeEventListener('pointerout', onLeave)

@@ -1,3 +1,4 @@
+import { isHTMLElement, winOf } from '@patchouli/ui'
 import { cover } from '../connect'
 import { floating } from '../window/floating'
 import styles from './ghost.module.css'
@@ -8,7 +9,7 @@ const PAD = 12
 /** 窓の外に出す小さな窓（public/ghost.html）に渡すもの。本体の CSS と html の属性を写し、写しをそのまま描かせる。 */
 function pageOf(g: HTMLElement) {
   const c = g.cloneNode(true)
-  if (!(c instanceof HTMLElement)) return ''
+  if (!isHTMLElement(c)) return ''
   c.style.transform = `translate(${PAD}px, ${PAD}px)`
   c.style.visibility = ''
   c.removeAttribute('popover')
@@ -28,7 +29,7 @@ function pageOf(g: HTMLElement) {
  */
 export function ghostOf(el: HTMLElement, r: DOMRect, grabX: number, grabY: number) {
   const g = el.cloneNode(true)
-  if (!(g instanceof HTMLElement)) return undefined
+  if (!isHTMLElement(g)) return undefined
   for (const a of ['data-tab', 'data-dragged', 'data-lifted', 'data-drop', 'style']) g.removeAttribute(a)
   g.classList.add(styles.ghost)
   g.inert = true
@@ -41,7 +42,7 @@ export function ghostOf(el: HTMLElement, r: DOMRect, grabX: number, grabY: numbe
   el.ownerDocument.body.append(g)
   g.showPopover()
   const uncover = cover(g)
-  const away = floating(() => pageOf(g), r.width + PAD * 2, r.height + PAD * 2)
+  const away = floating(() => pageOf(g), r.width + PAD * 2, r.height + PAD * 2, winOf(el))
   return {
     /** client は窓の中の位置、screen は画面の上の位置。out なら窓の外にある。 */
     move: (client: { x: number; y: number }, screen: { x: number; y: number }, out: boolean) => {

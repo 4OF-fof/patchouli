@@ -7,9 +7,9 @@ import { flush as flushWrites, persist } from '../../model/persist'
 import { prefs, setPrefs } from '../../model/prefs'
 import { urlEmbedOf } from '../../editor/embed'
 import { useActions } from '../../shell/actions'
-import { PageBar, useTabShown } from '@patchouli/frame'
+import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
-import { IconButton, Slide } from '@patchouli/ui'
+import { IconButton, Slide, requestFrame, useHost, useShown } from '@patchouli/ui'
 import { NameField } from '../item/fields'
 import { NoteInfo } from './NoteInfo'
 import { Related } from './Related'
@@ -120,7 +120,7 @@ export function NotePage(props: { view: NoteView }) {
   }
   createEffect(id, leave, { defer: true })
   createEffect(
-    useTabShown(),
+    useShown(),
     (s) => {
       if (!s) leave()
     },
@@ -140,13 +140,14 @@ export function NotePage(props: { view: NoteView }) {
   onCleanup(() => register(undefined))
 
   const [head, setHead] = createSignal(-1)
-  let frame = 0
+  const host = useHost()
+  let frame: (() => void) | undefined
   const track = () => {
-    cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => setHead(editor?.headingAt() ?? -1))
+    frame?.()
+    frame = requestFrame(host().doc, () => setHead(editor?.headingAt() ?? -1))
   }
   createEffect(headings, track)
-  onCleanup(() => cancelAnimationFrame(frame))
+  onCleanup(() => frame?.())
 
   let title: HTMLInputElement | undefined
   const rename = () => {

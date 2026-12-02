@@ -5,10 +5,10 @@ import { type Condition, type FolderName, narrowing, pruned } from '../../model/
 import type { Item } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 import { useActions } from '../../shell/actions'
-import { PageBar, useTabShown } from '@patchouli/frame'
+import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
-import { Button, EmptyState, Icon, IconButton } from '@patchouli/ui'
+import { Button, EmptyState, Icon, IconButton, useShown } from '@patchouli/ui'
 import {
   FilterSide,
   FilterToggle,
@@ -50,7 +50,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
   const edits = useEdits()
   const overlay = useOverlay()
   const pins = usePins()
-  const shown = useTabShown()
+  const shown = useShown()
   const id = () => props.folder.id
   const all = () => lib().items
   // 列で編集するのは下書き。「保存」を押したときだけスマートフォルダに書き込む

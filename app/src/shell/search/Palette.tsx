@@ -1,7 +1,7 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import { coverPage } from '../../media/WebPage/layer'
-import { Chip, Icon, InLayer, Kbd, useHost } from '@patchouli/ui'
+import { Chip, Icon, InLayer, Kbd, isHTMLElement, useHost } from '@patchouli/ui'
 import { useLeaving } from '@patchouli/motion'
 import styles from './Palette.module.css'
 
@@ -57,7 +57,7 @@ export function Palette(props: PaletteProps) {
       if (el.open) el.close()
       // 呼び出し側が閉じる処理の中で戻そうとしても、そのときはまだモーダルが開いていて移せない
       const lost = !doc.activeElement || doc.activeElement === doc.body
-      if (lost && doc.defaultView && before instanceof doc.defaultView.HTMLElement) before.focus()
+      if (lost && isHTMLElement(before)) before.focus()
     }
   })
   return (
@@ -74,7 +74,6 @@ export function Palette(props: PaletteProps) {
           e.preventDefault()
           props.onClose()
         }}
-        onKeyDown={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
       >
         <div class={[styles.panel, { [styles.wide]: !!props.wide }]}>

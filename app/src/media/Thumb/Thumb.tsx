@@ -17,7 +17,7 @@ import { useFormats } from '../../plugins/formats'
 import { useItemUi } from '../../plugins/itemUi'
 import type { Fit } from '../../plugins/types'
 import { type UiApi, loadUi } from '../../plugins/ui'
-import { Icon, type IconRef, Spinner, useHost } from '@patchouli/ui'
+import { Icon, type IconRef, Spinner, isElement, useHost } from '@patchouli/ui'
 import { usePlaced } from '../PluginView/placed'
 import styles from './Thumb.module.css'
 
@@ -148,7 +148,7 @@ export function Thumb(props: ThumbProps) {
     if (!menu || !props.id || props.menu === false) return
     e.preventDefault()
     e.stopPropagation()
-    const list = e.currentTarget instanceof Element && !!e.currentTarget.closest('[data-card]')
+    const list = isElement(e.currentTarget) && !!e.currentTarget.closest('[data-card]')
     menu.open(props.id, { x: e.clientX, y: e.clientY, list })
   }
   const formats = useFormats()

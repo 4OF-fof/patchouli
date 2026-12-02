@@ -1,11 +1,10 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { type Host, HostProvider, ScrollbarHost, TooltipHost } from '@patchouli/ui'
+import { type Host, HostProvider, ScrollbarHost, TooltipHost, addHost, isHTMLElement } from '@patchouli/ui'
 import { Frame } from '../Frame/Frame'
 import { Stage } from '../split/Stage'
 import { createPopoutControls } from './controls'
-import { relayed, watchViewport } from './viewport'
 
 /** 窓が閉じられたか、中身が作り直されたかを見る間隔（ms）。 */
 const POLL = 250
@@ -16,7 +15,7 @@ export function mirror(doc: Document) {
     for (const el of doc.head.querySelectorAll('[data-mirror]')) el.remove()
     for (const el of document.head.querySelectorAll('style, link[rel="stylesheet"]')) {
       const c = el.cloneNode(true)
-      if (!(c instanceof HTMLElement)) continue
+      if (!isHTMLElement(c)) continue
       c.dataset.mirror = ''
       doc.head.append(c)
     }
@@ -47,35 +46,8 @@ export function mirror(doc: Document) {
   }
 }
 
-/** 送った先で入力欄の上かを見分けられるよう、target は元のものにする。 */
-const send = (e: Event, c: Event) => {
-  Object.defineProperty(c, 'target', { value: e.target })
-  relayed.add(c)
-  window.dispatchEvent(c)
-  if (c.defaultPrevented) e.preventDefault()
-}
-const key = (e: KeyboardEvent) => send(e, new KeyboardEvent(e.type, e))
-const pointer = (e: PointerEvent) => send(e, new PointerEvent(e.type, e))
 /** WebView の標準のメニューは出さない。 */
 const noMenu = (e: MouseEvent) => e.preventDefault()
-
-/** 窓全体で受ける操作は、部品が本体の window に付けているので、別のウィンドウで起きたものを写して本体の window に送る。 */
-export function forward(win: Window) {
-  win.addEventListener('keydown', key)
-  win.addEventListener('keyup', key)
-  win.addEventListener('pointermove', pointer)
-  win.addEventListener('pointerup', pointer)
-  win.addEventListener('pointercancel', pointer)
-  win.document.addEventListener('contextmenu', noMenu)
-  return () => {
-    win.removeEventListener('keydown', key)
-    win.removeEventListener('keyup', key)
-    win.removeEventListener('pointermove', pointer)
-    win.removeEventListener('pointerup', pointer)
-    win.removeEventListener('pointercancel', pointer)
-    win.document.removeEventListener('contextmenu', noMenu)
-  }
-}
 
 export interface PopoutProps {
   /** window.open で開いた窓。中身は本体の窓の JS が描く。 */
@@ -97,15 +69,27 @@ export interface PopoutProps {
 export function Popout(props: PopoutProps) {
   const [host, setHost] = createSignal<Host>()
   const frame = props.frame && createPopoutControls(props.frame)
+  /** 窓の登録。部品は登録した窓から、窓が閉じたことや入れ替わったことを知る */
+  let added: { doc: Document; off: () => void } | undefined
+  const drop = () => {
+    added?.off()
+    added = undefined
+  }
+  // 窓が閉じても入れ替わっても知らせは来ないので、ここだけで見に行く
   const check = () => {
     const w = props.win
     if (w.closed) {
+      drop()
       props.onClosed()
       return
     }
     // 開いた直後の空のページは、WebView によっては読み込み直されて入れ替わる
     const doc = w.document
-    if (doc !== host()?.doc && doc.readyState === 'complete' && doc.body) setHost({ win: w, doc, main: false })
+    if (doc === added?.doc || doc.readyState !== 'complete' || !doc.body) return
+    drop()
+    const h: Host = { win: w, doc, main: false }
+    added = { doc, off: addHost(h) }
+    setHost(h)
   }
   // デスクトップでは、開いた側からの window.close は中の WebView だけを消し、窓を白いまま残すので、Tauri の窓として閉じる
   const close = () => {
@@ -120,6 +104,7 @@ export function Popout(props: PopoutProps) {
     return () => {
       clearInterval(t)
       window.removeEventListener('pagehide', close)
+      drop()
       if (!props.win.closed) close()
     }
   })
@@ -128,17 +113,15 @@ export function Popout(props: PopoutProps) {
     (h) => {
       if (!h) return undefined
       const stopMirror = mirror(h.doc)
-      const stopForward = forward(h.win)
-      const stopViewport = watchViewport(h.win)
       h.win.addEventListener('focus', focus)
+      h.doc.addEventListener('contextmenu', noMenu)
       // Tauri が窓に入れる仕組みがあれば、ドラッグで窓を動かすのはそれに任せる
       const drag = frame && !('__TAURI_INTERNALS__' in h.win) ? frame.onDragRegion : undefined
       if (drag) h.doc.addEventListener('mousedown', drag)
       return () => {
         if (drag) h.doc.removeEventListener('mousedown', drag)
         stopMirror()
-        stopForward()
-        stopViewport()
+        h.doc.removeEventListener('contextmenu', noMenu)
         h.win.removeEventListener('focus', focus)
       }
     },

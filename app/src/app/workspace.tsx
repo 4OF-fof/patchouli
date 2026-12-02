@@ -1,7 +1,7 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
 import { Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
 import type { SavedPin, SavedTabs } from '../backend'
-import { type Host, type IconRef, MAIN_HOST, type ToastLevel } from '@patchouli/ui'
+import { type Host, type IconRef, MAIN_HOST, type ToastLevel, hostOf, isElement } from '@patchouli/ui'
 import {
   type DockAt,
   type Pane,
@@ -541,7 +541,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   const hostOfTab = (t: Tab): Host => {
     const k = winOf(spaceOf(t))
     const w = popStages().has(k) ? popped().get(k)?.win : undefined
-    return w ? { win: w, doc: w.document, main: false } : MAIN_HOST
+    return (w && hostOf(w)) || MAIN_HOST
   }
   const stageOfTab = (t: Tab) => {
     const s = spaceOf(t)
@@ -1072,7 +1072,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     const p = paneOf(t)
     const rects = s && rectsBySpace().get(s.id)
     if (e.defaultPrevented || !s || !p || !rects?.has(p.id)) return
-    if (e.target instanceof Element && e.target.closest(NOT_EMPTY)) return
+    if (isElement(e.target) && e.target.closest(NOT_EMPTY)) return
     if (hostOfTab(t).win.getSelection()?.toString()) return
     const moves = PANE_DIRS.flatMap((dir) => {
       const to = neighborOf(rects, p.id, dir)

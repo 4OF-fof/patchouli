@@ -1,4 +1,5 @@
 import { type BlockInfo, BlockType, type EditorView, RectangleMarker, layer } from '@codemirror/view'
+import { isElement } from '@patchouli/ui'
 
 interface Row {
   left: number
@@ -11,7 +12,7 @@ const EMPTY_LINE_WIDTH = 6
 
 function lineOf(view: EditorView, pos: number) {
   const { node } = view.domAtPos(pos)
-  const el = node instanceof Element ? node : node.parentElement
+  const el = isElement(node) ? node : node.parentElement
   return el?.closest<HTMLElement>('.cm-line') ?? null
 }
 

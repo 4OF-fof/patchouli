@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { Window as TauriWindow } from '@tauri-apps/api/window'
 import { type Accessor, createContext, createSignal, onCleanup, useContext } from 'solid-js'
+import { isElement } from '@patchouli/ui'
 
 export interface WindowControls {
   maximized: Accessor<boolean>
@@ -63,7 +64,7 @@ export function createPopoutControls(of: Promise<TauriWindow | null>) {
   }
   /** data-tauri-drag-region を付けた所を押したら窓を動かし、2 度押したら最大化を切り替える。 */
   const onDragRegion = (e: MouseEvent) => {
-    if (e.button !== 0 || !(e.target instanceof Element) || !e.target.hasAttribute('data-tauri-drag-region')) return
+    if (e.button !== 0 || !isElement(e.target) || !e.target.hasAttribute('data-tauri-drag-region')) return
     if (e.detail === 2) void w?.toggleMaximize()
     else void w?.startDragging()
   }

@@ -1,6 +1,7 @@
 import { Show, children, createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Band, BandSlotsProvider, PaneHead, PaneTools, TabPane, paneWith } from '@patchouli/frame'
+import { isElement, isNode, isTag } from '@patchouli/ui'
 import { useNav, useViews } from '../../app/services'
 import { type Tab, sameFamily } from '../../app/view'
 import { MAIN_WIN, type Workspace, splitSpace } from '../../app/workspace'
@@ -53,7 +54,7 @@ export function TabView(props: TabViewProps) {
       (k === MAIN_WIN ? !ws.mainDest() : ws.popStages().has(k))
     )
   }
-  const host = createMemo(() => ws.hostOfTab(t), { equals: (a, b) => a.doc === b.doc })
+  const host = createMemo(() => ws.hostOfTab(t))
   const [meta, setMeta] = createSignal<HTMLElement>()
   const [tools, setTools] = createSignal<HTMLElement>()
   const page: PageContext = {
@@ -134,7 +135,7 @@ export function TabView(props: TabViewProps) {
   const heard = new WeakSet<HTMLMediaElement>()
   const hear = (e: Event) => {
     const m = e.target
-    if (!(m instanceof HTMLMediaElement)) return
+    if (!isTag(m, 'video') && !isTag(m, 'audio')) return
     t.sound(m, m.isConnected && !m.paused && !m.ended && !m.muted && m.volume > 0)
     if (heard.has(m)) return
     heard.add(m)
@@ -143,21 +144,21 @@ export function TabView(props: TabViewProps) {
   createEffect(
     () => el.toArray(),
     (nodes) => {
-      for (const n of nodes) if (n instanceof Element) n.addEventListener('play', hear, true)
+      for (const n of nodes) if (isElement(n)) n.addEventListener('play', hear, true)
       return () => {
-        for (const n of nodes) if (n instanceof Element) n.removeEventListener('play', hear, true)
+        for (const n of nodes) if (isElement(n)) n.removeEventListener('play', hear, true)
       }
     },
   )
   createEffect(
     () => ({ to: ws.stageOfTab(t), nodes: el.toArray() }),
     ({ to, nodes }) => {
-      for (const n of nodes) if (to && n instanceof Node && n.parentNode !== to) to.append(n)
+      for (const n of nodes) if (to && isNode(n) && n.parentNode !== to) to.append(n)
     },
   )
   onCleanup(() => {
     bodies.delete(t)
-    for (const n of el.toArray()) if (n instanceof Element) n.remove()
+    for (const n of el.toArray()) if (isElement(n)) n.remove()
   })
   return undefined
 }

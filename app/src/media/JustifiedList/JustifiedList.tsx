@@ -1,6 +1,7 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type Box, type Frames, flip, measure, onReflow, reduced, timing } from '@patchouli/motion'
+import { isHTMLElement, requestFrame } from '@patchouli/ui'
 import styles from './JustifiedList.module.css'
 
 export interface JustifiedListProps<T> {
@@ -131,8 +132,8 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   const shown = createMemo(() => rows().slice(range()[0], range()[1]))
 
   // ResizeObserver の中で大きさを変えると、そのフレームで測り切れずにエラーになるので、描き直しは次のフレームに回す
-  let remeasure = 0
-  let resized = 0
+  let remeasure: (() => void) | undefined
+  let resized: (() => void) | undefined
   let nextExtra = 0
   const elRows = new Map<Element, Row<T>>()
   const ro = new ResizeObserver((entries) => {
@@ -143,8 +144,8 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
       if (sizes.get(r) === h) continue
       sizes.set(r, h)
       nextExtra = Math.max(0, h - r.h)
-      remeasure ||= requestAnimationFrame(() => {
-        remeasure = 0
+      remeasure ??= requestFrame(root, () => {
+        remeasure = undefined
         setExtra(nextExtra)
         setMeasured((n) => n + 1)
       })
@@ -172,7 +173,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     for (const [el, r] of elRows)
       r.items.forEach((it, i) => {
         const c = el.children[i]
-        if (c instanceof HTMLElement) out.push([key(it), c])
+        if (isHTMLElement(c)) out.push([key(it), c])
       })
     return out
   }
@@ -237,8 +238,8 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     if (!s) return undefined
     // 上にあるものの大きさが変わると、スクロールしなくても位置がずれるので、中身の大きさの変化でも確かめる
     const size = new ResizeObserver(() => {
-      resized ||= requestAnimationFrame(() => {
-        resized = 0
+      resized ??= requestFrame(root, () => {
+        resized = undefined
         update()
       })
     })
@@ -253,8 +254,8 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   })
   onCleanup(() => {
     ro.disconnect()
-    cancelAnimationFrame(remeasure)
-    cancelAnimationFrame(resized)
+    remeasure?.()
+    resized?.()
   })
 
   return (

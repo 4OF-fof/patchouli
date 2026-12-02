@@ -2,24 +2,19 @@ import { For, Show, children, createEffect, createSignal, onSettled, untrack } f
 import { type JSX, Portal } from '@solidjs/web'
 import { LeavingProvider, createPresence, enter, useLeaving } from '@patchouli/motion'
 import { Icon, type IconName } from '../Icon/Icon'
-import { coverLayer, useHost } from '../host'
+import { isHTMLElement, isNode, requestFrame, winOf } from '../dom'
+import { coverLayer, hostOf, openHosts, useHost } from '../host'
 import type { ToastInit, ToastItem, ToastLevel } from './toaster'
 import styles from './Toast.module.css'
 
 const LIFETIME = 4000
-/** 通知を出している別のウィンドウが閉じたかを見る間隔（ms）。 */
-const CLOSED_POLL = 250
 
 /** 閉じるボタンを押すまで残す通知。 */
 const lasting = (t: ToastInit) => t.level === 'warning' || t.level === 'error'
 
-// 別のウィンドウの要素は instanceof にならないので、持っているもので見分ける
-const isNode = (t: EventTarget | null): t is Node => !!t && 'nodeType' in t
-const isHtml = (a: Element): a is HTMLElement => 'offsetParent' in a
-
 /** 本体は出すときに下からせり上げるので、動いている途中で測ってもずれないよう、本体自身の transform を除いて測る */
 const boxOf = (a: Element) => {
-  if (!isHtml(a) || !a.offsetParent) return a.getBoundingClientRect()
+  if (!isHTMLElement(a) || !a.offsetParent) return a.getBoundingClientRect()
   const p = a.offsetParent
   const r = p.getBoundingClientRect()
   return { top: r.top + p.clientTop + a.offsetTop, left: r.left + p.clientLeft + a.offsetLeft, width: a.offsetWidth }
@@ -136,7 +131,7 @@ export function ToastArea(props: ToastAreaProps) {
   const place = () => {
     if (anchor && !anchor.isConnected) return relocate()
     const r = anchor && boxOf(anchor)
-    const win = el.ownerDocument.defaultView ?? window
+    const win = winOf(el)
     el.toggleAttribute('data-anchored', !!r)
     el.style.top = `${r ? r.top : 0}px`
     el.style.left = `${r ? r.left + r.width / 2 : win.innerWidth / 2}px`
@@ -148,8 +143,7 @@ export function ToastArea(props: ToastAreaProps) {
     sized = undefined
     anchor = a
     if (!a) return
-    const win = a.ownerDocument.defaultView ?? window
-    sized = new win.ResizeObserver(() => {
+    sized = new (winOf(a).ResizeObserver)(() => {
       if (el.matches(':popover-open')) place()
     })
     sized.observe(a)
@@ -163,7 +157,7 @@ export function ToastArea(props: ToastAreaProps) {
   /** 本体を読み直す。lift のときは上に重ね直す。ほかの窓に移るときは、移ってから出す */
   function relocate(lift = false) {
     const a = untrack(() => props.anchor)
-    follow(a?.isConnected && !a.ownerDocument.defaultView?.closed ? a : undefined)
+    follow(a?.isConnected && hostOf(winOf(a)) ? a : undefined)
     const to = anchor?.ownerDocument ?? host().doc
     if (to !== el.ownerDocument) setDoc(to)
     else if (lift && any()) raise()
@@ -172,30 +166,29 @@ export function ToastArea(props: ToastAreaProps) {
   // 操作中の所が変わっても動かさないが、置いていた本体が隠れたら読み直す。隠れるのは少し遅れることがあるので、次の描画の前に見る
   createEffect(
     () => props.anchor,
-    () => {
-      const win = el.ownerDocument.defaultView ?? window
-      const id = win.requestAnimationFrame(() => {
+    () =>
+      requestFrame(el, () => {
         if (anchor && any() && !anchor.checkVisibility({ visibilityProperty: true })) relocate()
-      })
-      return () => win.cancelAnimationFrame(id)
-    },
+      }),
   )
+  // 置いていた窓が閉じたら、置き場所を読み直す
   createEffect(
-    () => doc() ?? host().doc,
+    () => {
+      const d = doc() ?? host().doc
+      return openHosts().some((h) => h.doc === d) ? d : undefined
+    },
     (d) => {
+      if (!d) {
+        relocate()
+        return undefined
+      }
       if (el.ownerDocument === d && any()) raise()
-      const win = d.defaultView
-      if (!win) return undefined
+      const win = winOf(d)
       const resize = () => {
         if (el.matches(':popover-open')) place()
       }
       win.addEventListener('resize', resize)
-      // 別のウィンドウは閉じても知らせが来ないので、閉じたかを見て、閉じたら置き場所を読み直す
-      const poll = d === host().doc ? undefined : setInterval(() => win.closed && relocate(), CLOSED_POLL)
-      return () => {
-        win.removeEventListener('resize', resize)
-        clearInterval(poll)
-      }
+      return () => win.removeEventListener('resize', resize)
     },
   )
 

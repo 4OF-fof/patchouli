@@ -1,8 +1,8 @@
 import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import type { BrowserActions } from '../../backend/types'
-import { Button, IconButton, useHost } from '@patchouli/ui'
-import { useTabDim, useTabFocus, useTabShown } from '@patchouli/frame'
+import { Button, IconButton, useHost, useShown } from '@patchouli/ui'
+import { useTabDim, useTabFocus } from '@patchouli/frame'
 import { useSound } from '../../shell/sound'
 import { coverPage, onLayout, pagePointer, setHole } from './layer'
 import styles from './WebPage.module.css'
@@ -36,7 +36,7 @@ export function WebPage(props: WebPageProps) {
 function Page(props: WebPageProps) {
   // 画面を読み直しても前の WebView と名前が重ならないようにする
   const key = `page-${crypto.randomUUID()}`
-  const active = useTabShown()
+  const active = useShown()
   const dim = useTabDim()
   const focusTab = useTabFocus()
   const sound = useSound()

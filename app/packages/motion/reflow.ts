@@ -43,12 +43,14 @@ export function reflow(scope: Element[]): Reflow {
     )
     .filter(
       (x): x is { s: Element; root: HTMLElement } =>
-        x.root instanceof HTMLElement && x.root.checkVisibility({ visibilityProperty: true }),
+        'offsetWidth' in x.root && x.root.checkVisibility({ visibilityProperty: true }),
     )
     // 位置は横の page からの位置で覚える。page は列に押されて動くので、その分は page と一緒に動かす。
     // 上の一覧が並び直して高さが変わり、押し下げられた分は、要素を動かして詰める
     .map(({ s, root }) => ({ s, root, before: measure(itemsOf(root), s), width: 0, saved: '', locked: false }))
   let frame = 0
+  // 別のウィンドウに出したタブでは、その窓のフレームで動かす
+  const win = scope[0]?.ownerDocument.defaultView ?? window
   return {
     measure() {
       for (const l of lists) l.width = l.root.offsetWidth
@@ -61,13 +63,13 @@ export function reflow(scope: Element[]): Reflow {
         targets.get(l.root)?.lock?.(l.width)
       }
       // JS で幅を決める一覧が描き直してから、描く前のフレームで測る
-      frame = requestAnimationFrame(() => {
+      frame = win.requestAnimationFrame(() => {
         frame = 0
         for (const l of lists) flip(itemsOf(l.root), l.s, l.before, { ...timing, appear: { opacity: [0, 1] }, clock })
       })
     },
     end() {
-      cancelAnimationFrame(frame)
+      win.cancelAnimationFrame(frame)
       for (const l of lists) {
         if (!l.locked) continue
         l.locked = false

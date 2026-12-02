@@ -2,6 +2,7 @@ import { For, Show, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon, type IconRef } from '../Icon/Icon'
 import { ariaBool } from '../aria'
+import { isElement, isHTMLElement } from '../dom'
 import { Kbd } from '../Kbd/Kbd'
 import { Popover } from '../Popover/Popover'
 import type { Align, Side } from '../Popover/place'
@@ -119,7 +120,7 @@ function MenuList(props: MenuListProps) {
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!(e.target instanceof HTMLElement) || e.target.closest('[role="menu"]') !== el) return
+    if (!isHTMLElement(e.target) || e.target.closest('[role="menu"]') !== el) return
     switch (e.key) {
       case 'ArrowDown':
         move(1)
@@ -177,7 +178,7 @@ function MenuList(props: MenuListProps) {
       class={styles.menu}
       onKeyDown={onKeyDown}
       onPointerOver={(e) => {
-        if (e.target instanceof Element && e.target.closest('[role="menu"]') !== el) clearTimeout(closing)
+        if (isElement(e.target) && e.target.closest('[role="menu"]') !== el) clearTimeout(closing)
       }}
       onContextMenu={(e) => e.preventDefault()}
     >

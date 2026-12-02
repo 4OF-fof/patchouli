@@ -1,4 +1,5 @@
 import { WidgetType, type EditorView } from '@codemirror/view'
+import { isHTMLElement, isTag, requestFrame } from '@patchouli/ui'
 
 type Align = 'left' | 'center' | 'right' | undefined
 
@@ -135,7 +136,7 @@ class TableView {
     })
     this.render()
     live.set(this.dom, this)
-    requestAnimationFrame(() => {
+    requestFrame(this.view.dom, () => {
       if (pending === undefined || !this.dom.isConnected || this.view.posAtDOM(this.dom) !== pending) return
       pending = undefined
       this.edit(0, 0)
@@ -175,7 +176,7 @@ class TableView {
         if (prev) cell.append(...prev)
         else cell.append(render(src))
         cell.addEventListener('mousedown', (e) => {
-          if (e.target instanceof HTMLInputElement) return
+          if (isTag(e.target, 'input')) return
           e.preventDefault()
           this.edit(r, c)
         })
@@ -211,7 +212,7 @@ class TableView {
     if (r < 0 || r >= rows || c < 0 || c >= cols) return
     this.close()
     const cell = this.cellAt(r, c)
-    if (!(cell instanceof HTMLElement)) return
+    if (!isHTMLElement(cell)) return
     const input = document.createElement('input')
     input.type = 'text'
     input.spellcheck = false

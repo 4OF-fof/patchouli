@@ -2,7 +2,7 @@ import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js
 import type { CodeApi, CodeModule, InspectApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
 import { type UiApi, holdStyle, loadUi, scriptFailed } from '../../plugins/ui'
 import { onFailureIn } from '../../plugins/shared'
-import { Menu, useHost } from '@patchouli/ui'
+import { Menu, isElement, useHost } from '@patchouli/ui'
 import { message } from '../../model/busy'
 import { usePlaced } from './placed'
 import styles from './PluginView.module.css'
@@ -44,7 +44,7 @@ export function PluginView(props: PluginViewProps) {
   // プラグインが描いた素の select は、OS の一覧の代わりに本体の一覧で開く。値と input・change は素の select と同じに扱う
   const [picking, setPicking] = createSignal<HTMLSelectElement>()
   const selectOf = (t: EventTarget | null) => {
-    const s = t instanceof Element ? t.closest('select') : null
+    const s = isElement(t) ? t.closest('select') : null
     return s && el.contains(s) && !s.multiple && s.size <= 1 && !s.disabled ? s : undefined
   }
   // mousedown で開くと、続く pointerup が一覧の外側のクリックになって閉じる。開くのは click で行い、

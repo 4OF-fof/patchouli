@@ -1,9 +1,9 @@
-import { Show, createContext, createSignal, onCleanup, onSettled, useContext } from 'solid-js'
+import { Show, createContext, createSignal, onCleanup, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
+import { heldKeys, isElement, isHTMLElement, requestFrame, useActive, useKeys } from '@patchouli/ui'
 import { type Selection, createSelection } from '../../app/selection'
 import { useActions } from '../../shell/actions'
 import { useItemMenu } from '../Thumb/Thumb'
-import { useTabActive } from '@patchouli/frame'
 import styles from './Selection.module.css'
 
 const Global = createContext<Selection | null>(null)
@@ -36,9 +36,6 @@ type Rect = { x0: number; y0: number; x1: number; y1: number }
 const MOVED = 4
 const SKIP = 'button, a, input, textarea, select, label, [role="tab"], [contenteditable="true"]'
 
-const typing = (t: EventTarget | null) =>
-  t instanceof HTMLElement && (t.isContentEditable || !!t.closest('input, textarea, select'))
-
 /**
  * カードを選べる範囲。Ctrl か Shift を押しているあいだはホバーしているカードに、選んでいるものがあればすべてのカードに選ぶ印を出す。
  * 空いた所からのドラッグで囲んで選ぶ。
@@ -47,7 +44,6 @@ const typing = (t: EventTarget | null) =>
  */
 export function SelectArea(props: SelectAreaProps) {
   const sel = useSelection() ?? createSelection()
-  const [mod, setMod] = createSignal(false)
   const [rect, setRect] = createSignal<Rect>()
   let el!: HTMLDivElement
   let base: string[] = []
@@ -59,16 +55,9 @@ export function SelectArea(props: SelectAreaProps) {
     else open()
   }
 
-  const active = useTabActive()
-  const onKey = (e: KeyboardEvent) => {
-    if (!active()) return
-    setMod(e.ctrlKey || e.metaKey || e.shiftKey)
-    if (e.type !== 'keydown' || e.defaultPrevented || typing(e.target)) return
-    if (e.key === 'Escape' && sel.ids().length) {
-      e.preventDefault()
-      sel.clear()
-    }
-  }
+  const active = useActive()
+  const mod = () => active() && (heldKeys().ctrl || heldKeys().shift)
+  useKeys({ Escape: () => (sel.ids().length ? sel.clear() : false) })
   // 帯のボタンなど、カードの外にフォーカスがあるときは矢印で移らない
   const canStep = () => {
     const now = el.ownerDocument.activeElement
@@ -78,7 +67,7 @@ export function SelectArea(props: SelectAreaProps) {
   // フォーカスしたカード、なければ 1 つだけ選んでいる項目
   const target = () => {
     const now = el.ownerDocument.activeElement
-    const card = now instanceof HTMLElement && el.contains(now) ? now.closest<HTMLElement>('[data-select]') : null
+    const card = isHTMLElement(now) && el.contains(now) ? now.closest<HTMLElement>('[data-select]') : null
     return card?.dataset.select ?? (sel.ids().length === 1 ? sel.ids()[0] : undefined)
   }
   const step = (d: -1 | 1) => {
@@ -112,24 +101,13 @@ export function SelectArea(props: SelectAreaProps) {
       run: () => sel.onDelete?.(sel.ids()),
     },
   ])
-  const offMod = () => setMod(false)
-  onSettled(() => {
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('keyup', onKey)
-    window.addEventListener('blur', offMod)
-  })
-  onCleanup(() => {
-    window.removeEventListener('keydown', onKey)
-    window.removeEventListener('keyup', onKey)
-    window.removeEventListener('blur', offMod)
-  })
 
   // 囲んでいるあいだは、カードの位置を囲み始めに 1 度だけ測り、カーソルの動きは 1 フレームに 1 回まとめて見る。
   // 位置はスクロールしても合うよう、範囲の中の位置で控える
   let boxes: { id: string; l: number; t: number; r: number; b: number }[] = []
   let hit = ''
   let at: { x: number; y: number } | undefined
-  let frame = 0
+  let frame: (() => void) | undefined
   const origin = () => {
     const r = el.getBoundingClientRect()
     return { x: r.left - el.scrollLeft, y: r.top - el.scrollTop }
@@ -143,7 +121,7 @@ export function SelectArea(props: SelectAreaProps) {
     })
   }
   const update = () => {
-    frame = 0
+    frame = undefined
     const r = rect()
     if (!r || !at) return
     const next = { ...r, x1: at.x, y1: at.y }
@@ -162,7 +140,7 @@ export function SelectArea(props: SelectAreaProps) {
   }
   const onDown = (e: PointerEvent) => {
     dragged = false
-    if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest(`${SKIP}, [data-select]`)) return
+    if (e.button !== 0 || !isElement(e.target) || e.target.closest(`${SKIP}, [data-select]`)) return
     base = e.ctrlKey || e.metaKey || e.shiftKey ? sel.ids() : []
     hit = ''
     setRect({ x0: e.clientX, y0: e.clientY, x1: e.clientX, y1: e.clientY })
@@ -171,21 +149,21 @@ export function SelectArea(props: SelectAreaProps) {
   const onMove = (e: PointerEvent) => {
     if (!rect()) return
     at = { x: e.clientX, y: e.clientY }
-    frame ||= requestAnimationFrame(update)
+    frame ??= requestFrame(el, update)
   }
   // 離す前の最後の動きを、続く click の前に反映する
   const onUp = () => {
     if (frame) {
-      cancelAnimationFrame(frame)
+      frame()
       update()
     }
     setRect(undefined)
     boxes = []
     at = undefined
   }
-  onCleanup(() => cancelAnimationFrame(frame))
+  onCleanup(() => frame?.())
   const onClick = (e: MouseEvent) => {
-    if (dragged || !(e.target instanceof Element) || e.target.closest(`${SKIP}, [data-select]`)) return
+    if (dragged || !isElement(e.target) || e.target.closest(`${SKIP}, [data-select]`)) return
     if (!(e.ctrlKey || e.metaKey || e.shiftKey)) sel.clear()
   }
   const box = () => {

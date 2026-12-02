@@ -1,6 +1,7 @@
 import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { enter } from '@patchouli/motion'
+import { requestFrame } from '@patchouli/ui'
 import styles from './Tabs.module.css'
 
 export interface TabItem {
@@ -49,7 +50,7 @@ export function Tabs(props: TabsProps) {
     else if (t.offsetWidth) {
       sized.observe(t)
       setMark({ x: t.offsetLeft, y: t.offsetTop, w: t.offsetWidth, h: t.offsetHeight })
-      if (!sliding()) requestAnimationFrame(() => setSliding(true))
+      if (!sliding()) requestFrame(root, () => setSliding(true))
     }
   }
   createEffect(

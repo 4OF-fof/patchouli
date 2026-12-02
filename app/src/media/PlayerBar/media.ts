@@ -1,4 +1,5 @@
 import { type Accessor, type Setter, createEffect, createSignal } from 'solid-js'
+import { winOf } from '@patchouli/ui'
 
 type Values = { playing: boolean; at: number; length: number; muted: boolean; volume: number; rate: number }
 type Entry = { [K in keyof Values]: [Accessor<Values[K]>, Setter<Values[K]>] } & { users: number; off: () => void }
@@ -6,18 +7,22 @@ type Entry = { [K in keyof Values]: [Accessor<Values[K]>, Setter<Values[K]>] } &
 const initial: Values = { playing: false, at: 0, length: 0, muted: false, volume: 1, rate: 1 }
 const EVENTS = ['play', 'pause', 'ended', 'seeked', 'timeupdate', 'durationchange', 'volumechange', 'ratechange']
 const entries = new Map<HTMLMediaElement, Entry>()
-let frame = 0
+/** 描くのを待っている窓。要素は窓のあいだを動くので、要素がいまある窓のフレームで読む */
+const ticking = new Set<Window>()
 
 // timeupdate は間が空くので、再生中のものは描くたびにまとめて読む
-const tick = () => {
-  frame = 0
-  let any = false
-  for (const [m, e] of entries) {
-    if (m.paused) continue
-    e.at[1](m.currentTime)
-    any = true
-  }
-  if (any) frame = requestAnimationFrame(tick)
+const tick = (win: Window) => {
+  ticking.add(win)
+  win.requestAnimationFrame(() => {
+    ticking.delete(win)
+    let any = false
+    for (const [m, e] of entries) {
+      if (m.paused || winOf(m) !== win) continue
+      e.at[1](m.currentTime)
+      any = true
+    }
+    if (any) tick(win)
+  })
 }
 
 const acquire = (m: HTMLMediaElement) => {
@@ -33,7 +38,7 @@ const acquire = (m: HTMLMediaElement) => {
     e.muted[1](m.muted)
     e.volume[1](m.volume)
     e.rate[1](m.playbackRate)
-    if (!m.paused && !frame) frame = requestAnimationFrame(tick)
+    if (!m.paused && !ticking.has(winOf(m))) tick(winOf(m))
   }
   const e: Entry = {
     playing: createSignal(initial.playing),

@@ -13,7 +13,7 @@ import {
 } from 'solid-js'
 import { type Services, useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { LinkShown } from '../../backend/types'
-import { Button, Chip, Spinner } from '@patchouli/ui'
+import { Button, Chip, Spinner, useSeen } from '@patchouli/ui'
 import { AudioPlayer } from '../../media/AudioPlayer/AudioPlayer'
 import { ImageZoom } from '../../media/ImageZoom/ImageZoom'
 import { PluginView } from '../../media/PluginView/PluginView'
@@ -28,7 +28,6 @@ import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Blocker, ItemView } from '../../plugins/types'
 import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
-import { useTabSeen } from '@patchouli/frame'
 import { type Motion, animate, msOf, reduced, timing } from '@patchouli/motion'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
@@ -284,7 +283,7 @@ export function Stage(props: StageProps) {
   onCleanup(() => clearTimeout(timer))
 
   // 裏のタブで開いた素材は鳴らさず、初めて表に出したときに鳴らす
-  const seen = useTabSeen()
+  const seen = useSeen()
   createEffect(
     seen,
     (on) => {

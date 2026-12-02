@@ -13,6 +13,7 @@ import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType, key
 import type { SyntaxNode } from '@lezer/common'
 import { GFM, parser as markdownParser } from '@lezer/markdown'
 import type { Owner } from 'solid-js'
+import { isElement } from '@patchouli/ui'
 import { targetOf } from '../model/library'
 import { type CodeView, CodeWidget, fenceOf } from './code'
 import { MathSyntax, MathView, mathElement, mathSource } from './math'
@@ -496,7 +497,7 @@ class EmbedView extends WidgetType {
   }
 
   ignoreEvent(e: Event) {
-    return e.target instanceof Element && !!e.target.closest(`.${this.hooks.classes.mounted}`)
+    return isElement(e.target) && !!e.target.closest(`.${this.hooks.classes.mounted}`)
   }
 }
 

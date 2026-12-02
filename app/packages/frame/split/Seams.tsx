@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import { isHTMLElement } from '@patchouli/ui'
 import { type Seam, type SplitNode, seamsOf, sizesAt } from './split'
 import styles from './Seams.module.css'
 
@@ -17,7 +18,7 @@ export function Seams(props: SeamsProps) {
   const drag = (seam: Seam, e: PointerEvent) => {
     if (e.button !== 0) return
     const el = e.currentTarget
-    if (!(el instanceof HTMLElement)) return
+    if (!isHTMLElement(el)) return
     // 親は display: contents で大きさを持たないので、割合の基準になる箱から測る
     const box = el.offsetParent?.getBoundingClientRect()
     if (!box) return

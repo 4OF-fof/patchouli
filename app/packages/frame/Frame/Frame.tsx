@@ -1,10 +1,9 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { IconButton, Slide, useHost } from '@patchouli/ui'
+import { IconButton, Slide, useHost, useKeys, useWindowEvent } from '@patchouli/ui'
 import { msOf, reduced } from '@patchouli/motion'
 import { cover, underPointer } from '../connect'
 import { type WindowControls, useWindowControls } from '../window/controls'
-import { relayed } from '../window/viewport'
 import { WindowButtons } from './WindowButtons'
 import styles from './Frame.module.css'
 
@@ -64,15 +63,10 @@ export function Frame(props: FrameProps) {
       if (open) finish()
     },
   )
-  // 重ねているあいだは、page より先に Esc を受けて閉じる。別のウィンドウから本体に送られてきたものは受けない
-  const key = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || relayed.has(e)) return
-    e.preventDefault()
-    close()
-  }
   // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
   let float: HTMLDivElement | undefined
   let leaving = false
+  useKeys({ Escape: () => (closing() ? false : close()) }, { rank: 'frame', active: floating, root: () => float })
   // 滑り込んでいるあいだも、開き終えた位置で見る
   const inFloat = (x: number, y: number) => {
     const p = float?.offsetParent?.getBoundingClientRect()
@@ -97,21 +91,11 @@ export function Frame(props: FrameProps) {
     leaving = true
     later('--delay-hover-close', close)
   }
-  createEffect(
-    () => floating() && host().win,
-    (win) => {
-      if (!win) return undefined
-      leaving = false
-      win.addEventListener('keydown', key, true)
-      win.addEventListener('pointermove', move)
-      win.addEventListener('pointerout', out)
-      return () => {
-        win.removeEventListener('keydown', key, true)
-        win.removeEventListener('pointermove', move)
-        win.removeEventListener('pointerout', out)
-      }
-    },
-  )
+  createEffect(floating, (on) => {
+    if (on) leaving = false
+  })
+  useWindowEvent('pointermove', move, { when: floating })
+  useWindowEvent('pointerout', out, { when: floating })
   // 窓が画面の左端にないと、カーソルは左端の要素に留まらずに窓の外へ抜けるので、左へ抜けたらすぐに開く。
   // 抜けたときの位置が端から少し離れて届くこともあるので、左端の要素の倍の幅まで見る
   let edge: HTMLDivElement | undefined
@@ -123,14 +107,7 @@ export function Frame(props: FrameProps) {
       setHover(true)
     }
   }
-  createEffect(
-    () => !!props.sidebar && !mode() && host().win,
-    (win) => {
-      if (!win) return undefined
-      win.addEventListener('pointerout', away)
-      return () => win.removeEventListener('pointerout', away)
-    },
-  )
+  useWindowEvent('pointerout', away, { when: () => !!props.sidebar && !mode() })
   // 画面の下の表示の上では左端の要素にカーソルの出入りが届かないので、カーソルの位置で見る
   let opening = false
   createEffect(underPointer, (p) => {

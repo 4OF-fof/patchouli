@@ -1,6 +1,5 @@
 import { type Accessor, createContext, createSignal, onSettled, useContext } from 'solid-js'
-import type { IconRef } from '@patchouli/ui'
-import { useTabActive } from '@patchouli/frame'
+import { type IconRef, matchesKeys, useActive } from '@patchouli/ui'
 
 export interface Action {
   id: string
@@ -20,31 +19,6 @@ interface Entry {
   page: boolean
 }
 
-const KEY_NAMES: Record<string, string> = {
-  '←': 'arrowleft',
-  '→': 'arrowright',
-  '↑': 'arrowup',
-  '↓': 'arrowdown',
-  esc: 'escape',
-  space: ' ',
-}
-
-const matches = (keys: string, e: KeyboardEvent) => {
-  const parts = keys.split(' ')
-  const mods = new Set(parts.slice(0, -1))
-  const key = (parts.at(-1) ?? '').toLowerCase()
-  return (
-    mods.has('Ctrl') === (e.ctrlKey || e.metaKey) &&
-    mods.has('Shift') === e.shiftKey &&
-    mods.has('Alt') === e.altKey &&
-    (KEY_NAMES[key] ?? key) === e.key.toLowerCase()
-  )
-}
-
-const ignored = (t: EventTarget | null) =>
-  t instanceof HTMLElement &&
-  (t.isContentEditable || !!t.closest('input, textarea, select, [role="dialog"], [role="menu"]'))
-
 /** 検索パレットとショートカットに出す操作。 */
 export function createActions() {
   const [entries, setEntries] = createSignal<Entry[]>([])
@@ -57,12 +31,12 @@ export function createActions() {
     const live = entries().filter((e) => e.active())
     return [...live.filter((e) => e.page), ...live.filter((e) => !e.page)].flatMap((e) => e.list())
   }
+  /** キー操作の層として受ける */
   const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing || ignored(e.target)) return
-    const a = actions().find((x) => x.keys && matches(x.keys, e) && (x.enabled?.() ?? true))
-    if (!a) return
-    e.preventDefault()
-    a.run()
+    if (e.type !== 'keydown') return false
+    const a = actions().find((x) => x.keys && matchesKeys(x.keys, e) && (x.enabled?.() ?? true))
+    a?.run()
+    return !!a
   }
   return { add, actions, onKey }
 }
@@ -77,6 +51,6 @@ export const ActionsProvider = Context
 export function useActions(list: () => Action[]) {
   const reg = useContext(Context)
   if (!reg) throw new Error('ActionsProvider が置かれていません')
-  const active = useTabActive()
+  const active = useActive()
   onSettled(() => reg.add({ list, active, page: true }))
 }
