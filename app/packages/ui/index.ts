@@ -35,6 +35,7 @@ export {
   matchesKeys,
   useKeys,
 } from './keys'
+export { type MoveOptions, type RoveOptions, focusInView, moveFocus, rove } from './rove'
 export { type VisibleRows, type VisibleRowsOptions, useVisibleRows } from './rows'
 export { ActiveProvider, SeenProvider, ShownProvider, useActive, useSeen, useShown } from './scope'
 export { type ResizeOptions, type ResizeWatch, type Size, contain, useResize, useSize } from './size'

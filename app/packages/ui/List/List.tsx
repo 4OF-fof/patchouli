@@ -1,6 +1,7 @@
 import type { JSX } from '@solidjs/web'
 import { ariaBool } from '../aria'
 import { isNode } from '../dom'
+import { focusInView, rove } from '../rove'
 import styles from './List.module.css'
 
 export interface ListProps {
@@ -11,24 +12,12 @@ export interface ListProps {
   children: JSX.Element
 }
 
-const focusRow = (row: HTMLElement | undefined) => {
-  row?.focus({ preventScroll: true })
-  row?.scrollIntoView({ block: 'nearest' })
-}
-
 /** ↑ ↓ で行を移る一覧。Tab では一覧に 1 回だけ止まり、選択中の行か先頭の行にフォーカスする。 */
 export function List(props: ListProps) {
   let el!: HTMLDivElement
   const rows = () =>
     [...el.querySelectorAll<HTMLElement>('[role="option"]')].filter((r) => r.closest('[role="listbox"]') === el)
-  const onKeyDown = (e: KeyboardEvent) => {
-    const all = rows()
-    const now = all.findIndex((r) => r === el.ownerDocument.activeElement)
-    const to = { ArrowDown: now + 1, ArrowUp: now - 1, Home: 0, End: all.length - 1 }[e.key]
-    if (to === undefined) return
-    e.preventDefault()
-    focusRow(all[Math.max(0, Math.min(to, all.length - 1))])
-  }
+  const onKeyDown = (e: KeyboardEvent) => rove(e, rows(), { edges: true })
   return (
     <div
       ref={el}
@@ -41,7 +30,8 @@ export function List(props: ListProps) {
       onFocus={(e) => {
         if (e.target !== el) return
         const all = rows()
-        focusRow(all.find((r) => r.getAttribute('aria-selected') === 'true') ?? all[0])
+        const row = all.find((r) => r.getAttribute('aria-selected') === 'true') ?? all[0]
+        if (row) focusInView(row)
       }}
       onFocusIn={(e) => {
         if (e.target !== el) el.tabIndex = -1

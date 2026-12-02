@@ -1,4 +1,5 @@
 import { For } from 'solid-js'
+import { rove } from '../rove'
 import styles from './Choice.module.css'
 
 export interface ChoiceOption<T extends string> {
@@ -18,14 +19,11 @@ export interface SegmentedProps<T extends string> {
 export function Segmented<T extends string>(props: SegmentedProps<T>) {
   let el!: HTMLDivElement
   const onKeyDown = (e: KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (!step) return
-    e.preventDefault()
-    const list = props.options
-    const now = list.findIndex((o) => o.value === props.value)
-    const next = (now + step + list.length) % list.length
-    props.onChange(list[next].value)
-    el.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
+    const radios = [...el.querySelectorAll<HTMLElement>('[role="radio"]')]
+    const at = props.options.findIndex((o) => o.value === props.value)
+    const to = rove(e, radios, { axis: 'both', wrap: true, at })
+    const next = to && props.options[radios.indexOf(to)]
+    if (next) props.onChange(next.value)
   }
   return (
     <div

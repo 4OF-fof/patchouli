@@ -4,6 +4,7 @@ import { Icon } from '../Icon/Icon'
 import { Input } from '../Input/Input'
 import { Popover } from '../Popover/Popover'
 import type { Align, Side } from '../Popover/place'
+import { rove } from '../rove'
 import { Spinner } from '../Spinner/Spinner'
 import styles from './TagPicker.module.css'
 
@@ -62,13 +63,8 @@ export function TagPicker(props: TagPickerProps) {
   const rows = () => [...list.querySelectorAll<HTMLElement>('button')]
   const move = (e: KeyboardEvent, input?: HTMLInputElement) => {
     const all = rows()
-    const now = isHTMLElement(e.target) ? all.indexOf(e.target) : -1
-    if (now < 0) return
-    const next = e.key === 'ArrowDown' ? now + 1 : now - 1
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-    if (next < 0) input?.focus()
-    else all[Math.min(next, all.length - 1)]?.focus()
+    const at = isHTMLElement(e.target) ? all.indexOf(e.target) : -1
+    if (at >= 0) rove(e, all, { at, before: input })
   }
   let input: HTMLInputElement | undefined
   const row = (tag: string) => (

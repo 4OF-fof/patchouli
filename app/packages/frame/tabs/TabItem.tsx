@@ -1,5 +1,5 @@
 import { For, Show, createEffect } from 'solid-js'
-import { Icon } from '@patchouli/ui'
+import { Icon, rove } from '@patchouli/ui'
 import type { TabEntry, TabStripProps } from './TabStrip'
 import type { TabRow } from './row'
 
@@ -27,7 +27,7 @@ export function TabItem(props: {
   const aux = {
     onMouseDown: (e: MouseEvent) => e.button === 1 && e.preventDefault(),
     onAuxClick: (e: MouseEvent) => e.button === 1 && props.tabs.onClose(t().id),
-    onKeyDown: (e: KeyboardEvent & { currentTarget: HTMLElement }) => rove(props.axis, e),
+    onKeyDown: (e: KeyboardEvent & { currentTarget: HTMLElement }) => roveTabs(props.axis, e),
   }
   return (
     <div
@@ -100,15 +100,9 @@ export function TabItem(props: {
 }
 
 /** タブの列の矢印キー。フォーカスを隣のタブへ動かす（選ぶのは Enter か Space）。 */
-function rove(axis: 'x' | 'y', e: KeyboardEvent & { currentTarget: HTMLElement }) {
-  const [prev, next] = axis === 'x' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
+function roveTabs(axis: 'x' | 'y', e: KeyboardEvent & { currentTarget: HTMLElement }) {
   const list = e.currentTarget.closest('[role="tablist"]')
   if (!list) return
   const tabs = [...list.querySelectorAll<HTMLElement>('[role="tab"]')]
-  const at = tabs.indexOf(e.currentTarget)
-  const to =
-    e.key === prev ? at - 1 : e.key === next ? at + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : -2
-  if (to === -2) return
-  e.preventDefault()
-  tabs[(to + tabs.length) % tabs.length]?.focus()
+  rove(e, tabs, { axis, wrap: true, edges: true, at: tabs.indexOf(e.currentTarget) })
 }

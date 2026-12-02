@@ -1,6 +1,7 @@
 import { For, createSignal, createUniqueId } from 'solid-js'
 import { Icon } from '../Icon/Icon'
 import { Popover } from '../Popover/Popover'
+import { moveFocus } from '../rove'
 import type { ChoiceOption } from './Segmented'
 import styles from './Choice.module.css'
 
@@ -22,12 +23,7 @@ export function Select<T extends string>(props: SelectProps<T>) {
   const current = () => props.options.find((o) => o.value === props.value)
 
   const options = () => [...list.querySelectorAll<HTMLElement>('[role="option"]')]
-  const move = (to: number | 'first' | 'last') => {
-    const all = options()
-    const now = all.findIndex((o) => o === list.ownerDocument.activeElement)
-    const next = to === 'first' ? 0 : to === 'last' ? all.length - 1 : Math.max(0, Math.min(now + to, all.length - 1))
-    all[next]?.focus()
-  }
+  const move = (to: number | 'first' | 'last') => moveFocus(options(), to)
   const choose = (value: T) => {
     list.hidePopover()
     props.onChange(value)

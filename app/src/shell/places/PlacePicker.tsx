@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { type Place, samePlace } from '../../model/library'
-import { type Align, Icon, type IconName, Input, Popover, type Side, isHTMLElement } from '@patchouli/ui'
+import { type Align, Icon, type IconName, Input, Popover, type Side, rove } from '@patchouli/ui'
 import { allPlaces, foldPath, pathOf, resolvePath } from './places'
 import styles from './PlacePicker.module.css'
 
@@ -57,15 +57,7 @@ export function PlacePicker(props: PlacePickerProps) {
   const state = (p: Place): State =>
     props.current.some((c) => samePlace(c, p)) ? (props.current.length > 1 ? 'mixed' : 'on') : 'off'
   const rows = () => [...list.querySelectorAll<HTMLElement>('button')]
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
-    e.preventDefault()
-    const r = rows()
-    const now = isHTMLElement(e.target) ? r.indexOf(e.target) : -1
-    const next = e.key === 'ArrowDown' ? now + 1 : now - 1
-    if (next < 0) input?.focus()
-    else r[Math.min(next, r.length - 1)]?.focus()
-  }
+  const onKeyDown = (e: KeyboardEvent) => rove(e, rows(), { before: input })
   const pick = (o: PlaceOption) => {
     setQuery('')
     props.onPick(o)

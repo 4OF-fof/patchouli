@@ -1,5 +1,5 @@
 import { Show, createSignal } from 'solid-js'
-import { Button, Kbd, TagPicker, type TagPickerProps, isTag } from '@patchouli/ui'
+import { Button, Kbd, TagPicker, type TagPickerProps, isTag, rove } from '@patchouli/ui'
 import { useLeaving } from '@patchouli/motion'
 import { fold } from '../../model/search'
 import { PlacePicker, type PlacePickerProps } from '../places/PlacePicker'
@@ -14,8 +14,6 @@ export interface SelectionBarProps {
   onClear: () => void
 }
 
-const MOVES: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 }
-
 /** 項目を選んでいるあいだ、page の下に出す操作。 */
 export function SelectionBar(props: SelectionBarProps) {
   const [placing, setPlacing] = createSignal(false)
@@ -24,16 +22,10 @@ export function SelectionBar(props: SelectionBarProps) {
   let root!: HTMLDivElement
   let placeButton!: HTMLButtonElement
   let tagButton!: HTMLButtonElement
-  // 矢印キーでボタンを移る
   const onKeyDown = (e: KeyboardEvent) => {
     const all = [...root.querySelectorAll<HTMLButtonElement>(':scope > button')]
-    const now = isTag(e.target, 'button') ? all.indexOf(e.target) : -1
-    if (now < 0) return
-    const step = MOVES[e.key]
-    const next = step ? now + step : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : undefined
-    if (next === undefined) return
-    e.preventDefault()
-    all[(next + all.length) % all.length]?.focus()
+    const at = isTag(e.target, 'button') ? all.indexOf(e.target) : -1
+    if (at >= 0) rove(e, all, { axis: 'x', wrap: true, edges: true, at })
   }
   return (
     <div

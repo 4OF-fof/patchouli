@@ -6,6 +6,7 @@ import { isElement, isHTMLElement } from '../dom'
 import { Kbd } from '../Kbd/Kbd'
 import { Popover } from '../Popover/Popover'
 import type { Align, Side } from '../Popover/place'
+import { moveFocus } from '../rove'
 import { msOf } from '@patchouli/motion'
 import styles from './Menu.module.css'
 
@@ -104,22 +105,7 @@ function MenuList(props: MenuListProps) {
       (i) => i.closest('[role="menu"]') === el && i.getAttribute('aria-disabled') !== 'true',
     )
 
-  const move = (to: number | 'first' | 'last') => {
-    const list = items()
-    if (!list.length) return
-    const now = list.findIndex((i) => i === el.ownerDocument.activeElement)
-    const next =
-      to === 'first'
-        ? 0
-        : to === 'last'
-          ? list.length - 1
-          : now < 0
-            ? to > 0
-              ? 0
-              : list.length - 1
-            : (now + to + list.length) % list.length
-    list[next].focus()
-  }
+  const move = (to: number | 'first' | 'last') => moveFocus(items(), to, { wrap: true })
 
   const openSub = (i: number | undefined, key: boolean) => {
     clearTimeout(closing)

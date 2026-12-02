@@ -1,7 +1,7 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { enter } from '@patchouli/motion'
-import { requestFrame, useResize } from '@patchouli/ui'
+import { requestFrame, rove, useResize } from '@patchouli/ui'
 import styles from './Tabs.module.css'
 
 export interface TabItem {
@@ -26,15 +26,9 @@ export interface TabsProps {
 
 // タブの並びの中は ← → で移り、移った先を選ぶ
 const move = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
-  const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
-  if (!by) return
   const tabs = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')]
-  const i = tabs.findIndex((t) => t === e.target)
-  const next = tabs[(i + by + tabs.length) % tabs.length]
-  if (i < 0 || !next) return
-  e.preventDefault()
-  next.focus()
-  next.click()
+  const at = tabs.findIndex((t) => t === e.target)
+  if (at >= 0) rove(e, tabs, { axis: 'x', wrap: true, at })?.click()
 }
 
 /** 見出しの下で項目を切り替えるタブ。件数を添える。 */

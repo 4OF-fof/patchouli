@@ -1,6 +1,6 @@
 import { Show, createContext, createSignal, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { heldKeys, isElement, isHTMLElement, startDrag, useActive, useKeys } from '@patchouli/ui'
+import { heldKeys, isElement, isHTMLElement, moveFocus, startDrag, useActive, useKeys } from '@patchouli/ui'
 import { type Selection, createSelection } from '../../app/selection'
 import { useActions } from '../../shell/actions'
 import { useItemMenu } from '../Thumb/Thumb'
@@ -68,11 +68,7 @@ export function SelectArea(props: SelectAreaProps) {
     return card?.dataset.select ?? (sel.ids().length === 1 ? sel.ids()[0] : undefined)
   }
   const step = (d: -1 | 1) => {
-    const cards = [...el.querySelectorAll<HTMLElement>('[data-card]')]
-    const now = cards.findIndex((c) => c === el.ownerDocument.activeElement)
-    const next = cards[now < 0 ? (d > 0 ? 0 : cards.length - 1) : Math.min(Math.max(now + d, 0), cards.length - 1)]
-    next?.focus({ preventScroll: true })
-    next?.scrollIntoView({ block: 'nearest' })
+    moveFocus([...el.querySelectorAll<HTMLElement>('[data-card]')], d)
   }
   useActions(() => [
     { id: 'select-all', label: 'すべて選択', keys: 'Ctrl A', run: () => sel.set(props.order()) },
