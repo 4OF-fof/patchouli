@@ -3,7 +3,7 @@ import { type JSX, Portal } from '@solidjs/web'
 import { useHost } from '../host'
 import { Button } from '../Button/Button'
 import { InLayer } from '../Popover/Popover'
-import { useLeaving } from '@patchouli/motion'
+import { useLeave } from '@patchouli/motion'
 import styles from './Dialog.module.css'
 
 export interface DialogProps {
@@ -22,7 +22,7 @@ export interface DialogProps {
 export function Dialog(props: DialogProps) {
   const host = useHost()
   const id = createUniqueId()
-  const leaving = useLeaving()
+  const leaving = useLeave(() => el)
   const open = () => props.open && !leaving()
   let el!: HTMLDialogElement
 

@@ -1,6 +1,6 @@
 import { For, Show, children, createEffect, createSignal, onSettled, untrack } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { LeavingProvider, createPresence, enter, useLeaving } from '@patchouli/motion'
+import { LeavingProvider, createPresence, enter, useLeave } from '@patchouli/motion'
 import { Icon, type IconName } from '../Icon/Icon'
 import { isHTMLElement, isNode, requestFrame, winOf } from '../dom'
 import { hostOf, openHosts, useHost } from '../host'
@@ -37,7 +37,7 @@ export interface ToastProps {
 
 /** 通知 1 つ。 */
 export function Toast(props: ToastProps) {
-  const leaving = useLeaving()
+  const leaving = useLeave(() => el)
   const level = () => props.toast.level ?? 'info'
   let el!: HTMLDivElement
   // 通知の層はほかの要素の上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す
@@ -237,7 +237,7 @@ export function ToastArea(props: ToastAreaProps) {
         {notices()}
         <For each={list.items()}>
           {(t) => (
-            <LeavingProvider value={() => list.leaving(t)}>
+            <LeavingProvider value={list.leave(t)}>
               <Toast toast={t} onDismiss={(acted) => props.onDismiss(t.id, acted)} />
             </LeavingProvider>
           )}

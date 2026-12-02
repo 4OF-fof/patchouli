@@ -1,8 +1,10 @@
 import { createEffect } from 'solid-js'
-import { type Frames, animate, linger, reduced, reverse, timing } from '@patchouli/motion'
+import { type Frames, animate, linger, onChange, reverse, timing } from '@patchouli/motion'
 import { isHTMLElement } from '@patchouli/ui'
 
 const ITEM = ':scope > [data-tab]'
+
+const itemsOf = (list: HTMLElement) => [...list.querySelectorAll<HTMLElement>(ITEM)]
 
 /** 並びの向きに縮める寸法と、後ろの余白・列の gap */
 const SIDES = {
@@ -56,40 +58,41 @@ export function animateTabs(
   current: () => number,
   axis: 'x' | 'y',
 ) {
-  let ids: number[] = []
-  let faces = new Map<number, HTMLElement>()
-  let first = true
-  createEffect(
-    () => ({ next: tabs().map((t) => t.key ?? t.id), tabs: tabs(), current: current() }),
-    ({ next }) => {
+  const ids = () => tabs().map((t) => t.key ?? t.id)
+  const faces = new Map<number, HTMLElement>()
+  onChange(
+    ids,
+    (next, prev) => {
       const el = list()
-      const items = [...el.querySelectorAll<HTMLElement>(ITEM)]
-      const prev = ids
-      // 初めて並べたときと、ワークスペースを切り替えて並びがすべて入れ替わったときは動かさない。
-      // 空の列に開いたタブと、最後のタブを閉じたときは動かす
+      const items = itemsOf(el)
+      // ワークスペースを切り替えて並びがすべて入れ替わったときは動かさない。空の列に開いたタブと、最後のタブを閉じたときは動かす
       const swapped = prev.length > 0 && next.length > 0 && !prev.some((id) => next.includes(id))
-      if (!first && !swapped && !reduced(el)) {
-        prev.forEach((id, i) => {
-          const face = faces.get(id)
-          if (next.includes(id) || !face) return
-          const after = prev.slice(i + 1).find((x) => next.includes(x))
-          const before =
-            after === undefined ? (items.at(-1)?.nextSibling ?? null) : (items[next.indexOf(after)] ?? null)
-          leave(el, face, before, axis)
-        })
+      prev.forEach((id, i) => {
+        const face = faces.get(id)
+        if (next.includes(id)) return
+        faces.delete(id)
+        if (swapped || !face) return
+        const after = prev.slice(i + 1).find((x) => next.includes(x))
+        const before = after === undefined ? (items.at(-1)?.nextSibling ?? null) : (items[next.indexOf(after)] ?? null)
+        leave(el, face, before, axis)
+      })
+      if (!swapped)
         next.forEach((id, i) => {
           const item = items[i]
           if (item && !prev.includes(id)) enter(item, axis)
         })
-      }
-      first = false
-      ids = next
-      faces = new Map(
-        next.flatMap((id, i) => {
-          const face = items[i]?.cloneNode(true)
-          return isHTMLElement(face) ? [[id, face] as const] : []
-        }),
-      )
+    },
+    (a, b) => a.length === b.length && a.every((x, i) => x === b[i]),
+  )
+  // 閉じたタブの姿は、閉じる動きで使うまで残す
+  createEffect(
+    () => ({ next: ids(), tabs: tabs(), current: current() }),
+    ({ next }) => {
+      const items = itemsOf(list())
+      next.forEach((id, i) => {
+        const face = items[i]?.cloneNode(true)
+        if (isHTMLElement(face)) faces.set(id, face)
+      })
     },
   )
 }

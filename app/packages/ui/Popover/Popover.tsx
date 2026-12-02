@@ -4,7 +4,7 @@ import { isHTMLElement, isNode, winOf } from '../dom'
 import { swallowClick } from '../drag'
 import { useHost } from '../host'
 import { useResize } from '../size'
-import { useLeaving } from '@patchouli/motion'
+import { useLeave } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
 import styles from './Popover.module.css'
 
@@ -59,7 +59,7 @@ export function Popover(props: PopoverProps) {
     'children',
     'class',
   )
-  const leaving = useLeaving()
+  const leaving = useLeave(() => el)
   const open = () => props.open && !leaving()
   let el!: HTMLDivElement
   let target: Target = {}

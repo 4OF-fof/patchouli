@@ -1,6 +1,6 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { enter } from '@patchouli/motion'
+import { enter, onChange } from '@patchouli/motion'
 import { requestFrame, rove, useResize } from '@patchouli/ui'
 import styles from './Tabs.module.css'
 
@@ -47,13 +47,9 @@ export function Tabs(props: TabsProps) {
   }
   const sized = useResize(measure, { sameFrame: true })
   createEffect(() => props.value, measure, { defer: true })
-  let was: string | undefined
-  createEffect(
+  onChange(
     () => props.value,
-    (v) => {
-      if (was !== undefined && v !== was) enter(props.panel?.(), 'rise')
-      was = v
-    },
+    () => enter(props.panel?.(), 'rise'),
   )
   onSettled(() => sized.observe(root))
   return (

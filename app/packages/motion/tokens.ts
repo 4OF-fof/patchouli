@@ -1,5 +1,3 @@
-import { reduced } from './reduced'
-
 /** el で読んだトークン（CSS 変数）の値。 */
 export function token(el: Element, name: `--${string}`): string {
   const view = el.ownerDocument.defaultView
@@ -27,9 +25,4 @@ export interface Timing {
 /** 動きの長さ（省くと `--dur`）とイージング（`--ease`）を el で読む。 */
 export function timing(el: Element, dur: `--dur${string}` = '--dur'): Timing {
   return { duration: msOf(el, dur), easing: token(el, '--ease') || 'ease' }
-}
-
-/** 外れた要素を、閉じる動き（`--dur-out`）のあいだ残す時間。動きを減らす設定では待たない。 */
-export function leaveMs(el: Element = document.documentElement): number {
-  return reduced(el) ? 0 : msOf(el, '--dur-out')
 }

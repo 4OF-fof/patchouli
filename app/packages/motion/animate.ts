@@ -1,4 +1,5 @@
 import { type WAAPIAnimation, waapi } from 'animejs/waapi'
+import { reduced } from './reduced'
 import type { Timing } from './tokens'
 
 export type Value = string | number
@@ -38,7 +39,7 @@ class Run implements Motion {
   readonly tag: string | undefined
   readonly finished: Promise<boolean>
   private resolve!: (done: boolean) => void
-  private readonly a: WAAPIAnimation
+  private readonly a: WAAPIAnimation | undefined
   private over = false
   private gone = false
 
@@ -54,26 +55,28 @@ class Run implements Motion {
     if (!set) runsOf.set(el, (set = new Set()))
     set.add(this)
     live.add(this)
-    this.a = waapi.animate(styled(el) ? el : [], {
-      ...frames,
-      duration: options.duration,
-      ease: options.easing,
-      persist: true,
-    })
+    this.a = reduced(el)
+      ? undefined
+      : waapi.animate(styled(el) ? el : [], {
+          ...frames,
+          duration: options.duration,
+          ease: options.easing,
+          persist: true,
+        })
     // anime.js は止めた動きの値を commitStyles でインラインに書くが、ここでは止めたら戻すので書かせない。
     // 書くたびにスタイルを計算し直すので、多くの要素を一度に止めると重い。次のフレームに届く cancel イベントが、戻したあとの姿を書き換えることもある
-    for (const a of this.a.animations) a.commitStyles = noop
-    const control = this.a.controlAnimation
+    for (const a of this.a?.animations ?? []) a.commitStyles = noop
+    const control = this.a?.controlAnimation
     if (control) control.addEventListener('finish', () => this.complete(), { once: true })
     else queueMicrotask(() => this.complete())
   }
 
   get currentTime() {
-    return this.a.currentTime
+    return this.a?.currentTime ?? 0
   }
 
   set currentTime(t: number) {
-    this.a.currentTime = t
+    if (this.a) this.a.currentTime = t
   }
 
   stop() {
@@ -97,11 +100,14 @@ class Run implements Motion {
     this.gone = true
     live.delete(this)
     runsOf.get(this.el)?.delete(this)
-    this.a.revert()
+    this.a?.revert()
   }
 }
 
-/** el を frames の始めの値から終わりの値まで動かす。同じ el の同じプロパティを動かしている動きは止める。 */
+/**
+ * el を frames の始めの値から終わりの値まで動かす。同じ el の同じプロパティを動かしている動きは止める。
+ * 動きを減らす設定では動かさず、すぐに終える（finished は true で解決する）。
+ */
 export function animate(el: Element, frames: Frames, options: AnimateOptions): Motion {
   return new Run(el, frames, options)
 }

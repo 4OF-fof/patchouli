@@ -28,7 +28,7 @@ import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Blocker, ItemView } from '../../plugins/types'
 import type { UiApi, UiItem } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
-import { type Motion, animate, reduced, timing } from '@patchouli/motion'
+import { type Motion, animate, timing } from '@patchouli/motion'
 import { kindOf, updatedOf } from '../item/fields'
 import styles from './Stage.module.css'
 import { createViews } from './views'
@@ -213,7 +213,7 @@ export function Stage(props: StageProps) {
   /** 出している素材を was から now に替えるときは帯を進む向きに流す。流している途中ならいまのずれから続ける */
   const move = (was: Look | undefined, now: Look | undefined) => {
     const d = props.heading?.()
-    if (!was || !now || was.id === now.id || !d || !strip || reduced(root)) return settle(now)
+    if (!was || !now || was.id === now.id || !d || !strip) return settle(now)
     const at = offset()
     const to = (slots().get(was) ?? 0) + d
     const end = -to * 100

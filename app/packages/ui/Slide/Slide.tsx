@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { type Motion, type Reflow, animate, reduced, reflow, timing } from '@patchouli/motion'
+import { type Motion, type Reflow, animate, reflow, timing } from '@patchouli/motion'
 import { onConnected } from '../dom'
 import styles from './Slide.module.css'
 
@@ -35,14 +35,6 @@ export function Slide(props: SlideProps) {
   const slide = (open: boolean) => {
     const el = box
     if (!el) return
-    // 動きを減らす設定では、すぐに出し入れする
-    if (reduced(el)) {
-      stop()
-      el.style.removeProperty('width')
-      if (!open) setShown(false)
-      setClosing(false)
-      return
-    }
     // 途中で逆にしたときに備えて、止める前に見えている幅と一覧の位置を測る
     const r = reflow([...(el.parentElement?.children ?? [])].filter((c) => c !== el))
     const from = el.getBoundingClientRect().width

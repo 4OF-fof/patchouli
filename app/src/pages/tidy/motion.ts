@@ -1,5 +1,5 @@
 import { flush } from 'solid-js'
-import { type Frames, type Timing, type Value, animate, linger, reduced, stopAll, timing } from '@patchouli/motion'
+import { type Frames, type Timing, type Value, animate, linger, stopAll, timing } from '@patchouli/motion'
 
 const TAG = 'tidy-row'
 
@@ -74,8 +74,6 @@ const near = (keys: string[], a: string, b: string) => {
   return i >= 0 && j >= 0 && Math.abs(i - j) === 1
 }
 
-const calm = (grid: HTMLElement) => !grid.isConnected || reduced(grid)
-
 /** スクロールする枠の見えている所にかかるか */
 const seen = (port: HTMLElement, ...rs: (DOMRect | undefined)[]) => {
   const p = port.getBoundingClientRect()
@@ -135,7 +133,7 @@ export function morph(
   change: () => void,
   swap?: { from: string; to: string },
 ) {
-  if (!grid || calm(grid)) return change()
+  if (!grid || !grid.isConnected) return change()
   const t = timing(grid)
   const before = rowsOf(grid)
   const boxes = new Map([...before].map(([k, el]) => [k, boxOf(el)]))
@@ -195,7 +193,7 @@ export function morph(
 
 /** 表に加わった行のうち、port の見えている所にかかるものを高さ 0 から広げる。 */
 export function enter(grid: HTMLElement | undefined, port: HTMLElement, keys: string[]) {
-  if (!grid || calm(grid) || keys.length === 0) return
+  if (!grid || !grid.isConnected || keys.length === 0) return
   const t = timing(grid)
   const rows = rowsOf(grid)
   for (const k of keys) {

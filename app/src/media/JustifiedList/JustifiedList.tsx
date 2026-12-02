@@ -1,6 +1,6 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { type Box, type Frames, flip, measure, onReflow, reduced, timing } from '@patchouli/motion'
+import { type Box, type Frames, flip, measure, onReflow, timing } from '@patchouli/motion'
 import { isHTMLElement, useResize, useVisibleRows } from '@patchouli/ui'
 import styles from './JustifiedList.module.css'
 
@@ -64,7 +64,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     if (!w) return []
     // 並べ直す前の DOM が残っているうちに、カードの位置を覚える
     if (props.items !== seen) {
-      if (seen && props.key && elRows.size && !reduced(root) && grows(seen, props.items, props.key, props.fresh))
+      if (seen && props.key && elRows.size && grows(seen, props.items, props.key, props.fresh))
         before ??= measure(cards(), root)
       seen = props.items
     }

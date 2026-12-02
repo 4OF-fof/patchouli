@@ -1,6 +1,6 @@
 import { Show, createSignal } from 'solid-js'
 import { Button, Kbd, TagPicker, type TagPickerProps, isTag, rove } from '@patchouli/ui'
-import { useLeaving } from '@patchouli/motion'
+import { useLeave } from '@patchouli/motion'
 import { fold } from '../../model/search'
 import { PlacePicker, type PlacePickerProps } from '../places/PlacePicker'
 import styles from './SelectionBar.module.css'
@@ -18,7 +18,7 @@ export interface SelectionBarProps {
 export function SelectionBar(props: SelectionBarProps) {
   const [placing, setPlacing] = createSignal(false)
   const [tagging, setTagging] = createSignal(false)
-  const leaving = useLeaving()
+  const leaving = useLeave(() => root)
   let root!: HTMLDivElement
   let placeButton!: HTMLButtonElement
   let tagButton!: HTMLButtonElement

@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton, Slide, useHost, useKeys, useWindowEvent } from '@patchouli/ui'
-import { msOf, reduced } from '@patchouli/motion'
+import { finished, msOf } from '@patchouli/motion'
 import { underPointer } from '../connect'
 import { type WindowControls, useWindowControls } from '../window/controls'
 import { WindowButtons } from './WindowButtons'
@@ -50,12 +50,9 @@ export function Frame(props: FrameProps) {
     setClosing(false)
     setHover(false)
   }
-  // 動きを減らす設定では animationend が来ないので、すぐに閉じる
   const close = () => {
     clearTimeout(timer)
-    if (!hover() || closing()) return
-    if (reduced(host().win)) finish()
-    else setClosing(true)
+    if (hover() && !closing()) setClosing(true)
   }
   createEffect(
     () => props.sidebarOpen,
@@ -63,8 +60,11 @@ export function Frame(props: FrameProps) {
       if (open) finish()
     },
   )
-  // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
   let float: HTMLDivElement | undefined
+  createEffect(closing, (on) => {
+    if (on && float) void finished(float).then(() => closing() && finish())
+  })
+  // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
   let leaving = false
   useKeys({ Escape: () => (closing() ? false : close()) }, { rank: 'frame', active: floating, root: () => float })
   // 滑り込んでいるあいだも、開き終えた位置で見る
@@ -157,15 +157,7 @@ export function Frame(props: FrameProps) {
           </div>
         </Show>
         <Show when={floating()}>
-          <div
-            ref={float}
-            data-cover
-            class={styles.float}
-            data-closing={closing() || undefined}
-            onAnimationEnd={(e) => {
-              if (e.target === e.currentTarget && closing()) finish()
-            }}
-          >
+          <div ref={float} data-cover class={styles.float} data-closing={closing() || undefined}>
             {props.sidebar?.({ class: styles.overlay })}
           </div>
         </Show>
