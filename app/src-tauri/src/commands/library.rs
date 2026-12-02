@@ -15,11 +15,10 @@ use crate::host::Held;
 #[derive(Default)]
 pub struct Ahead {
     opened: Mutex<Option<Receiver<Result<Opened, String>>>>,
-    held: Held,
 }
 
 impl Ahead {
-    pub fn start(core: &Core, held: Held) -> Self {
+    pub fn start(core: &Core) -> Self {
         let (tx, rx) = mpsc::channel();
         let core = core.clone();
         std::thread::spawn(move || {
@@ -27,7 +26,6 @@ impl Ahead {
         });
         Self {
             opened: Mutex::new(Some(rx)),
-            held,
         }
     }
 }
@@ -37,6 +35,7 @@ pub async fn open_library(
     app: AppHandle,
     core: State<'_, Core>,
     ahead: State<'_, Ahead>,
+    held: State<'_, Held>,
 ) -> Result<Opened, String> {
     let core = core.inner().clone();
     let early = ahead
@@ -45,7 +44,7 @@ pub async fn open_library(
         .unwrap_or_else(|e| e.into_inner())
         .take();
     // 画面は知らせを待ち受けてから開くので、ここで渡せばすべて届く
-    ahead.held.release(&app);
+    held.release(&app);
     run(move || match early.and_then(|rx| rx.recv().ok()) {
         Some(opened) => opened,
         None => patchouli_core::library::api::open(&core),

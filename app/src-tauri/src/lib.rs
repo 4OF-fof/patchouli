@@ -160,7 +160,6 @@ pub fn run() {
             remote::ipc::forget_remote_client,
             remote::ipc::remote_asks,
             remote::ipc::answer_remote,
-            remote::ipc::take_remote_open
         ]);
     // 二重に起動したときは、動いているほうのウィンドウを出して終える
     if remote::server::running(!tray::background()) {
@@ -207,15 +206,9 @@ pub fn run() {
                 config: path.app_config_dir()?,
             };
             let background = tray::background();
-            let held = if background {
-                host::Held::default()
-            } else {
-                host::Held::holding()
-            };
-            let core = Core::new(
-                paths,
-                host::TauriHost::new(app.handle().clone(), held.clone()),
-            );
+            let held = host::Held::default();
+            app.manage(held.clone());
+            let core = Core::new(paths, host::TauriHost::new(app.handle().clone(), held));
             app.manage(core.clone());
             // CLI から起動したときは窓を作らず、ライブラリだけを開いて頼まれた操作を待つ
             if background {
@@ -226,8 +219,9 @@ pub fn run() {
                     }
                 });
             } else {
-                app.manage(commands::library::Ahead::start(&core, held));
+                // 窓より先に開き始めるので、そのあいだの知らせは窓を作るときから溜める
                 tray::create_main(app.handle())?;
+                app.manage(commands::library::Ahead::start(&core));
             }
             tray::init(app.handle())?;
             remote::server::start(app.handle());

@@ -3,9 +3,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
+
+use crate::shell::web::MAIN;
 
 pub struct TauriHost {
     app: AppHandle,
@@ -18,42 +21,60 @@ impl TauriHost {
     }
 }
 
-/// 窓より先にライブラリを開き始めるため、画面が待ち受けるまでの知らせを溜めておいてあとでまとめて渡す。
+/// 画面への知らせ。窓を作り始めてから画面が待ち受けるまで（ライブラリを開くまで）は溜めておき、あとでまとめて渡す。
+/// 窓より先にライブラリを開き始めるときと、窓を作りながら外から頼まれたときと、画面を読み込み直すときに使う。
 #[derive(Clone, Default)]
 pub struct Held(Arc<Mutex<Option<Events>>>);
 
 type Events = Vec<(String, Value)>;
 
 impl Held {
-    pub fn holding() -> Self {
-        Self(Arc::new(Mutex::new(Some(Vec::new()))))
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<Events>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// これからの知らせを、画面が待ち受けるまで溜める。
+    pub fn hold(&self) {
+        self.lock().get_or_insert_with(Vec::new);
     }
 
     /// 溜めた知らせを渡し、これからの知らせはそのまま渡す。
     pub fn release(&self, app: &AppHandle) {
-        let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut held = self.lock();
         for (event, payload) in held.take().unwrap_or_default() {
             send(app, &event, payload);
+        }
+    }
+
+    fn tell(&self, app: &AppHandle, event: &str, payload: Value) {
+        let mut held = self.lock();
+        match held.as_mut() {
+            Some(held) => held.push((event.to_owned(), payload)),
+            None => {
+                drop(held);
+                send(app, event, payload);
+            }
         }
     }
 }
 
 fn send(app: &AppHandle, event: &str, payload: Value) {
-    if let Err(e) = app.emit(event, payload) {
+    if let Err(e) = app.emit_to(MAIN, event, payload) {
         log::warn!("画面に知らせられない（{event}）: {e}");
+    }
+}
+
+/// 画面に知らせる。画面がまだ待ち受けていなければ、待ち受けるまで溜める。
+pub fn tell(app: &AppHandle, event: &str, payload: impl Serialize) {
+    match serde_json::to_value(payload) {
+        Ok(v) => app.state::<Held>().tell(app, event, v),
+        Err(e) => log::warn!("画面への知らせを作れない（{event}）: {e}"),
     }
 }
 
 impl patchouli_core::Host for TauriHost {
     fn emit(&self, event: &str, payload: Value) {
-        let mut held = self.held.0.lock().unwrap_or_else(|e| e.into_inner());
-        match held.as_mut() {
-            Some(held) => held.push((event.to_owned(), payload)),
-            None => {
-                drop(held);
-                send(&self.app, event, payload);
-            }
-        }
+        self.held.tell(&self.app, event, payload);
     }
 
     fn allow_dir(&self, dir: &Path) -> Result<(), String> {

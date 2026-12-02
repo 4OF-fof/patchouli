@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::webview::PageLoadEvent;
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::host::Held;
 use crate::shell::web::{self, MAIN};
 use patchouli_core::{Core, settings};
 
@@ -67,11 +69,18 @@ pub fn create_main(app: &AppHandle) -> Result<(), String> {
         .find(|w| w.label == MAIN)
         .ok_or("本体のウィンドウの設定がありません")?
         .clone();
+    app.state::<Held>().hold();
     let handle = app.clone();
     let mut window = tauri::WebviewWindowBuilder::from_config(app, &conf)
         .map_err(|e| e.to_string())?
         .visible(true)
-        .on_new_window(move |url, features| web::popout(&handle, url, features));
+        .on_new_window(move |url, features| web::popout(&handle, url, features))
+        // 読み込み直した画面が待ち受けるまでの知らせも溜める
+        .on_page_load(|w, p| {
+            if p.event() == PageLoadEvent::Started {
+                w.state::<Held>().hold();
+            }
+        });
     if let Some(color) =
         settings::window_background(&app.state::<Core>()).and_then(|c| c.parse().ok())
     {
@@ -85,6 +94,8 @@ pub fn create_main(app: &AppHandle) -> Result<(), String> {
 
 pub fn show_main(app: &AppHandle) {
     let Some(main) = app.get_webview_window(MAIN) else {
+        // 窓は裏で作るので、作り終える前に呼んだ側が知らせても溜まるよう、ここから溜める
+        app.state::<Held>().hold();
         // Windows では、イベントを処理しているスレッドで窓を作ると止まってしまう
         let app = app.clone();
         std::thread::spawn(move || {

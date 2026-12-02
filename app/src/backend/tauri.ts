@@ -128,6 +128,26 @@ type TauriLibrary = StoredLibrary<TauriItem> & {
 const pluginUrl = (plugin: string, path: string) =>
   convertFileSrc('', 'plugin') + [plugin, ...path.split('/')].map(encodeURIComponent).join('/')
 
+/**
+ * 起動の途中から届く知らせ。受け取る画面ができるまで溜めておき、できたら溜めた分から順に渡す。
+ * コアは画面が待ち受ける（ライブラリを開く）まで知らせを溜めるので、待ち受けてから画面ができるまでのあいだをここで埋める。
+ */
+function heldStream<T>() {
+  const held: T[] = []
+  const subs = new Set<(v: T) => void>()
+  return {
+    send: (v: T) => {
+      if (subs.size) for (const cb of subs) cb(v)
+      else held.push(v)
+    },
+    on: (cb: (v: T) => void) => {
+      for (const v of held.splice(0)) cb(v)
+      subs.add(cb)
+      return () => void subs.delete(cb)
+    },
+  }
+}
+
 /** 見出しに載せられるよう、ASCII でない文字を \uXXXX にした JSON。 */
 const asciiJson = (v: unknown) =>
   JSON.stringify(v).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
@@ -362,13 +382,8 @@ export function tauriBackend(): Backend {
     if (plugin) invoke('plugin_log', { plugin, text: `スクリプト：${text}` }).catch(() => {})
   })
   onMissingIcon((plugin, text) => void invoke('plugin_log', { plugin, text }).catch(() => {}))
-  // 開いた直後からサムネイルが届くので、画面が受け取れるようになるまで溜めておく
-  const ready: [string, Thumbnail][] = []
-  const subs = new Set<(id: string, thumb: Thumbnail) => void>()
-  const sendThumb = (id: string, t: Thumbnail) => {
-    if (subs.size) for (const cb of subs) cb(id, t)
-    else ready.push([id, t])
-  }
+  const thumbs = heldStream<[string, Thumbnail]>()
+  const sendThumb = (id: string, t: Thumbnail) => thumbs.send([id, t])
   let listening: Promise<unknown> | undefined
   const listenThumbs = () =>
     (listening ??= Promise.all([
@@ -398,16 +413,16 @@ export function tauriBackend(): Backend {
         sendThumb(p.id, { info: { fit: p.fit, ...(p.media && { media: p.media }) } })
       }),
     ]))
-  // 写しから開いたあとの突き合わせの結果も、画面が受け取れるようになるまで溜めておく
-  const changes: Changed[] = []
-  const changeSubs = new Set<(c: Changed) => void>()
+  const changes = heldStream<Changed>()
   let listeningChanges: Promise<unknown> | undefined
   const listenChanges = () =>
     (listeningChanges ??= listen<StoredChanged<TauriItem>>('library-changed', (e) => {
-      const c = toChanged(e.payload, new Date(), formats, urlsOf)
-      if (changeSubs.size) for (const cb of changeSubs) cb(c)
-      else changes.push(c)
+      changes.send(toChanged(e.payload, new Date(), formats, urlsOf))
     }))
+  // 外から開くよう頼まれた素材かノート。画面が前のタブを戻してから受け取る
+  const opens = heldStream<string>()
+  let listeningOpens: Promise<unknown> | undefined
+  const listenOpens = () => (listeningOpens ??= listen<string>('remote-open', (e) => opens.send(e.payload)))
   let formats = new Map<string, FormatInfo>()
   let links = new Map<string, ShownLink>()
   let notes: NotesInfo = { code: [], slash: [] }
@@ -584,7 +599,7 @@ export function tauriBackend(): Backend {
     archive,
     async open() {
       suggestions = undefined
-      await Promise.all([listenThumbs(), listenChanges(), listenSuggestions()])
+      await Promise.all([listenThumbs(), listenChanges(), listenSuggestions(), listenOpens()])
       return openedOf(await invoke<TauriLibrary>('open_library'))
     },
     async pluginWork() {
@@ -713,12 +728,7 @@ export function tauriBackend(): Backend {
         const off = listen<number>('remote-ask-closed', (e) => cb(e.payload))
         return () => void off.then((f) => f())
       },
-      onOpen(cb) {
-        const take = () => void invoke<string | null>('take_remote_open').then((id) => id && cb(id))
-        const off = listen('remote-open', take)
-        void off.then(take)
-        return () => void off.then((f) => f())
-      },
+      onOpen: opens.on,
     },
     contentSearch: {
       prepare: () => invoke('prepare_content_search'),
@@ -792,16 +802,8 @@ export function tauriBackend(): Backend {
       })
       return toItem(it, new Date(), formats, urlsOf(it))
     },
-    onThumbnail(cb) {
-      for (const [id, t] of ready.splice(0)) cb(id, t)
-      subs.add(cb)
-      return () => subs.delete(cb)
-    },
-    onChanged(cb) {
-      for (const c of changes.splice(0)) cb(c)
-      changeSubs.add(cb)
-      return () => changeSubs.delete(cb)
-    },
+    onThumbnail: (cb) => thumbs.on(([id, t]) => cb(id, t)),
+    onChanged: changes.on,
     folders: {
       create: (type, name, place) => ops.folders.create({ type, name, folder: place.folder ?? undefined }),
       createItem: async (type, name, place) =>

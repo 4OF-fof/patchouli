@@ -5,9 +5,10 @@ use std::sync::{Mutex, PoisonError, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
-use crate::shell::{tray, web};
+use crate::host;
+use crate::shell::tray;
 use patchouli_core::Core;
 use patchouli_core::ops::list::known_remote;
 use patchouli_core::settings::{self, RemoteClient};
@@ -68,13 +69,11 @@ pub fn grant(
     };
     let (tx, rx) = mpsc::channel();
     lock().push((ask.clone(), tx));
-    if let Err(e) = app.emit_to(web::MAIN, "remote-ask", &ask) {
-        log::warn!("接続の許可を画面で聞けない: {e}");
-    }
     tray::show_main(app);
+    host::tell(app, "remote-ask", &ask);
     let answer = rx.recv_timeout(ASK_WAIT);
     lock().retain(|(a, _)| a.id != ask.id);
-    let _ = app.emit_to(web::MAIN, "remote-ask-closed", ask.id);
+    host::tell(app, "remote-ask-closed", ask.id);
     let Ok(answer) = answer else {
         return Err("接続の許可がタイムアウトしました".into());
     };

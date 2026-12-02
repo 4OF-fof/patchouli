@@ -6,7 +6,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::remote::clients::{self, Ask};
 use crate::remote::proto::HOST;
-use crate::remote::{ops, setup};
+use crate::remote::setup;
 use patchouli_core::Core;
 use patchouli_core::library::api as libraries;
 use patchouli_core::settings::{self, RemoteClient};
@@ -185,9 +185,4 @@ pub(crate) fn remote_asks() -> Vec<Ask> {
 #[tauri::command]
 pub(crate) fn answer_remote(id: u64, permissions: Option<Vec<String>>) {
     clients::answer(id, permissions);
-}
-
-#[tauri::command]
-pub(crate) fn take_remote_open() -> Option<String> {
-    ops::take_open()
 }
