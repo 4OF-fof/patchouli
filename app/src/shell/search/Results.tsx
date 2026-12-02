@@ -8,7 +8,7 @@ import { type Item, type Library, thumbOf } from '../../model/library'
 import { type Candidate, type Hit, type Range, foldMap } from '../../model/search'
 import { Icon, type IconName, type IconRef, Kbd } from '@patchouli/ui'
 import type { Action } from '../actions'
-import { middleClick } from '../tabs/newTab'
+import { type OpenIn, middleClick } from '../tabs/newTab'
 import styles from './Results.module.css'
 
 export type Row =
@@ -124,7 +124,7 @@ interface OptionProps {
   page?: boolean
   /** 複数を選ぶときの、選んだかどうか */
   checked?: boolean
-  onRun: () => void
+  onRun: (o?: OpenIn) => void
   children: JSX.Element
 }
 
@@ -149,7 +149,7 @@ function Option(props: OptionProps) {
       class={props.class}
       onPointerDown={(e) => e.preventDefault()}
       onClick={() => props.onRun()}
-      {...middleClick(() => props.page && props.onRun())}
+      {...middleClick((o) => props.page && props.onRun(o))}
     >
       {props.children}
     </button>
@@ -184,7 +184,8 @@ export interface ResultsProps {
   terms: string[]
   /** あれば、見出しに件数を添える */
   counts?: Partial<Record<Row['type'], number>>
-  onRun: (r: Row) => void
+  /** o は、中クリックで新しいタブに開くとき */
+  onRun: (r: Row, o?: OpenIn) => void
 }
 
 /** 種類ごとの段に分けた結果。 */
@@ -216,7 +217,7 @@ export function Results(props: ResultsProps) {
                 selected={sel()}
                 class={styles.row}
                 page={page}
-                onRun={() => props.onRun(r)}
+                onRun={(o) => props.onRun(r, o)}
               >
                 {children}
               </Option>

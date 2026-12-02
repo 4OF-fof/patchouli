@@ -3,7 +3,7 @@ import type { FolderItemPage, Json, OpenOptions, PageApi, PickOptions } from '..
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
-import { asNewTab } from '../shell/tabs/newTab'
+import type { OpenIn } from '../shell/tabs/newTab'
 import { Presence, msOf } from '@patchouli/motion'
 import { type Host, HostProvider, Toast, type ToastInit, type ToastLevel } from '@patchouli/ui'
 import { Picker } from '../shell/search/Picker'
@@ -44,7 +44,7 @@ export interface PluginsDeps {
   setScreens: (s: ScreenInfo[]) => void
   setSmartFolders: (f: SmartFolder[]) => void
   selection: Selection
-  go: (v: View) => void
+  go: (v: View, o?: OpenIn) => void
   /** 重ねて表示で開く。 */
   peekItem: (id: string) => void
   peekOpen: (v: View) => void
@@ -72,7 +72,7 @@ export function createPlugins(d: PluginsDeps) {
   const { backend, lib, setLib, screens, setScreens, setSmartFolders, selection } = d
   const { go, notify, failOpen } = d
   const openWith = (v: View, opts: OpenOptions | undefined) =>
-    opts?.peek ? d.peekOpen(v) : opts?.newTab ? asNewTab(() => go(v)) : go(v)
+    opts?.peek ? d.peekOpen(v) : go(v, { newTab: opts?.newTab })
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
       () => notify(done, 'success'),

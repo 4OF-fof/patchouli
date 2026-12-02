@@ -4,6 +4,7 @@ import { Spinner } from '@patchouli/ui'
 import type { Library } from '../../model/library'
 import { type Candidate, type Chip, type SearchFn, commandScore, fold, recentItems } from '../../model/search'
 import type { Action } from '../actions'
+import type { Into, OpenIn } from '../tabs/newTab'
 import { type Hint, Palette, type PaletteChip } from './Palette'
 import { createItemQuery, loadOn, peek } from './query'
 import { KeyOnly, type Row, Results, optionId } from './Results'
@@ -24,13 +25,13 @@ export interface SearchProps {
   recent?: string[]
   contentSearch?: ContentSearch
   autoTag?: AutoTagActions
-  onOpenFolder: (id: string) => void
-  onOpenTag: (tag: string) => void
+  onOpenFolder: (id: string, o: OpenIn) => void
+  onOpenTag: (tag: string, o: OpenIn) => void
   /** at は、内容での検索で当たった区間の始まり（秒） */
-  onOpenItem: (id: string, at?: number) => void
-  onCreate: (name?: string) => void
-  /** 選んだものを開く処理を包む。新しいタブを開くときに、開く先を新しいタブにする */
-  open?: (open: () => void) => void
+  onOpenItem: (id: string, o: OpenIn & { at?: number }) => void
+  onCreate: (name: string | undefined, o: OpenIn) => void
+  /** 新しいタブを開くときの開く先。選んだものはそこに開く */
+  into?: Into
   onClose: () => void
 }
 
@@ -157,28 +158,26 @@ export function Search(props: SearchProps) {
   })
   const shownRows = () => (mode() === 'prompt' ? hitRows() : rows())
 
-  const via = (open: () => void) => (props.open ? props.open(open) : open())
+  // 新しいタブを開くための検索なら、中クリックでもそのタブに開く
+  const where = (o?: OpenIn): OpenIn => ({ newTab: props.into ?? o?.newTab })
   const openPage = (c: Candidate) => {
     const f = c.filter
     if (f.kind === 'ext' || f.kind === 'not') return q.commit(c)
     props.onClose()
-    via(() => {
-      if (f.kind === 'tag') props.onOpenTag(f.tag)
-      else if (f.place.folder) props.onOpenFolder(f.place.folder)
-    })
+    if (f.kind === 'tag') props.onOpenTag(f.tag, where())
+    else if (f.place.folder) props.onOpenFolder(f.place.folder, where())
   }
-  const run = (r: Row | undefined) => {
+  const run = (r: Row | undefined, by?: OpenIn) => {
     if (!r) return
     if (r.type === 'filter') return q.commit(r.c)
     props.onClose()
-    via(() => {
-      if (r.type === 'action') r.a.run()
-      else if (r.type === 'folder') props.onOpenFolder(r.f.id)
-      else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id)
-      else if (r.type === 'hit') props.onOpenItem(r.it.id, r.at)
-      else if (r.type === 'tag') props.onOpenTag(r.tag)
-      else props.onCreate(r.q)
-    })
+    const o = where(by)
+    if (r.type === 'action') r.a.run(o)
+    else if (r.type === 'folder') props.onOpenFolder(r.f.id, o)
+    else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id, o)
+    else if (r.type === 'hit') props.onOpenItem(r.it.id, { ...o, at: r.at })
+    else if (r.type === 'tag') props.onOpenTag(r.tag, o)
+    else props.onCreate(r.q, o)
   }
 
   // 先頭の「>」で操作の検索に、「?」で AI での検索に入る。日本語入力の全角の記号も同じに扱う
@@ -213,7 +212,7 @@ export function Search(props: SearchProps) {
         if (sel?.type === 'filter') return openPage(sel.c)
         const text = q.query().trim()
         props.onClose()
-        via(() => props.onCreate(text || undefined))
+        props.onCreate(text || undefined, where())
       } else run(sel)
     }
   }

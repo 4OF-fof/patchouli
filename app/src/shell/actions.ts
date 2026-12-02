@@ -1,5 +1,6 @@
 import { type Accessor, createContext, createSignal, onSettled, useContext } from 'solid-js'
 import { type IconRef, matchesKeys, useActive } from '@patchouli/ui'
+import type { OpenIn } from './tabs/newTab'
 
 export interface Action {
   id: string
@@ -10,7 +11,8 @@ export interface Action {
   /** キーでだけ実行する。検索パレットでは実行せず、「キーだけの操作」の段に並べる */
   keyOnly?: boolean
   enabled?: () => boolean
-  run: () => void
+  /** o は開く所。新しいタブから検索して選んだときに渡す。画面を開く操作はそれに従って開く */
+  run: (o?: OpenIn) => void
 }
 
 interface Entry {

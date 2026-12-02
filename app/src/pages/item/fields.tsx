@@ -9,7 +9,7 @@ import { bytes } from '../../model/units'
 import type { ItemDetails } from '../../plugins/types'
 import { usePage } from '../../shell/page'
 import { PlacePicker } from '../../shell/places/PlacePicker'
-import { middleClick } from '../../shell/tabs/newTab'
+import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Chip, Icon, IconButton, TagPicker, ariaBool } from '@patchouli/ui'
 import styles from './fields.module.css'
 
@@ -353,7 +353,7 @@ export function TagField(props: { item: Item }) {
   const [suggested, setSuggested] = createSignal<string[] | null>()
   let add!: HTMLSpanElement
   const id = () => props.item.id
-  const open = (tag: string) => page.open({ s: 'tag', tag })
+  const open = (tag: string, o?: OpenIn) => page.open({ s: 'tag', tag }, o)
   const pick = () => {
     const on = !picking()
     setPicking(on)
@@ -370,7 +370,7 @@ export function TagField(props: { item: Item }) {
     <div class={styles.tags}>
       <For each={props.item.tags.toSorted((a, b) => a.localeCompare(b, 'ja'))}>
         {(t) => (
-          <span class={styles.chip} {...middleClick(() => open(t))}>
+          <span class={styles.chip} {...middleClick((o) => open(t, o))}>
             <Chip
               kind="tag"
               onClick={() => open(t)}

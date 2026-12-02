@@ -21,7 +21,7 @@ import { PageBar } from '@patchouli/frame'
 import { RenameDialog } from '../../shell/dialogs/RenameDialog'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
-import { middleClick } from '../../shell/tabs/newTab'
+import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Button, EmptyState, Icon } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
 import { Presence } from '@patchouli/motion'
@@ -87,14 +87,14 @@ export function CollectionsPage() {
           : (a, b) => a.moved - b.moved || byFolderName(a, b),
     )
   })
-  const openSmart = (id: string, newTab = false) => page.open({ s: 'smart', id }, { newTab })
+  const openSmart = (id: string, o?: OpenIn) => page.open({ s: 'smart', id }, o)
   const openSmartMenu = (e: MouseEvent, f: SmartFolder) => {
     e.preventDefault()
     overlay.menu({
       label: `スマートフォルダ「${f.name}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '開く', icon: 'newTab', onSelect: () => openSmart(f.id, true) },
+        { label: '開く', icon: 'newTab', onSelect: () => openSmart(f.id, { newTab: true }) },
         { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'smart', id: f.id }) },
         { label: '名前を変更', icon: 'rename', onSelect: () => setRenaming(f) },
         'separator',
@@ -153,10 +153,10 @@ export function CollectionsPage() {
     const rankOf = (s: KindSection) => rank.get(s.type) ?? rank.size
     return [...by.values()].toSorted((a, b) => rankOf(a) - rankOf(b) || a.type.localeCompare(b.type))
   })
-  const open = (id: string) => page.open({ s: 'folder', id })
-  const openItem = (it: Item) => {
+  const open = (id: string, o?: OpenIn) => page.open({ s: 'folder', id }, o)
+  const openItem = (it: Item, o?: OpenIn) => {
     const v = nav.itemView(it.id)
-    if (v) page.open(v)
+    if (v) page.open(v, o)
   }
 
   // そのスマートフォルダだけを出すピンがあるもの
@@ -169,7 +169,7 @@ export function CollectionsPage() {
   const folderCards = (list: () => Folder[]) => (
     <div class={styles.grid} data-reflow>
       <For each={list()} keyed={(f) => f.id}>
-        {(f) => <TypedCard folder={f()} onOpen={() => open(f().id)} onMenu={(e) => actions.menu(e, f())} />}
+        {(f) => <TypedCard folder={f()} onOpen={(o) => open(f().id, o)} onMenu={(e) => actions.menu(e, f())} />}
       </For>
     </div>
   )
@@ -184,7 +184,7 @@ export function CollectionsPage() {
             data-card
             aria-label={it().name}
             onClick={() => openItem(it())}
-            {...middleClick(() => openItem(it()))}
+            {...middleClick((o) => openItem(it(), o))}
           >
             <FolderItemCard item={it()} />
           </button>
@@ -196,7 +196,11 @@ export function CollectionsPage() {
     <div class={styles.rows}>
       <For each={list()} keyed={(x) => x.folder.id}>
         {(x) => (
-          <SmartRow entry={x()} onOpen={() => openSmart(x().folder.id)} onMenu={(e) => openSmartMenu(e, x().folder)} />
+          <SmartRow
+            entry={x()}
+            onOpen={(o) => openSmart(x().folder.id, o)}
+            onMenu={(e) => openSmartMenu(e, x().folder)}
+          />
         )}
       </For>
     </div>
@@ -258,7 +262,7 @@ export function CollectionsPage() {
   )
 }
 
-function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
+function SmartRow(props: { entry: SmartEntry; onOpen: (o?: OpenIn) => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
   const facts = useFacts()
   const faces = () => facesIn(lib(), props.entry.items).map((it) => thumbOf(it, 'S'))
@@ -267,7 +271,7 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
       type="button"
       class={styles.srow}
       onClick={() => props.onOpen()}
-      {...middleClick(() => props.onOpen())}
+      {...middleClick((o) => props.onOpen(o))}
       onContextMenu={(e) => props.onMenu(e)}
     >
       <span class={styles.srowFaces} aria-hidden="true">
@@ -294,7 +298,7 @@ function SmartRow(props: { entry: SmartEntry; onOpen: () => void; onMenu: (e: Mo
 }
 
 /** フォルダのカード。中の素材と件数を並べ、拡張フォルダの種類のプラグインがなければそのわけを出す。 */
-function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: MouseEvent) => void }) {
+function TypedCard(props: { folder: Folder; onOpen: (o?: OpenIn) => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
   const plugins = usePlugins()
   const type = () => extensionOf(props.folder)
@@ -313,7 +317,7 @@ function TypedCard(props: { folder: Folder; onOpen: () => void; onMenu: (e: Mous
       type="button"
       class={styles.card}
       onClick={() => props.onOpen()}
-      {...middleClick(() => props.onOpen())}
+      {...middleClick((o) => props.onOpen(o))}
       onContextMenu={(e) => props.onMenu(e)}
     >
       <span class={styles.faces} data-n={faces().length} aria-hidden="true">

@@ -5,6 +5,7 @@ import type { Library } from '../model/library'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from '../pages'
 import type { ScreenInfo } from '../plugins/types'
+import type { OpenIn } from './tabs/newTab'
 import type { IconRef } from '@patchouli/ui'
 
 export interface PageEnv {
@@ -69,7 +70,7 @@ export interface PageContext {
   view: Accessor<View>
   /** いま操作しているタブか */
   active: Accessor<boolean>
-  open: (v: View, opts?: { newTab?: boolean }) => void
+  open: (v: View, o?: OpenIn) => void
   back: () => void
 }
 

@@ -4,6 +4,7 @@ import { SelectArea } from '../../media/Selection/Selection'
 import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { EmptyState, IconButton } from '@patchouli/ui'
 import {
   FilterChips,
@@ -81,9 +82,9 @@ export function AllPage() {
   const total = () => lib().items.length
   const meta = () => (c.narrowed() ? undefined : `${total()} 件`)
 
-  const open = (it: Item) => {
+  const open = (it: Item, o?: OpenIn) => {
     const v = nav.itemView(it.id, order())
-    if (v) page.open(v)
+    if (v) page.open(v, o)
   }
 
   return (
@@ -113,7 +114,7 @@ export function AllPage() {
                         count={lib().inFolder(g.id).length}
                         faces={facesOf(lib(), g.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
-                        onOpen={() => page.open({ s: 'folder', id: g.id })}
+                        onOpen={(o) => page.open({ s: 'folder', id: g.id }, o)}
                         onMenu={(e) => actions.menu(e, g)}
                       />
                     )}

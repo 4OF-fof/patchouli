@@ -4,7 +4,7 @@ import { hasTag, tagsUsed } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
-import { middleClick } from '../../shell/tabs/newTab'
+import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Button, EmptyState, useSize } from '@patchouli/ui'
 import { LETTERS, PINNED, letterOf } from './kana'
 import { NamePopover } from './NamePopover'
@@ -77,9 +77,7 @@ export function TagsPage() {
   // 見出しの分も行 2 つ分の高さとして数える
   const columns = createMemo(() => balance(sections(), (s) => s.rows.length + 2, fit()))
 
-  const open = (tag: string, newTab = false) => {
-    page.open({ s: 'tag', tag }, { newTab })
-  }
+  const open = (tag: string, o?: OpenIn) => page.open({ s: 'tag', tag }, o)
   const jump = (l: string) =>
     scroll.querySelector(`[data-letter="${l}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   const openMenu = (e: MouseEvent, tag: string, anchor: HTMLElement) => {
@@ -88,7 +86,7 @@ export function TagsPage() {
       label: `タグ「${tag}」`,
       at: { x: e.clientX, y: e.clientY },
       items: [
-        { label: '開く', icon: 'newTab', onSelect: () => open(tag, true) },
+        { label: '開く', icon: 'newTab', onSelect: () => open(tag, { newTab: true }) },
         {
           label: 'サイドバーにピン留め',
           icon: 'pin',
@@ -160,7 +158,7 @@ export function TagsPage() {
                                   type="button"
                                   class={styles.tag}
                                   onClick={() => open(r.tag)}
-                                  {...middleClick(() => open(r.tag))}
+                                  {...middleClick((o) => open(r.tag, o))}
                                   onContextMenu={(e) => openMenu(e, r.tag, e.currentTarget)}
                                 >
                                   {r.depth ? r.tag.slice(r.tag.lastIndexOf('/') + 1) : `# ${r.tag}`}

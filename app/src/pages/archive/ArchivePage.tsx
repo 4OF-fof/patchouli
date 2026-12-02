@@ -16,6 +16,7 @@ import { type Item, thumbOf } from '../../model/library'
 import { bytes } from '../../model/units'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { EmptyState, IconButton } from '@patchouli/ui'
 import { FolderSection, ItemSort, PinnedGrids, ViewTools, createCollection } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
@@ -131,30 +132,30 @@ export function ArchivePage(props: { view: ArchiveView }) {
   }
 
   const [opening, setOpening] = createSignal(false)
-  const openNested = async (it: EntryItem) => {
+  const openNested = async (it: EntryItem, o?: OpenIn) => {
     const a = actions()
     if (!a || opening()) return
     setOpening(true)
     try {
       const r = await a.extract(props.view.id, it.path, leaving.signal)
-      page.open({ s: 'archive', id: r.id, name: it.name, path: '' })
+      page.open({ s: 'archive', id: r.id, name: it.name, path: '' }, o)
     } catch (e) {
       if (!leaving.signal.aborted) notice.notify(`ファイルの取り出しに失敗しました：${messageOf(e)}`, 'error')
     } finally {
       setOpening(false)
     }
   }
-  const open = (picked: Item) => {
+  const open = (picked: Item, o?: OpenIn) => {
     const it = tree()?.files.get(picked.id)
     if (!it) return
     if (it.encrypted) notice.notify('パスワード付きのファイルは開けません', 'error')
-    else if (isArchive(it)) void openNested(it)
+    else if (isArchive(it)) void openNested(it, o)
     else {
       const shown = items().flatMap((x) => {
         const y = tree()?.files.get(x.id)
         return y && !y.encrypted && !isArchive(y) ? [latest(y)] : []
       })
-      page.open({ s: 'entry', items: shown, index: shown.findIndex((x) => x.id === it.id) })
+      page.open({ s: 'entry', items: shown, index: shown.findIndex((x) => x.id === it.id) }, o)
     }
   }
 
@@ -208,7 +209,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
                         count={f.count}
                         faces={folderFaces(f)}
                         size={c.size()}
-                        onOpen={() => page.open({ ...props.view, path: f.id })}
+                        onOpen={(o) => page.open({ ...props.view, path: f.id }, o)}
                       />
                     )}
                   </For>
@@ -221,7 +222,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
                         faces={[]}
                         size={c.size()}
                         icon="box"
-                        onOpen={() => open(it)}
+                        onOpen={(o) => open(it, o)}
                       />
                     )}
                   </For>

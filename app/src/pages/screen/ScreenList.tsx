@@ -5,6 +5,7 @@ import { SelectArea } from '../../media/Selection/Selection'
 import { folderIcon } from '../../model/folder'
 import { type Item, type Library, facesOf, hasTag, thumbOf } from '../../model/library'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { EmptyState } from '@patchouli/ui'
 import {
   FilterChips,
@@ -46,9 +47,9 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
   })
   const split = createMemo(() => splitPinned(items(), lib().pins))
   const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
-  const open = (it: Item) => {
+  const open = (it: Item, o?: OpenIn) => {
     const v = nav.itemView(it.id, order())
-    if (v) page.open(v)
+    if (v) page.open(v, o)
   }
 
   return (
@@ -71,7 +72,7 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
                         count={lib().inFolder(f.id).length}
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
-                        onOpen={() => page.open({ s: 'folder', id: f.id })}
+                        onOpen={(o) => page.open({ s: 'folder', id: f.id }, o)}
                         onMenu={(e) => actions.menu(e, f)}
                       />
                     )}

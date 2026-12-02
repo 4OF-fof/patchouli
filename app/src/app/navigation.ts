@@ -2,7 +2,7 @@ import { type Accessor, createEffect, createSignal, onCleanup, onSettled } from 
 import type { Backend } from '../backend'
 import type { Selection } from './selection'
 import type { BandSibling } from '@patchouli/frame'
-import { inNewTab } from '../shell/tabs/newTab'
+import { type OpenIn, openIn } from '../shell/tabs/newTab'
 import { type Folder, extensionOf } from '../model/folder'
 import { type Item, type Library, samePlace } from '../model/library'
 import { screenStart } from '../model/prefs'
@@ -65,16 +65,18 @@ export function createNavigation(d: NavigationDeps) {
   const { backend, lib, screens, selection, stack, winNow, openOutside, keep, openTab, showDest, persist, failLoad } = d
   const view = () => stack().at(-1) ?? { s: 'all' }
 
-  const go = (v: View) => {
+  const go = (v: View, o?: OpenIn) => {
     // タブで開けない画面は、アプリと同じく 1 つだけ持つ画面を作り直して出す
     if (v.s === 'screen' && screenOfView(screens(), v)?.tab === false) {
       showDest(screenStart(v.plugin, v.id), v, true)
       return
     }
-    const into = inNewTab()
-    if (typeof into === 'function') into([v])
-    else if (into) openTab([...stack(), v])
-    else openOutside(v)
+    openIn(
+      o,
+      v,
+      (vs) => openTab([...stack(), ...vs]),
+      () => openOutside(v),
+    )
   }
   const itemView = (id: string, list?: string[], at?: number): View | undefined => {
     const it = lib().byId.get(id)
@@ -84,10 +86,11 @@ export function createNavigation(d: NavigationDeps) {
     const l = (list ?? [id]).filter((x) => lib().byId.get(x)?.note === false)
     return { s: 'asset', list: l, index: Math.max(0, l.indexOf(id)), at }
   }
-  const openFolder = (id: string) => go({ s: 'folder', id })
-  const openItem = (id: string, list?: string[], at?: number) => {
-    const v = itemView(id, list, at)
-    if (v) go(v)
+  const openFolder = (id: string, o?: OpenIn) => go({ s: 'folder', id }, o)
+  /** at は、内容での検索で当たった区間の始まり（秒） */
+  const openItem = (id: string, o?: OpenIn & { at?: number }) => {
+    const v = itemView(id, undefined, o?.at)
+    if (v) go(v, o)
   }
   /** パンくずの段から切り替えられる、同じ種類の仲間。来た道によらず、その段の画面だけで決める */
   const siblingItems = (v: View): Item[] | undefined => {

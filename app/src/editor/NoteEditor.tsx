@@ -38,7 +38,7 @@ import { Presence } from '@patchouli/motion'
 import { Picker } from '../shell/search/Picker'
 import { QuickView } from './QuickView'
 import { type SlashAction, type SlashItem, slashMatches } from './commands'
-import { asNewTab } from '../shell/tabs/newTab'
+import type { OpenIn } from '../shell/tabs/newTab'
 import { runSlash, toggleWrap, unlinkAt } from './edit'
 import { codeHighlight } from './highlight'
 import {
@@ -142,14 +142,15 @@ export interface NoteEditorProps {
   place: Place
   value: string
   onChange?: (markdown: string) => void
-  onOpenRef?: (id: string) => void
+  /** o は、中クリックで新しいタブに開くとき */
+  onOpenRef?: (id: string, o?: OpenIn) => void
   onCreateNote?: (name: string) => Promise<Item | undefined>
   embedOf?: (it: Item) => Promise<Embed | undefined>
   /** URL を埋め込んだときの表示。image は、まだ画像として読んでいないか。undefined なら画像として出す */
   urlEmbedOf?: (url: string, image: boolean) => Promise<Embed | undefined>
   urlPreviewOf?: (url: string) => Promise<UrlPreview>
   /** 外の URL のリンクか埋め込みを Ctrl+クリックしたとき。 */
-  onOpenPage?: (url: string) => void
+  onOpenPage?: (url: string, o?: OpenIn) => void
   /** 貼り付けたり落としたりしたファイルを素材として取り込む。 */
   onImport?: (files: File[]) => Promise<Item[]>
   /** なければ、コア機能の書き方だけを使う。 */
@@ -511,9 +512,9 @@ export function NoteEditor(props: NoteEditorProps) {
               if (!id && !href && !page) return false
               e.preventDefault()
               setHover(undefined)
-              const open = () => (id ? props.onOpenRef?.(id) : (href ?? page) && props.onOpenPage?.(href ?? page ?? ''))
-              if (middle) asNewTab(open)
-              else open()
+              const o = middle ? { newTab: true } : undefined
+              if (id) props.onOpenRef?.(id, o)
+              else if (href ?? page) props.onOpenPage?.(href ?? page ?? '', o)
               return true
             },
             mouseover: (e) => {

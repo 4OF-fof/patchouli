@@ -6,6 +6,7 @@ import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, IconButton, ariaBool } from '@patchouli/ui'
 import {
   FilterChips,
@@ -105,9 +106,9 @@ export function TagPage(props: { view: TagView }) {
       ],
     })
 
-  const open = (it: Item) => {
+  const open = (it: Item, o?: OpenIn) => {
     const v = nav.itemView(it.id, order())
-    if (v) page.open(v)
+    if (v) page.open(v, o)
   }
   useActions(() => [
     { id: 'rename', label: '名前を変更', keys: 'F2', run: rename },

@@ -19,6 +19,7 @@ import { CARD_SIZES, type Sort, cardGapOf, cardSizeOf, prefs, setCardSize } from
 import { useFormats } from '../../plugins/formats'
 import { Button, Chip, EmptyState, IconButton, Slide, Slider } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { ConditionChips } from './ConditionChips'
 import { FilterColumn } from './FilterColumn'
 import { choicesOf, chipsOf, facetsOf } from './filter'
@@ -200,7 +201,8 @@ export interface ItemGridProps {
   scroll: () => HTMLElement
   /** ライブラリの外の項目（アーカイブの中など）。ホバー再生をしない */
   plain?: boolean
-  onOpen: (it: Item) => void
+  /** o は、中クリックで新しいタブに開くとき */
+  onOpen: (it: Item, o?: OpenIn) => void
 }
 
 /** 縦横比を保って段に並べたカード。 */
@@ -223,7 +225,7 @@ export function ItemGrid(props: ItemGridProps) {
         <Tile
           item={it}
           size={props.c.size()}
-          onOpen={() => props.onOpen(it)}
+          onOpen={(o) => props.onOpen(it, o)}
           preview={props.plain ? undefined : preview(it, { clock: true })}
         />
       )}

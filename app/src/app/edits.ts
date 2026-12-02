@@ -30,7 +30,7 @@ import {
 import { resolvePath } from '../shell/places/places'
 import { type Condition, pruned, withValues } from '../model/condition'
 import { type SmartFolder, newSmartFolderId, newSmartFolderName } from '../model/smartFolder'
-import { asNewTab, inNewTab } from '../shell/tabs/newTab'
+import type { OpenIn } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
 
@@ -56,7 +56,7 @@ export interface EditsDeps {
   selection: Selection
   /** タブ・行き先・ピンの段と進む先を書き換える。 */
   eachView: (f: (v: View) => View) => void
-  go: (v: View) => void
+  go: (v: View, o?: OpenIn) => void
   orphans?: Orphan[]
   persist: (job: () => Promise<void>) => void
   notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'icon' | 'action' | 'onExpire'>) => void
@@ -299,14 +299,9 @@ export function createEdits(d: EditsDeps) {
       return undefined
     }
   }
-  const createNote = async (name?: string) => {
-    // 作り終えるのを待つあいだに新しいタブで開く印が外れるので、取っておいて開くときに立て直す
-    const into = inNewTab()
+  const createNote = async (name?: string, o?: OpenIn) => {
     const it = await addNote(name, ROOT)
-    if (!it) return
-    const open = () => go({ s: 'note', id: it.id })
-    if (into) asNewTab(open, into)
-    else open()
+    if (it) go({ s: 'note', id: it.id }, o)
   }
 
   const renameTag = (from: string, to: string, keepFrom = false) => {

@@ -28,7 +28,7 @@ import type { SmartFolder } from './model/smartFolder'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
 import { ItemUiProvider } from './plugins/itemUi'
-import { type Into, asNewTab, inNewTab } from './shell/tabs/newTab'
+import { type Into, openIn } from './shell/tabs/newTab'
 import { Search, type SearchMode } from './shell/search/Search'
 import { PopoutWindow } from './shell/frame/PopoutWindow'
 import { schemes } from './model/colorScheme'
@@ -499,7 +499,13 @@ export function App(props: AppProps) {
           icon: s.icon,
           run: () => goDest(s.key),
         })),
-        { id: 'newNote', label: '新しいノートを作成', icon: 'newNote', keys: 'Ctrl N', run: () => void createNote() },
+        {
+          id: 'newNote',
+          label: '新しいノートを作成',
+          icon: 'newNote',
+          keys: 'Ctrl N',
+          run: (o) => void createNote(undefined, o),
+        },
         {
           id: 'newTab',
           label: '新しいタブを開く',
@@ -518,8 +524,8 @@ export function App(props: AppProps) {
           ? [{ id: 'library', label: 'ライブラリを切り替え', icon: 'library' as const, run: switchLibrary }]
           : []),
         { id: 'newWindow', label: '新しいウィンドウを開く', icon: 'external', run: openNewWindow },
-        { id: 'plugins', label: 'プラグインを開く', icon: 'plugin', run: () => go({ s: 'plugins' }) },
-        { id: 'settings', label: '設定を開く', icon: 'settings', run: () => go({ s: 'settings' }) },
+        { id: 'plugins', label: 'プラグインを開く', icon: 'plugin', run: (o) => go({ s: 'plugins' }, o) },
+        { id: 'settings', label: '設定を開く', icon: 'settings', run: (o) => go({ s: 'settings' }, o) },
         { id: 'theme', label: 'テーマを切り替え', icon: 'theme', run: toggleTheme },
       ],
     }),
@@ -545,7 +551,7 @@ export function App(props: AppProps) {
     () => !!backend.remote && tabsRead(),
     (ready) => {
       const r = backend.remote
-      return r && ready ? r.onOpen((id) => asNewTab(() => openItem(id))) : undefined
+      return r && ready ? r.onOpen((id) => openItem(id, { newTab: true })) : undefined
     },
   )
   const answerAsk = (a: RemoteAsk, permissions: RemotePermission[] | undefined) => {
@@ -612,10 +618,7 @@ export function App(props: AppProps) {
         tab: undefined,
         view: () => v,
         active: () => true,
-        open: (to, o) => {
-          if (o?.newTab || inNewTab()) openTab([to])
-          else peekPush(to)
-        },
+        open: (to, o) => openIn(o, to, openTab, () => peekPush(to)),
         back: peekBack,
       }}
     >
@@ -818,7 +821,7 @@ export function App(props: AppProps) {
                                     plugins={menuPlugins()}
                                     revealLabel={REVEAL_LABEL}
                                     onOpen={() => one() && openItem(one()!)}
-                                    onOpenInTab={() => one() && asNewTab(() => openItem(one()!))}
+                                    onOpenInTab={() => one() && openItem(one()!, { newTab: true })}
                                     onPeek={() => one() && peekItem(one()!)}
                                     onRename={(name) => one() && renameItem(one()!, name)}
                                     onOpenDefault={
@@ -890,14 +893,10 @@ export function App(props: AppProps) {
                                 contentSearch={backend.contentSearch}
                                 autoTag={backend.autoTag}
                                 onOpenFolder={openFolder}
-                                onOpenTag={(tag) => go({ s: 'tag', tag })}
-                                onOpenItem={(id, at) => openItem(id, undefined, at)}
-                                onCreate={(name) => void createNote(name)}
-                                open={(f) => {
-                                  const into = s.into
-                                  if (into) asNewTab(f, into)
-                                  else f()
-                                }}
+                                onOpenTag={(tag, o) => go({ s: 'tag', tag }, o)}
+                                onOpenItem={openItem}
+                                onCreate={(name, o) => void createNote(name, o)}
+                                into={s.into}
                                 onClose={() => setSearching(undefined)}
                               />
                             </HostProvider>

@@ -8,6 +8,7 @@ import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, Icon, IconButton, useShown } from '@patchouli/ui'
 import {
   FilterSide,
@@ -93,9 +94,9 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
         { label: '削除', icon: 'trash', danger: true, onSelect: () => void remove(id()) },
       ],
     })
-  const open = (it: Item) => {
+  const open = (it: Item, o?: OpenIn) => {
     const v = nav.itemView(it.id, order())
-    if (v) page.open(v)
+    if (v) page.open(v, o)
   }
   useActions(() => [{ id: 'rename', label: '名前を変更', keys: 'F2', run: rename }])
   // 作ったばかりのスマートフォルダは、名前を入力できるようにし、絞り込みの列を開く。新しいタブは少し遅れて見えるようになり、見えるまではフォーカスできない

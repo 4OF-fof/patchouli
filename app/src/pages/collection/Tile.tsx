@@ -5,7 +5,7 @@ import { useSelectArea } from '../../media/Selection/Selection'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { isFolderItem } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
-import { middleClick } from '../../shell/tabs/newTab'
+import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Icon } from '@patchouli/ui'
 import styles from './Tile.module.css'
 
@@ -13,7 +13,8 @@ export interface TileProps {
   item: Item
   /** 段の高さ（px）。ノートの抜粋の長さを決める */
   size: number
-  onOpen: () => void
+  /** o は、中クリックで新しいタブに開くとき */
+  onOpen: (o?: OpenIn) => void
   /** カーソルを合わせて少し待つと重ねるもの（動画の再生など） */
   preview?: () => JSX.Element
 }
@@ -56,7 +57,7 @@ export function Tile(props: TileProps) {
         data-card
         aria-label={props.item.name}
         onClick={(e) => (area ? area.click(e, id(), open) : open())}
-        {...middleClick(open)}
+        {...middleClick((o) => props.onOpen(o))}
       >
         <Show
           when={isFolderItem(props.item.ext)}

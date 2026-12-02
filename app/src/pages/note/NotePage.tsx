@@ -2,13 +2,14 @@ import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-j
 import { useBackend, useBackground, useEdits, useLibrary, useNav, useNotify, usePlugins } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import { NoteEditor, type NoteEditorApi } from '../../editor/NoteEditor'
-import { type Item, fileSafe, headingsOf, placeOf } from '../../model/library'
+import { fileSafe, headingsOf, placeOf } from '../../model/library'
 import { flush as flushWrites, persist } from '../../model/persist'
 import { prefs, setPrefs } from '../../model/prefs'
 import { urlEmbedOf } from '../../editor/embed'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { IconButton, Slide, requestFrame, useHost, useShown } from '@patchouli/ui'
 import { NameField } from '../item/fields'
 import { NoteInfo } from './NoteInfo'
@@ -158,13 +159,9 @@ export function NotePage(props: { view: NoteView }) {
     { id: 'info', label: '情報を表示 / 非表示', keys: 'I', run: toggleInfo },
     { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !!note(), run: rename },
   ])
-  const open = (it: Item) => {
-    const v = nav.itemView(it.id)
-    if (v) page.open(v)
-  }
-  const openRef = (ref: string) => {
+  const openRef = (ref: string, o?: OpenIn) => {
     const v = nav.itemView(ref)
-    if (v) page.open(v)
+    if (v) page.open(v, o)
   }
 
   return (
@@ -229,7 +226,7 @@ export function NotePage(props: { view: NoteView }) {
                           urlEmbedOf={(url, image) => urlEmbedOf(url, plugins.embedHost(), image)}
                           urlPreviewOf={plugins.urlPreviewOf}
                           syntax={plugins.noteSyntax()}
-                          onOpenPage={(url) => page.open({ s: 'web', url })}
+                          onOpenPage={(url, o) => page.open({ s: 'web', url }, o)}
                           onImport={backend.importData && ((files) => background.importFiles(files, placeOf(n())))}
                           ref={(api) => {
                             d.editor = api
@@ -241,7 +238,12 @@ export function NotePage(props: { view: NoteView }) {
                     }}
                   </Show>
                   <Show when={current()}>
-                    <Related note={n()} body={body()} onOpen={open} onAddLink={(it) => editor?.appendLink(it)} />
+                    <Related
+                      note={n()}
+                      body={body()}
+                      onOpen={(it, o) => openRef(it.id, o)}
+                      onAddLink={(it) => editor?.appendLink(it)}
+                    />
                   </Show>
                 </article>
               </div>

@@ -8,7 +8,7 @@ import { MAIN_WIN, type Workspace, splitSpace } from '../../app/workspace'
 import { type PageContext, PageProvider } from '../page'
 import { SoundProvider } from '../sound'
 import { TabSelectionBar } from '../selection/TabSelectionBar'
-import { inNewTab } from './newTab'
+import { openIn } from './newTab'
 
 const bodies = new WeakMap<Tab, HTMLElement>()
 
@@ -61,14 +61,13 @@ export function TabView(props: TabViewProps) {
     tab: t,
     view: () => t.stack().at(-1) ?? { s: 'all' },
     active: () => t === ws.currentTab(),
-    open: (v, o) => {
-      const to = [...t.stack(), v]
-      const into = inNewTab()
-      if (typeof into === 'function') into([v])
-      else if (o?.newTab || into) ws.openTab(to)
-      else if (sameFamily(t.stack().at(-1), v)) t.setStack(to)
-      else peekOpen(v)
-    },
+    open: (v, o) =>
+      openIn(
+        o,
+        v,
+        (vs) => ws.openTab([...t.stack(), ...vs]),
+        () => (sameFamily(t.stack().at(-1), v) ? t.setStack([...t.stack(), v]) : peekOpen(v)),
+      ),
     back: () => t.back(),
   }
   const el = children(() => (

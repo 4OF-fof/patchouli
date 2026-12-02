@@ -1,6 +1,6 @@
 import { For, Show } from 'solid-js'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
-import { middleClick } from '../../shell/tabs/newTab'
+import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Icon, type IconRef } from '@patchouli/ui'
 import styles from './FolderCard.module.css'
 
@@ -15,13 +15,13 @@ export interface FolderCardProps {
   size: number
   /** アーカイブは box */
   icon?: IconRef
-  onOpen: () => void
+  /** o は、中クリックで新しいタブに開くとき */
+  onOpen: (o?: OpenIn) => void
   onMenu?: (e: MouseEvent) => void
 }
 
 /** フォルダ（グループ）とアーカイブのカード。中の項目を 3 件まで、件数に合わせて空きなく表紙に並べる。 */
 export function FolderCard(props: FolderCardProps) {
-  const open = () => props.onOpen()
   const h = () => Math.round(props.size * 0.85)
   const faces = () => props.faces.slice(0, 3)
   return (
@@ -30,8 +30,8 @@ export function FolderCard(props: FolderCardProps) {
       class={styles.root}
       style={{ '--folder-h': `${h()}px`, '--folder-w': `${Math.round(h() * 1.83)}px` }}
       data-card
-      onClick={open}
-      {...middleClick(open)}
+      onClick={() => props.onOpen()}
+      {...middleClick((o) => props.onOpen(o))}
       onContextMenu={(e) => props.onMenu?.(e)}
     >
       <span class={styles.faces} data-n={faces().length} aria-hidden="true">

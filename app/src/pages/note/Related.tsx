@@ -3,7 +3,7 @@ import { useBackend, useLibrary } from '../../app/services'
 import type { ContentHit } from '../../backend/types'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, thumbOf } from '../../model/library'
-import { middleClick } from '../../shell/tabs/newTab'
+import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { type ChoiceOption, Icon, IconButton, type IconName, Segmented } from '@patchouli/ui'
 import { RelatedGraph } from './RelatedGraph'
 import { type Dir, type Linked, type Near, hopsOf, linkedOf, nearLabel } from './links'
@@ -12,7 +12,8 @@ import styles from './Related.module.css'
 export interface RelatedProps {
   note: Item
   body: string
-  onOpen: (it: Item) => void
+  /** o は、中クリックで新しいタブに開くとき */
+  onOpen: (it: Item, o?: OpenIn) => void
   onAddLink: (it: Item) => void
 }
 
@@ -112,7 +113,7 @@ export function Related(props: RelatedProps) {
                       type="button"
                       class={styles.open}
                       onClick={() => props.onOpen(n.it)}
-                      {...middleClick(() => props.onOpen(n.it))}
+                      {...middleClick((o) => props.onOpen(n.it, o))}
                     >
                       <Mark it={n.it} />
                       <span class={styles.text}>
@@ -143,7 +144,7 @@ export function Related(props: RelatedProps) {
                       class={styles.node}
                       data-via
                       onClick={() => props.onOpen(h.via)}
-                      {...middleClick(() => props.onOpen(h.via))}
+                      {...middleClick((o) => props.onOpen(h.via, o))}
                     >
                       <Mark it={h.via} small />
                       <span class={styles.name}>{h.via.name}</span>
@@ -156,7 +157,7 @@ export function Related(props: RelatedProps) {
                               type="button"
                               class={styles.node}
                               onClick={() => props.onOpen(it)}
-                              {...middleClick(() => props.onOpen(it))}
+                              {...middleClick((o) => props.onOpen(it, o))}
                             >
                               <Mark it={it} small />
                               <span class={styles.name}>{it.name}</span>
@@ -177,7 +178,7 @@ export function Related(props: RelatedProps) {
   )
 }
 
-function LinkCard(props: { link: Linked; place: (it: Item) => string; onOpen: (it: Item) => void }) {
+function LinkCard(props: { link: Linked; place: (it: Item) => string; onOpen: RelatedProps['onOpen'] }) {
   const dir = () => DIRS[props.link.dir]
   const body = (it: Item | undefined) => (
     <>
@@ -201,7 +202,7 @@ function LinkCard(props: { link: Linked; place: (it: Item) => string; onOpen: (i
             type="button"
             class={[styles.card, styles.link]}
             onClick={() => props.onOpen(it())}
-            {...middleClick(() => props.onOpen(it()))}
+            {...middleClick((o) => props.onOpen(it(), o))}
           >
             {body(it())}
           </button>

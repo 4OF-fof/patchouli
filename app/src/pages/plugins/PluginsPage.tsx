@@ -4,7 +4,7 @@ import { ON } from '../../plugins/labels'
 import type { CommandStatus, PluginStatus } from '../../plugins/types'
 import { PageBar } from '@patchouli/frame'
 import { usePage, viewState } from '../../shell/page'
-import { middleClick } from '../../shell/tabs/newTab'
+import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Button, Chip, EmptyState, Icon, Switch } from '@patchouli/ui'
 import { Tabs } from '../collection/Tabs'
 import { GROUPS, type Group, STATE_LABEL, TOOLS, absent, badges, markOf, missingTools, needs } from './format'
@@ -72,9 +72,8 @@ export function PluginsPage(props: { view: PluginsView }) {
   const users = (c: CommandStatus) =>
     plugins().flatMap((p) => needs(p, 'commands').flatMap((n) => (n.name === c.name ? [{ p, need: n.need }] : [])))
 
-  const openPlugin = (p: PluginStatus, newTab?: boolean) =>
-    page.open({ s: 'plugin', id: p.id, dev: p.dev, name: p.name }, { newTab })
-  const openTool = (c: CommandStatus, newTab?: boolean) => page.open({ s: 'tool', name: c.name }, { newTab })
+  const openPlugin = (p: PluginStatus, o?: OpenIn) => page.open({ s: 'plugin', id: p.id, dev: p.dev, name: p.name }, o)
+  const openTool = (c: CommandStatus, o?: OpenIn) => page.open({ s: 'tool', name: c.name }, o)
 
   const pluginCard = (p: PluginStatus) => (
     <li class={styles.card} data-off={p.state !== 'active'} data-warn={!!warning(p)}>
@@ -85,7 +84,7 @@ export function PluginsPage(props: { view: PluginsView }) {
             type="button"
             class={styles.name}
             onClick={() => openPlugin(p)}
-            {...middleClick(() => openPlugin(p, true))}
+            {...middleClick((o) => openPlugin(p, o))}
           >
             {p.name}
           </button>
@@ -130,7 +129,7 @@ export function PluginsPage(props: { view: PluginsView }) {
               type="button"
               class={styles.name}
               onClick={() => openTool(c)}
-              {...middleClick(() => openTool(c, true))}
+              {...middleClick((o) => openTool(c, o))}
             >
               {c.name}
             </button>

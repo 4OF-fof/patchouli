@@ -5,6 +5,7 @@ import { type Folder, extensionOf, folderIcon, folderKind } from '../../model/fo
 import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, IconButton } from '@patchouli/ui'
 import {
   FilterChips,
@@ -57,9 +58,9 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
   const order = createMemo(() => items().map((it) => it.id))
   const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
 
-  const open = (it: Item) => {
+  const open = (it: Item, o?: OpenIn) => {
     const v = nav.itemView(it.id, order())
-    if (v) page.open(v)
+    if (v) page.open(v, o)
   }
 
   return (
@@ -113,7 +114,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
                         count={lib().inFolder(f.id).length}
                         faces={facesOf(lib(), f.id).map((it) => thumbOf(it, 'S'))}
                         size={c.size()}
-                        onOpen={() => page.open({ s: 'folder', id: f.id })}
+                        onOpen={(o) => page.open({ s: 'folder', id: f.id }, o)}
                         onMenu={(e) => actions.menu(e, f)}
                       />
                     )}
