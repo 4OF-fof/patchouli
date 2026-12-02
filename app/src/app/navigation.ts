@@ -5,6 +5,7 @@ import type { BandSibling } from '@patchouli/frame'
 import { type OpenIn, openIn } from '../shell/tabs/newTab'
 import { type Folder, extensionOf } from '../model/folder'
 import { type Item, type Library, samePlace } from '../model/library'
+import { later } from '../model/persist'
 import { screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
@@ -224,8 +225,11 @@ export function createNavigation(d: NavigationDeps) {
         .openHistory?.()
         .then((ids) => setOpened([...new Set([...opened(), ...ids])].slice(0, OPENED)), failLoad),
   )
-  let saveOpened: ReturnType<typeof setTimeout> | undefined
   // 素材を送って見るたびに書かないよう、少し待ってから残す
+  const saveOpened = later(1000, () => {
+    const list = opened()
+    persist(async () => backend.saveOpenHistory?.(list))
+  })
   createEffect(
     () => {
       const v = stack().at(-1)
@@ -242,11 +246,10 @@ export function createNavigation(d: NavigationDeps) {
       if (!id || list[0] === id) return
       const next = [id, ...list.filter((x) => x !== id)].slice(0, OPENED)
       setOpened(next)
-      clearTimeout(saveOpened)
-      saveOpened = setTimeout(() => persist(async () => backend.saveOpenHistory?.(next)), 1000)
+      saveOpened()
     },
   )
-  onCleanup(() => clearTimeout(saveOpened))
+  onCleanup(saveOpened.now)
 
   // 開けなくなった画面は Peek から外す。タブ・行き先・ピンからはワークスペースが外す
   createEffect(

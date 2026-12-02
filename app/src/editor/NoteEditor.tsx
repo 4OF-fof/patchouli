@@ -21,7 +21,7 @@ import { BUILTIN_NOTES } from '../plugins/builtin'
 import { hostOf } from '../plugins/links'
 import type { CodeInfo, NotesInfo } from '../plugins/types'
 import { EMBED_SCALES, type Item, type Library, type Place, type TextChange, hrefOf, thumbOf } from '../model/library'
-import { onFlush } from '../model/persist'
+import { later } from '../model/persist'
 import type { SearchFn } from '../model/search'
 import {
   Icon,
@@ -32,6 +32,7 @@ import {
   isTag,
   raise,
   requestFrame,
+  useDelay,
   useDocumentEvent,
 } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
@@ -277,7 +278,6 @@ export function NoteEditor(props: NoteEditorProps) {
   let root!: HTMLDivElement
   let view: EditorView | undefined
   let last = props.value
-  let timer: ReturnType<typeof setTimeout> | undefined
   /** mark で送った本文と、そのあとの入力。 */
   let sent: { doc: Text; since: ChangeSet } | undefined
   const [slash, setSlash] = createSignal<Slash>()
@@ -290,14 +290,12 @@ export function NoteEditor(props: NoteEditorProps) {
   const syntax = () => props.syntax ?? CORE_SYNTAX
   const items = () => slashMatches(slash()?.query ?? '', syntax().slash)
 
-  const flush = () => {
-    if (timer) clearTimeout(timer)
-    timer = undefined
+  const save = later(150, () => {
     const md = view?.state.doc.toString()
     if (md === undefined || md === last) return
     last = md
     props.onChange?.(md)
-  }
+  })
 
   const hooks: LiveHooks = {
     nameOf: (id) => props.lib.byId.get(id)?.name,
@@ -384,10 +382,7 @@ export function NoteEditor(props: NoteEditorProps) {
 
   const onUpdate = (u: ViewUpdate) => {
     for (const t of u.transactions) if (sent && t.docChanged) sent.since = sent.since.compose(t.changes)
-    if (u.transactions.some((t) => t.docChanged && !t.annotation(Transaction.remote))) {
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(flush, 150)
-    }
+    if (u.transactions.some((t) => t.docChanged && !t.annotation(Transaction.remote))) save()
     if (u.docChanged || u.selectionSet || u.focusChanged) rename(u)
     const typed = u.transactions.some((t) => t.isUserEvent('input.type'))
     const sel = u.state.selection.main
@@ -422,20 +417,17 @@ export function NoteEditor(props: NoteEditorProps) {
     v.focus()
   }
 
-  let hoverTimer: ReturnType<typeof setTimeout> | undefined
+  const hoverWait = useDelay()
   const hoverOn = (el: Element | null) => {
-    if (hoverTimer) clearTimeout(hoverTimer)
+    hoverWait.cancel()
     const id = isHTMLElement(el) ? el.dataset.ref : undefined
     const url = isHTMLElement(el) && !id ? el.dataset.href : undefined
-    if (!el || (!id && !url)) {
-      hoverTimer = setTimeout(() => setHover(undefined), 120)
-      return
-    }
+    if (!el || (!id && !url)) return hoverWait('--delay-hover-close', () => setHover(undefined))
     if (hover()?.el === el) return
-    hoverTimer = setTimeout(() => {
+    hoverWait('--delay-hover-open', () => {
       const r = el.getBoundingClientRect()
       setHover({ el, id, url, left: r.left, top: r.top, bottom: r.bottom })
-    }, 250)
+    })
   }
 
   const openSlash = (v: EditorView) => {
@@ -537,7 +529,7 @@ export function NoteEditor(props: NoteEditorProps) {
               return true
             },
             blur: () => {
-              flush()
+              save.now()
               return false
             },
           }),
@@ -603,7 +595,7 @@ export function NoteEditor(props: NoteEditorProps) {
           changes: ChangeSet.of(changes, s.doc.length).map(s.since),
           annotations: [Transaction.addToHistory.of(false), Transaction.remote.of(true)],
         })
-        if (!timer) last = v.state.doc.toString()
+        if (!save.pending()) last = v.state.doc.toString()
       },
       text: () => view?.state.doc.toString() ?? last,
     })
@@ -616,12 +608,9 @@ export function NoteEditor(props: NoteEditorProps) {
     })
   })
 
-  const unflush = onFlush(flush)
   onCleanup(() => {
     disposed = true
-    unflush()
-    flush()
-    if (hoverTimer) clearTimeout(hoverTimer)
+    save.now()
     view?.destroy()
     view = undefined
   })
