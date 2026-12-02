@@ -206,16 +206,27 @@ pub fn run() {
                 cache: path.app_cache_dir()?,
                 config: path.app_config_dir()?,
             };
-            let core = Core::new(paths, host::TauriHost(app.handle().clone()));
+            let background = tray::background();
+            let held = if background {
+                host::Held::default()
+            } else {
+                host::Held::holding()
+            };
+            let core = Core::new(
+                paths,
+                host::TauriHost::new(app.handle().clone(), held.clone()),
+            );
             app.manage(core.clone());
             // CLI から起動したときは窓を作らず、ライブラリだけを開いて頼まれた操作を待つ
-            if tray::background() {
+            if background {
+                app.manage(commands::library::Ahead::default());
                 std::thread::spawn(move || {
                     if let Err(e) = patchouli_core::library::api::open(&core) {
                         log::warn!("ライブラリを開けない: {e}");
                     }
                 });
             } else {
+                app.manage(commands::library::Ahead::start(&core, held));
                 tray::create_main(app.handle())?;
             }
             tray::init(app.handle())?;

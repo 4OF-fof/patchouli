@@ -1,17 +1,56 @@
 //! コアの library の操作を、画面から呼べるようにする。
 
+use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver};
+
 use patchouli_core::Core;
+use patchouli_core::library::Opened;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 
 use super::{Owned, run};
+use crate::host::Held;
+
+/// 起動と同時に開き始めたライブラリ。窓の準備と並行して開いておき、画面が最初に開くときに渡す。
+#[derive(Default)]
+pub struct Ahead {
+    opened: Mutex<Option<Receiver<Result<Opened, String>>>>,
+    held: Held,
+}
+
+impl Ahead {
+    pub fn start(core: &Core, held: Held) -> Self {
+        let (tx, rx) = mpsc::channel();
+        let core = core.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(patchouli_core::library::api::open(&core));
+        });
+        Self {
+            opened: Mutex::new(Some(rx)),
+            held,
+        }
+    }
+}
 
 #[tauri::command]
 pub async fn open_library(
+    app: AppHandle,
     core: State<'_, Core>,
-) -> Result<patchouli_core::library::Opened, String> {
+    ahead: State<'_, Ahead>,
+) -> Result<Opened, String> {
     let core = core.inner().clone();
-    run(move || patchouli_core::library::api::open(&core)).await
+    let early = ahead
+        .opened
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    // 画面は知らせを待ち受けてから開くので、ここで渡せばすべて届く
+    ahead.held.release(&app);
+    run(move || match early.and_then(|rx| rx.recv().ok()) {
+        Some(opened) => opened,
+        None => patchouli_core::library::api::open(&core),
+    })
+    .await
 }
 
 /// 選んだフォルダを、開くライブラリにする。選ばなかったときは false。

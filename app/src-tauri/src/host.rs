@@ -1,22 +1,63 @@
 //! コアから画面への知らせと頼みを、Tauri で受ける。
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-pub struct TauriHost(pub AppHandle);
+pub struct TauriHost {
+    app: AppHandle,
+    held: Held,
+}
+
+impl TauriHost {
+    pub fn new(app: AppHandle, held: Held) -> Self {
+        Self { app, held }
+    }
+}
+
+/// 窓より先にライブラリを開き始めるため、画面が待ち受けるまでの知らせを溜めておいてあとでまとめて渡す。
+#[derive(Clone, Default)]
+pub struct Held(Arc<Mutex<Option<Events>>>);
+
+type Events = Vec<(String, Value)>;
+
+impl Held {
+    pub fn holding() -> Self {
+        Self(Arc::new(Mutex::new(Some(Vec::new()))))
+    }
+
+    /// 溜めた知らせを渡し、これからの知らせはそのまま渡す。
+    pub fn release(&self, app: &AppHandle) {
+        let mut held = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        for (event, payload) in held.take().unwrap_or_default() {
+            send(app, &event, payload);
+        }
+    }
+}
+
+fn send(app: &AppHandle, event: &str, payload: Value) {
+    if let Err(e) = app.emit(event, payload) {
+        log::warn!("画面に知らせられない（{event}）: {e}");
+    }
+}
 
 impl patchouli_core::Host for TauriHost {
     fn emit(&self, event: &str, payload: Value) {
-        if let Err(e) = self.0.emit(event, payload) {
-            log::warn!("画面に知らせられない（{event}）: {e}");
+        let mut held = self.held.0.lock().unwrap_or_else(|e| e.into_inner());
+        match held.as_mut() {
+            Some(held) => held.push((event.to_owned(), payload)),
+            None => {
+                drop(held);
+                send(&self.app, event, payload);
+            }
         }
     }
 
     fn allow_dir(&self, dir: &Path) -> Result<(), String> {
-        self.0
+        self.app
             .asset_protocol_scope()
             .allow_directory(dir, true)
             .map_err(|e| e.to_string())
@@ -24,7 +65,7 @@ impl patchouli_core::Host for TauriHost {
 
     fn save_file(&self, name: &str) -> Option<PathBuf> {
         let mut dialog = self
-            .0
+            .app
             .dialog()
             .file()
             .set_title("書き出し先を選択")

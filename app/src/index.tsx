@@ -9,15 +9,19 @@ import { type Opened, pickBackend } from './backend'
 import { coverPage, pagePointer } from './media/WebPage/layer'
 import { applyPrefs, prefs } from './model/prefs'
 import { LibraryError } from './shell/frame/LibraryError'
+import { LibraryLoading } from './shell/frame/LibraryLoading'
 import './index.css'
 
 const root = document.getElementById('root')!
 connect({ cover: coverPage, pointer: pagePointer })
 
+let shown: (() => void) | undefined
+
 void openMain()
 
 function show(main: () => JSX.Element) {
-  render(
+  shown?.()
+  shown = render(
     () => (
       <>
         {isTauri() ? <DesktopFrame>{main()}</DesktopFrame> : main()}
@@ -32,6 +36,7 @@ function show(main: () => JSX.Element) {
 async function openMain() {
   // CSS の既定はダークなので、最初の描画より前にテーマを当てる
   applyPrefs(prefs())
+  show(() => <LibraryLoading />)
   const backend = await pickBackend()
   void backend.open().then(
     (o: Opened) => {
