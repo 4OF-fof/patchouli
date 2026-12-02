@@ -1,7 +1,7 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type Box, type Frames, flip, measure, onReflow, reduced, timing } from '@patchouli/motion'
-import { isHTMLElement, requestFrame } from '@patchouli/ui'
+import { isHTMLElement, useResize } from '@patchouli/ui'
 import styles from './JustifiedList.module.css'
 
 export interface JustifiedListProps<T> {
@@ -131,25 +131,20 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   )
   const shown = createMemo(() => rows().slice(range()[0], range()[1]))
 
-  // ResizeObserver の中で大きさを変えると、そのフレームで測り切れずにエラーになるので、描き直しは次のフレームに回す
-  let remeasure: (() => void) | undefined
-  let resized: (() => void) | undefined
-  let nextExtra = 0
   const elRows = new Map<Element, Row<T>>()
-  const ro = new ResizeObserver((entries) => {
-    for (const e of entries) {
-      const r = elRows.get(e.target)
+  const ro = useResize((changed) => {
+    let next: number | undefined
+    for (const [el, e] of changed) {
+      const r = elRows.get(el)
       if (!r) continue
-      const h = e.borderBoxSize[0]?.blockSize ?? e.target.getBoundingClientRect().height
+      const h = e.borderBoxSize[0]?.blockSize ?? el.getBoundingClientRect().height
       if (sizes.get(r) === h) continue
       sizes.set(r, h)
-      nextExtra = Math.max(0, h - r.h)
-      remeasure ??= requestFrame(root, () => {
-        remeasure = undefined
-        setExtra(nextExtra)
-        setMeasured((n) => n + 1)
-      })
+      next = Math.max(0, h - r.h)
     }
+    if (next === undefined) return
+    setExtra(next)
+    setMeasured((n) => n + 1)
   })
   const watch = (r: Row<T>) => {
     let el: HTMLDivElement | undefined
@@ -230,6 +225,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     const h = s.clientHeight
     setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
   }
+  const sized = useResize(update)
   onSettled(() => {
     // 列の開け閉めで幅を止めたときは、止めた幅ですぐに並べ直す。並べ直すとカードを作り直すので、カードは項目で対応させる
     onReflow(root, { lock: update, items: cards })
@@ -237,25 +233,13 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     const s = props.scroll()
     if (!s) return undefined
     // 上にあるものの大きさが変わると、スクロールしなくても位置がずれるので、中身の大きさの変化でも確かめる
-    const size = new ResizeObserver(() => {
-      resized ??= requestFrame(root, () => {
-        resized = undefined
-        update()
-      })
-    })
-    size.observe(root)
-    size.observe(s)
-    if (s.firstElementChild) size.observe(s.firstElementChild)
+    const watched = [root, s, s.firstElementChild].filter((e) => !!e)
+    for (const e of watched) sized.observe(e)
     s.addEventListener('scroll', update, { passive: true })
     return () => {
-      size.disconnect()
+      for (const e of watched) sized.unobserve(e)
       s.removeEventListener('scroll', update)
     }
-  })
-  onCleanup(() => {
-    ro.disconnect()
-    remeasure?.()
-    resized?.()
   })
 
   return (

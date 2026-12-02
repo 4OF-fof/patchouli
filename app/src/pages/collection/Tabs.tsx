@@ -1,7 +1,7 @@
-import { For, Show, createEffect, createSignal, onSettled } from 'solid-js'
+import { For, Show, createEffect, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { enter } from '@patchouli/motion'
-import { requestFrame } from '@patchouli/ui'
+import { requestFrame, useResize } from '@patchouli/ui'
 import styles from './Tabs.module.css'
 
 export interface TabItem {
@@ -40,23 +40,19 @@ const move = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
 /** 見出しの下で項目を切り替えるタブ。件数を添える。 */
 export function Tabs(props: TabsProps) {
   let root!: HTMLDivElement
-  const [mark, setMark] = createSignal<{ x: number; y: number; w: number; h: number }>()
-  const [sliding, setSliding] = createSignal(false)
-  const sized = new ResizeObserver(() => measure())
-  // 選んだタブに印を重ね、切り替えたら印を滑らせる。隠れていて大きさがないときは前の位置のままにする
+  let mark!: HTMLSpanElement
+  // 選んだタブに印を重ね、切り替えたら印を滑らせる。タブの位置はタブの並びと各タブの大きさで変わる
   const measure = () => {
     const t = root.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
-    if (!t) setMark(undefined)
-    else if (t.offsetWidth) {
-      sized.observe(t)
-      setMark({ x: t.offsetLeft, y: t.offsetTop, w: t.offsetWidth, h: t.offsetHeight })
-      if (!sliding()) requestFrame(root, () => setSliding(true))
-    }
+    mark.hidden = !t
+    if (!t) return
+    mark.style.translate = `${t.offsetLeft}px ${t.offsetTop}px`
+    mark.style.width = `${t.offsetWidth}px`
+    mark.style.height = `${t.offsetHeight}px`
+    if (!('sliding' in mark.dataset)) requestFrame(root, () => (mark.dataset.sliding = ''))
   }
-  createEffect(
-    () => [props.value, props.tabs],
-    () => measure(),
-  )
+  const sized = useResize(measure, { sameFrame: true })
+  createEffect(() => props.value, measure, { defer: true })
   let was: string | undefined
   createEffect(
     () => props.value,
@@ -65,10 +61,7 @@ export function Tabs(props: TabsProps) {
       was = v
     },
   )
-  onSettled(() => {
-    sized.observe(root)
-    return () => sized.disconnect()
-  })
+  onSettled(() => sized.observe(root))
   return (
     <div
       ref={root}
@@ -78,21 +71,18 @@ export function Tabs(props: TabsProps) {
       tabindex={-1}
       onKeyDown={move}
     >
-      <Show when={mark()}>
-        {(m) => (
-          <span
-            class={styles.mark}
-            data-sliding={sliding() || undefined}
-            style={{ translate: `${m().x}px ${m().y}px`, width: `${m().w}px`, height: `${m().h}px` }}
-            aria-hidden="true"
-          />
-        )}
-      </Show>
+      <span ref={mark} class={styles.mark} hidden aria-hidden="true" />
       <For each={props.tabs}>
         {(t) => {
           const on = () => props.value === t.key
+          let tab!: HTMLButtonElement
+          onSettled(() => {
+            sized.observe(tab)
+            return () => sized.unobserve(tab)
+          })
           return (
             <button
+              ref={tab}
               type="button"
               role="tab"
               class={styles.tab}

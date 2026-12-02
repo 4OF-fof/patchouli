@@ -2,6 +2,7 @@ import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { isElement, isNode, requestFrame } from '../dom'
 import { useHost } from '../host'
+import { useResize } from '../size'
 import styles from './Scrollbar.module.css'
 
 type Axis = 'x' | 'y'
@@ -147,15 +148,13 @@ export function ScrollbarHost() {
   }
   const hide = () => show(undefined)
   // 列の開け閉めなどで要素の大きさが変わったら、つまみを要素の端に合わせ直す
-  let sized: ResizeObserver | undefined
+  const sized = useResize(() => show(bar()))
 
   createEffect(host, ({ doc, win }) => {
     doc.addEventListener('scroll', onScroll, { capture: true, passive: true })
     doc.addEventListener('pointermove', onMove, { passive: true })
     doc.addEventListener('pointerout', onLeave)
     win.addEventListener('resize', hide)
-    const ro = new ResizeObserver(() => show(bar()))
-    sized = ro
     return () => {
       clearTimeout(idle)
       frame?.()
@@ -164,16 +163,14 @@ export function ScrollbarHost() {
       doc.removeEventListener('pointermove', onMove)
       doc.removeEventListener('pointerout', onLeave)
       win.removeEventListener('resize', hide)
-      ro.disconnect()
     }
   })
   createEffect(
     () => bar()?.el,
     (t) => {
-      const ro = sized
-      if (!ro || !t) return undefined
-      ro.observe(t)
-      return () => ro.unobserve(t)
+      if (!t) return undefined
+      sized.observe(t)
+      return () => sized.unobserve(t)
     },
   )
   onCleanup(() => clearTimeout(idle))

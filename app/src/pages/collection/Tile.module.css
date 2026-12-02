@@ -53,12 +53,11 @@
     background var(--dur-fast) var(--ease),
     border-color var(--dur-fast) var(--ease);
 }
-/* visible にすると、裏に回したタブの visibility: hidden を上書きして残るので、親に従わせる */
 .root:hover .mark,
 .root[data-selected] .mark {
   opacity: 1;
   scale: 1;
-  visibility: inherit;
+  visibility: visible;
 }
 .root[data-selected] .mark {
   border-color: var(--accent);

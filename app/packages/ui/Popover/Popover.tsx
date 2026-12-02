@@ -2,6 +2,7 @@ import { createContext, createEffect, omit, onSettled, useContext } from 'solid-
 import { type JSX, Portal } from '@solidjs/web'
 import { isHTMLElement, isNode } from '../dom'
 import { useHost } from '../host'
+import { useResize } from '../size'
 import { useLeaving } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
 import styles from './Popover.module.css'
@@ -142,18 +143,18 @@ export function Popover(props: PopoverProps) {
   }
   const onBlur = () => props.onClose()
 
+  const sized = useResize(reposition, { sameFrame: true })
   createEffect(
     () => (open() ? { host: host(), auto: (props.mode ?? 'auto') === 'auto' } : undefined),
     (s) => {
       if (!s) return undefined
       const { win } = s.host
-      const sized = new ResizeObserver(reposition)
       sized.observe(el)
       win.addEventListener('scroll', onScroll, { capture: true, passive: true })
       win.addEventListener('resize', follow)
       if (s.auto) win.addEventListener('blur', onBlur)
       return () => {
-        sized.disconnect()
+        sized.unobserve(el)
         win.removeEventListener('scroll', onScroll, { capture: true })
         win.removeEventListener('resize', follow)
         win.removeEventListener('blur', onBlur)

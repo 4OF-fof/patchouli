@@ -5,6 +5,7 @@ import { Icon, type IconName } from '../Icon/Icon'
 import { isHTMLElement, isNode, requestFrame, winOf } from '../dom'
 import { hostOf, openHosts, useHost } from '../host'
 import { onTop } from '../onTop'
+import { useResize } from '../size'
 import type { ToastInit, ToastItem, ToastLevel } from './toaster'
 import styles from './Toast.module.css'
 
@@ -123,7 +124,6 @@ export function ToastArea(props: ToastAreaProps) {
 
   // 読み直すまで同じ本体に置き、大きさが変わったら置き直す
   let anchor: Element | undefined
-  let sized: ResizeObserver | undefined
   const [doc, setDoc] = createSignal<Document>()
   const place = () => {
     if (anchor && !anchor.isConnected) return relocate()
@@ -134,16 +134,17 @@ export function ToastArea(props: ToastAreaProps) {
     el.style.left = `${r ? r.left + r.width / 2 : win.innerWidth / 2}px`
     el.style.setProperty('--room', `${r ? r.width : win.innerWidth}px`)
   }
+  const sized = useResize(
+    () => {
+      if (el.matches(':popover-open')) place()
+    },
+    { sameFrame: true },
+  )
   const follow = (a: Element | undefined) => {
     if (a === anchor) return
-    sized?.disconnect()
-    sized = undefined
+    if (anchor) sized.unobserve(anchor)
     anchor = a
-    if (!a) return
-    sized = new (winOf(a).ResizeObserver)(() => {
-      if (el.matches(':popover-open')) place()
-    })
-    sized.observe(a)
+    if (a) sized.observe(a)
   }
   const show = () => {
     if (!el.matches(':popover-open')) el.showPopover()
@@ -216,7 +217,6 @@ export function ToastArea(props: ToastAreaProps) {
 
   onSettled(() => () => {
     for (const t of timers.values()) clearTimeout(t)
-    sized?.disconnect()
   })
 
   return (

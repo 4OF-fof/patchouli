@@ -5,7 +5,7 @@ import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, type Place, type TagCandidate, placeOf, samePlace, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
-import { Button, Chip, EmptyState, requestFrame } from '@patchouli/ui'
+import { Button, Chip, EmptyState, useResize } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
 import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
 import { Detail } from './Detail'
@@ -215,24 +215,13 @@ export function TidyPage(props: { view: TidyView }) {
       )
     },
   )
+  const sized = useResize(update)
   onSettled(() => {
-    // ResizeObserver の中で描き直すと、そのフレームで測り切れずにエラーになるので、次のフレームに回す
-    let frame: (() => void) | undefined
-    const ro = new ResizeObserver(() => {
-      frame ??= requestFrame(scroll, () => {
-        frame = undefined
-        update()
-      })
-    })
-    ro.observe(scroll)
-    if (scroll.firstElementChild) ro.observe(scroll.firstElementChild)
+    sized.observe(scroll)
+    if (scroll.firstElementChild) sized.observe(scroll.firstElementChild)
     scroll.addEventListener('scroll', update, { passive: true })
     update()
-    return () => {
-      ro.disconnect()
-      frame?.()
-      scroll.removeEventListener('scroll', update)
-    }
+    return () => scroll.removeEventListener('scroll', update)
   })
 
   // 書き換えていない項目の下書き。読むたびに作り直すと、タグの行が描き直される。

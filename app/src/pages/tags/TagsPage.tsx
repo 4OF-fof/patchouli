@@ -1,11 +1,11 @@
-import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
+import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary, usePins } from '../../app/services'
 import { hasTag, tagsUsed } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
-import { Button, EmptyState } from '@patchouli/ui'
+import { Button, EmptyState, useSize } from '@patchouli/ui'
 import { LETTERS, PINNED, letterOf } from './kana'
 import { NamePopover } from './NamePopover'
 import shared from '../collection/Collection.module.css'
@@ -64,19 +64,15 @@ export function TagsPage() {
   const tops = () => tags().filter((t) => !t.includes('/')).length
   // 入る列の数は、列の幅（--col）と間から測る
   const [area, setArea] = createSignal<HTMLElement>()
-  const [fit, setFit] = createSignal(MAX_COLUMNS)
-  createEffect(area, (el) => {
-    if (!el) return undefined
-    const measure = () => {
-      const s = getComputedStyle(el)
-      const inner = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)
-      const col = parseFloat(s.getPropertyValue('--col'))
-      const gap = parseFloat(s.columnGap) || 0
-      setFit(Math.max(1, Math.min(MAX_COLUMNS, Math.floor((inner + gap) / (col + gap)))))
-    }
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
+  const areaSize = useSize(area)
+  const fit = createMemo(() => {
+    const el = area()
+    const inner = areaSize()?.w
+    if (!el || inner === undefined) return MAX_COLUMNS
+    const s = getComputedStyle(el)
+    const col = parseFloat(s.getPropertyValue('--col'))
+    const gap = parseFloat(s.columnGap) || 0
+    return Math.max(1, Math.min(MAX_COLUMNS, Math.floor((inner + gap) / (col + gap))))
   })
   // 見出しの分も行 2 つ分の高さとして数える
   const columns = createMemo(() => balance(sections(), (s) => s.rows.length + 2, fit()))

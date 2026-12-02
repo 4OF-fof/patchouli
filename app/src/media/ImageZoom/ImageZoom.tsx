@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onSettled } from 'solid-js'
 import styles from './ImageZoom.module.css'
-import { Icon } from '@patchouli/ui'
+import { Icon, useSize } from '@patchouli/ui'
 import { useFullscreen } from '../PlayerBar/fullscreen'
 
 export interface ImageZoomProps {
@@ -23,7 +23,8 @@ const fitIn = (v: number, size: number, room: number) =>
 
 export function ImageZoom(props: ImageZoomProps) {
   let view!: HTMLDivElement
-  const [box, setBox] = createSignal({ w: 0, h: 0 })
+  const viewSize = useSize(() => view)
+  const box = () => viewSize() ?? { w: 0, h: 0 }
   const [natural, setNatural] = createSignal({ w: 0, h: 0 })
   const [zoom, setZoom] = createSignal<number | null>(null)
   const [pos, setPos] = createSignal({ x: 0, y: 0 })
@@ -85,16 +86,9 @@ export function ImageZoom(props: ImageZoomProps) {
     view.addEventListener('pointercancel', up)
   }
   onSettled(() => {
-    const ro = new ResizeObserver(([e]) => {
-      if (e) setBox({ w: e.contentRect.width, h: e.contentRect.height })
-    })
-    ro.observe(view)
     // ホイールで画面ごと動かないよう、passive にしない
     view.addEventListener('wheel', onWheel, { passive: false })
-    return () => {
-      ro.disconnect()
-      view.removeEventListener('wheel', onWheel)
-    }
+    return () => view.removeEventListener('wheel', onWheel)
   })
   return (
     <div class={`${styles.root} ${props.class ?? ''}`}>

@@ -1,6 +1,6 @@
 import { For, Show, createEffect, createSignal } from 'solid-js'
 import type { Activity } from '../../app/background'
-import { Icon, IconButton, Popover, Spinner } from '@patchouli/ui'
+import { Icon, IconButton, Popover, Spinner, useSize } from '@patchouli/ui'
 import { useOverlay } from '../overlay'
 import styles from './SidebarFoot.module.css'
 
@@ -34,15 +34,11 @@ function Bar(props: { value?: number }) {
 function Detail(props: { text: string }) {
   const [el, setEl] = createSignal<HTMLSpanElement>()
   const [cut, setCut] = createSignal(false)
+  const size = useSize(el)
   createEffect(
-    () => ({ e: el(), text: props.text }),
+    () => ({ e: el(), size: size(), text: props.text }),
     ({ e }) => {
-      if (!e) return undefined
-      const check = () => setCut(e.scrollWidth > e.clientWidth + 1)
-      check()
-      const ro = new ResizeObserver(check)
-      ro.observe(e)
-      return () => ro.disconnect()
+      if (e) setCut(e.scrollWidth > e.clientWidth + 1)
     },
   )
   return (

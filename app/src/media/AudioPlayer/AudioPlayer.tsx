@@ -1,6 +1,6 @@
-import { Loading, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
+import { Loading, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { Icon } from '@patchouli/ui'
+import { Icon, useSize } from '@patchouli/ui'
 import { PlayerBar } from '../PlayerBar/PlayerBar'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
@@ -65,7 +65,8 @@ export function AudioPlayer(props: AudioPlayerProps) {
   const [root, setRoot] = createSignal<HTMLDivElement>()
   let area!: HTMLDivElement
   const [audio, setAudio] = createSignal<HTMLAudioElement>()
-  const [box, setBox] = createSignal({ w: 0, h: 0 })
+  const areaSize = useSize(() => area)
+  const box = () => areaSize() ?? { w: 0, h: 0 }
   const { at, length } = createMediaState(audio)
   const look = () => props.look ?? 'stage'
   const path = createMemo(() => {
@@ -79,23 +80,15 @@ export function AudioPlayer(props: AudioPlayerProps) {
   const shownArt = () => art() ?? undefined
   const [baseCv, setBaseCv] = createSignal<HTMLCanvasElement>()
   const [doneCv, setDoneCv] = createSignal<HTMLCanvasElement>()
-  const [stage, setStage] = createSignal({ w: 0, h: 0 })
+  const stage = useSize(() => (shownArt() ? root() : undefined))
   const [theme, setTheme] = createSignal(0)
   createEffect(
-    () => {
-      const r = root()
-      return r && shownArt() ? r : undefined
-    },
-    (r) => {
-      if (!r) return undefined
-      const ro = new ResizeObserver(() => setStage({ w: r.clientWidth, h: r.clientHeight }))
-      ro.observe(r)
+    () => !!(root() && shownArt()),
+    (on) => {
+      if (!on) return undefined
       const mo = new MutationObserver(() => setTheme((n) => n + 1))
       mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-      return () => {
-        ro.disconnect()
-        mo.disconnect()
-      }
+      return () => mo.disconnect()
     },
   )
   createEffect(
@@ -109,7 +102,7 @@ export function AudioPlayer(props: AudioPlayerProps) {
       return { a, r, base, done, s, w, h, d }
     },
     ({ a, r, base, done, s, w, h, d }) => {
-      if (!a || !r || !base || !done || !s.w || !s.h || !w || !h) return
+      if (!a || !r || !base || !done || !s || !w || !h) return
       const tone = toneOf(a, getComputedStyle(r).getPropertyValue('--stage').trim())
       const [R, A] = [r.getBoundingClientRect(), area.getBoundingClientRect()]
       paintWave({ base, done }, a, tone, s, { x: A.left - R.left, y: A.top - R.top, w, h }, d)
@@ -136,13 +129,6 @@ export function AudioPlayer(props: AudioPlayerProps) {
     area.addEventListener('pointerup', up)
     area.addEventListener('pointercancel', up)
   }
-  onSettled(() => {
-    const ro = new ResizeObserver(([e]) => {
-      if (e) setBox({ w: e.contentRect.width, h: e.contentRect.height })
-    })
-    ro.observe(area)
-    return () => ro.disconnect()
-  })
   const played = () => (length() > 0 ? Math.min(100, (at() / length()) * 100) : 0)
   const clip = () => `inset(0 ${100 - played()}% 0 0)`
   const [brokenJacket, setBrokenJacket] = createSignal<string>()
