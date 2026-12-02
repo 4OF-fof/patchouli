@@ -37,7 +37,8 @@ export type MenuEntry = MenuAction | MenuGroup | 'separator'
 
 export interface MenuProps {
   open: boolean
-  onClose: () => void
+  /** 閉じたとき。項目を選んで閉じたときは、その項目を渡す。項目の onSelect はこのあとに呼ぶ */
+  onClose: (chosen?: MenuAction | MenuGroup) => void
   label: string
   items: MenuEntry[]
   anchor?: Element
@@ -50,13 +51,28 @@ export interface MenuProps {
 
 export function Menu(props: MenuProps) {
   let root!: HTMLDivElement
-  return <MenuList {...props} ref={(e) => (root = e)} done={() => root.hidePopover()} />
+  let chosen: MenuAction | MenuGroup | undefined
+  return (
+    <MenuList
+      {...props}
+      ref={(e) => (root = e)}
+      onClose={() => {
+        const c = chosen
+        chosen = undefined
+        props.onClose(c)
+      }}
+      done={(entry) => {
+        chosen = entry
+        root.hidePopover()
+      }}
+    />
+  )
 }
 
 interface MenuListProps extends MenuProps {
   ref?: (el: HTMLDivElement) => void
-  /** 項目を選んだときに、いちばん外のメニューまで閉じる */
-  done: () => void
+  /** いちばん外のメニューまで閉じる。項目を選んで閉じるときは、その項目を渡す */
+  done: (entry?: MenuAction | MenuGroup) => void
   /** サブメニューを開いた親の項目 */
   parent?: HTMLElement
   /** 親の項目自体も選べるか */
@@ -208,7 +224,7 @@ function MenuList(props: MenuListProps) {
                   onClick={(e) => {
                     if (entry.disabled) return
                     if (!entry.onSelect) return openSub(i(), e.detail === 0)
-                    props.done()
+                    props.done(entry)
                     entry.onSelect()
                   }}
                   onPointerEnter={(e) => !entry.disabled && onPointerEnter(e.currentTarget, i())}
@@ -244,7 +260,7 @@ function MenuList(props: MenuListProps) {
               class={[styles.item, { [styles.danger]: entry.danger }]}
               onClick={() => {
                 if (entry.disabled) return
-                props.done()
+                props.done(entry)
                 entry.onSelect()
               }}
               onPointerEnter={(e) => onPointerEnter(e.currentTarget, undefined)}

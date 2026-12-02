@@ -7,7 +7,7 @@ import { useFormats } from '../../plugins/formats'
 import { useItemUi } from '../../plugins/itemUi'
 import type { Fit } from '../../plugins/types'
 import type { UiApi } from '../../plugins/ui'
-import { Icon, type IconRef, Spinner, isElement } from '@patchouli/ui'
+import { Icon, type IconRef, Spinner, isElement, onConnected } from '@patchouli/ui'
 import { useScript } from '../PluginView/script'
 import styles from './Thumb.module.css'
 
@@ -103,7 +103,7 @@ interface Face {
 
 // 読み込み済みの画像はそのまま出し、まだの画像だけ読み込めてからフェードして出す。段を並べ直して作り直したときにちらつかせない
 const waitLoad = (img: HTMLImageElement) =>
-  queueMicrotask(() => {
+  onConnected(img, () => {
     if (!img.complete) img.dataset.pending = ''
   })
 const onLoaded = (e: Event & { currentTarget: HTMLImageElement }) => {

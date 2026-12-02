@@ -1,5 +1,5 @@
 import type { Window as TauriWindow } from '@tauri-apps/api/window'
-import { Show, createEffect, createMemo, createSignal, flush } from 'solid-js'
+import { Show, createEffect, createMemo, createSignal } from 'solid-js'
 import type { SavedPin, SavedTabs } from '../backend'
 import { type Host, type IconRef, MAIN_HOST, type ToastLevel, hostOf, isElement } from '@patchouli/ui'
 import {
@@ -41,7 +41,7 @@ import {
   within,
   withoutTab,
 } from '@patchouli/frame'
-import { type Into, asNewTab } from '../shell/tabs/newTab'
+import type { Into } from '../shell/tabs/newTab'
 import { prefs } from '../model/prefs'
 import { type Tab, type View, recordOf, sameView } from './view'
 
@@ -334,14 +334,15 @@ export function createWorkspace(d: WorkspaceDeps) {
   // 新しいタブは、分割したワークスペースなら操作しているペインの裏に、分割していないものならタブの列のすぐ後ろに開く。
   // 同じタブから続けて開いたものは、開いた順に並べる。別のウィンドウにはタブの列がないので、本体の窓の末尾に開く。
   // 行き先から開いたものは、行き先の段を外して本体の窓の末尾に開く
-  const openTab = (views: View[]): Tab => {
+  /** 操作中のタブから開く、views を開いた新しいタブ。行き先から開いたものは、行き先の段を外す。 */
+  const tabFrom = (views: View[]) => {
     const cur = currentTab()
     const base = isDest(cur) ? cur.stack()[0] : undefined
-    const t = makeTab(
-      base && views.length > 1 && sameView(views[0], base) ? views.slice(1) : views,
-      cur,
-      originFrom(cur),
-    )
+    return makeTab(base && views.length > 1 && sameView(views[0], base) ? views.slice(1) : views, cur, originFrom(cur))
+  }
+  const openTab = (views: View[]): Tab => {
+    const cur = currentTab()
+    const t = tabFrom(views)
     const s = spaceOf(cur)
     const p = paneOf(cur)
     if (!s || !p || (isAway(s) && !isSplit(s))) {
@@ -403,17 +404,19 @@ export function createWorkspace(d: WorkspaceDeps) {
     setSpaces(intoPane(spaces(), pane, t.id, paneById(pane)?.active))
     setCurrentTab(t)
   }
-  const closeTab = (id: number) => {
-    const t = pool.get(id)
-    const s = t && spaceOf(t)
-    if (!t || !s) return
-    onTabGone(id)
-    const pane = paneWith(s, id)?.id
-    const k = winOf(s)
-    const at = spacesIn(k).filter(realSpace).indexOf(s)
-    let next = withoutTab(spaces(), id)
-    const left = next.find((x) => x.id === s.id)
-    const near = next.filter((x) => winOf(x) === k && realSpace(x))
+  /** ids のタブをまとめて閉じる。操作していたタブを閉じたら、閉じたあとの並びから次に操作するタブを選ぶ。 */
+  const closeTabs = (ids: Iterable<number>) => {
+    const gone = [...new Set(ids)].flatMap((id) => {
+      const t = pool.get(id)
+      const s = t && spaceOf(t)
+      return t && s ? [{ t, s }] : []
+    })
+    if (!gone.length) return
+    let next = spaces()
+    for (const { t } of gone) {
+      onTabGone(t.id)
+      next = withoutTab(next, t.id)
+    }
     const here = next.filter((x) => !isAway(x))
     if (!here.length) {
       const own = spaceFor(makeTab())
@@ -422,16 +425,27 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
     // 次に操作するのは、同じペインで次に出すタブ。ペインがなくなったら同じワークスペースのもの、
     // それもなければ同じ窓の近くのワークスペースのもの。窓が空になったら、本体の窓のもの
-    const after =
-      pool.get(left?.panes.find((p) => p.id === pane)?.active ?? -1) ??
-      faceTab(left) ??
-      faceTab(near[Math.min(at, near.length - 1)]) ??
-      mainNext(here)
+    const cur = gone.find((g) => g.t === currentTab())
+    let after: Tab | undefined
+    if (cur) {
+      const { t, s } = cur
+      const pane = paneWith(s, t.id)?.id
+      const k = winOf(s)
+      const at = spacesIn(k).filter(realSpace).indexOf(s)
+      const left = next.find((x) => x.id === s.id)
+      const near = next.filter((x) => winOf(x) === k && realSpace(x))
+      after =
+        pool.get(left?.panes.find((p) => p.id === pane)?.active ?? -1) ??
+        faceTab(left) ??
+        faceTab(near[Math.min(at, near.length - 1)]) ??
+        mainNext(here)
+    }
     setSpaces(next)
-    if (currentTab() === t && after) setCurrentTab(after)
+    if (after) setCurrentTab(after)
     else coverMain(here)
-    pool.delete(id)
+    for (const { t } of gone) pool.delete(t.id)
   }
+  const closeTab = (id: number) => closeTabs([id])
   /** t を閉じて、開いた元の行き先を出す。view は行き先を初めて出すときの画面。 */
   const backToDest = (t: Tab, view: View) => {
     const key = t.origin
@@ -637,16 +651,15 @@ export function createWorkspace(d: WorkspaceDeps) {
   }
   /** drop が選ぶ画面をタブの段から外す。前の画面が残るタブはそれを出し、何も残らないタブは閉じる。 */
   const dropViews = (drop: (v: View) => boolean) => {
+    const empty: number[] = []
     for (const t of tabs()) {
       const s = t.stack()
       const rest = s.filter((v) => !drop(v))
       if (rest.length === s.length) continue
       if (rest.length) t.setStack(rest)
-      else {
-        closeTab(t.id)
-        flush()
-      }
+      else empty.push(t.id)
     }
+    closeTabs(empty)
     // 行き先とピンは最初の画面を残す
     for (const t of destTabs()) {
       const [first, ...rest] = t.stack()
@@ -655,13 +668,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     }
   }
   /** ペインのタブをすべて閉じる。 */
-  const closePane = (pane: number) => {
-    // 閉じたタブを外した並びを、次のタブを閉じる前に反映させる
-    for (const id of paneById(pane)?.tabs ?? []) {
-      closeTab(id)
-      flush()
-    }
-  }
+  const closePane = (pane: number) => closeTabs(paneById(pane)?.tabs ?? [])
   /** ペインを、target のペインの side の側に動かす。whole なら target のワークスペースの全体の側。 */
   const dockPane = (p: Pane, target: number, side: PaneDir, whole = false) => {
     const t = pool.get(p.active)
@@ -1083,18 +1090,12 @@ export function createWorkspace(d: WorkspaceDeps) {
     setCurrentTab(t)
     setPaneMenu({ tab: t, space: s.id, pane: p.id, x: e.clientX, y: e.clientY, moves })
   }
-  /** open で新しいタブに開いたものを、操作中のペインの横に並べる。 */
-  const openBeside = (side: SplitSide, open: () => void) => {
-    const before = new Set(tabs())
-    const from = currentTab()
-    asNewTab(open)
-    // 開いたタブを tabs() に反映させてから探す
-    flush()
-    const t = tabs().find((x) => !before.has(x))
-    const p = paneOf(from)
-    if (!t) return
-    if (p) dock(t.id, p.id, side)
-    else setCurrentTab(t)
+  /** views を開いた新しいタブを、操作中のペインの横に新しいペインを作って並べる。ペインがなければ新しいタブで開く。 */
+  const openBeside = (side: SplitSide, views: View[]) => {
+    const p = paneOf(currentTab())
+    const t = p ? tabFrom(views) : openTab(views)
+    if (p) setSpaces(keepMain(besidePane(spaces(), p.id, t.id, side, nextPane())))
+    setCurrentTab(t)
   }
   const tabAction = (id: number, a: TabAction) => {
     const t = pool.get(id)
@@ -1159,12 +1160,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     onClose: (id) => {
       const t = pool.get(id)
       const s = t && spaceOf(t)
-      if (!s) return
-      // 閉じたタブを外した並びを、次のタブを閉じる前に反映させる
-      for (const x of tabsOf(s)) {
-        closeTab(x)
-        flush()
-      }
+      if (s) closeTabs(tabsOf(s))
     },
     onNew: () => onNew(addSpace),
     onAction: tabAction,

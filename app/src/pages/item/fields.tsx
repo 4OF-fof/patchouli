@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createSignal, flush, onCleanup } from 'solid-js'
+import { For, Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { isFolderItem } from '../../model/folder'
@@ -295,8 +295,6 @@ export function UrlField(props: {
           if (e.isComposing) return
           if (e.key === 'Enter') {
             e.preventDefault()
-            commit()
-            flush()
             el.blur()
           } else if (e.key === 'Escape') {
             e.preventDefault()

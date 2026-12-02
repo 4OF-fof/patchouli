@@ -71,7 +71,8 @@ export function Dialog(props: DialogProps) {
 
 export interface ConfirmDialogProps {
   open: boolean
-  onClose: () => void
+  /** 閉じたとき。確定して閉じたときは onConfirm のあとに 'confirm' で呼ぶ */
+  onClose: (reason: 'confirm' | 'cancel') => void
   onConfirm: () => void
   title: string
   description: string
@@ -85,20 +86,20 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   return (
     <Dialog
       open={props.open}
-      onClose={props.onClose}
+      onClose={() => props.onClose('cancel')}
       title={props.title}
       description={props.description}
       alert
       actions={
         <>
-          <Button autofocus onClick={() => props.onClose()}>
+          <Button autofocus onClick={() => props.onClose('cancel')}>
             キャンセル
           </Button>
           <Button
             variant={props.danger ? 'danger' : 'primary'}
             onClick={() => {
-              props.onClose()
               props.onConfirm()
+              props.onClose('confirm')
             }}
           >
             {props.confirmLabel}

@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, createSignal, flush, onCleanup } from 'solid-js'
+import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
 import { useBackend, useBackground, useEdits, useLibrary, useNav, useNotify, usePlugins } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import { NoteEditor, type NoteEditorApi } from '../../editor/NoteEditor'
@@ -245,14 +245,7 @@ export function NotePage(props: { view: NoteView }) {
                   </Show>
                 </article>
               </div>
-              <Toc
-                headings={headings()}
-                current={head()}
-                onSelect={(i) => {
-                  editor?.scrollToHeading(i)
-                  flush()
-                }}
-              />
+              <Toc headings={headings()} current={head()} onSelect={(i) => editor?.scrollToHeading(i)} />
             </div>
             <Slide open={infoShown()} from="right">
               <NoteInfo item={n()} onClose={toggleInfo} />

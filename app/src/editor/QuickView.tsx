@@ -1,5 +1,5 @@
 import { Show } from 'solid-js'
-import { useHost } from '@patchouli/ui'
+import { raise, useHost } from '@patchouli/ui'
 import { Thumb, type ThumbProps } from '../media/Thumb/Thumb'
 import styles from './QuickView.module.css'
 
@@ -25,7 +25,7 @@ export function QuickView(props: QuickViewProps) {
   const left = () => Math.max(8, Math.min(props.left, host().win.innerWidth - 336))
   return (
     <div
-      ref={(el) => queueMicrotask(() => el.isConnected && el.showPopover())}
+      ref={raise}
       popover="manual"
       class={styles.root}
       role="tooltip"

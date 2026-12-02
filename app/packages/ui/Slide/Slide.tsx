@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type Motion, type Reflow, animate, reduced, reflow, timing } from '@patchouli/motion'
+import { onConnected } from '../dom'
 import styles from './Slide.module.css'
 
 export interface SlideProps {
@@ -87,7 +88,7 @@ export function Slide(props: SlideProps) {
           entering = false
           // 中に入れてから幅を測って動かす。それまでは幅 0 にしておき、広がった姿を一瞬も見せない
           el.style.width = '0px'
-          queueMicrotask(() => slide(true))
+          onConnected(el, () => slide(true))
         }}
         class={styles.root}
         data-from={props.from}

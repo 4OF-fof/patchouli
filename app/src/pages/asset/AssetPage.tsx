@@ -1,4 +1,4 @@
-import { Show, createEffect, createMemo, flush } from 'solid-js'
+import { Show, createEffect, createMemo, onFlush } from 'solid-js'
 import { useBackground, useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import type { Item } from '../../model/library'
@@ -65,12 +65,12 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
 
   let name: HTMLInputElement | undefined
   const rename = () => {
-    if (!infoShown()) {
-      setPrefs({ assetInfo: true })
-      flush()
-    }
-    name?.focus()
-    name?.select()
+    if (!infoShown()) setPrefs({ assetInfo: true })
+    // 情報を出してから名前の欄を選ぶ
+    onFlush(() => {
+      name?.focus()
+      name?.select()
+    })
   }
   useActions(() => [
     { id: 'prev', label: '前の項目', keys: '←', enabled: () => canStep(-1), run: () => step(-1) },

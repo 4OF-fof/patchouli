@@ -104,9 +104,8 @@ export function OverlayHost(props: OverlayHostProps) {
               confirmLabel={c.req.confirmLabel}
               danger={c.req.danger}
               onConfirm={() => c.resolve(true)}
-              onClose={() => {
-                // 確定したときも onConfirm より先に呼ばれるので、取り消しは確定のあとに回す
-                queueMicrotask(() => c.resolve(false))
+              onClose={(reason) => {
+                if (reason === 'cancel') c.resolve(false)
                 if (props.state.confirm() === c) props.state.setConfirm(undefined)
               }}
             />

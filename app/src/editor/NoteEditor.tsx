@@ -203,13 +203,16 @@ const BAR: { mark: string; icon: IconName; label: string; wrap: string }[] = [
   { mark: 'code', icon: 'code', label: 'コード', wrap: '`' },
 ]
 
-const HEADING_RE = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
+const HEADING_RE = /^( {0,3}#{1,6}\s+)(.*?)\s*#*\s*$/
 const FENCE_RE = /^ {0,3}(```|~~~)/
 
 const headingCache = new WeakMap<EditorState['doc'], number[]>()
 
-/** 見出しの行の頭。見出しの一覧（headingsOf）と同じ数え方。 */
-function headingLines(state: EditorState) {
+/**
+ * 見出しの文字の頭。見出しの一覧（headingsOf）と同じ数え方。
+ * 隠した「#」の位置は大きさを測れないので、その後ろを指す
+ */
+function headingStarts(state: EditorState) {
   const had = headingCache.get(state.doc)
   if (had) return had
   const out: number[] = []
@@ -219,7 +222,7 @@ function headingLines(state: EditorState) {
     if (FENCE_RE.test(line.text)) fence = !fence
     if (fence) continue
     const m = HEADING_RE.exec(line.text)
-    if (m?.[1] && m[2]) out.push(line.from)
+    if (m?.[1] && m[2]) out.push(line.from + m[1].length)
   }
   headingCache.set(state.doc, out)
   return out
@@ -549,27 +552,13 @@ export function NoteEditor(props: NoteEditorProps) {
         if (!v) return
         const el = scrollerOf(v)
         if (!el) return
-        const at = headingLines(v.state)[i]
+        const at = headingStarts(v.state)[i]
         if (at === undefined) {
           el.scrollTo({ top: 0 })
           return
         }
-        // 上に重なる帯に隠れないよう、少し下に置く。まだ描いていない行の高さは見積もりなので、描いてから合わせ直す
-        const topOf = () => {
-          const { node } = v.domAtPos(at)
-          const line = (isElement(node) ? node : node.parentElement)?.closest('.cm-line')
-          return line && at >= v.viewport.from && at <= v.viewport.to
-            ? line.getBoundingClientRect().top
-            : v.lineBlockAt(at).top + v.documentTop
-        }
-        const go = (tries: number) => {
-          const off = topOf() - el.getBoundingClientRect().top - SECTION_TOP / 2
-          if (Math.abs(off) < 2) return
-          const before = el.scrollTop
-          el.scrollTo({ top: before + off })
-          if (tries > 0 && el.scrollTop !== before) requestFrame(el, () => go(tries - 1))
-        }
-        go(6)
+        // 上に重なる帯に隠れないよう、少し下に置く。まだ描いていない行は、エディタが描いて測ってから合わせ直す
+        v.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: SECTION_TOP / 2 }) })
       },
       headingAt: () => {
         const v = view
@@ -577,7 +566,7 @@ export function NoteEditor(props: NoteEditorProps) {
         if (!v || !el) return -1
         const top = el.getBoundingClientRect().top + SECTION_TOP
         let at = -1
-        for (const [i, pos] of headingLines(v.state).entries()) {
+        for (const [i, pos] of headingStarts(v.state).entries()) {
           if (v.lineBlockAt(pos).top + v.documentTop > top) break
           at = i
         }

@@ -11,7 +11,7 @@ import {
   schemeJson,
   uniqueName,
 } from '../../model/colorScheme'
-import { Button, ConfirmDialog, Icon, IconButton, Input, Menu, Segmented, Select } from '@patchouli/ui'
+import { Button, ConfirmDialog, Icon, IconButton, Input, Menu, Segmented, Select, onConnected } from '@patchouli/ui'
 import { ColorField } from './ColorField'
 import { Row } from './Row'
 import styles from './SchemeEditor.module.css'
@@ -160,7 +160,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
           >
             <Input
               ref={(el) =>
-                queueMicrotask(() => {
+                onConnected(el, () => {
                   el.focus()
                   el.select()
                 })

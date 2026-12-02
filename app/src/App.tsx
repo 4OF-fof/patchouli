@@ -648,7 +648,7 @@ export function App(props: AppProps) {
               ? (side) => {
                   const list = (peek() ?? []).map(unpeeked)
                   closePeek()
-                  openBeside(side, () => openTab(list))
+                  openBeside(side, list)
                 }
               : undefined
           }

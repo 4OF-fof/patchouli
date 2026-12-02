@@ -75,8 +75,13 @@ const section = (xs: MenuEntry[]): MenuEntry[] => (xs.length ? ['separator', ...
 export function ItemMenu(props: ItemMenuProps) {
   const [step, setStep] = createSignal<'menu' | Next>(untrack(() => (props.rename ? 'rename' : 'menu')))
   const key = (k: string) => (props.keys ? k : undefined)
-  // メニューは項目を選ぶと先に閉じるので、続きを出すかは閉じたあとに決める
-  let next: Next | undefined
+  /** 選ぶと、メニューを閉じて続きを出す項目 */
+  const steps = new WeakMap<object, Next>()
+  const stepTo = (next: Next, entry: Omit<MenuAction, 'onSelect'>): MenuAction => {
+    const e = { ...entry, onSelect: () => {} }
+    steps.set(e, next)
+    return e
+  }
   const n = () => props.items.length
   const one = () => (n() === 1 ? props.items[0] : undefined)
   const allPinned = () => props.pinned === n()
@@ -113,33 +118,11 @@ export function ItemMenu(props: ItemMenuProps) {
           }
         : undefined
     const edits: MenuEntry[] = [
-      ...pick([
-        page &&
-          it && {
-            label: '名前を変更',
-            icon: 'rename',
-            keys: key('F2'),
-            onSelect: () => {
-              next = 'rename'
-            },
-          },
-      ]),
+      ...pick([page && it && stepTo('rename', { label: '名前を変更', icon: 'rename', keys: key('F2') })]),
       ...(page
         ? [
-            {
-              label: 'フォルダを変更',
-              icon: 'move' as const,
-              onSelect: () => {
-                next = 'place'
-              },
-            },
-            {
-              label: 'タグを編集',
-              icon: 'tag' as const,
-              onSelect: () => {
-                next = 'tags'
-              },
-            },
+            stepTo('place', { label: 'フォルダを変更', icon: 'move' }),
+            stepTo('tags', { label: 'タグを編集', icon: 'tag' }),
           ]
         : []),
       ...(thumb ? [thumb] : []),
@@ -218,12 +201,11 @@ export function ItemMenu(props: ItemMenuProps) {
           at={at()}
           side={props.anchor ? 'bottom' : undefined}
           align={props.anchor ? 'end' : undefined}
-          onClose={() =>
-            queueMicrotask(() => {
-              if (next) setStep(next)
-              else props.onClose()
-            })
-          }
+          onClose={(chosen) => {
+            const next = chosen && steps.get(chosen)
+            if (next) setStep(next)
+            else props.onClose()
+          }}
         />
       </Match>
       <Match when={step() === 'place'}>
