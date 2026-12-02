@@ -1,4 +1,13 @@
-import { type Accessor, Show, createContext, createEffect, createSignal, onCleanup, useContext } from 'solid-js'
+import {
+  type Accessor,
+  Show,
+  createContext,
+  createEffect,
+  createSignal,
+  onCleanup,
+  onFlush,
+  useContext,
+} from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { finished } from './finished'
 
@@ -61,8 +70,8 @@ export function createPresence<T>(source: Accessor<readonly T[]>, key: (item: T)
   const leave = (k: unknown) => {
     const turn = {}
     turns.set(k, turn)
-    // 閉じる動きは leaving を描き直したあとに始まるので、描き直しが済んでから動きを集める
-    setTimeout(() => {
+    // 閉じる動きは、中の部品が leaving を見て描き直すときや effect の中で始めるので、この更新を流し終えてから動きを集める
+    onFlush(() => {
       if (turns.get(k) !== turn) return
       void Promise.all([...(waits.get(k) ?? [])].map((f) => f())).then(() => {
         if (turns.get(k) === turn) drop(k)
