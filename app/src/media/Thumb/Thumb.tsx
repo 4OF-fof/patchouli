@@ -35,6 +35,18 @@ export const ItemMenuProvider = Menu
 /** 素材のメニュー。画面の「その他」のボタンからも、右クリックと同じメニューを出す。 */
 export const useItemMenu = () => useContext(Menu)
 
+/** 右クリックした位置に素材のメニューを出す。id がなければ何もしない。 */
+export function useItemContextMenu() {
+  const menu = useContext(Menu)
+  return (id: string | undefined, e: MouseEvent) => {
+    if (!menu || !id) return
+    e.preventDefault()
+    e.stopPropagation()
+    const list = isElement(e.currentTarget) && !!e.currentTarget.closest('[data-card]')
+    menu.open(id, { x: e.clientX, y: e.clientY, list })
+  }
+}
+
 /** ボタンの下に出す位置。画面の右の端にはみ出すときは、メニューの右の端がボタンの右の端にそろう。 */
 export const menuBelow = (e: MouseEvent & { currentTarget: HTMLElement }): MenuAt => {
   const r = e.currentTarget.getBoundingClientRect()
@@ -112,13 +124,9 @@ const onLoaded = (e: Event & { currentTarget: HTMLImageElement }) => {
 
 export function Thumb(props: ThumbProps) {
   const making = useContext(Making)
-  const menu = useContext(Menu)
+  const openMenu = useItemContextMenu()
   const onContextMenu = (e: MouseEvent) => {
-    if (!menu || !props.id || props.menu === false) return
-    e.preventDefault()
-    e.stopPropagation()
-    const list = isElement(e.currentTarget) && !!e.currentTarget.closest('[data-card]')
-    menu.open(props.id, { x: e.clientX, y: e.clientY, list })
+    if (props.menu !== false) openMenu(props.id, e)
   }
   const formats = useFormats()
   const isMaking = () => !!props.id && making(props.id)

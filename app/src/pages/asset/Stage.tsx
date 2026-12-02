@@ -15,6 +15,7 @@ import { type Services, useBackend, useLibrary, useNav, usePlugins } from '../..
 import type { LinkShown } from '../../backend/types'
 import { Button, Chip, Spinner, useDelayed, useSeen } from '@patchouli/ui'
 import { AudioPlayer } from '../../media/AudioPlayer/AudioPlayer'
+import { useWaveform } from '../../media/AudioPlayer/waveform'
 import { ImageZoom } from '../../media/ImageZoom/ImageZoom'
 import { PluginView } from '../../media/PluginView/PluginView'
 import { Thumb } from '../../media/Thumb/Thumb'
@@ -141,29 +142,7 @@ export function Stage(props: StageProps) {
       () => setDeclined({ id, view: null }),
     )
   }
-  // 波形はサムネイルと一緒にできるので、サムネイルが変わったら読み直す
-  const waveOf = createMemo(() => (host?.waveform ? { id: it().id, thumb: it().thumb } : undefined), {
-    equals: (x, y) => x?.id === y?.id && x?.thumb === y?.thumb,
-  })
-  // 波形は作るのに時間がかかる。Loading で待つとプレーヤーが作り直されて再生が止まるので、届いたら差し替える
-  const [shownWave, setShownWave] = createSignal<{ id: string; wave: Uint8Array | null }>()
-  createEffect(waveOf, (w) => {
-    const of = host?.waveform
-    if (!w || !of) return undefined
-    let live = true
-    setShownWave((prev) => (prev?.id === w.id ? prev : { id: w.id, wave: null }))
-    void of(w.id)
-      .then(
-        (x) => x ?? null,
-        () => null,
-      )
-      .then((x) => {
-        if (live) setShownWave({ id: w.id, wave: x })
-      })
-    return () => {
-      live = false
-    }
-  })
+  const shownWave = useWaveform(() => ({ id: it().id, thumb: it().thumb }), host?.waveform)
   /** いまの素材について決まったもの。決まるまでは、前の素材のものもサムネイルも出さない。 */
   const settled = () => !host || viewReady() !== undefined
   /** サムネイルを出す素材。次の素材の表示方法が決まるまでは、前の素材のものを出しておく。 */

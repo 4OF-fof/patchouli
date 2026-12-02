@@ -2,8 +2,8 @@ import { Show, createSignal } from 'solid-js'
 import { splitType } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
 import { useFormats } from '../../plugins/formats'
-import { Icon, isElement } from '@patchouli/ui'
-import { Thumb, cardKey, useCardScript, useItemMenu, useThumbMaking } from '../Thumb/Thumb'
+import { Icon } from '@patchouli/ui'
+import { Thumb, cardKey, useCardScript, useItemContextMenu, useThumbMaking } from '../Thumb/Thumb'
 import styles from './FolderItemCard.module.css'
 
 export interface FolderItemCardProps {
@@ -20,7 +20,7 @@ export interface FolderItemCardProps {
 export function FolderItemCard(props: FolderItemCardProps) {
   const formats = useFormats()
   const making = useThumbMaking()
-  const menu = useItemMenu()
+  const openMenu = useItemContextMenu()
   const script = useCardScript()
   const kind = () => formats().get(props.item.ext)
   const icon = () => kind()?.icon ?? 'folder'
@@ -28,11 +28,7 @@ export function FolderItemCard(props: FolderItemCardProps) {
   const drawn = () => !!script(props.item) && declined() !== cardKey(props.item)
   const cover = () => !!props.item.thumb || making(props.item.id)
   const onContextMenu = (e: MouseEvent) => {
-    if (!menu || props.menu === false) return
-    e.preventDefault()
-    e.stopPropagation()
-    const list = isElement(e.currentTarget) && !!e.currentTarget.closest('[data-card]')
-    menu.open(props.item.id, { x: e.clientX, y: e.clientY, list })
+    if (props.menu !== false) openMenu(props.item.id, e)
   }
   return (
     <Show

@@ -1,8 +1,9 @@
-import { createSignal, onSettled, runWithOwner } from 'solid-js'
+import { runWithOwner } from 'solid-js'
 import { type JSX, render } from '@solidjs/web'
 import type { Embed, EmbedDraw } from './NoteEditor'
 import { Icon, type IconName } from '@patchouli/ui'
 import { AudioPlayer } from '../media/AudioPlayer/AudioPlayer'
+import { type WaveformOf, useWaveform } from '../media/AudioPlayer/waveform'
 import { PluginView } from '../media/PluginView/PluginView'
 import { VideoPlayer } from '../media/VideoPlayer/VideoPlayer'
 import { type Item, jacketOf } from '../model/library'
@@ -14,7 +15,7 @@ import { type UiApi, type UiItem, loadUi } from '../plugins/ui'
 export interface EmbedHost {
   format: (ext: string) => FormatInfo | undefined
   view?: (id: string) => Promise<ItemView | null>
-  waveform?: (id: string) => Promise<Uint8Array | null>
+  waveform?: WaveformOf
   ui?: (item: UiItem, plugin: string) => UiApi
   uiUrl?: (ui: UiRef) => string
   linkOf?: (url: string, part: Part) => LinkShown
@@ -52,25 +53,12 @@ export async function urlEmbedOf(url: string, host: EmbedHost, image: boolean): 
   return linkEmbed(url, host)
 }
 
-function AudioEmbed(props: { it: Item; waveform?: (id: string) => Promise<Uint8Array | null> }) {
-  // Loading で待つとプレーヤーが作り直されて再生が止まるので、波形は届いたら差し替える
-  const [wave, setWave] = createSignal<Uint8Array | null>(null)
-  onSettled(() => {
-    let live = true
-    void props.waveform?.(props.it.id).then(
-      (w) => {
-        if (live) setWave(w ?? null)
-      },
-      () => undefined,
-    )
-    return () => {
-      live = false
-    }
-  })
+function AudioEmbed(props: { it: Item; waveform?: WaveformOf }) {
+  const wave = useWaveform(() => props.it, props.waveform)
   return (
     <AudioPlayer
       src={props.it.src ?? ''}
-      wave={wave()}
+      wave={wave()?.wave ?? null}
       name={props.it.name}
       look="row"
       jacket={jacketOf(props.it)}
