@@ -190,6 +190,8 @@ ${key}`,
           )
       },
       setPlaying: () => {},
+      shown: () => true,
+      onShownChange: () => () => {},
     }),
     async itemView(id) {
       const media = lib.byId.get(id)?.media ?? imported.get(id)

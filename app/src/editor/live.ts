@@ -12,7 +12,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, WidgetType, keymap } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { GFM, parser as markdownParser } from '@lezer/markdown'
-import type { Host } from '@patchouli/ui'
+import type { Owner } from 'solid-js'
 import { targetOf } from '../model/library'
 import { type CodeView, CodeWidget, fenceOf } from './code'
 import { MathSyntax, MathView, mathElement, mathSource } from './math'
@@ -25,8 +25,11 @@ export const escapeLabel = (s: string) => s.replace(/[\\[\]]/g, '\\$&')
 /** Ctrl+クリックで開ける外の URL。 */
 export const WEB = /^https?:\/\//i
 
-/** 渡された要素に描き、消すときに呼ぶ関数を返す。本文の外で描くので、部品を出す窓（host）もここで受け取る */
-export type EmbedDraw = (el: HTMLElement, host: () => Host) => () => void
+/**
+ * 渡された要素に描き、消すときに呼ぶ関数を返す。本文の外で描くので、エディタを置いた所（owner）を受け取り、
+ * そこの文脈（部品を出す窓・タブが見えているか・音を知らせる先）を引き継ぐ
+ */
+export type EmbedDraw = (el: HTMLElement, owner: Owner | null) => () => void
 
 export type Embed =
   /** caption があれば、下に名前などを添える */
@@ -46,8 +49,8 @@ export interface LiveHooks {
   onOpenRef: (id: string) => void
   /** コードブロックの言語（小文字）ごとの描き方。なければコードのまま見せる。 */
   codeOf?: (lang: string) => CodeView | undefined
-  /** エディタのある窓。埋め込みとコードブロックに渡す。 */
-  host: () => Host
+  /** エディタを置いた所。埋め込みとコードブロックに渡す。 */
+  owner: Owner | null
   classes: Record<string, string | undefined>
 }
 
@@ -426,7 +429,7 @@ class EmbedView extends WidgetType {
 
   /** 中身を描く。同じ中身を描いてあれば false を返す。 */
   private show(dom: HTMLElement, view: EditorView, e: Embed, name: string) {
-    const { classes, host } = this.hooks
+    const { classes, owner } = this.hooks
     const sig = e.kind === 'mount' ? `mount:${e.key}` : JSON.stringify(e)
     if (drawn.get(dom)?.sig === sig) return false
     unmount(dom)
@@ -437,14 +440,14 @@ class EmbedView extends WidgetType {
       if (!put) return
       const el = spanOf(classes.caption, '')
       dom.append(el)
-      off.push(put(el, host))
+      off.push(put(el, owner))
     }
     if (e.kind === 'mount') {
       const box = document.createElement('span')
       box.className = classes.mounted ?? ''
       dom.dataset.wide = 'true'
       dom.replaceChildren(box)
-      off.push(e.mount(box, host))
+      off.push(e.mount(box, owner))
       caption(e.caption)
       return true
     }
@@ -857,7 +860,7 @@ function build(state: EditorState, h: LiveHooks, version: number, embeds: Embeds
                   lang,
                   body.from <= body.to ? state.sliceDoc(body.from, body.to) : '',
                   { view: cls('codeView'), edit: cls('codeEdit') },
-                  h.host,
+                  h.owner,
                 )
               : undefined
           if (widget) {

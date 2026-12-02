@@ -1,7 +1,7 @@
-import { createSignal, onSettled } from 'solid-js'
+import { createSignal, onSettled, runWithOwner } from 'solid-js'
 import { type JSX, render } from '@solidjs/web'
 import type { Embed, EmbedDraw } from './NoteEditor'
-import { HostProvider, Icon, type IconName } from '@patchouli/ui'
+import { Icon, type IconName } from '@patchouli/ui'
 import { AudioPlayer } from '../media/AudioPlayer/AudioPlayer'
 import { PluginView } from '../media/PluginView/PluginView'
 import { VideoPlayer } from '../media/VideoPlayer/VideoPlayer'
@@ -20,11 +20,11 @@ export interface EmbedHost {
   linkOf?: (url: string, part: Part) => LinkShown
 }
 
-/** 埋め込みは本文の外の render で描くので、エディタの窓を部品に届ける。 */
+/** 埋め込みは本文の外の render で描くので、エディタを置いた所の文脈を引き継ぐ。 */
 const drawOf =
   (view: () => JSX.Element): EmbedDraw =>
-  (el, host) =>
-    render(() => <HostProvider value={host}>{view()}</HostProvider>, el)
+  (el, owner) =>
+    runWithOwner(owner, () => render(view, el))
 
 /** URL の埋め込み。links のプラグインが受け持たなければ、ページの OGP からカードを作る。name はカードに出す名前。 */
 async function linkEmbed(url: string, host: EmbedHost, name?: string, thumb?: string): Promise<Embed> {

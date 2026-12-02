@@ -4,7 +4,7 @@ import { type UiApi, holdStyle, loadUi, scriptFailed } from '../../plugins/ui'
 import { onFailureIn } from '../../plugins/shared'
 import { Menu, useHost } from '@patchouli/ui'
 import { message } from '../../model/busy'
-import { useSound } from '../../shell/sound'
+import { usePlaced } from './placed'
 import styles from './PluginView.module.css'
 
 export type PluginViewProps = {
@@ -39,10 +39,7 @@ export function PluginView(props: PluginViewProps) {
   let el!: HTMLDivElement
   // プラグインの描く根は本体と別の render なので、部品を出す窓は描く関数に渡す
   const host = useHost()
-  // API はほかの画面でも作るので、setPlaying の知らせる先だけを、この画面を置いたタブに差し替えて渡す
-  const sound = useSound()
-  const drawn = <A extends object>(api: A): A =>
-    new Proxy(api, { get: (o, k) => (k === 'setPlaying' ? sound : Reflect.get(o, k)) })
+  const drawn = usePlaced()
   const [error, setError] = createSignal<string>()
   // プラグインが描いた素の select は、OS の一覧の代わりに本体の一覧で開く。値と input・change は素の select と同じに扱う
   const [picking, setPicking] = createSignal<HTMLSelectElement>()

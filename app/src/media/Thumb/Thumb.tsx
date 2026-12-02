@@ -18,6 +18,7 @@ import { useItemUi } from '../../plugins/itemUi'
 import type { Fit } from '../../plugins/types'
 import { type UiApi, loadUi } from '../../plugins/ui'
 import { Icon, type IconRef, Spinner, useHost } from '@patchouli/ui'
+import { usePlaced } from '../PluginView/placed'
 import styles from './Thumb.module.css'
 
 const Making = createContext<(id: string) => boolean>(() => false)
@@ -97,12 +98,13 @@ function ScriptThumb(props: { url: string; api: UiApi; onDecline: () => void }) 
   let off: (() => void) | undefined
   let closed = false
   const host = useHost()
+  const drawn = usePlaced()
   const decline = () => {
     if (!closed) props.onDecline()
   }
   onSettled(() => {
     loadUi(props.url)
-      .then(async (mod) => (closed || !mod.thumb ? false : mod.thumb(el, props.api, host)))
+      .then(async (mod) => (closed || !mod.thumb ? false : mod.thumb(el, drawn(props.api), host)))
       .then((r) => {
         if (r === false) decline()
         else if (closed) r?.()

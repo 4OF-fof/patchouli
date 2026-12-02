@@ -11,6 +11,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  getOwner,
   latest,
   onCleanup,
   onFlush as afterFlush,
@@ -22,7 +23,7 @@ import type { CodeInfo, NotesInfo } from '../plugins/types'
 import { EMBED_SCALES, type Item, type Library, type Place, type TextChange, hrefOf, thumbOf } from '../model/library'
 import { onFlush } from '../model/persist'
 import type { SearchFn } from '../model/search'
-import { Icon, type IconName, raise, useHost } from '@patchouli/ui'
+import { Icon, type IconName, raise } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { Picker } from '../shell/search/Picker'
 import { QuickView } from './QuickView'
@@ -292,7 +293,7 @@ export function NoteEditor(props: NoteEditorProps) {
     urlEmbedOf: async (url, image) => props.urlEmbedOf?.(url, image),
     onOpenRef: (id) => props.onOpenRef?.(id),
     codeOf: (lang) => syntax().codeOf(lang),
-    host: useHost(),
+    owner: getOwner(),
     classes: styles,
   }
 

@@ -8,6 +8,7 @@ import styles from './TabPane.module.css'
 
 const ActiveContext = createContext<Accessor<boolean>>(() => true)
 const ShownContext = createContext<Accessor<boolean>>(() => true)
+const SeenContext = createContext<Accessor<boolean>>(() => true)
 const DimContext = createContext<Accessor<boolean>>(() => false)
 const FocusContext = createContext<() => void>(() => {})
 
@@ -15,6 +16,8 @@ const FocusContext = createContext<() => void>(() => {})
 export const useTabActive = () => useContext(ActiveContext)
 /** 中の画面が、いま見えているか。分割したときは、操作していないペインも見えている。 */
 export const useTabShown = () => useContext(ShownContext)
+/** 中の画面が、一度でも見えたか。裏のタブで開いた画面で、大きさや再生を見えてから決めるものを待つのに使う。 */
+export const useTabSeen = () => useContext(SeenContext)
 /** 分割したときに、操作していないペインとして暗くしているか。 */
 export const useTabDim = () => useContext(DimContext)
 /** このタブを操作するタブにする。窓の画面の外（画面の下の表示）で押されたときに呼ぶ。 */
@@ -63,6 +66,7 @@ export function TabPane(props: TabPaneProps) {
   // 開発版では計算を作れずに例外になり、本体全体の反応が止まる
   const active = createMemo(() => props.active)
   const shown = createMemo(() => props.shown ?? props.active)
+  const seen = createMemo((was?: boolean) => !!was || shown())
   const dim = createMemo(() => !!props.dim)
   const focus = () => props.onFocus?.()
   let root: HTMLDivElement | undefined
@@ -95,45 +99,47 @@ export function TabPane(props: TabPaneProps) {
     <HostProvider value={() => props.host?.() ?? MAIN_HOST}>
       <ActiveContext value={active}>
         <ShownContext value={shown}>
-          <DimContext value={dim}>
-            <FocusContext value={focus}>
-              <div
-                ref={(el) => {
-                  root = el
-                  el.addEventListener('pointerdown', focus, true)
-                }}
-                class={styles.root}
-                data-active={shown()}
-                data-dim={dim() || undefined}
-                data-pointed={pointed() || undefined}
-                inert={!shown() || undefined}
-                style={
-                  props.rect && {
-                    left: pct(props.rect.x),
-                    top: pct(props.rect.y),
-                    width: pct(props.rect.w),
-                    height: pct(props.rect.h),
-                  }
-                }
-                onContextMenu={(e) => props.onContextMenu?.(e)}
-              >
-                <div class={styles.top} style={edgesOf(props.rect)}>
-                  {props.head}
-                  {props.bar}
-                </div>
+          <SeenContext value={seen}>
+            <DimContext value={dim}>
+              <FocusContext value={focus}>
                 <div
                   ref={(el) => {
-                    body = el
-                    props.bodyRef?.(el)
+                    root = el
+                    el.addEventListener('pointerdown', focus, true)
                   }}
-                  class={styles.body}
+                  class={styles.root}
+                  data-active={shown()}
+                  data-dim={dim() || undefined}
+                  data-pointed={pointed() || undefined}
+                  inert={!shown() || undefined}
+                  style={
+                    props.rect && {
+                      left: pct(props.rect.x),
+                      top: pct(props.rect.y),
+                      width: pct(props.rect.w),
+                      height: pct(props.rect.h),
+                    }
+                  }
+                  onContextMenu={(e) => props.onContextMenu?.(e)}
                 >
-                  {props.children}
+                  <div class={styles.top} style={edgesOf(props.rect)}>
+                    {props.head}
+                    {props.bar}
+                  </div>
+                  <div
+                    ref={(el) => {
+                      body = el
+                      props.bodyRef?.(el)
+                    }}
+                    class={styles.body}
+                  >
+                    {props.children}
+                  </div>
+                  <div class={styles.tools}>{props.tools}</div>
                 </div>
-                <div class={styles.tools}>{props.tools}</div>
-              </div>
-            </FocusContext>
-          </DimContext>
+              </FocusContext>
+            </DimContext>
+          </SeenContext>
         </ShownContext>
       </ActiveContext>
     </HostProvider>

@@ -22,16 +22,16 @@ function player(el: HTMLElement, api: LinkApi, fill: boolean) {
     el.textContent = '動画の URL ではありません'
     return undefined
   }
-  // 裏のタブで開くと大きさのないまま読み込まれ、プレーヤーが粗い画質を選ぶので、幅が決まってから作る
+  // 裏のタブで開くと大きさのないまま読み込まれ、プレーヤーが粗い画質を選ぶので、見えてから作る
   let stop: (() => void) | undefined
-  const sized = new ResizeObserver((es) => {
-    if (!es.some((e) => e.contentRect.width > 0)) return
-    sized.disconnect()
-    stop = start(el, api, id, fill)
-  })
-  sized.observe(el)
+  const go = () => {
+    off()
+    stop ??= start(el, api, id, fill)
+  }
+  const off = api.onShownChange((on) => on && go())
+  if (api.shown()) go()
   return () => {
-    sized.disconnect()
+    off()
     stop?.()
   }
 }

@@ -2,7 +2,7 @@ import { syntaxTree } from '@codemirror/language'
 import type { EditorState } from '@codemirror/state'
 import { type EditorView, WidgetType } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
-import type { Host } from '@patchouli/ui'
+import type { Owner } from 'solid-js'
 import { type MathClasses, blockEnd, updateMath } from './math'
 
 /** 描くコードブロック 1 つ。source は、囲みの ``` の行を除いた中身。 */
@@ -21,8 +21,8 @@ export interface CodeMounted {
 
 /** コードブロックの言語 1 つの描き方。 */
 export interface CodeView {
-  /** host は部品を出す窓。本文の外で描くので、エディタの窓をここで受け取る。 */
-  mount: (el: HTMLElement, block: CodeBlock, host: () => Host) => CodeMounted | void
+  /** owner はエディタを置いた所。本文の外で描くので、ここで受け取ってその文脈を引き継ぐ。 */
+  mount: (el: HTMLElement, block: CodeBlock, owner: Owner | null) => CodeMounted | void
   /** 描いたものの中で操作できる。押してもコードの編集に入らず、編集に入るボタンを添える。 */
   interactive?: boolean
   /** 描く要素に付けるクラス。 */
@@ -65,7 +65,7 @@ interface Drawn {
   view: CodeView
   block: { lang: string; source: string; setSource: (s: string) => void }
   el: HTMLElement
-  host: () => Host
+  owner: Owner | null
   mounted?: CodeMounted
 }
 
@@ -73,7 +73,7 @@ const drawn = new WeakMap<HTMLElement, Drawn>()
 
 const mountIn = (d: Drawn) => {
   try {
-    d.mounted = d.view.mount(d.el, d.block, d.host) ?? undefined
+    d.mounted = d.view.mount(d.el, d.block, d.owner) ?? undefined
   } catch (e) {
     console.warn('コードブロックを描けない', e)
   }
@@ -93,15 +93,15 @@ export class CodeWidget extends WidgetType {
   readonly lang: string
   readonly src: string
   readonly classes: CodeClasses
-  readonly host: () => Host
+  readonly owner: Owner | null
 
-  constructor(view: CodeView, lang: string, src: string, classes: CodeClasses, host: () => Host) {
+  constructor(view: CodeView, lang: string, src: string, classes: CodeClasses, owner: Owner | null) {
     super()
     this.view = view
     this.lang = lang
     this.src = src
     this.classes = classes
-    this.host = host
+    this.owner = owner
   }
 
   eq(o: CodeWidget) {
@@ -140,7 +140,7 @@ export class CodeWidget extends WidgetType {
         if (dom.isConnected) setBody(ev, ev.posAtDOM(dom), s)
       },
     }
-    const d: Drawn = { view: this.view, block, el, host: this.host }
+    const d: Drawn = { view: this.view, block, el, owner: this.owner }
     drawn.set(dom, d)
     mountIn(d)
     return dom

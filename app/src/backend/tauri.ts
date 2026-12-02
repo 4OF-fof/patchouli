@@ -427,8 +427,10 @@ export function tauriBackend(): Backend {
     setSetting: (key, value) => setSetting(plugin, key, value),
     getData: async (key) => (await invoke<string | null>('plugin_data', { plugin, key })) ?? undefined,
     setData: (key, value) => invoke('set_plugin_data', { plugin, key, value: value ?? null }),
-    // 描いた画面の音は、置いたタブに知らせるよう PluginView が差し替える
+    // 描いた画面の音と見えているかは、置いたタブのものに PluginView が差し替える
     setPlaying: () => {},
+    shown: () => true,
+    onShownChange: () => () => {},
   })
 
   const uiApi = (item: UiItem, plugin: string): UiApi => ({

@@ -69,6 +69,8 @@ export const NO_OWN: OwnApi = {
   getData: async () => undefined,
   setData: async () => {},
   setPlaying: () => {},
+  shown: () => true,
+  onShownChange: () => () => {},
 }
 
 const noWasm = () => Promise.reject(new Error('この環境では plugin.wasm を呼び出せません'))

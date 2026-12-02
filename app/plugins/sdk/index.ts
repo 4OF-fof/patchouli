@@ -132,7 +132,7 @@ export interface CallOptions {
   place?: OpPlace
 }
 
-/** どのスクリプトの API にもある部分。ライブラリの操作（Ops）と、プラグインの設定・保存データ、描いた画面の音。 */
+/** どのスクリプトの API にもある部分。ライブラリの操作（Ops）と、プラグインの設定・保存データ、描いた画面の音と見えているか。 */
 export interface OwnApi<T extends PluginTypes = PluginTypes> extends Ops {
   /** 現在の設定値を取得する。secret の値も含む。 */
   settings(): Promise<SettingsOf<T>>
@@ -146,6 +146,13 @@ export interface OwnApi<T extends PluginTypes = PluginTypes> extends Ops {
    * 画面の中の video・audio の要素は本体が見るので、知らせるのは iframe の中など本体から見えないものだけでよい。画面を閉じると止んだとみなす。
    */
   setPlaying(playing: boolean): void
+  /**
+   * 描いた画面を置いたタブが見えているか。裏のタブで開いた画面では false になる。分割したときは、操作していないペインも見えている。
+   * 隠れているあいだは画面の大きさが 0 になるので、大きさで決めるものは見えてから作る。Solid の計算の中で読むと、変わったときに計算し直す。
+   */
+  shown(): boolean
+  /** shown が変わったときに呼ばれるリスナーを登録する。戻り値の関数で解除する。画面を閉じると解除される。 */
+  onShownChange(fn: (shown: boolean) => void): () => void
 }
 
 /** 素材 1 件に対してスクリプトに渡される API。 */
