@@ -15,8 +15,6 @@ export interface Prefs {
   start: string
   /** 前後の項目への移動で、端まで来たら反対の端に回るか */
   wrap: boolean
-  /** ノートのリンクを押したときの開き方 */
-  openLink: 'peek' | 'here' | 'tab'
   theme: 'system' | 'light' | 'dark'
   /** 使う配色の id。standard なら標準。 */
   scheme: string
@@ -40,7 +38,6 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   start: 'all',
   wrap: false,
-  openLink: 'peek',
   theme: 'dark',
   scheme: 'standard',
   sidebarPinned: false,
@@ -60,7 +57,6 @@ type Picked = Exclude<keyof Prefs, 'cardSizes' | 'start'>
 
 const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
   wrap: [true, false],
-  openLink: ['peek', 'here', 'tab'],
   theme: ['system', 'light', 'dark'],
   scheme: ['standard'],
   sidebarPinned: [true, false],
@@ -93,7 +89,6 @@ const read = (): Prefs => {
     return {
       start: typeof saved.start === 'string' ? saved.start : DEFAULT_PREFS.start,
       wrap: pick(saved, 'wrap'),
-      openLink: pick(saved, 'openLink'),
       theme: pick(saved, 'theme'),
       scheme: typeof saved.scheme === 'string' ? saved.scheme : DEFAULT_PREFS.scheme,
       sidebarPinned: pick(saved, 'sidebarPinned'),

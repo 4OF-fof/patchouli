@@ -7,6 +7,8 @@ import styles from './Peek.module.css'
 
 export interface PeekProps {
   label: string
+  /** あれば、1 つ前の画面に戻るボタンを出す。 */
+  onBack?: () => void
   onExpand?: () => void
   /** あれば、分割して横か下に開くボタンを出す。 */
   onSplit?: (side: SplitSide) => void
@@ -60,6 +62,9 @@ export function Peek(props: PeekProps) {
       </div>
       <div class={styles.tools}>
         <IconButton class={styles.tool} icon="close" label="閉じる" onClick={() => props.onClose()} />
+        <Show when={props.onBack}>
+          {(back) => <IconButton class={styles.tool} icon="back" label="戻る" onClick={() => back()()} />}
+        </Show>
         <Show when={props.onExpand}>
           {(expand) => (
             <IconButton class={styles.tool} icon="fullscreen" label="新しいタブで開く" onClick={() => expand()()} />

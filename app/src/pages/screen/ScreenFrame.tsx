@@ -106,7 +106,7 @@ export function createScreen(plugin: string, from: ScreenEntry) {
     if (!it) throw new Error(`項目「${id}」が見つかりません`)
     return it
   }
-  const openView = (to: View, opts?: OpenOptions) => (opts?.peek ? nav.setPeekView(to) : page.open(to, opts))
+  const openView = (to: View, opts?: OpenOptions) => (opts?.peek ? nav.peekOpen(to) : page.open(to, opts))
   const parts = createScreenParts(`screen:${plugin}`)
   const api: ScreenApi = {
     ...(backend.ownApi?.(plugin) ?? NO_OWN),

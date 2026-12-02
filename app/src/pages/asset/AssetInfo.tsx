@@ -48,9 +48,12 @@ export function AssetInfo(props: AssetInfoProps) {
   const backend = useBackend()
   const edits = useEdits()
   const plugins = usePlugins()
+  const page = usePage()
   const entry = () => (isEntry(props.item) ? props.item : undefined)
   const details = useDetails(() => (entry() ? undefined : props.item.id))
   const id = () => props.item.id
+  const host = plugins.viewHost
+  const openLink = host && ((url: string) => host.openLink(url, (v) => page.open(v)))
   const file = (): FileRow[] => {
     const e = entry()
     if (e)
@@ -59,7 +62,7 @@ export function AssetInfo(props: AssetInfoProps) {
         { label: 'サイズ', value: bytes(e.size) },
         { label: 'パス', value: e.path },
       ]
-    return itemFileRows(lib(), props.item, details(), plugins.viewHost?.openLink)
+    return itemFileRows(lib(), props.item, details(), openLink)
   }
   const openDefault = () =>
     entry() ? props.onOpenDefault : backend.openItemDefault && (() => void backend.openItemDefault?.(id()))
@@ -117,7 +120,7 @@ export function AssetInfo(props: AssetInfoProps) {
               value={props.item.url}
               required={props.item.ext === SHORTCUT_EXT}
               onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
-              onOpen={plugins.viewHost?.openLink}
+              onOpen={openLink}
             />
           </InfoRow>
         </InfoSection>

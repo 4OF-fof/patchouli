@@ -549,37 +549,29 @@ export function SettingsPage(props: { view: SettingsView }) {
           </Row>
         ),
       },
-      {
-        tab: 'general',
-        words: 'リンクの開き方 重ねて表示 現在のタブ 新しいタブ URL を既定のアプリで開く 内蔵ブラウザ',
-        body: () => (
-          <>
-            <Row
-              name="リンクの開き方"
-              help="ノート内のリンクを Ctrl クリックしたときと、URL を開いたときの動作です。中クリックでは常に新しいタブで開きます"
-            >
-              {choice('リンクの開き方', prefs().openLink, (openLink) => setPrefs({ openLink }), [
-                { value: 'peek', label: '重ねて表示' },
-                { value: 'here', label: '現在のタブ' },
-                { value: 'tab', label: '新しいタブ' },
-              ])}
-            </Row>
-            <Show when={app()}>
-              {(a) => (
-                <Row sub name="URL を既定のアプリで開く" help="オフのときは内蔵ブラウザで開きます">
-                  <Switch
-                    label="URL を既定のアプリで開く"
-                    checked={a().linkOpen === 'default'}
-                    onChange={(on) =>
-                      setAppPart({ linkOpen: on ? 'default' : 'builtin' }, 'URL の開き方を変更しています')
-                    }
-                  />
-                </Row>
-              )}
-            </Show>
-          </>
-        ),
-      },
+      ...(backend.appSettings
+        ? [
+            {
+              tab: 'general' as const,
+              words: 'URL を既定のアプリで開く 内蔵ブラウザ リンク',
+              body: () => (
+                <Show when={app()}>
+                  {(a) => (
+                    <Row name="URL を既定のアプリで開く" help="オフのときは内蔵ブラウザで開きます">
+                      <Switch
+                        label="URL を既定のアプリで開く"
+                        checked={a().linkOpen === 'default'}
+                        onChange={(on) =>
+                          setAppPart({ linkOpen: on ? 'default' : 'builtin' }, 'URL の開き方を変更しています')
+                        }
+                      />
+                    </Row>
+                  )}
+                </Show>
+              ),
+            },
+          ]
+        : []),
     ]),
   ]
 

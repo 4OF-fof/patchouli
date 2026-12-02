@@ -2,11 +2,11 @@ import { type Accessor, createEffect, createSignal, onCleanup, onSettled } from 
 import type { Backend } from '../backend'
 import type { Selection } from './selection'
 import type { BandSibling } from '@patchouli/frame'
-import { asNewTab, inNewTab } from '../shell/tabs/newTab'
+import { inNewTab } from '../shell/tabs/newTab'
 import { isInside } from '../model/archive'
 import { type Folder, extensionOf } from '../model/folder'
 import { type Item, type Library, samePlace } from '../model/library'
-import { prefs, screenStart } from '../model/prefs'
+import { screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
 import { assetIndex } from '../pages/asset/position'
 import { screenOfView } from '../pages/screen'
@@ -18,11 +18,17 @@ export interface NavigationDeps {
   screens: Accessor<ScreenInfo[]>
   selection: Selection
   stack: () => View[]
-  setStack: (s: View[]) => void
-  eachStack: (f: (s: View[]) => View[]) => void
+  /** 操作しているタブのある窓の番号。Peek はこの窓に出す */
+  winNow: () => number
+  /** 画面の外（検索・コマンドなど）から v を開く。 */
+  openOutside: (v: View) => void
+  eachView: (f: (v: View) => View | undefined, empty: View) => void
   openTab: (views: View[]) => void
-  /** サイドバーの行き先を出す。key は行き先の名前、v は初めて出すときの画面。fresh なら、すでにある行き先も v で作り直す。 */
-  showDest: (key: string, v: View, fresh?: boolean) => void
+  /**
+   * サイドバーの行き先を出す。key は行き先の名前、v は初めて出すときの画面。fresh なら、すでにある行き先も v で作り直す。
+   * again なら、出している行き先を最初の画面に戻す
+   */
+  showDest: (key: string, v: View, fresh?: boolean, again?: boolean) => void
   persist: (job: () => Promise<void>) => void
   failLoad: (e: unknown) => void
 }
@@ -69,7 +75,20 @@ const folderView = (f: Folder): View => ({ s: 'folder', id: f.id, ...(extensionO
 
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
-  const { backend, lib, screens, selection, stack, setStack, eachStack, openTab, showDest, persist, failLoad } = d
+  const {
+    backend,
+    lib,
+    screens,
+    selection,
+    stack,
+    winNow,
+    openOutside,
+    eachView,
+    openTab,
+    showDest,
+    persist,
+    failLoad,
+  } = d
   const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View) => {
@@ -81,7 +100,7 @@ export function createNavigation(d: NavigationDeps) {
     const into = inNewTab()
     if (typeof into === 'function') into([v])
     else if (into) openTab([...stack(), v])
-    else setStack([...stack(), v])
+    else openOutside(v)
   }
   const itemView = (id: string, list?: string[], at?: number): View | undefined => {
     const it = lib().byId.get(id)
@@ -195,52 +214,27 @@ export function createNavigation(d: NavigationDeps) {
             )
     if (to) t.setStack([...t.stack().slice(0, i), to])
   }
-  const [peek, setPeekId] = createSignal<string>()
-  /** 重ねて表示した素材の、右の情報欄を出すか */
-  const [peekInfo, setPeekInfo] = createSignal(true)
-  const setPeek = (id: string | undefined, o?: { info?: false }) => {
-    setPeekInfo(o?.info ?? true)
-    setPeekId(id)
-    if (id) setPeekViewOnly(undefined)
+  /** 重ねて表示（Peek）の段。中で開いたものを積み、閉じているあいだは undefined */
+  const [peek, setPeek] = createSignal<View[]>()
+  /** Peek を出す窓。開いたときに操作していた窓にする */
+  const [peekWin, setPeekWin] = createSignal(0)
+  const peekOpen = (v: View) => {
+    setPeekWin(winNow())
+    setPeek([v])
   }
-  const [peekUrl, setPeekUrl] = createSignal<string>()
-  /** 重ねて表示した画面。ピンの中で別の画面に移ったときに出す */
-  const [peekView, setPeekViewOnly] = createSignal<View>()
-  const setPeekView = (v: View | undefined) => {
-    if (v) {
-      setPeekId(undefined)
-      setPeekUrl(undefined)
-    }
-    setPeekViewOnly(v)
-  }
-  const peekItem = (id: string) => {
-    setPeekUrl(undefined)
-    setPeek(id)
-  }
-  const openRef = (id: string) => {
-    const how = prefs().openLink
-    if (inNewTab() || how === 'here') openItem(id)
-    else if (how === 'tab') asNewTab(() => openItem(id))
-    else if (lib().byId.has(id)) peekItem(id)
-  }
-  /** URL の埋め込み。素材のリンクと同じく、開き方の設定に合わせる。 */
-  const openPage = (url: string) => {
-    const how = prefs().openLink
-    if (inNewTab() || how === 'here') go({ s: 'web', url })
-    else if (how === 'tab') asNewTab(() => go({ s: 'web', url }))
-    else {
-      setPeek(undefined)
-      setPeekViewOnly(undefined)
-      setPeekUrl(url)
-    }
+  const peekPush = (v: View) => setPeek((s) => [...(s ?? []), v])
+  const peekBack = () => setPeek((s) => (s && s.length > 1 ? s.slice(0, -1) : undefined))
+  const closePeek = () => setPeek(undefined)
+  /** info が false なら、素材の右の情報欄を出さない */
+  const peekItem = (id: string, o?: { info?: false }) => {
+    const v = itemView(id)
+    if (v) peekOpen(v.s === 'asset' && o?.info === false ? { ...v, info: false } : v)
   }
 
   createEffect(
     () => stack(),
     () => {
-      setPeek(undefined)
-      setPeekUrl(undefined)
-      setPeekViewOnly(undefined)
+      closePeek()
       selection.clear()
     },
   )
@@ -281,18 +275,12 @@ export function createNavigation(d: NavigationDeps) {
   /** 消えた項目を、タブ・Peek・選択から外す。 */
   const forget = (ids: string[]) => {
     // 書いた並びは次の更新まで読めないので、すべての項目を 1 度に外す
-    eachStack((s) =>
-      ids.reduce((vs, id) => {
-        const rest = withoutItem(vs, id)
-        // 変わらないタブはそのままにする。タブを戻す前に呼ばれても、操作されたと見なさないように
-        if (rest.length === vs.length && rest.every((v, i) => v === vs[i])) return vs
-        return rest.length ? rest : [{ s: 'all' }]
-      }, s),
-    )
+    const keep = (v: View) => ids.reduce<View | undefined>((x, id) => x && withoutItem([x], id)[0], v)
+    eachView(keep, { s: 'all' })
     const p = peek()
-    if (p && ids.includes(p)) setPeek(undefined)
-    const pv = peekView()
-    if (pv && ids.reduce((vs, id) => withoutItem(vs, id), [pv])[0] !== pv) setPeekViewOnly(undefined)
+    const rest = p?.flatMap((v) => keep(v) ?? [])
+    if (p && rest && (rest.length !== p.length || rest.some((v, i) => v !== p[i])))
+      setPeek(rest.length ? rest : undefined)
     // 呼ぶ前にライブラリから消した項目は、まだ lib() に反映されていないことがある
     selection.set(selection.ids().filter((id) => !ids.includes(id) && lib().byId.has(id)))
   }
@@ -306,9 +294,10 @@ export function createNavigation(d: NavigationDeps) {
   /** パンくずの先頭に出す、タブを開いた元の行き先の画面。設定とプラグインの画面と、なくなった行き先では出さない。 */
   const originOf = (views: View[], key: string | undefined) =>
     key === undefined || ownRoute(views.at(-1) ?? { s: 'all' }) ? undefined : destView(key)
-  const goDest = (key: string) => {
+  /** again なら、出している行き先を最初の画面に戻す。サイドバーで押し直したときに使う */
+  const goDest = (key: string, again = false) => {
     const v = destView(key)
-    if (v) showDest(key, v)
+    if (v) showDest(key, v, false, again)
   }
   return {
     view,
@@ -321,15 +310,12 @@ export function createNavigation(d: NavigationDeps) {
     siblingsOf,
     toSibling,
     peek,
-    setPeek,
+    peekWin,
+    peekOpen,
+    peekPush,
+    peekBack,
+    closePeek,
     peekItem,
-    peekInfo,
-    peekUrl,
-    setPeekUrl,
-    peekView,
-    setPeekView,
-    openRef,
-    openPage,
     destView,
     opened,
     forget,

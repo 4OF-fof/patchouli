@@ -54,9 +54,8 @@ export interface EditsDeps {
   setSmartFolders: (f: SmartFolder[]) => void
   saveState: () => void
   selection: Selection
-  eachStack: (f: (s: View[]) => View[]) => void
-  /** サイドバーのピンの画面を、名前の変更に合わせて書き換える。 */
-  eachPin: (f: (v: View) => View) => void
+  /** タブ・行き先・ピンの段を書き換える。f が undefined を返した段は外し、何も残らないタブは empty にする。 */
+  eachView: (f: (v: View) => View | undefined, empty: View) => void
   go: (v: View) => void
   forget: (ids: string[]) => void
   /** 消えたフォルダの画面をタブから外す。 */
@@ -71,7 +70,7 @@ export interface EditsDeps {
 /** 項目・タグ・フォルダを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
   const { backend, lib, setLib, smartFolders, setSmartFolders, saveState } = d
-  const { selection, eachStack, eachPin, go, forget, forgetFolders, persist, notify, fail, failLoad } = d
+  const { selection, eachView, go, forget, forgetFolders, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
     const it = lib().byId.get(id)
@@ -319,8 +318,7 @@ export function createEdits(d: EditsDeps) {
     setLib(withRenamedTag(lib(), from, to, keepFrom))
     setSmartFolders(smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'tag', re) })))
     const renamed = (v: View): View => (v.s === 'tag' ? { ...v, tag: re(v.tag) } : v)
-    eachStack((s) => s.map(renamed))
-    eachPin(renamed)
+    eachView(renamed, { s: 'all' })
     persist(() => backend.renameTag(from, to, keepFrom))
     saveState()
   }
@@ -477,10 +475,7 @@ export function createEdits(d: EditsDeps) {
     const f = smartFolders().find((x) => x.id === id)
     if (!f) return
     setSmartFolders(smartFolders().filter((x) => x.id !== id))
-    eachStack((s) => {
-      const rest = s.filter((v) => !(v.s === 'smart' && v.id === id))
-      return rest.length ? rest : [{ s: 'clist' }]
-    })
+    eachView((v) => (v.s === 'smart' && v.id === id ? undefined : v), { s: 'clist' })
     saveState()
     notify(`スマートフォルダ「${f.name}」を削除しました`, 'success')
   }

@@ -1,15 +1,4 @@
-import {
-  For,
-  Loading,
-  Show,
-  createEffect,
-  createMemo,
-  createSignal,
-  flush,
-  onCleanup,
-  onSettled,
-  untrack,
-} from 'solid-js'
+import { For, Loading, Show, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from 'solid-js'
 import type { Backend, Orphan, SavedTabs, ThumbApplied } from './backend'
 import type { RemoteAsk, RemotePermission } from './backend/types'
 import { RemoteAskDialog } from './shell/dialogs/RemoteAskDialog'
@@ -51,7 +40,6 @@ import { SelectionProvider } from './media/Selection/Selection'
 import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './media/Thumb/Thumb'
 import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
 import type { NoteEditorApi } from './editor/NoteEditor'
-import { hostOf } from './plugins/links'
 import { TabView, tabBody } from './shell/tabs/TabView'
 import { SidebarFoot } from './shell/sidebar/SidebarFoot'
 import { createBackground } from './app/background'
@@ -98,6 +86,11 @@ const toggleTheme = () => setPrefs({ theme: themeOf(prefs()) === 'light' ? 'dark
 // サイドバーの固定は全ウィンドウで共通にする
 const sidebarOpen = () => prefs().sidebarPinned
 const setSidebarOpen = (open: boolean) => setPrefs({ sidebarPinned: open })
+
+/** Peek からタブに移す画面。情報欄を隠した素材は、ふつうの素材の画面に戻す */
+const unpeeked = (v: View): View =>
+  v.s === 'asset' && v.info === false ? { s: 'asset', list: v.list, index: v.index } : v
+const peekUrl = (v: View) => (v.s === 'web' ? v.url : undefined)
 
 export function App(props: AppProps) {
   const backend = props.backend
@@ -158,7 +151,6 @@ export function App(props: AppProps) {
     iconOf,
     notify,
     onTabGone: (id) => editors.delete(id),
-    onPinOpen: (v) => setPeekView(v),
     // 書庫の中の素材は保存したタブから戻せないので、ほかのタブと同じく次に起動するまで残す
     opens: (v) => v.s === 'entry' || viewOf(savedView(v)) !== undefined,
   })
@@ -172,8 +164,8 @@ export function App(props: AppProps) {
     winOf,
     mainSpace,
     stack,
-    setStack,
-    eachStack,
+    openOutside,
+    eachView,
     dropViews,
     openTab,
     openNewWindow,
@@ -204,7 +196,6 @@ export function App(props: AppProps) {
     dragPin,
     dropPin,
     setPinSlots,
-    eachPin,
   } = workspace
   /** 画面を持つタブ。行き先のタブとワークスペースのタブを 1 つの並びにして、ピン留めしても画面を作り直さない */
   const viewTabs = () => [...destTabs(), ...tabs()]
@@ -237,8 +228,9 @@ export function App(props: AppProps) {
     screens,
     selection,
     stack,
-    setStack,
-    eachStack,
+    winNow: () => winOf(spaceOf(currentTab())),
+    openOutside,
+    eachView,
     openTab,
     showDest,
     persist,
@@ -250,13 +242,12 @@ export function App(props: AppProps) {
     openFolder,
     openItem,
     peek,
-    setPeek,
-    peekInfo,
-    peekUrl,
-    setPeekUrl,
-    peekView,
-    setPeekView,
-    itemView,
+    peekWin,
+    peekOpen,
+    peekPush,
+    peekBack,
+    closePeek,
+    peekItem,
     opened,
     forget,
     appScreens,
@@ -271,8 +262,7 @@ export function App(props: AppProps) {
     setSmartFolders,
     saveState,
     selection,
-    eachStack,
-    eachPin,
+    eachView,
     go,
     forget,
     forgetFolders,
@@ -332,8 +322,8 @@ export function App(props: AppProps) {
     setSmartFolders,
     selection,
     go,
-    peekItem: nav.peekItem,
-    peekView: setPeekView,
+    peekItem,
+    peekOpen,
     suggestions,
     notify,
     failOpen,
@@ -401,7 +391,7 @@ export function App(props: AppProps) {
         { id: 'tags', label: 'タグ', icon: 'hash' },
         ...appScreens().map((s) => ({ id: s.key, label: s.label, icon: s.icon })),
       ]
-      return all.map((p) => ({ ...p, current: dest() === p.id, onSelect: () => goDest(p.id) }))
+      return all.map((p) => ({ ...p, current: dest() === p.id, onSelect: () => goDest(p.id, true) }))
     }
     const pinned = (): SidebarEntry[] => {
       const pending = lib().pending().length
@@ -415,7 +405,7 @@ export function App(props: AppProps) {
                 count: pending,
                 current: dest() === 'tidy',
                 fixed: true,
-                onSelect: () => goDest('tidy'),
+                onSelect: () => goDest('tidy', true),
               },
             ]
           : []),
@@ -431,7 +421,7 @@ export function App(props: AppProps) {
                 : iconOf(vs[0] ?? { s: 'blank' }),
             current: dest() === PIN_KEY + p.id,
             faded: vs.length === 1 && vs[0]?.s === 'folder' && folderFaded(vs[0].id),
-            onSelect: () => showPin(p.id),
+            onSelect: () => showPin(p.id, true),
           }
         }),
       ]
@@ -584,7 +574,7 @@ export function App(props: AppProps) {
         const v = t.stack().at(-1)
         return v?.s === 'note' ? [v.id] : []
       }),
-      peek() ?? '',
+      ...(peek() ?? []).flatMap((v) => (v.s === 'note' ? [v.id] : [])),
     ])
     const l = lib()
     const skip = ignored()
@@ -626,23 +616,56 @@ export function App(props: AppProps) {
     )
   }
 
-  /** 重ねて表示で描く page。中で別の page を開いたら、閉じてから今のタブで開く */
-  const peekPage = (v: View, close: () => void) => (
+  /** 重ねて表示（Peek）で描く page。中で開いたものは Peek の中で進み、戻ると 1 つ前に戻る */
+  const peekPage = (v: View) => (
     <PageProvider
       value={{
         tab: undefined,
         view: () => v,
         active: () => true,
         open: (to, o) => {
-          close()
           if (o?.newTab || inNewTab()) openTab([to])
-          else go(to)
+          else peekPush(to)
         },
-        back: close,
+        back: peekBack,
       }}
     >
       {pageOf(v).render(v)}
     </PageProvider>
+  )
+  /** 窓 k に出す Peek。開いたときに操作していた窓にだけ出す */
+  const peekLayer = (k: number) => (
+    <Show when={peekWin() === k ? peek()?.at(-1) : undefined}>
+      {(top) => (
+        <Peek
+          label={labelOf(top())}
+          onBack={(peek()?.length ?? 0) > 1 ? peekBack : undefined}
+          onExpand={() => {
+            const list = (peek() ?? []).map(unpeeked)
+            closePeek()
+            setCurrentTab(openTab(list))
+          }}
+          onSplit={(side) => {
+            const list = (peek() ?? []).map(unpeeked)
+            closePeek()
+            openBeside(side, () => openTab(list))
+          }}
+          onOpenDefault={
+            backend.openUrl && peekUrl(top()) !== undefined
+              ? () => {
+                  const url = peekUrl(top())
+                  if (url) void backend.openUrl?.(url).catch(failOpen)
+                }
+              : undefined
+          }
+          onClose={closePeek}
+        >
+          <Show when={top()} keyed>
+            {(v) => peekPage(v)}
+          </Show>
+        </Peek>
+      )}
+    </Show>
   )
 
   return (
@@ -669,7 +692,13 @@ export function App(props: AppProps) {
                             </>
                           )}
                         </For>
-                        <For each={[...popped().keys()]}>{(k) => <PopoutWindow win={k} ws={workspace} />}</For>
+                        <For each={[...popped().keys()]}>
+                          {(k) => (
+                            <PopoutWindow win={k} ws={workspace}>
+                              {peekLayer(k)}
+                            </PopoutWindow>
+                          )}
+                        </For>
                         <Show when={paneMenu()} keyed>
                           {(m) => (
                             <HostProvider value={() => hostOfTab(m.tab)}>
@@ -687,81 +716,7 @@ export function App(props: AppProps) {
                             </HostProvider>
                           )}
                         </Show>
-                        <Show when={peek()}>
-                          {(id) => (
-                            <Peek
-                              label={lib().byId.get(id())?.name ?? ''}
-                              onExpand={() => {
-                                const to = id()
-                                setPeek(undefined)
-                                const before = new Set(tabs())
-                                asNewTab(() => openItem(to))
-                                flush()
-                                const t = tabs().find((x) => !before.has(x))
-                                if (t) setCurrentTab(t)
-                              }}
-                              onSplit={(side) => {
-                                const to = id()
-                                setPeek(undefined)
-                                openBeside(side, () => openItem(to))
-                              }}
-                              onClose={() => setPeek(undefined)}
-                            >
-                              <Show when={id()} keyed>
-                                {(to) => {
-                                  const v = itemView(to)
-                                  const shown = v?.s === 'asset' && !peekInfo() ? { ...v, info: false as const } : v
-                                  return shown && peekPage(shown, () => setPeek(undefined))
-                                }}
-                              </Show>
-                            </Peek>
-                          )}
-                        </Show>
-                        <Show when={peekUrl()} keyed>
-                          {(url) => (
-                            <Peek
-                              label={hostOf(url) ?? url}
-                              onExpand={() => {
-                                setPeekUrl(undefined)
-                                const before = new Set(tabs())
-                                asNewTab(() => go({ s: 'web', url }))
-                                flush()
-                                const t = tabs().find((x) => !before.has(x))
-                                if (t) setCurrentTab(t)
-                              }}
-                              onSplit={(side) => {
-                                setPeekUrl(undefined)
-                                openBeside(side, () => go({ s: 'web', url }))
-                              }}
-                              onOpenDefault={backend.openUrl && (() => void backend.openUrl?.(url).catch(failOpen))}
-                              onClose={() => setPeekUrl(undefined)}
-                            >
-                              {peekPage({ s: 'web', url }, () => setPeekUrl(undefined))}
-                            </Peek>
-                          )}
-                        </Show>
-                        <Show when={peekView()} keyed>
-                          {(v) => (
-                            <Peek
-                              label={labelOf(v)}
-                              onExpand={() => {
-                                setPeekView(undefined)
-                                const before = new Set(tabs())
-                                asNewTab(() => go(v))
-                                flush()
-                                const t = tabs().find((x) => !before.has(x))
-                                if (t) setCurrentTab(t)
-                              }}
-                              onSplit={(side) => {
-                                setPeekView(undefined)
-                                openBeside(side, () => go(v))
-                              }}
-                              onClose={() => setPeekView(undefined)}
-                            >
-                              {peekPage(v, () => setPeekView(undefined))}
-                            </Peek>
-                          )}
-                        </Show>
+                        {peekLayer(MAIN_WIN)}
                         <Presence when={renamingPin()} keyed>
                           {(id) => (
                             <RenameDialog
@@ -871,10 +826,7 @@ export function App(props: AppProps) {
                                     revealLabel={REVEAL_LABEL}
                                     onOpen={() => one() && openItem(one()!)}
                                     onOpenInTab={() => one() && asNewTab(() => openItem(one()!))}
-                                    onPeek={() => {
-                                      setPeekUrl(undefined)
-                                      setPeek(one())
-                                    }}
+                                    onPeek={() => one() && peekItem(one()!)}
                                     onRename={(name) => one() && renameItem(one()!, name)}
                                     onOpenDefault={
                                       openDefault && (() => one() && void openDefault(one()!).catch(failOpen))

@@ -33,6 +33,34 @@ export interface Tab {
 
 export const sameView = (a: View | undefined, b: View) => JSON.stringify(a) === JSON.stringify(b)
 
+const FAMILY: Record<View['s'], string> = {
+  all: 'list',
+  clist: 'list',
+  folder: 'list',
+  archive: 'list',
+  smart: 'list',
+  tlist: 'list',
+  tag: 'list',
+  asset: 'asset',
+  entry: 'asset',
+  note: 'note',
+  web: 'web',
+  screen: 'screen',
+  tidy: 'tidy',
+  settings: 'manage',
+  plugins: 'manage',
+  plugin: 'manage',
+  tool: 'manage',
+  blank: 'blank',
+}
+
+/** 画面の系統。プラグインの画面は、プラグインごとに分ける */
+const familyOf = (v: View) => (v.s === 'screen' ? `screen:${v.plugin}` : FAMILY[v.s])
+
+/** from の画面の中で to を開いたとき、その場で進むか。違う系統なら重ねて表示（Peek）で開く。空のタブからはいつも進む */
+export const sameFamily = (from: View | undefined, to: View) =>
+  !from || from.s === 'blank' || familyOf(from) === familyOf(to)
+
 export const recordOf = (x: unknown): Record<string, unknown> =>
   typeof x === 'object' && x !== null ? Object.fromEntries(Object.entries(x)) : {}
 

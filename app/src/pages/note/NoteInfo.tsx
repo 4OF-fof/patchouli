@@ -1,5 +1,6 @@
 import { Show } from 'solid-js'
-import { useBackend, useEdits, useLibrary, useNav } from '../../app/services'
+import { useBackend, useEdits, useLibrary } from '../../app/services'
+import { usePage } from '../../shell/page'
 import type { Item } from '../../model/library'
 import { IconButton, TextList } from '@patchouli/ui'
 import {
@@ -22,7 +23,7 @@ export function NoteInfo(props: { item: Item; onClose: () => void }) {
   const { lib } = useLibrary()
   const backend = useBackend()
   const edits = useEdits()
-  const nav = useNav()
+  const page = usePage()
   const details = useDetails(() => props.item.id)
   const id = () => props.item.id
   return (
@@ -53,7 +54,7 @@ export function NoteInfo(props: { item: Item; onClose: () => void }) {
           <UrlField
             value={props.item.url}
             onChange={(url) => edits.editItem(id(), { url: url || undefined }, { url })}
-            onOpen={nav.openPage}
+            onOpen={(url) => page.open({ s: 'web', url })}
           />
         </InfoRow>
       </InfoSection>

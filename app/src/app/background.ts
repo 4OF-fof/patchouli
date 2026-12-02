@@ -71,7 +71,8 @@ export interface BackgroundDeps {
   setOrphansHeld: (held: boolean) => void
   currentTab: Accessor<Tab>
   view: () => View
-  peek: Accessor<string | undefined>
+  /** 重ねて表示（Peek）の段。閉じているあいだは undefined */
+  peek: Accessor<View[] | undefined>
   editors: Map<number, NoteEditorApi>
   approveTags: (id: string, d: TidyDecision) => void
   forget: (ids: string[]) => void

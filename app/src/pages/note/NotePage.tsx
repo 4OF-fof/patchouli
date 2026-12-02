@@ -161,6 +161,10 @@ export function NotePage(props: { view: NoteView }) {
     const v = nav.itemView(it.id)
     if (v) page.open(v)
   }
+  const openRef = (ref: string) => {
+    const v = nav.itemView(ref)
+    if (v) page.open(v)
+  }
 
   return (
     <div class={styles.root}>
@@ -218,13 +222,13 @@ export function NotePage(props: { view: NoteView }) {
                             if (doc() === d) setText(md)
                             sync(d)
                           }}
-                          onOpenRef={nav.openRef}
+                          onOpenRef={openRef}
                           onCreateNote={(name) => edits.addNote(name, placeOf(n()))}
                           embedOf={plugins.embedOf}
                           urlEmbedOf={(url, image) => urlEmbedOf(url, plugins.embedHost(), image)}
                           urlPreviewOf={plugins.urlPreviewOf}
                           syntax={plugins.noteSyntax()}
-                          onOpenPage={nav.openPage}
+                          onOpenPage={(url) => page.open({ s: 'web', url })}
                           onImport={backend.importData && ((files) => background.importFiles(files, placeOf(n())))}
                           ref={(api) => {
                             d.editor = api

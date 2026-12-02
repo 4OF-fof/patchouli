@@ -47,7 +47,7 @@ export interface PluginsDeps {
   go: (v: View) => void
   /** 重ねて表示で開く。 */
   peekItem: (id: string) => void
-  peekView: (v: View) => void
+  peekOpen: (v: View) => void
   /** 読み込み直したライブラリに重ねる自動分類の提案。 */
   suggestions: () => Record<string, Suggestion> | undefined
   notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'action'>) => void
@@ -72,7 +72,7 @@ export function createPlugins(d: PluginsDeps) {
   const { backend, lib, setLib, screens, setScreens, setSmartFolders, selection } = d
   const { go, notify, failOpen } = d
   const openWith = (v: View, opts: OpenOptions | undefined) =>
-    opts?.peek ? d.peekView(v) : opts?.newTab ? asNewTab(() => go(v)) : go(v)
+    opts?.peek ? d.peekOpen(v) : opts?.newTab ? asNewTab(() => go(v)) : go(v)
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
       () => notify(done, 'success'),
@@ -230,10 +230,10 @@ export function createPlugins(d: PluginsDeps) {
     ])
     return { title: page?.title, thumb }
   }
-  /** 設定に合わせて、内蔵ブラウザ（新しい画面）か既定のアプリで開く。 */
-  const openUrl = async (url: string) => {
+  /** 設定に合わせて、内蔵ブラウザか既定のアプリで開く。内蔵ブラウザの画面は web で開く。 */
+  const openUrl = async (url: string, web: (v: View) => void = go) => {
     const s = await backend.appSettings?.get().catch(() => undefined)
-    if (s?.linkOpen === 'builtin' || !backend.openUrl) go({ s: 'web', url })
+    if (s?.linkOpen === 'builtin' || !backend.openUrl) web({ s: 'web', url })
     else await backend.openUrl(url).catch(failOpen)
   }
 
@@ -352,7 +352,7 @@ export function createPlugins(d: PluginsDeps) {
     linkOf: backend.linkOf,
     browser: backend.browser,
     openUrl: backend.openUrl && ((url: string) => void backend.openUrl?.(url).catch(failOpen)),
-    openLink: (url: string) => void openUrl(url),
+    openLink: (url: string, web?: (v: View) => void) => void openUrl(url, web),
   }
   const { uiApi, uiUrl, itemView, linkOf } = backend
   const itemUi: ItemUiHost = {

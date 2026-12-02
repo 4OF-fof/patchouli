@@ -2,7 +2,7 @@ import { Show, children, createEffect, createMemo, createSignal, onCleanup, untr
 import type { JSX } from '@solidjs/web'
 import { Band, BandSlotsProvider, PaneHead, PaneTools, TabPane, paneWith } from '@patchouli/frame'
 import { useNav, useViews } from '../../app/services'
-import type { Tab } from '../../app/view'
+import { type Tab, sameFamily } from '../../app/view'
 import { MAIN_WIN, type Workspace, splitSpace } from '../../app/workspace'
 import { type PageContext, PageProvider } from '../page'
 import { SoundProvider } from '../sound'
@@ -30,7 +30,7 @@ export interface TabViewProps {
 export function TabView(props: TabViewProps) {
   const { tab: t, ws } = untrack(() => ({ tab: props.tab, ws: props.ws }))
   const { labelOf } = useViews()
-  const { routeOf, originOf, siblingsOf, toSibling } = useNav()
+  const { routeOf, originOf, siblingsOf, toSibling, peekOpen } = useNav()
   const route = createMemo(() => routeOf(t.stack()))
   const origin = createMemo(() => (ws.isDest(t) ? undefined : originOf(t.stack(), t.origin)))
   const crumbs = () => {
@@ -65,7 +65,8 @@ export function TabView(props: TabViewProps) {
       const into = inNewTab()
       if (typeof into === 'function') into([v])
       else if (o?.newTab || into) ws.openTab(to)
-      else t.setStack(to)
+      else if (sameFamily(t.stack().at(-1), v)) t.setStack(to)
+      else peekOpen(v)
     },
     back: () => t.back(),
   }

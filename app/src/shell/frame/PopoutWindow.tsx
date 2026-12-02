@@ -1,4 +1,5 @@
 import { Show, untrack } from 'solid-js'
+import type { JSX } from '@solidjs/web'
 import { Popout, TabGrip } from '@patchouli/frame'
 import { useViews } from '../../app/services'
 import type { Workspace } from '../../app/workspace'
@@ -7,6 +8,8 @@ export interface PopoutWindowProps {
   /** 窓の番号 */
   win: number
   ws: Workspace
+  /** タブの画面に重ねて出すもの（重ねて表示など）。 */
+  children?: JSX.Element
 }
 
 /**
@@ -56,6 +59,7 @@ export function PopoutWindow(props: PopoutWindowProps) {
         onClosed={() => ws.dropPopped(k)}
       >
         {ws.paneLayers(shown)}
+        {props.children}
       </Popout>
     )
   )
