@@ -1,4 +1,4 @@
-import { useBackend, useEdits, useLibrary } from '../../app/services'
+import { useEdits, useLibrary } from '../../app/services'
 import { useSelection } from '../../media/Selection/Selection'
 import { Presence } from '@patchouli/motion'
 import { type TagState, useActive } from '@patchouli/ui'
@@ -7,7 +7,6 @@ import { SelectionBar } from './SelectionBar'
 
 /** 操作しているタブの下に、選択中の項目の帯を出す。 */
 export function TabSelectionBar() {
-  const backend = useBackend()
   const { lib } = useLibrary()
   const { moveItems, tagItems, deleteItems, allTags, recentTags } = useEdits()
   const selection = useSelection()
@@ -34,7 +33,7 @@ export function TabSelectionBar() {
             state: tagState,
             onToggle: (tag, on) => tagItems(ids(), tag, on),
           }}
-          onDelete={backend.deleteItem && (() => deleteItems(ids()))}
+          onDelete={deleteItems && (() => deleteItems(ids()))}
           onClear={() => selection?.clear()}
         />
       )}

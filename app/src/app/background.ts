@@ -163,22 +163,23 @@ export function createBackground(d: BackgroundDeps) {
       setImporting((n) => n - 1)
     }
   }
-  const importFiles = async (files: File[], place: ItemPlace) => {
-    const take = backend.importData
-    if (!take) return []
-    setImporting((n) => n + 1)
-    try {
-      const done = await Promise.allSettled(files.map((f) => take(f, place)))
-      const items = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-      const failed = done.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
-      if (failed.length) console.warn('取り込めなかったもの', failed)
-      setLib(withAdded(value(), items))
-      if (failed.length) notify(`${failed.length} 件の取り込みに失敗しました`, 'error')
-      return items
-    } finally {
-      setImporting((n) => n - 1)
-    }
-  }
+  const take = backend.importData
+  const importFiles =
+    take &&
+    (async (files: File[], place: ItemPlace) => {
+      setImporting((n) => n + 1)
+      try {
+        const done = await Promise.allSettled(files.map((f) => take(f, place)))
+        const items = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+        const failed = done.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
+        if (failed.length) console.warn('取り込めなかったもの', failed)
+        setLib(withAdded(value(), items))
+        if (failed.length) notify(`${failed.length} 件の取り込みに失敗しました`, 'error')
+        return items
+      } finally {
+        setImporting((n) => n - 1)
+      }
+    })
 
   const intoNote = () => {
     const v = view()

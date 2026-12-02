@@ -2,7 +2,7 @@ import { type Accessor, type Setter, createEffect, createSignal, onSettled } fro
 import type { Backend, ItemPatch, Orphan } from '../backend'
 import type { Selection } from './selection'
 import type { ToastInit, ToastLevel } from '@patchouli/ui'
-import { onFlush } from '../model/persist'
+import { flush, onFlush } from '../model/persist'
 import {
   type Item,
   type Library,
@@ -202,94 +202,97 @@ export function createEdits(d: EditsDeps) {
   }
 
   // 画面からはすぐに消し、ごみ箱へは「元に戻す」の通知が消えてから移す。窓を閉じるときは待たずに移す
-  const deleteItems = (ids: string[]) => {
-    const del = backend.deleteItem
-    const its = ids.flatMap((id) => value().byId.get(id) ?? [])
-    if (!del || !its.length) return
-    const pins = value().pins
-    const pinned = its.some((it) => pins.includes(it.id))
-    const restore = (back: Item[]) => {
-      const now = value().pins
-      const want = new Set(back.map((it) => it.id))
-      const order = [
-        ...pins.filter((id) => now.includes(id) || want.has(id)),
-        ...now.filter((id) => !pins.includes(id)),
-      ]
-      setLib(withChanged(value(), back, [], value().folders, value().tagCovers, order))
-      if (back.some((it) => pins.includes(it.id))) saveState()
-    }
-    setLib(
-      withChanged(
-        value(),
-        [],
-        its.map((it) => it.id),
-      ),
-    )
+  const del = backend.deleteItem
+  const deleteItems =
+    del &&
+    ((ids: string[]) => {
+      const its = ids.flatMap((id) => value().byId.get(id) ?? [])
+      if (!its.length) return
+      const pins = value().pins
+      const pinned = its.some((it) => pins.includes(it.id))
+      const restore = (back: Item[]) => {
+        const now = value().pins
+        const want = new Set(back.map((it) => it.id))
+        const order = [
+          ...pins.filter((id) => now.includes(id) || want.has(id)),
+          ...now.filter((id) => !pins.includes(id)),
+        ]
+        setLib(withChanged(value(), back, [], value().folders, value().tagCovers, order))
+        if (back.some((it) => pins.includes(it.id))) saveState()
+      }
+      setLib(
+        withChanged(
+          value(),
+          [],
+          its.map((it) => it.id),
+        ),
+      )
 
-    let settled = false
-    const commit = () => {
-      if (settled) return
-      settled = true
-      off()
-      persist(async () => {
-        const failed: { it: Item; e: unknown }[] = []
-        for (const it of its)
-          await del(it.id).catch((e: unknown) => {
-            failed.push({ it, e })
-          })
-        if (failed.length) restore(failed.map((f) => f.it))
-        if (pinned) saveState()
-        if (its.length === 1 && failed[0]) notify(`削除に失敗しました：${messageOf(failed[0].e)}`, 'error')
-        else if (failed.length) notify(`${namesOf(failed.map((f) => f.it))}の削除に失敗しました`, 'error')
+      let settled = false
+      const commit = () => {
+        if (settled) return
+        settled = true
+        off()
+        persist(async () => {
+          const failed: { it: Item; e: unknown }[] = []
+          for (const it of its)
+            await del(it.id).catch((e: unknown) => {
+              failed.push({ it, e })
+            })
+          if (failed.length) restore(failed.map((f) => f.it))
+          if (pinned) saveState()
+          if (its.length === 1 && failed[0]) notify(`削除に失敗しました：${messageOf(failed[0].e)}`, 'error')
+          else if (failed.length) notify(`${namesOf(failed.map((f) => f.it))}の削除に失敗しました`, 'error')
+        })
+      }
+      const undo = () => {
+        if (settled) return
+        settled = true
+        off()
+        restore(its)
+      }
+      const off = onFlush(commit)
+      const one = its.length === 1 ? its[0] : undefined
+      notify(one ? `「${one.name}」をごみ箱に移動しました` : `${its.length} 件をごみ箱に移動しました`, 'success', {
+        icon: 'trash',
+        action: { label: '元に戻す', run: undo },
+        onExpire: commit,
       })
-    }
-    const undo = () => {
-      if (settled) return
-      settled = true
-      off()
-      restore(its)
-    }
-    const off = onFlush(commit)
-    const one = its.length === 1 ? its[0] : undefined
-    notify(one ? `「${one.name}」をごみ箱に移動しました` : `${its.length} 件をごみ箱に移動しました`, 'success', {
-      icon: 'trash',
-      action: { label: '元に戻す', run: undo },
-      onExpire: commit,
     })
-  }
 
   const allTags = () => [...value().tagGroups().keys()].toSorted((x, y) => x.localeCompare(y, 'ja'))
 
-  const createFolder = async (name: string, place: ItemPlace) => {
-    const create = backend.createFolder
-    if (!create) return undefined
-    try {
-      const f = await create(name, place)
-      setLib(withFolder(value(), f))
-      return f
-    } catch (e) {
-      fail(e)
-      return undefined
-    }
-  }
-  /** 「フォルダ / フォルダ / …」の並びのうち、まだないフォルダを作る。作れなければ undefined */
-  const createPlace = async (path: string[]): Promise<ItemPlace | undefined> => {
-    const create = backend.createFolder
-    if (!create) return undefined
-    const { at, rest } = resolvePath(value(), path)
-    try {
-      let place = at ?? ROOT
-      for (const name of rest) {
+  const create = backend.createFolder
+  const createFolder =
+    create &&
+    (async (name: string, place: ItemPlace) => {
+      try {
         const f = await create(name, place)
         setLib(withFolder(value(), f))
-        place = { folder: f.id }
+        return f
+      } catch (e) {
+        fail(e)
+        return undefined
       }
-      return place
-    } catch (e) {
-      fail(e)
-      return undefined
-    }
-  }
+    })
+  /** 「フォルダ / フォルダ / …」の並びのうち、まだないフォルダを作る。作れなければ undefined */
+  const createPlace =
+    create &&
+    (async (path: string[]): Promise<ItemPlace | undefined> => {
+      const { at, rest } = resolvePath(value(), path)
+      try {
+        let place = at ?? ROOT
+        for (const name of rest) {
+          const f = await create(name, place)
+          setLib(withFolder(value(), f))
+          place = { folder: f.id }
+        }
+        return place
+      } catch (e) {
+        fail(e)
+        return undefined
+      }
+    })
   const addNote = async (name: string | undefined, place: ItemPlace) => {
     try {
       const it = await backend.createNote(newNoteName(value(), name), place)
@@ -373,64 +376,70 @@ export function createEdits(d: EditsDeps) {
       if (gone.length) setGoneTags((g) => [...new Set([...g, ...gone])])
     },
   )
-  const renameFolder = (id: string, to: string) => {
-    const rename = backend.renameFolder
-    const f = value().folderBy.get(id)
-    if (!rename || !f || f.name === to) return
-    if (value().folders.some((x) => x.parent === f.parent && x.name === to)) {
-      notify(`フォルダ「${to}」はすでに存在します`, 'error')
-      return
-    }
-    persist(async () => {
-      await rename(id, to)
-      setLib(withRenamedFolder(value(), id, to))
-    })
-  }
-  // 中の項目は外に出す
-  const deleteFolder = (id: string) => {
-    const del = backend.deleteFolder
-    const f = value().folderBy.get(id)
-    if (!del || !f) return
-    persist(async () => {
-      await del(id)
-      setLib(withoutFolder(value(), id))
-      notify(
-        `「${f.name}」を削除し、中の項目を${value().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
-        'success',
-      )
-    })
-  }
-  /** 作った拡張フォルダの画面を開く。一覧は後から届くので、届く前に開いても見つかるように先に足す */
-  const createExtensionFolder = async (type: string, name: string, place: ItemPlace) => {
-    const create = backend.folders?.create
-    if (!create) return
-    try {
-      const f = await create(type, name, place)
-      if (!value().folderBy.has(f.id)) {
-        const now = new Date()
-        setLib(
-          withFolder(value(), {
-            ...emptyFolder(f.id, f.name, place, now),
-            type,
-          }),
-        )
+  const rename = backend.renameFolder
+  const renameFolder =
+    rename &&
+    ((id: string, to: string) => {
+      const f = value().folderBy.get(id)
+      if (!f || f.name === to) return
+      if (value().folders.some((x) => x.parent === f.parent && x.name === to)) {
+        notify(`フォルダ「${to}」はすでに存在します`, 'error')
+        return
       }
-      go({ s: 'folder', id: f.id })
-    } catch (e) {
-      fail(e)
-    }
-  }
+      persist(async () => {
+        await rename(id, to)
+        setLib(withRenamedFolder(value(), id, to))
+      })
+    })
+  // 中の項目は外に出す
+  const delFolder = backend.deleteFolder
+  const deleteFolder =
+    delFolder &&
+    ((id: string) => {
+      const f = value().folderBy.get(id)
+      if (!f) return
+      persist(async () => {
+        await delFolder(id)
+        setLib(withoutFolder(value(), id))
+        notify(
+          `「${f.name}」を削除し、中の項目を${value().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
+          'success',
+        )
+      })
+    })
+  /** 作った拡張フォルダの画面を開く。一覧は後から届くので、届く前に開いても見つかるように先に足す */
+  const createExt = backend.folders?.create
+  const createExtensionFolder =
+    createExt &&
+    (async (type: string, name: string, place: ItemPlace) => {
+      try {
+        const f = await createExt(type, name, place)
+        if (!value().folderBy.has(f.id)) {
+          const now = new Date()
+          setLib(
+            withFolder(value(), {
+              ...emptyFolder(f.id, f.name, place, now),
+              type,
+            }),
+          )
+        }
+        go({ s: 'folder', id: f.id })
+      } catch (e) {
+        fail(e)
+      }
+    })
   /** 作ったフォルダの素材を詳細表示で開く。中の用意は、開いた種類のプラグインが行う */
-  const createFolderItem = async (type: string, name: string, place: ItemPlace) => {
-    const create = backend.folders?.createItem
-    if (!create) return
-    try {
-      const id = await create(type, name, place)
-      go({ s: 'asset', list: [id], index: 0 })
-    } catch (e) {
-      fail(e)
-    }
-  }
+  const createItemIn = backend.folders?.createItem
+  const createFolderItem =
+    createItemIn &&
+    (async (type: string, name: string, place: ItemPlace) => {
+      try {
+        const id = await createItemIn(type, name, place)
+        go({ s: 'asset', list: [id], index: 0 })
+      } catch (e) {
+        fail(e)
+      }
+    })
   const smartFolderNamed = (name: string, except?: string) =>
     smartFolders().some((f) => f.name === name && f.id !== except)
   const createSmartFolder = (filter: Condition, name = newSmartFolderName(smartFolders())) => {
@@ -477,8 +486,9 @@ export function createEdits(d: EditsDeps) {
     persist(job)
   }
 
-  /** ノートの本文を合わせた結果を一覧に入れ、外部やプラグインの変更と重なったときは知らせる */
-  const noteSynced = (r: Synced) => {
+  /** ノートの本文を合わせて書き、結果を一覧に入れる。外部やプラグインの変更と重なったときは知らせる */
+  const syncNote = async (id: string, base: string, body: string): Promise<Synced> => {
+    const r = await backend.syncNote(id, base, body)
     const done = [r.item, r.copy].filter((it) => it !== undefined)
     if (done.length) setLib(withChanged(value(), done, []))
     const name = r.item?.name ?? ''
@@ -489,7 +499,12 @@ export function createEdits(d: EditsDeps) {
         `「${name}」の本文が編集中の内容と重なったため、プラグイン「${r.dropped}」による変更を破棄しました`,
         'info',
       )
+    return r
   }
+
+  /** 本文を書き換えたノートから離れたことを、書き込みが終わってから知らせる */
+  const left = backend.noteLeft
+  const noteLeft = left && ((id: string) => void flush().then(() => left(id)))
 
   const togglePin = (id: string) => {
     setLib(withToggledPin(value(), id))
@@ -540,7 +555,8 @@ export function createEdits(d: EditsDeps) {
     orphansHeld,
     setOrphansHeld,
     settleOrphan,
-    noteSynced,
+    syncNote,
+    noteLeft,
     togglePin,
     pinItems,
   }

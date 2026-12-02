@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { useBackend, useEdits, useLibrary } from '../../app/services'
+import { useEdits, useLibrary } from '../../app/services'
 import { type Place, samePlace } from '../../model/library'
 import { type Align, Icon, type IconName, Input, Popover, type Side, rove } from '@patchouli/ui'
 import { allPlaces, foldPath, pathOf, resolvePath } from './places'
@@ -31,7 +31,6 @@ type State = 'on' | 'off' | 'mixed'
 /** フォルダを選ぶポップオーバー。欄に入力した名前のフォルダがなければ作成できる。 */
 export function PlacePicker(props: PlacePickerProps) {
   const { lib } = useLibrary()
-  const backend = useBackend()
   const edits = useEdits()
   const [query, setQuery] = createSignal('')
   const [creating, setCreating] = createSignal(false)
@@ -50,7 +49,7 @@ export function PlacePicker(props: PlacePickerProps) {
     const path = pathOf(query())
     if (!path || all().some((p) => foldPath(nameOf(p)) === q())) return undefined
     const { at, rest } = resolvePath(lib(), path)
-    if (!rest.length || !backend.createFolder) return undefined
+    if (!rest.length || !edits.createPlace) return undefined
     const icon: IconName = !at && rest.length === 1 ? 'project' : 'folder'
     return { path, label: path.join(' / '), icon }
   })
@@ -65,9 +64,10 @@ export function PlacePicker(props: PlacePickerProps) {
   }
   const create = async () => {
     const f = fresh()
-    if (!f || creating()) return
+    const make = edits.createPlace
+    if (!f || !make || creating()) return
     setCreating(true)
-    const place = await edits.createPlace(f.path)
+    const place = await make(f.path)
     setCreating(false)
     if (place) pick({ place })
   }

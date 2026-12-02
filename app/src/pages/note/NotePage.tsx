@@ -3,7 +3,7 @@ import { useBackend, useBackground, useEdits, useLibrary, useNav, useNotify, use
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import { NoteEditor, type NoteEditorApi } from '../../editor/NoteEditor'
 import { fileSafe, headingsOf, placeOf } from '../../model/library'
-import { flush as flushWrites, persist } from '../../model/persist'
+import { persist } from '../../model/persist'
 import { prefs, setPrefs } from '../../model/prefs'
 import { urlEmbedOf } from '../../editor/embed'
 import { useActions } from '../../shell/actions'
@@ -43,6 +43,7 @@ export function NotePage(props: { view: NoteView }) {
   const edits = useEdits()
   const plugins = usePlugins()
   const background = useBackground()
+  const { importFiles } = background
   const notice = useNotify()
   const itemMenu = useItemMenu()
   const id = () => props.view.id
@@ -81,14 +82,13 @@ export function NotePage(props: { view: NoteView }) {
         try {
           d.queued = false
           const sent = d.editor?.mark() ?? d.text
-          const r = await backend.syncNote(d.id, d.base, sent)
+          const r = await edits.syncNote(d.id, d.base, sent)
           d.base = r.body
           if (r.item) d.mtime = r.item.mtime
           d.editor?.merge(r.changes)
           d.text = d.editor?.text() ?? r.body
           if (doc() === d) setText(d.text)
           setFailed(false)
-          edits.noteSynced(r)
         } finally {
           setSaving((n) => n - 1)
         }
@@ -99,12 +99,12 @@ export function NotePage(props: { view: NoteView }) {
       },
     )
   }
-  // アプリの外で書き換わったら、編集中の内容と合わせる
+  // アプリの外で書き換わったら、編集中の内容と合わせる。保存中は自分の書き込みでも一覧の更新日時が変わるので、保存を終えてから比べる
   createEffect(
-    () => note()?.mtime,
+    () => (saving() ? undefined : note()?.mtime),
     (m) => {
       const d = current()
-      if (d && m !== d.mtime) sync(d)
+      if (d && m !== undefined && m !== d.mtime) sync(d)
     },
     { defer: true },
   )
@@ -117,7 +117,7 @@ export function NotePage(props: { view: NoteView }) {
   const leave = () => {
     const i = edited
     edited = undefined
-    if (i) void flushWrites().then(() => backend.noteLeft?.(i))
+    if (i) edits.noteLeft?.(i)
   }
   createEffect(id, leave, { defer: true })
   createEffect(
@@ -228,7 +228,7 @@ export function NotePage(props: { view: NoteView }) {
                           urlPreviewOf={plugins.urlPreviewOf}
                           syntax={plugins.noteSyntax()}
                           onOpenPage={(url, o) => page.open({ s: 'web', url }, o)}
-                          onImport={backend.importData && ((files) => background.importFiles(files, placeOf(n())))}
+                          onImport={importFiles && ((files) => importFiles(files, placeOf(n())))}
                           ref={(api) => {
                             d.editor = api
                             register(api)

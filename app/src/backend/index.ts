@@ -19,6 +19,7 @@ export type {
   Saved,
   SavedPin,
   SavedTabs,
+  TagDecisions,
   ThumbApplied,
 } from './types'
 

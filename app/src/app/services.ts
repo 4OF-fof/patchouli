@@ -1,11 +1,11 @@
 import { createContext, useContext } from 'solid-js'
-import type { Backend } from '../backend'
+import type { Backend, TagDecisions } from '../backend'
 import type { createBackground } from './background'
 import type { createEdits } from './edits'
 import type { createNavigation } from './navigation'
 import type { createNotice } from './notice'
 import type { createPlugins } from './plugins'
-import type { createLibraryState } from './state'
+import type { LibraryRead } from './state'
 import type { View, createViews } from './view'
 
 /** 骨組みが受け持つもののうち、page から使うもの */
@@ -28,10 +28,44 @@ export interface Pins {
   add: (v: View) => void
 }
 
+/**
+ * 画面が使う Backend の操作。ライブラリを書き換える操作は edits・background を通すので並べない。
+ * 並べていない操作は画面から見えないため、Backend に書き込みを足しても画面からは使えない。
+ */
+export type PageBackend = Pick<
+  Backend,
+  | 'noteBody'
+  | 'search'
+  | 'contentSearch'
+  | 'itemDetails'
+  | 'onDetails'
+  | 'itemInspections'
+  | 'folderInside'
+  | 'archive'
+  | 'uiUrl'
+  | 'ownApi'
+  | 'sealed'
+  | 'openItemDefault'
+  | 'revealItem'
+  | 'openUrl'
+  | 'browser'
+  | 'exportFile'
+  | 'exportItems'
+  | 'appSettings'
+  | 'autoTag'
+  | 'developer'
+  | 'remote'
+  | 'startup'
+  | 'tidy'
+  | 'plugins'
+  | 'pluginActions'
+  | 'pluginLogs'
+> & { tagDecisions?: Pick<TagDecisions, 'suggestTags'> }
+
 export interface Services {
-  backend: Backend
+  backend: PageBackend
   shell: Shell
-  library: ReturnType<typeof createLibraryState>
+  library: LibraryRead
   views: ReturnType<typeof createViews>
   nav: ReturnType<typeof createNavigation>
   edits: ReturnType<typeof createEdits>

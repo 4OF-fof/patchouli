@@ -8,13 +8,14 @@ export function useRemoveFolder() {
   const overlay = useOverlay()
   return async (id: string) => {
     const f = lib().folderBy.get(id)
-    if (!f) return
+    const del = edits.deleteFolder
+    if (!f || !del) return
     const ok = await overlay.confirm({
       title: `「${f.name}」を削除しますか？`,
       description: '中の項目は削除されません。',
       confirmLabel: '削除',
       danger: true,
     })
-    if (ok) edits.deleteFolder(id)
+    if (ok) del(id)
   }
 }

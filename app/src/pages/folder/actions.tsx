@@ -1,5 +1,5 @@
 import { createMemo, createSignal } from 'solid-js'
-import { useBackend, useEdits, useLibrary, usePins } from '../../app/services'
+import { useEdits, useLibrary, usePins } from '../../app/services'
 import { type Folder, extensionOf, folderKind } from '../../model/folder'
 import type { Place } from '../../model/library'
 import { folderKinds } from '../../plugins/formats'
@@ -22,7 +22,6 @@ interface Creating {
 /** フォルダの右クリックメニューと作成のメニュー。名前を入れるダイアログは dialogs を画面に置いて出す。 */
 export function useFolderActions() {
   const page = usePage()
-  const backend = useBackend()
   const { lib, screens } = useLibrary()
   const pins = usePins()
   const edits = useEdits()
@@ -47,14 +46,14 @@ export function useFolderActions() {
       items: [
         { label: '開く', icon: 'newTab', onSelect: () => page.open({ s: 'folder', id: f.id }, { newTab: true }) },
         { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'folder', id: f.id }) },
-        { label: '名前を変更', icon: 'rename', disabled: !backend.renameFolder, onSelect: () => setRenaming(f) },
+        { label: '名前を変更', icon: 'rename', disabled: !edits.renameFolder, onSelect: () => setRenaming(f) },
         ...(tools.length ? ['separator' as const, ...tools] : []),
         'separator',
         {
           label: '削除',
           icon: 'trash',
           danger: true,
-          disabled: !backend.deleteFolder,
+          disabled: !edits.deleteFolder,
           onSelect: () => void removeFolder(f.id),
         },
       ],
@@ -70,17 +69,17 @@ export function useFolderActions() {
         {
           label: 'フォルダ',
           icon: 'folder',
-          disabled: !backend.createFolder,
+          disabled: !edits.createFolder,
           onSelect: () => setCreating({ type: null, label: 'フォルダ', place }),
         },
         ...more,
-        ...(backend.folders && kinds().length
+        ...(edits.createExtensionFolder && kinds().length
           ? [
               'separator' as const,
               ...kinds().map((k): MenuAction => ({
                 label: k.name,
                 icon: k.icon ?? 'folder',
-                disabled: !(k.assets ? backend.folders?.create : backend.folders?.createItem),
+                disabled: !(k.assets ? edits.createExtensionFolder : edits.createFolderItem),
                 onSelect: () => setCreating({ type: k.ext, label: k.name, assets: k.assets, place }),
               })),
             ]
@@ -94,7 +93,7 @@ export function useFolderActions() {
         {(f) => (
           <RenameDialog
             name={f.name}
-            onRename={(to) => edits.renameFolder(f.id, to)}
+            onRename={(to) => edits.renameFolder?.(f.id, to)}
             onClose={() => setRenaming(undefined)}
           />
         )}
@@ -106,10 +105,10 @@ export function useFolderActions() {
             create={`${c.label}を作成`}
             onRename={(name) =>
               void (c.type === null
-                ? edits.createFolder(name, c.place)
+                ? edits.createFolder?.(name, c.place)
                 : c.assets
-                  ? edits.createExtensionFolder(c.type, name, c.place)
-                  : edits.createFolderItem(c.type, name, c.place))
+                  ? edits.createExtensionFolder?.(c.type, name, c.place)
+                  : edits.createFolderItem?.(c.type, name, c.place))
             }
             onClose={() => setCreating(undefined)}
           />

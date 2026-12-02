@@ -132,7 +132,8 @@ export function App(props: AppProps) {
     backend,
     persist,
   })
-  const { lib, value, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
+  const { value, setLib, setScreens, setSmartFolders, saveState } = library
+  const { lib, screens, smartFolders } = library.read
   const views = createViews({ lib, screens, smartFolders, linkPlugin: (url) => backend.linkPlugin?.(url) })
   const { labelOf, iconOf, keepOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
@@ -213,7 +214,7 @@ export function App(props: AppProps) {
     mq.addEventListener('change', showPrefs)
     return () => mq.removeEventListener('change', showPrefs)
   })
-  const selection = createSelection((ids) => deleteItems(ids))
+  const selection = createSelection(backend.deleteItem && ((ids) => deleteItems?.(ids)))
   onSettled(() => {
     if (props.notice) notify(props.notice, 'error')
   })
@@ -361,7 +362,7 @@ export function App(props: AppProps) {
   }
   const services: Services = {
     backend,
-    library,
+    library: library.read,
     views,
     nav,
     edits,
@@ -866,7 +867,7 @@ export function App(props: AppProps) {
                                     }
                                     onExport={backend.exportItems && (() => void exportItems(ids(), host))}
                                     onPlugin={(plugin, entry) => void runPlugin(ids(), plugin, entry)}
-                                    onDelete={backend.deleteItem && (() => deleteItems(ids()))}
+                                    onDelete={deleteItems && (() => deleteItems(ids()))}
                                     onClose={() => menu() === m && setMenu(undefined)}
                                   />
                                 </HostProvider>
