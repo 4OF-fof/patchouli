@@ -1,14 +1,4 @@
-import {
-  type Accessor,
-  Show,
-  createContext,
-  createEffect,
-  createSignal,
-  onCleanup,
-  onSettled,
-  untrack,
-  useContext,
-} from 'solid-js'
+import { type Accessor, Show, createContext, createEffect, createSignal, untrack, useContext } from 'solid-js'
 import type { MenuAt } from '../../app/plugins'
 import type { Watch } from '../../app/seen'
 import { isFolderItem, splitType } from '../../model/folder'
@@ -16,9 +6,9 @@ import type { Item } from '../../model/library'
 import { useFormats } from '../../plugins/formats'
 import { useItemUi } from '../../plugins/itemUi'
 import type { Fit } from '../../plugins/types'
-import { type UiApi, loadUi } from '../../plugins/ui'
-import { Icon, type IconRef, Spinner, isElement, useHost } from '@patchouli/ui'
-import { usePlaced } from '../PluginView/placed'
+import type { UiApi } from '../../plugins/ui'
+import { Icon, type IconRef, Spinner, isElement } from '@patchouli/ui'
+import { useScript } from '../PluginView/script'
 import styles from './Thumb.module.css'
 
 const Making = createContext<(id: string) => boolean>(() => false)
@@ -95,33 +85,12 @@ export const cardKey = (it: Item) => `${it.id}:${it.name}:${it.mtime ?? ''}:${it
 /** スクリプトの thumb が描くカードの画像。false を返したら onDecline を呼ぶ。 */
 function ScriptThumb(props: { url: string; api: UiApi; onDecline: () => void }) {
   let el!: HTMLSpanElement
-  let off: (() => void) | undefined
-  let closed = false
-  const host = useHost()
-  const drawn = usePlaced()
-  const decline = () => {
-    if (!closed) props.onDecline()
-  }
-  onSettled(() => {
-    loadUi(props.url)
-      .then(async (mod) => (closed || !mod.thumb ? false : mod.thumb(el, drawn(props.api), host)))
-      .then((r) => {
-        if (r === false) decline()
-        else if (closed) r?.()
-        else off = r ?? undefined
-      })
-      .catch((e: unknown) => {
-        console.warn('カードの画像を描けない', e)
-        decline()
-      })
-  })
-  onCleanup(() => {
-    closed = true
-    try {
-      off?.()
-    } catch (e) {
-      console.warn('カードの画像を閉じられない', e)
-    }
+  useScript({
+    el: () => el,
+    source: () => ({ url: props.url }),
+    pick: (mod, _, place) => mod.thumb && ((e) => mod.thumb?.(e, place(props.api))),
+    onDecline: () => props.onDecline(),
+    onError: () => props.onDecline(),
   })
   return <span ref={el} class={styles.drawn} />
 }

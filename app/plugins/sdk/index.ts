@@ -11,15 +11,13 @@
  * - data-tip 属性を付けた要素にはアプリ本体のツールチップが表示される
  * 独自のスタイルは .module.css に書いて import する。build がクラス名をほかのプラグインや本体と重ならない名前にして script.js に入れ、
  * アプリ本体がスクリプトを読み込むときに画面に入れる。.module.css の型の宣言は css.d.ts にあり、tsconfig の include に足して使う。
+ *
+ * 描画する関数（mount・thumb・hover・embed・render）は、アプリ本体が描画領域を置いた所の文脈の中で呼ぶ。関数の中で render を呼ぶと、
+ * `@patchouli/ui` の部品は描画領域のある窓に出て、useHost はその窓を、useShown は描画領域が見えているかを返す。
+ * await のあとで render を呼ぶときは、関数の先頭で getOwner() を取っておき、runWithOwner に渡して呼ぶ。
  */
 
-import type { Host, IconName } from '@patchouli/ui'
-
-/**
- * 描画領域がある窓。描画する関数の第 3 引数にいまの窓を返す関数（`() => Host`）が渡される。タブを別のウィンドウに出すと変わる。
- * `@patchouli/ui` のポップオーバーやダイアログをその窓に出すには、描く根を `<HostProvider value={host}>` で包む。
- */
-export type { Host }
+import type { IconName } from '@patchouli/ui'
 
 export type SettingValue = boolean | number | string
 
@@ -218,11 +216,11 @@ export interface LinkApi<T extends PluginTypes = PluginTypes> extends OwnApi<T> 
 /** plugin.json の item の links に書いたホスト名の URL を描画する実装。サムネイル・詳細欄・区間データは WASM の link-thumbnail・link-details・link-excerpt が作る。 */
 export interface LinkModule<T extends PluginTypes = PluginTypes> {
   /** 詳細表示を描画する。戻り値の関数は画面を閉じるときに呼ばれる。 */
-  mount?(el: HTMLElement, api: LinkApi<T>, host: () => Host): void | (() => void)
+  mount?(el: HTMLElement, api: LinkApi<T>): void | (() => void)
   /** ショートカットのサムネイルにカーソルを合わせたときのホバー表示を描画する。戻り値の関数はカーソルが離れたときに呼ばれる。 */
-  hover?(el: HTMLElement, api: LinkApi<T>, host: () => Host): void | (() => void)
+  hover?(el: HTMLElement, api: LinkApi<T>): void | (() => void)
   /** ノートへの埋め込み表示を描画する。ショートカットの埋め込みと URL の直接埋め込みの両方で使われる。 */
-  embed?(el: HTMLElement, api: LinkApi<T>, host: () => Host): void | (() => void)
+  embed?(el: HTMLElement, api: LinkApi<T>): void | (() => void)
 }
 
 /** WASM の code の render が返す描画結果。svg は SVG 文字列、png は PNG バイト列。 */
@@ -249,7 +247,7 @@ export interface CodeModule<T extends PluginTypes = PluginTypes> {
    * el 内に描画する。el の幅は本文の幅になり、高さは描画内容に合わせて決まる。戻り値の関数は破棄時に呼ばれる。
    * el 内のクリックやキー入力はノートエディタ側には伝播しない。
    */
-  render(el: HTMLElement, api: CodeApi<T>, host: () => Host): void | (() => void)
+  render(el: HTMLElement, api: CodeApi<T>): void | (() => void)
   /**
    * 内容が変更されたとき（エディタでの編集時や setSource の呼び出し後）に表示を更新する。api.source で最新の内容を取得できる。
    * 省略した場合は render が返したクリーンアップ関数を実行してから再度 render が呼ばれる。
@@ -527,7 +525,7 @@ export interface ScreenModule<T extends PluginTypes = PluginTypes> {
   /** フォルダの右クリックメニューに出す項目名。どのフォルダにも出し、選ぶとこの画面を開いて api.entry().folder でそのフォルダを受け取る。 */
   folderMenu?: string
   /** el 内に画面を描画する。el は画面全体の領域を持ち、溢れた内容はスクロール可能になる。戻り値の関数は画面を閉じるときに呼ばれる。 */
-  mount(el: HTMLElement, api: ScreenApi<T>, host: () => Host): void | (() => void)
+  mount(el: HTMLElement, api: ScreenApi<T>): void | (() => void)
 }
 
 /** ノートの / メニューに追加する項目。plugin.json の note の type が必要。 */
@@ -557,7 +555,7 @@ export interface InspectModule<T extends PluginTypes = PluginTypes> {
   /** 節の見出し。省略時はプラグインの名前。 */
   label?: string
   /** 節の中身を el 内に描画する。WASM の applies が false を返した素材と、inspect が none を返した素材では呼ばれない。戻り値の関数は詳細欄を閉じるときに呼ばれる。 */
-  mount(el: HTMLElement, api: InspectApi<T>, host: () => Host): void | (() => void)
+  mount(el: HTMLElement, api: InspectApi<T>): void | (() => void)
 }
 
 /** mount の戻り値。関数は画面を閉じるときに呼ばれる。false は「扱わない」。 */
@@ -569,23 +567,23 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
    * plugin.json の item の files と kinds の素材の詳細表示を el 内に描画する。戻り値の関数は画面を閉じるときに呼ばれる。
    * false（または false になる Promise）を返すと、WASM の view が作った画像か、本体が読める形式ならその表示に切り替わる。
    */
-  mount?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
+  mount?(el: HTMLElement, api: Api<T>): Mounted | Promise<Mounted>
   /**
    * 一覧のカードのサムネイルを el 内に描画する。item の files と kinds の素材で使い、WASM の thumbnail の画像より優先する。フォルダの素材のカードでは、枠の中（表紙・名前・種類など）をすべて描く。
    * el はカードの大きさを持ち、枠はアプリ本体が描く。カードはボタンなので、操作できる要素は置かない。戻り値の関数は、カードが破棄されるときと、素材の名前や中身が変わって描き直す前に呼ばれる。
    * false（または false になる Promise）を返すと、WASM の thumbnail の画像に切り替わる。フォルダの素材では、その画像を表紙にしてアプリ本体が名前と種類を添える。
    */
-  thumb?(el: HTMLElement, api: Api<T>, host: () => Host): Mounted | Promise<Mounted>
+  thumb?(el: HTMLElement, api: Api<T>): Mounted | Promise<Mounted>
   /**
    * サムネイルにカーソルを合わせたときのホバー表示を el 内に描画する。戻り値の関数はカーソルが離れたときに呼ばれる。
    * カーソルが乗っている 1 枚に対してのみ呼ばれるため、動画や音声の再生も可能。
    */
-  hover?(el: HTMLElement, api: Api<T>, host: () => Host): void | (() => void)
+  hover?(el: HTMLElement, api: Api<T>): void | (() => void)
   /**
    * ノートへの埋め込み表示を el 内に描画する。el の幅は本文の幅になり、高さは描画内容に合わせて決まる。
    * 戻り値の関数は埋め込み要素が破棄されるときに呼ばれる。
    */
-  embed?(el: HTMLElement, api: Api<T>, host: () => Host): void | (() => void)
+  embed?(el: HTMLElement, api: Api<T>): void | (() => void)
   /** item の links の実装。 */
   links?: LinkModule<T>
   /** 画面 ID → 画面の実装。ID には英数字・ハイフン・アンダースコアのみ使用可能。 */

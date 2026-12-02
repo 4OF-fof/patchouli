@@ -1,17 +1,14 @@
-import { Show, createSignal, onCleanup, onSettled } from 'solid-js'
+import { Show, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import type { Item } from '../../model/library'
 import { prefs } from '../../model/prefs'
 import { useFormats } from '../../plugins/formats'
 import { useItemUi } from '../../plugins/itemUi'
 import type { Fit } from '../../plugins/types'
-import { loadUi } from '../../plugins/ui'
-import { type Host as UiHost, useHost } from '@patchouli/ui'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
+import { type ScriptOptions, useScript } from '../PluginView/script'
 import styles from './HoverPreview.module.css'
-
-type Draw = (el: HTMLElement, host: () => UiHost) => void | (() => void)
 
 export interface HoverOptions {
   clock?: boolean
@@ -37,10 +34,8 @@ export function useHoverPreview() {
         const p = make(it, ui)
         return (
           <PluginHover
-            draw={async () => {
-              const mod = await loadUi(p.url)
-              return mod.hover && ((el, win) => mod.hover?.(el, p.api, win))
-            }}
+            source={() => p}
+            pick={(mod, _, place) => mod.hover && ((el) => mod.hover?.(el, place(p.api)))}
             fallback={media}
           />
         )
@@ -49,12 +44,8 @@ export function useHoverPreview() {
     if (f?.link && link)
       return () => (
         <PluginHover
-          draw={async () => {
-            const p = await link(it)
-            if (!p) return undefined
-            const mod = await loadUi(p.url)
-            return mod.links?.hover && ((el, win) => mod.links?.hover?.(el, p.api, win))
-          }}
+          source={() => link(it)}
+          pick={({ links }, p, place) => links?.hover && ((el) => links.hover?.(el, place(p.api)))}
         />
       )
     return media
@@ -144,30 +135,18 @@ export function VideoHover(props: { src: string; fit?: Fit; clock?: boolean }) {
   )
 }
 
-/** スクリプトが hover を書き出していなければ fallback を出す。 */
-function PluginHover(props: { draw: () => Promise<Draw | undefined>; fallback?: () => JSX.Element }) {
+/** スクリプトが hover を書き出していないか、描くのに失敗したら fallback を出す。 */
+function PluginHover<S extends { url: string }>(
+  props: Pick<ScriptOptions<S>, 'source' | 'pick'> & { fallback?: () => JSX.Element },
+) {
   let el!: HTMLSpanElement
-  let off: (() => void) | undefined
-  let closed = false
-  const host = useHost()
   const [fallen, setFallen] = createSignal(false)
-  onSettled(() => {
-    props
-      .draw()
-      .then((draw) => {
-        if (closed) return
-        if (draw) off = draw(el, host) ?? undefined
-        else setFallen(true)
-      })
-      .catch((e: unknown) => console.warn('ホバー表示を描けない', e))
-  })
-  onCleanup(() => {
-    closed = true
-    try {
-      off?.()
-    } catch (e) {
-      console.warn('ホバー表示を閉じられない', e)
-    }
+  useScript({
+    el: () => el,
+    source: () => props.source(),
+    pick: (mod, s, place) => props.pick(mod, s, place),
+    onDecline: () => setFallen(true),
+    onError: () => setFallen(true),
   })
   return (
     <Show when={!fallen()} fallback={props.fallback?.()}>

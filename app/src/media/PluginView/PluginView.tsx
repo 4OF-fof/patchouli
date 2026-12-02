@@ -1,10 +1,9 @@
-import { Show, createEffect, createSignal, onCleanup, onSettled } from 'solid-js'
-import type { CodeApi, CodeModule, InspectApi, LinkApi, Mounted, ScreenApi } from '../../../plugins/sdk'
-import { type UiApi, holdStyle, loadUi, scriptFailed } from '../../plugins/ui'
-import { onFailureIn } from '../../plugins/shared'
-import { Menu, isElement, useHost } from '@patchouli/ui'
+import { Show, createEffect, createSignal, onSettled } from 'solid-js'
+import type { CodeApi, CodeModule, InspectApi, LinkApi, ScreenApi } from '../../../plugins/sdk'
+import type { UiApi, UiModule } from '../../plugins/ui'
+import { Menu, isElement } from '@patchouli/ui'
 import { message } from '../../model/busy'
-import { usePlaced } from './placed'
+import { type Place, type ScriptDraw, useScript } from './script'
 import styles from './PluginView.module.css'
 
 export type PluginViewProps = {
@@ -37,9 +36,6 @@ const optionsOf = (s: HTMLSelectElement) =>
 export function PluginView(props: PluginViewProps) {
   let root!: HTMLDivElement
   let el!: HTMLDivElement
-  // プラグインの描く根は本体と別の render なので、部品を出す窓は描く関数に渡す
-  const host = useHost()
-  const drawn = usePlaced()
   const [error, setError] = createSignal<string>()
   // プラグインが描いた素の select は、OS の一覧の代わりに本体の一覧で開く。値と input・change は素の select と同じに扱う
   const [picking, setPicking] = createSignal<HTMLSelectElement>()
@@ -84,28 +80,47 @@ export function PluginView(props: PluginViewProps) {
     root.addEventListener('click', onSelectClick, true)
     root.addEventListener('keydown', onSelectKey, true)
   })
-  let unmount: (() => void) | undefined
-  let release: (() => void) | undefined
-  let closed = false
-  const close = () => {
-    try {
-      unmount?.()
-    } catch (e) {
-      console.warn('プラグインの表示を閉じられない', e)
-    }
-    unmount = undefined
-  }
   const [code, setCode] = createSignal<CodeModule>()
-  onSettled(() =>
-    onFailureIn(el, (e) => {
-      if (closed) return
-      scriptFailed(props.url, e)
+  /** 描く関数を選ぶ。ないときは、何がないかを知らせる */
+  const drawOf = (mod: UiModule, place: Place): ScriptDraw => {
+    const draw = props.draw ?? 'mount'
+    const what = draw === 'mount' ? '詳細表示' : '埋め込み表示'
+    if (props.code !== undefined) {
+      const c = mod.code?.[props.code]
+      if (!c) throw new Error(`コードブロックの関数（code.${props.code}.render）が見つかりません`)
+      setCode(() => c)
+      return (e) => c.render(e, place(props.api))
+    }
+    if (props.screen !== undefined) {
+      const screen = mod.screens?.[props.screen]
+      if (!screen) throw new Error(`画面の関数（screens.${props.screen}.mount）が見つかりません`)
+      return (e) => screen.mount(e, place(props.api))
+    }
+    if (props.inspect) {
+      const inspect = mod.inspect
+      if (!inspect) throw new Error('詳細欄の関数（inspect.mount）が見つかりません')
+      return (e) => inspect.mount(e, place(props.api))
+    }
+    if (props.link) {
+      const fn = mod.links?.[draw]
+      if (!fn) throw new Error(`URL の${what}の関数（links.${draw}）が見つかりません`)
+      return (e) => fn(e, place(props.api))
+    }
+    const fn = mod[draw]
+    if (!fn) throw new Error(`${what}の関数（${draw}）が見つかりません`)
+    return (e) => fn(e, place(props.api))
+  }
+  const script = useScript({
+    el: () => el,
+    source: () => ({ url: props.url }),
+    pick: (mod, _, place) => drawOf(mod, place),
+    onDecline: () => props.onDecline?.(),
+    onError: (e) => {
       setCode(undefined)
-      close()
-      el.replaceChildren()
       setError(`プラグインの表示に失敗しました：${message(e)}`)
-    }),
-  )
+    },
+    onSettle: () => props.onReady?.(),
+  })
   const codeApi = () => (props.code !== undefined ? props.api : undefined)
   createEffect(
     () => codeApi()?.source,
@@ -113,82 +128,11 @@ export function PluginView(props: PluginViewProps) {
       const c = code()
       const api = codeApi()
       if (!c || !api) return
-      try {
-        if (c.update) c.update(el, drawn(api))
-        else {
-          unmount?.()
-          el.replaceChildren()
-          unmount = c.render(el, drawn(api), host) ?? undefined
-        }
-      } catch (e) {
-        scriptFailed(props.url, e)
-        setError(`プラグインの表示に失敗しました：${message(e)}`)
-      }
+      if (c.update) script.run((e) => c.update?.(e, script.place(api)))
+      else script.redraw((e) => c.render(e, script.place(api)))
     },
     { defer: true },
   )
-  /** mount の戻り値を待ち、閉じる関数を持つか、false なら onDecline を呼ぶ。 */
-  const settle = async (r: Mounted | Promise<Mounted>) => {
-    const done = await r
-    if (done === false) {
-      if (!closed) {
-        el.replaceChildren()
-        props.onDecline?.()
-      }
-      return
-    }
-    if (closed) done?.()
-    else unmount = done ?? undefined
-  }
-  onSettled(() => {
-    const draw = props.draw ?? 'mount'
-    const what = draw === 'mount' ? '詳細表示' : '埋め込み表示'
-    let loaded = false
-    loadUi(props.url)
-      .then(async (mod) => {
-        loaded = true
-        if (closed) return
-        release = holdStyle(props.url)
-        if (props.code !== undefined) {
-          const c = mod.code?.[props.code]
-          if (!c) throw new Error(`コードブロックの関数（code.${props.code}.render）が見つかりません`)
-          unmount = c.render(el, drawn(props.api), host) ?? undefined
-          setCode(() => c)
-          return
-        }
-        if (props.screen !== undefined) {
-          const screen = mod.screens?.[props.screen]
-          if (!screen) throw new Error(`画面の関数（screens.${props.screen}.mount）が見つかりません`)
-          unmount = screen.mount(el, drawn(props.api), host) ?? undefined
-          return
-        }
-        if (props.inspect) {
-          if (!mod.inspect) throw new Error('詳細欄の関数（inspect.mount）が見つかりません')
-          unmount = mod.inspect.mount(el, drawn(props.api), host) ?? undefined
-          return
-        }
-        if (props.link) {
-          const fn = mod.links?.[draw]
-          if (!fn) throw new Error(`URL の${what}の関数（links.${draw}）が見つかりません`)
-          unmount = fn(el, drawn(props.api), host) ?? undefined
-          return
-        }
-        const fn = mod[draw]
-        if (!fn) throw new Error(`${what}の関数（${draw}）が見つかりません`)
-        await settle(fn(el, drawn(props.api), host))
-      })
-      .catch((e: unknown) => {
-        // 読み込みの失敗は loadUi が知らせる
-        if (loaded) scriptFailed(props.url, e)
-        setError(`プラグインの表示に失敗しました：${message(e)}`)
-      })
-      .finally(() => closed || props.onReady?.())
-  })
-  onCleanup(() => {
-    closed = true
-    close()
-    release?.()
-  })
   return (
     <div ref={root} class={`${styles.root} ${props.class ?? ''}`}>
       {/* 埋め込みは中身の高さで並べるので、本文のスクロールを止めないよう送る枠にしない */}
