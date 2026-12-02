@@ -20,7 +20,6 @@ export {
   eachHost,
   hostOf,
   openHosts,
-  setCover,
   useDocumentEvent,
   useHost,
   useWindowEvent,

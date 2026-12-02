@@ -4,7 +4,7 @@ import type { BrowserActions } from '../../backend/types'
 import { Button, IconButton, useHost, useShown } from '@patchouli/ui'
 import { useTabDim, useTabFocus } from '@patchouli/frame'
 import { useSound } from '../../shell/sound'
-import { coverPage, onLayout, pagePointer, setHole } from './layer'
+import { onLayout, pagePointer, setHole } from './layer'
 import styles from './WebPage.module.css'
 
 export interface WebPageProps {
@@ -193,7 +193,7 @@ function Page(props: WebPageProps) {
       </Show>
       <Show when={popup()}>
         {(url) => (
-          <div ref={coverPage} class={styles.popup} role="alertdialog" aria-label="新しいウィンドウ">
+          <div data-cover class={styles.popup} role="alertdialog" aria-label="新しいウィンドウ">
             <p>ページが新しいウィンドウを開こうとしています</p>
             <span class={styles.popupUrl} title={url()}>
               {url()}

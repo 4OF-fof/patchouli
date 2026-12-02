@@ -1,7 +1,6 @@
 import { Show, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton, eachHost, useKeys, winOf } from '@patchouli/ui'
-import { coverPage } from '../../media/WebPage/layer'
 import type { SplitSide } from '@patchouli/frame'
 import styles from './Peek.module.css'
 
@@ -47,10 +46,8 @@ export function Peek(props: PeekProps) {
   })
   return (
     <div
-      ref={(el) => {
-        layer = el
-        coverPage(el)
-      }}
+      ref={layer}
+      data-cover
       class={styles.ov}
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}

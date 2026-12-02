@@ -59,7 +59,7 @@ for (const file of fs.readdirSync(types, { recursive: true, encoding: 'utf8' }).
 }
 // 本体が画面を組み立てるのに使うものは、プラグインに型を出さない（実行時に渡す名前空間には残る）
 const HOST_ONLY: Record<string, string[]> = {
-  ui: ['setCover', 'raise', 'ScrollbarHost', 'TooltipHost', 'ToastArea', 'ToastAreaProps', 'createToaster', 'Toaster', 'ToastItem'],
+  ui: ['addHost', 'raise','ScrollbarHost', 'TooltipHost', 'ToastArea', 'ToastAreaProps', 'createToaster', 'Toaster', 'ToastItem'],
 }
 for (const [lib, names] of Object.entries(HOST_ONLY)) {
   const index = path.join(types, lib, 'index.d.ts')

@@ -1,7 +1,8 @@
 import { createEffect, createSignal } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { isElement } from '../dom'
-import { coverLayer, useHost } from '../host'
+import { useHost } from '../host'
+import { onTop } from '../onTop'
 import { place } from '../Popover/place'
 import { msOf } from '@patchouli/motion'
 import styles from './Tooltip.module.css'
@@ -114,15 +115,7 @@ export function TooltipHost() {
 
   return (
     <Portal mount={host().doc.body}>
-      <div
-        ref={(e) => {
-          el = e
-          if (host().main) coverLayer(e)
-        }}
-        popover="manual"
-        role="tooltip"
-        class={styles.root}
-      >
+      <div ref={el} popover="manual" data-on-top={onTop('tooltip')} role="tooltip" class={styles.root}>
         {label()}
       </div>
     </Portal>

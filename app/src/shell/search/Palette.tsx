@@ -1,6 +1,5 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { coverPage } from '../../media/WebPage/layer'
 import { Chip, Icon, InLayer, Kbd, isHTMLElement, useHost } from '@patchouli/ui'
 import { useLeaving } from '@patchouli/motion'
 import styles from './Palette.module.css'
@@ -64,10 +63,7 @@ export function Palette(props: PaletteProps) {
     <Portal mount={host().doc.body}>
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 背景を押して閉じる。キーボードでは Esc で閉じる */}
       <dialog
-        ref={(e) => {
-          el = e
-          if (host().main) coverPage(e)
-        }}
+        ref={el}
         class={styles.root}
         aria-label={props.label}
         onCancel={(e) => {

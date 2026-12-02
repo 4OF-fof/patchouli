@@ -6,14 +6,14 @@ import { DesktopFrame } from './DesktopFrame'
 import { ScrollbarHost, TooltipHost } from '@patchouli/ui'
 import { connect } from '@patchouli/frame'
 import { type Opened, pickBackend } from './backend'
-import { coverPage, pagePointer } from './media/WebPage/layer'
+import { pagePointer } from './media/WebPage/layer'
 import { applyPrefs, prefs } from './model/prefs'
 import { LibraryError } from './shell/frame/LibraryError'
 import { LibraryLoading } from './shell/frame/LibraryLoading'
 import './index.css'
 
 const root = document.getElementById('root')!
-connect({ cover: coverPage, pointer: pagePointer })
+connect({ pointer: pagePointer })
 
 let shown: (() => void) | undefined
 

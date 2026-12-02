@@ -1,5 +1,4 @@
 import { type IconName, Menu } from '@patchouli/ui'
-import { cover } from '../connect'
 import type { PaneDir, Rect } from './split'
 import styles from './PaneMenu.module.css'
 
@@ -49,7 +48,7 @@ const pct = (v: number) => `${v * 100}%`
 export function PaneHint(props: { rect: Rect }) {
   return (
     <div
-      ref={cover}
+      data-cover
       class={styles.hint}
       style={{
         left: pct(props.rect.x),

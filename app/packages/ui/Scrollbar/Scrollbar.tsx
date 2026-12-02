@@ -237,6 +237,7 @@ export function ScrollbarHost() {
           <div
             ref={el}
             popover={layer() ? undefined : 'manual'}
+            data-cover="contents"
             class={styles.root}
             data-layer={!!layer() || undefined}
             data-axis={y() ? 'y' : 'x'}

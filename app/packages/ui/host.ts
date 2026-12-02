@@ -109,15 +109,3 @@ export function useDocumentEvent<K extends keyof DocumentEventMap>(
     },
   )
 }
-
-let cover: (el: HTMLElement) => void = () => {}
-
-/**
- * ダイアログ・ポップオーバー・ツールチップ・通知など、本体の窓の top layer に出した要素を知らせる関数を登録する。
- * 画面の下に別の表示（外のページなど）を置く使う側が、その上に要素を出すために使う。
- */
-export const setCover = (f: (el: HTMLElement) => void) => {
-  cover = f
-}
-
-export const coverLayer = (el: HTMLElement) => cover(el)

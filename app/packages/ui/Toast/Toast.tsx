@@ -3,7 +3,8 @@ import { type JSX, Portal } from '@solidjs/web'
 import { LeavingProvider, createPresence, enter, useLeaving } from '@patchouli/motion'
 import { Icon, type IconName } from '../Icon/Icon'
 import { isHTMLElement, isNode, requestFrame, winOf } from '../dom'
-import { coverLayer, hostOf, openHosts, useHost } from '../host'
+import { hostOf, openHosts, useHost } from '../host'
+import { onTop } from '../onTop'
 import type { ToastInit, ToastItem, ToastLevel } from './toaster'
 import styles from './Toast.module.css'
 
@@ -33,20 +34,16 @@ export interface ToastProps {
   onDismiss: (acted?: boolean) => void
 }
 
-/** 通知 1 つ。外のページより前に出す。 */
+/** 通知 1 つ。 */
 export function Toast(props: ToastProps) {
-  const host = useHost()
   const leaving = useLeaving()
   const level = () => props.toast.level ?? 'info'
   let el!: HTMLDivElement
-  // 通知の層は新しい通知を上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す
+  // 通知の層はほかの要素の上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す
   onSettled(() => enter(el, 'drop'))
   return (
     <div
-      ref={(e) => {
-        el = e
-        if (host().main) coverLayer(e)
-      }}
+      ref={el}
       class={[styles.toast, styles[level()]]}
       data-leaving={leaving() || undefined}
       role={level() === 'error' ? 'alert' : 'status'}
@@ -148,19 +145,17 @@ export function ToastArea(props: ToastAreaProps) {
     })
     sized.observe(a)
   }
-  // あとから開いたダイアログやメニューの下にならないよう、出し直して上に重ねる
-  const raise = () => {
-    if (el.matches(':popover-open')) el.hidePopover()
-    el.showPopover()
+  const show = () => {
+    if (!el.matches(':popover-open')) el.showPopover()
     place()
   }
-  /** 本体を読み直す。lift のときは上に重ね直す。ほかの窓に移るときは、移ってから出す */
-  function relocate(lift = false) {
+  /** 本体を読み直す。open のときは閉じていれば出す。ほかの窓に移るときは、移ってから出す */
+  function relocate(open = false) {
     const a = untrack(() => props.anchor)
     follow(a?.isConnected && hostOf(winOf(a)) ? a : undefined)
     const to = anchor?.ownerDocument ?? host().doc
     if (to !== el.ownerDocument) setDoc(to)
-    else if (lift && any()) raise()
+    else if (open && any()) show()
     else if (el.matches(':popover-open')) place()
   }
   // 操作中の所が変わっても動かさないが、置いていた本体が隠れたら読み直す。隠れるのは少し遅れることがあるので、次の描画の前に見る
@@ -182,7 +177,7 @@ export function ToastArea(props: ToastAreaProps) {
         relocate()
         return undefined
       }
-      if (el.ownerDocument === d && any()) raise()
+      if (el.ownerDocument === d && any()) show()
       const win = winOf(d)
       const resize = () => {
         if (el.matches(':popover-open')) place()
@@ -229,6 +224,8 @@ export function ToastArea(props: ToastAreaProps) {
       <div
         ref={el}
         popover="manual"
+        data-on-top={onTop('toast')}
+        data-cover="contents"
         class={styles.area}
         onPointerEnter={hold}
         onPointerLeave={release}

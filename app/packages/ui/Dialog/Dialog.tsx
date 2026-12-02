@@ -1,6 +1,6 @@
 import { Show, createEffect, createUniqueId, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { coverLayer, useHost } from '../host'
+import { useHost } from '../host'
 import { Button } from '../Button/Button'
 import { InLayer } from '../Popover/Popover'
 import { useLeaving } from '@patchouli/motion'
@@ -35,10 +35,7 @@ export function Dialog(props: DialogProps) {
   return (
     <Portal mount={host().doc.body}>
       <dialog
-        ref={(e) => {
-          el = e
-          if (host().main) coverLayer(e)
-        }}
+        ref={el}
         class={styles.root}
         role={props.alert ? 'alertdialog' : undefined}
         aria-labelledby={`${id}-title`}

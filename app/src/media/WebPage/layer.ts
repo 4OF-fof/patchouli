@@ -1,34 +1,41 @@
-import { createSignal, getOwner, isDisposed, onCleanup, runWithOwner } from 'solid-js'
+import { createSignal } from 'solid-js'
 import type { BrowserActions, PageLayer } from '../../backend/types'
 
 /**
  * 外のページは本体の画面の下に置き、本体の画面に開けた穴から見せる。
  * 穴の上に重ねる表示は穴を塞いで、本体の画面のまま前に出す。
  * どちらも描く順（重ねる表示の中のページは、その表示のあと）に並べて送る。
+ * 重ねる表示は、top layer に出ているもの（ダイアログ・ポップオーバー・通知など）と、data-cover を付けたものを毎回拾う。
+ * data-cover="contents" を付けたものは、それ自体は透けているとみなし、子を重ねる表示にする。
  */
 const holes = new Map<string, { el: HTMLElement; browser: BrowserActions }>()
-const covers = new Set<HTMLElement>()
+const COVERS = ':popover-open, dialog[open], [data-cover]'
 let frame = 0
 let sent = ''
 let last: BrowserActions | undefined
 const moved = new Set<() => void>()
 
-// タブごと別のウィンドウに移った表示は、本体の画面の穴を塞がない
-const shown = (el: HTMLElement) =>
-  el.isConnected &&
-  el.ownerDocument === document &&
-  el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+// 別のウィンドウの表示は本体の窓の document にないので拾わない
+const coversNow = () => [
+  ...new Set(
+    [...document.querySelectorAll<HTMLElement>(COVERS)]
+      .flatMap((el) => (el.dataset.cover === 'contents' ? [...el.children] : [el]))
+      .filter((el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })),
+  ),
+]
 
-const depth = (el: HTMLElement) => {
-  let n = 0
-  for (const c of covers) if (c !== el && c.contains(el)) n++
-  return n
-}
+/** 大きさの変化を見ている重ねる表示 */
+let observed = new Set<Element>()
 
 const collect = (): PageLayer[] => {
-  const items = [
+  const covers = coversNow()
+  for (const el of covers) if (!observed.has(el)) sized.observe(el)
+  for (const el of observed) if (!covers.includes(el)) sized.unobserve(el)
+  observed = new Set(covers)
+  const depth = (el: Element) => covers.filter((c) => c !== el && c.contains(el)).length
+  const items: { el: Element; hole: boolean }[] = [
     ...[...holes.values()].map(({ el }) => ({ el, hole: true })),
-    ...[...covers].filter(shown).map((el) => ({ el, hole: false })),
+    ...covers.map((el) => ({ el, hole: false })),
   ]
   return items
     .map((it) => ({ ...it, depth: depth(it.el) }))
@@ -107,6 +114,7 @@ const watch = () => {
   window.addEventListener('resize', kick)
   document.addEventListener('transitionend', kick, true)
   document.addEventListener('animationend', kick, true)
+  document.addEventListener('toggle', kick, true)
   document.addEventListener('pointerout', left)
   document.addEventListener('pointerover', stopAsking)
   changed.observe(document.body, { subtree: true, childList: true, attributes: true })
@@ -118,6 +126,9 @@ const unwatch = () => {
   window.removeEventListener('resize', kick)
   document.removeEventListener('transitionend', kick, true)
   document.removeEventListener('animationend', kick, true)
+  document.removeEventListener('toggle', kick, true)
+  for (const el of observed) sized.unobserve(el)
+  observed = new Set()
   document.removeEventListener('pointerout', left)
   document.removeEventListener('pointerover', stopAsking)
   stopAsking()
@@ -144,24 +155,4 @@ export function setHole(key: string, el: HTMLElement | undefined, browser?: Brow
     watch()
   } else holes.delete(key)
   kick()
-}
-
-/** 外のページより前に出す表示。作ったときに呼ぶと、消えるときに外す。部品の外で呼んだときは、返す関数で外す。 */
-export function coverPage(el: HTMLElement) {
-  covers.add(el)
-  sized.observe(el)
-  kick()
-  const uncover = () => {
-    covers.delete(el)
-    sized.unobserve(el)
-    kick()
-  }
-  const owner = getOwner()
-  if (!owner) return uncover
-  // ref の中では onCleanup を呼べないので、抜けてから作った側に付ける
-  queueMicrotask(() => {
-    if (isDisposed(owner)) uncover()
-    else runWithOwner(owner, () => onCleanup(uncover))
-  })
-  return uncover
 }

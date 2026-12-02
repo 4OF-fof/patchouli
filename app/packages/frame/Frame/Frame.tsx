@@ -2,7 +2,7 @@ import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton, Slide, useHost, useKeys, useWindowEvent } from '@patchouli/ui'
 import { msOf, reduced } from '@patchouli/motion'
-import { cover, underPointer } from '../connect'
+import { underPointer } from '../connect'
 import { type WindowControls, useWindowControls } from '../window/controls'
 import { WindowButtons } from './WindowButtons'
 import styles from './Frame.module.css'
@@ -158,10 +158,8 @@ export function Frame(props: FrameProps) {
         </Show>
         <Show when={floating()}>
           <div
-            ref={(e) => {
-              float = e
-              if (host().main) cover(e)
-            }}
+            ref={float}
+            data-cover
             class={styles.float}
             data-closing={closing() || undefined}
             onAnimationEnd={(e) => {
