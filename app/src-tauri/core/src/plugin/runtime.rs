@@ -38,7 +38,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 19, 1);
+const WIT_VERSION: (u64, u64, u64) = (0, 19, 2);
 
 pub const READ_MAX: u32 = 16 << 20;
 
