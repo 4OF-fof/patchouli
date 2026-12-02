@@ -136,6 +136,11 @@ export const cardGapOf = (size: number) => Math.round((size * 8) / CARD_DEFAULT)
 const SCALE = { S: 0.85, M: 1, L: 1.2 } as const
 const NOTE_WIDTH = { narrow: 640, normal: 880, wide: 1080 } as const
 
+const [appearance, setAppearance] = createSignal<{ theme: 'light' | 'dark' }>({ theme: 'dark' })
+
+/** 画面に当てているテーマと配色。当て直すたびに変わるので、CSS 変数の色を JS で読む部品はこれに従って読み直す。 */
+export { appearance }
+
 /** 設定を、ページ全体のテーマと配色と CSS 変数に写す。設定や OS のテーマが変わるたびに呼ぶ。 */
 export const applyPrefs = (p: Prefs, root = document.documentElement) => {
   const theme = themeOf(p)
@@ -144,4 +149,6 @@ export const applyPrefs = (p: Prefs, root = document.documentElement) => {
   applyScheme(schemeOf(p), theme, root)
   root.style.setProperty('--note-scale', String(SCALE[p.noteFont]))
   root.style.setProperty('--note-width', `${NOTE_WIDTH[p.noteWidth]}px`)
+  // 別のウィンドウには、html の属性を MutationObserver が写す。写し終えてから知らせる
+  queueMicrotask(() => setAppearance({ theme }))
 }

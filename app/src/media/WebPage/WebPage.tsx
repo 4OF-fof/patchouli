@@ -3,6 +3,8 @@ import { type JSX, Portal } from '@solidjs/web'
 import type { BrowserActions } from '../../backend/types'
 import { Button, IconButton, useHost, useShown } from '@patchouli/ui'
 import { useTabDim, useTabFocus } from '@patchouli/frame'
+import { token } from '@patchouli/motion'
+import { appearance } from '../../model/prefs'
 import { useSound } from '../../shell/sound'
 import { onLayout, pagePointer, setHole } from './layer'
 import styles from './WebPage.module.css'
@@ -53,7 +55,7 @@ function Page(props: WebPageProps) {
     const on = dim()
     if (!b || (!on && !shaded)) return
     shaded = on
-    const color = on ? getComputedStyle(frame).getPropertyValue('--shade').trim() : null
+    const color = on ? token(frame, '--shade') : null
     b.shade(key, color).catch((e: unknown) => console.warn('外のページを暗くできない', e))
   }
   const sync = () => {
@@ -110,9 +112,9 @@ function Page(props: WebPageProps) {
       if (url) sync()
     },
   )
-  // ページを開き直すと重ねた面が消えるので、開いたページが変わるたびに重ね直す
+  // ページを開き直すと重ねた面が消えるので、開いたページが変わるたびに重ね直す。テーマを変えたら色を読み直す
   createEffect(
-    () => [dim(), at()] as const,
+    () => [dim(), at(), appearance()] as const,
     () => shade(),
   )
   const parts = () => {

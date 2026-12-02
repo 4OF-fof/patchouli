@@ -1,6 +1,8 @@
 import { Loading, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { Icon, startDrag, useSize } from '@patchouli/ui'
+import { token } from '@patchouli/motion'
+import { appearance } from '../../model/prefs'
 import { PlayerBar } from '../PlayerBar/PlayerBar'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
@@ -81,16 +83,6 @@ export function AudioPlayer(props: AudioPlayerProps) {
   const [baseCv, setBaseCv] = createSignal<HTMLCanvasElement>()
   const [doneCv, setDoneCv] = createSignal<HTMLCanvasElement>()
   const stage = useSize(() => (shownArt() ? root() : undefined))
-  const [theme, setTheme] = createSignal(0)
-  createEffect(
-    () => !!(root() && shownArt()),
-    (on) => {
-      if (!on) return undefined
-      const mo = new MutationObserver(() => setTheme((n) => n + 1))
-      mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-      return () => mo.disconnect()
-    },
-  )
   createEffect(
     () => {
       const a = shownArt()
@@ -98,12 +90,12 @@ export function AudioPlayer(props: AudioPlayerProps) {
       const s = stage()
       const { w, h } = box()
       const d = path()
-      theme()
+      appearance()
       return { a, r, base, done, s, w, h, d }
     },
     ({ a, r, base, done, s, w, h, d }) => {
       if (!a || !r || !base || !done || !s || !w || !h) return
-      const tone = toneOf(a, getComputedStyle(r).getPropertyValue('--stage').trim())
+      const tone = toneOf(a, token(r, '--stage'))
       const [R, A] = [r.getBoundingClientRect(), area.getBoundingClientRect()]
       paintWave({ base, done }, a, tone, s, { x: A.left - R.left, y: A.top - R.top, w, h }, d)
     },
