@@ -22,6 +22,21 @@ function player(el: HTMLElement, api: LinkApi, fill: boolean) {
     el.textContent = '動画の URL ではありません'
     return undefined
   }
+  // 裏のタブで開くと大きさのないまま読み込まれ、プレーヤーが粗い画質を選ぶので、幅が決まってから作る
+  let stop: (() => void) | undefined
+  const sized = new ResizeObserver((es) => {
+    if (!es.some((e) => e.contentRect.width > 0)) return
+    sized.disconnect()
+    stop = start(el, api, id, fill)
+  })
+  sized.observe(el)
+  return () => {
+    sized.disconnect()
+    stop?.()
+  }
+}
+
+function start(el: HTMLElement, api: LinkApi, id: string, fill: boolean) {
   const frame = document.createElement('iframe')
   frame.src = `${PLAYER}/embed/${encodeURIComponent(id)}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
   frame.title = 'YouTube'
