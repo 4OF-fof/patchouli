@@ -1,9 +1,9 @@
-import { For, Show, type Signal, createMemo, createSignal } from 'solid-js'
+import { For, Show, createMemo } from 'solid-js'
 import { useLibrary } from '../../app/services'
 import { ON } from '../../plugins/labels'
 import type { CommandStatus, PluginStatus } from '../../plugins/types'
 import { PageBar } from '@patchouli/frame'
-import { usePage } from '../../shell/page'
+import { usePage, viewState } from '../../shell/page'
 import { middleClick } from '../../shell/tabs/newTab'
 import { Button, Chip, EmptyState, Icon, Switch } from '@patchouli/ui'
 import { Tabs } from '../collection/Tabs'
@@ -28,13 +28,8 @@ const meta = (p: PluginStatus) =>
     .filter(Boolean)
     .join('・')
 
-// 開いている種類。画面を作り直しても戻らないよう、View ごとに持つ
-const groups = new WeakMap<PluginsView, Signal<Group>>()
-const groupOf = (v: PluginsView) => {
-  const g = groups.get(v) ?? createSignal<Group>('all')
-  groups.set(v, g)
-  return g
-}
+/** 開いている種類。 */
+const groupOf = viewState<PluginsView, Group>(() => 'all')
 
 /** プラグインと外部ツールの一覧。カードを押すと詳細の page を開く。 */
 export function PluginsPage(props: { view: PluginsView }) {

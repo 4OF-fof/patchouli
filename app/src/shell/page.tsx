@@ -1,4 +1,4 @@
-import { type Accessor, type Component, createContext, useContext } from 'solid-js'
+import { type Accessor, type Component, type Signal, createContext, createSignal, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import type { Tab } from '../app/view'
 import type { Library } from '../model/library'
@@ -75,4 +75,17 @@ export function usePage() {
   const p = useContext(Context)
   if (!p) throw new Error('PageProvider が置かれていません')
   return p
+}
+
+/**
+ * View ごとに持つ UI の状態（開いているタブ・検索語・動いた位置など）を作る。View に書くと画面が作り直されるので、View を鍵に別に持つ。
+ * モジュールの直下で作り、画面では View を渡して同じシグナルを受け取る。画面の外（タブの名前など）からも引ける
+ */
+export function viewState<V extends object, T>(init: (v: V) => Exclude<T, Function>): (v: V) => Signal<T> {
+  const kept = new WeakMap<V, Signal<T>>()
+  return (v) => {
+    let s = kept.get(v)
+    if (!s) kept.set(v, (s = createSignal<T>(init(v))))
+    return s
+  }
 }

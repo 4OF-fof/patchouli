@@ -1,4 +1,4 @@
-import { type Component, For, type Signal, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
+import { type Component, For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { version } from '../../../package.json'
 import { reload } from '../../app/plugins'
@@ -19,6 +19,7 @@ import { createBusy, message } from '../../model/busy'
 import { schemes, setSchemes } from '../../model/colorScheme'
 import { prefs, screenStart, setPrefs, themeOf } from '../../model/prefs'
 import { PageBar } from '@patchouli/frame'
+import { viewState } from '../../shell/page'
 import { Button, type ChoiceOption, Input, Segmented, Select, Switch } from '@patchouli/ui'
 import { Tabs } from '../collection/Tabs'
 import type { SettingsView } from '.'
@@ -150,13 +151,9 @@ const viewEntries = (): Entry[] => [
 
 const progressLabel = (p: AutoTagProgress) => `${p.file}: ${Math.floor((p.done / p.total) * 100)}%`
 
-// 開いているタブと検索語。画面を作り直しても戻らないよう、View ごとに持つ
-const kept = new WeakMap<SettingsView, { tab: Signal<Tab>; query: Signal<string> }>()
-const keptOf = (v: SettingsView) => {
-  const k = kept.get(v) ?? { tab: createSignal<Tab>('general'), query: createSignal('') }
-  kept.set(v, k)
-  return k
-}
+/** 開いているタブと検索語。 */
+const tabOf = viewState<SettingsView, Tab>(() => 'general')
+const queryOf = viewState<SettingsView, string>(() => '')
 
 /** 設定。カテゴリをタブで切り替え、検索するとすべてのカテゴリから当たった項目を出す。 */
 export function SettingsPage(props: { view: SettingsView }) {
@@ -168,10 +165,8 @@ export function SettingsPage(props: { view: SettingsView }) {
   const { busy, error, setError, run } = createBusy()
   const [done, setDone] = createSignal<string>()
   let panel: HTMLDivElement | undefined
-  const {
-    tab: [tab, setTab],
-    query: [query, setQuery],
-  } = keptOf(props.view)
+  const [tab, setTab] = tabOf(props.view)
+  const [query, setQuery] = queryOf(props.view)
 
   const [app, setApp] = createSignal<AppSettings>()
   const [startup, setStartup] = createSignal<boolean>()
