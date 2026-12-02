@@ -2,7 +2,7 @@ import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { isElement, isNode, requestFrame } from '../dom'
 import { startDrag } from '../drag'
-import { useHost } from '../host'
+import { useDocumentEvent, useHost, useWindowEvent } from '../host'
 import { useResize } from '../size'
 import styles from './Scrollbar.module.css'
 
@@ -151,20 +151,13 @@ export function ScrollbarHost() {
   // 列の開け閉めなどで要素の大きさが変わったら、つまみを要素の端に合わせ直す
   const sized = useResize(() => show(bar()))
 
-  createEffect(host, ({ doc, win }) => {
-    doc.addEventListener('scroll', onScroll, { capture: true, passive: true })
-    doc.addEventListener('pointermove', onMove, { passive: true })
-    doc.addEventListener('pointerout', onLeave)
-    win.addEventListener('resize', hide)
-    return () => {
-      clearTimeout(idle)
-      frame?.()
-      frame = undefined
-      doc.removeEventListener('scroll', onScroll, true)
-      doc.removeEventListener('pointermove', onMove)
-      doc.removeEventListener('pointerout', onLeave)
-      win.removeEventListener('resize', hide)
-    }
+  useDocumentEvent('scroll', onScroll, { capture: true, passive: true })
+  useDocumentEvent('pointermove', onMove, { passive: true })
+  useDocumentEvent('pointerout', onLeave)
+  useWindowEvent('resize', hide)
+  onCleanup(() => {
+    clearTimeout(idle)
+    frame?.()
   })
   createEffect(
     () => bar()?.el,

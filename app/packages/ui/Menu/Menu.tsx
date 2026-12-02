@@ -7,7 +7,7 @@ import { Kbd } from '../Kbd/Kbd'
 import { Popover } from '../Popover/Popover'
 import type { Align, Side } from '../Popover/place'
 import { moveFocus } from '../rove'
-import { msOf } from '@patchouli/motion'
+import { useDelay } from '../delayed'
 import styles from './Menu.module.css'
 
 export interface MenuAction {
@@ -98,7 +98,7 @@ function MenuList(props: MenuListProps) {
   let el!: HTMLDivElement
   const [sub, setSub] = createSignal<number>()
   let byKey = false
-  let closing: ReturnType<typeof setTimeout> | undefined
+  const closing = useDelay()
 
   const items = () =>
     [...el.querySelectorAll<HTMLElement>('[role^="menuitem"]')].filter(
@@ -108,7 +108,7 @@ function MenuList(props: MenuListProps) {
   const move = (to: number | 'first' | 'last') => moveFocus(items(), to, { wrap: true })
 
   const openSub = (i: number | undefined, key: boolean) => {
-    clearTimeout(closing)
+    closing.cancel()
     byKey = key
     setSub(i)
   }
@@ -117,8 +117,7 @@ function MenuList(props: MenuListProps) {
     item.focus({ preventScroll: true })
     if (i !== undefined) return openSub(i, false)
     if (sub() === undefined) return
-    clearTimeout(closing)
-    closing = setTimeout(() => setSub(undefined), msOf(el, '--delay-hover-close'))
+    closing('--delay-hover-close', () => setSub(undefined))
   }
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -180,7 +179,7 @@ function MenuList(props: MenuListProps) {
       class={styles.menu}
       onKeyDown={onKeyDown}
       onPointerOver={(e) => {
-        if (isElement(e.target) && e.target.closest('[role="menu"]') !== el) clearTimeout(closing)
+        if (isElement(e.target) && e.target.closest('[role="menu"]') !== el) closing.cancel()
       }}
       onContextMenu={(e) => e.preventDefault()}
     >

@@ -2,7 +2,7 @@ import { createContext, createEffect, omit, onSettled, useContext } from 'solid-
 import { type JSX, Portal } from '@solidjs/web'
 import { isHTMLElement, isNode, winOf } from '../dom'
 import { swallowClick } from '../drag'
-import { useHost } from '../host'
+import { useDocumentEvent, useHost, useWindowEvent } from '../host'
 import { useResize } from '../size'
 import { useLeave } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
@@ -145,39 +145,29 @@ export function Popover(props: PopoverProps) {
   const onBlur = () => props.onClose()
 
   const sized = useResize(reposition, { sameFrame: true })
-  createEffect(
-    () => (open() ? { host: host(), auto: (props.mode ?? 'auto') === 'auto' } : undefined),
-    (s) => {
-      if (!s) return undefined
-      const { win } = s.host
-      sized.observe(el)
-      win.addEventListener('scroll', onScroll, { capture: true, passive: true })
-      win.addEventListener('resize', follow)
-      if (s.auto) win.addEventListener('blur', onBlur)
-      return () => {
-        sized.unobserve(el)
-        win.removeEventListener('scroll', onScroll, { capture: true })
-        win.removeEventListener('resize', follow)
-        win.removeEventListener('blur', onBlur)
-      }
-    },
-  )
-
-  const onDown = (e: PointerEvent) => {
-    downOnAnchor = inAnchor(e.target)
-  }
-  const onKey = () => {
-    downOnAnchor = false
-  }
-
-  createEffect(host, ({ doc }) => {
-    doc.addEventListener('pointerdown', onDown, true)
-    doc.addEventListener('keydown', onKey, true)
-    return () => {
-      doc.removeEventListener('pointerdown', onDown, true)
-      doc.removeEventListener('keydown', onKey, true)
-    }
+  createEffect(open, (on) => {
+    if (!on) return undefined
+    sized.observe(el)
+    return () => sized.unobserve(el)
   })
+  useWindowEvent('scroll', onScroll, { capture: true, passive: true, when: open })
+  useWindowEvent('resize', follow, { when: open })
+  useWindowEvent('blur', onBlur, { when: () => open() && (props.mode ?? 'auto') === 'auto' })
+
+  useDocumentEvent(
+    'pointerdown',
+    (e) => {
+      downOnAnchor = inAnchor(e.target)
+    },
+    { capture: true },
+  )
+  useDocumentEvent(
+    'keydown',
+    () => {
+      downOnAnchor = false
+    },
+    { capture: true },
+  )
 
   onSettled(() => () => {
     returnFocus()

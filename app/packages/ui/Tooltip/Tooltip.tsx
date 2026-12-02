@@ -1,10 +1,10 @@
 import { createEffect, createSignal } from 'solid-js'
 import { Portal } from '@solidjs/web'
 import { isElement } from '../dom'
-import { useHost } from '../host'
+import { useDocumentEvent, useHost, useWindowEvent } from '../host'
 import { onTop } from '../onTop'
 import { place } from '../Popover/place'
-import { msOf } from '@patchouli/motion'
+import { useDelay } from '../delayed'
 import styles from './Tooltip.module.css'
 
 const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta'])
@@ -23,24 +23,19 @@ export function TooltipHost() {
   let el!: HTMLDivElement
   let over: Element | undefined
   let muted: Element | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const wait = useDelay()
 
   const hide = () => {
-    clearTimeout(timer)
+    wait.cancel()
     setTip(undefined)
   }
-  const later = (t: Element) => {
-    clearTimeout(timer)
-    timer = setTimeout(
-      () => {
-        const text = t.getAttribute('data-tip')
-        if (!text || !t.isConnected) return
-        setLabel(text)
-        setTip({ text, target: t })
-      },
-      msOf(t, '--delay-tooltip'),
-    )
-  }
+  const later = (t: Element) =>
+    wait('--delay-tooltip', () => {
+      const text = t.getAttribute('data-tip')
+      if (!text || !t.isConnected) return
+      setLabel(text)
+      setTip({ text, target: t })
+    })
 
   const onOver = (e: PointerEvent) => {
     const t = tipOf(e.target)
@@ -71,29 +66,15 @@ export function TooltipHost() {
     if (!MODIFIERS.has(e.key)) mute()
   }
 
-  createEffect(host, ({ doc, win }) => {
-    doc.addEventListener('pointerover', onOver)
-    doc.addEventListener('pointerout', onOut)
-    doc.addEventListener('focusin', onFocusIn)
-    doc.addEventListener('focusout', onFocusOut)
-    doc.addEventListener('pointerdown', mute, true)
-    doc.addEventListener('keydown', onKey, true)
-    doc.addEventListener('wheel', mute, { capture: true, passive: true })
-    win.addEventListener('scroll', hide, { capture: true, passive: true })
-    win.addEventListener('blur', mute)
-    return () => {
-      clearTimeout(timer)
-      doc.removeEventListener('pointerover', onOver)
-      doc.removeEventListener('pointerout', onOut)
-      doc.removeEventListener('focusin', onFocusIn)
-      doc.removeEventListener('focusout', onFocusOut)
-      doc.removeEventListener('pointerdown', mute, true)
-      doc.removeEventListener('keydown', onKey, true)
-      doc.removeEventListener('wheel', mute, true)
-      win.removeEventListener('scroll', hide, true)
-      win.removeEventListener('blur', mute)
-    }
-  })
+  useDocumentEvent('pointerover', onOver)
+  useDocumentEvent('pointerout', onOut)
+  useDocumentEvent('focusin', onFocusIn)
+  useDocumentEvent('focusout', onFocusOut)
+  useDocumentEvent('pointerdown', mute, { capture: true })
+  useDocumentEvent('keydown', onKey, { capture: true })
+  useDocumentEvent('wheel', mute, { capture: true, passive: true })
+  useWindowEvent('scroll', hide, { capture: true, passive: true })
+  useWindowEvent('blur', mute)
 
   createEffect(tip, (t) => {
     if (el.matches(':popover-open')) el.hidePopover()

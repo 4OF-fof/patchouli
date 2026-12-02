@@ -1,4 +1,4 @@
-import { Show, createSignal, onCleanup } from 'solid-js'
+import { Show, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { FolderItemCard } from '../../media/FolderItemCard/FolderItemCard'
 import { useSelectArea } from '../../media/Selection/Selection'
@@ -6,7 +6,7 @@ import { Thumb } from '../../media/Thumb/Thumb'
 import { isFolderItem } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
-import { Icon } from '@patchouli/ui'
+import { Icon, useDelay } from '@patchouli/ui'
 import styles from './Tile.module.css'
 
 export interface TileProps {
@@ -19,9 +19,6 @@ export interface TileProps {
   preview?: () => JSX.Element
 }
 
-/** カーソルが通り過ぎただけのカードでは、重ねるものを作らない */
-const PREVIEW_DELAY = 200
-
 const excerptSize = (px: number) => (px < 120 ? 'S' : px < 180 ? 'M' : 'L')
 
 /** 一覧のカード。サムネイルだけを出し、名前は読み上げとツールチップで伝える。 */
@@ -30,16 +27,16 @@ export function Tile(props: TileProps) {
   const id = () => props.item.id
   const on = () => !!area?.sel.has(id())
   const [hovered, setHovered] = createSignal(false)
-  let timer = 0
+  // カーソルが通り過ぎただけのカードでは、重ねるものを作らない
+  const wait = useDelay()
   const enter = () => {
-    clearTimeout(timer)
-    if (props.preview) timer = window.setTimeout(() => setHovered(true), PREVIEW_DELAY)
+    wait.cancel()
+    if (props.preview) wait('--delay-hover-open', () => setHovered(true))
   }
   const leave = () => {
-    clearTimeout(timer)
+    wait.cancel()
     setHovered(false)
   }
-  onCleanup(() => clearTimeout(timer))
   const open = () => props.onOpen()
   return (
     <div

@@ -1,7 +1,7 @@
-import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
+import { Show, createEffect, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { IconButton, Slide, useHost, useKeys, useWindowEvent } from '@patchouli/ui'
-import { finished, msOf } from '@patchouli/motion'
+import { IconButton, Slide, useDelay, useKeys, useWindowEvent } from '@patchouli/ui'
+import { finished } from '@patchouli/motion'
 import { underPointer } from '../connect'
 import { type WindowControls, useWindowControls } from '../window/controls'
 import { WindowButtons } from './WindowButtons'
@@ -32,26 +32,20 @@ type Mode = 'pane' | 'hover'
  * 窓のボタンは page の右上の角に置き、角に来るペインには --frame-start・--frame-end でその幅を渡す。
  */
 export function Frame(props: FrameProps) {
-  const host = useHost()
   const fromFrame = useWindowControls()
   const [hover, setHover] = createSignal(false)
   const [closing, setClosing] = createSignal(false)
   const mode = (): Mode | undefined =>
     !props.sidebar ? undefined : props.sidebarOpen ? 'pane' : hover() ? 'hover' : undefined
   const floating = () => mode() === 'hover'
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const later = (name: `--delay-${string}`, f: () => void) => {
-    clearTimeout(timer)
-    timer = setTimeout(f, msOf(host().doc.documentElement, name))
-  }
-  onCleanup(() => clearTimeout(timer))
+  const later = useDelay()
   const finish = () => {
-    clearTimeout(timer)
+    later.cancel()
     setClosing(false)
     setHover(false)
   }
   const close = () => {
-    clearTimeout(timer)
+    later.cancel()
     if (hover() && !closing()) setClosing(true)
   }
   createEffect(
@@ -78,7 +72,7 @@ export function Frame(props: FrameProps) {
     if (closing()) return
     if (inFloat(x, y)) {
       leaving = false
-      clearTimeout(timer)
+      later.cancel()
     } else if (!leaving) {
       leaving = true
       later('--delay-hover-close', close)
@@ -103,7 +97,7 @@ export function Frame(props: FrameProps) {
     if (e.relatedTarget || mode()) return
     const r = edge?.getBoundingClientRect()
     if (r && e.clientX < r.left + r.width * 2 && e.clientY >= r.top && e.clientY < r.bottom) {
-      clearTimeout(timer)
+      later.cancel()
       setHover(true)
     }
   }
@@ -122,7 +116,7 @@ export function Frame(props: FrameProps) {
       })
     } else if (!inside && opening) {
       opening = false
-      clearTimeout(timer)
+      later.cancel()
     }
   })
   const toggle = () => (
@@ -167,7 +161,7 @@ export function Frame(props: FrameProps) {
             class={styles.edge}
             aria-hidden="true"
             onPointerEnter={() => later('--delay-sidebar-open', () => setHover(true))}
-            onPointerLeave={() => clearTimeout(timer)}
+            onPointerLeave={later.cancel}
           />
         </Show>
       </div>
