@@ -1,7 +1,7 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type Box, type Frames, flip, measure, onReflow, reduced, timing } from '@patchouli/motion'
-import { isHTMLElement, useResize } from '@patchouli/ui'
+import { isHTMLElement, useResize, useVisibleRows } from '@patchouli/ui'
 import styles from './JustifiedList.module.css'
 
 export interface JustifiedListProps<T> {
@@ -27,9 +27,6 @@ interface Row<T> {
   /** 最後の段で、幅いっぱいまで伸ばさないもの。上の段と同じ高さで左に寄せる */
   last: boolean
 }
-
-/** 見えている所の上下に、この画面数分だけ描いておく */
-const AHEAD = 1
 
 /** 加わったカードを出す動き */
 const APPEAR: Frames = { opacity: [0, 1], transform: ['scale(0.9)', 'none'] }
@@ -59,7 +56,6 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   let root!: HTMLDivElement
   const gap = () => props.gap ?? 8
   const [width, setWidth] = createSignal(0)
-  const [view, setView] = createSignal({ top: 0, bottom: 0 })
   let seen: readonly T[] | undefined
   let before: Map<string, Box> | undefined
 
@@ -117,18 +113,22 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   })
   const total = () => Math.max(0, (offsets().at(-1) ?? 0) - gap())
 
-  const range = createMemo(
-    () => {
-      const o = offsets()
-      const { top, bottom } = view()
-      let a = 0
-      while (a < rows().length && (o[a + 1] ?? 0) <= top) a++
-      let b = a
-      while (b < rows().length && (o[b] ?? 0) < bottom) b++
-      return [a, b] as const
+  // 幅が変わって並べ直すときは、見えている所の先頭の段の最初の項目を同じ位置に保つ。
+  // 項目は幅が変わる前に覚えておく。幅が変わるときには、上にある一覧がすでに並び直していることがあるため
+  const visible = useVisibleRows({
+    scroll: () => props.scroll(),
+    count: () => rows().length,
+    offset: (i) => offsets()[i] ?? 0,
+    key: (i) => rows()[i]?.items[0],
+    find: (it) => (it === undefined ? -1 : rows().findIndex((r) => r.items.includes(it))),
+    items: () => props.items,
+    measure: () => {
+      const w = root.clientWidth
+      if (w !== width() && rows().length) visible.hold()
+      setWidth(w)
     },
-    { equals: (x, y) => x[0] === y[0] && x[1] === y[1] },
-  )
+  })
+  const range = visible.range
   const shown = createMemo(() => rows().slice(range()[0], range()[1]))
 
   const elRows = new Map<Element, Row<T>>()
@@ -182,69 +182,17 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     },
   )
 
-  // 幅が変わって並べ直すときは、見えている所の先頭の段の最初の項目を同じ位置に保つ。
-  // 項目は幅が変わる前に覚えておく。幅が変わるときには、上にある一覧がすでに並び直していることがあるため。
-  // スクロールしていなければ、最初に覚えた項目を使い続ける。
-  // 並べ直すたびに段の先頭の項目で覚え直すと、列の開け閉めをくり返すうちに前へずれていく
-  let anchor: { item: T; d: number; top: number; items: readonly T[] } | undefined
-  let keep = false
-  const visibleTop = (s: HTMLElement) => s.getBoundingClientRect().top - root.getBoundingClientRect().top
-  const anchorAt = (s: HTMLElement) => {
-    const vt = visibleTop(s)
-    if (vt <= 0) return undefined
-    const o = offsets()
-    const rs = rows()
-    let a = 0
-    while (a < rs.length && (o[a + 1] ?? 0) <= vt) a++
-    const it = rs[a]?.items[0]
-    return it === undefined ? undefined : { item: it, d: (o[a] ?? 0) - vt, top: s.scrollTop, items: props.items }
-  }
-  createEffect(
-    () => offsets(),
-    (o) => {
-      if (!keep) return
-      keep = false
-      const s = props.scroll()
-      const k = anchor
-      if (!s || !k || !root.isConnected) return
-      const i = rows().findIndex((r) => r.items.includes(k.item))
-      if (i < 0) return
-      s.scrollTop += (o[i] ?? 0) - k.d - visibleTop(s)
-      k.top = s.scrollTop
-    },
-  )
-
-  const update = () => {
-    const s = props.scroll()
-    if (!s) return
-    const w = root.clientWidth
-    if (w !== width() && rows().length) keep = !!anchor
-    else if (!anchor || anchor.top !== s.scrollTop || anchor.items !== props.items) anchor = anchorAt(s)
-    setWidth(w)
-    const top = visibleTop(s)
-    const h = s.clientHeight
-    setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
-  }
-  const sized = useResize(update)
   onSettled(() => {
     // 列の開け閉めで幅を止めたときは、止めた幅ですぐに並べ直す。並べ直すとカードを作り直すので、カードは項目で対応させる
-    onReflow(root, { lock: update, items: cards })
-    update()
-    const s = props.scroll()
-    if (!s) return undefined
-    // 上にあるものの大きさが変わると、スクロールしなくても位置がずれるので、中身の大きさの変化でも確かめる
-    const watched = [root, s, s.firstElementChild].filter((e) => !!e)
-    for (const e of watched) sized.observe(e)
-    s.addEventListener('scroll', update, { passive: true })
-    return () => {
-      for (const e of watched) sized.unobserve(e)
-      s.removeEventListener('scroll', update)
-    }
+    onReflow(root, { lock: visible.update, items: cards })
   })
 
   return (
     <div
-      ref={root}
+      ref={(el) => {
+        root = el
+        visible.list(el)
+      }}
       class={styles.root}
       data-reflow
       style={{

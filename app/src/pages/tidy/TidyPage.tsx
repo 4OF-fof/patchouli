@@ -1,11 +1,11 @@
-import { For, Show, createEffect, createMemo, createSignal, createStore, flush, onSettled } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, createStore, flush } from 'solid-js'
 import type { TidyDecision } from '../../app/edits'
 import { useEdits, useLibrary } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, type Place, type TagCandidate, placeOf, samePlace, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
-import { Button, Chip, EmptyState, useResize } from '@patchouli/ui'
+import { Button, Chip, EmptyState, useVisibleRows } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
 import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
 import { Detail } from './Detail'
@@ -40,11 +40,6 @@ const fresh = (it: Item): Draft => {
 }
 
 const atOf = (it: Item) => it.suggestion?.at ?? 0
-
-/** 見えている所の上下に、この画面数分だけ行を描いておく */
-const AHEAD = 1
-/** 行の高さを測る前に描く行の数 */
-const FIRST = 40
 
 const px = (v: string) => Number.parseFloat(v) || 0
 
@@ -122,7 +117,6 @@ export function TidyPage(props: { view: TidyView }) {
   // 見えている所の近くの行だけを描く。行の高さはどれも同じで、展開した行だけは描いたときに測った高さを使う
   let scroll!: HTMLDivElement
   let lead: HTMLDivElement | undefined
-  const [view, setView] = createSignal({ top: 0, bottom: 0 })
   const [rowH, setRowH] = createSignal(0)
   const [openH, setOpenH] = createSignal(0)
   const open = createMemo(() => {
@@ -131,72 +125,46 @@ export function TidyPage(props: { view: TidyView }) {
   })
   const grow = () => (open() >= 0 && openH() ? openH() - rowH() : 0)
   const offset = (i: number) => i * rowH() + (open() >= 0 && i > open() ? grow() : 0)
-  const indexAt = (y: number) => {
-    const h = rowH()
-    const k = open()
-    const g = grow()
-    if (k < 0 || y < (k + 1) * h) return Math.floor(y / h)
-    if (y < (k + 1) * h + g) return k
-    return Math.floor((y - g) / h)
-  }
-  const range = createMemo(
-    () => {
-      const n = rows().length
-      if (!rowH()) return [0, Math.min(n, FIRST)] as const
-      const { top, bottom } = view()
-      const a = Math.max(0, Math.min(n, indexAt(top)))
-      return [a, Math.max(a, Math.min(n, indexAt(bottom) + 1))] as const
+  // 上の行が増減したり開く行が変わったりしても、見えている所の先頭の行を同じ位置に見せる
+  const visible = useVisibleRows({
+    scroll: () => scroll,
+    count: () => rows().length,
+    offset,
+    key: (i) => rows()[i]?.id,
+    find: (id, was) => {
+      const r = rows()
+      const at = r.findIndex((it) => it.id === id)
+      return at >= 0 ? at : Math.min(was, r.length - 1)
     },
-    { equals: (x, y) => x[0] === y[0] && x[1] === y[1] },
-  )
+    items: rows,
+    ready: () => rowH() > 0,
+    measure: () => {
+      const row = still(grid?.querySelector<HTMLElement>(':scope > [data-row][aria-selected="false"]'))
+      if (row) setRowH(row.offsetHeight)
+      const detail = still(grid?.querySelector<HTMLElement>(':scope > [data-row][aria-selected="true"]'))
+      if (detail) {
+        const css = getComputedStyle(detail)
+        setOpenH(detail.offsetHeight + px(css.marginTop) + px(css.marginBottom))
+      }
+    },
+  })
+  const range = visible.range
+  const restore = visible.restore
   const shown = createMemo(() => rows().slice(range()[0], range()[1]))
-  // 見えている所の先頭の行を覚えておき、上の行が増減したり開く行が変わったりしても同じ位置に見せる。
-  // 描いていない行の分は余白の高さで変わるため、ブラウザのスクロール位置の補正では保てない
-  let anchor: { id: string; i: number; d: number } | undefined
-  const topOf = (l: HTMLElement) => scroll.getBoundingClientRect().top - l.getBoundingClientRect().top
-  const restore = () => {
-    const k = anchor
-    const l = lead
-    if (!k || !l?.isConnected) return
-    const r = rows()
-    const at = r.findIndex((it) => it.id === k.id)
-    const i = at >= 0 ? at : Math.min(k.i, r.length - 1)
-    if (i < 0) return
-    scroll.scrollTop += offset(i) - k.d - topOf(l)
-  }
   createEffect(
     () => [rows(), open(), grow(), rowH()],
     () => restore(),
   )
   // 開いた行を見えている所に収める。行は高さを変えながら動いている途中なので、DOM ではなく表の上の位置で測る
   const reveal = () => {
-    const l = lead
     const i = open()
-    if (!l?.isConnected || i < 0 || !rowH()) return
-    const top = topOf(l)
+    if (!lead?.isConnected || i < 0 || !rowH()) return
+    const top = visible.visibleTop()
     const a = offset(i)
     const b = a + (openH() || rowH())
     const h = scroll.clientHeight
     const by = a < top ? a - top : b > top + h ? Math.min(b - top - h, a - top) : 0
     if (by) scroll.scrollTop += by
-  }
-  const update = () => {
-    const l = lead
-    if (!l?.isConnected) return
-    const row = still(grid?.querySelector<HTMLElement>(':scope > [data-row][aria-selected="false"]'))
-    if (row) setRowH(row.offsetHeight)
-    const detail = still(grid?.querySelector<HTMLElement>(':scope > [data-row][aria-selected="true"]'))
-    if (detail) {
-      const css = getComputedStyle(detail)
-      setOpenH(detail.offsetHeight + px(css.marginTop) + px(css.marginBottom))
-    }
-    const top = topOf(l)
-    const r = rows()
-    const i = rowH() && top > 0 ? Math.min(r.length - 1, indexAt(top)) : -1
-    const it = r[i]
-    anchor = it && { id: it.id, i, d: offset(i) - top }
-    const h = scroll.clientHeight
-    setView({ top: top - h * AHEAD, bottom: top + h * (1 + AHEAD) })
   }
 
   // 開いているあいだに提案が届いた項目の行を広げて出す。承認や元に戻すときの出入りは motion で動かす
@@ -215,15 +183,6 @@ export function TidyPage(props: { view: TidyView }) {
       )
     },
   )
-  const sized = useResize(update)
-  onSettled(() => {
-    sized.observe(scroll)
-    if (scroll.firstElementChild) sized.observe(scroll.firstElementChild)
-    scroll.addEventListener('scroll', update, { passive: true })
-    update()
-    return () => scroll.removeEventListener('scroll', update)
-  })
-
   // 書き換えていない項目の下書き。読むたびに作り直すと、タグの行が描き直される。
   // ライブラリが変わると項目も提案も作り直されるので、提案の中身が同じあいだは同じ下書きを使う。
   // 提案の時刻は作り直しても前の時刻を引き継ぐため、中身で見分ける
@@ -355,7 +314,16 @@ export function TidyPage(props: { view: TidyView }) {
             }
           >
             <Show when={rows().length} fallback={<NoMatch c={c} />}>
-              <div ref={grid} role="grid" aria-label="分類の提案" aria-rowcount={rows().length + 1} class={styles.grid}>
+              <div
+                ref={(el) => {
+                  grid = el
+                  visible.list(el)
+                }}
+                role="grid"
+                aria-label="分類の提案"
+                aria-rowcount={rows().length + 1}
+                class={styles.grid}
+              >
                 <div role="row" aria-rowindex={1} class={[styles.row, styles.head]}>
                   <span role="columnheader">項目</span>
                   <span role="columnheader">提案</span>
@@ -363,7 +331,10 @@ export function TidyPage(props: { view: TidyView }) {
                   <span role="columnheader">時刻</span>
                 </div>
                 <div
-                  ref={lead}
+                  ref={(el) => {
+                    lead = el
+                    visible.origin(el)
+                  }}
                   aria-hidden="true"
                   class={styles.spacer}
                   style={{ height: `${offset(range()[0])}px` }}

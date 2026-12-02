@@ -34,6 +34,7 @@ export {
   matchesKeys,
   useKeys,
 } from './keys'
+export { type VisibleRows, type VisibleRowsOptions, useVisibleRows } from './rows'
 export { ActiveProvider, SeenProvider, ShownProvider, useActive, useSeen, useShown } from './scope'
 export { type ResizeOptions, type ResizeWatch, type Size, contain, useResize, useSize } from './size'
 export { type IconImage, type IconName, type IconProps, type IconRef, ICON_NAMES, Icon } from './Icon/Icon'
