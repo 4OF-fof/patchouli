@@ -54,12 +54,9 @@ export interface EditsDeps {
   setSmartFolders: (f: SmartFolder[]) => void
   saveState: () => void
   selection: Selection
-  /** タブ・行き先・ピンの段を書き換える。f が undefined を返した段は外し、何も残らないタブは empty にする。 */
-  eachView: (f: (v: View) => View | undefined, empty: View) => void
+  /** タブ・行き先・ピンの段と進む先を書き換える。 */
+  eachView: (f: (v: View) => View) => void
   go: (v: View) => void
-  forget: (ids: string[]) => void
-  /** 消えたフォルダの画面をタブから外す。 */
-  forgetFolders: (ids: string[]) => void
   orphans?: Orphan[]
   persist: (job: () => Promise<void>) => void
   notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'icon' | 'action' | 'onExpire'>) => void
@@ -70,7 +67,7 @@ export interface EditsDeps {
 /** 項目・タグ・フォルダを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
   const { backend, lib, setLib, smartFolders, setSmartFolders, saveState } = d
-  const { selection, eachView, go, forget, forgetFolders, persist, notify, fail, failLoad } = d
+  const { selection, eachView, go, persist, notify, fail, failLoad } = d
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
     const it = lib().byId.get(id)
@@ -227,7 +224,6 @@ export function createEdits(d: EditsDeps) {
         its.map((it) => it.id),
       ),
     )
-    forget(its.map((it) => it.id))
 
     let settled = false
     const commit = () => {
@@ -318,7 +314,7 @@ export function createEdits(d: EditsDeps) {
     setLib(withRenamedTag(lib(), from, to, keepFrom))
     setSmartFolders(smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'tag', re) })))
     const renamed = (v: View): View => (v.s === 'tag' ? { ...v, tag: re(v.tag) } : v)
-    eachView(renamed, { s: 'all' })
+    eachView(renamed)
     persist(() => backend.renameTag(from, to, keepFrom))
     saveState()
   }
@@ -402,7 +398,6 @@ export function createEdits(d: EditsDeps) {
     persist(async () => {
       await del(id)
       setLib(withoutFolder(lib(), id))
-      forgetFolders([id])
       notify(
         `「${f.name}」を削除し、中の項目を${lib().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
         'success',
@@ -475,7 +470,6 @@ export function createEdits(d: EditsDeps) {
     const f = smartFolders().find((x) => x.id === id)
     if (!f) return
     setSmartFolders(smartFolders().filter((x) => x.id !== id))
-    eachView((v) => (v.s === 'smart' && v.id === id ? undefined : v), { s: 'clist' })
     saveState()
     notify(`スマートフォルダ「${f.name}」を削除しました`, 'success')
   }

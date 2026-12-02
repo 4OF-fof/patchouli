@@ -24,6 +24,11 @@ export interface PageDef<V extends { s: string }> {
   save?: (v: V) => unknown
   /** 書き出した形から戻す。戻せないときは undefined。from はそのタブで 1 つ前の段 */
   restore: (saved: Record<string, unknown>, env: PageEnv & { from?: View }) => V | undefined
+  /**
+   * ライブラリやプラグインが変わったあとも開けるか。開けなければ undefined、中身を合わせるなら直した View を返し、変わらなければ v をそのまま返す。
+   * タブ・Peek・ピンから開けなくなった画面を外すのに使う。省くといつも開ける
+   */
+  keep?: (v: V, env: PageEnv) => V | undefined
   component: Component<{ view: V }>
 }
 
@@ -34,6 +39,7 @@ export interface Page<V> {
   icon: (v: { s: string }, env: PageEnv) => IconRef
   save: (v: { s: string }) => unknown
   restore: (saved: Record<string, unknown>, env: PageEnv & { from?: View }) => V | undefined
+  keep: (v: { s: string }, env: PageEnv) => V | undefined
   render: (v: { s: string }) => JSX.Element
 }
 
@@ -50,6 +56,7 @@ export function definePage<V extends { s: string }>(d: PageDef<NoInfer<V>>): Pag
     icon: (v, env) => (own(v) ? d.icon(v, env) : 'file'),
     save: (v) => (own(v) && d.save ? d.save(v) : v),
     restore: d.restore,
+    keep: (v, env) => (!own(v) ? undefined : d.keep ? d.keep(v, env) : v),
     render: (v) => (own(v) ? <C view={v} /> : undefined),
   }
 }

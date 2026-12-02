@@ -1,3 +1,4 @@
+import { outerItem } from '../../model/archive'
 import { type Page, definePage, str } from '../../shell/page'
 import { ArchivePage } from './ArchivePage'
 
@@ -16,5 +17,6 @@ export const archivePage: Page<ArchiveView> = definePage({
     const it = lib().byId.get(str(x.id) ?? '')
     return it ? { s: 'archive', id: it.id, name: it.name, path: str(x.path) ?? '' } : undefined
   },
+  keep: (v, { lib }) => (lib().byId.has(outerItem(v.id)) ? v : undefined),
   component: ArchivePage,
 })

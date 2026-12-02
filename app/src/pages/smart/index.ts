@@ -18,5 +18,6 @@ export const smartPage: Page<SmartView> = definePage({
     const id = str(x.id)
     return id && smartFolders().some((f) => f.id === id) ? { s: 'smart', id } : undefined
   },
+  keep: (v, { smartFolders }) => (smartFolders().some((f) => f.id === v.id) ? v : undefined),
   component: SmartPage,
 })

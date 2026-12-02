@@ -35,5 +35,6 @@ export const folderPage: Page<FolderView> = definePage({
       ...(state !== undefined && { state }),
     }
   },
+  keep: (v, { lib }) => (lib().folderBy.has(v.id) ? v : undefined),
   component: FolderPage,
 })

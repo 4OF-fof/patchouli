@@ -27,5 +27,6 @@ export const screenPage: Page<ScreenView> = definePage({
         }
       : undefined
   },
+  keep: (v, { screens }) => (screenOfView(screens(), v) ? v : undefined),
   component: PluginScreen,
 })

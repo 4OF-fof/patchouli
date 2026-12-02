@@ -38,8 +38,8 @@ export interface ArchiveTree {
 
 export const entryId = (archive: string, path: string) => `${archive}!${path}`
 
-/** id が item か、その中のファイルか。 */
-export const isInside = (id: string, item: string) => id === item || id.startsWith(`${item}!`)
+/** id が指す、ライブラリの項目の id。アーカイブの中のファイルや入れ子のアーカイブなら、外側の項目。 */
+export const outerItem = (id: string) => id.split('!', 1)[0] ?? id
 
 const splitName = (file: string) => {
   const dot = file.lastIndexOf('.')

@@ -14,5 +14,6 @@ export const notePage: Page<NoteView> = definePage({
     const id = str(x.id)
     return id && lib().byId.get(id)?.note ? { s: 'note', id } : undefined
   },
+  keep: (v, { lib }) => (lib().byId.get(v.id)?.note ? v : undefined),
   component: NotePage,
 })

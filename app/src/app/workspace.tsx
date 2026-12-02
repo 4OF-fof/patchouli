@@ -50,6 +50,8 @@ const ALL: Rect = { x: 0, y: 0, w: 1, h: 1 }
 const BLANK: View = { s: 'blank' }
 /** 新しいタブの空の段は、ほかの画面を開いたら外す。 */
 const opened = (vs: View[]) => (vs.length > 1 && vs[0]?.s === 'blank' ? vs.slice(1) : vs)
+// 書き換えても変わらないタブはそのままにする。タブを戻す前に書き換えても、操作されたと見なさないように
+const sameViews = (a: View[], b: View[]) => a.length === b.length && a.every((v, i) => v === b[i])
 /** 行き先とピンの中で進んだ段を戻して、最初の画面を出す。戻した段は進む先に残す。 */
 const rewind = (t: Tab) => t.setStack(t.stack().slice(0, 1))
 /** 本体の窓のタブがなくなったときに置いておく、空のタブ。画面には出さない。 */
@@ -80,8 +82,8 @@ export interface WorkspaceDeps {
   notify: (message: string, level: ToastLevel) => void
   /** タブを閉じたとき。 */
   onTabGone: (id: number) => void
-  /** 開ける画面か。開けなくなった画面のピンは外す。 */
-  opens: (v: View) => boolean
+  /** 今も開ける画面か。開けなければ undefined、中身を合わせるなら直した画面を返す。開けなくなった画面はタブ・行き先・ピンから外す */
+  keep: (v: View) => View | undefined
 }
 
 /** ピンの行き先の名前に付ける印。 */
@@ -102,6 +104,8 @@ export interface Pin {
 interface TabParts {
   /** 進む先を捨てて、段を s にする。 */
   reset: (s: View[]) => void
+  /** 段と進む先を、戻ったとは見なさずにそのまま入れ替える。 */
+  replace: (s: View[], ahead: View[]) => void
 }
 
 /** タブ・ペイン・ワークスペースと、タブを出す別のウィンドウ。 */
@@ -153,6 +157,10 @@ export function createWorkspace(d: WorkspaceDeps) {
     parts.set(t, {
       reset: (s) => {
         setAhead([])
+        setRawStack(opened(s))
+      },
+      replace: (s, rest) => {
+        setAhead(rest)
         setRawStack(opened(s))
       },
     })
@@ -649,24 +657,6 @@ export function createWorkspace(d: WorkspaceDeps) {
     const k = winOf(s)
     apartPane(p, k, spacesIn(k).indexOf(s) + 1)
   }
-  /** drop が選ぶ画面をタブの段から外す。前の画面が残るタブはそれを出し、何も残らないタブは閉じる。 */
-  const dropViews = (drop: (v: View) => boolean) => {
-    const empty: number[] = []
-    for (const t of tabs()) {
-      const s = t.stack()
-      const rest = s.filter((v) => !drop(v))
-      if (rest.length === s.length) continue
-      if (rest.length) t.setStack(rest)
-      else empty.push(t.id)
-    }
-    closeTabs(empty)
-    // 行き先とピンは最初の画面を残す
-    for (const t of destTabs()) {
-      const [first, ...rest] = t.stack()
-      const kept = rest.filter((v) => !drop(v))
-      if (first && kept.length !== rest.length) t.setStack([first, ...kept])
-    }
-  }
   /** ペインのタブをすべて閉じる。 */
   const closePane = (pane: number) => closeTabs(paneById(pane)?.tabs ?? [])
   /** ペインを、target のペインの side の側に動かす。whole なら target のワークスペースの全体の側。 */
@@ -950,25 +940,42 @@ export function createWorkspace(d: WorkspaceDeps) {
     setPins((l) =>
       l.map((p) => (p.id === id ? { ...p, space: resizedIn([p.space], p.space.id, path, sizes)[0] ?? p.space } : p)),
     )
-  /**
-   * タブ・行き先・ピンの段を、名前の変更などに合わせて f で書き換える。f が undefined を返した段は外し、何も残らないタブは empty にする。
-   * 行き先とピンは最初の画面を残す。開けなくなったピンは、下の開けない画面を外す処理が外す
-   */
-  const eachView = (f: (v: View) => View | undefined, empty: View) => {
-    for (const t of new Set([...tabs(), ...destTabs(), ...pins().flatMap(pinTabs)])) {
-      const s = t.stack()
-      const [first, ...rest] = s
-      const next =
-        isDest(t) && first ? [f(first) ?? first, ...rest.flatMap((v) => f(v) ?? [])] : s.flatMap((v) => f(v) ?? [])
-      // 変わらないタブはそのままにする。タブを戻す前に呼ばれても、操作されたと見なさないように
-      if (next.length === s.length && next.every((v, i) => v === s[i])) continue
-      t.setStack(next.length ? next : [empty])
+  const everyTab = () => new Set([...tabs(), ...destTabs(), ...pins().flatMap(pinTabs)])
+  /** タブ・行き先・ピンの段と進む先を、名前の変更などに合わせて f で書き換える。 */
+  const eachView = (f: (v: View) => View) => {
+    for (const t of everyTab()) {
+      const s = t.stack().map(f)
+      const ahead = t.ahead().map(f)
+      if (!sameViews(s, t.stack()) || !sameViews(ahead, t.ahead())) parts.get(t)?.replace(s, ahead)
     }
   }
-  // 開けなくなった画面はピンから外し、ペインがなくなったピンは外す。出している分割したピンのペインが外れたら、残ったペインを出す
+  /**
+   * 開けなくなった画面を、タブ・行き先・ピンの段と進む先から外す。何も残らないタブは閉じる。
+   * 行き先とピンは最初の画面を残す。最初の画面が開けなくなったピンはそのペインを外し、ペインがなくなったピンは外す。
+   * 出している分割したピンのペインが外れたら、残ったペインを出す
+   */
   createEffect(
-    () => pins().flatMap((p) => pinTabs(p).filter((t) => !d.opens(t.stack()[0] ?? BLANK))),
-    (dead) => {
+    () => {
+      const pinned = new Set(pins().flatMap(pinTabs))
+      const dead: Tab[] = []
+      const fix: { t: Tab; views: View[]; ahead: View[] }[] = []
+      for (const t of everyTab()) {
+        const s = t.stack()
+        const kept = s.map((v) => d.keep(v))
+        if (pinned.has(t) && s.length && !kept[0]) {
+          dead.push(t)
+          continue
+        }
+        const head = isDest(t) || pinned.has(t)
+        const views = s.flatMap((v, i) => kept[i] ?? (i === 0 && head ? [v] : []))
+        const ahead = t.ahead().flatMap((v) => d.keep(v) ?? [])
+        if (!sameViews(views, s) || !sameViews(ahead, t.ahead())) fix.push({ t, views, ahead })
+      }
+      return { dead, fix }
+    },
+    ({ dead, fix }) => {
+      for (const x of fix) if (x.views.length) parts.get(x.t)?.replace(x.views, x.ahead)
+      closeTabs(fix.flatMap((x) => (x.views.length ? [] : [x.t.id])))
       if (!dead.length) return
       const ids = dead.map((t) => t.id)
       const main = mainDest()
@@ -1338,7 +1345,6 @@ export function createWorkspace(d: WorkspaceDeps) {
     stack,
     openOutside,
     eachView,
-    dropViews,
     openTab,
     openNewWindow,
     dropPopped,

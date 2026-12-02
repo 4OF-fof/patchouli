@@ -45,5 +45,14 @@ export const assetPage: Page<AssetView> = definePage({
     const list = assetList(lib(), from, it)
     return { s: 'asset', list, index: list.indexOf(it.id) }
   },
+  // 出している素材が消えたら、同じ位置に来る素材を出す
+  keep: (v, { lib }) => {
+    const has = (id: string) => lib().byId.has(id)
+    const list = v.list.filter(has)
+    if (list.length === v.list.length) return v
+    if (!list.length) return undefined
+    const before = v.list.slice(0, assetIndex(v)).filter(has).length
+    return { ...v, list, index: Math.min(before, list.length - 1) }
+  },
   component: AssetPage,
 })

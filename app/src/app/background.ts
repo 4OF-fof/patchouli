@@ -75,16 +75,13 @@ export interface BackgroundDeps {
   peek: Accessor<View[] | undefined>
   editors: Map<number, NoteEditorApi>
   approveTags: (id: string, d: TidyDecision) => void
-  forget: (ids: string[]) => void
-  /** 消えたフォルダの画面をタブから外す。 */
-  forgetFolders: (ids: string[]) => void
   notify: (message: string, level: ToastLevel) => void
 }
 
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
   const { backend, lib, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
-  const { currentTab, view, peek, editors, approveTags, forget, forgetFolders, notify } = d
+  const { currentTab, view, peek, editors, approveTags, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
   let infos = new Map<string, ThumbInfo>()
@@ -128,14 +125,7 @@ export function createBackground(d: BackgroundDeps) {
   const stopChanged =
     backend.onChanged?.((c) => {
       const s = c.state
-      const before = lib().folders
       setLib(withChanged(lib(), c.items, c.removed, c.folders, c.tagCovers, s?.pins))
-      if (c.folders) {
-        const now = new Set(c.folders.map((f) => f.id))
-        const gone = before.flatMap((f) => (now.has(f.id) ? [] : [f.id]))
-        if (gone.length) forgetFolders(gone)
-      }
-      if (c.removed.length) forget(c.removed)
       if (s?.smartFolders) setSmartFolders(s.smartFolders)
       if (c.orphans) {
         setOrphans(c.orphans)

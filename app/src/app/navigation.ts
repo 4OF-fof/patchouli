@@ -3,7 +3,6 @@ import type { Backend } from '../backend'
 import type { Selection } from './selection'
 import type { BandSibling } from '@patchouli/frame'
 import { inNewTab } from '../shell/tabs/newTab'
-import { isInside } from '../model/archive'
 import { type Folder, extensionOf } from '../model/folder'
 import { type Item, type Library, samePlace } from '../model/library'
 import { screenStart } from '../model/prefs'
@@ -22,7 +21,8 @@ export interface NavigationDeps {
   winNow: () => number
   /** 画面の外（検索・コマンドなど）から v を開く。 */
   openOutside: (v: View) => void
-  eachView: (f: (v: View) => View | undefined, empty: View) => void
+  /** 今も開ける画面か。開けなければ undefined、中身を合わせるなら直した画面を返す */
+  keep: (v: View) => View | undefined
   openTab: (views: View[]) => void
   /**
    * サイドバーの行き先を出す。key は行き先の名前、v は初めて出すときの画面。fresh なら、すでにある行き先も v で作り直す。
@@ -50,19 +50,6 @@ export function destViewOf(key: string, screens: ScreenInfo[]): View | undefined
   return screen && { s: 'screen', plugin: screen.plugin, id: screen.id }
 }
 
-const withoutItem = (vs: View[], id: string) =>
-  vs.flatMap((v): View[] => {
-    if (v.s === 'note') return v.id === id ? [] : [v]
-    if (v.s === 'archive') return isInside(v.id, id) ? [] : [v]
-    if (v.s === 'entry') return v.items.some((it) => isInside(it.archive, id)) ? [] : [v]
-    if (v.s !== 'asset' || !v.list.includes(id)) return [v]
-    const at = assetIndex(v)
-    const list = v.list.filter((x) => x !== id)
-    if (!list.length) return []
-    const cur = v.list[at]
-    return [{ ...v, list, index: cur === id ? Math.min(at, list.length - 1) : list.indexOf(cur ?? '') }]
-  })
-
 /** 設定とプラグインは、どこから開いても自身だけをパンくずに出す。プラグインと外部ツールの詳細は、プラグインの一覧の下に置く */
 const ownRoute = (v: View): View[] | undefined => {
   if (v.s === 'settings' || v.s === 'plugins') return [v]
@@ -75,20 +62,7 @@ const folderView = (f: Folder): View => ({ s: 'folder', id: f.id, ...(extensionO
 
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
-  const {
-    backend,
-    lib,
-    screens,
-    selection,
-    stack,
-    winNow,
-    openOutside,
-    eachView,
-    openTab,
-    showDest,
-    persist,
-    failLoad,
-  } = d
+  const { backend, lib, screens, selection, stack, winNow, openOutside, keep, openTab, showDest, persist, failLoad } = d
   const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View) => {
@@ -271,19 +245,26 @@ export function createNavigation(d: NavigationDeps) {
   )
   onCleanup(() => clearTimeout(saveOpened))
 
-  // 先に頼んだ保存が、ごみ箱に移動したあとでメタ情報を書き直さないよう、保存と同じ順番に並べる
-  /** 消えた項目を、タブ・Peek・選択から外す。 */
-  const forget = (ids: string[]) => {
-    // 書いた並びは次の更新まで読めないので、すべての項目を 1 度に外す
-    const keep = (v: View) => ids.reduce<View | undefined>((x, id) => x && withoutItem([x], id)[0], v)
-    eachView(keep, { s: 'all' })
-    const p = peek()
-    const rest = p?.flatMap((v) => keep(v) ?? [])
-    if (p && rest && (rest.length !== p.length || rest.some((v, i) => v !== p[i])))
-      setPeek(rest.length ? rest : undefined)
-    // 呼ぶ前にライブラリから消した項目は、まだ lib() に反映されていないことがある
-    selection.set(selection.ids().filter((id) => !ids.includes(id) && lib().byId.has(id)))
-  }
+  // 開けなくなった画面は Peek から外す。タブ・行き先・ピンからはワークスペースが外す
+  createEffect(
+    () => {
+      const p = peek()
+      const rest = p?.flatMap((v) => keep(v) ?? [])
+      return p && rest && (rest.length !== p.length || rest.some((v, i) => v !== p[i])) ? rest : undefined
+    },
+    (rest) => {
+      if (rest) setPeek(rest.length ? rest : undefined)
+    },
+  )
+  // 消えた項目は選択から外す
+  createEffect(
+    () => lib().byId,
+    (has) => {
+      const ids = selection.ids()
+      const rest = ids.filter((id) => has.has(id))
+      if (rest.length !== ids.length) selection.set(rest)
+    },
+  )
 
   const appScreens = (): AppScreen[] =>
     screens()
@@ -318,7 +299,6 @@ export function createNavigation(d: NavigationDeps) {
     peekItem,
     destView,
     opened,
-    forget,
     appScreens,
     goDest,
   }

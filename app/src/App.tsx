@@ -134,7 +134,7 @@ export function App(props: AppProps) {
   })
   const { lib, setLib, screens, setScreens, smartFolders, setSmartFolders, saveState } = library
   const views = createViews({ lib, screens, smartFolders, linkPlugin: (url) => backend.linkPlugin?.(url) })
-  const { labelOf, iconOf, viewOf } = views
+  const { labelOf, iconOf, keepOf, viewOf } = views
   const editors = new Map<number, NoteEditorApi>()
   // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める
   const startKey = untrack(prefs).start
@@ -150,8 +150,7 @@ export function App(props: AppProps) {
     iconOf,
     notify,
     onTabGone: (id) => editors.delete(id),
-    // 書庫の中の素材は保存したタブから戻せないので、ほかのタブと同じく次に起動するまで残す
-    opens: (v) => v.s === 'entry' || viewOf(savedView(v)) !== undefined,
+    keep: keepOf,
   })
   const {
     tabs,
@@ -166,7 +165,6 @@ export function App(props: AppProps) {
     stack,
     openOutside,
     eachView,
-    dropViews,
     openTab,
     openNewWindow,
     hostOfTab,
@@ -207,8 +205,6 @@ export function App(props: AppProps) {
   const pinLabel = (id: string) => pins().find((x) => x.id === id)?.name ?? pinAuto(id)
   /** 見つからないフォルダ */
   const folderFaded = (id: string) => !lib().folderBy.has(id)
-  /** 消えたフォルダの画面をタブから外す。 */
-  const forgetFolders = (ids: string[]) => dropViews((v) => v.s === 'folder' && ids.includes(v.id))
   createEffect(() => [prefs(), schemes()], showPrefs)
   onSettled(() => watchPopouts())
   onSettled(() => {
@@ -229,7 +225,7 @@ export function App(props: AppProps) {
     stack,
     winNow: () => winOf(spaceOf(currentTab())),
     openOutside,
-    eachView,
+    keep: keepOf,
     openTab,
     showDest,
     persist,
@@ -248,7 +244,6 @@ export function App(props: AppProps) {
     closePeek,
     peekItem,
     opened,
-    forget,
     appScreens,
     destView,
     goDest,
@@ -263,8 +258,6 @@ export function App(props: AppProps) {
     selection,
     eachView,
     go,
-    forget,
-    forgetFolders,
     orphans: props.orphans,
     persist,
     notify,
@@ -306,8 +299,6 @@ export function App(props: AppProps) {
     peek,
     editors,
     approveTags,
-    forget,
-    forgetFolders,
     notify,
   })
   const { suggestions, drag, making, waves, seenItems, activities, flatSub, intoNote } = background

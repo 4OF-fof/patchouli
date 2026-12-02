@@ -71,6 +71,7 @@ export const savedView = (v: View) => pageOf(v).save(v)
 export function createViews(env: PageEnv) {
   const labelOf = (v: View) => pageOf(v).label(v, env)
   const iconOf = (v: View) => pageOf(v).icon(v, env)
+  const keepOf = (v: View): View | undefined => pageOf(v).keep(v, env)
   /** 保存したタブの 1 段を読む。from は、そのタブで 1 つ前の段。 */
   const viewOf = (saved: unknown, from?: View): View | undefined => {
     const x = recordOf(saved)
@@ -78,5 +79,5 @@ export function createViews(env: PageEnv) {
       .find((p) => p.kind === x.s)
       ?.restore(x, { ...env, from })
   }
-  return { labelOf, iconOf, viewOf, saveOf: savedView }
+  return { labelOf, iconOf, keepOf, viewOf, saveOf: savedView }
 }
