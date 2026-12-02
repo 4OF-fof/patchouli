@@ -362,7 +362,7 @@ pub fn spawn_thumbs(
         Arc::clone(cache),
         thumbs.to_owned(),
     );
-    background::spawn(move || {
+    background::spawn(&thumb::WORK, move || {
         thumb::prune(&dir, &current, all_found, since);
         make_thumbs(&core, &plugins, &cache, jobs);
     });
@@ -443,7 +443,9 @@ fn show_changed(core: &Core, cur: &Current, item: StoredItem) -> Result<(), Stri
     core.emit("library-changed", &changes);
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     Ok(())
 }

@@ -11,6 +11,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use serde::Serialize;
 
 use crate::Core;
+use crate::background::{self, Policy, Scene};
 use crate::library::cache::{Cache, Row as CacheRow, Saved, Sig};
 use crate::library::{Library, StoredItem};
 use crate::link;
@@ -273,7 +274,7 @@ fn enqueue(core: &Core, tasks: Vec<Task>) {
     }
     if !WORKING.swap(true, Ordering::AcqRel) {
         let core = core.clone();
-        std::thread::spawn(move || work(&core));
+        background::spawn(&WORK, move || work(&core));
     }
 }
 
@@ -302,6 +303,16 @@ pub fn stop() {
     }
     STOP.store(true, Ordering::Relaxed);
 }
+
+/// details と inspect を作る裏の処理。プラグインを読み直すときは、頼まれたら作り終えるのを待つ。
+pub static WORK: background::Kind = background::Kind {
+    stop: |_| stop(),
+    policy: |s| match s {
+        Scene::Plugins { wait: true } => Policy::Wait,
+        Scene::Plugins { wait: false } | Scene::Library => Policy::Stop,
+        Scene::Exit => Policy::Keep,
+    },
+};
 
 /// 優先度の高い素材を先にする。同じ優先度なら、1 つのプラグインの重い処理がほかを待たせないよう、
 /// いちばん前に渡したプラグインのものにする。開いた素材の URL の details はいちばん先にする。

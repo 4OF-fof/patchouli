@@ -2,8 +2,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use crate::Core;
+use crate::background::{self, Scene};
 
 use crate::library::Library;
 use crate::library::identity::Identity;
@@ -101,4 +103,20 @@ pub fn with_session<T>(
 
 pub fn root_of(cur: &Current) -> Result<PathBuf, String> {
     with(cur, |l| Ok(l.root().to_owned()))
+}
+
+/// 開いているライブラリを閉じる。裏の処理を止めて終わるのを待ってから外し、プラグインを止める。
+/// limit までに終わらなければ、閉じずに false を返す。
+pub fn close(core: &Core, limit: Duration) -> bool {
+    if !background::halt(core, Scene::Library, limit) {
+        return false;
+    }
+    if let Some(s) = core.current().lock().take() {
+        s.plugins.stop();
+    }
+    // 閉じる前に始まったものを止めて待つ。閉じたあとは、新しく始まらない
+    if !background::halt(core, Scene::Library, limit) {
+        log::warn!("裏の処理が終わらないまま、ライブラリを閉じる");
+    }
+    true
 }

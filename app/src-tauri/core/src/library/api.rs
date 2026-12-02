@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::Core;
 use crate::ai::content;
 use crate::archive;
-use crate::background;
+use crate::background::{self, Scene};
 use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
@@ -73,6 +73,10 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         return Err(format!("秘匿ライブラリ「{name}」はロックされています"));
     }
     lock_library(&root)?;
+    // 切り替える前のライブラリの裏の処理を止める。ここより前に開いていれば、それは別のライブラリ
+    if core.current().lock().is_some() {
+        background::stop(core, Scene::Library);
+    }
     let identity = library::identity::ensure(&root)?;
     let (plugins, plugin_problems) =
         Registry::open(&root, &plugin_dir(core, &root)?, dev_places(core).as_ref());
@@ -86,7 +90,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     let cache = Arc::new(Cache::open(&cache_path, &root));
     if !secret {
         let (dir, root) = (cache_dir.clone(), root.clone());
-        background::spawn(move || cache::sweep(&dir, &root));
+        background::spawn(&library::WORK, move || cache::sweep(&dir, &root));
     }
     let thumbs = thumb::dir_for(&cache_dir, &root);
     store::create_dir_all(&thumbs).map_err(|e| format!("{}: {e}", thumbs.display()))?;
@@ -128,12 +132,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     });
     let runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
     let id = next_session();
-    let prev = core
-        .current()
-        .lock()
-        .as_ref()
-        .map(|s| s.lib.root().to_owned());
-    *core.current().lock() = Some(Session {
+    let session = Session {
         id,
         library: identity,
         lib,
@@ -151,10 +150,11 @@ pub fn open(core: &Core) -> Result<Opened, String> {
         } else {
             library::watch::start(core, id, &root)
         },
+    };
+    let prev = core.current().lock().replace(session).map(|s| {
+        s.plugins.stop();
+        s.lib.root().to_owned()
     });
-    if prev.as_ref().is_some_and(|p| *p != root) {
-        crate::plugin::commands::stop_resident();
-    }
     // 切り替える前の秘匿ライブラリは、鍵を手放して閉じる
     if let Some(prev) = prev.filter(|p| *p != root && vault::mounted(p)) {
         seal::lock(&prev);
@@ -169,7 +169,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     if checking {
         CHECKING.fetch_add(1, Ordering::Relaxed);
         let core = core.clone();
-        background::spawn(move || {
+        background::spawn(&library::WORK, move || {
             check(&core, id, &root, &plugins, &cache, &thumbs);
             CHECKING.fetch_sub(1, Ordering::Relaxed);
         });
@@ -327,7 +327,9 @@ pub fn import_files(
     hooks::queue_items(core, HookEvent::Added, &out.items);
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     Ok(out)
 }
@@ -353,7 +355,9 @@ pub fn import_data(core: &Core, raw: Raw) -> Result<StoredItem, String> {
     hooks::queue_items(core, HookEvent::Added, &items);
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     items.pop().ok_or_else(|| "取り込みに失敗しました".into())
 }
@@ -573,7 +577,9 @@ pub fn relinked(core: &Core, cur: &Current, id: &str) -> Result<(), String> {
     if !jobs.is_empty() {
         let core = core.clone();
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     Ok(())
 }
@@ -742,7 +748,7 @@ pub fn recheck(core: &Core) -> Result<(), String> {
     })?;
     let core = core.clone();
     CHECKING.fetch_add(1, Ordering::Relaxed);
-    background::spawn(move || {
+    background::spawn(&library::WORK, move || {
         check(&core, id, &root, &plugins, &cache, &thumbs);
         CHECKING.fetch_sub(1, Ordering::Relaxed);
     });

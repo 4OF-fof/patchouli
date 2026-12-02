@@ -250,15 +250,7 @@ pub fn run() {
             tauri::RunEvent::ExitRequested {
                 code: None, api, ..
             } if tray::keep_running(app) => api.prevent_exit(),
-            tauri::RunEvent::Exit => {
-                patchouli_core::library::api::close_notes(&app.state::<Core>());
-                patchouli_core::plugin::jobs::stop_all(&app.state::<Core>());
-                patchouli_core::plugin::commands::stop_resident();
-                patchouli_core::plugin::hooks::wait(tray::QUIT_WAIT);
-                patchouli_core::plugin::jobs::wait(tray::QUIT_WAIT);
-                patchouli_core::ai::embed::shutdown();
-                patchouli_core::store::shutdown();
-            }
+            tauri::RunEvent::Exit => app.state::<Core>().shutdown(tray::QUIT_WAIT),
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => tray::show_main(app),
             _ => {}

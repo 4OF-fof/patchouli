@@ -4,12 +4,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ai::{content, suggest};
 use crate::plugin::Manifest;
 use crate::plugin::api::{plugin_ids, plugin_places, remove_plugins};
-use crate::session::{cache_dir, root_of};
+use crate::session::{self, cache_dir, root_of};
 use crate::store;
-use crate::{Core, background, settings, thumb};
+use crate::{Core, settings};
 
 pub fn cache_usage(core: &Core) -> Result<Usage, String> {
     let root = root_of(core.current())?;
@@ -27,6 +26,14 @@ pub fn clear_cache(core: &Core, kind: Kind) -> Result<(), String> {
     remove_plugins(core, unused)
 }
 
+fn close_for_clearing(core: &Core) -> Result<(), String> {
+    if session::close(core, std::time::Duration::from_secs(60)) {
+        Ok(())
+    } else {
+        Err("実行中の処理が完了しないため、キャッシュを削除できませんでした".into())
+    }
+}
+
 /// サムネイルの大きさを変えたときは、作り直すためにサムネイルのキャッシュを消す。
 pub fn set_app_settings(core: &Core, s: settings::AppSettings) -> Result<(), String> {
     let before = settings::app_settings(core)?;
@@ -41,27 +48,6 @@ pub fn set_app_settings(core: &Core, s: settings::AppSettings) -> Result<(), Str
     settings::apply(&s);
     if let Some(root) = root {
         clear(&cache_dir(core, &root), &root, Kind::Thumbs)?;
-    }
-    Ok(())
-}
-
-/// キャッシュを消す前に、裏の仕事を止めて終わるのを待ち、ライブラリを閉じる。
-fn close_for_clearing(core: &Core) -> Result<(), String> {
-    const LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
-    thumb::stop();
-    content::stop();
-    suggest::stop();
-    if !background::wait(LIMIT) {
-        return Err("実行中の処理が完了しないため、キャッシュを削除できませんでした".into());
-    }
-    let closed = core.current().lock().take();
-    if let Some(s) = closed {
-        s.plugins.stop();
-        crate::plugin::commands::stop_resident();
-    }
-    // 閉じる前に始まったものを待つ。閉じたあとは、新しく始まらない
-    if !background::wait(LIMIT) {
-        log::warn!("裏の処理が終わらないまま、キャッシュを消す");
     }
     Ok(())
 }

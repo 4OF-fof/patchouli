@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::background::{self, Kind, Policy};
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Probe {
     #[serde(default)]
@@ -669,7 +671,7 @@ pub fn running(owner: &str) -> Vec<String> {
     keys
 }
 
-/// 常駐させたコマンドをすべて止める。プラグインを読み直すとき・ライブラリを切り替えるとき・アプリを終えるとき。
+/// 常駐させたコマンドをすべて止める。
 pub fn stop_resident() {
     let all = std::mem::take(&mut *residents());
     drop(all);
@@ -678,12 +680,19 @@ pub fn stop_resident() {
     }
 }
 
+/// 常駐させたコマンド。止める場面ではいつも止める。
+static RESIDENT: Kind = Kind {
+    stop: |_| stop_resident(),
+    policy: |_| Policy::Stop,
+};
+
 static TEMP: OnceLock<PathBuf> = OnceLock::new();
 
 /// 常駐させるコマンドの一時フォルダの置き場。前に起動したときの残りを消す。
 pub fn init_temp(dir: PathBuf) {
     remove_temp(&dir);
     let _ = TEMP.set(dir);
+    background::register(&RESIDENT);
 }
 
 /// owner の key の起動の一時フォルダ。その起動を stop で止めたときと、stop_resident のときに中身ごと消す。

@@ -1,16 +1,18 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::background;
+use crate::ai::content;
+use crate::background::{self, Scene};
 use crate::library::{self, StoredItem};
 use crate::plugin::record::{self, Source};
 use crate::plugin::{self, Part, Registry, Runner, hooks, install};
 use crate::store::vault;
-use crate::thumb;
+use crate::{settings, thumb};
 
 use crate::Core;
 use crate::plugin::api::{dev_places, make_plugin_dir, plugin_dir, remove_plugins};
@@ -23,16 +25,12 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
     let (root, old) = with_session(cur, |s| {
         Ok((s.lib.root().to_owned(), Arc::clone(&s.plugins)))
     })?;
-    plugin::jobs::stop_all(core);
-    plugin::inspect::stop();
+    // 待たないときは、動いているプラグインのコードも止める
     if !wait {
         old.stop();
     }
-    while thumb::pending() > 0 {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    background::halt(core, Scene::Plugins { wait }, Duration::MAX);
     old.stop();
-    plugin::commands::stop_resident();
     let (plugins, problems) =
         Registry::open(&root, &plugin_dir(core, &root)?, dev_places(core).as_ref());
     let plugins = Arc::new(plugins);
@@ -51,6 +49,9 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
     let all_found = job.2;
     spawn_thumbs(core, &plugins, &cache, &thumbs, job, all_found, since);
     plugin::inspect::plan(core);
+    if settings::auto_tag(core).unwrap_or(false) {
+        content::collect(core, &plugins, &opened.items, &thumbs);
+    }
     opened.problems.extend(problems);
     Ok(opened)
 }
@@ -424,7 +425,9 @@ pub fn set_plugin_setting(
     }
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     Ok(())
 }

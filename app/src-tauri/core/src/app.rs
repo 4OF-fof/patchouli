@@ -1,9 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::background::Scene;
 use crate::plugin::api::manage::Staging;
 use crate::session::Current;
 use crate::{plugin, settings};
@@ -40,6 +42,14 @@ struct Inner {
 }
 
 impl Core {
+    /// アプリを終える前に呼ぶ。開いているノートを書き出し、裏の処理を止めて limit まで待ち、モデルとストアを閉じる。
+    pub fn shutdown(&self, limit: Duration) {
+        crate::library::api::close_notes(self);
+        crate::background::halt(self, Scene::Exit, limit);
+        crate::ai::embed::shutdown();
+        crate::store::shutdown();
+    }
+
     pub fn new(paths: Paths, host: impl Host) -> Core {
         // 前に起動したときに広げた開発版は、もう使っていない
         let _ = std::fs::remove_dir_all(plugin::api::dev_unpack_dir(&paths.cache));

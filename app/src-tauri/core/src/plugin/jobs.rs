@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use crate::Core;
+use crate::background::{self, Kind, Policy};
 use crate::library::Place;
 use crate::plugin::api::menu::{add_created, named};
 use crate::plugin::api::{Found, env_of, found};
@@ -258,7 +259,7 @@ pub fn start(
     emit(core);
     if spawn {
         let core = core.clone();
-        std::thread::spawn(move || work(&core, &key));
+        background::spawn(&WORK, move || work(&core, &key));
     }
     Ok(id)
 }
@@ -282,7 +283,13 @@ pub fn stop(core: &Core, id: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// すべての job を止める。プラグインを読み直すときとアプリを終えるときに使う。
+/// job を動かす裏の処理。止める場面ではいつも止める。
+pub static WORK: Kind = Kind {
+    stop: stop_all,
+    policy: |_| Policy::Stop,
+};
+
+/// すべての job を止める。
 pub fn stop_all(core: &Core) {
     let any = {
         let mut b = board();
@@ -299,14 +306,6 @@ pub fn stop_all(core: &Core) {
     };
     if any {
         emit(core);
-    }
-}
-
-/// 動いている job が終わるまで、limit まで待つ。
-pub fn wait(limit: Duration) {
-    let begun = Instant::now();
-    while !board().working.is_empty() && begun.elapsed() < limit {
-        std::thread::sleep(Duration::from_millis(50));
     }
 }
 

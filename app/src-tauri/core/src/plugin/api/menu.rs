@@ -259,7 +259,9 @@ fn spawn_thumbs<'a>(
     let (jobs, _, _) = plan_thumbs(&plugins, thumbs, &cache, items);
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
 }
 

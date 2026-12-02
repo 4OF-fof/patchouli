@@ -1,35 +1,121 @@
-//! ライブラリのキャッシュを読み書きする裏の仕事。キャッシュを消す前に止めて、終わるのを待てるよう数える。
+//! 裏の処理。始めるときは spawn を通し、プラグインの読み直し・ライブラリを閉じるとき・アプリの終了では
+//! halt でまとめて止めて、終わるのを待つ。場面ごとにどうするかは、処理の種類（Kind）ごとにその置き場で決める。
 
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-static RUNNING: AtomicUsize = AtomicUsize::new(0);
+use crate::Core;
 
-struct Running;
+/// 裏の処理を止める場面。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Scene {
+    /// プラグインを読み直す。wait なら、終わるのを待てるものは止めずに待つ
+    Plugins { wait: bool },
+    /// ライブラリを閉じる（切り替え・キャッシュの削除）
+    Library,
+    /// アプリを終える
+    Exit,
+}
+
+/// 場面での扱い。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Policy {
+    /// 止めず、終わるのも待たない
+    Keep,
+    /// 止めて、終わるのを待つ
+    Stop,
+    /// 止めずに、終わるのを待つ
+    Wait,
+}
+
+/// 裏の処理の種類。
+pub struct Kind {
+    /// 待っているものを捨て、動いているものに止めるよう頼む
+    pub stop: fn(&Core),
+    pub policy: fn(Scene) -> Policy,
+}
+
+/// 登録した種類と、それぞれの動いているスレッドの数。
+static RUNNING: Mutex<Vec<(&'static Kind, usize)>> = Mutex::new(Vec::new());
+static ENDED: Condvar = Condvar::new();
+
+fn running() -> MutexGuard<'static, Vec<(&'static Kind, usize)>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn count<'a>(all: &'a mut Vec<(&'static Kind, usize)>, kind: &'static Kind) -> &'a mut usize {
+    let i = all
+        .iter()
+        .position(|(k, _)| std::ptr::eq(*k, kind))
+        .unwrap_or_else(|| {
+            all.push((kind, 0));
+            all.len() - 1
+        });
+    &mut all[i].1
+}
+
+/// halt で扱うよう登録する。spawn は自動で登録するので、スレッドを持たない処理（常駐させたコマンドなど）に使う。
+pub fn register(kind: &'static Kind) {
+    count(&mut running(), kind);
+}
+
+struct Running(&'static Kind);
 
 impl Drop for Running {
     fn drop(&mut self) {
-        RUNNING.fetch_sub(1, Ordering::AcqRel);
+        *count(&mut running(), self.0) -= 1;
+        ENDED.notify_all();
     }
 }
 
-pub fn spawn(f: impl FnOnce() + Send + 'static) {
-    RUNNING.fetch_add(1, Ordering::AcqRel);
-    let running = Running;
+pub fn spawn(kind: &'static Kind, f: impl FnOnce() + Send + 'static) {
+    *count(&mut running(), kind) += 1;
+    let running = Running(kind);
     std::thread::spawn(move || {
         let _running = running;
         f();
     });
 }
 
-/// すべて終わったら true。limit を過ぎたら false。
-pub fn wait(limit: Duration) -> bool {
-    let until = Instant::now() + limit;
-    while RUNNING.load(Ordering::Acquire) > 0 {
-        if Instant::now() >= until {
-            return false;
+/// scene で止めるものを止め、止めたものと待つものが終わるのを limit まで待つ。終わったら true。
+pub fn halt(core: &Core, scene: Scene, limit: Duration) -> bool {
+    stop(core, scene);
+    wait(scene, limit)
+}
+
+/// scene で止めるものに止めるよう頼む。終わるのは待たない。
+pub fn stop(core: &Core, scene: Scene) {
+    let kinds: Vec<&'static Kind> = running().iter().map(|(k, _)| *k).collect();
+    for k in kinds {
+        if (k.policy)(scene) == Policy::Stop {
+            (k.stop)(core);
         }
-        std::thread::sleep(Duration::from_millis(20));
     }
-    true
+}
+
+/// scene で止めるものと待つものが終わるのを limit まで待つ。終わったら true。
+pub fn wait(scene: Scene, limit: Duration) -> bool {
+    let until = Instant::now().checked_add(limit);
+    let mut all = running();
+    loop {
+        if all
+            .iter()
+            .all(|(k, n)| *n == 0 || (k.policy)(scene) == Policy::Keep)
+        {
+            return true;
+        }
+        all = match until {
+            Some(until) => {
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return false;
+                }
+                ENDED
+                    .wait_timeout(all, left)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0
+            }
+            None => ENDED.wait(all).unwrap_or_else(PoisonError::into_inner),
+        };
+    }
 }

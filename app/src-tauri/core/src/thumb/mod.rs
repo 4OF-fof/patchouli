@@ -12,6 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 
+use crate::background::{Kind, Policy, Scene};
 use crate::library::shortcut;
 use crate::link;
 use crate::plugin::{Fit, Media, Reads, Registry, Runner};
@@ -551,14 +552,6 @@ fn items_of(work: Work) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 作り終えていないサムネイルと波形の数。
-pub fn pending() -> usize {
-    [Work::Thumbnail, Work::Wave]
-        .into_iter()
-        .map(|w| pending_ids(w).lock().map_or(0, |p| p.len()))
-        .sum()
-}
-
 pub fn pending_items() -> Vec<String> {
     items_of(Work::Thumbnail)
 }
@@ -587,6 +580,16 @@ pub fn stop() {
     stop_thumbs();
     stop_waves();
 }
+
+/// サムネイルと波形を作る裏の処理。プラグインを読み直すときは、頼まれたら作り終えるのを待つ。
+pub static WORK: Kind = Kind {
+    stop: |_| stop(),
+    policy: |s| match s {
+        Scene::Plugins { wait: true } => Policy::Wait,
+        Scene::Plugins { wait: false } | Scene::Library => Policy::Stop,
+        Scene::Exit => Policy::Keep,
+    },
+};
 
 pub fn stop_thumbs() {
     STOPS.fetch_add(1, Ordering::Relaxed);

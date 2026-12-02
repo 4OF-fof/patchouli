@@ -81,7 +81,7 @@ pub fn queue_reprint(dirs: Vec<PathBuf>) {
     if WORKING.swap(true, Ordering::AcqRel) {
         return;
     }
-    crate::background::spawn(|| {
+    crate::background::spawn(&super::WORK, || {
         loop {
             let next = QUEUE
                 .lock()

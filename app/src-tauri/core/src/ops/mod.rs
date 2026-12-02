@@ -378,7 +378,9 @@ fn write_inside(
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
     changed(core, items, vec![]);
@@ -408,7 +410,9 @@ fn replace(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
     changed(core, items.clone(), vec![]);
@@ -837,7 +841,9 @@ fn added(
     hooks::queue_items(core, HookEvent::Added, &items);
     if !jobs.is_empty() {
         let core = core.clone();
-        background::spawn(move || make_thumbs(&core, &plugins, &cache, jobs));
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
     }
     changed(core, items.clone(), vec![]);
     Ok(items)

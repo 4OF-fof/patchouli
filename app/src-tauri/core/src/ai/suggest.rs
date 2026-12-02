@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ai::decisions::{self, Decision};
 use crate::ai::{embed, vectors};
+use crate::background::{self, Kind, Policy, Scene};
 use crate::library::StoredItem;
 use crate::store;
 
@@ -754,6 +755,15 @@ pub fn stop() {
     RUN.fetch_add(1, Ordering::Relaxed);
 }
 
+/// 候補を作る裏の処理。ライブラリを閉じるときに止める。
+pub static WORK: Kind = Kind {
+    stop: |_| stop(),
+    policy: |s| match s {
+        Scene::Library => Policy::Stop,
+        Scene::Plugins { .. } | Scene::Exit => Policy::Keep,
+    },
+};
+
 /// 候補を作り直し、できたら send で渡す。新しく始めると、前のものは捨てる。
 pub fn refresh(
     root: &Path,
@@ -765,7 +775,7 @@ pub fn refresh(
 ) {
     let run = RUN.fetch_add(1, Ordering::Relaxed) + 1;
     let (root, thumbs) = (root.to_owned(), thumbs.to_owned());
-    crate::background::spawn(move || {
+    background::spawn(&WORK, move || {
         let started = Instant::now();
         match build(&root, &thumbs, &source, &tops, generation, run) {
             Ok(Some(m)) => {

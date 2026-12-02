@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use crate::Core;
 use crate::ai::embed;
 use crate::ai::vectors::{self, Store};
+use crate::background::{self, Kind, Policy, Scene};
 use crate::library::{StoredItem, shortcut};
 use crate::plugin::{By, ExcerptBudget, ExcerptMedia, ExcerptPart, Part, Registry, Runner};
 use crate::store;
@@ -99,6 +100,15 @@ pub fn stop() {
     }
 }
 
+/// ベクトルを作る裏の処理。区間をプラグインに作らせるので、プラグインを読み直すときも止める。
+pub static WORK: Kind = Kind {
+    stop: |_| stop(),
+    policy: |s| match s {
+        Scene::Plugins { .. } | Scene::Library => Policy::Stop,
+        Scene::Exit => Policy::Keep,
+    },
+};
+
 /// items のベクトルを、変わったものだけ作り直す。新しく始めると、前のものは止める。
 pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumbs: &Path) {
     let stop = Arc::new(AtomicBool::new(false));
@@ -184,14 +194,14 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     {
         let stop = Arc::clone(&stop);
         let core = core.clone();
-        crate::background::spawn(move || {
+        background::spawn(&WORK, move || {
             if embed_all(&mut store, texts, by_thumb, &rx, &stop) {
                 crate::ai::api::refresh_suggestions(&core, true);
             }
         });
     }
     let plugins = Arc::clone(plugins);
-    crate::background::spawn(move || {
+    background::spawn(&WORK, move || {
         let mut runner = Runner::new(plugins);
         runner.set_stop(Arc::clone(&stop));
         while let Some((source, mut work)) =

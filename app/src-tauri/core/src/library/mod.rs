@@ -26,6 +26,7 @@ use cache::{Cache, Row, Sig};
 pub use folder::StoredFolder;
 use orphan::Orphan;
 
+use crate::background::{Kind, Policy, Scene};
 use crate::plugin::{Fit, FormatInfo, IconSet, LinkInfo, Media, NotesInfo, Registry, ScriptInfo};
 use crate::store::{self, DirItem};
 
@@ -39,6 +40,15 @@ pub const TAGS_DIR: &str = "tags";
 pub const TAG_INDEX: &str = "index.json";
 
 pub const NOTE_EXT: &str = "md";
+
+/// ライブラリを確かめ直す・キャッシュを片付けるなど、途中で止めない裏の処理。ライブラリを閉じるときは終わるのを待つ。
+pub static WORK: Kind = Kind {
+    stop: |_| {},
+    policy: |s| match s {
+        Scene::Library => Policy::Wait,
+        Scene::Plugins { .. } | Scene::Exit => Policy::Keep,
+    },
+};
 
 pub fn image_size(path: &Path) -> Option<(u32, u32)> {
     let s = imagesize::reader_size(BufReader::new(store::open(path).ok()?)).ok()?;

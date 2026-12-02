@@ -4,11 +4,11 @@
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
-use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
 use crate::Core;
+use crate::background::{self, Kind, Policy, Scene};
 use crate::library::StoredItem;
 use crate::plugin::api::menu::apply_ran;
 use crate::plugin::api::{Target, env_of, info_of};
@@ -73,7 +73,7 @@ pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
     }
     if !WORKING.swap(true, Ordering::AcqRel) {
         let core = core.clone();
-        std::thread::spawn(move || work(&core));
+        background::spawn(&WORK, move || work(&core));
     }
 }
 
@@ -91,14 +91,6 @@ pub fn pending() -> Vec<String> {
     out
 }
 
-/// 待っているものを渡し終えるまで、limit まで待つ。アプリを終える前に使う。
-pub fn wait(limit: Duration) {
-    let begun = Instant::now();
-    while WORKING.load(Ordering::Acquire) && begun.elapsed() < limit {
-        std::thread::sleep(Duration::from_millis(50));
-    }
-}
-
 /// 待っているものを捨て、動いているフックを止める。
 pub fn stop() {
     if let Ok(mut q) = QUEUE.lock() {
@@ -106,6 +98,17 @@ pub fn stop() {
     }
     STOP.store(true, Ordering::Relaxed);
 }
+
+/// フックに渡す裏の処理。渡すたびにいまのプラグインを使うので、プラグインを読み直しても続ける。
+/// アプリを終えるときは、待っているものを渡し終えるのを待つ。
+pub static WORK: Kind = Kind {
+    stop: |_| stop(),
+    policy: |s| match s {
+        Scene::Plugins { .. } => Policy::Keep,
+        Scene::Library => Policy::Stop,
+        Scene::Exit => Policy::Wait,
+    },
+};
 
 fn work(core: &Core) {
     let mut runner: Option<Runner> = None;
