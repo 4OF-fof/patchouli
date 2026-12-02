@@ -1,5 +1,7 @@
-import { WidgetType, type EditorView } from '@codemirror/view'
-import { isHTMLElement, isTag, requestFrame } from '@patchouli/ui'
+import { StateEffect } from '@codemirror/state'
+import { ViewPlugin, WidgetType, type EditorView } from '@codemirror/view'
+import { isHTMLElement, isTag } from '@patchouli/ui'
+import { afterUpdate } from './soon'
 
 type Align = 'left' | 'center' | 'right' | undefined
 
@@ -76,10 +78,25 @@ export function enterTable(view: EditorView, from: number, row: 'first' | 'last'
   return false
 }
 
-let pending: number | undefined
+/** 表を足すトランザクションに載せ、描けたらその表の最初のセルの編集に入る。値は表の始まりの位置。 */
+export const focusTable = StateEffect.define<number>({ map: (from, change) => change.mapPos(from) })
 
-/** 次に描かれる、この位置の表の最初のセルを編集する。 */
-export const focusTableAt = (from: number) => (pending = from)
+/** focusTable の表を描けるまで待って編集に入る。先に本文やカーソルが動いたらやめる。 */
+export const tableFocus = ViewPlugin.define(() => {
+  let want: number | undefined
+  const enter = (view: EditorView) => {
+    if (want !== undefined && enterTable(view, want, 'first')) want = undefined
+  }
+  return {
+    update: (u) => {
+      for (const tr of u.transactions) {
+        if (tr.docChanged || tr.selection) want = undefined
+        for (const e of tr.effects) if (e.is(focusTable)) want = e.value
+      }
+      if (want !== undefined) afterUpdate(u.view, enter)
+    },
+  }
+})
 
 class TableView {
   readonly view: EditorView
@@ -136,11 +153,6 @@ class TableView {
     })
     this.render()
     live.set(this.dom, this)
-    requestFrame(this.view.dom, () => {
-      if (pending === undefined || !this.dom.isConnected || this.view.posAtDOM(this.dom) !== pending) return
-      pending = undefined
-      this.edit(0, 0)
-    })
   }
 
   private blankRow = () => this.model.align.map(() => '')
@@ -234,9 +246,7 @@ class TableView {
     input.addEventListener('compositionend', take)
     input.addEventListener('keydown', (e) => this.key(e, r, c))
     input.addEventListener('blur', () => {
-      setTimeout(() => {
-        if (this.editing?.input === input) this.close()
-      })
+      if (this.editing?.input === input) this.close()
     })
     input.focus()
   }

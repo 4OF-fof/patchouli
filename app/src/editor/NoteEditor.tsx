@@ -58,6 +58,7 @@ import { type CodeView, mathView } from './code'
 import { MathSyntax } from './math'
 import styles from './NoteEditor.module.css'
 import { backLayer, selectionLayer } from './selection'
+import { dispatchSoon } from './soon'
 
 export type { Embed, EmbedDraw } from './live'
 export type { CodeBlock, CodeMounted, CodeView } from './code'
@@ -378,8 +379,7 @@ export function NoteEditor(props: NoteEditorProps) {
     const label = escapeLabel(name)
     const shown = u.state.sliceDoc(r.label.from, r.label.to)
     if (shown === label || shown !== escapeLabel(prevName)) return
-    const ev = u.view
-    queueMicrotask(() => ev.dispatch({ changes: { from: r.label.from, to: r.label.to, insert: label } }))
+    void dispatchSoon(u.view, { changes: { from: r.label.from, to: r.label.to, insert: label } })
   }
 
   const onUpdate = (u: ViewUpdate) => {
@@ -393,11 +393,9 @@ export function NoteEditor(props: NoteEditorProps) {
     const sel = u.state.selection.main
     if (typed && sel.empty && u.state.sliceDoc(sel.head - 2, sel.head) === '[[') {
       const from = sel.head - 2
-      const ev = u.view
-      queueMicrotask(() => {
-        ev.dispatch({ changes: { from, to: from + 2 } })
-        setPicking({ embed: false, from, to: from, restore: '[[' })
-      })
+      void dispatchSoon(u.view, { changes: { from, to: from + 2 } }).then(
+        (done) => done && setPicking({ embed: false, from, to: from, restore: '[[' }),
+      )
       return
     }
     if (u.docChanged || u.selectionSet || u.focusChanged || u.viewportChanged || u.geometryChanged) {

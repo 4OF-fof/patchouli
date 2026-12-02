@@ -1,8 +1,9 @@
 import { syntaxTree } from '@codemirror/language'
+import type { StateEffect } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import type { SlashAction } from './commands'
-import { emptyTable, focusTableAt } from './table'
+import { emptyTable, focusTable } from './table'
 
 /** 選んだ文字を記号で囲む。囲まれていれば外す。 */
 export function toggleWrap(view: EditorView, m: string) {
@@ -48,8 +49,11 @@ function setPrefix(view: EditorView, prefix: string) {
   view.dispatch({ changes: { from, to, insert: prefix }, selection: { anchor: line.to - (to - from) + prefix.length } })
 }
 
-/** カーソルの行が空ならそこに、空でなければ次の段落としてブロックを入れる。caret はブロックの中のカーソルの位置。 */
-function insertBlock(view: EditorView, text: string, caret: number) {
+/**
+ * カーソルの行が空ならそこに、空でなければ次の段落としてブロックを入れる。caret はブロックの中のカーソルの位置。
+ * effect はブロックの始まりの位置から、同じトランザクションに載せる effect を作る。
+ */
+function insertBlock(view: EditorView, text: string, caret: number, effect?: (at: number) => StateEffect<unknown>) {
   const line = view.state.doc.lineAt(view.state.selection.main.head)
   const empty = !line.text.trim()
   const from = empty ? line.from : line.to
@@ -59,9 +63,9 @@ function insertBlock(view: EditorView, text: string, caret: number) {
   view.dispatch({
     changes: { from, to: empty ? line.to : from, insert: head + text + tail },
     selection: { anchor: from + head.length + caret },
+    effects: effect?.(from + head.length),
     scrollIntoView: true,
   })
-  return from + head.length
 }
 
 export function runSlash(view: EditorView, a: SlashAction) {
@@ -90,8 +94,7 @@ export function runSlash(view: EditorView, a: SlashAction) {
       return undefined
     case 'table': {
       const t = emptyTable(3, 2)
-      const at = insertBlock(view, t, t.length)
-      focusTableAt(at)
+      insertBlock(view, t, t.length, (at) => focusTable.of(at))
       return undefined
     }
     default:

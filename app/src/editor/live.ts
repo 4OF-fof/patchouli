@@ -17,7 +17,8 @@ import { isElement } from '@patchouli/ui'
 import { targetOf } from '../model/library'
 import { type CodeView, CodeWidget, fenceOf } from './code'
 import { MathSyntax, MathView, mathElement, mathSource } from './math'
-import { TableWidget, enterTable } from './table'
+import { afterUpdate } from './soon'
+import { TableWidget, enterTable, tableFocus } from './table'
 
 export const idOfHref = (href: unknown) => (typeof href === 'string' ? targetOf(href)?.id : undefined)
 
@@ -620,31 +621,21 @@ const spanField = StateField.define<Span>({
 })
 
 /** 見えている範囲が装飾した範囲の端に近づいたら、範囲を移す。 */
+const moveSpan = (view: EditorView) => {
+  const len = view.state.doc.length
+  if (len <= WHOLE) return
+  const w = view.state.field(spanField)
+  const { from, to } = view.viewport
+  const pad = AROUND / 3
+  if ((w.from === 0 || from >= w.from + pad) && (w.to >= len || to <= w.to - pad)) return
+  view.dispatch({ effects: setSpan.of({ from: Math.max(0, from - AROUND), to: Math.min(len, to + AROUND) }) })
+}
+
 const followViewport = ViewPlugin.define((view) => {
-  let queued = false
-  let gone = false
-  const move = () => {
-    queued = false
-    const len = view.state.doc.length
-    if (gone || len <= WHOLE) return
-    const w = view.state.field(spanField)
-    const { from, to } = view.viewport
-    const pad = AROUND / 3
-    if ((w.from === 0 || from >= w.from + pad) && (w.to >= len || to <= w.to - pad)) return
-    view.dispatch({ effects: setSpan.of({ from: Math.max(0, from - AROUND), to: Math.min(len, to + AROUND) }) })
-  }
-  const check = () => {
-    if (queued) return
-    queued = true
-    queueMicrotask(move)
-  }
-  check()
+  afterUpdate(view, moveSpan)
   return {
     update: (u) => {
-      if (u.viewportChanged || u.docChanged) check()
-    },
-    destroy: () => {
-      gone = true
+      if (u.viewportChanged || u.docChanged) afterUpdate(u.view, moveSpan)
     },
   }
 })
@@ -1069,6 +1060,7 @@ export function live(hooks: () => LiveHooks): Extension {
     followViewport,
     rawField,
     field,
+    tableFocus,
     skipLead,
     Prec.high(
       keymap.of([
