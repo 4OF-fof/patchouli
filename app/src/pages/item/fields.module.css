@@ -285,7 +285,6 @@
 }
 
 .memo {
-  height: auto;
   min-height: var(--h-md);
   margin: 0 calc(var(--space-8) * -1);
   padding: var(--space-4) var(--space-8);

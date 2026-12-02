@@ -5,8 +5,8 @@
  * solid-js・@solidjs/web など shared.ts に挙げたモジュールはビルド時にアプリ本体の読み込んだものへの参照に書き換わる。
  *
  * スクリプトはアプリ本体と同じドキュメント上で描画されるため、Token に挙げた本体の CSS 変数を使用できる。ほかの変数は予告なく変わる。
- * mount・embed・screens・code・inspect の描画領域内では標準の HTML 要素にアプリ本体のスタイルが適用される。
- * - button・input・select・textarea などにアプリ本体と同じスタイルが付く（プラグイン側の CSS で上書き可能）
+ * button・input・select・textarea は周りの文字の書体と色を引き継ぐ。アプリ本体と同じ見た目の欄やボタンは `@patchouli/ui` の部品を使う。
+ * mount・embed・screens・code・inspect の描画領域内では次のものが働く。
  * - select をクリックするとアプリ本体のカスタムドロップダウンが開き、選択時は標準の select と同様に value の更新と input・change イベントの発火が行われる
  * - data-tip 属性を付けた要素にはアプリ本体のツールチップが表示される
  * 独自のスタイルは .module.css に書いて import する。build がクラス名をほかのプラグインや本体と重ならない名前にして script.js に入れ、

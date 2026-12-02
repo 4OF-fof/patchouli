@@ -39,6 +39,7 @@
 
 .descEdit {
   width: min(100%, 640px);
+  height: calc(6 * 1.5em + 12px);
   box-sizing: border-box;
   padding: var(--space-6) var(--space-12);
   border: 1px solid var(--line-strong);
@@ -48,6 +49,7 @@
   font: inherit;
   line-height: 1.5;
   text-align: center;
+  resize: none;
 }
 
 .descEdit:focus {

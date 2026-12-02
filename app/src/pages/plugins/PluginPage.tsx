@@ -146,7 +146,6 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
           class={s().kind === 'number' ? styles.number : styles.text}
           aria-label={s().label}
           type={s().kind === 'number' ? 'number' : s().kind === 'secret' ? 'password' : 'text'}
-          autocomplete="off"
           min={range()?.min ?? undefined}
           max={range()?.max ?? undefined}
           step={range()?.step ?? undefined}
