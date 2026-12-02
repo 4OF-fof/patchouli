@@ -1,7 +1,7 @@
-import { getOwner, onCleanup, onSettled, runWithOwner } from 'solid-js'
+import { createEffect, createSignal, getOwner, onCleanup, onSettled, runWithOwner } from 'solid-js'
 import type { Mounted } from '../../../plugins/sdk'
 import { onFailureIn } from '../../plugins/shared'
-import { type UiModule, holdStyle, loadUi, scriptFailed } from '../../plugins/ui'
+import { type UiModule, holdStyle, loadUi, scriptFailed, scriptVersion } from '../../plugins/ui'
 import { usePlaced } from './placed'
 
 /** スクリプトの描く関数を、描く要素に当てたもの。false を返すと描かなかったことにする。 */
@@ -33,10 +33,14 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
   const owner = getOwner()
   const place = usePlaced()
   let closed = false
+  /** 読み込んだスクリプトの版。失敗をそのプラグインに知らせるのに使う */
   let url: string | undefined
   let off: (() => void) | undefined
   let release: (() => void) | undefined
   let stop: (() => void) | undefined
+  /** 描き始めた回数。描き直したら、前の読み込みの続きは捨てる */
+  let run = 0
+  const [shown, setShown] = createSignal<{ url: string; version: string }>()
 
   const close = () => {
     const f = off
@@ -60,23 +64,27 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
     o.el().replaceChildren()
     o.onDecline?.()
   }
-  const draw = async (d: ScriptDraw) => {
+  const draw = async (d: ScriptDraw, gone = () => closed) => {
     const r = await runWithOwner(owner, () => d(o.el()))
     if (r === false) decline()
-    else if (closed) r?.()
+    else if (gone()) r?.()
     else off = r ?? undefined
   }
   const start = async () => {
+    const mine = ++run
+    const gone = () => closed || mine !== run
     const s = await o.source()
-    if (closed) return
+    if (gone()) return
     if (!s) return decline()
+    const version = scriptVersion(s.url)
     const mod = await loadUi(s.url)
-    if (closed) return
-    url = s.url
+    if (gone()) return
+    url = version
+    setShown({ url: s.url, version })
     const d = o.pick(mod, s, place)
     if (!d) return decline()
     release = holdStyle(s.url)
-    await draw(d)
+    await draw(d, gone)
   }
 
   onSettled(() => {
@@ -85,6 +93,21 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
       .catch(fail)
       .finally(() => closed || o.onSettle?.())
   })
+  // プラグインを読み直してスクリプトが書き換わっていたら、新しい版で描き直す
+  createEffect(
+    () => {
+      const s = shown()
+      return !!s && s.version !== scriptVersion(s.url)
+    },
+    (moved) => {
+      if (!moved || closed) return
+      close()
+      release?.()
+      release = undefined
+      o.el().replaceChildren()
+      start().catch(fail)
+    },
+  )
   onCleanup(() => {
     closed = true
     stop?.()

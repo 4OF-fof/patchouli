@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal, isPending, latest, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { useBackend, useEdits, useLibrary } from '../../app/services'
+import { useBackend, useEdits, useLibrary, usePlugins } from '../../app/services'
 import { isFolderItem } from '../../model/folder'
 import { type Item, NOTE_LABEL, type Library, placeOf, relDay, touchedLabel } from '../../model/library'
 import { onFlush } from '../../model/persist'
@@ -24,11 +24,16 @@ export const kindOf = (lib: Library, it: Item) =>
 /** 前の項目の値を残す長さ。読み終えるまで空にすると、送るたびに欄が消えて点滅する */
 const KEEP_MS = 200
 
-/** 項目ごとに読む値。読み終えるまでは前の項目の値を残し、続けて KEEP_MS 待っても読み終えなければ空にする */
+/**
+ * 項目ごとにプラグインが足す値（詳細欄の行など）。プラグインを読み直したら読み直す。
+ * 読み終えるまでは前の値を残し、続けて KEEP_MS 待っても読み終えなければ空にする
+ */
 export function useLoaded<T>(id: () => string | undefined, load: (id: string) => Promise<T> | undefined) {
+  const plugins = usePlugins()
   const value = createMemo<T | undefined>(
     () => {
       const i = id()
+      plugins.plugged()
       return i === undefined ? undefined : untrack(() => load(i))?.catch(() => undefined)
     },
     { loadingValue: undefined },

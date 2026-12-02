@@ -328,7 +328,6 @@ export function App(props: AppProps) {
     menuResult,
     setMenuResult,
     runPlugin,
-    drawn,
     reloadNotice,
     itemPicker,
     reloading,
@@ -680,14 +679,7 @@ export function App(props: AppProps) {
                         onSidebar={setSidebarOpen}
                       >
                         <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
-                        {/* プラグインを読み直したあとの知らせから再読み込みしたら、組み込み UI を描き直すため、いまの画面を作り直す */}
-                        <For each={[drawn()]}>
-                          {() => (
-                            <>
-                              <For each={viewTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
-                            </>
-                          )}
-                        </For>
+                        <For each={viewTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
                         <For each={[...popped().keys()]}>
                           {(k) => (
                             <PopoutWindow win={k} ws={workspace}>

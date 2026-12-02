@@ -87,6 +87,8 @@ export interface ScriptInfo extends UiRef {
   folders?: string[]
   /** plugin.json の item の kinds（フォルダの素材として読む種類）。 */
   items?: string[]
+  /** スクリプトを書き換えると変わる印。コア機能は空。 */
+  stamp: string
 }
 
 /** コードブロックを描くもの。app は本体で、WASM もスクリプトもないコア機能だけが使う。 */

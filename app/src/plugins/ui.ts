@@ -3,6 +3,7 @@
  * 本体の画面と同じ文書で動くので、SDK の Token に挙げた CSS 変数（@patchouli/ui と @patchouli/motion の tokens.css の「公開」の節）を使え、
  * 描く場所の中では、ボタンや入力欄などの素の要素に本体と同じ見た目が付き、select は本体の一覧で開く（PluginView）。
  */
+import { createSignal } from 'solid-js'
 import type { Api, Item, PluginModule } from '../../plugins/sdk'
 import wit from '../../plugins/sdk/wit/plugin.wit?raw'
 import { onFailureElsewhere, shareModules } from './shared'
@@ -77,12 +78,28 @@ const isModule = (m: unknown): m is UiModule =>
   isSlash(Reflect.get(m, 'slash')) &&
   isInspect(Reflect.get(m, 'inspect'))
 
+/** スクリプトの URL ごとの印。書き換えたスクリプトだけ印が変わる。読み込みと CSS は、印を付けた URL ごとに持つ */
+let stamps: ReadonlyMap<string, string> = new Map()
+const [stamped, setStamped] = createSignal(0)
+
+const keyOf = (url: string) => {
+  const s = stamps.get(url)
+  return s ? `${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(s)}` : url
+}
+
+/** url のスクリプトのいまの版。描いているスクリプトは、これが変わったら読み直す。 */
+export const scriptVersion = (url: string) => {
+  stamped()
+  return keyOf(url)
+}
+
 /**
  * スクリプトの CSS（build が .module.css をまとめ、名前付きの export の css に入れたもの）。
  * 本体の窓の head に置き、別のウィンドウには frame の mirror が写す。
- * プラグインを読み直すと古くなり、描いている画面がなくなったものから外す。
+ * スクリプトを書き換えると古くなり、描いている画面がなくなったものから外す。
  */
 interface Sheet {
+  url: string
   css: string
   el?: HTMLStyleElement
   users: number
@@ -90,8 +107,6 @@ interface Sheet {
 }
 
 const sheets = new Map<string, Sheet>()
-/** 読み直した回数。読み直す前に読み始めたスクリプトの CSS は、古いものとして扱う。 */
-let generation = 0
 
 const putSheet = (s: Sheet) => {
   if (s.el) return
@@ -105,9 +120,9 @@ const dropSheet = (s: Sheet) => {
   s.el = undefined
 }
 
-/** url のスクリプトで描いているあいだ、その CSS を外さない。戻り値の関数で放す。 */
+/** url のいまの版のスクリプトで描いているあいだ、その CSS を外さない。戻り値の関数で放す。 */
 export const holdStyle = (url: string) => {
-  const s = sheets.get(url)
+  const s = sheets.get(keyOf(url))
   if (!s) return () => {}
   s.users++
   putSheet(s)
@@ -117,13 +132,18 @@ export const holdStyle = (url: string) => {
   }
 }
 
-/** プラグインを読み直したとき。それまでのスクリプトの CSS を、描いている画面がないものから外す。 */
-export const retireStyles = () => {
-  generation++
-  for (const s of sheets.values()) {
+/**
+ * プラグインを読み込んだときに、スクリプトの URL ごとの印を渡す。
+ * 印が変わったスクリプトの CSS は描いている画面がないものから外し、描いているスクリプトには読み直させる。
+ */
+export const setScriptStamps = (next: ReadonlyMap<string, string>) => {
+  stamps = next
+  for (const [key, s] of sheets) {
+    if (keyOf(s.url) === key) continue
     s.stale = true
     if (!s.users) dropSheet(s)
   }
+  setStamped((n) => n + 1)
 }
 
 let report: (url: string, e: unknown) => void = () => {}
@@ -141,12 +161,13 @@ onFailureElsewhere((stack, e) => {
   else console.error('プラグインの描画に失敗した', e)
 })
 
+/** url のスクリプトのいまの版を読み込む。 */
 export const loadUi = (url: string): Promise<UiModule> => {
-  let m = loaded.get(url)
+  const key = keyOf(url)
+  let m = loaded.get(key)
   if (!m) {
     shareModules()
-    const gen = generation
-    m = import(/* @vite-ignore */ url).then((ns: unknown) => {
+    m = import(/* @vite-ignore */ key).then((ns: unknown) => {
       checkSdk(Reflect.get(Object(ns), 'sdk'))
       const mod: unknown = typeof ns === 'object' && ns !== null ? Reflect.get(ns, 'default') : undefined
       if (!isModule(mod))
@@ -154,17 +175,18 @@ export const loadUi = (url: string): Promise<UiModule> => {
           `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens の label・mount、code の render・update、slash の label・insert、inspect の label・mount のいずれかの形が正しくありません`,
         )
       const css: unknown = Reflect.get(Object(ns), 'css')
-      if (typeof css === 'string' && css && !sheets.has(url)) {
-        const s = { css, users: 0, stale: gen !== generation }
-        sheets.set(url, s)
+      if (typeof css === 'string' && css && !sheets.has(key)) {
+        // 読み込んでいるあいだに書き換わったものは、古いものとして扱う
+        const s = { url, css, users: 0, stale: keyOf(url) !== key }
+        sheets.set(key, s)
         if (!s.stale) putSheet(s)
       }
       return mod
     })
-    loaded.set(url, m)
+    loaded.set(key, m)
     m.catch((e: unknown) => {
-      loaded.delete(url)
-      report(url, e)
+      loaded.delete(key)
+      report(key, e)
     })
   }
   return m

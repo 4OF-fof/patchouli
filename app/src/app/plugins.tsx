@@ -24,6 +24,12 @@ import { messageOf } from './notice'
 
 const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.length : 0)
 
+/** 読み直した一覧のうち、中身が前と同じものは前のものを使う。変わっていない画面を作り直さないため */
+const sameAs = <T,>(prev: readonly T[], next: T[]): T[] => {
+  const was = new Map(prev.map((p) => [JSON.stringify(p), p]))
+  return next.map((n) => was.get(JSON.stringify(n)) ?? n)
+}
+
 /** 待っている書き込みを終えてから読み込み直す。 */
 export const reload = () => void flushWrites().finally(() => window.location.reload())
 
@@ -247,20 +253,19 @@ export function createPlugins(d: PluginsDeps) {
       fetch: backend.pluginFetch,
     })
   })
-  /** 再読み込みの知らせ。screens は開いている画面の作り直し、app はアプリ全体の読み込み直しで反映する */
-  const [stale, setStale] = createSignal<'screens' | 'app'>()
-  const [drawn, setDrawn] = createSignal(0)
+  /** プラグインをその場で読み直せないとき、アプリ全体の再読み込みを促す知らせ */
+  const [stale, setStale] = createSignal(false)
   const reloadNotice = () => (
     <Presence when={stale()}>
-      {(kind) => (
+      {() => (
         <Toast
           toast={{
             level: 'info',
             icon: 'reload',
             message: 'プラグインの変更は、画面の再読み込み後に反映されます',
-            action: { label: '再読み込み', run: () => (kind() === 'app' ? reload() : setDrawn(drawn() + 1)) },
+            action: { label: '再読み込み', run: reload },
           }}
-          onDismiss={() => setStale(undefined)}
+          onDismiss={() => setStale(false)}
         />
       )}
     </Presence>
@@ -277,7 +282,7 @@ export function createPlugins(d: PluginsDeps) {
   /** quiet のときは、読み込んでいるあいだの表示を出さない。 */
   const reloadPlugins = async (quiet?: boolean) => {
     if (!backend.reloadPlugins) {
-      setStale('app')
+      setStale(true)
       return
     }
     if (reloading()) return
@@ -300,10 +305,9 @@ export function createPlugins(d: PluginsDeps) {
       const o = await backend.reloadPlugins(wait)
       const suggestions = d.suggestions()
       setLib(suggestions ? withSuggestions(o.lib, suggestions) : o.lib)
-      setScreens(o.screens ?? [])
+      setScreens(sameAs(screens(), o.screens ?? []))
       setSmartFolders(o.smartFolders)
       setPlugged(plugged() + 1)
-      if (stale() !== 'app') setStale('screens')
       if (o.problems.length) {
         console.warn('読めなかったもの', o.problems)
         notify(`${o.problems.length} 件を読み込めませんでした`, 'error')
@@ -425,7 +429,6 @@ export function createPlugins(d: PluginsDeps) {
     pageOf,
     folderItemPage,
     plugged,
-    drawn,
     reloadNotice,
     itemPicker,
     reloading: shownReload,

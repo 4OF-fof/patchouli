@@ -869,6 +869,8 @@ pub struct ScriptInfo {
     /// plugin.json の item の kinds（フォルダの素材として読む種類）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
+    /// スクリプトを書き換えると変わる印（更新時刻）。画面は、印が変わったプラグインのスクリプトだけを読み直す。コア機能は空
+    pub stamp: String,
 }
 
 /// コードブロックの言語ごとに描くもの。画面に渡す。
@@ -1427,12 +1429,21 @@ impl Registry {
                 let types = p.manifest.kinds();
                 let folders = p.manifest.handles(Slot::Folder).to_vec();
                 let items = p.manifest.handles(Slot::Kinds).to_vec();
+                let ui = self.ui(i)?;
+                let stamp = p
+                    .dir
+                    .as_ref()
+                    .and_then(|d| fs::metadata(d.join(&ui.module)).ok()?.modified().ok())
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_nanos().to_string())
+                    .unwrap_or_default();
                 Some(ScriptInfo {
-                    ui: self.ui(i)?,
+                    ui,
                     name: p.manifest.name.clone(),
                     folders,
                     items,
                     types,
+                    stamp,
                 })
             })
             .collect()

@@ -95,12 +95,19 @@ export function Stage(props: StageProps) {
         )
       : prev
   })
-  const views = host && createViews(host.view)
-  onCleanup(() => views?.clear())
+  // 表示方法はプラグインが決めるので、プラグインを読み直したら読み直す
+  const views = createMemo(() => {
+    plugins.plugged()
+    if (!host) return undefined
+    const v = createViews(host.view)
+    onCleanup(() => v.clear())
+    return v
+  })
   const viewOf = createMemo(() => (host && !unsupported() ? it().id : undefined))
   const view = createMemo<ItemView | null | undefined>((prev) => {
     const id = viewOf()
-    return id && views ? views.view(id) : prev
+    const vs = views()
+    return id && vs ? vs.view(id) : prev
   })
   const viewReady = createMemo(() => (isPending(() => view()) ? undefined : latest(view)))
   // 前後の素材は、いまの素材の表示方法が届いてから読み、いまの素材を待たせない
@@ -108,8 +115,9 @@ export function Stage(props: StageProps) {
     () => props.near,
     (near) => {
       const id = viewOf()
-      if (!views || !near?.length) return
-      void (id ? views.view(id) : Promise.resolve()).then(() => views.warm(near.filter(supported)))
+      const vs = views()
+      if (!vs || !near?.length) return
+      void (id ? vs.view(id) : Promise.resolve()).then(() => vs.warm(near.filter(supported)))
     },
   )
   /** スクリプトの mount が扱わなかった素材と、代わりに出すもの。 */

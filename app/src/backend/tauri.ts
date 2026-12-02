@@ -48,7 +48,7 @@ import type {
 } from '../../plugins/sdk'
 import { type OpCall, opsOf, ownedOps } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
-import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, retireStyles } from '../plugins/ui'
+import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, setScriptStamps } from '../plugins/ui'
 import { type IconSet, onMissingIcon, pluginIcon, setPluginIcons } from '../plugins/icons'
 import { isFolderItem, splitType } from '../model/folder'
 import type { IconRef } from '@patchouli/ui'
@@ -125,11 +125,8 @@ type TauriLibrary = StoredLibrary<TauriItem> & {
   notes: { code: TauriCode[] }
 }
 
-/** プラグインを読み直した回数。組み込み UI の ES モジュールは URL ごとに使い回すので、URL に付けて読み直させる。 */
-let uiVersion = 0
-
 const pluginUrl = (plugin: string, path: string) =>
-  `${convertFileSrc('', 'plugin') + [plugin, ...path.split('/')].map(encodeURIComponent).join('/')}?v=${uiVersion}`
+  convertFileSrc('', 'plugin') + [plugin, ...path.split('/')].map(encodeURIComponent).join('/')
 
 /** 見出しに載せられるよう、ASCII でない文字を \uXXXX にした JSON。 */
 const asciiJson = (v: unknown) =>
@@ -482,6 +479,7 @@ export function tauriBackend(): Backend {
     sealed = s.secret
     root = s.root
     setPluginIcons(s.icons)
+    setScriptStamps(new Map(s.scripts.map((x) => [pluginUrl(x.plugin, x.module), x.stamp])))
     const from = await fromScripts(s.scripts)
     // フォルダの種類は kinds に書いた順に並べ、拡張フォルダの種類も種類の表示と詳細表示のために入れる
     const rank = new Map([...from.kinds.keys()].map((k, i) => [k, i]))
@@ -604,10 +602,7 @@ export function tauriBackend(): Backend {
     seenItems: (ids) => void invoke('seen_items', { ids }),
     checking: () => invoke<boolean>('checking'),
     async reloadPlugins(wait) {
-      const s = await invoke<TauriLibrary>('reload_plugins', { wait })
-      uiVersion++
-      retireStyles()
-      return openedOf(s)
+      return openedOf(await invoke<TauriLibrary>('reload_plugins', { wait }))
     },
     async saveItem(id, patch) {
       const r = await invoke<{ item: TauriItem | null; external: boolean }>('save_item', { id, patch })
