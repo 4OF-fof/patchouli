@@ -64,7 +64,6 @@ const folderView = (f: Folder): View => ({ s: 'folder', id: f.id, ...(extensionO
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
   const { backend, lib, screens, selection, stack, winNow, openOutside, keep, openTab, showDest, persist, failLoad } = d
-  const view = () => stack().at(-1) ?? { s: 'all' }
 
   const go = (v: View, o?: OpenIn) => {
     // タブで開けない画面は、アプリと同じく 1 つだけ持つ画面を作り直して出す
@@ -203,6 +202,8 @@ export function createNavigation(d: NavigationDeps) {
   const peekPush = (v: View) => setPeek((s) => [...(s ?? []), v])
   const peekBack = () => setPeek((s) => (s && s.length > 1 ? s.slice(0, -1) : undefined))
   const closePeek = () => setPeek(undefined)
+  /** 操作している画面。Peek を出しているあいだは Peek の画面 */
+  const view = (): View => peek()?.at(-1) ?? stack().at(-1) ?? { s: 'all' }
   /** info が false なら、素材の右の情報欄を出さない */
   const peekItem = (id: string, o?: { info?: false }) => {
     const v = itemView(id)

@@ -80,8 +80,6 @@ export interface WorkspaceDeps {
   labelOf: (v: View) => string
   iconOf: (v: View) => IconRef
   notify: (message: string, level: ToastLevel) => void
-  /** タブを閉じたとき。 */
-  onTabGone: (id: number) => void
   /** 今も開ける画面か。開けなければ undefined、中身を合わせるなら直した画面を返す。開けなくなった画面はタブ・行き先・ピンから外す */
   keep: (v: View) => View | undefined
 }
@@ -110,7 +108,7 @@ interface TabParts {
 
 /** タブ・ペイン・ワークスペースと、タブを出す別のウィンドウ。 */
 export function createWorkspace(d: WorkspaceDeps) {
-  const { onNew, labelOf, iconOf, notify, onTabGone } = d
+  const { onNew, labelOf, iconOf, notify } = d
   let tabSeq = 0
   // タブは、ワークスペースのペインから id で引く
   const pool = new Map<number, Tab>()
@@ -421,10 +419,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     })
     if (!gone.length) return
     let next = spaces()
-    for (const { t } of gone) {
-      onTabGone(t.id)
-      next = withoutTab(next, t.id)
-    }
+    for (const { t } of gone) next = withoutTab(next, t.id)
     const here = next.filter((x) => !isAway(x))
     if (!here.length) {
       const own = spaceFor(makeTab())
@@ -545,10 +540,7 @@ export function createWorkspace(d: WorkspaceDeps) {
     const after = ids.has(currentTab().id) ? mainNext(here) : undefined
     if (ids.size) setRawSpaces(rest)
     if (after) setCurrentTab(after)
-    for (const id of ids) {
-      onTabGone(id)
-      pool.delete(id)
-    }
+    for (const id of ids) pool.delete(id)
     setPopped((m) => new Map([...m].filter(([x]) => x !== k)))
     setPopStages((m) => new Map([...m].filter(([x]) => x !== k)))
   }
@@ -892,10 +884,7 @@ export function createWorkspace(d: WorkspaceDeps) {
   /** ピンのタブを閉じる。 */
   const dropPinTabs = (list: Tab[], stay?: Tab) => {
     leaveDest(list, stay)
-    for (const t of list) {
-      onTabGone(t.id)
-      pool.delete(t.id)
-    }
+    for (const t of list) pool.delete(t.id)
   }
   const removePin = (id: string) => {
     const p = pinById(id)

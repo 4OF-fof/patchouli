@@ -20,7 +20,7 @@ import {
 import { extensionOf } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 import type { TidyDecision } from './edits'
-import type { Tab, View } from './view'
+import type { View } from './view'
 
 const importedNotice = (r: Imported) => {
   const n = r.items.length
@@ -70,11 +70,8 @@ export interface BackgroundDeps {
   setSmartFolders: (f: SmartFolder[]) => void
   setOrphans: (o: Orphan[]) => void
   setOrphansHeld: (held: boolean) => void
-  currentTab: Accessor<Tab>
+  /** 操作している画面。ファイルのドロップの取り込み先を決める */
   view: () => View
-  /** 重ねて表示（Peek）の段。閉じているあいだは undefined */
-  peek: Accessor<View[] | undefined>
-  editors: Map<number, NoteEditorApi>
   approveTags: (id: string, d: TidyDecision) => void
   notify: (message: string, level: ToastLevel) => void
 }
@@ -82,7 +79,7 @@ export interface BackgroundDeps {
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
   const { backend, value, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
-  const { currentTab, view, peek, editors, approveTags, notify } = d
+  const { view, approveTags, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
   let infos = new Map<string, ThumbInfo>()
@@ -181,10 +178,11 @@ export function createBackground(d: BackgroundDeps) {
       }
     })
 
+  const [noteEditor, setNoteEditor] = createSignal<NoteEditorApi>()
   const intoNote = () => {
     const v = view()
-    const editor = editors.get(currentTab().id)
-    return v.s === 'note' && editor && !peek() ? { editor, place: placeOf(value().byId.get(v.id) ?? ROOT) } : undefined
+    const editor = noteEditor()
+    return v.s === 'note' && editor ? { editor, place: placeOf(value().byId.get(v.id) ?? ROOT) } : undefined
   }
   const stopDrag =
     backend.onFileDrag?.((e) => {
@@ -290,7 +288,10 @@ export function createBackground(d: BackgroundDeps) {
     activities,
     flatSub,
     intoNote,
-    /** タブごとに開いているノートのエディタ。ファイルのドロップと取り込みの入れ先 */
-    editors,
+    /** ファイルのドロップを editor に入れる。操作しているノートの画面が置き、返す関数で外す */
+    dropTo: (editor: NoteEditorApi) => {
+      setNoteEditor(editor)
+      return () => setNoteEditor((now) => (now === editor ? undefined : now))
+    },
   }
 }

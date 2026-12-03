@@ -129,23 +129,18 @@ export function NotePage(props: { view: NoteView }) {
   )
   onCleanup(leave)
 
-  let editor: NoteEditorApi | undefined
-  // ファイルのドロップと取り込みは、タブで開いているエディタに入れる
-  const register = (api: NoteEditorApi | undefined) => {
-    editor = api
-    const t = page.tab
-    if (!t) return
-    if (api) background.editors.set(t.id, api)
-    else background.editors.delete(t.id)
-  }
-  onCleanup(() => register(undefined))
+  const [editor, setEditor] = createSignal<NoteEditorApi>()
+  createEffect(
+    () => (page.active() ? editor() : undefined),
+    (api) => (api ? background.dropTo(api) : undefined),
+  )
 
   const [head, setHead] = createSignal(-1)
   const host = useHost()
   let frame: (() => void) | undefined
   const track = () => {
     frame?.()
-    frame = requestFrame(host().doc, () => setHead(editor?.headingAt() ?? -1))
+    frame = requestFrame(host().doc, () => setHead(editor()?.headingAt() ?? -1))
   }
   createEffect(headings, track)
   onCleanup(() => frame?.())
@@ -202,7 +197,7 @@ export function NotePage(props: { view: NoteView }) {
                     value={n().name}
                     clean={fileSafe}
                     onChange={(name) => edits.renameItem(n().id, name)}
-                    onEnter={() => editor?.focus()}
+                    onEnter={() => editor()?.focus()}
                     ref={(el) => (title = el)}
                   />
                   <Show when={current()} keyed>
@@ -231,7 +226,7 @@ export function NotePage(props: { view: NoteView }) {
                           onImport={importFiles && ((files) => importFiles(files, placeOf(n())))}
                           ref={(api) => {
                             d.editor = api
-                            register(api)
+                            setEditor(api)
                             track()
                           }}
                         />
@@ -243,12 +238,12 @@ export function NotePage(props: { view: NoteView }) {
                       note={n()}
                       body={body()}
                       onOpen={(it, o) => openRef(it.id, o)}
-                      onAddLink={(it) => editor?.appendLink(it)}
+                      onAddLink={(it) => editor()?.appendLink(it)}
                     />
                   </Show>
                 </article>
               </div>
-              <Toc headings={headings()} current={head()} onSelect={(i) => editor?.scrollToHeading(i)} />
+              <Toc headings={headings()} current={head()} onSelect={(i) => editor()?.scrollToHeading(i)} />
             </div>
             <Slide open={infoShown()} from="right">
               <NoteInfo item={n()} onClose={toggleInfo} />

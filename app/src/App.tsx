@@ -38,7 +38,6 @@ import { createSelection } from './app/selection'
 import { SelectionProvider } from './media/Selection/Selection'
 import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './media/Thumb/Thumb'
 import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
-import type { NoteEditorApi } from './editor/NoteEditor'
 import { TabView, tabBody } from './shell/tabs/TabView'
 import { TabSelectionBar } from './shell/selection/TabSelectionBar'
 import { SidebarFoot } from './shell/sidebar/SidebarFoot'
@@ -137,7 +136,6 @@ export function App(props: AppProps) {
   const { lib, screens, smartFolders } = library.read
   const views = createViews({ lib, screens, smartFolders, linkPlugin: (url) => backend.linkPlugin?.(url) })
   const { labelOf, iconOf, keepOf, viewOf } = views
-  const editors = new Map<number, NoteEditorApi>()
   // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める
   const startKey = untrack(prefs).start
   const startAt = (key: string) => {
@@ -151,7 +149,6 @@ export function App(props: AppProps) {
     labelOf,
     iconOf,
     notify,
-    onTabGone: (id) => editors.delete(id),
     keep: keepOf,
   })
   const {
@@ -296,10 +293,7 @@ export function App(props: AppProps) {
     setSmartFolders,
     setOrphans,
     setOrphansHeld,
-    currentTab,
     view,
-    peek,
-    editors,
     approveTags,
     notify,
   })
@@ -819,7 +813,6 @@ export function App(props: AppProps) {
                                     revealLabel={REVEAL_LABEL}
                                     onOpen={() => one() && openItem(one()!)}
                                     onOpenInTab={() => one() && openItem(one()!, { newTab: true })}
-                                    onPeek={() => one() && peekItem(one()!)}
                                     onRename={(name) => one() && renameItem(one()!, name)}
                                     onOpenDefault={
                                       openDefault && (() => one() && void openDefault(one()!).catch(failOpen))

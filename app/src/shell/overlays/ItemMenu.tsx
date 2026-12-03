@@ -34,7 +34,6 @@ export interface ItemMenuProps {
   revealLabel?: string
   onOpen: () => void
   onOpenInTab: () => void
-  onPeek: () => void
   onOpenDefault?: () => void
   /** 既定のアプリで開く操作を無効にして表示する */
   openDefaultDisabled?: boolean
@@ -93,7 +92,6 @@ export function ItemMenu(props: ItemMenuProps) {
       ? pick([
           page && { label: '開く', icon: it.note ? 'note' : 'file', keys: key('Enter'), onSelect: props.onOpen },
           page && { label: '新しいタブで開く', icon: 'newTab', onSelect: props.onOpenInTab },
-          page && { label: '重ねて表示', icon: 'peek', onSelect: props.onPeek },
           props.onOpenDefault && {
             label: '既定のアプリで開く',
             icon: 'external',
