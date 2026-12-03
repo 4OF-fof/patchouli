@@ -171,13 +171,13 @@ export function NotePage(props: { view: NoteView }) {
             onClick={() => edits.togglePin(id())}
           />
         }
+        info={{ shown: infoShown(), onToggle: toggleInfo }}
       >
         <Show when={current()}>
           <span class={styles.status} role="status">
             {status()}
           </span>
         </Show>
-        <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
         <IconButton
           icon="more"
           label="その他"

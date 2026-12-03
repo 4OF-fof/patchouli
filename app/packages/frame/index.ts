@@ -1,7 +1,7 @@
 import './tokens.css'
 
 export { type BandHistory, type BandProps, type BandSibling, Band } from './Band/Band'
-export { type BandSlots, type PageBarProps, BandSlotsProvider, PageBar } from './Band/PageBar'
+export { type BandSlots, type PageBarProps, type PageInfo, BandSlotsProvider, PageBar } from './Band/PageBar'
 export { type Underlay, connect } from './connect'
 export { type FrameProps, type SidebarSlot, Frame } from './Frame/Frame'
 export { WindowButtons } from './Frame/WindowButtons'

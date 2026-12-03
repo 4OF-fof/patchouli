@@ -99,10 +99,8 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
             )}
           </Show>
         }
+        info={bare ? undefined : { shown: infoShown(), onToggle: toggleInfo }}
       >
-        <Show when={!bare}>
-          <IconButton icon="info" label="情報を表示" keys="I" pressed={infoShown()} onClick={toggleInfo} />
-        </Show>
         <Show when={!outside && it()}>
           {(a) => (
             <IconButton

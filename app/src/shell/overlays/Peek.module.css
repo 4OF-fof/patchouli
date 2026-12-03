@@ -39,3 +39,17 @@
   background: var(--raised);
   box-shadow: var(--shadow-popover);
 }
+/* 押した状態の面は半透明なので、幕の上でも沈まないよう raised に重ねる */
+.tools .tool[aria-pressed='true'] {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--raised);
+}
+/* 中の page が置く情報の列の開閉。Peek の操作とは間を空ける */
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+.info:empty {
+  display: none;
+}

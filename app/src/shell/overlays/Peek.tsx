@@ -1,8 +1,8 @@
-import { Show, onSettled } from 'solid-js'
+import { Show, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton, eachHost, useKeys, winOf } from '@patchouli/ui'
 import { enter, leave, onChange, useLeave } from '@patchouli/motion'
-import type { SplitSide } from '@patchouli/frame'
+import { BandSlotsProvider, type SplitSide } from '@patchouli/frame'
 import styles from './Peek.module.css'
 
 export interface PeekProps {
@@ -33,6 +33,7 @@ export function Peek(props: PeekProps) {
   let root!: HTMLDivElement
   let panel!: HTMLDivElement
   let tools!: HTMLDivElement
+  const [infoAt, setInfoAt] = createSignal<HTMLElement>()
   const leaving = useLeave(() => root)
   const show = (on: boolean) => {
     const go = on ? enter : leave
@@ -66,7 +67,11 @@ export function Peek(props: PeekProps) {
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
     >
       <div ref={panel} class={styles.panel} role="dialog" aria-label={props.label} tabindex={-1}>
-        {props.children}
+        <BandSlotsProvider
+          value={{ meta: () => undefined, tools: () => undefined, info: { at: infoAt, class: styles.tool } }}
+        >
+          {props.children}
+        </BandSlotsProvider>
       </div>
       <div ref={tools} class={styles.tools}>
         <IconButton class={styles.tool} icon="close" label="閉じる" onClick={() => props.onClose()} />
@@ -91,6 +96,7 @@ export function Peek(props: PeekProps) {
             <IconButton class={styles.tool} icon="external" label="既定のブラウザで開く" onClick={() => open()()} />
           )}
         </Show>
+        <div ref={setInfoAt} class={styles.info} />
       </div>
     </div>
   )
