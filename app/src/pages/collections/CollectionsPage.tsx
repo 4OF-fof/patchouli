@@ -103,9 +103,10 @@ export function CollectionsPage() {
     })
   }
   const openCreate = (anchor: HTMLElement) =>
-    actions.create(anchor, ROOT, [
-      { label: 'スマートフォルダ', icon: 'smartFolder', onSelect: () => edits.newSmartFolder(NO_CONDITION) },
-    ])
+    actions.create(anchor, ROOT, {
+      kinds: true,
+      more: [{ label: 'スマートフォルダ', icon: 'smartFolder', onSelect: () => edits.newSmartFolder(NO_CONDITION) }],
+    })
 
   // 印のないフォルダはライブラリの直下のものだけ、拡張フォルダはどこにあるものも並べる
   const listed = createMemo(() => [

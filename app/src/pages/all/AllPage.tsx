@@ -1,11 +1,11 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Item, facesOf, thumbOf } from '../../model/library'
+import { type Item, ROOT, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import type { OpenIn } from '../../shell/tabs/newTab'
-import { EmptyState, IconButton } from '@patchouli/ui'
+import { Button, EmptyState, IconButton } from '@patchouli/ui'
 import {
   FilterChips,
   FilterSide,
@@ -90,6 +90,14 @@ export function AllPage() {
   return (
     <div class={styles.root}>
       <PageBar meta={meta()}>
+        <Button
+          variant="quiet"
+          icon="plus"
+          aria-haspopup="menu"
+          onClick={(e) => actions.create(e.currentTarget, ROOT, { note: true })}
+        >
+          作成
+        </Button>
         <ViewTools c={c} />
         <IconButton
           icon="subfolders"

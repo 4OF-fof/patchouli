@@ -200,7 +200,7 @@ export function Results(props: ResultsProps) {
             const head = () => {
               const prev = props.rows[i() - 1]
               if (prev?.type === r.type) return undefined
-              if (r.type === 'create') return <div class={styles.sep} aria-hidden="true" />
+              if (r.type === 'create') return prev && <div class={styles.sep} aria-hidden="true" />
               const n = props.counts?.[r.type]
               return (
                 <div class={styles.heading} aria-hidden="true">
@@ -266,7 +266,7 @@ export function Results(props: ResultsProps) {
                           ? option(
                               <>
                                 {lead('plus')}
-                                {text(`ノート「${r.q}」を作成`)}
+                                {text(r.q ? `ノート「${r.q}」を作成` : '新しいノートを作成')}
                                 <Kbd keys="Ctrl Enter" />
                               </>,
                             )

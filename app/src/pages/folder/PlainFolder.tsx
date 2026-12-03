@@ -77,7 +77,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
           variant="quiet"
           icon="plus"
           aria-haspopup="menu"
-          onClick={(e) => actions.create(e.currentTarget, here())}
+          onClick={(e) => actions.create(e.currentTarget, here(), { note: true, kinds: true })}
         >
           作成
         </Button>

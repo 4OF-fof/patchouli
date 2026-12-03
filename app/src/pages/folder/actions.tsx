@@ -60,20 +60,34 @@ export function useFolderActions() {
     })
   }
 
-  /** place に作るものを選ぶメニュー。more は印のないフォルダと拡張フォルダの種類のあいだに置く */
-  const create = (anchor: HTMLElement, place: Place, more: MenuEntry[] = []) =>
+  const addNote = async (place: Place) => {
+    const it = await edits.addNote(undefined, place)
+    if (it) page.open({ s: 'note', id: it.id })
+  }
+
+  /**
+   * place に作るものを選ぶメニュー。作ったものがその画面に並ぶものだけを出す。
+   * note でノートを先頭に、kinds で拡張フォルダの種類を末尾に置く。more は印のないフォルダのあとに置く
+   */
+  const create = (anchor: HTMLElement, place: Place, o: { note?: boolean; kinds?: boolean; more?: MenuEntry[] } = {}) =>
     overlay.menu({
       label: '作成',
       anchor,
       items: [
+        ...(o.note
+          ? [
+              { label: 'ノート', icon: 'newNote', onSelect: () => void addNote(place) } satisfies MenuAction,
+              'separator' as const,
+            ]
+          : []),
         {
           label: 'フォルダ',
           icon: 'folder',
           disabled: !edits.createFolder,
           onSelect: () => setCreating({ type: null, label: 'フォルダ', place }),
         },
-        ...more,
-        ...(edits.createExtensionFolder && kinds().length
+        ...(o.more ?? []),
+        ...(o.kinds && edits.createExtensionFolder && kinds().length
           ? [
               'separator' as const,
               ...kinds().map((k): MenuAction => ({

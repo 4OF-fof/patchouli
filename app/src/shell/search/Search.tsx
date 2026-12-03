@@ -94,9 +94,12 @@ export function Search(props: SearchProps) {
     const p = q.parsed()
     const fs = q.filters()
     if (!text && !fs.length)
-      return recentItems(lib(), props.recent ?? [])
-        .slice(0, RECENT)
-        .map((it) => ({ type: 'recent', it }))
+      return [
+        ...recentItems(lib(), props.recent ?? [])
+          .slice(0, RECENT)
+          .map((it): Row => ({ type: 'recent', it })),
+        { type: 'create', q: '' },
+      ]
     const out: Row[] = q.typed().map((c) => ({ type: 'filter', c }))
     if (!p.typing && !fs.length && !p.loose.length && p.terms.length) {
       const has = (s: string) => p.terms.every((t) => fold(s).includes(t))
@@ -177,7 +180,7 @@ export function Search(props: SearchProps) {
     else if (r.type === 'item' || r.type === 'recent') props.onOpenItem(r.it.id, o)
     else if (r.type === 'hit') props.onOpenItem(r.it.id, { ...o, at: r.at })
     else if (r.type === 'tag') props.onOpenTag(r.tag, o)
-    else props.onCreate(r.q, o)
+    else props.onCreate(r.q || undefined, o)
   }
 
   // 先頭の「>」で操作の検索に、「?」で AI での検索に入る。日本語入力の全角の記号も同じに扱う
