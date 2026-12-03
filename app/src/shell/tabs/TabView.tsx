@@ -31,7 +31,7 @@ export interface TabViewProps {
 export function TabView(props: TabViewProps) {
   const { tab: t, ws } = untrack(() => ({ tab: props.tab, ws: props.ws }))
   const { labelOf } = useViews()
-  const { routeOf, originOf, siblingsOf, toSibling, peekOpen } = useNav()
+  const { routeOf, originOf, siblingsOf, toSibling, peek, peekOpen } = useNav()
   const route = createMemo(() => routeOf(t.stack()))
   const origin = createMemo(() => (ws.isDest(t) ? undefined : originOf(t.stack(), t.origin)))
   const crumbs = () => {
@@ -57,10 +57,12 @@ export function TabView(props: TabViewProps) {
   const host = createMemo(() => ws.hostOfTab(t))
   const [meta, setMeta] = createSignal<HTMLElement>()
   const [tools, setTools] = createSignal<HTMLElement>()
+  // Peek は新しく開いたタブとして扱い、出しているあいだは下のタブを操作しない
+  const active = () => t === ws.currentTab() && !peek()
   const page: PageContext = {
     tab: t,
     view: () => t.stack().at(-1) ?? { s: 'all' },
-    active: () => t === ws.currentTab(),
+    active,
     open: (v, o) =>
       openIn(
         o,
@@ -72,7 +74,7 @@ export function TabView(props: TabViewProps) {
   }
   const el = children(() => (
     <TabPane
-      active={t === ws.currentTab()}
+      active={active()}
       shown={shown()}
       rect={rect()}
       dim={!!rect() && shown() && t !== ws.currentTab() && ws.together(ws.currentTab(), t)}

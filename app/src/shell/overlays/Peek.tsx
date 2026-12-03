@@ -38,15 +38,14 @@ export function Peek(props: PeekProps) {
     if (!p || !ov) return
     panel.style.transformOrigin = `${p.x - ov.left - panel.offsetLeft}px ${p.y - ov.top - panel.offsetTop}px`
   }
-  let layer!: HTMLDivElement
-  useKeys({ Escape: () => props.onClose() }, { rank: 'overlay', root: () => layer, contain: true })
+  // page の層はあとに置いたものから受ける。中の画面より先に置き、中の画面が使わなかった Esc で閉じる
+  useKeys({ Escape: () => props.onClose() }, { typing: true })
   onSettled(() => {
     grow()
     panel.focus()
   })
   return (
     <div
-      ref={layer}
       data-cover
       class={styles.ov}
       role="presentation"

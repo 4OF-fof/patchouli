@@ -216,6 +216,10 @@ export function createNavigation(d: NavigationDeps) {
       selection.clear()
     },
   )
+  createEffect(
+    () => peek(),
+    () => selection.clear(),
+  )
   const OPENED = 20
   const [opened, setOpened] = createSignal<string[]>([])
   // 読み終える前に開いたものは、先頭に残す

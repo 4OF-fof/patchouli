@@ -5,7 +5,7 @@ import { type TagState, useActive } from '@patchouli/ui'
 import { placesOf } from '../places/places'
 import { SelectionBar } from './SelectionBar'
 
-/** 操作しているタブの下に、選択中の項目の帯を出す。 */
+/** 操作しているタブか重ねて表示（Peek）の下に、選択中の項目の帯を出す。 */
 export function TabSelectionBar() {
   const { lib } = useLibrary()
   const { moveItems, tagItems, deleteItems, allTags, recentTags } = useEdits()

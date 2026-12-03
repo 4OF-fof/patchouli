@@ -40,6 +40,7 @@ import { ItemMenuProvider, ThumbMakingProvider, ThumbSeenProvider } from './medi
 import { LibrariesDialog } from './shell/dialogs/LibrariesDialog'
 import type { NoteEditorApi } from './editor/NoteEditor'
 import { TabView, tabBody } from './shell/tabs/TabView'
+import { TabSelectionBar } from './shell/selection/TabSelectionBar'
 import { SidebarFoot } from './shell/sidebar/SidebarFoot'
 import { createBackground } from './app/background'
 import { createEdits } from './app/edits'
@@ -661,6 +662,7 @@ export function App(props: AppProps) {
           <Show when={top()} keyed>
             {(v) => peekPage(v)}
           </Show>
+          <TabSelectionBar />
         </Peek>
       )}
     </Show>
