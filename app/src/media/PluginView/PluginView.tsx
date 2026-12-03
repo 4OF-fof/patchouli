@@ -2,7 +2,7 @@ import { Show, createEffect, createSignal, onSettled } from 'solid-js'
 import type { CodeApi, CodeModule, InspectApi, LinkApi, ScreenApi } from '../../../plugins/sdk'
 import type { UiApi, UiModule } from '../../plugins/ui'
 import { Menu, isElement } from '@patchouli/ui'
-import { message } from '../../model/busy'
+import { failureText } from '../../plugins/shared'
 import { type Place, type ScriptDraw, useScript } from './script'
 import styles from './PluginView.module.css'
 
@@ -113,7 +113,7 @@ export function PluginView(props: PluginViewProps) {
     onDecline: () => props.onDecline?.(),
     onError: (e) => {
       setCode(undefined)
-      setError(`プラグインの表示に失敗しました：${message(e)}`)
+      setError(`プラグインの表示に失敗しました：${failureText(e)}`)
     },
     onSettle: () => props.onReady?.(),
   })

@@ -224,6 +224,9 @@ importers:
       '@lucide/solid':
         specifier: ^1.77.0
         version: 1.77.0(solid-js@2.0.3)
+      '@solidjs/signals':
+        specifier: ^2.0.3
+        version: 2.0.3
       '@solidjs/web':
         specifier: ^2.0.3
         version: 2.0.3(solid-js@2.0.3)

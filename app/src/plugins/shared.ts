@@ -4,9 +4,25 @@
  */
 import * as solid from 'solid-js'
 import * as web from '@solidjs/web'
+import { ContextNotFoundError, NoOwnerError, NotReadyError } from '@solidjs/signals'
 import * as motion from '@patchouli/motion'
 import * as ui from '@patchouli/ui'
 import { SHARED_KEY, type SharedName } from '../../plugins/sdk/shared'
+import { message } from '../model/busy'
+
+// Solid のリリース版はこれらを文のない例外で投げ、クラスの名前も縮められるので、クラスで見分けて名前を添える
+const SOLID_ERRORS = [
+  [ContextNotFoundError, 'ContextNotFoundError'],
+  [NoOwnerError, 'NoOwnerError'],
+  [NotReadyError, 'NotReadyError'],
+] as const
+
+/** スクリプトの失敗の文。文のない例外は、例外の名前にする。 */
+export const failureText = (e: unknown) => {
+  const text = message(e)
+  if (text || !(e instanceof Error)) return text
+  return SOLID_ERRORS.find(([c]) => e instanceof c)?.[1] ?? e.name
+}
 
 const failures = new WeakMap<Node, (e: unknown) => void>()
 let elsewhere: (stack: string, e: unknown) => void = () => {}
