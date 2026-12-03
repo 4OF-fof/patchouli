@@ -13,22 +13,4 @@
   color: var(--ink);
   box-shadow: var(--shadow-popover);
   font-size: var(--fs-control);
-  transition:
-    opacity var(--dur-fast) var(--ease),
-    scale var(--dur-fast) var(--ease),
-    overlay var(--dur-fast) allow-discrete,
-    display var(--dur-fast) allow-discrete;
-}
-
-.root:not(:popover-open) {
-  opacity: 0;
-  scale: 0.96;
-  pointer-events: none;
-}
-
-@starting-style {
-  .root:popover-open {
-    opacity: 0;
-    scale: 0.92;
-  }
 }

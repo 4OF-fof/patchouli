@@ -1,6 +1,7 @@
 import { Show, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton, eachHost, useKeys, winOf } from '@patchouli/ui'
+import { enter, leave, onChange, useLeave } from '@patchouli/motion'
 import type { SplitSide } from '@patchouli/frame'
 import styles from './Peek.module.css'
 
@@ -29,7 +30,16 @@ eachHost(({ win }) => {
 const PRESS_FRESH = 1000
 
 export function Peek(props: PeekProps) {
+  let root!: HTMLDivElement
   let panel!: HTMLDivElement
+  let tools!: HTMLDivElement
+  const leaving = useLeave(() => root)
+  const show = (on: boolean) => {
+    const go = on ? enter : leave
+    go(root, 'fade')
+    go(panel, 'expand')
+    go(tools, 'fade')
+  }
   // 広げている途中の見た目の位置でなく、置いた位置から求める
   const grow = () => {
     const p =
@@ -43,18 +53,22 @@ export function Peek(props: PeekProps) {
   onSettled(() => {
     grow()
     panel.focus()
+    show(true)
   })
+  onChange(leaving, (on) => show(!on))
   return (
     <div
+      ref={root}
       data-cover
       class={styles.ov}
+      data-leaving={leaving() || undefined}
       role="presentation"
       onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
     >
       <div ref={panel} class={styles.panel} role="dialog" aria-label={props.label} tabindex={-1}>
         {props.children}
       </div>
-      <div class={styles.tools}>
+      <div ref={tools} class={styles.tools}>
         <IconButton class={styles.tool} icon="close" label="閉じる" onClick={() => props.onClose()} />
         <Show when={props.onBack}>
           {(back) => <IconButton class={styles.tool} icon="back" label="戻る" onClick={() => back()()} />}

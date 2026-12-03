@@ -1,6 +1,6 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { type Box, type Frames, flip, measure, onReflow, timing } from '@patchouli/motion'
+import { type Box, flip, measure, onReflow, timing } from '@patchouli/motion'
 import { isHTMLElement, useResize, useVisibleRows } from '@patchouli/ui'
 import styles from './JustifiedList.module.css'
 
@@ -27,9 +27,6 @@ interface Row<T> {
   /** 最後の段で、幅いっぱいまで伸ばさないもの。上の段と同じ高さで左に寄せる */
   last: boolean
 }
-
-/** 加わったカードを出す動き */
-const APPEAR: Frames = { opacity: [0, 1], transform: ['scale(0.9)', 'none'] }
 
 /** 前の項目がすべて同じ順のまま残り、新しい項目が加わったか中身が変わったか。絞り込みや並び順を変えたときは動かさない */
 function grows<T>(old: readonly T[], next: readonly T[], key: (it: T) => string, fresh?: (it: T) => boolean) {
@@ -178,7 +175,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
     () => {
       const from = before
       before = undefined
-      if (from && root.isConnected) flip(cards(), root, from, { ...timing(root), appear: APPEAR })
+      if (from && root.isConnected) flip(cards(), root, from, { ...timing(root), appear: true })
     },
   )
 

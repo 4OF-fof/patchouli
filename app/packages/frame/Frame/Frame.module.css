@@ -57,23 +57,9 @@
   width: calc(var(--w-sidebar) - var(--space-8));
   display: flex;
   border-radius: var(--radius-lg);
-  animation: slide-in var(--dur) var(--ease);
 }
 .float[data-closing] {
   pointer-events: none;
-  animation: slide-out var(--dur) var(--ease) forwards;
-}
-@keyframes slide-in {
-  from {
-    opacity: 0;
-    translate: calc(-100% - var(--space-8)) 0;
-  }
-}
-@keyframes slide-out {
-  to {
-    opacity: 0;
-    translate: calc(-100% - var(--space-8)) 0;
-  }
 }
 .overlay {
   flex: 1;

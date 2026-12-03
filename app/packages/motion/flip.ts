@@ -31,9 +31,12 @@ export function measure<K>(items: Keyed<K>, origin: Element): Map<K, Box> {
   return out
 }
 
+/** 加わった要素を出す動き */
+const APPEAR: Frames = { opacity: [0, 1], transform: ['scale(0.9)', 'none'] }
+
 export interface FlipOptions extends Timing {
-  /** 覚えていない要素（加わった要素）を出す動き。省くと動かさない */
-  appear?: Frames
+  /** 覚えていない要素（加わった要素）を、縮めた姿からフェードして出す。省くと動かさない */
+  appear?: boolean
   /** この動きと同じ時刻から動かす */
   clock?: Motion
 }
@@ -46,7 +49,7 @@ export function flip<K>(items: Keyed<K>, origin: Element, before: ReadonlyMap<K,
     const r = el.getBoundingClientRect()
     if (!r.width || !r.height) continue
     const b = before.get(k)
-    let frames = appear
+    let frames = appear ? APPEAR : undefined
     if (b) {
       const x = b.x - (r.left - at.left)
       const y = b.y - (r.top - at.top)

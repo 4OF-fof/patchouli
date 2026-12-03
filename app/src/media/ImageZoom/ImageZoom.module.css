@@ -47,7 +47,7 @@
   transform: translateX(-50%);
   opacity: var(--player-controls, 1);
   pointer-events: var(--player-events, auto);
-  transition: opacity 0.2s ease;
+  transition: opacity var(--dur-fast) var(--ease);
 }
 .btn {
   width: var(--h-md);

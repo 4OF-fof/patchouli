@@ -13,21 +13,4 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-tight);
   pointer-events: none;
-  transition:
-    opacity var(--dur-fast) var(--ease),
-    translate var(--dur-fast) var(--ease),
-    display var(--dur-fast) allow-discrete,
-    overlay var(--dur-fast) allow-discrete;
-}
-
-.root:not(:popover-open) {
-  opacity: 0;
-  translate: 0 calc(var(--rise) / -2);
-}
-
-@starting-style {
-  .root:popover-open {
-    opacity: 0;
-    translate: 0 calc(var(--rise) / -2);
-  }
 }

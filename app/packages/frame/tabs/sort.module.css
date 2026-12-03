@@ -1,6 +1,6 @@
 /* ドラッグ中は、ほかの行がよけて入る場所を空ける。つかんだ行はカーソルに付けて動かす */
 .list[data-dragging] .item {
-  transition: transform 0.15s ease;
+  transition: transform var(--dur) var(--ease);
 }
 .list[data-dragging] .item[data-dragged] {
   z-index: var(--sort-z, 1);

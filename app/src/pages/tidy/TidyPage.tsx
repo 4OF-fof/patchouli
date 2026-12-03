@@ -1,15 +1,16 @@
-import { For, Show, createEffect, createMemo, createSignal, createStore, flush } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, createStore, flush, onSettled } from 'solid-js'
 import type { TidyDecision } from '../../app/edits'
 import { useEdits, useLibrary } from '../../app/services'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { type Item, type Place, type TagCandidate, placeOf, samePlace, thumbOf } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
+import { enter } from '@patchouli/motion'
 import { Button, Chip, EmptyState, useVisibleRows } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
 import { FilterChips, FilterSide, FilterToggle, NoMatch, createCollection } from '../collection/collection'
 import { Detail } from './Detail'
-import { enter, morph } from './motion'
+import { growRows, morph } from './motion'
 import { byLabel, timeOf } from './format'
 import type { TidyView } from '.'
 import shared from '../collection/Collection.module.css'
@@ -54,6 +55,25 @@ function Proposal(props: { draft: Draft }) {
         {(t) => <Chip kind="candidate"># {t.tag}</Chip>}
       </For>
     </>
+  )
+}
+
+/** すべて確認し終えたときの表示。 */
+function Done(props: { class: string; onUndo: () => void }) {
+  let el!: HTMLDivElement
+  onSettled(() => enter(el, 'rise'))
+  return (
+    <EmptyState
+      ref={(e) => (el = e)}
+      class={props.class}
+      icon="check"
+      text="すべての確認が完了しました"
+      action={
+        <Button icon="undo" onClick={() => props.onUndo()}>
+          直前の判断を元に戻す
+        </Button>
+      }
+    />
   )
 }
 
@@ -175,7 +195,7 @@ export function TidyPage(props: { view: TidyView }) {
       known = new Set(ids)
       if (!prev || moving) return
       restore()
-      enter(
+      growRows(
         grid,
         scroll,
         ids.filter((id) => !prev.has(id)),
@@ -297,16 +317,7 @@ export function TidyPage(props: { view: TidyView }) {
                 when={steps().length}
                 fallback={<EmptyState class={shared.empty} icon="tag" text="確認待ちの項目はありません" />}
               >
-                <EmptyState
-                  class={`${shared.empty} ${styles.done}`}
-                  icon="check"
-                  text="すべての確認が完了しました"
-                  action={
-                    <Button icon="undo" onClick={undo}>
-                      直前の判断を元に戻す
-                    </Button>
-                  }
-                />
+                <Done class={shared.empty} onUndo={undo} />
               </Show>
             }
           >

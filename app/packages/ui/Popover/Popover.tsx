@@ -4,7 +4,7 @@ import { isHTMLElement, isNode, winOf } from '../dom'
 import { swallowClick } from '../drag'
 import { useDocumentEvent, useHost, useWindowEvent } from '../host'
 import { useResize } from '../size'
-import { useLeave } from '@patchouli/motion'
+import { layer, useLeave } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
 import styles from './Popover.module.css'
 
@@ -184,7 +184,7 @@ export function Popover(props: PopoverProps) {
         props.ref?.(e)
       }}
       popover={props.mode ?? 'auto'}
-      class={[styles.root, props.class]}
+      class={[styles.root, layer.root, layer.grow, layer.quick, props.class]}
       onBeforeToggle={onBeforeToggle}
       onKeyDown={onKeyDown}
     >

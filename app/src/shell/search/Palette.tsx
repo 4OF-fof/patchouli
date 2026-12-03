@@ -1,7 +1,7 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import { Chip, Icon, InLayer, Kbd, isHTMLElement, useHost } from '@patchouli/ui'
-import { useLeave } from '@patchouli/motion'
+import { layer, useLeave } from '@patchouli/motion'
 import styles from './Palette.module.css'
 
 /** 下の案内。キーと、そのキーでできること */
@@ -67,7 +67,7 @@ export function Palette(props: PaletteProps) {
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- 背景を押して閉じる。キーボードでは Esc で閉じる */}
       <dialog
         ref={el}
-        class={styles.root}
+        class={[styles.root, layer.root, layer.scrim]}
         aria-label={props.label}
         onCancel={(e) => {
           e.preventDefault()
@@ -75,7 +75,7 @@ export function Palette(props: PaletteProps) {
         }}
         onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}
       >
-        <div class={[styles.panel, { [styles.wide]: !!props.wide }]}>
+        <div class={[styles.panel, layer.drop, { [styles.wide]: !!props.wide }]}>
           <InLayer value={true}>
             <div class={styles.top}>
               <Icon name="search" size={16} class={styles.glass} />

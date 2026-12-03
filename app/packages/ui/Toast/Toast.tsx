@@ -1,6 +1,6 @@
 import { For, Show, children, createEffect, createSignal, onSettled, untrack } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { LeavingProvider, createPresence, enter, useLeave } from '@patchouli/motion'
+import { LeavingProvider, createPresence, enter, leave, onChange, useLeave } from '@patchouli/motion'
 import { Icon, type IconName } from '../Icon/Icon'
 import { isHTMLElement, isNode, requestFrame, winOf } from '../dom'
 import { hostOf, openHosts, useHost } from '../host'
@@ -42,6 +42,7 @@ export function Toast(props: ToastProps) {
   let el!: HTMLDivElement
   // 通知の層はほかの要素の上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す
   onSettled(() => enter(el, 'drop'))
+  onChange(leaving, (on) => (on ? leave(el, 'drop') : enter(el, 'drop')))
   return (
     <div
       ref={el}

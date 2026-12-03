@@ -3,7 +3,7 @@ import { type JSX, Portal } from '@solidjs/web'
 import { useHost } from '../host'
 import { Button } from '../Button/Button'
 import { InLayer } from '../Popover/Popover'
-import { useLeave } from '@patchouli/motion'
+import { layer, useLeave } from '@patchouli/motion'
 import styles from './Dialog.module.css'
 
 export interface DialogProps {
@@ -36,7 +36,7 @@ export function Dialog(props: DialogProps) {
     <Portal mount={host().doc.body}>
       <dialog
         ref={el}
-        class={styles.root}
+        class={[styles.root, layer.root, layer.scrim]}
         role={props.alert ? 'alertdialog' : undefined}
         aria-labelledby={`${id}-title`}
         aria-describedby={props.description ? `${id}-description` : undefined}
@@ -46,7 +46,7 @@ export function Dialog(props: DialogProps) {
         }}
         onClose={() => open() && props.onClose()}
       >
-        <div class={[styles.panel, props.class]}>
+        <div class={[styles.panel, layer.rise, props.class]}>
           <InLayer value={true}>
             <h2 id={`${id}-title`} class={styles.title}>
               {props.title}

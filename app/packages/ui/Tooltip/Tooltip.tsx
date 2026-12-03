@@ -5,6 +5,7 @@ import { useDocumentEvent, useHost, useWindowEvent } from '../host'
 import { onTop } from '../onTop'
 import { place } from '../Popover/place'
 import { useDelay } from '../delayed'
+import { layer } from '@patchouli/motion'
 import styles from './Tooltip.module.css'
 
 const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta'])
@@ -96,7 +97,13 @@ export function TooltipHost() {
 
   return (
     <Portal mount={host().doc.body}>
-      <div ref={el} popover="manual" data-on-top={onTop('tooltip')} role="tooltip" class={styles.root}>
+      <div
+        ref={el}
+        popover="manual"
+        data-on-top={onTop('tooltip')}
+        role="tooltip"
+        class={[styles.root, layer.root, layer.drop, layer.quick]}
+      >
         {label()}
       </div>
     </Portal>

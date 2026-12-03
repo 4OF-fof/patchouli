@@ -12,7 +12,7 @@
   backdrop-filter: blur(var(--blur));
   opacity: var(--player-controls, 1);
   pointer-events: var(--player-events, auto);
-  transition: opacity 0.2s ease;
+  transition: opacity var(--dur-fast) var(--ease);
 }
 .btn,
 .rate {

@@ -18,7 +18,7 @@
   content: '';
   position: absolute;
   background: var(--line);
-  transition: background 0.12s;
+  transition: background var(--dur-fast) var(--ease);
 }
 .seam[data-dir='row']::after {
   top: 0;

@@ -192,7 +192,7 @@ export function morph(
 }
 
 /** 表に加わった行のうち、port の見えている所にかかるものを高さ 0 から広げる。 */
-export function enter(grid: HTMLElement | undefined, port: HTMLElement, keys: string[]) {
+export function growRows(grid: HTMLElement | undefined, port: HTMLElement, keys: string[]) {
   if (!grid || !grid.isConnected || keys.length === 0) return
   const t = timing(grid)
   const rows = rowsOf(grid)

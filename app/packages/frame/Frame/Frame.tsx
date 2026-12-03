@@ -1,7 +1,7 @@
 import { Show, createEffect, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { IconButton, Slide, useDelay, useKeys, useWindowEvent } from '@patchouli/ui'
-import { finished } from '@patchouli/motion'
+import { enter, finished, leave } from '@patchouli/motion'
 import { underPointer } from '../connect'
 import { type WindowControls, useWindowControls } from '../window/controls'
 import { WindowButtons } from './WindowButtons'
@@ -55,8 +55,13 @@ export function Frame(props: FrameProps) {
     },
   )
   let float: HTMLDivElement | undefined
+  createEffect(floating, (on) => {
+    if (on) enter(float, 'edge-left')
+  })
   createEffect(closing, (on) => {
-    if (on && float) void finished(float).then(() => closing() && finish())
+    if (!on || !float) return
+    leave(float, 'edge-left')
+    void finished(float).then(() => closing() && finish())
   })
   // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
   let leaving = false

@@ -80,14 +80,3 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.done {
-  animation: done-rise var(--dur) var(--ease);
-}
-
-@keyframes done-rise {
-  from {
-    opacity: 0;
-    translate: 0 var(--rise);
-  }
-}

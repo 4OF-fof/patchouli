@@ -1,6 +1,6 @@
-import { Show, createSignal } from 'solid-js'
+import { Show, createSignal, onSettled } from 'solid-js'
 import { Button, Kbd, TagPicker, type TagPickerProps, isTag, rove } from '@patchouli/ui'
-import { useLeave } from '@patchouli/motion'
+import { enter, leave, onChange, useLeave } from '@patchouli/motion'
 import { fold } from '../../model/search'
 import { PlacePicker, type PlacePickerProps } from '../places/PlacePicker'
 import styles from './SelectionBar.module.css'
@@ -22,6 +22,8 @@ export function SelectionBar(props: SelectionBarProps) {
   let root!: HTMLDivElement
   let placeButton!: HTMLButtonElement
   let tagButton!: HTMLButtonElement
+  onSettled(() => enter(root, 'edge-bottom'))
+  onChange(leaving, (on) => (on ? leave(root, 'edge-bottom') : enter(root, 'edge-bottom')))
   const onKeyDown = (e: KeyboardEvent) => {
     const all = [...root.querySelectorAll<HTMLButtonElement>(':scope > button')]
     const at = isTag(e.target, 'button') ? all.indexOf(e.target) : -1

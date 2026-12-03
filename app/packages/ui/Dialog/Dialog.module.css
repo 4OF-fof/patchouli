@@ -10,27 +10,10 @@
   color: var(--ink);
   /* 閉じる動きのあいだも display: grid が残るので、寄せ方は [open] に限らず指定する */
   place-items: center;
-  transition:
-    opacity var(--dur-out) var(--ease),
-    display var(--dur-out) allow-discrete,
-    overlay var(--dur-out) allow-discrete;
-}
-
-/* 閉じたあとも閉じる動きのあいだは描くので、押せないようにする */
-.root:not([open]) {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .root[open] {
   display: grid;
-  transition-duration: var(--dur);
-}
-
-@starting-style {
-  .root[open] {
-    opacity: 0;
-  }
 }
 
 .root::backdrop {
@@ -52,21 +35,6 @@
   box-shadow: var(--shadow-dialog);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  transition: transform var(--dur-out) var(--ease);
-}
-
-.root[open] .panel {
-  transition-duration: var(--dur);
-}
-
-.root:not([open]) .panel {
-  transform: translateY(calc(var(--rise) / 2)) scale(var(--scale-in));
-}
-
-@starting-style {
-  .root[open] .panel {
-    transform: translateY(var(--rise)) scale(var(--scale-in));
-  }
 }
 
 .title {

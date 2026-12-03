@@ -10,11 +10,12 @@ export interface EmptyStateProps {
   /** 作成などの Button を 1 つ。絞り込みの解除は面なしのボタンにする */
   action?: JSX.Element
   class?: string
+  ref?: (el: HTMLDivElement) => void
 }
 
 export function EmptyState(props: EmptyStateProps) {
   return (
-    <div class={[styles.root, props.class]}>
+    <div ref={(el) => props.ref?.(el)} class={[styles.root, props.class]}>
       <Show when={props.icon}>{(name) => <Icon name={name()} size={32} class={styles.icon} />}</Show>
       <p class={styles.text}>{props.text}</p>
       <Show when={props.action}>

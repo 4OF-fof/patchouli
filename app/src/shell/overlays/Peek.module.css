@@ -5,7 +5,9 @@
   inset: 0;
   z-index: var(--z-peek);
   background: var(--scrim);
-  animation: peek-fade var(--dur) var(--ease);
+}
+.ov[data-leaving] {
+  pointer-events: none;
 }
 .panel {
   position: absolute;
@@ -18,7 +20,6 @@
   border-radius: var(--radius-lg);
   background: var(--paper);
   box-shadow: var(--shadow-popover);
-  animation: peek-grow var(--dur) var(--ease);
 }
 .panel:focus {
   outline: none;
@@ -30,7 +31,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  animation: peek-fade var(--dur) var(--ease);
 }
 .tools .tool {
   width: var(--h-md);
@@ -38,15 +38,4 @@
   border-radius: var(--radius-full);
   background: var(--raised);
   box-shadow: var(--shadow-popover);
-}
-@keyframes peek-fade {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes peek-grow {
-  from {
-    opacity: 0;
-    scale: 0.4;
-  }
 }

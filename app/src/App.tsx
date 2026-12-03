@@ -624,7 +624,7 @@ export function App(props: AppProps) {
   )
   /** 窓 k に出す Peek。開いたときに操作していた窓にだけ出す */
   const peekLayer = (k: number) => (
-    <Show when={peekWin() === k ? peek()?.at(-1) : undefined}>
+    <Presence when={peekWin() === k ? peek()?.at(-1) : undefined}>
       {(top) => (
         <Peek
           label={labelOf(top())}
@@ -659,7 +659,7 @@ export function App(props: AppProps) {
           <TabSelectionBar />
         </Peek>
       )}
-    </Show>
+    </Presence>
   )
 
   return (

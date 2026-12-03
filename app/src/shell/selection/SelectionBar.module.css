@@ -15,23 +15,9 @@
   box-shadow: var(--shadow-popover);
   font-size: var(--fs-control);
   white-space: nowrap;
-  animation: bar-in var(--dur) var(--ease);
 }
 .root[data-leaving] {
-  animation: bar-out var(--dur-out) var(--ease) forwards;
   pointer-events: none;
-}
-@keyframes bar-in {
-  from {
-    opacity: 0;
-    translate: 0 calc(100% + var(--space-24));
-  }
-}
-@keyframes bar-out {
-  to {
-    opacity: 0;
-    translate: 0 calc(100% + var(--space-24));
-  }
 }
 .count {
   margin-right: var(--space-4);

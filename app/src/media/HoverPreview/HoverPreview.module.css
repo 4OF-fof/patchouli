@@ -5,7 +5,7 @@
   overflow: hidden;
   border-radius: var(--radius-sm);
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur) var(--ease);
   pointer-events: none;
 }
 .root[data-ready] {

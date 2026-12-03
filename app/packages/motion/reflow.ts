@@ -65,7 +65,7 @@ export function reflow(scope: Element[]): Reflow {
       // JS で幅を決める一覧が描き直してから、描く前のフレームで測る
       frame = win.requestAnimationFrame(() => {
         frame = 0
-        for (const l of lists) flip(itemsOf(l.root), l.s, l.before, { ...timing, appear: { opacity: [0, 1] }, clock })
+        for (const l of lists) flip(itemsOf(l.root), l.s, l.before, { ...timing, appear: true, clock })
       })
     },
     end() {
