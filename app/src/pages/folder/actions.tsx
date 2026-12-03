@@ -66,10 +66,7 @@ export function useFolderActions(opts: { notes?: () => Place } = {}) {
   }
 
   const notes = opts.notes
-  const addNote = async (place: Place, o?: OpenIn) => {
-    const it = await edits.addNote(undefined, place)
-    if (it) page.open({ s: 'note', id: it.id }, o)
-  }
+  const addNote = (place: Place, o?: OpenIn) => void edits.createNote(undefined, o, place, page.open)
   // 全体の「新しいノートを作成」と同じ id で登録し、この画面を操作している間は置き換える
   if (notes)
     useActions(() => [
@@ -78,9 +75,21 @@ export function useFolderActions(opts: { notes?: () => Place } = {}) {
         label: '新しいノートを作成',
         icon: 'newNote',
         keys: 'Ctrl N',
-        run: (o) => void addNote(notes(), o),
+        run: (o) => addNote(notes(), o),
       },
     ])
+  /** 作ったフォルダの中へ移動する。フォルダの素材は作った側が詳細表示で開く */
+  const make = async (c: Creating, name: string) => {
+    if (c.type !== null && !c.assets) {
+      await edits.createFolderItem?.(c.type, name, c.place)
+      return
+    }
+    const id =
+      c.type === null
+        ? (await edits.createFolder?.(name, c.place))?.id
+        : await edits.createExtensionFolder?.(c.type, name, c.place)
+    if (id) page.open({ s: 'folder', id })
+  }
 
   /**
    * place に作るものを選ぶメニュー。作ったものがその画面に並ぶものだけを出す。
@@ -97,7 +106,7 @@ export function useFolderActions(opts: { notes?: () => Place } = {}) {
                 label: 'ノート',
                 icon: 'newNote',
                 keys: 'Ctrl N',
-                onSelect: () => void addNote(notes()),
+                onSelect: () => addNote(notes()),
               } satisfies MenuAction,
               'separator' as const,
             ]
@@ -139,13 +148,7 @@ export function useFolderActions(opts: { notes?: () => Place } = {}) {
           <RenameDialog
             name={c.type === null ? '新しいフォルダ' : c.label}
             create={`${c.label}を作成`}
-            onRename={(name) =>
-              void (c.type === null
-                ? edits.createFolder?.(name, c.place)
-                : c.assets
-                  ? edits.createExtensionFolder?.(c.type, name, c.place)
-                  : edits.createFolderItem?.(c.type, name, c.place))
-            }
+            onRename={(name) => void make(c, name)}
             onClose={() => setCreating(undefined)}
           />
         )}

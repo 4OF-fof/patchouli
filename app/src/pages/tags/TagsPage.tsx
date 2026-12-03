@@ -2,10 +2,12 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary, usePins } from '../../app/services'
 import { hasTag, tagsUsed } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
+import { RenameDialog } from '../../shell/dialogs/RenameDialog'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Button, EmptyState, useSize } from '@patchouli/ui'
+import { Presence } from '@patchouli/motion'
 import { LETTERS, PINNED, letterOf } from './kana'
 import { NamePopover } from './NamePopover'
 import shared from '../collection/Collection.module.css'
@@ -29,7 +31,7 @@ export function TagsPage() {
   const pins = usePins()
   const edits = useEdits()
   const overlay = useOverlay()
-  const [creating, setCreating] = createSignal<HTMLElement>()
+  const [creating, setCreating] = createSignal(false)
   const [merging, setMerging] = createSignal<{ from: string; anchor: HTMLElement }>()
   let scroll!: HTMLDivElement
 
@@ -122,7 +124,7 @@ export function TagsPage() {
   return (
     <div class={shared.root}>
       <PageBar meta={`${tops()} 件`}>
-        <Button variant="quiet" icon="plus" onClick={(e) => setCreating(e.currentTarget)}>
+        <Button variant="quiet" icon="plus" onClick={() => setCreating(true)}>
           タグを作成
         </Button>
       </PageBar>
@@ -178,17 +180,20 @@ export function TagsPage() {
           </div>
         </Show>
       </div>
-      <NamePopover
-        open={!!creating()}
-        onClose={() => setCreating(undefined)}
-        anchor={creating()}
-        label="タグを作成"
-        placeholder="タグの名前を入力（Enter）"
-        onPick={(name) => {
-          setCreating(undefined)
-          open(name)
-        }}
-      />
+      <Presence when={creating()}>
+        {() => (
+          <RenameDialog
+            name=""
+            create="タグを作成"
+            placeholder="タグの名前"
+            onRename={(name) => {
+              const tag = name.replace(/^#\s*/, '')
+              if (tag) open(tag)
+            }}
+            onClose={() => setCreating(false)}
+          />
+        )}
+      </Presence>
       <NamePopover
         open={!!merging()}
         onClose={() => setMerging(undefined)}

@@ -303,9 +303,10 @@ export function createEdits(d: EditsDeps) {
       return undefined
     }
   }
-  const createNote = async (name?: string, o?: OpenIn) => {
-    const it = await addNote(name, ROOT)
-    if (it) go({ s: 'note', id: it.id }, o)
+  /** ノートを作り、新しいタブで開く。o.newTab が Into ならそれで開く。open は開く所で、画面の中から作るときはその画面の page.open を渡す */
+  const createNote = async (name?: string, o?: OpenIn, place: ItemPlace = ROOT, open = go) => {
+    const it = await addNote(name, place)
+    if (it) open({ s: 'note', id: it.id }, { newTab: o?.newTab || true })
   }
 
   const renameTag = (from: string, to: string, keepFrom = false) => {
@@ -407,7 +408,7 @@ export function createEdits(d: EditsDeps) {
         )
       })
     })
-  /** 作った拡張フォルダの画面を開く。一覧は後から届くので、届く前に開いても見つかるように先に足す */
+  /** 拡張フォルダを作り、その ID を返す。一覧は後から届くので、届く前に開いても見つかるように先に足す */
   const createExt = backend.folders?.create
   const createExtensionFolder =
     createExt &&
@@ -423,9 +424,10 @@ export function createEdits(d: EditsDeps) {
             }),
           )
         }
-        go({ s: 'folder', id: f.id })
+        return f.id
       } catch (e) {
         fail(e)
+        return undefined
       }
     })
   /** 作ったフォルダの素材を詳細表示で開く。中の用意は、開いた種類のプラグインが行う */

@@ -5,6 +5,7 @@ export interface RenameDialogProps {
   name: string
   /** 作るときの見出し。あれば最初の名前のままでも決められる */
   create?: string
+  placeholder?: string
   onRename: (name: string) => void
   onClose: () => void
 }
@@ -34,6 +35,7 @@ export function RenameDialog(props: RenameDialogProps) {
     >
       <Input
         aria-label="新しい名前"
+        placeholder={props.placeholder}
         value={name()}
         autofocus
         onInput={setName}

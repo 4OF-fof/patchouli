@@ -9,29 +9,24 @@ export interface NamePopoverProps {
   anchor?: Element
   label: string
   placeholder: string
-  /** 選べるタグ。あるときは、この中からだけ選ぶ */
-  tags?: string[]
+  /** 選べるタグ */
+  tags: string[]
   onPick: (name: string) => void
 }
 
-/** タグの名前を入力するか、候補から選ぶポップオーバー。 */
+/** 名前で絞り込んで、候補からタグを選ぶポップオーバー。 */
 export function NamePopover(props: NamePopoverProps) {
   const [query, setQuery] = createSignal('')
   const q = () => query().trim().replace(/^#\s*/, '')
   const shown = createMemo(() => {
     const f = fold(q())
-    const tags = props.tags ?? []
-    return f ? tags.filter((t) => fold(t).includes(f)) : tags
+    return f ? props.tags.filter((t) => fold(t).includes(f)) : props.tags
   })
   const pick = (name: string) => {
     setQuery('')
     props.onPick(name)
   }
   const enter = () => {
-    if (!props.tags) {
-      if (q()) pick(q())
-      return
-    }
     const exact = props.tags.find((t) => t === q())
     const first = exact ?? shown()[0]
     if (first) pick(first)
@@ -58,18 +53,16 @@ export function NamePopover(props: NamePopoverProps) {
         onInput={setQuery}
         onKeyDown={(e) => e.key === 'Enter' && !e.isComposing && enter()}
       />
-      <Show when={props.tags}>
-        <Show when={shown().length} fallback={<span class={styles.none}>一致するタグがありません</span>}>
-          <div class={styles.options}>
-            <For each={shown()}>
-              {(t) => (
-                <button type="button" class={styles.option} onClick={() => pick(t)}>
-                  # {t}
-                </button>
-              )}
-            </For>
-          </div>
-        </Show>
+      <Show when={shown().length} fallback={<span class={styles.none}>一致するタグがありません</span>}>
+        <div class={styles.options}>
+          <For each={shown()}>
+            {(t) => (
+              <button type="button" class={styles.option} onClick={() => pick(t)}>
+                # {t}
+              </button>
+            )}
+          </For>
+        </div>
       </Show>
     </Popover>
   )
