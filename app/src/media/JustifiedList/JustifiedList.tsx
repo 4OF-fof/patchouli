@@ -1,4 +1,4 @@
-import { For, createEffect, createMemo, createSignal, onCleanup, onSettled } from 'solid-js'
+import { For, createEffect, createMemo, createSignal, mapArray, onCleanup, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { type Box, flip, measure, onReflow, timing } from '@patchouli/motion'
 import { isHTMLElement, useResize, useVisibleRows } from '@patchouli/ui'
@@ -127,6 +127,13 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
   })
   const range = visible.range
   const shown = createMemo(() => rows().slice(range()[0], range()[1]))
+  // 段は並べ直すたびに作り直すので、カードは段の外で項目ごとに作り、描いているあいだは保って新しい段へ移す。
+  // 段ごとに作ると、並べ直すたびにカードの中身（スクリプトの描くカードなど）が描き直されて、動いている途中で姿が変わる
+  const made = mapArray(
+    () => shown().flatMap((r) => r.items),
+    (it) => ({ it, el: props.children(it) }),
+  )
+  const cardOf = createMemo(() => new Map(made().map((c) => [c.it, c.el])))
 
   const elRows = new Map<Element, Row<T>>()
   const ro = useResize((changed) => {
@@ -207,7 +214,7 @@ export function JustifiedList<T>(props: JustifiedListProps<T>) {
               data-last={r.last || undefined}
               style={r.last ? { '--row-h': `${r.h}px` } : undefined}
             >
-              <For each={r.items}>{(it) => props.children(it)}</For>
+              <For each={r.items}>{(it) => <>{cardOf().get(it)}</>}</For>
             </div>
           )}
         </For>
