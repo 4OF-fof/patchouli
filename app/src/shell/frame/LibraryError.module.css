@@ -12,7 +12,6 @@
   height: var(--h-lg);
   flex: none;
   display: flex;
-  user-select: none;
 }
 
 .drag {
@@ -32,6 +31,7 @@
   color: var(--muted);
   font-size: var(--fs-control);
   overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .unlock {

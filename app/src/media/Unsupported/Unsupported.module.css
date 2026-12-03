@@ -33,4 +33,5 @@
   margin: 0;
   font-size: var(--fs-meta);
   color: var(--danger);
+  user-select: text;
 }

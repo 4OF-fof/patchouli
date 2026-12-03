@@ -20,6 +20,7 @@
   background: var(--danger-soft);
   color: var(--danger);
   font-size: var(--fs-control);
+  user-select: text;
 }
 
 /* プラグインが描く素の要素の既定の色と書体。:where で詳細度を 0 にして、プラグインの CSS で上書きできるようにする */

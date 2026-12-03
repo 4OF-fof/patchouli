@@ -76,6 +76,7 @@
   font: var(--fs-tiny) / 1.6 var(--f-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .wait {

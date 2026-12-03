@@ -15,11 +15,16 @@
 * {
   scrollbar-width: none;
 }
+/* 文字は既定で選べない。入力欄のほかに選べるようにする所は、それぞれの CSS で user-select: text を指定する */
 body {
   margin: 0;
   background: var(--paper);
   color: var(--ink);
   font: var(--fw-regular) var(--fs-body) / var(--lh-body) var(--f-sans);
+  user-select: none;
+}
+:where(input, textarea, [contenteditable]:not([contenteditable='false'])) {
+  user-select: text;
 }
 button,
 input,

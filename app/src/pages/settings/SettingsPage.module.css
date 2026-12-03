@@ -65,6 +65,7 @@
   font-family: var(--f-mono);
   font-size: var(--fs-meta);
   overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .number {

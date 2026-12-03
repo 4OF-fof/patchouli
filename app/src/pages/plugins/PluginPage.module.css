@@ -163,6 +163,7 @@
   font-family: var(--f-mono);
   font-size: var(--fs-meta);
   overflow-wrap: anywhere;
+  user-select: text;
 }
 
 .number {
@@ -188,6 +189,7 @@
   font-size: var(--fs-meta);
   line-height: var(--lh-body);
   color: var(--ink-2);
+  user-select: text;
 }
 
 .logs li {

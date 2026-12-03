@@ -10,7 +10,6 @@
   height: var(--h-lg);
   flex: none;
   display: flex;
-  user-select: none;
 }
 
 .drag {

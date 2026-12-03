@@ -20,6 +20,7 @@
   min-height: 300px;
   padding: 0;
   caret-color: var(--ink);
+  user-select: text;
 }
 .root :global(.cm-line) {
   padding: 0;
