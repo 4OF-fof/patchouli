@@ -31,8 +31,9 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
   const page = usePage()
   const { lib } = useLibrary()
   const nav = useNav()
-  const actions = useFolderActions()
   const id = () => props.folder.id
+  const here = () => ({ folder: id() })
+  const actions = useFolderActions({ notes: here })
   const type = () => extensionOf(props.folder)
   const kind = () => {
     const t = type()
@@ -44,7 +45,6 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
 
   let scroll!: HTMLDivElement
 
-  const here = () => ({ folder: id() })
   // 絞り込んでいるときは、フォルダの中まで探す
   const deep = () => flat() || c.narrowed()
   const items = createMemo(() => c.arrange(deep() ? all() : lib().inPlace(here())))
@@ -77,7 +77,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
           variant="quiet"
           icon="plus"
           aria-haspopup="menu"
-          onClick={(e) => actions.create(e.currentTarget, here(), { note: true, kinds: true })}
+          onClick={(e) => actions.create(e.currentTarget, here(), { kinds: true })}
         >
           作成
         </Button>

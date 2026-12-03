@@ -27,7 +27,7 @@ export function AllPage() {
   const page = usePage()
   const { lib } = useLibrary()
   const nav = useNav()
-  const actions = useFolderActions()
+  const actions = useFolderActions({ notes: () => ROOT })
   const c = createCollection({
     kind: 'all',
     items: () => lib().items,
@@ -90,12 +90,7 @@ export function AllPage() {
   return (
     <div class={styles.root}>
       <PageBar meta={meta()}>
-        <Button
-          variant="quiet"
-          icon="plus"
-          aria-haspopup="menu"
-          onClick={(e) => actions.create(e.currentTarget, ROOT, { note: true })}
-        >
+        <Button variant="quiet" icon="plus" aria-haspopup="menu" onClick={(e) => actions.create(e.currentTarget, ROOT)}>
           作成
         </Button>
         <ViewTools c={c} />

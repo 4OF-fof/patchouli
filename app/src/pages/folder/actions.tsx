@@ -4,8 +4,10 @@ import { type Folder, extensionOf, folderKind } from '../../model/folder'
 import type { Place } from '../../model/library'
 import { folderKinds } from '../../plugins/formats'
 import { RenameDialog } from '../../shell/dialogs/RenameDialog'
+import { useActions } from '../../shell/actions'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
+import type { OpenIn } from '../../shell/tabs/newTab'
 import type { MenuAction, MenuEntry } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { folderMenuItems } from './menu'
@@ -19,8 +21,11 @@ interface Creating {
   place: Place
 }
 
-/** フォルダの右クリックメニューと作成のメニュー。名前を入れるダイアログは dialogs を画面に置いて出す。 */
-export function useFolderActions() {
+/**
+ * フォルダの右クリックメニューと作成のメニュー。名前を入れるダイアログは dialogs を画面に置いて出す。
+ * notes を渡すと、作成のメニューにノートを出し、Ctrl N でもそこにノートを作る。作ったノートが並ぶ画面で渡す
+ */
+export function useFolderActions(opts: { notes?: () => Place } = {}) {
   const page = usePage()
   const { lib, screens } = useLibrary()
   const pins = usePins()
@@ -60,23 +65,40 @@ export function useFolderActions() {
     })
   }
 
-  const addNote = async (place: Place) => {
+  const notes = opts.notes
+  const addNote = async (place: Place, o?: OpenIn) => {
     const it = await edits.addNote(undefined, place)
-    if (it) page.open({ s: 'note', id: it.id })
+    if (it) page.open({ s: 'note', id: it.id }, o)
   }
+  // 全体の「新しいノートを作成」と同じ id で登録し、この画面を操作している間は置き換える
+  if (notes)
+    useActions(() => [
+      {
+        id: 'newNote',
+        label: '新しいノートを作成',
+        icon: 'newNote',
+        keys: 'Ctrl N',
+        run: (o) => void addNote(notes(), o),
+      },
+    ])
 
   /**
    * place に作るものを選ぶメニュー。作ったものがその画面に並ぶものだけを出す。
-   * note でノートを先頭に、kinds で拡張フォルダの種類を末尾に置く。more は印のないフォルダのあとに置く
+   * kinds で拡張フォルダの種類を末尾に置く。more は印のないフォルダのあとに置く
    */
-  const create = (anchor: HTMLElement, place: Place, o: { note?: boolean; kinds?: boolean; more?: MenuEntry[] } = {}) =>
+  const create = (anchor: HTMLElement, place: Place, o: { kinds?: boolean; more?: MenuEntry[] } = {}) =>
     overlay.menu({
       label: '作成',
       anchor,
       items: [
-        ...(o.note
+        ...(notes
           ? [
-              { label: 'ノート', icon: 'newNote', onSelect: () => void addNote(place) } satisfies MenuAction,
+              {
+                label: 'ノート',
+                icon: 'newNote',
+                keys: 'Ctrl N',
+                onSelect: () => void addNote(notes()),
+              } satisfies MenuAction,
               'separator' as const,
             ]
           : []),

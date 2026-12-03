@@ -28,10 +28,11 @@ export function createActions() {
     setEntries((list) => [...list, e])
     return () => setEntries((list) => list.filter((x) => x !== e))
   }
-  /** 操作中の page の操作を先に、全体の操作をあとに並べる */
+  /** 操作中の page の操作を先に、全体の操作をあとに並べる。同じ id の全体の操作は page の操作で置き換える */
   const actions = () => {
     const live = entries().filter((e) => e.active())
-    return [...live.filter((e) => e.page), ...live.filter((e) => !e.page)].flatMap((e) => e.list())
+    const all = [...live.filter((e) => e.page), ...live.filter((e) => !e.page)].flatMap((e) => e.list())
+    return all.filter((a, i) => all.findIndex((b) => b.id === a.id) === i)
   }
   /** キー操作の層として受ける */
   const onKey = (e: KeyboardEvent) => {
