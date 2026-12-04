@@ -13,6 +13,8 @@ export interface SelectProps<T extends string> {
   label: string
   disabled?: boolean
   class?: string
+  /** 一覧を開いたときに呼ぶ。選択肢を取り直すときに使う */
+  onOpen?: () => void
 }
 
 export function Select<T extends string>(props: SelectProps<T>) {
@@ -76,24 +78,26 @@ export function Select<T extends string>(props: SelectProps<T>) {
           el.style.minWidth = `${button.offsetWidth}px`
           const all = options()
           ;(all.find((o) => o.getAttribute('aria-selected') === 'true') ?? all[0])?.focus()
+          props.onOpen?.()
         }}
         onKeyDown={onListKey}
       >
-        <For each={props.options}>
+        {/* 開いているあいだに選択肢を取り直しても、フォーカスのある行を作り直さない */}
+        <For each={props.options} keyed={(o) => o.value}>
           {(o) => (
             <button
               type="button"
               role="option"
               tabindex="-1"
-              aria-selected={o.value === props.value ? 'true' : 'false'}
+              aria-selected={o().value === props.value ? 'true' : 'false'}
               class={styles.option}
-              onClick={() => choose(o.value)}
+              onClick={() => choose(o().value)}
               onPointerEnter={(e) => e.currentTarget.focus({ preventScroll: true })}
             >
               <span class={styles.check}>
                 <Icon name="check" />
               </span>
-              <span class={styles.value}>{o.label}</span>
+              <span class={styles.value}>{o().label}</span>
             </button>
           )}
         </For>
