@@ -2,7 +2,7 @@
 
 画面を作るときの決まり。CSS Modules に直接の値を書いていないかは `node scripts/check-css.ts` で確かめる。
 
-トークンの初期値は部品のライブラリ（`@patchouli/ui`、`app/packages/ui/tokens.css`）・動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）・外郭のライブラリ（`@patchouli/frame`、`app/packages/frame/tokens.css`）が持つ。外郭のトークンは `--shade`・`--window-close-ink`・`--pad-page`・`--w-sidebar`・`--z-sidebar`・`--delay-sidebar-open`。本体だけが使うもの（`--mark`・`--overlay*`・`--focus-ring`・`--w-filter`・`--z-peek`・`--blur`・`--scale-hover`・`--delay-busy`・ノートの文字）は `app/src/styles/tokens.css` にあり、ライブラリの値を変えるときもここに書いて上書きする。
+トークンの初期値は部品のライブラリ（`@patchouli/ui`、`app/packages/ui/tokens.css`）・動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）・外郭のライブラリ（`@patchouli/frame`、`app/packages/frame/tokens.css`）が持つ。外郭のトークンは `--shade`・`--window-close-ink`・`--pad-page`・`--w-sidebar`・`--z-sidebar`・`--delay-sidebar-open`。本体だけが使うもの（`--mark`・`--overlay*`・`--focus-ring`・`--w-filter`・`--z-peek`・`--blur`・`--scale-hover`・ノートの文字）は `app/src/styles/tokens.css` にあり、ライブラリの値を変えるときもここに書いて上書きする。
 
 ## 画面の組み立て
 
@@ -171,7 +171,7 @@
 
 | 部品 | 決まり |
 | --- | --- |
-| ボタン | 高さ `--h-md`、角丸 `--radius-md`。主要な操作は `--accent-strong` の面で、1 つの領域に 1 つだけ置く。ほかは `--line-strong` の枠か面なし。危険な操作は `--danger` の文字と `--danger-line` の枠 |
+| ボタン | 高さ `--h-md`、角丸 `--radius-md`。主要な操作は `--accent-strong` の面で、1 つの領域に 1 つだけ置く。ほかは `--line-strong` の枠か面なし。危険な操作は `--danger` の文字と `--danger-line` の枠。押した処理の最中（`busy`）は幅・色・文言を変えずに押せなくし、`--delay-busy` を過ぎても続くときだけ文字の所にスピナーを重ねる |
 | アイコンボタン | 面なしで、ホバーで `--hover`。`aria-label` を付け、ツールチップで名前を出す |
 | 札 | 高さ `--h-sm`、角丸 `--radius-sm`。タグは `--tag-*`、フォルダは `--folder-*`、本体と同じ権限のように注意を促すものは `--warn-*`。状態の札は漢字 2〜3 字（有効・無効・未確認など） |
 | 一覧と表 | 行の高さ `--h-lg`。ホバーは `--hover`、選択は `--accent-soft` の面と `--accent-ink` の文字、区切りは `--line` |

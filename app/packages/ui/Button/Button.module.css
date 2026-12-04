@@ -72,3 +72,24 @@
   height: var(--h-sm);
   padding: 0 var(--space-8);
 }
+
+/* 文字とアイコンは、処理の最中に隠しても幅を保つよう、箱を作らずにまとめる */
+.label {
+  display: contents;
+}
+
+.waiting {
+  position: relative;
+}
+
+.waiting .label {
+  visibility: hidden;
+}
+
+.root .spin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-color: var(--line-strong);
+  border-top-color: currentColor;
+}

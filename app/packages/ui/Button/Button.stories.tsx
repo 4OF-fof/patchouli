@@ -41,6 +41,20 @@ export const 帯の中: Story = {
   ),
 }
 
+export const 処理中: Story = {
+  render: () => (
+    <div style={row}>
+      <Button variant="primary" busy>
+        生成
+      </Button>
+      <Button busy>保存</Button>
+      <Button size="sm" icon="plus" busy>
+        プロジェクトを作成
+      </Button>
+    </div>
+  ),
+}
+
 export const アイコンボタン: Story = {
   render: () => (
     <div style={row}>

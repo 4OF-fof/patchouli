@@ -158,4 +158,5 @@
   --delay-hover-open: 200ms;
   --delay-hover-close: 200ms;
   --delay-tooltip: 600ms;
+  --delay-busy: 500ms;
 }

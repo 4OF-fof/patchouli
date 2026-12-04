@@ -28,7 +28,6 @@
   --blur: 12px;
   --z-peek: 10;
   --scale-hover: 1.04;
-  --delay-busy: 500ms;
 }
 
 /* ノートの本文。設定の倍率（--note-scale）をかける */
