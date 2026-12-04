@@ -85,9 +85,14 @@ export function Popover(props: PopoverProps) {
     el.style.transformOrigin = `${ox}px ${oy}px`
   }
 
+  /** 最後に押したキー。配っている途中に閉じたかを見分ける */
+  let key: KeyboardEvent | undefined
   const returnFocus = () => {
     if (!el.contains(el.ownerDocument.activeElement)) return
-    if (isHTMLElement(opener) && opener.isConnected) opener.focus({ preventScroll: true })
+    if (!isHTMLElement(opener) || !opener.isConnected) return
+    // Enter で閉じたとき、ボタンは続く keypress で押されるので、戻した先の開いた元のボタンを同じ Enter で押させない
+    if (key?.key === 'Enter' && key.eventPhase !== Event.NONE) key.preventDefault()
+    opener.focus({ preventScroll: true })
   }
 
   const hide = () => {
@@ -163,8 +168,9 @@ export function Popover(props: PopoverProps) {
   )
   useDocumentEvent(
     'keydown',
-    () => {
+    (e) => {
       downOnAnchor = false
+      key = e
     },
     { capture: true },
   )
