@@ -1,0 +1,25 @@
+/* 情報の列と同じ面にし、スクリプトのタブの中身もこの面に置く */
+.side {
+  width: var(--w-info-wide);
+  flex: none;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--side);
+}
+
+.tabs {
+  flex: none;
+  padding: 0 var(--space-8);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.body[hidden] {
+  display: none;
+}

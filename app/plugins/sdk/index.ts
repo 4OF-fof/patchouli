@@ -186,12 +186,37 @@ export interface FolderItemPage<T extends PluginTypes = PluginTypes> extends Pag
   onItemsChange(fn: () => void): () => void
   /** 詳細表示の上の帯に置く要素の入れ物。帯のない所では表示されない。 */
   band: Band
+  /** 詳細表示の右の列に足すタブ。右の列のない所では表示されない。 */
+  side: Side
 }
 
 /** 上の帯に置く要素の入れ物。meta は名前の横、tools は右端。 */
 export interface Band {
   meta: HTMLElement
   tools: HTMLElement
+}
+
+/**
+ * 右の列に足すタブ。本体は列の見出しにプラグインのタブと「情報」のタブを並べ、選んだタブを出す。
+ * プラグインのタブを出しているあいだは body を見せ、「情報」のタブでは隠す。隠しても中身は残る。列は帯の情報のボタンで開け閉めする。
+ */
+export interface Side {
+  /** プラグインのタブの中身を描く入れ物。出しているタブ（current）に合わせて中身を替える。縦に並べる枠で、高さは列に合わせる。 */
+  body: HTMLElement
+  /** プラグインのタブを決める。空にすると「情報」だけになり、見出しのタブも消える。出しているタブがなくなると「情報」を出す。 */
+  setTabs(tabs: SideTab[]): void
+  /** key のタブを出す。列を閉じていれば開く。 */
+  show(key: string): void
+  /** key のタブを出すタブにする。列は開け閉めしない。 */
+  select(key: string): void
+  /** 出しているタブのキー。「情報」のタブは 'info'。Solid の計算の中で読むと、替わったことを追える。 */
+  current(): string
+}
+
+/** 右の列のプラグインのタブ。key に 'info' は使えない。 */
+export interface SideTab {
+  key: string
+  label: string
 }
 
 /** ファイルの詳細欄に追加する 1 行。 */

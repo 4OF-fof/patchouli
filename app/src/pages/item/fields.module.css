@@ -9,6 +9,11 @@
   background: var(--side);
   font-size: var(--fs-control);
 }
+.fill {
+  width: auto;
+  flex: 1;
+  border-left: 0;
+}
 
 .paneHead {
   height: var(--h-lg);

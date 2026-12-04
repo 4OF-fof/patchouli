@@ -28,6 +28,7 @@ import { isFolderItem } from '../../model/folder'
 import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Band } from '../../../plugins/sdk'
 import { createBand } from '../../plugins/band'
+import { type SideHost, createSide } from '../../plugins/side'
 import type { Blocker, ItemView } from '../../plugins/types'
 import { type UiApi, type UiItem, uiItemOf } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
@@ -49,14 +50,20 @@ export interface StageProps {
   near?: Item[]
   /** 前後のどちらへ移ったか。素材が替わるときはこの向きに流す。なければそのまま差し替える */
   heading?: () => -1 | 1
-  /** いま出している素材のスクリプトが帯に置くものの入れ物。スクリプトで描かないときは undefined */
-  onBand?: (band: Band | undefined) => void
+  /** いま出している素材のスクリプトが帯と右の列に置くものの入れ物。スクリプトで描かないときは undefined */
+  onSlots?: (slots: PageSlots | undefined) => void
+}
+
+/** スクリプトが帯と右の列に置くものの入れ物。 */
+export interface PageSlots {
+  band: Band
+  side: SideHost
 }
 
 /** 表示するもの。同じ素材でも、これが変わったら読み直す。 */
 type Look =
   | { id: string; kind: 'image' | 'video' | 'audio'; src: string }
-  | { id: string; kind: 'ui'; src: string; item: UiItem; band: Band; api: () => UiApi }
+  | { id: string; kind: 'ui'; src: string; item: UiItem; slots: PageSlots; api: () => UiApi }
   | { id: string; kind: 'link'; src: string; shown?: LinkShown }
   | { id: string; kind: 'note'; src: string; text: string }
 
@@ -158,8 +165,17 @@ export function Stage(props: StageProps) {
     if (v.kind === 'ui') {
       const make = host?.ui
       const item = uiItemOf(a)
-      const band = createBand()
-      return make && { id: a.id, kind: 'ui', src: v.url, item, band, api: () => make(item, v.plugin, band) }
+      const slots = { band: createBand(), side: createSide() }
+      return (
+        make && {
+          id: a.id,
+          kind: 'ui',
+          src: v.url,
+          item,
+          slots,
+          api: () => make(item, v.plugin, slots.band, slots.side.side),
+        }
+      )
     }
     if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }
     if (v.kind === 'note') return { id: a.id, kind: 'note', src: '', text: v.text }
@@ -246,9 +262,9 @@ export function Stage(props: StageProps) {
   createEffect(
     () => {
       const [l] = looks()
-      return l?.kind === 'ui' ? l.band : undefined
+      return l?.kind === 'ui' ? l.slots : undefined
     },
-    (band) => props.onBand?.(band),
+    (page) => props.onSlots?.(page),
   )
   // 裏で読んでいるものが手間取るときだけ、待っていることを示す
   const slow = useDelayed(() => looks().length > 1, '--delay-busy')

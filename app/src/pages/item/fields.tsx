@@ -56,10 +56,10 @@ export function useDetails(id: () => string | undefined) {
   }
 }
 
-/** 項目の page の右に置く情報の列。上に見出しの行、下に節を並べる */
-export function InfoPane(props: { head: JSX.Element; children: JSX.Element }) {
+/** 項目の page の右に置く情報の列。上に見出しの行、下に節を並べる。fill は右の列のタブの中に置くときで、幅と左の線を列に任せる */
+export function InfoPane(props: { head: JSX.Element; children: JSX.Element; fill?: boolean }) {
   return (
-    <aside class={styles.pane} aria-label="情報">
+    <aside class={[styles.pane, { [styles.fill]: props.fill }]} aria-label="情報">
       <div class={styles.paneHead}>{props.head}</div>
       <div class={styles.paneBody}>{props.children}</div>
     </aside>

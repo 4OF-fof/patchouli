@@ -1,5 +1,5 @@
 import { type Accessor, createEffect, createMemo, createSignal, getOwner, runWithOwner } from 'solid-js'
-import type { Band, FolderItemPage, Json, OpenOptions, PageApi, PickOptions } from '../../plugins/sdk'
+import type { Band, FolderItemPage, Json, OpenOptions, PageApi, PickOptions, Side } from '../../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'
@@ -208,7 +208,12 @@ export function createPlugins(d: PluginsDeps) {
     onItemsChange: (fn: () => void) => pluginItems().onChange(fn),
   }
   /** フォルダの素材の詳細表示に足す口。 */
-  const folderItemPage = (plugin: string, band: Band): FolderItemPage => ({ ...pageOf(plugin), ...itemsApi, band })
+  const folderItemPage = (plugin: string, band: Band, side: Side): FolderItemPage => ({
+    ...pageOf(plugin),
+    ...itemsApi,
+    band,
+    side,
+  })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),
     view: backend.itemView,
@@ -329,9 +334,9 @@ export function createPlugins(d: PluginsDeps) {
   const makeUi = backend.uiApi
   const viewUi =
     makeUi &&
-    ((item: UiItem, plugin: string, band: Band): UiApi => {
+    ((item: UiItem, plugin: string, band: Band, side: Side): UiApi => {
       const a = makeUi(item, plugin)
-      return isFolderItem(item.ext) ? { ...a, page: folderItemPage(plugin, band) } : a
+      return isFolderItem(item.ext) ? { ...a, page: folderItemPage(plugin, band, side) } : a
     })
   const viewHost = backend.itemView && {
     view: backend.itemView,

@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo, createSignal, onFlush } from 'solid-js'
-import type { Band } from '../../../plugins/sdk'
+import { INFO_TAB } from '../../plugins/side'
 import { useBackground, useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import type { Item } from '../../model/library'
@@ -8,8 +8,9 @@ import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { IconButton, Slide } from '@patchouli/ui'
 import { AssetInfo } from './AssetInfo'
+import { AssetSide } from './AssetSide'
 import { assetIndexOf } from './position'
-import { Stage } from './Stage'
+import { type PageSlots, Stage } from './Stage'
 import { AHEAD, BEHIND } from './views'
 import type { EntryView } from '../entry'
 import { createEntrySource } from '../entry/source'
@@ -61,13 +62,24 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
     for (let k = 1; k <= BEHIND; k++) add(-heading * k)
     return out
   })
-  const [band, setBand] = createSignal<Band>()
+  const [slots, setSlots] = createSignal<PageSlots>()
   // 開いたときの素材だけ、指定の秒から再生する
   const start = () => (v.s === 'asset' && index() === v.index ? v.at : undefined)
+
+  // スクリプトが右の列のタブを出すよう頼んだら、列を閉じていれば開く
+  createEffect(
+    () => slots()?.side,
+    (side) => {
+      side?.onOpen(() => {
+        if (!bare && !prefs().assetInfo) setPrefs({ assetInfo: true })
+      })
+    },
+  )
 
   let name: HTMLInputElement | undefined
   const rename = () => {
     if (!infoShown()) setPrefs({ assetInfo: true })
+    slots()?.side.pick(INFO_TAB)
     // 情報を出してから名前の欄を選ぶ
     onFlush(() => {
       name?.focus()
@@ -101,12 +113,12 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
                 />
               )}
             </Show>
-            {band()?.meta}
+            {slots()?.band.meta}
           </>
         }
         info={bare ? undefined : { shown: infoShown(), onToggle: toggleInfo }}
       >
-        {band()?.tools}
+        {slots()?.band.tools}
         <Show when={!outside && it()}>
           {(a) => (
             <IconButton
@@ -126,18 +138,24 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
               start={start()}
               near={near()}
               heading={() => heading}
-              onBand={setBand}
+              onSlots={setSlots}
               outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
             />
             <Slide open={infoShown()} from="right">
-              <AssetInfo
-                item={a()}
-                index={index()}
-                count={count()}
-                canStep={canStep}
-                onStep={step}
-                nameRef={(el) => (name = el)}
-                onOpenDefault={outside?.openDefault(a().id)}
+              <AssetSide
+                side={slots()?.side}
+                info={(fill) => (
+                  <AssetInfo
+                    item={a()}
+                    index={index()}
+                    count={count()}
+                    canStep={canStep}
+                    onStep={step}
+                    nameRef={(el) => (name = el)}
+                    onOpenDefault={outside?.openDefault(a().id)}
+                    fill={fill}
+                  />
+                )}
               />
             </Slide>
           </>
