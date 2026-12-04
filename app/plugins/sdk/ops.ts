@@ -129,7 +129,7 @@ export interface Ops {
     setTags(p: { id: string; tags: string[] }): Promise<OpItem>
     rename(p: { id: string; name: string }): Promise<OpItem>
     move(p: OpPlace & { id: string }): Promise<OpItem>
-    /** ごみ箱に移す。 */
+    /** 削除済みに移す。アプリの削除済みから元に戻せる。 */
     delete(p: { id: string }): Promise<null>
     /** フォルダの素材を空で作る。type は自分の種類（<プラグイン ID>/<名前>）。名前が重なったら番号を付ける。 */
     create(p: OpAdding & { type: string; name: string }): Promise<OpItem>

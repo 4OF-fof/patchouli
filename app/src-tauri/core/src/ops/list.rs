@@ -27,7 +27,7 @@ pub fn permission_label(p: &str) -> &str {
         "write.asset" => "素材のファイルを置き換え",
         "export.clipboard" => "クリップボードにコピー",
         "export.file" => "ライブラリの外に書き出し",
-        "delete.item" => "ごみ箱に移動",
+        "delete.item" => "項目・フォルダを削除",
         "app.window" => "ウィンドウを表示・アプリを終了",
         _ => p,
     }
@@ -526,7 +526,7 @@ pub const OPS: &[Op] = &[
         cli: &["delete"],
         permission: "delete.item",
         reach: Reach::Item,
-        summary: "素材かノートをごみ箱に移動",
+        summary: "素材かノートを削除済みに移動",
         params: &[ID],
     },
     Op {

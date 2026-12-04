@@ -18,7 +18,7 @@ export const 種類: Story = {
       <Button>キャンセル</Button>
       <Button variant="quiet">すべて選択</Button>
       <Button variant="danger" icon="trash">
-        ごみ箱に移動
+        削除
       </Button>
       <Button disabled data-tip="書き出せる項目が選択されていません">
         書き出し

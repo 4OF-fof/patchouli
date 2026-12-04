@@ -5,7 +5,7 @@ import { Toast, ToastArea } from './Toast'
 import { type ToastInit, createToaster } from './toaster'
 
 const SAMPLES: ToastInit[] = [
-  { message: '3 件をごみ箱に移動しました', icon: 'trash', action: { label: '元に戻す', run: () => {} } },
+  { message: '3 件を削除しました', icon: 'trash', action: { label: '元に戻す', run: () => {} } },
   { message: '「配色のメモ」を作成しました', level: 'success' },
   { message: '外部で変更されたため再読み込みしました', level: 'warning' },
   { message: '保存に失敗しました：ディスクの空き容量が不足しています', level: 'error' },

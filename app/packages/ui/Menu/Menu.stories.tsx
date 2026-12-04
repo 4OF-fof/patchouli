@@ -19,7 +19,7 @@ const ITEM: MenuEntry[] = [
   { label: 'タグを編集', onSelect: () => {} },
   { label: '書き出し', disabled: true, onSelect: () => {} },
   'separator',
-  { label: 'ごみ箱に移動', icon: 'trash', keys: 'Delete', danger: true, onSelect: () => {} },
+  { label: '削除', icon: 'trash', keys: 'Delete', danger: true, onSelect: () => {} },
 ]
 
 const SORT: MenuEntry[] = [
