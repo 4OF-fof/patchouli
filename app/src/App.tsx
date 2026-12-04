@@ -133,7 +133,7 @@ export function App(props: AppProps) {
     persist,
   })
   const { value, setLib, setScreens, setSmartFolders, saveState } = library
-  const { lib, screens, smartFolders } = library.read
+  const { lib, screens, smartFolders, trashed } = library.read
   const views = createViews({ lib, screens, smartFolders, linkPlugin: (url) => backend.linkPlugin?.(url) })
   const { labelOf, iconOf, keepOf, viewOf } = views
   // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める
@@ -382,6 +382,7 @@ export function App(props: AppProps) {
     }
     const pinned = (): SidebarEntry[] => {
       const pending = lib().pending().length
+      const deleted = trashed().length
       return [
         ...(pending
           ? [
@@ -393,6 +394,19 @@ export function App(props: AppProps) {
                 current: dest() === 'tidy',
                 fixed: true,
                 onSelect: () => goDest('tidy', true),
+              },
+            ]
+          : []),
+        ...(deleted
+          ? [
+              {
+                id: 'trash',
+                label: '削除済み',
+                icon: 'trash' as const,
+                count: deleted,
+                current: dest() === 'trash',
+                fixed: true,
+                onSelect: () => goDest('trash', true),
               },
             ]
           : []),
@@ -487,6 +501,7 @@ export function App(props: AppProps) {
       list: () => [
         { id: 'search', label: '検索', icon: 'search', keys: 'Ctrl P', run: () => openSearch() },
         { id: 'tidy', label: '分類の確認を開く', icon: 'tag', keys: 'Ctrl U', run: () => goDest('tidy') },
+        { id: 'trash', label: '削除済みを開く', icon: 'trash', run: () => goDest('trash') },
         { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => goDest('all') },
         { id: 'collections', label: 'フォルダを開く', icon: 'collection', run: () => goDest('collections') },
         { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => goDest('tags') },

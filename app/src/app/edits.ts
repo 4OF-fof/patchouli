@@ -218,7 +218,7 @@ export function createEdits(d: EditsDeps) {
       try {
         putBack(await trash.restore(keys), pins)
       } catch (e) {
-        notify(`元に戻せませんでした：${messageOf(e)}`, 'error')
+        notify(`復元に失敗しました：${messageOf(e)}`, 'error')
       }
     })
   /** 削除済みのものを OS のごみ箱へ移す。keys を省くとすべて移す */
@@ -228,7 +228,7 @@ export function createEdits(d: EditsDeps) {
       try {
         await trash.purge(keys)
       } catch (e) {
-        notify(`完全に削除できませんでした：${messageOf(e)}`, 'error')
+        notify(`完全な削除に失敗しました：${messageOf(e)}`, 'error')
       }
     })
 

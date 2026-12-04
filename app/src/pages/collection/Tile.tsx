@@ -17,6 +17,8 @@ export interface TileProps {
   onOpen: (o?: OpenIn) => void
   /** カーソルを合わせて少し待つと重ねるもの（動画の再生など） */
   preview?: () => JSX.Element
+  /** サムネイルの下に添えるもの。選んだ印はサムネイルだけを囲む */
+  caption?: JSX.Element
 }
 
 const excerptSize = (px: number) => (px < 120 ? 'S' : px < 180 ? 'M' : 'L')
@@ -66,6 +68,7 @@ export function Tile(props: TileProps) {
         </Show>
         <Show when={hovered() && props.preview}>{(p) => p()()}</Show>
       </button>
+      {props.caption}
       <Show when={area}>
         <button
           type="button"

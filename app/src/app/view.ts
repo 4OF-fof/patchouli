@@ -47,6 +47,7 @@ const FAMILY: Record<View['s'], string> = {
   web: 'web',
   screen: 'screen',
   tidy: 'tidy',
+  trash: 'trash',
   settings: 'manage',
   plugins: 'manage',
   plugin: 'manage',

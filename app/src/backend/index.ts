@@ -21,6 +21,7 @@ export type {
   SavedTabs,
   TagDecisions,
   ThumbApplied,
+  Trashed,
 } from './types'
 
 /** 動いている場所に合った窓口。開発中は、Tauri の外では見本を開く。見本はリリースビルドに含めない。 */

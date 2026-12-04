@@ -14,6 +14,7 @@ import { pluginPage, pluginsPage, toolPage } from './plugins'
 import { tagPage } from './tag'
 import { tagsPage } from './tags'
 import { tidyPage } from './tidy'
+import { trashPage } from './trash'
 import { webPage } from './web'
 
 /** 登録した page。キーは各 page の kind にそろえる */
@@ -30,6 +31,7 @@ export const PAGES = {
   entry: entryPage,
   folder: folderPage,
   tidy: tidyPage,
+  trash: trashPage,
   web: webPage,
   screen: screenPage,
   settings: settingsPage,

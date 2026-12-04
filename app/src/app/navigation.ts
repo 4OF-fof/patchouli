@@ -41,6 +41,7 @@ const FIXED_DESTS: Partial<Record<string, View>> = {
   collections: { s: 'clist' },
   tags: { s: 'tlist' },
   tidy: { s: 'tidy' },
+  trash: { s: 'trash' },
 }
 
 /** 行き先の名前の画面。プラグインの行き先は、なくなっていたら undefined。 */
