@@ -227,6 +227,10 @@ fn start_check(
     });
 }
 
+/// 突き合わせは 1 つずつ行う。重なると、あいだに書いたものの印（touched）を先に終えたほうが持っていき、
+/// あとのほうは書く前に読んだ中身を当ててしまう。
+static CHECKS: Mutex<()> = Mutex::new(());
+
 pub(crate) fn check(
     core: &Core,
     id: u64,
@@ -235,6 +239,7 @@ pub(crate) fn check(
     cache: &Arc<Cache>,
     thumbs: &Path,
 ) {
+    let _one = CHECKS.lock().unwrap_or_else(|e| e.into_inner());
     let cur = core.current();
     let begun = with_session(cur, |s| {
         if s.id == id {
