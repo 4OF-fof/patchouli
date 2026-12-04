@@ -8,6 +8,7 @@ use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 
 use super::cache::Sig;
+use super::trash;
 use super::{NOTE_EXT, STATE_DIR, STATE_FILE, TAGS_DIR};
 use crate::Core;
 use crate::library::api::check;
@@ -50,6 +51,13 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
                 Err(RecvTimeoutError::Timeout) => break,
                 Err(RecvTimeoutError::Disconnected) => return,
             }
+        }
+        // OS のごみ箱から削除済みに戻したとき
+        if events
+            .iter()
+            .any(|e| e.paths.iter().any(|p| trash::is_entry(root, p)))
+        {
+            core.emit("trash-changed", ());
         }
         let paths: Vec<PathBuf> = events
             .into_iter()

@@ -49,6 +49,11 @@ fn dir_of(root: &Path) -> PathBuf {
     root.join(STATE_DIR).join(DIR)
 }
 
+/// 削除済みの 1 件のフォルダそのものか。
+pub fn is_entry(root: &Path, path: &Path) -> bool {
+    path.parent() == Some(dir_of(root).as_path())
+}
+
 fn place_of(root: &Path, path: &Path) -> String {
     let rel = path
         .parent()
