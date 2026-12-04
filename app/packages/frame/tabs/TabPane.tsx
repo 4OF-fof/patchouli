@@ -39,6 +39,15 @@ export interface TabPaneProps {
   children?: JSX.Element
 }
 
+// WebView2 は content-visibility: hidden の中で外して入れ直した要素を、隠すのをやめたあとも大きさのないままにする。
+// 隠すのをやめたスタイルをその場で計算させてから継承される値を変え、次のフレームで中身のスタイルを計算し直させる。
+// 隠すのをやめるのと同じ計算の中で値を変えても直らない
+const restyle = (el: HTMLElement) => {
+  el.style.setProperty('--restyle', '1')
+  el.ownerDocument.defaultView?.getComputedStyle(el).getPropertyValue('--restyle')
+  el.style.removeProperty('--restyle')
+}
+
 const pct = (v: number) => `${v * 100}%`
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
 
@@ -72,10 +81,16 @@ export function TabPane(props: TabPaneProps) {
   // 隠していたタブを見せただけでは動かさない。前のタブの中身が消えてから出直すので、ちらついて見える。
   // 初めて見せたときと、中の画面が前に見せたときから変わったときは動かす
   let last: string | undefined
+  let hid = false
   createEffect(
     () => ({ on: shown(), turn: props.turn ?? '' }),
     ({ on, turn }) => {
-      if (!on) return
+      if (!on) {
+        hid = true
+        return
+      }
+      if (hid && root) restyle(root)
+      hid = false
       if (turn !== last) enter(body, 'rise')
       last = turn
     },
