@@ -1,12 +1,4 @@
-/* 本文と分けるため、サイドバーと同じ面にする */
 .pane {
-  width: var(--w-info);
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-left: 1px solid var(--line);
-  background: var(--side);
   font-size: var(--fs-control);
 }
 

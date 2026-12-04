@@ -24,8 +24,6 @@
 
 /* 本体だけが使う大きさ・重なり・動き */
 :root {
-  --w-info: 300px;
-  --w-pane: 400px;
   --w-filter: 320px;
   --blur: 12px;
   --z-peek: 10;

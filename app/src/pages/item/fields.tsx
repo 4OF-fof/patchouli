@@ -11,6 +11,7 @@ import { usePage } from '../../shell/page'
 import { PlacePicker } from '../../shell/places/PlacePicker'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Chip, CommitInput, CommitTextArea, Icon, IconButton, TagPicker, ariaBool, useDelayed } from '@patchouli/ui'
+import { SideColumn } from './SideColumn'
 import styles from './fields.module.css'
 
 /** 「JPEG 画像」のように、拡張子と受け持つプラグインの名前を並べる。ノートは「ノート」 */
@@ -59,10 +60,10 @@ export function useDetails(id: () => string | undefined) {
 /** 項目の page の右に置く情報の列。上に見出しの行、下に節を並べる */
 export function InfoPane(props: { head: JSX.Element; children: JSX.Element }) {
   return (
-    <aside class={styles.pane} aria-label="情報">
+    <SideColumn label="情報" class={styles.pane}>
       <div class={styles.paneHead}>{props.head}</div>
       <div class={styles.paneBody}>{props.children}</div>
-    </aside>
+    </SideColumn>
   )
 }
 

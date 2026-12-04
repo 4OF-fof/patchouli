@@ -6,6 +6,7 @@ import { prefs, setPrefs } from '../../model/prefs'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { IconButton, Slide } from '@patchouli/ui'
+import { SideColumn } from '../item/SideColumn'
 import { AssetInfo } from './AssetInfo'
 import { assetIndexOf } from './position'
 import { type PageSlots, Stage } from './Stage'
@@ -178,11 +179,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
                   />
                 }
               >
-                {(p) => (
-                  <aside class={styles.pane} aria-label={p.label}>
-                    {p.body}
-                  </aside>
-                )}
+                {(p) => <SideColumn label={p.label}>{p.body}</SideColumn>}
               </Show>
             </Slide>
           </>

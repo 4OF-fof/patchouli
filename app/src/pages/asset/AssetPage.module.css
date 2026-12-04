@@ -4,14 +4,3 @@
   display: flex;
   background: var(--paper);
 }
-
-/* スクリプトのペイン。情報の列と同じ面に置く */
-.pane {
-  width: var(--w-pane);
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-left: 1px solid var(--line);
-  background: var(--side);
-}

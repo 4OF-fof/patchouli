@@ -6,6 +6,8 @@ export type Sort = 'moved' | 'name' | 'kind'
 /** カードの段の高さ（px）。帯のスライダーでこの段階から選ぶ */
 export const CARD_SIZES: readonly number[] = [80, 110, 140, 180, 240]
 const CARD_DEFAULT = 140
+/** 右の列の幅（px）の範囲と既定。情報の列とプラグインのペインで共通にする */
+export const SIDE_WIDTH = { min: 240, max: 640, initial: 350 } as const
 /** プラグインが足す画面。プラグインの id と画面の id を / でつなぐ。 */
 export type ScreenStart = `screen:${string}`
 
@@ -33,6 +35,8 @@ export interface Prefs {
   noteInfo: boolean
   /** 素材の詳細で、右に情報の列を出すか */
   assetInfo: boolean
+  /** 右の列の幅（px） */
+  sideWidth: number
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -49,11 +53,12 @@ export const DEFAULT_PREFS: Prefs = {
   noteWidth: 'normal',
   noteInfo: false,
   assetInfo: false,
+  sideWidth: SIDE_WIDTH.initial,
 }
 
 const KEY = 'patchouli.prefs'
 
-type Picked = Exclude<keyof Prefs, 'cardSizes' | 'start'>
+type Picked = Exclude<keyof Prefs, 'cardSizes' | 'start' | 'sideWidth'>
 
 const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
   wrap: [true, false],
@@ -82,6 +87,9 @@ const sizesOf = (v: unknown): Prefs['cardSizes'] =>
       )
     : {}
 
+/** 右の列の幅を範囲に収める。 */
+export const clampSide = (w: number) => Math.round(Math.min(Math.max(w, SIDE_WIDTH.min), SIDE_WIDTH.max))
+
 const read = (): Prefs => {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}')
@@ -100,6 +108,7 @@ const read = (): Prefs => {
       noteWidth: pick(saved, 'noteWidth'),
       noteInfo: pick(saved, 'noteInfo'),
       assetInfo: pick(saved, 'assetInfo'),
+      sideWidth: Number.isFinite(saved.sideWidth) ? clampSide(Number(saved.sideWidth)) : DEFAULT_PREFS.sideWidth,
     }
   } catch {
     return DEFAULT_PREFS
