@@ -6,11 +6,21 @@
 import { createSignal } from 'solid-js'
 import type { Api, Item, PluginModule } from '../../plugins/sdk'
 import wit from '../../plugins/sdk/wit/plugin.wit?raw'
+import type { Item as LibItem } from '../model/library'
 import { onFailureElsewhere, shareModules } from './shared'
 
 export type UiApi = Api
 export type UiItem = Item
 export type UiModule = PluginModule
+
+/** スクリプトに渡す素材情報。 */
+export const uiItemOf = (it: LibItem): UiItem => ({
+  id: it.id,
+  name: it.name,
+  ext: it.ext,
+  url: it.src,
+  thumb: it.thumb,
+})
 
 const loaded = new Map<string, Promise<UiModule>>()
 

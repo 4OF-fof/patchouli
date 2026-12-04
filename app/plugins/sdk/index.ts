@@ -84,6 +84,8 @@ export interface Item {
   ext: string
   /** 実ファイルの URL。fetch や img・video の src にそのまま使用できる（環境やフォルダの素材では未定義）。 */
   url?: string
+  /** サムネイルの URL（未生成の場合は undefined）。 */
+  thumb?: string
 }
 
 /**

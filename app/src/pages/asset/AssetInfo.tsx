@@ -7,6 +7,7 @@ import { isEntry } from '../../model/archive'
 import { type Item, SHORTCUT_EXT } from '../../model/library'
 import { bytes } from '../../model/units'
 import { NO_OWN } from '../../plugins/ops'
+import { uiItemOf } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
 import { IconButton } from '@patchouli/ui'
 import {
@@ -179,7 +180,7 @@ function InspectPart(props: { item: Item; section: InspectSection }) {
   const api = (): InspectApi => ({
     ...(backend.ownApi?.(s.plugin) ?? NO_OWN),
     ...plugins.pageOf(s.plugin),
-    target: { id: props.item.id, name: props.item.name, ext: props.item.ext, url: props.item.src },
+    target: uiItemOf(props.item),
     rows: s.rows,
     data: s.data,
   })

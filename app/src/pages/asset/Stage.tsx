@@ -27,7 +27,7 @@ import { isNoteEntry } from '../../model/archive'
 import { isFolderItem } from '../../model/folder'
 import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Blocker, ItemView } from '../../plugins/types'
-import type { UiApi, UiItem } from '../../plugins/ui'
+import { type UiApi, type UiItem, uiItemOf } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
 import { type Motion, animate, timing } from '@patchouli/motion'
 import { kindOf, updatedOf } from '../item/fields'
@@ -153,7 +153,7 @@ export function Stage(props: StageProps) {
     if (!v) return undefined
     if (v.kind === 'ui') {
       const make = host?.ui
-      const item = { id: a.id, name: a.name, ext: a.ext, url: a.src }
+      const item = uiItemOf(a)
       return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, v.plugin) }
     }
     if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }

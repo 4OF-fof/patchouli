@@ -10,7 +10,7 @@ import { type Item, jacketOf } from '../model/library'
 import type { LinkShown } from '../backend/types'
 import { hostOf } from '../plugins/links'
 import type { FormatInfo, ItemView, Part, UiRef } from '../plugins/types'
-import { type UiApi, type UiItem, loadUi } from '../plugins/ui'
+import { type UiApi, type UiItem, loadUi, uiItemOf } from '../plugins/ui'
 
 export interface EmbedHost {
   format: (ext: string) => FormatInfo | undefined
@@ -91,7 +91,7 @@ export async function embedOf(it: Item, host: EmbedHost): Promise<Embed> {
   if (f?.module && plugin && make && host.uiUrl) {
     const url = host.uiUrl({ plugin, module: f.module })
     const mod = await loadUi(url).catch(() => undefined)
-    const item = { id: it.id, name: it.name, ext: it.ext, url: it.src }
+    const item = uiItemOf(it)
     if (mod?.embed)
       return {
         kind: 'mount',

@@ -11,7 +11,7 @@ import { type Item, type Library, type Suggestion, withChanged, withSuggestions 
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
 import { type PluginItems, createPluginItems } from '../plugins/libraryItem'
-import type { UiApi, UiItem } from '../plugins/ui'
+import { type UiApi, type UiItem, uiItemOf } from '../plugins/ui'
 import { isFolderItem } from '../model/folder'
 import { NO_OWN, NO_PAGE } from '../plugins/ops'
 import { clashTarget } from '../plugins/labels'
@@ -350,7 +350,7 @@ export function createPlugins(d: PluginsDeps) {
       uiUrl &&
       ((it, ui) => ({
         url: uiUrl(ui),
-        api: uiApi({ id: it.id, name: it.name, ext: it.ext, url: it.src }, ui.plugin),
+        api: uiApi(uiItemOf(it), ui.plugin),
       })),
     link:
       itemView &&
