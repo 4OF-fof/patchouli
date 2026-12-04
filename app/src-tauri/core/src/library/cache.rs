@@ -484,6 +484,23 @@ impl Cache {
             .pop())
     }
 
+    /// dir の中（下のフォルダも含む）の項目のうち、最新の mtime。
+    pub fn latest_under(&self, dir: &Path) -> Result<Option<f64>, String> {
+        // dir に区切り文字を足したものから、区切り文字の次の文字を足したものの手前までが、dir の中のパス
+        let dir = dir.to_string_lossy();
+        let sep = std::path::MAIN_SEPARATOR;
+        let from = format!("{dir}{sep}");
+        let to = format!("{dir}{}", char::from(sep as u8 + 1));
+        self.with("読めない", |c| {
+            c.query_row(
+                "SELECT MAX(json_extract(item, '$.mtime')) FROM items WHERE path >= ?1 AND path < ?2",
+                [from, to],
+                |r| r.get::<_, Option<f64>>(0),
+            )
+            .map_err(|e| e.to_string())
+        })
+    }
+
     fn folders_where<P: rusqlite::Params>(
         &self,
         filter: &str,

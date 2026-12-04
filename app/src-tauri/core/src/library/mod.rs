@@ -303,6 +303,13 @@ pub fn mtime_of(path: &Path) -> f64 {
         .map_or(0.0, |d| d.as_millis() as f64)
 }
 
+/// フォルダの更新日時。フォルダとその .meta と、下のフォルダも含めた中の項目 items の mtime のうち最新のもの。
+fn folder_mtime(dir: &Path, items: impl IntoIterator<Item = f64>) -> f64 {
+    items
+        .into_iter()
+        .fold(mtime_of(dir).max(mtime_of(&meta_path(dir))), f64::max)
+}
+
 pub fn read_json(path: &Path) -> Result<Option<Map<String, Value>>, String> {
     match store::read_to_string(path) {
         Ok(s) => match serde_json::from_str(&s) {
@@ -790,10 +797,7 @@ impl Library {
         let kids = self.read_dir(dir, Some(&id), f);
         let meta = meta_path(dir);
         put_print(&meta, &mut m, kids, &mut f.problems);
-        f.folders[at].mtime = f.items[from..]
-            .iter()
-            .map(|r| r.item.mtime)
-            .fold(mtime_of(dir).max(mtime_of(&meta)), f64::max);
+        f.folders[at].mtime = folder_mtime(dir, f.items[from..].iter().map(|r| r.item.mtime));
         Some(id)
     }
 

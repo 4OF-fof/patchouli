@@ -1,5 +1,6 @@
-//! ライブラリのフォルダを監視し、アプリの外での変更を見つけたら突き合わせる。
+//! ライブラリのフォルダを監視し、アプリの外での変更を見つけたら突き合わせる。アプリが書いたものなら、フォルダの更新日時だけを付け直す。
 
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::Duration;
@@ -11,8 +12,8 @@ use serde_json::Value;
 use super::cache::Sig;
 use super::trash;
 use super::{
-    ID_KEY, Library, NOTE_EXT, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder, meta_path,
-    read_json,
+    Changes, ID_KEY, Library, NOTE_EXT, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder,
+    folder_mtime, logged, meta_path, read_json,
 };
 use crate::Core;
 use crate::library::api::check;
@@ -77,20 +78,46 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
             .filter(|p| watched(root, p))
             .collect();
         let paths = lift(core, id, paths);
-        if !paths.is_empty() && outside(core, id, &paths) {
-            let Ok((root, plugins, cache, thumbs)) = with_session(core.current(), |s| {
-                Ok((
-                    s.lib.root().to_owned(),
-                    s.plugins.clone(),
-                    s.lib.cache(),
-                    s.thumbs.clone(),
-                ))
-            }) else {
-                return;
-            };
-            check(core, id, &root, &plugins, &cache, &thumbs);
+        if paths.is_empty() {
+            continue;
         }
+        if !outside(core, id, &paths) {
+            restamp(core, id, &paths);
+            continue;
+        }
+        let Ok((root, plugins, cache, thumbs)) = with_session(core.current(), |s| {
+            Ok((
+                s.lib.root().to_owned(),
+                s.plugins.clone(),
+                s.lib.cache(),
+                s.thumbs.clone(),
+            ))
+        }) else {
+            return;
+        };
+        check(core, id, &root, &plugins, &cache, &thumbs);
     }
+}
+
+/// アプリが書いたものだけのとき。中が変わったフォルダの更新日時を付け直し、変わったら画面に知らせる。
+fn restamp(core: &Core, id: u64, paths: &[PathBuf]) {
+    let folders = with_session(core.current(), |s| {
+        Ok((s.id == id).then(|| s.lib.restamp(paths)).flatten())
+    });
+    if let Ok(Some(folders)) = folders {
+        let changes = Changes {
+            folders: Some(folders),
+            ..Changes::default()
+        };
+        core.emit("library-changed", &changes);
+    }
+}
+
+/// .meta なら、それが付いているもののパス。
+fn owner_of(path: &Path) -> PathBuf {
+    path.to_str()
+        .and_then(|s| s.strip_suffix(".meta"))
+        .map_or_else(|| path.to_owned(), PathBuf::from)
 }
 
 /// 突き合わせるもの。「.」で始まるもの（書きかけの一時ファイルなど）は除き、アプリの記録はライブラリの状態とタグの概要だけを見る。
@@ -140,10 +167,7 @@ impl Library {
             let now = self.read_tag_covers(&mut problems);
             return problems.is_empty() && self.cache.tag_covers().is_ok_and(|was| was == now);
         }
-        let file = path
-            .to_str()
-            .and_then(|s| s.strip_suffix(".meta"))
-            .map_or_else(|| path.to_owned(), PathBuf::from);
+        let file = owner_of(path);
         let note = file
             .extension()
             .is_some_and(|x| x.eq_ignore_ascii_case(NOTE_EXT));
@@ -153,6 +177,37 @@ impl Library {
             (Ok(None), Ok(None)) => !store::exists(path) && !store::exists(&file),
             _ => false,
         }
+    }
+
+    /// paths のあるフォルダと、その上のフォルダの更新日時を読み直したときと同じ値にする。変わったら写しに書き、すべてのフォルダを返す。
+    fn restamp(&self, paths: &[PathBuf]) -> Option<Vec<StoredFolder>> {
+        let mut dirs = HashSet::new();
+        for p in paths {
+            dirs.insert(owner_of(p));
+            dirs.extend(p.ancestors().skip(1).map(Path::to_owned));
+        }
+        let mut folders = self
+            .cache
+            .folders()
+            .inspect_err(|e| log::warn!("{e}"))
+            .ok()?;
+        let mut changed = false;
+        for f in folders.iter_mut().filter(|f| dirs.contains(&f.dir)) {
+            let latest = match self.cache.latest_under(&f.dir) {
+                Ok(t) => t,
+                Err(e) => {
+                    log::warn!("{e}");
+                    continue;
+                }
+            };
+            let mtime = folder_mtime(&f.dir, latest);
+            if mtime != f.mtime {
+                f.mtime = mtime;
+                logged(self.cache.put_folder(f));
+                changed = true;
+            }
+        }
+        changed.then_some(folders)
     }
 }
 
