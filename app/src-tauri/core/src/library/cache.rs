@@ -478,6 +478,12 @@ impl Cache {
         Ok(self.folders_where("WHERE id = ?1", [id])?.pop())
     }
 
+    pub fn folder_at(&self, dir: &Path) -> Result<Option<StoredFolder>, String> {
+        Ok(self
+            .folders_where("WHERE dir = ?1", [dir.to_string_lossy()])?
+            .pop())
+    }
+
     fn folders_where<P: rusqlite::Params>(
         &self,
         filter: &str,

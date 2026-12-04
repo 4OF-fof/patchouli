@@ -6,13 +6,18 @@ use std::time::Duration;
 
 use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use serde_json::Value;
 
 use super::cache::Sig;
 use super::trash;
-use super::{NOTE_EXT, STATE_DIR, STATE_FILE, TAGS_DIR};
+use super::{
+    ID_KEY, Library, NOTE_EXT, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder, meta_path,
+    read_json,
+};
 use crate::Core;
 use crate::library::api::check;
 use crate::session::with_session;
+use crate::store;
 
 /// 最後の変更から突き合わせるまで待つ長さ。保存や同期は、1 件を何度かに分けて書く。
 const SETTLE: Duration = Duration::from_millis(400);
@@ -107,25 +112,61 @@ fn watched(root: &Path, path: &Path) -> bool {
     }
 }
 
-/// アプリが書いたものだけなら、写しの更新日時がファイルと合っている。
+/// アプリが書いたものと消したものだけなら、ディスクが写しと合っている。
 fn outside(core: &Core, id: u64, paths: &[PathBuf]) -> bool {
     with_session(core.current(), |s| {
         if s.id != id {
             return Ok(false);
         }
-        let cache = s.lib.cache();
-        Ok(paths.iter().any(|p| {
-            let file = p
-                .to_str()
-                .and_then(|s| s.strip_suffix(".meta"))
-                .map_or_else(|| p.clone(), PathBuf::from);
-            let note = file
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case(NOTE_EXT));
-            !matches!(cache.row(&file), Ok(Some(r)) if r.sig == Sig::of(&file, note))
-        }))
+        Ok(paths.iter().any(|p| !s.lib.agrees(p)))
     })
     .unwrap_or(false)
+}
+
+impl Library {
+    /// path のいまの中身が写しと合っているか。写しにもディスクにもないもの（アプリが消したもの）は合っている。
+    fn agrees(&self, path: &Path) -> bool {
+        if path == self.state_path() {
+            let mut problems = Vec::new();
+            let now = serde_json::to_value(self.read_state(&mut problems)).ok();
+            return problems.is_empty()
+                && self
+                    .cache
+                    .state()
+                    .is_ok_and(|was| serde_json::to_value(was).ok() == now);
+        }
+        if path.starts_with(self.tags_dir()) {
+            let mut problems = Vec::new();
+            let now = self.read_tag_covers(&mut problems);
+            return problems.is_empty() && self.cache.tag_covers().is_ok_and(|was| was == now);
+        }
+        let file = path
+            .to_str()
+            .and_then(|s| s.strip_suffix(".meta"))
+            .map_or_else(|| path.to_owned(), PathBuf::from);
+        let note = file
+            .extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case(NOTE_EXT));
+        match (self.cache.row(&file), self.cache.folder_at(&file)) {
+            (Ok(Some(r)), _) => r.sig == Sig::of(&file, note),
+            (Ok(None), Ok(Some(f))) => folder_agrees(&f),
+            (Ok(None), Ok(None)) => !store::exists(path) && !store::exists(&file),
+            _ => false,
+        }
+    }
+}
+
+/// フォルダがあり、.meta の ID と種類が写しと同じか。照合用の値と更新日時はアプリが裏で書き直すため、ID と種類だけを比べる。
+fn folder_agrees(f: &StoredFolder) -> bool {
+    store::is_dir(&f.dir)
+        && read_json(&meta_path(&f.dir))
+            .ok()
+            .flatten()
+            .is_some_and(|m| {
+                m.get(ID_KEY).and_then(Value::as_str) == Some(f.id.as_str())
+                    && folder::kind_of(&m) == f.kind.as_deref()
+                    && folder::closed_kind(&m).is_none()
+            })
 }
 
 /// 1 つの素材の形のフォルダの中のパスを、そのフォルダのパスにする。

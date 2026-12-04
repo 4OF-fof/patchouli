@@ -427,6 +427,21 @@ impl Library {
         self.root.join(STATE_DIR).join(TAGS_DIR)
     }
 
+    fn read_state(&self, problems: &mut Vec<String>) -> LibraryState {
+        let path = self.state_path();
+        match read_json(&path) {
+            Ok(Some(m)) => serde_json::from_value(Value::Object(m)).unwrap_or_else(|e| {
+                problems.push(format!("{}: {e}", path.display()));
+                LibraryState::default()
+            }),
+            Ok(None) => LibraryState::default(),
+            Err(e) => {
+                problems.push(format!("{}: {e}", path.display()));
+                LibraryState::default()
+            }
+        }
+    }
+
     fn read_tag_covers(&self, problems: &mut Vec<String>) -> Map<String, Value> {
         let path = self.tags_dir().join(TAG_INDEX);
         let index = read_json(&path).unwrap_or_else(|e| {
@@ -536,18 +551,7 @@ impl Library {
         } = f;
         folders.sort_by(|a, b| a.dir.cmp(&b.dir));
 
-        let state_path = lib.state_path();
-        let state = match read_json(&state_path) {
-            Ok(Some(m)) => serde_json::from_value(Value::Object(m)).unwrap_or_else(|e| {
-                problems.push(format!("{}: {e}", state_path.display()));
-                LibraryState::default()
-            }),
-            Ok(None) => LibraryState::default(),
-            Err(e) => {
-                problems.push(format!("{}: {e}", state_path.display()));
-                LibraryState::default()
-            }
-        };
+        let state = lib.read_state(&mut problems);
         let tag_covers = lib.read_tag_covers(&mut problems);
         orphan::sweep(root, &mut problems);
         let orphans = tend.orphans;
