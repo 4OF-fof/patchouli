@@ -393,7 +393,7 @@ export interface RemoteActions {
   onAsk(cb: (a: RemoteAsk) => void): () => void
   /** 許可を待つのをやめたとき（答えたときと、時間切れのとき）。 */
   onAskClosed(cb: (id: number) => void): () => void
-  /** 外から素材かノートを開くよう頼まれたとき。画面ができる前に頼まれたものも、登録したときに渡す。 */
+  /** 外から素材かノートを開くよう頼まれたとき。画面ができる前に頼まれたものも、登録したあとに渡す。 */
   onOpen(cb: (id: string) => void): () => void
 }
 

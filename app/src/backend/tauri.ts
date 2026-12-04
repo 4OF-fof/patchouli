@@ -132,18 +132,25 @@ const pluginUrl = (plugin: string, path: string) =>
 /**
  * 起動の途中から届く知らせ。受け取る画面ができるまで溜めておき、できたら溜めた分から順に渡す。
  * コアは画面が待ち受ける（ライブラリを開く）まで知らせを溜めるので、待ち受けてから画面ができるまでのあいだをここで埋める。
+ * 画面は部品を作る途中で待ち受け、受け取ると画面の状態を書き換える。溜めた分は待ち受けた計算を抜けてから渡し、渡し終えるまでに届いたものは後ろに並べる。
  */
 function heldStream<T>() {
   const held: T[] = []
   const subs = new Set<(v: T) => void>()
+  const deliver = (v: T) => {
+    for (const cb of subs) cb(v)
+  }
+  const drain = () => {
+    while (subs.size && held.length) for (const v of held.splice(0, 1)) deliver(v)
+  }
   return {
     send: (v: T) => {
-      if (subs.size) for (const cb of subs) cb(v)
+      if (subs.size && !held.length) deliver(v)
       else held.push(v)
     },
     on: (cb: (v: T) => void) => {
-      for (const v of held.splice(0)) cb(v)
       subs.add(cb)
+      if (held.length) queueMicrotask(drain)
       return () => void subs.delete(cb)
     },
   }
