@@ -36,6 +36,8 @@ export interface PageBarProps {
   info?: PageInfo
   /** 情報の列と場所を分け合うペイン。開閉のボタンを情報のボタンの左に並べる */
   panes?: PagePane[]
+  /** ペインと情報の開閉ボタンより左に置く操作 */
+  lead?: JSX.Element
   /** 帯の右端に置く操作 */
   children?: JSX.Element
 }
@@ -76,6 +78,7 @@ export function PageBar(props: PageBarProps) {
       <Show when={slots?.tools()}>
         {(el) => (
           <Portal mount={el()}>
+            {props.lead}
             {!slots?.info && toggle()}
             {props.children}
           </Portal>

@@ -139,8 +139,8 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
                   onToggle: () => toggle(p.id),
                 }))
         }
+        lead={slots()?.band.tools}
       >
-        {slots()?.band.tools}
         <Show when={!outside && it()}>
           {(a) => (
             <IconButton
