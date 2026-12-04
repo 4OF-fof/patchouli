@@ -29,7 +29,8 @@ export function createSide(icon: (name: string) => IconRef): SideHost {
   let current: number | undefined
   let next = 0
   let open: (() => void) | undefined
-  const [version, setVersion] = createSignal(0)
+  // スクリプトは画面を描く途中でペインを足し外しする
+  const [version, setVersion] = createSignal(0, { ownedWrite: true })
   const changed = () => setVersion((v) => v + 1)
   const pick = (id: number | undefined) => {
     if (id === current || (id !== undefined && !panes.some((p) => p.id === id))) return

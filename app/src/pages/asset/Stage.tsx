@@ -265,7 +265,9 @@ export function Stage(props: StageProps) {
       const [l] = looks()
       return l?.kind === 'ui' ? l.slots : undefined
     },
-    (page) => props.onSlots?.(page),
+    (page) => {
+      props.onSlots?.(page)
+    },
   )
   // 裏で読んでいるものが手間取るときだけ、待っていることを示す
   const slow = useDelayed(() => looks().length > 1, '--delay-busy')
