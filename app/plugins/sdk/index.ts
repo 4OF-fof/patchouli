@@ -184,6 +184,14 @@ export interface FolderItemPage<T extends PluginTypes = PluginTypes> extends Pag
   findItem(id: string): LibraryItem | undefined
   /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。画面を閉じると解除される。 */
   onItemsChange(fn: () => void): () => void
+  /** 詳細表示の上の帯に置く要素の入れ物。帯のない所では表示されない。 */
+  band: Band
+}
+
+/** 上の帯に置く要素の入れ物。meta は名前の横、tools は右端。 */
+export interface Band {
+  meta: HTMLElement
+  tools: HTMLElement
 }
 
 /** ファイルの詳細欄に追加する 1 行。 */
@@ -491,8 +499,8 @@ export interface ScreenApi<T extends PluginTypes = PluginTypes> extends OwnApi<T
   findItem(id: string): LibraryItem | undefined
   /** 項目の追加・変更・削除時に呼ばれるリスナーを登録する。戻り値の関数で解除する。画面を閉じると解除される。 */
   onItemsChange(fn: () => void): () => void
-  /** 画面の上の帯に置く要素の入れ物。meta は画面の名前の横、tools は右端。帯のない所では表示されない。 */
-  band: { meta: HTMLElement; tools: HTMLElement }
+  /** 画面の上の帯に置く要素の入れ物。帯のない所では表示されない。 */
+  band: Band
   /** 本体が描く素材の一覧。 */
   list: ItemList
 }

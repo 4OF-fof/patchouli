@@ -1,4 +1,5 @@
-import { Show, createEffect, createMemo, onFlush } from 'solid-js'
+import { Show, createEffect, createMemo, createSignal, onFlush } from 'solid-js'
+import type { Band } from '../../../plugins/sdk'
 import { useBackground, useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import type { Item } from '../../model/library'
@@ -60,6 +61,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
     for (let k = 1; k <= BEHIND; k++) add(-heading * k)
     return out
   })
+  const [band, setBand] = createSignal<Band>()
   // 開いたときの素材だけ、指定の秒から再生する
   const start = () => (v.s === 'asset' && index() === v.index ? v.at : undefined)
 
@@ -87,20 +89,24 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
     <div class={styles.root}>
       <PageBar
         meta={
-          <Show when={!outside && it()}>
-            {(a) => (
-              <IconButton
-                icon="pin"
-                label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
-                pressed={pinned()}
-                fill
-                onClick={() => edits.togglePin(a().id)}
-              />
-            )}
-          </Show>
+          <>
+            <Show when={!outside && it()}>
+              {(a) => (
+                <IconButton
+                  icon="pin"
+                  label={pinned() ? 'ピン留めを解除' : 'ピン留め'}
+                  pressed={pinned()}
+                  fill
+                  onClick={() => edits.togglePin(a().id)}
+                />
+              )}
+            </Show>
+            {band()?.meta}
+          </>
         }
         info={bare ? undefined : { shown: infoShown(), onToggle: toggleInfo }}
       >
+        {band()?.tools}
         <Show when={!outside && it()}>
           {(a) => (
             <IconButton
@@ -120,6 +126,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
               start={start()}
               near={near()}
               heading={() => heading}
+              onBand={setBand}
               outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
             />
             <Slide open={infoShown()} from="right">

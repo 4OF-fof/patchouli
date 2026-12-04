@@ -4,6 +4,7 @@ import type { Entry, ItemList, ItemListShow, Json, OpFolder, OpenOptions, Screen
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { View } from '../../app/view'
 import type { Library } from '../../model/library'
+import { createBand } from '../../plugins/band'
 import { NO_OWN } from '../../plugins/ops'
 import { usePage } from '../../shell/page'
 import { PageBar } from '@patchouli/frame'
@@ -28,9 +29,7 @@ export const opFolderOf = (lib: Library, id: string): OpFolder | undefined => {
 /** プラグインが描く画面に渡す、帯の入れ物・本体が描く素材の一覧・フォルダの一覧の変更の知らせ。kind は一覧の表示の記録の名前。 */
 export function createScreenParts(kind: string) {
   const { lib } = useLibrary()
-  const band = { meta: document.createElement('span'), tools: document.createElement('span') }
-  band.meta.className = styles.band
-  band.tools.className = styles.band
+  const band = createBand()
   const el = document.createElement('div')
   el.className = styles.list
   const [shown, setShown] = createSignal<ItemListShow>()

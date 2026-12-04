@@ -12,10 +12,6 @@
   overflow: auto;
 }
 
-.band {
-  display: contents;
-}
-
 /* プラグインが置く素材の一覧。高さは置いた先で決まる */
 .list {
   position: relative;

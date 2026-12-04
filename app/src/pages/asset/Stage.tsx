@@ -26,6 +26,8 @@ import { NoteEditor } from '../../editor/NoteEditor'
 import { isNoteEntry } from '../../model/archive'
 import { isFolderItem } from '../../model/folder'
 import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
+import type { Band } from '../../../plugins/sdk'
+import { createBand } from '../../plugins/band'
 import type { Blocker, ItemView } from '../../plugins/types'
 import { type UiApi, type UiItem, uiItemOf } from '../../plugins/ui'
 import { usePage } from '../../shell/page'
@@ -47,12 +49,14 @@ export interface StageProps {
   near?: Item[]
   /** 前後のどちらへ移ったか。素材が替わるときはこの向きに流す。なければそのまま差し替える */
   heading?: () => -1 | 1
+  /** いま出している素材のスクリプトが帯に置くものの入れ物。スクリプトで描かないときは undefined */
+  onBand?: (band: Band | undefined) => void
 }
 
 /** 表示するもの。同じ素材でも、これが変わったら読み直す。 */
 type Look =
   | { id: string; kind: 'image' | 'video' | 'audio'; src: string }
-  | { id: string; kind: 'ui'; src: string; item: UiItem; api: () => UiApi }
+  | { id: string; kind: 'ui'; src: string; item: UiItem; band: Band; api: () => UiApi }
   | { id: string; kind: 'link'; src: string; shown?: LinkShown }
   | { id: string; kind: 'note'; src: string; text: string }
 
@@ -154,7 +158,8 @@ export function Stage(props: StageProps) {
     if (v.kind === 'ui') {
       const make = host?.ui
       const item = uiItemOf(a)
-      return make && { id: a.id, kind: 'ui', src: v.url, item, api: () => make(item, v.plugin) }
+      const band = createBand()
+      return make && { id: a.id, kind: 'ui', src: v.url, item, band, api: () => make(item, v.plugin, band) }
     }
     if (v.kind === 'link') return { id: a.id, kind: 'link', src: v.url, shown: host?.linkOf?.(v.url, 'view') }
     if (v.kind === 'note') return { id: a.id, kind: 'note', src: '', text: v.text }
@@ -238,6 +243,13 @@ export function Stage(props: StageProps) {
   const ready = (l: Look) => {
     if (looks()[1] === l) put([l])
   }
+  createEffect(
+    () => {
+      const [l] = looks()
+      return l?.kind === 'ui' ? l.band : undefined
+    },
+    (band) => props.onBand?.(band),
+  )
   // 裏で読んでいるものが手間取るときだけ、待っていることを示す
   const slow = useDelayed(() => looks().length > 1, '--delay-busy')
   /** WebView のデコーダーで読めなかったものの src。 */
