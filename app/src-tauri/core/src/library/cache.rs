@@ -5,16 +5,18 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::library::folder::{self, StoredFolder};
 use crate::library::{LibraryState, StoredItem, meta_path, mtime_of};
+use crate::news;
 use crate::plugin::Reads;
 use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 17;
+const VERSION: i32 = 18;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {
@@ -56,6 +58,7 @@ impl Sig {
 /// プラグインの details か inspect の結果 1 つ。kind は details か inspect。
 /// sig はファイルとプラグインの版の印、cond は applies を呼んだときの印（details は sig と同じ）。
 /// json は Detailed・Inspected か null で、applies が false のときとまだ作っていないときは None。
+/// filters は json の行のうち絞り込みに使うものの、段の名前と値。
 pub struct Saved {
     pub plugin: String,
     pub kind: String,
@@ -64,6 +67,29 @@ pub struct Saved {
     pub applies: bool,
     pub json: Option<String>,
     pub text: Option<String>,
+    pub filters: Vec<(String, String)>,
+}
+
+/// 素材の絞り込みの値 1 つ。label は段の名前。
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemFilter {
+    pub plugin: String,
+    pub label: String,
+    pub value: String,
+}
+
+fn filters_json(f: &[(String, String)]) -> Result<Option<String>, String> {
+    if f.is_empty() {
+        return Ok(None);
+    }
+    serde_json::to_string(f)
+        .map(Some)
+        .map_err(|e| e.to_string())
+}
+
+fn filters_of(json: Option<String>) -> Vec<(String, String)> {
+    json.and_then(|j| serde_json::from_str(&j).ok())
+        .unwrap_or_default()
 }
 
 /// 残した結果の印。made は json があるか。
@@ -74,6 +100,23 @@ pub struct Mark {
     pub cond: String,
     pub applies: bool,
     pub made: bool,
+}
+
+/// 残した結果の絞り込みの値。applies が false のものと、結果のないものは None。
+fn filters_at(
+    c: &Connection,
+    path: &str,
+    plugin: &str,
+    kind: &str,
+) -> Result<Option<String>, String> {
+    c.query_row(
+        "SELECT CASE WHEN applies THEN filters END FROM results WHERE path = ?1 AND plugin = ?2 AND kind = ?3",
+        params![path, plugin, kind],
+        |r| r.get::<_, Option<String>>(0),
+    )
+    .optional()
+    .map(Option::flatten)
+    .map_err(|e| e.to_string())
 }
 
 fn id_at(c: &Connection, path: &str) -> Result<Option<String>, String> {
@@ -243,6 +286,7 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
             applies INTEGER NOT NULL,
             json TEXT,
             text TEXT,
+            filters TEXT,
             PRIMARY KEY (path, plugin, kind)
         );",
     )?;
@@ -543,7 +587,7 @@ impl Cache {
         self.with("読めない", |c| {
             let mut st = c
                 .prepare_cached(
-                    "SELECT plugin, kind, sig, cond, applies, json, text FROM results WHERE path = ?1",
+                    "SELECT plugin, kind, sig, cond, applies, json, text, filters FROM results WHERE path = ?1",
                 )
                 .map_err(|e| e.to_string())?;
             let it = st
@@ -556,6 +600,7 @@ impl Cache {
                         applies: r.get(4)?,
                         json: r.get(5)?,
                         text: r.get(6)?,
+                        filters: filters_of(r.get(7)?),
                     })
                 })
                 .map_err(|e| e.to_string())?;
@@ -636,31 +681,45 @@ impl Cache {
         })
     }
 
-    /// details か inspect の結果を残し、検索の索引に知らせる。
+    /// details か inspect の結果を残し、検索の索引に知らせる。絞り込みの値が変わったら画面にも知らせる。
     pub fn put_result(&self, path: &Path, r: &Saved) -> Result<(), String> {
-        let id = self.with("書けない", |c| {
+        let filters = if r.applies {
+            filters_json(&r.filters)?
+        } else {
+            None
+        };
+        let (id, moved) = self.with("書けない", |c| {
             let p = path.to_string_lossy();
+            let before = filters_at(c, &p, &r.plugin, &r.kind)?;
             c.execute(
-                "INSERT OR REPLACE INTO results (path, plugin, kind, sig, cond, applies, json, text) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-                params![p, r.plugin, r.kind, r.sig, r.cond, r.applies, r.json, r.text],
+                "INSERT OR REPLACE INTO results (path, plugin, kind, sig, cond, applies, json, text, filters) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![p, r.plugin, r.kind, r.sig, r.cond, r.applies, r.json, r.text, filters],
             )
             .map_err(|e| e.to_string())?;
-            id_at(c, &p)
+            Ok((id_at(c, &p)?, before != filters))
         })?;
+        if moved {
+            news::filters_changed(path);
+        }
         self.touch(id);
         Ok(())
     }
 
     /// 受け持つものがいなくなった結果を消し、検索の索引に知らせる。keys は素材・プラグイン・種類。
+    /// 絞り込みの値があった素材は画面にも知らせる。
     pub fn drop_results(&self, keys: &[(PathBuf, String, String)]) -> Result<(), String> {
         if keys.is_empty() {
             return Ok(());
         }
-        let ids = self.with("書けない", |c| {
+        let (ids, moved) = self.with("書けない", |c| {
             let tx = c.transaction().map_err(|e| e.to_string())?;
             let mut ids = Vec::new();
+            let mut moved = Vec::new();
             for (path, plugin, kind) in keys {
                 let p = path.to_string_lossy();
+                if filters_at(&tx, &p, plugin, kind)?.is_some() {
+                    moved.push(path);
+                }
                 tx.execute(
                     "DELETE FROM results WHERE path = ?1 AND plugin = ?2 AND kind = ?3",
                     params![p, plugin, kind],
@@ -669,10 +728,75 @@ impl Cache {
                 ids.extend(id_at(&tx, &p)?);
             }
             tx.commit().map_err(|e| e.to_string())?;
-            Ok(ids)
+            Ok((ids, moved))
         })?;
+        for p in moved {
+            news::filters_changed(p);
+        }
         self.touch(ids);
         Ok(())
+    }
+
+    /// 素材ごとの絞り込みの値。paths を渡せば、その素材のものだけを返し、値のない素材は空にする。
+    pub fn item_filters(
+        &self,
+        paths: Option<&[PathBuf]>,
+    ) -> Result<HashMap<String, Vec<ItemFilter>>, String> {
+        fn add(out: &mut Vec<ItemFilter>, plugin: String, json: Option<String>) {
+            out.extend(
+                filters_of(json)
+                    .into_iter()
+                    .map(|(label, value)| ItemFilter {
+                        plugin: plugin.clone(),
+                        label,
+                        value,
+                    }),
+            );
+        }
+        self.with("読めない", |c| {
+            let mut out: HashMap<String, Vec<ItemFilter>> = HashMap::new();
+            match paths {
+                None => {
+                    let mut st = c
+                        .prepare(
+                            "SELECT json_extract(i.item, '$.id'), r.plugin, r.filters FROM results r JOIN items i ON i.path = r.path WHERE r.filters IS NOT NULL AND r.applies",
+                        )
+                        .map_err(|e| e.to_string())?;
+                    let mut rows = st.query([]).map_err(|e| e.to_string())?;
+                    while let Some(r) = rows.next().map_err(|e| e.to_string())? {
+                        let id: String = r.get(0).map_err(|e| e.to_string())?;
+                        add(
+                            out.entry(id).or_default(),
+                            r.get(1).map_err(|e| e.to_string())?,
+                            r.get(2).map_err(|e| e.to_string())?,
+                        );
+                    }
+                }
+                Some(paths) => {
+                    let mut st = c
+                        .prepare_cached(
+                            "SELECT plugin, filters FROM results WHERE path = ?1 AND filters IS NOT NULL AND applies",
+                        )
+                        .map_err(|e| e.to_string())?;
+                    for p in paths {
+                        let p = p.to_string_lossy();
+                        let Some(id) = id_at(c, &p)? else {
+                            continue;
+                        };
+                        let to = out.entry(id).or_default();
+                        let mut rows = st.query([&p]).map_err(|e| e.to_string())?;
+                        while let Some(r) = rows.next().map_err(|e| e.to_string())? {
+                            add(
+                                to,
+                                r.get(0).map_err(|e| e.to_string())?,
+                                r.get(1).map_err(|e| e.to_string())?,
+                            );
+                        }
+                    }
+                }
+            }
+            Ok(out)
+        })
     }
 
     fn touch(&self, ids: impl IntoIterator<Item = String>) {

@@ -190,6 +190,16 @@ export interface PluginLogActions {
   onAdded(fn: (plugins: string[]) => void): () => void
 }
 
+/** プラグインの details か inspect が詳細欄の行に付けた、絞り込みの値 1 つ。label は行の見出しで、絞り込みの段の名前 */
+export interface ItemFilter {
+  plugin: string
+  label: string
+  value: string
+}
+
+/** 素材の ID ごとの絞り込みの値 */
+export type ItemFilters = Record<string, ItemFilter[]>
+
 /** 素材の詳細欄に足す、プラグインの inspect の節。label はスクリプトの inspect.label か、プラグインの名前。 */
 export interface InspectSection {
   plugin: string
@@ -606,6 +616,11 @@ export interface Backend {
   itemDetails?: (id: string) => Promise<ItemDetails>
   onDetails?: (fn: (id: string, rows: ItemDetails['rows']) => void) => () => void
   itemInspections?: (id: string) => Promise<InspectSection[]>
+  /**
+   * 絞り込みの値。すべての素材の値を full で 1 回渡し、以降は値が変わった素材の値を渡す。
+   * 変わった素材の値は変わったあとのすべての値で、値がなくなった素材は空の配列。
+   */
+  watchFilters?(fn: (values: ItemFilters, full: boolean) => void): () => void
   revealItem?: (id: string) => Promise<void>
   /** 秘匿ライブラリを開いているとき。既定のアプリで開く操作を無効にして表示する */
   sealed?: boolean

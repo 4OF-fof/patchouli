@@ -3,17 +3,21 @@ import {
   AGES,
   type Condition,
   type Entry,
-  FIELDS,
-  FIELD_LABELS,
   type Facts,
   type Field,
   type Match,
   type FolderName,
+  type PluginField,
   type Rule,
   STATES,
+  chipLabel,
+  fieldLabel,
+  fieldsIn,
   fromSimple,
   isGroup,
+  isPluginField,
   matcher,
+  pickedIn,
   pruned,
   ruleLabel,
   simpleOf,
@@ -21,6 +25,12 @@ import {
   valueLabel,
   valuesOf,
 } from '../../model/condition'
+
+const collator = new Intl.Collator('ja')
+
+/** プラグインの段の並び。名前順 */
+export const byFieldLabel = (a: PluginField, b: PluginField) =>
+  collator.compare(fieldLabel(a), fieldLabel(b)) || a.localeCompare(b)
 
 export interface FacetOption {
   value: string
@@ -46,8 +56,9 @@ const usedValues = (c: Condition, f: Field) =>
 
 /** 段ごとに、候補の値を並び順に並べる。並びは絞り込む前の項目から決め、選んでも候補が消えたり動いたりしないようにする */
 export function candidatesOf(items: Item[], facts: Facts, c: Condition, f: Field): string[] {
-  const base =
-    f === 'kind'
+  const base = isPluginField(f)
+    ? counted(items.flatMap((it) => facts.pluginValues(it, f)))
+    : f === 'kind'
       ? counted(items.map(facts.kindOf))
       : f === 'tag'
         ? counted(items.flatMap((it) => it.tags))
@@ -94,7 +105,7 @@ export function facetsOf(items: Item[], facts: Facts, c: Condition, fields: read
     const now = countsOf(key)
     return {
       key,
-      label: FIELD_LABELS[key],
+      label: fieldLabel(key),
       options: candidatesOf(items, facts, c, key).map((value) => ({
         value,
         label: optionLabel(key, value, facts),
@@ -124,11 +135,11 @@ export const isChipGroup = (n: ChipNode): n is ChipGroup => 'chips' in n
 
 const CHIP_KIND = { kind: 'state', tag: 'tag', folder: 'folder', age: 'state', state: 'state' } as const
 
-export const chipKindOf = (f: Field) => CHIP_KIND[f]
+export const chipKindOf = (f: Field) => (isPluginField(f) ? 'state' : CHIP_KIND[f])
 
 const leaf = (r: Rule, id: string, remove: () => void, folderName: FolderName): ChipLeaf => ({
   id,
-  kind: CHIP_KIND[r.field],
+  kind: chipKindOf(r.field),
   label: ruleLabel(r, folderName),
   excluded: r.op === 'none',
   remove,
@@ -153,12 +164,12 @@ export function chipsOf(
       match: 'all',
       nodes: [
         ...nameChip,
-        ...FIELDS.flatMap((f) =>
-          s[f].map((v): ChipLeaf => ({
+        ...fieldsIn(s).flatMap((f) =>
+          pickedIn(s, f).map((v): ChipLeaf => ({
             id: `${f}:${v}`,
-            kind: CHIP_KIND[f],
-            label: valueLabel(f, v, folderName),
-            remove: () => set(fromSimple(c.name, { ...s, [f]: s[f].filter((x) => x !== v) })),
+            kind: chipKindOf(f),
+            label: chipLabel(f, v, folderName),
+            remove: () => set(fromSimple(c.name, { ...s, [f]: pickedIn(s, f).filter((x) => x !== v) })),
           })),
         ),
       ],
@@ -194,6 +205,14 @@ export function chipsOf(
 export function toggled(c: Condition, f: Field, value: string): Condition {
   const s = simpleOf(c)
   if (!s) return c
-  const at = s[f]
+  const at = pickedIn(s, f)
   return fromSimple(c.name, { ...s, [f]: at.includes(value) ? at.filter((v) => v !== value) : [...at, value] })
+}
+
+/** 項目が値を持つプラグインの段と、条件で使っているプラグインの段。名前順 */
+export function pluginFieldsIn(items: Item[], facts: Facts, c: Condition): PluginField[] {
+  const out = new Set<PluginField>()
+  for (const it of items) for (const f of facts.pluginFields(it)) out.add(f)
+  for (const e of c.rules) for (const r of isGroup(e) ? e.rules : [e]) if (isPluginField(r.field)) out.add(r.field)
+  return [...out].toSorted(byFieldLabel)
 }

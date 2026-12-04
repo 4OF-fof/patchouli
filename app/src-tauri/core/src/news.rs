@@ -1,11 +1,13 @@
-//! 裏の処理・ログ・プラグインの設定とデータの変化の知らせ。変わったところで呼ぶと、知らせる係が間を空けてまとめて画面に知らせる。
+//! 裏の処理・ログ・プラグインの設定とデータ・素材の絞り込みの値の変化の知らせ。変わったところで呼ぶと、知らせる係が間を空けてまとめて画面に知らせる。
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::Core;
 use crate::plugin::api::manage::plugin_work;
+use crate::session::with_session;
 
 /// 続けて変わったときに知らせる間隔。
 const GAP: Duration = Duration::from_millis(250);
@@ -15,11 +17,16 @@ struct Pending {
     logs: BTreeSet<String>,
     settings: BTreeSet<String>,
     data: BTreeMap<String, BTreeSet<String>>,
+    filters: BTreeSet<PathBuf>,
 }
 
 impl Pending {
     fn is_empty(&self) -> bool {
-        !self.work && self.logs.is_empty() && self.settings.is_empty() && self.data.is_empty()
+        !self.work
+            && self.logs.is_empty()
+            && self.settings.is_empty()
+            && self.data.is_empty()
+            && self.filters.is_empty()
     }
 }
 
@@ -28,6 +35,7 @@ static PENDING: Mutex<Pending> = Mutex::new(Pending {
     logs: BTreeSet::new(),
     settings: BTreeSet::new(),
     data: BTreeMap::new(),
+    filters: BTreeSet::new(),
 });
 static WAKE: Condvar = Condvar::new();
 
@@ -63,6 +71,12 @@ pub fn data_changed(plugin: &str, key: &str) {
     WAKE.notify_one();
 }
 
+/// path の素材の、プラグインの details と inspect が付けた絞り込みの値が変わった。
+pub fn filters_changed(path: &Path) {
+    pending().filters.insert(path.to_owned());
+    WAKE.notify_one();
+}
+
 /// 知らせる係を始める。Core を作るときに 1 回呼ぶ。
 pub(crate) fn start(core: Core) {
     std::thread::spawn(move || {
@@ -77,6 +91,7 @@ pub(crate) fn start(core: Core) {
                     logs: std::mem::take(&mut p.logs),
                     settings: std::mem::take(&mut p.settings),
                     data: std::mem::take(&mut p.data),
+                    filters: std::mem::take(&mut p.filters),
                 }
             };
             if p.work {
@@ -91,6 +106,17 @@ pub(crate) fn start(core: Core) {
             }
             if !p.data.is_empty() {
                 core.emit("plugin-data", p.data);
+            }
+            // 素材の ID ごとに、変わったあとの値をすべて載せる。ライブラリを切り替えたあとに届いた前のライブラリの素材は送らない
+            if !p.filters.is_empty()
+                && let Ok(cache) = with_session(core.current(), |s| Ok(s.lib.cache()))
+            {
+                let paths: Vec<PathBuf> = p.filters.into_iter().collect();
+                match cache.item_filters(Some(&paths)) {
+                    Ok(f) if !f.is_empty() => core.emit("item-filters", f),
+                    Ok(_) => {}
+                    Err(e) => log::warn!("絞り込みの値を読めない: {e}"),
+                }
             }
             std::thread::sleep(GAP);
         }

@@ -3,10 +3,10 @@ wit_bindgen::generate!({
         package local:audio;
 
         world audio {
-            include patchouli:plugin/thumbnail-role@0.20.0;
-            include patchouli:plugin/details-role@0.20.0;
-            include patchouli:plugin/excerpt-role@0.20.0;
-            include patchouli:plugin/waveform-role@0.20.0;
+            include patchouli:plugin/thumbnail-role@0.21.0;
+            include patchouli:plugin/details-role@0.21.0;
+            include patchouli:plugin/excerpt-role@0.21.0;
+            include patchouli:plugin/waveform-role@0.21.0;
         }
     ",
     path: "../sdk/wit",
@@ -50,6 +50,7 @@ fn row(label: &str, value: String) -> Detail {
     Detail {
         label: label.into(),
         value,
+        filter: None,
     }
 }
 

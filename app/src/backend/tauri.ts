@@ -68,6 +68,7 @@ import type {
   FileDrag,
   HookFailed,
   InspectSection,
+  ItemFilters,
   JobActions,
   JobFailed,
   JobStatus,
@@ -945,6 +946,31 @@ export function tauriBackend(): Backend {
         const i = inspects.get(s.plugin)
         return { ...s, label: i?.label ?? name, ...(i && { ui: i.ui }) }
       })
+    },
+    // すべての値を読み終えるまでに届いた知らせは、読んだ値に重ねるために取っておく
+    watchFilters(fn) {
+      let live = true
+      let held: ItemFilters[] | undefined = []
+      const off = listen<ItemFilters>('item-filters', ({ payload }) => {
+        if (held) held.push(payload)
+        else fn(payload, false)
+      })
+      void off
+        .then(() => invoke<ItemFilters>('item_filters'))
+        .then(
+          (all) => {
+            if (!live) return
+            const later = held ?? []
+            held = undefined
+            fn(all, true)
+            for (const v of later) fn(v, false)
+          },
+          (e: unknown) => console.warn('item_filters を読めない', e),
+        )
+      return () => {
+        live = false
+        void off.then((f) => f())
+      }
     },
     // 秘匿ライブラリでは、ファイルの場所を外に出さない
     get revealItem() {

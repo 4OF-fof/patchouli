@@ -3,8 +3,8 @@ wit_bindgen::generate!({
         package local:youtube;
 
         world youtube {
-            include patchouli:plugin/link-thumbnail-role@0.20.0;
-            include patchouli:plugin/link-details-role@0.20.0;
+            include patchouli:plugin/link-thumbnail-role@0.21.0;
+            include patchouli:plugin/link-details-role@0.21.0;
         }
     ",
     path: "../sdk/wit",
@@ -134,6 +134,7 @@ impl role::link_details::Guest for YouTube {
                 .map(|t| Detail {
                     label: "タイトル".into(),
                     value: t.clone(),
+                    filter: None,
                 })
                 .collect(),
             text: title,

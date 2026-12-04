@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:video;
 
         world video {
-            include patchouli:plugin/thumbnail-role@0.20.0;
-            include patchouli:plugin/details-role@0.20.0;
-            include patchouli:plugin/excerpt-role@0.20.0;
+            include patchouli:plugin/thumbnail-role@0.21.0;
+            include patchouli:plugin/details-role@0.21.0;
+            include patchouli:plugin/excerpt-role@0.21.0;
         }
     ",
     path: "../sdk/wit",
@@ -60,10 +60,12 @@ impl role::details::Guest for Video {
         let size = m.video.map(|d| Detail {
             label: "解像度".into(),
             value: format!("{} × {}", d.width, d.height),
+            filter: None,
         });
         let secs = (m.duration > 0.0).then(|| Detail {
             label: "再生時間".into(),
             value: clock::clock(m.duration),
+            filter: None,
         });
         Ok(DetailsResult {
             rows: size.into_iter().chain(secs).collect(),

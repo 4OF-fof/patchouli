@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::Core;
 use crate::framed;
+use crate::library::cache::ItemFilter;
 use crate::library::{Place, shortcut};
 use crate::net;
 use crate::plugin::api::menu::add_from_call;
@@ -272,6 +273,11 @@ pub fn item_inspections(core: &Core, id: String) -> Result<Vec<inspect::Section>
     })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     t.runner(|r| inspect::sections(r, &cache, &it))
+}
+
+/// 素材の ID ごとの、プラグインの details と inspect が詳細欄の行に付けた絞り込みの値。
+pub fn item_filters(core: &Core) -> Result<HashMap<String, Vec<ItemFilter>>, String> {
+    with_session(core.current(), |s| Ok(s.lib.cache()))?.item_filters(None)
 }
 
 pub fn start_job(

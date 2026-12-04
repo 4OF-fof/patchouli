@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:image;
 
         world image {
-            include patchouli:plugin/thumbnail-role@0.20.0;
-            include patchouli:plugin/details-role@0.20.0;
-            include patchouli:plugin/excerpt-role@0.20.0;
+            include patchouli:plugin/thumbnail-role@0.21.0;
+            include patchouli:plugin/details-role@0.21.0;
+            include patchouli:plugin/excerpt-role@0.21.0;
         }
     ",
     path: "../sdk/wit",
@@ -40,6 +40,7 @@ impl role::details::Guest for Image {
             .map(|d| Detail {
                 label: "解像度".into(),
                 value: format!("{} × {}", d.width, d.height),
+                filter: None,
             })
             .into_iter()
             .collect();

@@ -228,6 +228,8 @@ export interface Pane {
 export interface Detail {
   label: string
   value: string
+  /** WASM の details と inspect が行に付けた、素材の一覧の絞り込みに使う値。label が段の名前。 */
+  filter?: string
 }
 
 /** api.fetch で送るもの。method の省略時は GET。GET では body を送れない。 */

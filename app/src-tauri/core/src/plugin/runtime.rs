@@ -38,7 +38,7 @@ use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 20, 0);
+const WIT_VERSION: (u64, u64, u64) = (0, 21, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -2069,6 +2069,9 @@ pub enum CodeOut {
 pub struct Row {
     pub label: String,
     pub value: String,
+    /// 絞り込みに使う値。label が段の名前。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<String>,
 }
 
 impl Row {
@@ -2076,6 +2079,7 @@ impl Row {
         Row {
             label: d.label,
             value: d.value,
+            filter: d.filter.filter(|f| !f.trim().is_empty()),
         }
     }
 }

@@ -65,6 +65,7 @@ pub fn run() {
             commands::plugin::render_code,
             commands::plugin::page_call,
             commands::plugin::item_inspections,
+            commands::plugin::item_filters,
             commands::plugin::start_job,
             commands::plugin::stop_job,
             commands::plugin::jobs,

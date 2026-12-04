@@ -165,6 +165,17 @@ pub async fn item_inspections(
 }
 
 #[tauri::command]
+pub async fn item_filters(
+    core: State<'_, Core>,
+) -> Result<
+    std::collections::HashMap<String, Vec<patchouli_core::library::cache::ItemFilter>>,
+    String,
+> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::plugin::api::call::item_filters(&core)).await
+}
+
+#[tauri::command]
 pub async fn start_job(
     core: State<'_, Core>,
     plugin: String,

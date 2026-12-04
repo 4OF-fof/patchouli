@@ -22,7 +22,7 @@ import { SortButton } from '../../shell/band/SortButton'
 import type { OpenIn } from '../../shell/tabs/newTab'
 import { ConditionChips } from './ConditionChips'
 import { FilterColumn } from './FilterColumn'
-import { choicesOf, chipsOf, facetsOf } from './filter'
+import { byFieldLabel, choicesOf, chipsOf, facetsOf, pluginFieldsIn } from './filter'
 import { Tile } from './Tile'
 import styles from './Collection.module.css'
 
@@ -37,6 +37,7 @@ export interface CollectionOpts {
   kind: string
   /** 絞り込みの候補を数える項目 */
   items: Accessor<Item[]>
+  /** 本体の段。プラグインの段は、items の項目が値を持つものを後ろに足す。空なら絞り込まない */
   facets: Field[]
   /** 並び順の初期値。なければ設定の並び順 */
   sort?: Sort
@@ -44,10 +45,12 @@ export interface CollectionOpts {
   filter?: Condition
 }
 
-/** 種類と重複の見分け方と、フォルダの名前と並び。条件を当てるときと札に出すときに使う */
+const NO_VALUES: readonly string[] = []
+
+/** 種類と重複の見分け方、フォルダの名前と並び、プラグインの段の値。条件を当てるときと札に出すときに使う */
 export function useFacts(): Facts {
   const formats = useFormats()
-  const { lib } = useLibrary()
+  const { lib, filters } = useLibrary()
   return {
     kindOf: (it: Item) =>
       it.note
@@ -61,12 +64,15 @@ export function useFacts(): Facts {
             .folderPath(it.folder)
             .map((f) => f.id)
         : [],
+    pluginValues: (it, f) => filters().get(it.id)?.get(f) ?? NO_VALUES,
+    pluginFields: (it) => [...(filters().get(it.id)?.keys() ?? [])],
   }
 }
 
 /** 一覧系の page の並び順・カードのサイズ・絞り込み。 */
 export function createCollection(o: CollectionOpts) {
   const facts = useFacts()
+  const { filterFields } = useLibrary()
   const [sortBy, setSortBy] = createSignal<Sort>(o.sort ?? prefs().sort)
   const [filter, setFilter] = createSignal<Condition>(o.filter ?? NO_CONDITION)
   const [filterOpen, setFilterOpen] = createSignal(false)
@@ -75,7 +81,14 @@ export function createCollection(o: CollectionOpts) {
   // 動かしているあいだの段の高さ。動かし終えたら設定に保存する
   const [sliding, setSliding] = createSignal<number>()
   const match = createMemo(() => matcher(filter(), facts))
-  const facets = createMemo(() => facetsOf(o.items(), facts, filter(), o.facets))
+  const shownFields = createMemo((): Field[] =>
+    o.facets.length ? [...o.facets, ...pluginFieldsIn(o.items(), facts, filter())] : [],
+  )
+  // 詳細な絞り込みでは、一覧の項目が値を持たないプラグインの段も選べる
+  const allFields = createMemo((): Field[] =>
+    o.facets.length ? [...new Set([...shownFields(), ...filterFields().toSorted(byFieldLabel)])] : [],
+  )
+  const facets = createMemo(() => facetsOf(o.items(), facts, filter(), shownFields()))
   const chips = createMemo(() => chipsOf(filter(), setFilter, facts.folderName))
   return {
     kind: o.kind,
@@ -101,6 +114,8 @@ export function createCollection(o: CollectionOpts) {
     match,
     /** 詳細な絞り込みで値を選ぶ候補 */
     choices: (f: Field) => choicesOf(o.items(), facts, filter(), f),
+    /** 詳細な絞り込みで選べる段 */
+    fields: allFields,
     /** 絞り込みに当たるものを並び順に並べる */
     arrange: (items: Item[]) => items.filter(match()).toSorted(sorter(sortBy(), facts.kindOf)),
     facets,
@@ -148,6 +163,7 @@ export function FilterSide(props: FilterSideProps) {
         filter={props.c.filter()}
         onFilter={props.c.setFilter}
         facets={props.c.facets()}
+        fields={props.c.fields()}
         choices={props.c.choices}
         folderName={props.c.facts.folderName}
         detailed={props.c.detailed()}

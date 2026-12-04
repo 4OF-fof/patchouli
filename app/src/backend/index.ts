@@ -9,6 +9,8 @@ export type {
   FileDrag,
   Imported,
   InspectSection,
+  ItemFilter,
+  ItemFilters,
   ItemPatch,
   JobStatus,
   LibraryState,

@@ -8,7 +8,7 @@ import {
   type FolderName,
   NO_CONDITION,
   type Rule,
-  FIELD_LABELS,
+  fieldLabel,
   isGroup,
   opLabel,
   opsOf,
@@ -25,6 +25,8 @@ export interface FilterColumnProps {
   filter: Condition
   onFilter: (c: Condition) => void
   facets: Facet[]
+  /** 詳細な絞り込みで選べる段 */
+  fields: Field[]
   /** 詳細な絞り込みで値を選ぶ候補 */
   choices: (f: Field) => FacetOption[]
   folderName: FolderName
@@ -73,7 +75,7 @@ export function FilterColumn(props: FilterColumnProps) {
           <Rules
             filter={props.filter}
             onFilter={props.onFilter}
-            fields={props.facets.map((f) => f.key)}
+            fields={props.fields}
             choices={props.choices}
             folderName={props.folderName}
           />
@@ -128,7 +130,7 @@ function Facets(props: FacetsProps) {
                 <h3 class={styles.heading}>{f.label}</h3>
                 <For each={shown()}>
                   {(o) => {
-                    const on = () => !!simple()?.[f.key].includes(o.value)
+                    const on = () => !!simple()?.[f.key]?.includes(o.value)
                     return (
                       <label
                         class={styles.option}
@@ -337,7 +339,7 @@ function RuleBox(props: RuleBoxProps) {
         <Pick
           label="対象"
           value={r().field}
-          options={props.fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))}
+          options={props.fields.map((f) => ({ value: f, label: fieldLabel(f) }))}
           onChange={setField}
         />
         <Pick
@@ -412,7 +414,7 @@ function ValuePicker(props: ValuePickerProps) {
         }}
         anchor={button}
         role="dialog"
-        aria-label={`${FIELD_LABELS[props.field]}を選択`}
+        aria-label={`${fieldLabel(props.field)}を選択`}
         class={styles.picker}
         onOpen={(el) => el.querySelector('input')?.focus()}
       >

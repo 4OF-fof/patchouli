@@ -433,11 +433,13 @@ fn make(
         applies: true,
         json: None,
         text: None,
+        filters: Vec::new(),
     };
     match (w.kind, w.index) {
         (Kind::Details, _) => {
             let d = details(r, s, w, refetch)?;
             out.json = Some(serde_json::to_string(&d).map_err(|e| e.to_string())?);
+            out.filters = filters(&d.rows);
             out.text = d.text;
         }
         (Kind::Inspect, Some(i)) => {
@@ -451,10 +453,12 @@ fn make(
                     Some(p) => {
                         out.json = p.json;
                         out.text = p.text;
+                        out.filters = p.filters;
                     }
                     None => {
                         let x = r.inspect(i, &s.ext, &s.path)?;
                         out.json = Some(serde_json::to_string(&x).map_err(|e| e.to_string())?);
+                        out.filters = x.as_ref().map(|x| filters(&x.rows)).unwrap_or_default();
                         out.text = x.and_then(|x| x.text);
                     }
                 }
@@ -464,6 +468,19 @@ fn make(
     }
     cache.put_result(&s.path, &out)?;
     Ok(out)
+}
+
+/// 行に付いた絞り込みの値。段の名前と値の組で、同じ組は 1 つにする。
+fn filters(rows: &[Row]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for r in rows {
+        if let Some(v) = &r.filter
+            && !out.iter().any(|(l, x)| *l == r.label && x == v)
+        {
+            out.push((r.label.clone(), v.clone()));
+        }
+    }
+    out
 }
 
 fn details(r: &mut Runner, s: &Subject, w: &Want, refetch: bool) -> Result<Detailed, String> {
@@ -479,7 +496,11 @@ fn details(r: &mut Runner, s: &Subject, w: &Want, refetch: bool) -> Result<Detai
             Ok(Detailed {
                 rows: link::rows(&page)
                     .into_iter()
-                    .map(|(label, value)| Row { label, value })
+                    .map(|(label, value)| Row {
+                        label,
+                        value,
+                        filter: None,
+                    })
                     .collect(),
                 text: None,
             })
