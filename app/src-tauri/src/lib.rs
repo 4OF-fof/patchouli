@@ -35,7 +35,7 @@ pub fn run() {
             commands::library::move_item,
             commands::library::rename_item,
             commands::library::note_left,
-            commands::library::delete_item,
+            commands::library::delete_items,
             commands::library::trash_list,
             commands::library::restore_trashed,
             commands::library::purge_trashed,

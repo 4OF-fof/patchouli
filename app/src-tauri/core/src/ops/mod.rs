@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::ai::{embed, search};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
+use crate::library::trash::Deleted;
 use crate::library::{
     Changes, ItemPatch, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
 };
@@ -200,7 +201,10 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "tags.rename" => rename_tag(core, cur, p),
         "items.delete" => {
             let id = text(p, "id")?;
-            with(cur, |l| l.delete_item(&id))?;
+            let done = with(cur, |l| Ok(l.delete_items(std::slice::from_ref(&id))))?;
+            if let Some(Deleted::Failed { error, .. }) = done.into_iter().next() {
+                return Err(error);
+            }
             changed(core, vec![], vec![id]);
             core.emit("trash-changed", ());
             Ok(Value::Null)

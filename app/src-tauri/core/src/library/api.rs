@@ -13,14 +13,16 @@ use crate::background::{self, Scene};
 use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
-use crate::library::trash::Trashed;
+use crate::library::trash::{self, Deleted, Trashed};
 use crate::library::{
     self, ItemPatch, Library, LibraryState, Opened, Place, StoredFolder, StoredItem, import,
 };
 use crate::plugin::api::{dev_places, plugin_dir, plugin_ids};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
 use crate::search;
-use crate::session::{Current, Session, cache_dir, library_root, next_session, with, with_session};
+use crate::session::{
+    Current, Session, cache_dir, library_root, next_session, root_of, with, with_session,
+};
 use crate::settings;
 use crate::store::{self, seal, vault};
 use crate::thumb;
@@ -691,17 +693,18 @@ pub fn close_notes(core: &Core) {
     hooks::queue(core, HookEvent::Changed, &ids);
 }
 
-/// 削除済みに移し、戻すときの key を返す。
-pub fn delete_item(core: &Core, id: String) -> Result<String, String> {
+/// まとめて削除済みに移し、ids の順に結果を返す。
+pub fn delete_items(core: &Core, ids: Vec<String>) -> Result<Vec<Deleted>, String> {
     let cur = core.current();
-    let key = with(cur, |l| l.delete_item(&id))?;
-    core.emit("trash-changed", ());
-    Ok(key)
+    let done = with(cur, |l| Ok(l.delete_items(&ids)))?;
+    if done.iter().any(|d| matches!(d, Deleted::Moved { .. })) {
+        core.emit("trash-changed", ());
+    }
+    Ok(done)
 }
 
 pub fn trash_list(core: &Core) -> Result<Vec<Trashed>, String> {
-    let cur = core.current();
-    with(cur, |l| l.trash_list())
+    trash::list(&root_of(core.current())?)
 }
 
 /// 削除済みから戻し、画面に知らせる。戻せなかったものがあれば、ほかを戻してから失敗にする。

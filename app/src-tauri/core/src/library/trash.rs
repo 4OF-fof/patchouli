@@ -34,6 +34,14 @@ struct Record {
     at: f64,
 }
 
+/// 削除した 1 件の結果。key は戻すときの key。
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Deleted {
+    Moved { id: String, key: String },
+    Failed { id: String, error: String },
+}
+
 /// 削除済みの 1 件。key は削除済みの中のフォルダの名前。
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,10 +99,62 @@ fn err(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
     move |e| format!("{}: {e}", path.display())
 }
 
+/// root のライブラリの削除済みを、削除した日時の新しい順に返す。読めないものは除く。
+/// 読んでいるあいだほかの操作を止めないよう、開いている Library を借りずに読む。
+pub fn list(root: &Path) -> Result<Vec<Trashed>, String> {
+    let base = dir_of(root);
+    let rd = match store::read_dir(&base) {
+        Ok(rd) => rd,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("{}: {e}", base.display())),
+    };
+    let mut list: Vec<Trashed> = rd
+        .into_iter()
+        .filter(|e| e.is_dir())
+        .filter_map(|e| {
+            let key = e.name.to_str()?.to_owned();
+            let mut r = read_record(&e.path)
+                .inspect_err(|e| log::warn!("{e}"))
+                .ok()?;
+            r.item.file = e.path.join(&r.item.file);
+            let thumb = e.path.join(THUMB);
+            r.item.thumb = store::exists(&thumb).then_some(thumb);
+            Some(Trashed {
+                key,
+                item: r.item,
+                place: r.place,
+                at: r.at,
+            })
+        })
+        .collect();
+    list.sort_by(|a, b| b.at.total_cmp(&a.at));
+    Ok(list)
+}
+
 impl Library {
-    /// ファイルとメタ情報と利用者のサムネイルを削除済みに移し、ライブラリから外す。戻すときの key を返す。
+    /// ファイルとメタ情報と利用者のサムネイルを削除済みに移し、ライブラリから外す。ids の順に結果を返す。
+    /// キャッシュはまとめて書く。
+    pub fn delete_items(&mut self, ids: &[String]) -> Vec<Deleted> {
+        let mut gone = Vec::new();
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            let id = id.clone();
+            out.push(match self.move_to_trash(&id) {
+                Ok((key, path)) => {
+                    gone.push(path);
+                    Deleted::Moved { id, key }
+                }
+                Err(error) => Deleted::Failed { id, error },
+            });
+        }
+        self.reprint(gone.iter().filter_map(|p| p.parent().map(Path::to_owned)));
+        logged(self.cache.update(&[], &gone));
+        out
+    }
+
+    /// 削除済みに移し、戻すときの key と元の場所を返す。キャッシュは書かない。
     /// 戻したときに同じ ID で読めるよう、ID をメタ情報に書いてから移す。
-    pub fn delete_item(&mut self, id: &str) -> Result<String, String> {
+    fn move_to_trash(&mut self, id: &str) -> Result<(String, PathBuf), String> {
         self.ensure_saved(id)?;
         let e = self.entry(id)?;
         let (path, note) = (e.path.clone(), e.note);
@@ -116,9 +176,7 @@ impl Library {
         if self.owners.get(id) == Some(&path) {
             self.owners.remove(id);
         }
-        self.reprint(path.parent().map(Path::to_owned));
-        logged(self.cache.update(&[], &[path]));
-        Ok(key)
+        Ok((key, path))
     }
 
     fn fill_trash(
@@ -163,37 +221,6 @@ impl Library {
             self.mark(from);
         }
         Ok(())
-    }
-
-    /// 削除済みを、削除した日時の新しい順に返す。読めないものは除く。
-    pub fn trash_list(&self) -> Result<Vec<Trashed>, String> {
-        let base = dir_of(&self.root);
-        let rd = match store::read_dir(&base) {
-            Ok(rd) => rd,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(format!("{}: {e}", base.display())),
-        };
-        let mut list: Vec<Trashed> = rd
-            .into_iter()
-            .filter(|e| e.is_dir())
-            .filter_map(|e| {
-                let key = e.name.to_str()?.to_owned();
-                let mut r = read_record(&e.path)
-                    .inspect_err(|e| log::warn!("{e}"))
-                    .ok()?;
-                r.item.file = e.path.join(&r.item.file);
-                let thumb = e.path.join(THUMB);
-                r.item.thumb = store::exists(&thumb).then_some(thumb);
-                Some(Trashed {
-                    key,
-                    item: r.item,
-                    place: r.place,
-                    at: r.at,
-                })
-            })
-            .collect();
-        list.sort_by(|a, b| b.at.total_cmp(&a.at));
-        Ok(list)
     }
 
     /// 削除済みから元のフォルダに戻す。元のフォルダがなければライブラリの直下に戻し、同じ名前があれば番号を付ける。

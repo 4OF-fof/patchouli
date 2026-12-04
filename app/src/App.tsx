@@ -212,7 +212,7 @@ export function App(props: AppProps) {
     mq.addEventListener('change', showPrefs)
     return () => mq.removeEventListener('change', showPrefs)
   })
-  const selection = createSelection(backend.deleteItem && ((ids) => deleteItems?.(ids)))
+  const selection = createSelection(backend.deleteItems && ((ids) => deleteItems?.(ids)))
   onSettled(() => {
     if (props.notice) notify(props.notice, 'error')
   })

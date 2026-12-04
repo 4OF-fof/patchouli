@@ -9,7 +9,7 @@ import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
 import { sampleSpec } from './samples/spec'
 import type { SettingValue } from '../../plugins/sdk'
-import type { Backend, ListDiff, Trashed } from '../backend/types'
+import type { Backend, Deleted, ListDiff, Trashed } from '../backend/types'
 
 const MEDIA: readonly Media[] = ['image', 'video', 'audio']
 
@@ -157,22 +157,25 @@ export function sampleBackend(): Backend {
       change(id, (it) => ({ ...it, name }))
       return undefined
     },
-    async deleteItem(id) {
-      const it = items.get(id)
-      if (!it) throw new Error(`ID「${id}」の項目が見つかりません`)
-      items.delete(id)
+    async deleteItems(ids) {
+      const done = ids.map((id): Deleted => {
+        const it = items.get(id)
+        if (!it) return { id, error: `ID「${id}」の項目が見つかりません` }
+        items.delete(id)
+        let key = it.name
+        for (let i = 2; trashed.has(key); i++) key = `${it.name} ${i}`
+        const place = it.folder
+          ? lib
+              .folderPath(it.folder)
+              .map((f) => f.name)
+              .join('/')
+          : ''
+        trashed.set(key, { key, item: it, place, at: new Date() })
+        return { id, key }
+      })
       now = undefined
-      let key = it.name
-      for (let i = 2; trashed.has(key); i++) key = `${it.name} ${i}`
-      const place = it.folder
-        ? lib
-            .folderPath(it.folder)
-            .map((f) => f.name)
-            .join('/')
-        : ''
-      trashed.set(key, { key, item: it, place, at: new Date() })
       trashChanged()
-      return key
+      return done
     },
     trash: {
       watch(fn) {

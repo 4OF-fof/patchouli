@@ -63,6 +63,7 @@ import type {
   Changed,
   ContentHit,
   AppSettings,
+  Deleted,
   Developer,
   Dropped,
   FileDrag,
@@ -348,19 +349,31 @@ const watched =
 
 /**
  * read で読んだいまの値を 1 回渡し、以降は on が知らせるたびに読み直して渡す。知らせには値を載せないものに使う。
- * 読み直しが続いたときは最後に始めた読み直しの値だけを渡し、追い越された古い値で上書きしない。
+ * 読み直すあいだに届いた知らせは、読み終えてから 1 回の読み直しにまとめる。
  */
 const reread =
   <T>(read: () => Promise<T>, on: (load: () => void) => Promise<() => void>) =>
   (fn: (v: T) => void) => {
-    let n = 0
     let live = true
+    let reading = false
+    let again = false
     const load = () => {
-      const mine = ++n
-      read().then(
-        (v) => live && mine === n && fn(v),
-        (e: unknown) => console.warn('読み直せない', e),
-      )
+      if (reading) {
+        again = true
+        return
+      }
+      reading = true
+      read()
+        .then(
+          (v) => live && fn(v),
+          (e: unknown) => console.warn('読み直せない', e),
+        )
+        .finally(() => {
+          reading = false
+          if (!again || !live) return
+          again = false
+          load()
+        })
     }
     const off = on(load)
     void off.then(load)
@@ -718,7 +731,7 @@ export function tauriBackend(): Backend {
       return toItem(it, new Date(), formats, urlsOf(it))
     },
     noteLeft: (id) => invoke('note_left', { id }),
-    deleteItem: (id) => invoke<string>('delete_item', { id }),
+    deleteItems: (ids) => invoke<Deleted[]>('delete_items', { ids }),
     pickThumb: (id) => invoke<ThumbApplied | null>('pick_custom_thumb', { id }),
     pasteThumb: (id) => invoke<ThumbApplied>('paste_custom_thumb', { id }),
     clearThumb: (id) => invoke('clear_custom_thumb', { id }),

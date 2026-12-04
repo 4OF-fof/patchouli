@@ -233,7 +233,7 @@ export function createEdits(d: EditsDeps) {
     })
 
   // 画面からすぐに消して削除済みへ移す。「元に戻す」は削除済みから戻す
-  const del = backend.deleteItem
+  const del = backend.deleteItems
   const deleteItems =
     del &&
     ((ids: string[]) => {
@@ -249,19 +249,19 @@ export function createEdits(d: EditsDeps) {
         ),
       )
       persist(async () => {
+        const results = await del(its.map((it) => it.id)).catch((e: unknown) =>
+          its.map((it) => ({ id: it.id, error: messageOf(e) })),
+        )
         const keys: string[] = []
         const done: Item[] = []
-        const failed: { it: Item; e: unknown }[] = []
-        for (const it of its)
-          await del(it.id).then(
-            (k) => {
-              keys.push(k)
-              done.push(it)
-            },
-            (e: unknown) => {
-              failed.push({ it, e })
-            },
-          )
+        const failed: { it: Item; e: string }[] = []
+        its.forEach((it, i) => {
+          const r = results[i]
+          if (r && 'key' in r) {
+            keys.push(r.key)
+            done.push(it)
+          } else failed.push({ it, e: r?.error ?? '' })
+        })
         const back = failed.map((f) => f.it)
         if (back.length) putBack(back, pins)
         if (pinned) saveState()
