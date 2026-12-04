@@ -4,7 +4,13 @@
  */
 import * as solid from 'solid-js'
 import * as web from '@solidjs/web'
-import { ContextNotFoundError, NoOwnerError, NotReadyError } from '@solidjs/signals'
+import {
+  type ClientErrorHook,
+  ContextNotFoundError,
+  NoOwnerError,
+  NotReadyError,
+  ROOT_ERROR_HOOK,
+} from '@solidjs/signals'
 import * as motion from '@patchouli/motion'
 import * as ui from '@patchouli/ui'
 import { SHARED_KEY, type SharedName } from '../../plugins/sdk/shared'
@@ -47,28 +53,46 @@ const failed = (el: Node, stack: string, e: unknown) => {
 }
 
 // 根の外へ抜けた例外は、本体を含む Solid 全体の反応を止める。プラグインの描く根を境界で包み、止まるのをその根だけにする。
-// 表はすべてのプラグインで共通なので、どのスクリプトが描いたかは render を呼んだときの呼び出し履歴で見分ける
+// 表はすべてのプラグインで共通なので、どのスクリプトが描いたかは render を呼んだときの呼び出し履歴で見分ける。
+// @solidjs/web の render は根を作ったあとの flush で、溜まっていた本体の計算もその場で流す。スクリプトは描く所の owner の中で
+// render を呼ぶ。そのまま使うと本体の計算がその owner の中で動き、失敗がスクリプトの失敗になる。
+// 根は呼んだ所の owner の下に作り（文脈を引き継ぐため）、流すのは owner の外で行う
 const render: typeof web.render = (code, el, init, options) => {
   const stack = new Error().stack ?? ''
-  return web.render(
-    () =>
-      solid.createComponent(solid.Errored, {
-        fallback: null,
-        get children() {
-          return code()
-        },
-      }),
-    el,
-    init,
-    {
-      ...options,
-      onError: (e, at) => {
-        // 境界が捕まえたのは計算の途中なので、画面の状態を書き換えるのは抜けてからにする
-        queueMicrotask(() => failed(el, stack, e))
-        options?.onError?.(e, at)
+  let dispose: (() => void) | undefined
+  web.registerDelegatedRoot(el)
+  try {
+    solid.createRoot(
+      (d) => {
+        dispose = d
+        const onError: ClientErrorHook = (e, at) => {
+          // 境界が捕まえたのは計算の途中なので、画面の状態を書き換えるのは抜けてからにする
+          queueMicrotask(() => failed(el, stack, e))
+          options?.onError?.(e, at)
+        }
+        const root = solid.getOwner()
+        if (root) Reflect.set(root, ROOT_ERROR_HOOK, onError)
+        const tree = solid.createComponent(solid.Errored, {
+          fallback: null,
+          get children() {
+            return code()
+          },
+        })
+        web.insert(el, () => tree, el.firstChild ? null : undefined, init, { schedule: true })
       },
-    },
-  )
+      { id: options?.renderId },
+    )
+    solid.runWithOwner(null, () => solid.flush())
+  } catch (e) {
+    dispose?.()
+    web.unregisterDelegatedRoot(el)
+    throw e
+  }
+  return () => {
+    dispose?.()
+    web.unregisterDelegatedRoot(el)
+    if ('replaceChildren' in el) el.replaceChildren()
+  }
 }
 
 const modules: Record<SharedName, object> = {
