@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -16,7 +16,7 @@ use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 18;
+const VERSION: i32 = 19;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {
@@ -275,8 +275,8 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
         CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, dir TEXT NOT NULL, folder TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 0), state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS tag_covers (id INTEGER PRIMARY KEY CHECK (id = 0), covers TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS thumb_reads (path TEXT PRIMARY KEY, reads TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS thumb_info (path TEXT PRIMARY KEY, info TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS thumb_reads (id TEXT PRIMARY KEY, reads TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS thumb_info (id TEXT PRIMARY KEY, info TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS results (
             path TEXT NOT NULL,
             plugin TEXT NOT NULL,
@@ -291,6 +291,16 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
         );",
     )?;
     Ok(c)
+}
+
+fn forget_thumb(c: &Connection, id: &str) -> Result<(), String> {
+    for sql in [
+        "DELETE FROM thumb_reads WHERE id = ?1",
+        "DELETE FROM thumb_info WHERE id = ?1",
+    ] {
+        c.execute(sql, [id]).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 fn put_rows(c: &Connection, rows: &[Row]) -> Result<(), String> {
@@ -559,6 +569,11 @@ impl Cache {
             tx.execute_batch("DELETE FROM items; DELETE FROM folders;")
                 .map_err(|e| e.to_string())?;
             put_rows(&tx, rows)?;
+            tx.execute_batch(
+                "DELETE FROM thumb_reads WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);
+                DELETE FROM thumb_info WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);",
+            )
+            .map_err(|e| e.to_string())?;
             put_folders(&tx, folders)?;
             put_state(&tx, state)?;
             put_tag_covers(&tx, tag_covers)?;
@@ -570,6 +585,8 @@ impl Cache {
         if rows.is_empty() && gone.is_empty() {
             return Ok(());
         }
+        // 動かしたものは、新しい場所の行と前の場所の gone が同じ ID になる
+        let kept: HashSet<&str> = rows.iter().map(|r| r.item.id.as_str()).collect();
         let gone_ids = self.with("書けない", |c| {
             let tx = c.transaction().map_err(|e| e.to_string())?;
             put_rows(&tx, rows)?;
@@ -583,16 +600,17 @@ impl Cache {
                     )
                     .optional()
                     .map_err(|e| e.to_string())?;
-                ids.extend(id);
                 for sql in [
                     "DELETE FROM items WHERE path = ?1",
-                    "DELETE FROM thumb_reads WHERE path = ?1",
-                    "DELETE FROM thumb_info WHERE path = ?1",
                     "DELETE FROM results WHERE path = ?1",
                 ] {
                     tx.execute(sql, [p.to_string_lossy()])
                         .map_err(|e| e.to_string())?;
                 }
+                if let Some(id) = id.as_deref().filter(|id| !kept.contains(id)) {
+                    forget_thumb(&tx, id)?;
+                }
+                ids.extend(id);
             }
             tx.commit().map_err(|e| e.to_string())?;
             Ok(ids)
@@ -893,14 +911,14 @@ impl Cache {
         }
         self.update(std::slice::from_ref(&row), &[])?;
         self.with("書けない", |c| {
-            let path = src.to_string_lossy();
+            let id = &row.item.id;
             if reads.is_empty() {
-                c.execute("DELETE FROM thumb_reads WHERE path = ?1", [path])
+                c.execute("DELETE FROM thumb_reads WHERE id = ?1", [id])
             } else {
                 let json = serde_json::to_string(reads).map_err(|e| e.to_string())?;
                 c.execute(
-                    "INSERT OR REPLACE INTO thumb_reads (path, reads) VALUES (?1, ?2)",
-                    params![path, json],
+                    "INSERT OR REPLACE INTO thumb_reads (id, reads) VALUES (?1, ?2)",
+                    params![id, json],
                 )
             }
             .map(drop)
@@ -932,8 +950,8 @@ impl Cache {
         let json = serde_json::to_string(&info).map_err(|e| e.to_string())?;
         self.with("書けない", |c| {
             c.execute(
-                "INSERT OR REPLACE INTO thumb_info (path, info) VALUES (?1, ?2)",
-                params![src.to_string_lossy(), json],
+                "INSERT OR REPLACE INTO thumb_info (id, info) VALUES (?1, ?2)",
+                params![row.item.id, json],
             )
             .map(drop)
             .map_err(|e| e.to_string())
@@ -941,20 +959,26 @@ impl Cache {
         Ok(Some((row.item, changed)))
     }
 
-    pub fn thumb_infos(&self) -> Result<HashMap<PathBuf, Info>, String> {
+    /// 中身を入れ替えたときに、前の中身から読んだ値と出し方を捨てる。
+    pub fn forget_thumb(&self, id: &str) -> Result<(), String> {
+        self.with("書けない", |c| forget_thumb(c, id))
+    }
+
+    /// 項目の ID ごとの出し方。
+    pub fn thumb_infos(&self) -> Result<HashMap<String, Info>, String> {
         self.with("読めない", |c| {
             let mut st = c
-                .prepare("SELECT path, info FROM thumb_info")
+                .prepare("SELECT id, info FROM thumb_info")
                 .map_err(|e| e.to_string())?;
             let it = st
                 .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
                 .map_err(|e| e.to_string())?;
             let mut out = HashMap::new();
             for r in it {
-                let (path, info) = r.map_err(|e| e.to_string())?;
+                let (id, info) = r.map_err(|e| e.to_string())?;
                 match serde_json::from_str(&info) {
                     Ok(info) => {
-                        out.insert(PathBuf::from(path), info);
+                        out.insert(id, info);
                     }
                     Err(e) => warn("一部読めない", e),
                 }
@@ -963,13 +987,11 @@ impl Cache {
         })
     }
 
-    pub fn thumb_info(&self, path: &Path) -> Result<Option<Info>, String> {
+    pub fn thumb_info(&self, id: &str) -> Result<Option<Info>, String> {
         self.with("読めない", |c| {
-            c.query_row(
-                "SELECT info FROM thumb_info WHERE path = ?1",
-                [path.to_string_lossy()],
-                |r| r.get::<_, String>(0),
-            )
+            c.query_row("SELECT info FROM thumb_info WHERE id = ?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
             .optional()
             .map_err(|e| e.to_string())?
             .map(|info| serde_json::from_str(&info).map_err(|e| e.to_string()))
@@ -990,13 +1012,11 @@ impl Cache {
         self.update(&[row], &[])
     }
 
-    pub fn thumb_read(&self, path: &Path) -> Result<Option<Reads>, String> {
+    pub fn thumb_read(&self, id: &str) -> Result<Option<Reads>, String> {
         self.with("読めない", |c| {
-            c.query_row(
-                "SELECT reads FROM thumb_reads WHERE path = ?1",
-                [path.to_string_lossy()],
-                |r| r.get::<_, String>(0),
-            )
+            c.query_row("SELECT reads FROM thumb_reads WHERE id = ?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
             .optional()
             .map_err(|e| e.to_string())?
             .map(|reads| serde_json::from_str(&reads).map_err(|e| e.to_string()))
@@ -1004,20 +1024,21 @@ impl Cache {
         })
     }
 
-    pub fn thumb_reads(&self) -> Result<HashMap<PathBuf, Reads>, String> {
+    /// 項目の ID ごとの、サムネイルを作るときに読んだ設定。
+    pub fn thumb_reads(&self) -> Result<HashMap<String, Reads>, String> {
         self.with("読めない", |c| {
             let mut st = c
-                .prepare("SELECT path, reads FROM thumb_reads")
+                .prepare("SELECT id, reads FROM thumb_reads")
                 .map_err(|e| e.to_string())?;
             let it = st
                 .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
                 .map_err(|e| e.to_string())?;
             let mut out = HashMap::new();
             for r in it {
-                let (path, reads) = r.map_err(|e| e.to_string())?;
+                let (id, reads) = r.map_err(|e| e.to_string())?;
                 match serde_json::from_str(&reads) {
                     Ok(reads) => {
-                        out.insert(PathBuf::from(path), reads);
+                        out.insert(id, reads);
                     }
                     Err(e) => warn("一部読めない", e),
                 }

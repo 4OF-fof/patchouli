@@ -412,14 +412,14 @@ pub fn set_plugin_setting(
         .map(|r| r.item)
         .filter(|it| {
             plugins.thumb_owner(&it.ext) == Some(id.as_str())
-                && reads.get(&it.file).is_some_and(|r| r.contains_key(&key))
+                && reads.get(&it.id).is_some_and(|r| r.contains_key(&key))
         })
         .collect();
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     // 前の値に戻したときなど、いまの値で作ったものが残っていれば、作り直さずにそれへ切り替える
     for it in &items {
         if let (Some(file), Some(size)) = (&it.thumb, it.width.zip(it.height)) {
-            let now = reads_now(&plugins, reads.get(&it.file), &it.ext);
+            let now = reads_now(&plugins, reads.get(&it.id), &it.ext);
             tell_thumb(core, &cache, &it.id, &it.file, file, size, &now);
         }
     }

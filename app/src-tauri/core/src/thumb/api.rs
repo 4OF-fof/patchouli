@@ -104,7 +104,7 @@ pub fn plan_thumbs<'a>(
         it.standard_thumb = None;
         let by = plugins.handles(&it.ext, Part::Thumbnail);
         let link = it.ext == shortcut::EXT;
-        let info = infos.get(&it.file).filter(|_| by == Some(By::Wasm));
+        let info = infos.get(&it.id).filter(|_| by == Some(By::Wasm));
         it.fit = info.map(|i| i.fit);
         it.media = info.and_then(|i| i.media);
         let chosen = customs.find(&it.id);
@@ -117,7 +117,7 @@ pub fn plan_thumbs<'a>(
             continue;
         }
         // 値が変わっていれば、場所が変わって作り直しになる
-        let now = reads_now(plugins, reads.get(&it.file), &it.ext);
+        let now = reads_now(plugins, reads.get(&it.id), &it.ext);
         let Some(src) = stats
             .of(&it.file)
             .and_then(|m| thumb::Stamp::of(&it.file, &m))
@@ -274,7 +274,7 @@ pub fn wave_thumb(
     let Some(wave) = thumb::wave_path(thumbs, id, src).and_then(|p| store::read(&p).ok()) else {
         return Ok(());
     };
-    let reads = reads_now(plugins, cache.thumb_read(src)?.as_ref(), ext);
+    let reads = reads_now(plugins, cache.thumb_read(id)?.as_ref(), ext);
     // プラグインが作ったもの（音声ならジャケット）があれば、そちらをサムネイルにする
     if store::exists(&thumb::path_for(thumbs, id, src, &reads).ok_or_else(err)?) {
         return Ok(());
@@ -406,8 +406,8 @@ pub enum Applied {
 fn apply_custom(core: &Core, cur: &Current, id: &str, png: &[u8]) -> Result<Applied, String> {
     let as_jacket = settings::app_settings(core)?.thumb_as_jacket;
     let (item, applied) = with_session(cur, |s| {
-        let (path, ext) = s.lib.asset(id)?;
-        let audio = is_audio(&s.lib.cache(), path);
+        let (_, ext) = s.lib.asset(id)?;
+        let audio = is_audio(&s.lib.cache(), id);
         if as_jacket && audio && custom::can_embed(&ext) {
             let it = s.lib.rewrite_asset(id, |f| custom::embed(f, &ext, png))?;
             custom::remove(s.lib.root(), id)?;
@@ -474,8 +474,8 @@ pub fn clear_custom_thumb(core: &Core, id: String) -> Result<(), String> {
     show_changed(core, cur, item)
 }
 
-fn is_audio(cache: &Cache, path: &Path) -> bool {
-    cache.thumb_info(path).ok().flatten().and_then(|i| i.media) == Some(Media::Audio)
+fn is_audio(cache: &Cache, id: &str) -> bool {
+    cache.thumb_info(id).ok().flatten().and_then(|i| i.media) == Some(Media::Audio)
 }
 
 pub fn waveform(core: &Core, id: String) -> Result<Vec<u8>, String> {

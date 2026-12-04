@@ -1009,7 +1009,8 @@ impl Library {
         if let Some((_, info)) = self.extracted.get(id) {
             return Ok(*info);
         }
-        self.cache.thumb_info(&self.entry(id)?.path)
+        self.entry(id)?;
+        self.cache.thumb_info(id)
     }
 
     pub fn asset(&self, id: &str) -> Result<(&Path, String), String> {
@@ -1189,6 +1190,7 @@ impl Library {
             })?;
         }
         store::copy(from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
+        logged(self.cache.forget_thumb(id));
         self.refresh(id)
             .ok_or_else(|| format!("{} の再読み込みに失敗しました", to.display()))
     }
@@ -1279,7 +1281,6 @@ impl Library {
         if other(&from, to) || (has_meta && other(&meta_from, &meta_to)) {
             return Err(taken);
         }
-        let reads = self.cache.thumb_read(&from)?.unwrap_or_default();
         store::rename(&from, to).map_err(|e| format!("{}: {e}", from.display()))?;
         if has_meta && let Err(e) = store::rename(&meta_from, &meta_to) {
             let _ = store::rename(to, &from);
@@ -1293,10 +1294,6 @@ impl Library {
         row.item.file = to.to_owned();
         change(&mut row.item);
         logged(self.cache.update(std::slice::from_ref(&row), &[from]));
-        if let Some(t) = &row.item.thumb {
-            let size = row.item.width.zip(row.item.height).unwrap_or_default();
-            logged(self.cache.set_thumb(to, t, size, &reads).map(drop));
-        }
         Ok(row.item)
     }
 
