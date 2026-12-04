@@ -1,6 +1,6 @@
-import { type Accessor, Show, createContext, useContext } from 'solid-js'
+import { type Accessor, For, Show, createContext, useContext } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { IconButton } from '@patchouli/ui'
+import { IconButton, type IconRef } from '@patchouli/ui'
 
 export interface BandSlots {
   meta: Accessor<HTMLElement | undefined>
@@ -20,31 +20,55 @@ export interface PageInfo {
   onToggle: () => void
 }
 
+/** 情報の列と場所を分け合って右に開くペイン */
+export interface PagePane {
+  key: string
+  icon: IconRef
+  label: string
+  shown: boolean
+  onToggle: () => void
+}
+
 export interface PageBarProps {
   /** 見出しの横に置く件数や、項目のピン留め */
   meta?: JSX.Element
   /** 情報の列を持つ page のとき。帯のない重ねて表示でも、開閉のボタンを出す */
   info?: PageInfo
+  /** 情報の列と場所を分け合うペイン。開閉のボタンを情報のボタンの左に並べる */
+  panes?: PagePane[]
   /** 帯の右端に置く操作 */
   children?: JSX.Element
 }
 
-/** page が自分の帯に置くもの。帯のない所（重ねて表示など）では、情報の列の開閉のほかは出さない。 */
+/** page が自分の帯に置くもの。帯のない所（重ねて表示など）では、情報の列とペインの開閉のほかは出さない。 */
 export function PageBar(props: PageBarProps) {
   const slots = useContext(Context)
   const toggle = (cls?: string) => (
-    <Show when={props.info}>
-      {(info) => (
-        <IconButton
-          class={cls}
-          icon="info"
-          label="情報を表示"
-          keys="I"
-          pressed={info().shown}
-          onClick={() => info().onToggle()}
-        />
-      )}
-    </Show>
+    <>
+      <For each={props.panes ?? []} keyed={(p) => p.key}>
+        {(pane) => (
+          <IconButton
+            class={cls}
+            icon={pane().icon}
+            label={pane().label}
+            pressed={pane().shown}
+            onClick={() => pane().onToggle()}
+          />
+        )}
+      </For>
+      <Show when={props.info}>
+        {(info) => (
+          <IconButton
+            class={cls}
+            icon="info"
+            label="情報を表示"
+            keys="I"
+            pressed={info().shown}
+            onClick={() => info().onToggle()}
+          />
+        )}
+      </Show>
+    </>
   )
   return (
     <>

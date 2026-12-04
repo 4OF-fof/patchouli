@@ -28,6 +28,7 @@ import { isFolderItem } from '../../model/folder'
 import { type Item, jacketOf, placeOf, thumbOf } from '../../model/library'
 import type { Band } from '../../../plugins/sdk'
 import { createBand } from '../../plugins/band'
+import { pluginIcon } from '../../plugins/icons'
 import { type SideHost, createSide } from '../../plugins/side'
 import type { Blocker, ItemView } from '../../plugins/types'
 import { type UiApi, type UiItem, uiItemOf } from '../../plugins/ui'
@@ -165,7 +166,7 @@ export function Stage(props: StageProps) {
     if (v.kind === 'ui') {
       const make = host?.ui
       const item = uiItemOf(a)
-      const slots = { band: createBand(), side: createSide() }
+      const slots = { band: createBand(), side: createSide((name) => pluginIcon(v.plugin, name)) }
       return (
         make && {
           id: a.id,

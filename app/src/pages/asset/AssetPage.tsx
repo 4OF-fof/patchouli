@@ -1,5 +1,4 @@
 import { Show, createEffect, createMemo, createSignal, onFlush } from 'solid-js'
-import { INFO_TAB } from '../../plugins/side'
 import { useBackground, useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import type { Item } from '../../model/library'
@@ -8,7 +7,6 @@ import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { IconButton, Slide } from '@patchouli/ui'
 import { AssetInfo } from './AssetInfo'
-import { AssetSide } from './AssetSide'
 import { assetIndexOf } from './position'
 import { type PageSlots, Stage } from './Stage'
 import { AHEAD, BEHIND } from './views'
@@ -16,8 +14,6 @@ import type { EntryView } from '../entry'
 import { createEntrySource } from '../entry/source'
 import type { AssetView } from '.'
 import styles from './AssetPage.module.css'
-
-const toggleInfo = () => setPrefs({ assetInfo: !prefs().assetInfo })
 
 /**
  * 素材の詳細。中央に素材を表示し、右の列で前後の項目へ移動しながら情報を編集する。
@@ -66,20 +62,32 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   // 開いたときの素材だけ、指定の秒から再生する
   const start = () => (v.s === 'asset' && index() === v.index ? v.at : undefined)
 
-  // スクリプトが右の列のタブを出すよう頼んだら、列を閉じていれば開く
-  createEffect(
-    () => slots()?.side,
-    (side) => {
-      side?.onOpen(() => {
-        if (!bare && !prefs().assetInfo) setPrefs({ assetInfo: true })
-      })
-    },
-  )
+  // 右の列は情報とスクリプトのペインで場所を分け合い、どれか 1 つを出す。出しているもののボタンを押すと列を閉じる
+  const side = () => slots()?.side
+  const pane = () => {
+    const s = side()
+    const id = s?.current()
+    return id === undefined ? undefined : s?.panes().find((p) => p.id === id)
+  }
+  const openInfo = () => {
+    if (!bare && !prefs().assetInfo) setPrefs({ assetInfo: true })
+  }
+  const toggle = (id: number | undefined) => {
+    if (infoShown() && side()?.current() === id) {
+      setPrefs({ assetInfo: false })
+      return
+    }
+    side()?.pick(id)
+    openInfo()
+  }
+  createEffect(side, (s) => {
+    s?.onOpen(openInfo)
+  })
 
   let name: HTMLInputElement | undefined
   const rename = () => {
-    if (!infoShown()) setPrefs({ assetInfo: true })
-    slots()?.side.pick(INFO_TAB)
+    side()?.pick(undefined)
+    openInfo()
     // 情報を出してから名前の欄を選ぶ
     onFlush(() => {
       name?.focus()
@@ -89,7 +97,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   useActions(() => [
     { id: 'prev', label: '前の項目', keys: '←', enabled: () => canStep(-1), run: () => step(-1) },
     { id: 'next', label: '次の項目', keys: '→', enabled: () => canStep(1), run: () => step(1) },
-    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', enabled: () => !bare, run: toggleInfo },
+    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', enabled: () => !bare, run: () => toggle(undefined) },
     { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !bare && !!it() && !outside, run: rename },
   ])
   createEffect(
@@ -116,7 +124,20 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
             {slots()?.band.meta}
           </>
         }
-        info={bare ? undefined : { shown: infoShown(), onToggle: toggleInfo }}
+        info={bare ? undefined : { shown: infoShown() && !pane(), onToggle: () => toggle(undefined) }}
+        panes={
+          bare
+            ? undefined
+            : side()
+                ?.panes()
+                .map((p) => ({
+                  key: String(p.id),
+                  icon: p.icon,
+                  label: p.label,
+                  shown: infoShown() && pane() === p,
+                  onToggle: () => toggle(p.id),
+                }))
+        }
       >
         {slots()?.band.tools}
         <Show when={!outside && it()}>
@@ -142,9 +163,10 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
               outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
             />
             <Slide open={infoShown()} from="right">
-              <AssetSide
-                side={slots()?.side}
-                info={(fill) => (
+              <Show
+                when={pane()}
+                keyed
+                fallback={
                   <AssetInfo
                     item={a()}
                     index={index()}
@@ -153,10 +175,15 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
                     onStep={step}
                     nameRef={(el) => (name = el)}
                     onOpenDefault={outside?.openDefault(a().id)}
-                    fill={fill}
                   />
+                }
+              >
+                {(p) => (
+                  <aside class={styles.pane} aria-label={p.label}>
+                    {p.body}
+                  </aside>
                 )}
-              />
+              </Show>
             </Slide>
           </>
         )}

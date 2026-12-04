@@ -1,54 +1,69 @@
 import { createSignal } from 'solid-js'
-import type { Side, SideTab } from '../../plugins/sdk'
+import type { IconRef } from '@patchouli/ui'
+import type { Pane, Side } from '../../plugins/sdk'
 import styles from './side.module.css'
 
-/** 右の列の「情報」のタブのキー。 */
-export const INFO_TAB = 'info'
+/** スクリプトが足した右の列のペイン。 */
+export interface SidePane {
+  id: number
+  icon: IconRef
+  label: string
+  body: HTMLElement
+}
 
-/** スクリプトに渡す右の列の口と、本体が列を描くときに読むもの。 */
+/** スクリプトに渡す右の列の口と、本体が帯と列を描くときに読むもの。 */
 export interface SideHost {
   side: Side
-  /** プラグインのタブ。 */
-  tabs(): SideTab[]
-  current(): string
-  /** 見出しのタブを押したとき。 */
-  pick(key: string): void
+  panes(): SidePane[]
+  /** 右の列で出すペイン。undefined は情報。 */
+  current(): number | undefined
+  /** 右の列で出すものを替える。undefined は情報。 */
+  pick(id: number | undefined): void
   /** スクリプトが show で列を開くよう頼んだときに呼ぶ関数を決める。 */
   onOpen(fn: () => void): void
 }
 
-export function createSide(): SideHost {
-  const body = document.createElement('div')
-  body.className = styles.body
-  let tabs: SideTab[] = []
-  let current = INFO_TAB
+/** icon はスクリプトが書いたアイコン名を描けるアイコンにする。 */
+export function createSide(icon: (name: string) => IconRef): SideHost {
+  let panes: SidePane[] = []
+  let current: number | undefined
+  let next = 0
   let open: (() => void) | undefined
   const [version, setVersion] = createSignal(0)
   const changed = () => setVersion((v) => v + 1)
-  const has = (key: string) => key === INFO_TAB || tabs.some((t) => t.key === key)
-  const pick = (key: string) => {
-    if (!has(key) || key === current) return
-    current = key
+  const pick = (id: number | undefined) => {
+    if (id === current || (id !== undefined && !panes.some((p) => p.id === id))) return
+    current = id
     changed()
   }
   const side: Side = {
-    body,
-    setTabs(list) {
-      tabs = list.filter((t) => t.key !== INFO_TAB).map((t) => ({ key: t.key, label: t.label }))
-      if (!has(current)) current = INFO_TAB
+    add(o): Pane {
+      const body = document.createElement('div')
+      body.className = styles.body
+      const p: SidePane = { id: next++, icon: icon(o.icon), label: o.label, body }
+      panes = [...panes, p]
       changed()
+      return {
+        body,
+        show() {
+          if (!panes.includes(p)) return
+          pick(p.id)
+          open?.()
+        },
+        select: () => pick(p.id),
+        remove() {
+          if (!panes.includes(p)) return
+          panes = panes.filter((x) => x !== p)
+          if (current === p.id) current = undefined
+          changed()
+        },
+      }
     },
-    show(key) {
-      pick(key)
-      if (has(key)) open?.()
-    },
-    select: pick,
-    current: () => (version(), current),
   }
   return {
     side,
-    tabs: () => (version(), tabs),
-    current: () => side.current(),
+    panes: () => (version(), panes),
+    current: () => (version(), current),
     pick,
     onOpen(fn) {
       open = fn

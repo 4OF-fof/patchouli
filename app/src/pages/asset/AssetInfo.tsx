@@ -41,8 +41,6 @@ export interface AssetInfoProps {
   nameRef?: (el: HTMLInputElement) => void
   /** アーカイブの中のファイルを開くとき。省くとライブラリの項目として開く */
   onOpenDefault?: () => void
-  /** 右の列のタブの中に置く */
-  fill?: boolean
 }
 
 /** 素材の詳細の右の列。見出しの行で名前の変更と前後の移動、節にフォルダ・タグ・メモ・URL・ファイル・プラグインの解析・リンクを並べる。 */
@@ -72,7 +70,6 @@ export function AssetInfo(props: AssetInfoProps) {
 
   return (
     <InfoPane
-      fill={props.fill}
       head={
         <>
           <Show

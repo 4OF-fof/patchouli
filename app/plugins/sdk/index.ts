@@ -186,7 +186,7 @@ export interface FolderItemPage<T extends PluginTypes = PluginTypes> extends Pag
   onItemsChange(fn: () => void): () => void
   /** 詳細表示の上の帯に置く要素の入れ物。帯のない所では表示されない。 */
   band: Band
-  /** 詳細表示の右の列に足すタブ。右の列のない所では表示されない。 */
+  /** 詳細表示の右の列を使うペインの置き場。右の列のない所では表示されない。 */
   side: Side
 }
 
@@ -197,26 +197,31 @@ export interface Band {
 }
 
 /**
- * 右の列に足すタブ。本体は列の見出しにプラグインのタブと「情報」のタブを並べ、選んだタブを出す。
- * プラグインのタブを出しているあいだは body を見せ、「情報」のタブでは隠す。隠しても中身は残る。列は帯の情報のボタンで開け閉めする。
+ * 右の列を使うペインの置き場。ペインを足すと、上の帯の情報のボタンの隣にペインのボタンが並び、押すと右の列にペインを出す。
+ * 右の列は情報とほかのペインで場所を分け合い、どれか 1 つを出す。出しているもののボタンをもう一度押すと列を閉じる。
  */
 export interface Side {
-  /** プラグインのタブの中身を描く入れ物。出しているタブ（current）に合わせて中身を替える。縦に並べる枠で、高さは列に合わせる。 */
-  body: HTMLElement
-  /** プラグインのタブを決める。空にすると「情報」だけになり、見出しのタブも消える。出しているタブがなくなると「情報」を出す。 */
-  setTabs(tabs: SideTab[]): void
-  /** key のタブを出す。列を閉じていれば開く。 */
-  show(key: string): void
-  /** key のタブを出すタブにする。列は開け閉めしない。 */
-  select(key: string): void
-  /** 出しているタブのキー。「情報」のタブは 'info'。Solid の計算の中で読むと、替わったことを追える。 */
-  current(): string
+  /** ペインを足す。ボタンは足した順に並ぶ。 */
+  add(options: PaneOptions): Pane
 }
 
-/** 右の列のプラグインのタブ。key に 'info' は使えない。 */
-export interface SideTab {
-  key: string
+export interface PaneOptions {
+  /** 帯のボタンのアイコン。 */
+  icon: IconKey
+  /** 帯のボタンの名前。ツールチップにも出す。 */
   label: string
+}
+
+/** 右の列に出すペイン。 */
+export interface Pane {
+  /** 中身を描く入れ物。縦に並べる枠で、高さは列に合わせる。ほかのものを出したり列を閉じたりしても中身は残る。 */
+  body: HTMLElement
+  /** 右の列にこのペインを出す。列を閉じていれば開く。 */
+  show(): void
+  /** 右の列で出すものをこのペインにする。列は開け閉めしない。 */
+  select(): void
+  /** ペインとボタンを外す。このペインを出していれば、右の列には情報を出す。 */
+  remove(): void
 }
 
 /** ファイルの詳細欄に追加する 1 行。 */
