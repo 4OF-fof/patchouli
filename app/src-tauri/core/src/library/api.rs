@@ -13,6 +13,7 @@ use crate::background::{self, Scene};
 use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
+use crate::library::trash::Trashed;
 use crate::library::{
     self, ItemPatch, Library, LibraryState, Opened, Place, StoredFolder, StoredItem, import,
 };
@@ -690,9 +691,74 @@ pub fn close_notes(core: &Core) {
     hooks::queue(core, HookEvent::Changed, &ids);
 }
 
-pub fn delete_item(core: &Core, id: String) -> Result<(), String> {
+/// 削除済みに移し、戻すときの key を返す。
+pub fn delete_item(core: &Core, id: String) -> Result<String, String> {
     let cur = core.current();
-    with(cur, |l| l.delete_item(&id))
+    let key = with(cur, |l| l.delete_item(&id))?;
+    core.emit("trash-changed", ());
+    Ok(key)
+}
+
+pub fn trash_list(core: &Core) -> Result<Vec<Trashed>, String> {
+    let cur = core.current();
+    with(cur, |l| l.trash_list())
+}
+
+/// 削除済みから戻し、画面に知らせる。戻せなかったものがあれば、ほかを戻してから失敗にする。
+pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>, String> {
+    let cur = core.current();
+    let (mut items, problems, thumbs, plugins, cache) = with_session(cur, |s| {
+        let (mut items, mut problems) = (Vec::new(), Vec::new());
+        for k in &keys {
+            match s.lib.restore(k) {
+                Ok(it) => items.push(it),
+                Err(e) => problems.push(e),
+            }
+        }
+        Ok((
+            items,
+            problems,
+            s.thumbs.clone(),
+            Arc::clone(&s.plugins),
+            s.lib.cache(),
+        ))
+    })?;
+    let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
+    for it in &items {
+        if let Err(e) = cache.set_shown_thumb(it) {
+            log::warn!("{e}");
+        }
+    }
+    if !items.is_empty() {
+        let changes = library::Changes {
+            items: items.clone(),
+            ..library::Changes::default()
+        };
+        core.emit("library-changed", &changes);
+    }
+    core.emit("trash-changed", ());
+    if !jobs.is_empty() {
+        let core = core.clone();
+        background::spawn(&crate::thumb::WORK, move || {
+            make_thumbs(&core, &plugins, &cache, jobs)
+        });
+    }
+    if problems.is_empty() {
+        Ok(items)
+    } else {
+        Err(problems.join("\n"))
+    }
+}
+
+/// 削除済みのものを OS のごみ箱へ移す。keys が None ならすべて移す。
+pub fn purge_trashed(core: &Core, keys: Option<Vec<String>>) -> Result<(), String> {
+    let cur = core.current();
+    let r = with(cur, |l| match &keys {
+        Some(keys) => l.purge(keys),
+        None => l.empty_trash(),
+    });
+    core.emit("trash-changed", ());
+    r
 }
 
 pub fn save_state(core: &Core, state: LibraryState) -> Result<(), String> {

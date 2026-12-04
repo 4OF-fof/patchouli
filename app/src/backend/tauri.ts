@@ -80,6 +80,7 @@ import type {
   RemoteAsk,
   RemoteStatus,
   Suggestions,
+  Trashed,
   UnusedPlugin,
 } from './types'
 
@@ -709,7 +710,7 @@ export function tauriBackend(): Backend {
       return toItem(it, new Date(), formats, urlsOf(it))
     },
     noteLeft: (id) => invoke('note_left', { id }),
-    deleteItem: (id) => invoke('delete_item', { id }),
+    deleteItem: (id) => invoke<string>('delete_item', { id }),
     pickThumb: (id) => invoke<ThumbApplied | null>('pick_custom_thumb', { id }),
     pasteThumb: (id) => invoke<ThumbApplied>('paste_custom_thumb', { id }),
     clearThumb: (id) => invoke('clear_custom_thumb', { id }),
@@ -743,6 +744,24 @@ export function tauriBackend(): Backend {
         invoke<boolean>('create_secret_library', { name, password, remember }),
       locked: async () => (await invoke<string | null>('locked_library')) ?? undefined,
       unlock: (password, remember) => invoke('unlock_library', { password, remember }),
+    },
+    trash: {
+      watch: reread(
+        async () => {
+          const today = new Date()
+          return (await invoke<(Omit<Trashed, 'item' | 'at'> & { item: TauriItem; at: number })[]>('trash_list')).map(
+            (t) => ({ ...t, item: toItem(t.item, today, formats, urlsOf(t.item)), at: new Date(t.at) }),
+          )
+        },
+        (load) => listen('trash-changed', load),
+      ),
+      async restore(keys) {
+        const today = new Date()
+        return (await invoke<TauriItem[]>('restore_trashed', { keys })).map((it) =>
+          toItem(it, today, formats, urlsOf(it)),
+        )
+      },
+      purge: (keys) => invoke('purge_trashed', { keys: keys ?? null }),
     },
     tidy: {
       usage: () => invoke<CacheUsage>('cache_usage'),

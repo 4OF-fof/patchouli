@@ -2,7 +2,7 @@ import { type Accessor, type Setter, createEffect, createSignal, onSettled } fro
 import type { Backend, ItemPatch, Orphan } from '../backend'
 import type { Selection } from './selection'
 import type { ToastInit, ToastLevel } from '@patchouli/ui'
-import { flush, onFlush } from '../model/persist'
+import { flush } from '../model/persist'
 import {
   type Item,
   type Library,
@@ -201,7 +201,38 @@ export function createEdits(d: EditsDeps) {
     if (it && it.name !== name) changeFile(id, { name }, { name: it.name }, () => backend.renameItem(id, name))
   }
 
-  // 画面からはすぐに消し、ごみ箱へは「元に戻す」の通知が消えてから移す。窓を閉じるときは待たずに移す
+  /** 戻ってきた項目を入れる。pins は消す前のピンの並びで、戻ってきたもののピンをその位置に戻す */
+  const putBack = (back: Item[], pins: readonly string[] = []) => {
+    const now = value().pins
+    const want = new Set(back.map((it) => it.id))
+    const order = [...pins.filter((id) => now.includes(id) || want.has(id)), ...now.filter((id) => !pins.includes(id))]
+    setLib(withChanged(value(), back, [], value().folders, value().tagCovers, order))
+    if (back.some((it) => pins.includes(it.id))) saveState()
+  }
+
+  const trash = backend.trash
+  /** 削除済みから戻す。戻せなかったものがあれば知らせる */
+  const restoreTrashed =
+    trash &&
+    (async (keys: string[], pins?: readonly string[]) => {
+      try {
+        putBack(await trash.restore(keys), pins)
+      } catch (e) {
+        notify(`元に戻せませんでした：${messageOf(e)}`, 'error')
+      }
+    })
+  /** 削除済みのものを OS のごみ箱へ移す。keys を省くとすべて移す */
+  const purgeTrashed =
+    trash &&
+    (async (keys?: string[]) => {
+      try {
+        await trash.purge(keys)
+      } catch (e) {
+        notify(`完全に削除できませんでした：${messageOf(e)}`, 'error')
+      }
+    })
+
+  // 画面からすぐに消して削除済みへ移す。「元に戻す」は削除済みから戻す
   const del = backend.deleteItem
   const deleteItems =
     del &&
@@ -210,16 +241,6 @@ export function createEdits(d: EditsDeps) {
       if (!its.length) return
       const pins = value().pins
       const pinned = its.some((it) => pins.includes(it.id))
-      const restore = (back: Item[]) => {
-        const now = value().pins
-        const want = new Set(back.map((it) => it.id))
-        const order = [
-          ...pins.filter((id) => now.includes(id) || want.has(id)),
-          ...now.filter((id) => !pins.includes(id)),
-        ]
-        setLib(withChanged(value(), back, [], value().folders, value().tagCovers, order))
-        if (back.some((it) => pins.includes(it.id))) saveState()
-      }
       setLib(
         withChanged(
           value(),
@@ -227,36 +248,31 @@ export function createEdits(d: EditsDeps) {
           its.map((it) => it.id),
         ),
       )
-
-      let settled = false
-      const commit = () => {
-        if (settled) return
-        settled = true
-        off()
-        persist(async () => {
-          const failed: { it: Item; e: unknown }[] = []
-          for (const it of its)
-            await del(it.id).catch((e: unknown) => {
+      persist(async () => {
+        const keys: string[] = []
+        const done: Item[] = []
+        const failed: { it: Item; e: unknown }[] = []
+        for (const it of its)
+          await del(it.id).then(
+            (k) => {
+              keys.push(k)
+              done.push(it)
+            },
+            (e: unknown) => {
               failed.push({ it, e })
-            })
-          if (failed.length) restore(failed.map((f) => f.it))
-          if (pinned) saveState()
-          if (its.length === 1 && failed[0]) notify(`削除に失敗しました：${messageOf(failed[0].e)}`, 'error')
-          else if (failed.length) notify(`${namesOf(failed.map((f) => f.it))}の削除に失敗しました`, 'error')
+            },
+          )
+        const back = failed.map((f) => f.it)
+        if (back.length) putBack(back, pins)
+        if (pinned) saveState()
+        if (its.length === 1 && failed[0]) notify(`削除に失敗しました：${messageOf(failed[0].e)}`, 'error')
+        else if (failed.length) notify(`${namesOf(failed.map((f) => f.it))}の削除に失敗しました`, 'error')
+        if (!done.length) return
+        const one = done.length === 1 ? done[0] : undefined
+        notify(one ? `「${one.name}」を削除しました` : `${done.length} 件を削除しました`, 'success', {
+          icon: 'trash',
+          ...(restoreTrashed && { action: { label: '元に戻す', run: () => void restoreTrashed(keys, pins) } }),
         })
-      }
-      const undo = () => {
-        if (settled) return
-        settled = true
-        off()
-        restore(its)
-      }
-      const off = onFlush(commit)
-      const one = its.length === 1 ? its[0] : undefined
-      notify(one ? `「${one.name}」をごみ箱に移動しました` : `${its.length} 件をごみ箱に移動しました`, 'success', {
-        icon: 'trash',
-        action: { label: '元に戻す', run: undo },
-        onExpire: commit,
       })
     })
 
@@ -529,6 +545,8 @@ export function createEdits(d: EditsDeps) {
     tagItems,
     renameItem,
     deleteItems,
+    restoreTrashed,
+    purgeTrashed,
     allTags,
     createFolder,
     createPlace,

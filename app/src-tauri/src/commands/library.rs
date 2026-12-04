@@ -253,9 +253,32 @@ pub fn note_left(core: State<'_, Core>, id: String) {
 }
 
 #[tauri::command]
-pub async fn delete_item(core: State<'_, Core>, id: String) -> Result<(), String> {
+pub async fn delete_item(core: State<'_, Core>, id: String) -> Result<String, String> {
     let core = core.inner().clone();
     run(move || patchouli_core::library::api::delete_item(&core, id)).await
+}
+
+#[tauri::command]
+pub async fn trash_list(
+    core: State<'_, Core>,
+) -> Result<Vec<patchouli_core::library::trash::Trashed>, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::trash_list(&core)).await
+}
+
+#[tauri::command]
+pub async fn restore_trashed(
+    core: State<'_, Core>,
+    keys: Vec<String>,
+) -> Result<Vec<patchouli_core::library::StoredItem>, String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::restore_trashed(&core, keys)).await
+}
+
+#[tauri::command]
+pub async fn purge_trashed(core: State<'_, Core>, keys: Option<Vec<String>>) -> Result<(), String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::library::api::purge_trashed(&core, keys)).await
 }
 
 #[tauri::command]

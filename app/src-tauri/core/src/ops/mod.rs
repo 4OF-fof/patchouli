@@ -202,6 +202,7 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             let id = text(p, "id")?;
             with(cur, |l| l.delete_item(&id))?;
             changed(core, vec![], vec![id]);
+            core.emit("trash-changed", ());
             Ok(Value::Null)
         }
         "items.create" => {

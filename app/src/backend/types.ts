@@ -257,6 +257,24 @@ export interface FolderInside {
   url?: (path: string, stamp: number) => string
 }
 
+/** 削除済みの 1 件。key は戻すときと完全に削除するときに使う。place は元のフォルダの場所を「/」でつないだもので、直下なら空。at は削除した日時 */
+export interface Trashed {
+  key: string
+  item: Item
+  place: string
+  at: Date
+}
+
+/** 削除した項目は、完全に削除するまで削除済みに残る。 */
+export interface TrashActions {
+  /** 削除した日時の新しい順。いまの一覧を 1 回渡し、以降は変わるたびに渡す。 */
+  watch(fn: (list: Trashed[]) => void): () => void
+  /** 元のフォルダに戻す。元のフォルダがなければライブラリの直下に戻す。戻したものは onChanged でも届く。 */
+  restore(keys: string[]): Promise<Item[]>
+  /** OS のごみ箱へ移す。keys を省くとすべて移す。 */
+  purge(keys?: string[]): Promise<void>
+}
+
 export interface TidyActions {
   usage(): Promise<CacheUsage>
   clear(kind: CacheKind): Promise<void>
@@ -516,8 +534,8 @@ export interface Backend {
   renameItem(id: string, name: string): Promise<Item | undefined>
   /** 本文を書き換えたノートから離れた。中身が変わったときのフックを呼ぶ。 */
   noteLeft?: (id: string) => Promise<void>
-  /** ファイルとメタ情報をごみ箱に移動する。 */
-  deleteItem?: (id: string) => Promise<void>
+  /** ファイルとメタ情報を削除済みに移し、戻すときの key を返す。 */
+  deleteItem?: (id: string) => Promise<string>
   /** キャンセルしたときは null を返す。 */
   pickThumb?: (id: string) => Promise<ThumbApplied | null>
   pasteThumb?: (id: string) => Promise<ThumbApplied>
@@ -552,6 +570,7 @@ export interface Backend {
   chooseLibrary?(): Promise<boolean>
   libraries?: LibraryActions
   tidy?: TidyActions
+  trash?: TrashActions
   developer?: DeveloperActions
   appSettings?: AppSettingsActions
   startup?: StartupActions

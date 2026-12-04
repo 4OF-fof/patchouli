@@ -9,7 +9,7 @@ import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
 import { sampleSpec } from './samples/spec'
 import type { SettingValue } from '../../plugins/sdk'
-import type { Backend, ListDiff } from '../backend/types'
+import type { Backend, ListDiff, Trashed } from '../backend/types'
 
 const MEDIA: readonly Media[] = ['image', 'video', 'audio']
 
@@ -37,6 +37,12 @@ export function sampleBackend(): Backend {
   const change = (id: string, f: (it: Item) => Item) => {
     const it = items.get(id)
     return it && put(f(it))
+  }
+  const trashed = new Map<string, Trashed>()
+  const trashWatchers = new Set<(list: Trashed[]) => void>()
+  const trashList = () => [...trashed.values()].toSorted((a, b) => b.at.getTime() - a.at.getTime())
+  const trashChanged = () => {
+    for (const fn of trashWatchers) fn(trashList())
   }
   const imported = new Map<string, Media | undefined>()
   const data = new Map<string, string>()
@@ -152,8 +158,38 @@ export function sampleBackend(): Backend {
       return undefined
     },
     async deleteItem(id) {
+      const it = items.get(id)
+      if (!it) throw new Error(`ID「${id}」の項目が見つかりません`)
       items.delete(id)
       now = undefined
+      let key = it.name
+      for (let i = 2; trashed.has(key); i++) key = `${it.name} ${i}`
+      const place = it.folder
+        ? lib
+            .folderPath(it.folder)
+            .map((f) => f.name)
+            .join('/')
+        : ''
+      trashed.set(key, { key, item: it, place, at: new Date() })
+      trashChanged()
+      return key
+    },
+    trash: {
+      watch(fn) {
+        trashWatchers.add(fn)
+        queueMicrotask(() => trashWatchers.has(fn) && fn(trashList()))
+        return () => void trashWatchers.delete(fn)
+      },
+      async restore(keys) {
+        const back = keys.flatMap((k) => trashed.get(k) ?? [])
+        for (const k of keys) trashed.delete(k)
+        trashChanged()
+        return back.map((t) => put(t.item))
+      },
+      async purge(keys) {
+        for (const k of keys ?? [...trashed.keys()]) trashed.delete(k)
+        trashChanged()
+      },
     },
     async saveState() {},
     async createNote(name, place) {

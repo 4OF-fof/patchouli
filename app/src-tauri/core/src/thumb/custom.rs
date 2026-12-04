@@ -28,7 +28,7 @@ fn dir_of(root: &Path) -> PathBuf {
     root.join(STATE_DIR).join(DIR)
 }
 
-fn places(root: &Path, id: &str) -> Result<[PathBuf; 2], String> {
+pub fn places(root: &Path, id: &str) -> Result<[PathBuf; 2], String> {
     check_name(id)?;
     let dir = dir_of(root);
     Ok([PLAIN, AS_JACKET].map(|s| dir.join(format!("{id}{s}"))))

@@ -10,6 +10,7 @@ pub mod note;
 pub mod orphan;
 pub mod shortcut;
 pub mod text;
+pub mod trash;
 pub mod watch;
 
 use std::collections::{HashMap, HashSet};
@@ -1243,29 +1244,6 @@ impl Library {
         logged(self.cache.update(std::slice::from_ref(&row), &[]));
         self.refresh(id)
             .ok_or_else(|| format!("{} の再読み込みに失敗しました", dir.display()))
-    }
-
-    /// ファイルとメタ情報をごみ箱に入れ、ライブラリから外す。
-    pub fn delete_item(&mut self, id: &str) -> Result<(), String> {
-        let e = self.entry(id)?;
-        let (path, note) = (e.path.clone(), e.note);
-        let meta = meta_path(&path);
-        let mut files = vec![path.clone()];
-        if !note && store::exists(&meta) {
-            files.push(meta);
-        }
-        files.extend(crate::thumb::custom::files_of(&self.root, id));
-        store::trash(&files).map_err(|e| format!("{}: {e}", path.display()))?;
-        for f in &files {
-            self.mark(f);
-        }
-        self.entries.remove(id);
-        if self.owners.get(id) == Some(&path) {
-            self.owners.remove(id);
-        }
-        self.reprint(path.parent().map(Path::to_owned));
-        logged(self.cache.update(&[], &[path]));
-        Ok(())
     }
 
     fn row_of(&self, path: &Path) -> Result<Row, String> {
