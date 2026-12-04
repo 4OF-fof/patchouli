@@ -1,7 +1,6 @@
 //! 裏の処理・ログ・プラグインの設定とデータ・素材の絞り込みの値の変化の知らせ。変わったところで呼ぶと、知らせる係が間を空けてまとめて画面に知らせる。
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -17,7 +16,7 @@ struct Pending {
     logs: BTreeSet<String>,
     settings: BTreeSet<String>,
     data: BTreeMap<String, BTreeSet<String>>,
-    filters: BTreeSet<PathBuf>,
+    filters: BTreeSet<String>,
 }
 
 impl Pending {
@@ -71,9 +70,9 @@ pub fn data_changed(plugin: &str, key: &str) {
     WAKE.notify_one();
 }
 
-/// path の素材の、プラグインの details と inspect が付けた絞り込みの値が変わった。
-pub fn filters_changed(path: &Path) {
-    pending().filters.insert(path.to_owned());
+/// id の素材の、プラグインの details と inspect が付けた絞り込みの値が変わった。
+pub fn filters_changed(id: &str) {
+    pending().filters.insert(id.to_owned());
     WAKE.notify_one();
 }
 
@@ -111,8 +110,8 @@ pub(crate) fn start(core: Core) {
             if !p.filters.is_empty()
                 && let Ok(cache) = with_session(core.current(), |s| Ok(s.lib.cache()))
             {
-                let paths: Vec<PathBuf> = p.filters.into_iter().collect();
-                match cache.item_filters(Some(&paths)) {
+                let ids: Vec<String> = p.filters.into_iter().collect();
+                match cache.item_filters(Some(&ids)) {
                     Ok(f) if !f.is_empty() => core.emit("item-filters", f),
                     Ok(_) => {}
                     Err(e) => log::warn!("絞り込みの値を読めない: {e}"),

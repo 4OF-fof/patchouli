@@ -753,7 +753,7 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
             .chain(it.aliases.iter().flatten().map(String::as_str))
             .chain(
                 inspected
-                    .get(&it.file)
+                    .get(&it.id)
                     .into_iter()
                     .flatten()
                     .map(|(_, t)| t.as_str()),

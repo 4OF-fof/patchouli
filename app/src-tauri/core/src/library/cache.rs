@@ -16,7 +16,7 @@ use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 19;
+const VERSION: i32 = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {
@@ -105,27 +105,17 @@ pub struct Mark {
 /// 残した結果の絞り込みの値。applies が false のものと、結果のないものは None。
 fn filters_at(
     c: &Connection,
-    path: &str,
+    id: &str,
     plugin: &str,
     kind: &str,
 ) -> Result<Option<String>, String> {
     c.query_row(
-        "SELECT CASE WHEN applies THEN filters END FROM results WHERE path = ?1 AND plugin = ?2 AND kind = ?3",
-        params![path, plugin, kind],
+        "SELECT CASE WHEN applies THEN filters END FROM results WHERE id = ?1 AND plugin = ?2 AND kind = ?3",
+        params![id, plugin, kind],
         |r| r.get::<_, Option<String>>(0),
     )
     .optional()
     .map(Option::flatten)
-    .map_err(|e| e.to_string())
-}
-
-fn id_at(c: &Connection, path: &str) -> Result<Option<String>, String> {
-    c.query_row(
-        "SELECT json_extract(item, '$.id') FROM items WHERE path = ?1",
-        [path],
-        |r| r.get::<_, String>(0),
-    )
-    .optional()
     .map_err(|e| e.to_string())
 }
 
@@ -278,7 +268,7 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
         CREATE TABLE IF NOT EXISTS thumb_reads (id TEXT PRIMARY KEY, reads TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS thumb_info (id TEXT PRIMARY KEY, info TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS results (
-            path TEXT NOT NULL,
+            id TEXT NOT NULL,
             plugin TEXT NOT NULL,
             kind TEXT NOT NULL,
             sig TEXT NOT NULL,
@@ -287,7 +277,7 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
             json TEXT,
             text TEXT,
             filters TEXT,
-            PRIMARY KEY (path, plugin, kind)
+            PRIMARY KEY (id, plugin, kind)
         );",
     )?;
     Ok(c)
@@ -571,7 +561,8 @@ impl Cache {
             put_rows(&tx, rows)?;
             tx.execute_batch(
                 "DELETE FROM thumb_reads WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);
-                DELETE FROM thumb_info WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);",
+                DELETE FROM thumb_info WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);
+                DELETE FROM results WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);",
             )
             .map_err(|e| e.to_string())?;
             put_folders(&tx, folders)?;
@@ -600,15 +591,12 @@ impl Cache {
                     )
                     .optional()
                     .map_err(|e| e.to_string())?;
-                for sql in [
-                    "DELETE FROM items WHERE path = ?1",
-                    "DELETE FROM results WHERE path = ?1",
-                ] {
-                    tx.execute(sql, [p.to_string_lossy()])
-                        .map_err(|e| e.to_string())?;
-                }
+                tx.execute("DELETE FROM items WHERE path = ?1", [p.to_string_lossy()])
+                    .map_err(|e| e.to_string())?;
                 if let Some(id) = id.as_deref().filter(|id| !kept.contains(id)) {
                     forget_thumb(&tx, id)?;
+                    tx.execute("DELETE FROM results WHERE id = ?1", [id])
+                        .map_err(|e| e.to_string())?;
                 }
                 ids.extend(id);
             }
@@ -623,16 +611,16 @@ impl Cache {
         Ok(())
     }
 
-    /// path の素材の、プラグインの details と inspect の結果。
-    pub fn results(&self, path: &Path) -> Result<Vec<Saved>, String> {
+    /// id の素材の、プラグインの details と inspect の結果。
+    pub fn results(&self, id: &str) -> Result<Vec<Saved>, String> {
         self.with("読めない", |c| {
             let mut st = c
                 .prepare_cached(
-                    "SELECT plugin, kind, sig, cond, applies, json, text, filters FROM results WHERE path = ?1",
+                    "SELECT plugin, kind, sig, cond, applies, json, text, filters FROM results WHERE id = ?1",
                 )
                 .map_err(|e| e.to_string())?;
             let it = st
-                .query_map([path.to_string_lossy()], |r| {
+                .query_map([id], |r| {
                     Ok(Saved {
                         plugin: r.get(0)?,
                         kind: r.get(1)?,
@@ -650,18 +638,18 @@ impl Cache {
         })
     }
 
-    /// 素材ごとの、details と inspect の結果の印。
-    pub fn result_marks(&self) -> Result<HashMap<PathBuf, Vec<Mark>>, String> {
+    /// 素材の ID ごとの、details と inspect の結果の印。
+    pub fn result_marks(&self) -> Result<HashMap<String, Vec<Mark>>, String> {
         self.with("読めない", |c| {
             let mut st = c
                 .prepare(
-                    "SELECT path, plugin, kind, sig, cond, applies, json IS NOT NULL FROM results",
+                    "SELECT id, plugin, kind, sig, cond, applies, json IS NOT NULL FROM results",
                 )
                 .map_err(|e| e.to_string())?;
             let it = st
                 .query_map([], |r| {
                     Ok((
-                        PathBuf::from(r.get::<_, String>(0)?),
+                        r.get::<_, String>(0)?,
                         Mark {
                             plugin: r.get(1)?,
                             kind: r.get(2)?,
@@ -673,28 +661,27 @@ impl Cache {
                     ))
                 })
                 .map_err(|e| e.to_string())?;
-            let mut out: HashMap<PathBuf, Vec<Mark>> = HashMap::new();
+            let mut out: HashMap<String, Vec<Mark>> = HashMap::new();
             for x in it {
-                let (path, mark) = x.map_err(|e| e.to_string())?;
-                out.entry(path).or_default().push(mark);
+                let (id, mark) = x.map_err(|e| e.to_string())?;
+                out.entry(id).or_default().push(mark);
             }
             Ok(out)
         })
     }
 
-    /// 検索に使う、details と inspect の文。素材ごとに、プラグインの ID と文。paths を渡せば、その素材のものだけ。
+    /// 検索に使う、details と inspect の文。素材の ID ごとに、プラグインの ID と文。ids を渡せば、その素材のものだけ。
     pub fn result_texts(
         &self,
-        paths: Option<&[PathBuf]>,
-    ) -> Result<HashMap<PathBuf, Vec<(String, String)>>, String> {
-        const SQL: &str =
-            "SELECT path, plugin, text FROM results WHERE text IS NOT NULL AND applies";
+        ids: Option<&[String]>,
+    ) -> Result<HashMap<String, Vec<(String, String)>>, String> {
+        const SQL: &str = "SELECT id, plugin, text FROM results WHERE text IS NOT NULL AND applies";
         fn add(
-            out: &mut HashMap<PathBuf, Vec<(String, String)>>,
+            out: &mut HashMap<String, Vec<(String, String)>>,
             mut rows: rusqlite::Rows,
         ) -> rusqlite::Result<()> {
             while let Some(r) = rows.next()? {
-                out.entry(PathBuf::from(r.get::<_, String>(0)?))
+                out.entry(r.get::<_, String>(0)?)
                     .or_default()
                     .push((r.get(1)?, r.get(2)?));
             }
@@ -702,18 +689,18 @@ impl Cache {
         }
         self.with("読めない", |c| {
             let mut out = HashMap::new();
-            match paths {
+            match ids {
                 None => {
                     let mut st = c.prepare(SQL).map_err(|e| e.to_string())?;
                     add(&mut out, st.query([]).map_err(|e| e.to_string())?)
                         .map_err(|e| e.to_string())?;
                 }
-                Some(paths) => {
+                Some(ids) => {
                     let mut st = c
-                        .prepare_cached(&format!("{SQL} AND path = ?1"))
+                        .prepare_cached(&format!("{SQL} AND id = ?1"))
                         .map_err(|e| e.to_string())?;
-                    for p in paths {
-                        let rows = st.query([p.to_string_lossy()]).map_err(|e| e.to_string())?;
+                    for id in ids {
+                        let rows = st.query([id]).map_err(|e| e.to_string())?;
                         add(&mut out, rows).map_err(|e| e.to_string())?;
                     }
                 }
@@ -723,65 +710,61 @@ impl Cache {
     }
 
     /// details か inspect の結果を残し、検索の索引に知らせる。絞り込みの値が変わったら画面にも知らせる。
-    pub fn put_result(&self, path: &Path, r: &Saved) -> Result<(), String> {
+    pub fn put_result(&self, id: &str, r: &Saved) -> Result<(), String> {
         let filters = if r.applies {
             filters_json(&r.filters)?
         } else {
             None
         };
-        let (id, moved) = self.with("書けない", |c| {
-            let p = path.to_string_lossy();
-            let before = filters_at(c, &p, &r.plugin, &r.kind)?;
+        let moved = self.with("書けない", |c| {
+            let before = filters_at(c, id, &r.plugin, &r.kind)?;
             c.execute(
-                "INSERT OR REPLACE INTO results (path, plugin, kind, sig, cond, applies, json, text, filters) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-                params![p, r.plugin, r.kind, r.sig, r.cond, r.applies, r.json, r.text, filters],
+                "INSERT OR REPLACE INTO results (id, plugin, kind, sig, cond, applies, json, text, filters) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![id, r.plugin, r.kind, r.sig, r.cond, r.applies, r.json, r.text, filters],
             )
             .map_err(|e| e.to_string())?;
-            Ok((id_at(c, &p)?, before != filters))
+            Ok(before != filters)
         })?;
         if moved {
-            news::filters_changed(path);
+            news::filters_changed(id);
         }
-        self.touch(id);
+        self.touch([id.to_owned()]);
         Ok(())
     }
 
     /// 受け持つものがいなくなった結果を消し、検索の索引に知らせる。keys は素材・プラグイン・種類。
     /// 絞り込みの値があった素材は画面にも知らせる。
-    pub fn drop_results(&self, keys: &[(PathBuf, String, String)]) -> Result<(), String> {
+    pub fn drop_results(&self, keys: &[(String, String, String)]) -> Result<(), String> {
         if keys.is_empty() {
             return Ok(());
         }
-        let (ids, moved) = self.with("書けない", |c| {
+        let moved = self.with("書けない", |c| {
             let tx = c.transaction().map_err(|e| e.to_string())?;
-            let mut ids = Vec::new();
             let mut moved = Vec::new();
-            for (path, plugin, kind) in keys {
-                let p = path.to_string_lossy();
-                if filters_at(&tx, &p, plugin, kind)?.is_some() {
-                    moved.push(path);
+            for (id, plugin, kind) in keys {
+                if filters_at(&tx, id, plugin, kind)?.is_some() {
+                    moved.push(id);
                 }
                 tx.execute(
-                    "DELETE FROM results WHERE path = ?1 AND plugin = ?2 AND kind = ?3",
-                    params![p, plugin, kind],
+                    "DELETE FROM results WHERE id = ?1 AND plugin = ?2 AND kind = ?3",
+                    params![id, plugin, kind],
                 )
                 .map_err(|e| e.to_string())?;
-                ids.extend(id_at(&tx, &p)?);
             }
             tx.commit().map_err(|e| e.to_string())?;
-            Ok((ids, moved))
+            Ok(moved)
         })?;
-        for p in moved {
-            news::filters_changed(p);
+        for id in moved {
+            news::filters_changed(id);
         }
-        self.touch(ids);
+        self.touch(keys.iter().map(|(id, _, _)| id.clone()));
         Ok(())
     }
 
-    /// 素材ごとの絞り込みの値。paths を渡せば、その素材のものだけを返し、値のない素材は空にする。
+    /// 素材の ID ごとの絞り込みの値。ids を渡せば、その素材のものだけを返し、値のない素材は空にする。
     pub fn item_filters(
         &self,
-        paths: Option<&[PathBuf]>,
+        ids: Option<&[String]>,
     ) -> Result<HashMap<String, Vec<ItemFilter>>, String> {
         fn add(out: &mut Vec<ItemFilter>, plugin: String, json: Option<String>) {
             out.extend(
@@ -796,11 +779,11 @@ impl Cache {
         }
         self.with("読めない", |c| {
             let mut out: HashMap<String, Vec<ItemFilter>> = HashMap::new();
-            match paths {
+            match ids {
                 None => {
                     let mut st = c
                         .prepare(
-                            "SELECT json_extract(i.item, '$.id'), r.plugin, r.filters FROM results r JOIN items i ON i.path = r.path WHERE r.filters IS NOT NULL AND r.applies",
+                            "SELECT id, plugin, filters FROM results WHERE filters IS NOT NULL AND applies AND id IN (SELECT json_extract(item, '$.id') FROM items)",
                         )
                         .map_err(|e| e.to_string())?;
                     let mut rows = st.query([]).map_err(|e| e.to_string())?;
@@ -813,19 +796,15 @@ impl Cache {
                         );
                     }
                 }
-                Some(paths) => {
+                Some(ids) => {
                     let mut st = c
                         .prepare_cached(
-                            "SELECT plugin, filters FROM results WHERE path = ?1 AND filters IS NOT NULL AND applies",
+                            "SELECT plugin, filters FROM results WHERE id = ?1 AND filters IS NOT NULL AND applies",
                         )
                         .map_err(|e| e.to_string())?;
-                    for p in paths {
-                        let p = p.to_string_lossy();
-                        let Some(id) = id_at(c, &p)? else {
-                            continue;
-                        };
-                        let to = out.entry(id).or_default();
-                        let mut rows = st.query([&p]).map_err(|e| e.to_string())?;
+                    for id in ids {
+                        let to = out.entry(id.clone()).or_default();
+                        let mut rows = st.query([id]).map_err(|e| e.to_string())?;
                         while let Some(r) = rows.next().map_err(|e| e.to_string())? {
                             add(
                                 to,

@@ -5,7 +5,6 @@ mod fold;
 mod query;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -47,13 +46,13 @@ struct Folded {
     inspect: Vec<String>,
 }
 
-type Texts = HashMap<PathBuf, Vec<(String, String)>>;
+type Texts = HashMap<String, Vec<(String, String)>>;
 
 fn doc_of(r: Row, texts: &mut Texts) -> (String, Doc) {
     let it = r.item;
     let plain = it.body.as_deref().map(text::plain_text).unwrap_or_default();
     let aliases = it.aliases.unwrap_or_default();
-    let inspect = texts.remove(&it.file).unwrap_or_default();
+    let inspect = texts.remove(&it.id).unwrap_or_default();
     let f = Folded {
         name: fold(&it.name),
         aliases: aliases.iter().map(|a| fold(a)).collect(),
@@ -99,8 +98,7 @@ impl Index {
                     self.docs.remove(id);
                 }
                 let rows = cache.rows_by_id(&ids)?;
-                let paths: Vec<PathBuf> = rows.iter().map(|r| r.item.file.clone()).collect();
-                let mut texts = cache.result_texts(Some(&paths))?;
+                let mut texts = cache.result_texts(Some(&ids))?;
                 self.docs
                     .extend(rows.into_iter().map(|r| doc_of(r, &mut texts)));
             }

@@ -225,12 +225,12 @@ fn plan_rows(core: &Core, rows: impl FnOnce(&Cache) -> Result<Vec<CacheRow>, Str
         let file = r.sig.file();
         let item = Subject::with(r.item, |it| info_in(&refs, it));
         let ws = wants(&reg, &item, file);
-        let saved = marks.remove(&item.path).unwrap_or_default();
+        let saved = marks.remove(&item.id).unwrap_or_default();
         for m in saved
             .iter()
             .filter(|m| !ws.iter().any(|w| w.is(&m.plugin, &m.kind)))
         {
-            stale.push((item.path.clone(), m.plugin.clone(), m.kind.clone()));
+            stale.push((item.id.clone(), m.plugin.clone(), m.kind.clone()));
         }
         for w in ws {
             let fresh = saved
@@ -385,7 +385,7 @@ fn run(core: &Core, runner: &mut Option<Runner>, task: &Task) {
             runner.insert(r)
         }
     };
-    let made = cache.results(&task.item.path).and_then(|saved| {
+    let made = cache.results(&task.item.id).and_then(|saved| {
         let prev = saved.into_iter().find(|x| w.is(&x.plugin, &x.kind));
         make(r, &cache, &task.item, &w, prev, task.tell)
     });
@@ -466,7 +466,7 @@ fn make(
         }
         (Kind::Inspect, None) => return Err("inspect を受け持つプラグインがいません".into()),
     }
-    cache.put_result(&s.path, &out)?;
+    cache.put_result(&s.id, &out)?;
     Ok(out)
 }
 
@@ -530,7 +530,7 @@ pub fn details_rows(
         return Ok(Vec::new());
     };
     let prev = cache
-        .results(&s.path)?
+        .results(&s.id)?
         .into_iter()
         .find(|x| w.is(&x.plugin, &x.kind));
     let kept = prev
@@ -578,7 +578,7 @@ pub struct Section {
 /// applies が false を返した素材には出さない。
 pub fn sections(r: &mut Runner, cache: &Cache, s: &Subject) -> Result<Vec<Section>, String> {
     let reg = Arc::clone(r.registry());
-    let mut saved = cache.results(&s.path)?;
+    let mut saved = cache.results(&s.id)?;
     let file = Sig::of(&s.path, false).file();
     let mut out = Vec::new();
     for w in wants(&reg, s, file)
