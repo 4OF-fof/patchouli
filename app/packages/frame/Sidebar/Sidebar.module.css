@@ -106,11 +106,16 @@
 .entry[data-faded] .icon {
   color: var(--faint);
 }
-/* ピンが 1 つもないときに、タブを運んでいるあいだだけ空ける 1 行 */
+/* つかめるピンがないときに、運んできたタブが入る印を出す所。ほかに行がなければ、タブを運んでいるあいだだけ 1 行空ける */
+/* 固定の行があるときは高さを持たず、行の間の 1px も打ち消して、最後の行のすぐ下に印だけを出す */
 .slot {
   position: relative;
   height: var(--h-md);
   flex: none;
+}
+.entry ~ .slot {
+  height: 0;
+  margin-top: -1px;
 }
 .icon {
   flex: none;
