@@ -1,6 +1,9 @@
 /* 押した位置から広げて出す。位置は Peek.tsx が transform-origin に入れる */
+/* 中央に置き、丸いボタンの列が右上の窓のボタン（--frame-end）にかかるときだけ左に寄せる。寄せても入らなければ狭める */
 .ov {
-  --w: min(1440px, calc(100% - 112px));
+  --gutter: calc(var(--h-md) + var(--space-12) * 2);
+  --w: min(1440px, calc(100% - var(--gutter) * 2 - var(--frame-end, 0px)));
+  --x: min(calc(50% - var(--w) / 2), calc(100% - var(--frame-end, 0px) - var(--gutter) - var(--w)));
   position: absolute;
   inset: 0;
   z-index: var(--z-peek);
@@ -13,7 +16,7 @@
   position: absolute;
   top: var(--space-24);
   bottom: 24px;
-  left: calc(50% - var(--w) / 2);
+  left: var(--x);
   width: var(--w);
   overflow: hidden;
   border: 1px solid var(--line-strong);
@@ -27,7 +30,7 @@
 .tools {
   position: absolute;
   top: var(--space-24);
-  left: calc(50% + var(--w) / 2 + var(--space-12));
+  left: calc(var(--x) + var(--w) + var(--space-12));
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
