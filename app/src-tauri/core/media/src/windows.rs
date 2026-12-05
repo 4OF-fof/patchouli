@@ -1,7 +1,13 @@
-//! Media Foundation の Source Reader で読む。
+//! 画像は WIC、動画と音声は Media Foundation の Source Reader で読む。
 
 use std::path::Path;
 
+use windows::Win32::Graphics::Imaging::{
+    CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPRGBA, GUID_WICPixelFormat32bppRGBA,
+    IWICBitmapSource, IWICFormatConverter, IWICImagingFactory, IWICPalette,
+    WICBitmapDitherTypeNone, WICBitmapInterpolationModeHighQualityCubic,
+    WICBitmapPaletteTypeCustom, WICDecodeMetadataCacheOnDemand,
+};
 use windows::Win32::Media::MediaFoundation::{
     IMF2DBuffer, IMFMediaType, IMFSample, IMFSourceReader, MF_MT_AUDIO_NUM_CHANNELS,
     MF_MT_AUDIO_SAMPLES_PER_SECOND, MF_MT_DEFAULT_STRIDE, MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE,
@@ -13,24 +19,42 @@ use windows::Win32::Media::MediaFoundation::{
     MFSTARTUP_NOSOCKET, MFShutdown, MFStartup, MFVideoFormat_RGB32,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
-use windows::core::{GUID, HSTRING, Interface};
+use windows::Win32::System::Com::{
+    CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
+};
+use windows::core::{GUID, HSTRING, Interface, Param, w};
 
-use super::{Frame, Info, Resampler, rotate};
+use super::{Frame, Info, Resampler, orient, rotate};
 
 /// 100 ナノ秒の数。
 const UNIT: f64 = 10_000_000.0;
 
+/// COM を使うあいだ持つ。
+struct Com(bool);
+
+impl Com {
+    fn new() -> Com {
+        // ほかで別の方式で初期化したスレッドでは失敗するが、そのまま使える
+        Com(unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok())
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
 /// COM と Media Foundation を使うあいだ持つ。
 struct Session {
-    com: bool,
+    _com: Com,
 }
 
 impl Session {
     fn new() -> Result<Session, String> {
-        // ほかで別の方式で初期化したスレッドでは失敗するが、そのまま使える
-        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-        let session = Session { com };
+        let session = Session { _com: Com::new() };
         unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET) }.map_err(err)?;
         Ok(session)
     }
@@ -40,15 +64,91 @@ impl Drop for Session {
     fn drop(&mut self) {
         unsafe {
             let _ = MFShutdown();
-            if self.com {
-                CoUninitialize();
-            }
         }
     }
 }
 
 fn err(e: windows::core::Error) -> String {
     e.message()
+}
+
+pub fn image(bytes: &[u8], edge: u32) -> Result<Frame, String> {
+    let _com = Com::new();
+    unsafe {
+        let f: IWICImagingFactory =
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).map_err(err)?;
+        let stream = f.CreateStream().map_err(err)?;
+        stream.InitializeFromMemory(bytes).map_err(err)?;
+        let frame = f
+            .CreateDecoderFromStream(&stream, std::ptr::null(), WICDecodeMetadataCacheOnDemand)
+            .and_then(|d| d.GetFrame(0))
+            .map_err(err)?;
+        let (mut width, mut height) = (0, 0);
+        frame.GetSize(&mut width, &mut height).map_err(err)?;
+        if width == 0 || height == 0 {
+            return Err("画像のサイズを取得できません".into());
+        }
+        let orientation = frame.GetMetadataQueryReader().ok().and_then(|r| {
+            let mut v = PROPVARIANT::default();
+            r.GetMetadataByName(w!("System.Photo.Orientation"), &mut v)
+                .ok()?;
+            u16::try_from(&v).ok()
+        });
+        let (width, height) = fit(width, height, edge);
+        // 透明なところの色がにじまないよう、乗算済みにしてから縮める
+        let premultiplied = convert(&f, &frame, &GUID_WICPixelFormat32bppPRGBA)?;
+        let scaler = f.CreateBitmapScaler().map_err(err)?;
+        scaler
+            .Initialize(
+                &premultiplied,
+                width,
+                height,
+                WICBitmapInterpolationModeHighQualityCubic,
+            )
+            .map_err(err)?;
+        let out = convert(&f, &scaler, &GUID_WICPixelFormat32bppRGBA)?;
+        let mut rgba = vec![0u8; width as usize * height as usize * 4];
+        out.CopyPixels(std::ptr::null(), width * 4, &mut rgba)
+            .map_err(err)?;
+        Ok(orient(
+            Frame {
+                width,
+                height,
+                rgba,
+            },
+            orientation.unwrap_or(1),
+        ))
+    }
+}
+
+/// 長いほうの辺が edge を超えるときに、縦横の比を保って edge に収めた大きさ。
+fn fit(width: u32, height: u32, edge: u32) -> (u32, u32) {
+    if edge == 0 || (width <= edge && height <= edge) {
+        return (width, height);
+    }
+    let r = f64::from(edge) / f64::from(width.max(height));
+    let scale = |v: u32| ((f64::from(v) * r).round() as u32).max(1);
+    (scale(width), scale(height))
+}
+
+fn convert(
+    f: &IWICImagingFactory,
+    source: impl Param<IWICBitmapSource>,
+    to: &GUID,
+) -> Result<IWICFormatConverter, String> {
+    unsafe {
+        let c = f.CreateFormatConverter().map_err(err)?;
+        c.Initialize(
+            source,
+            to,
+            WICBitmapDitherTypeNone,
+            None::<&IWICPalette>,
+            0.0,
+            WICBitmapPaletteTypeCustom,
+        )
+        .map_err(err)?;
+        Ok(c)
+    }
 }
 
 fn reader(path: &Path, video: bool) -> Result<IMFSourceReader, String> {

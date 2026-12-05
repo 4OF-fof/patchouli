@@ -1,4 +1,4 @@
-//! 動画のフレームと音声のデコード。OS のメディア機能（Windows は Media Foundation、macOS は AVFoundation）を使う。
+//! 画像と動画のフレームと音声のデコード。OS のメディア機能（Windows は WIC と Media Foundation、macOS は ImageIO と AVFoundation）を使う。
 //! macOS の型を Windows でも確かめられるよう、C のビルドを含むクレートには依存しない。
 
 use std::path::Path;
@@ -21,11 +21,19 @@ pub struct Info {
     pub audio: bool,
 }
 
-/// 動画のフレーム。並びは RGBA で、回転を反映する。
+/// 画像や動画のフレーム。並びは乗算済みでない RGBA で、向きを反映する。
 pub struct Frame {
     pub width: u32,
     pub height: u32,
     pub rgba: Vec<u8>,
+}
+
+/// 静止画の 1 枚目。長いほうの辺が edge を超えるときは edge に縮める。edge が 0 なら縮めない。
+pub fn image(bytes: &[u8], edge: u32) -> Result<Frame, String> {
+    #[cfg(any(windows, target_os = "macos"))]
+    return os::image(bytes, edge);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return Err("この OS では画像を読み取れません".into());
 }
 
 pub fn info(path: &Path) -> Result<Info, String> {
@@ -193,4 +201,35 @@ fn rotate(f: Frame, degrees: u32) -> Frame {
         }
         _ => f,
     }
+}
+
+/// Exif の Orientation（1〜8）を反映する。左右を返してから時計回りに回す。
+#[cfg(windows)]
+fn orient(f: Frame, orientation: u16) -> Frame {
+    let (mirrored, degrees) = match orientation {
+        2 => (true, 0),
+        3 => (false, 180),
+        4 => (true, 180),
+        5 => (true, 270),
+        6 => (false, 90),
+        7 => (true, 90),
+        8 => (false, 270),
+        _ => (false, 0),
+    };
+    let f = if mirrored { mirror(f) } else { f };
+    rotate(f, degrees)
+}
+
+#[cfg(windows)]
+fn mirror(mut f: Frame) -> Frame {
+    for row in f.rgba.chunks_exact_mut(f.width as usize * 4) {
+        let px = row.len() / 4;
+        for x in 0..px / 2 {
+            let (l, r) = (x * 4, (px - 1 - x) * 4);
+            for c in 0..4 {
+                row.swap(l + c, r + c);
+            }
+        }
+    }
+    f
 }

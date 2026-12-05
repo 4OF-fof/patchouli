@@ -1,7 +1,7 @@
 [package]
 name = "patchouli-media"
 version = "0.1.0"
-description = "Patchouli の動画のフレームと音声のデコード。OS のメディア機能を使う"
+description = "Patchouli の画像と動画のフレームと音声のデコード。OS のメディア機能を使う"
 license = "MIT"
 edition = "2024"
 rust-version = "1.90"
@@ -14,6 +14,7 @@ name = "patchouli_media"
 [target."cfg(windows)".dependencies]
 windows = { version = "0.62.2", features = [
   "Win32_Foundation",
+  "Win32_Graphics_Imaging",
   "Win32_Media_MediaFoundation",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
@@ -28,3 +29,4 @@ objc2-core-foundation = "0.3.2"
 objc2-core-graphics = "0.3.2"
 objc2-core-media = "0.3.2"
 objc2-foundation = "0.3.2"
+objc2-image-io = "0.3.2"

@@ -1,4 +1,4 @@
-//! AVFoundation で読む。
+//! 画像は ImageIO、動画と音声は AVFoundation で読む。
 // 非同期の API は完了を待つ仕組みが要るため、同期の API（新しい OS で非推奨になったもの）を使う
 #![allow(deprecated)]
 
@@ -17,12 +17,18 @@ use objc2_avf_audio::{
     AVFormatIDKey, AVLinearPCMBitDepthKey, AVLinearPCMIsBigEndianKey, AVLinearPCMIsFloatKey,
     AVLinearPCMIsNonInterleaved, AVNumberOfChannelsKey, AVSampleRateKey,
 };
-use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_foundation::{
+    CFBoolean, CFData, CFDictionary, CFNumber, CFString, CFType, CGPoint, CGRect, CGSize,
+};
 use objc2_core_graphics::{
     CGBitmapContextCreate, CGBitmapInfo, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo,
 };
 use objc2_core_media::{CMTime, CMTimeRange, kCMTimePositiveInfinity, kCMTimeZero};
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString, NSURL};
+use objc2_image_io::{
+    CGImageSource, kCGImageSourceCreateThumbnailFromImageAlways,
+    kCGImageSourceCreateThumbnailWithTransform, kCGImageSourceThumbnailMaxPixelSize,
+};
 
 use super::{Frame, Info, too_long};
 
@@ -65,6 +71,28 @@ fn shown(t: &AVAssetTrack) -> (u32, u32) {
     let w = (m.a * s.width + m.c * s.height).abs();
     let h = (m.b * s.width + m.d * s.height).abs();
     (w.round() as u32, h.round() as u32)
+}
+
+pub fn image(bytes: &[u8], edge: u32) -> Result<Frame, String> {
+    let data = CFData::from_bytes(bytes);
+    let source = unsafe { CGImageSource::with_data(&data, None) }.ok_or("画像を読み取れません")?;
+    let yes: &CFType = CFBoolean::new(true);
+    let max = CFNumber::new_i64(i64::from(edge));
+    let mut keys: Vec<&CFString> = unsafe {
+        vec![
+            kCGImageSourceCreateThumbnailFromImageAlways,
+            kCGImageSourceCreateThumbnailWithTransform,
+        ]
+    };
+    let mut values = vec![yes, yes];
+    if edge > 0 {
+        keys.push(unsafe { kCGImageSourceThumbnailMaxPixelSize });
+        values.push(&max);
+    }
+    let options = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
+    let image = unsafe { source.thumbnail_at_index(0, Some(options.as_opaque())) }
+        .ok_or("画像を読み取れません")?;
+    rgba(&image)
 }
 
 pub fn info(path: &Path) -> Result<Info, String> {
@@ -136,6 +164,15 @@ fn rgba(image: &CGImage) -> Result<Frame, String> {
         Some(image),
     );
     drop(ctx);
+    // ビットマップのコンテキストは乗算済みでしか描けないので、描いたあとで戻す
+    for px in buf.chunks_exact_mut(4) {
+        let a = u32::from(px[3]);
+        if a > 0 && a < 255 {
+            for c in &mut px[..3] {
+                *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+    }
     Ok(Frame {
         width: w as u32,
         height: h as u32,

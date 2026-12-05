@@ -294,7 +294,11 @@ pub fn shrink_bytes(bytes: &[u8], edge: u32) -> Result<Vec<u8>, String> {
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
     let jpeg = reader.format() == Some(ImageFormat::Jpeg);
-    let mut dec = reader.into_decoder().map_err(err)?;
+    let mut dec = match reader.into_decoder() {
+        Ok(dec) => dec,
+        Err(image::ImageError::Unsupported(_)) => return shrink_by_os(bytes, edge),
+        Err(e) => return Err(err(e)),
+    };
     let orientation = dec.orientation().map_err(err)?;
     let mut img = match jpeg.then(|| scaled_jpeg(bytes, edge)).flatten() {
         Some(img) => img,
@@ -302,6 +306,14 @@ pub fn shrink_bytes(bytes: &[u8], edge: u32) -> Result<Vec<u8>, String> {
     };
     img.apply_orientation(orientation);
     encode(img, edge)
+}
+
+/// image が読めない形式（AVIF など）は、OS の機能で読む。
+fn shrink_by_os(bytes: &[u8], edge: u32) -> Result<Vec<u8>, String> {
+    let f = patchouli_media::image(bytes, edge)?;
+    let img = image::RgbaImage::from_raw(f.width, f.height, f.rgba)
+        .ok_or("画像のサイズが一致しません")?;
+    encode(DynamicImage::ImageRgba8(img), edge)
 }
 
 /// JPEG を 1/2・1/4・1/8 に縮めながらデコードする。長いほうの辺は edge 以上に残る。
