@@ -26,7 +26,7 @@
 :root {
   --w-filter: 320px;
   --blur: 12px;
-  --z-peek: 10;
+  --z-peek: 20;
   --scale-hover: 1.04;
 }
 

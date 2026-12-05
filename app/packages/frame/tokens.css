@@ -17,6 +17,7 @@
 :where(:root) {
   --pad-page: 24px;
   --w-sidebar: 240px;
-  --z-sidebar: 20;
+  --z-window-buttons: 10;
+  --z-sidebar: 30;
   --delay-sidebar-open: 100ms;
 }

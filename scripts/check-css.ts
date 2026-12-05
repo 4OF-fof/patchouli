@@ -33,7 +33,7 @@ const rules: { test: (prop: string, value: string) => string | undefined }[] = [
   {
     test: (prop, value) =>
       prop === 'z-index' && /^-?\d+$/.test(value) && Math.abs(Number(value)) > 9
-        ? 'z-index は --z-peek・--z-sidebar を使ってください（部品の中は -9〜9）'
+        ? 'z-index は --z-window-buttons・--z-peek・--z-sidebar を使ってください（部品の中は -9〜9）'
         : undefined,
   },
   {

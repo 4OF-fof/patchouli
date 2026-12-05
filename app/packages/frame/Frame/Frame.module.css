@@ -26,7 +26,6 @@
 .start,
 .end {
   position: absolute;
-  z-index: var(--z-sidebar);
   top: 0;
   height: var(--h-lg);
   display: flex;
@@ -34,10 +33,12 @@
   user-select: none;
 }
 .start {
+  z-index: var(--z-sidebar);
   left: 0;
   padding-left: var(--space-6);
 }
 .end {
+  z-index: var(--z-window-buttons);
   right: 0;
   align-items: stretch;
 }

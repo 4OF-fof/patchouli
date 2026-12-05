@@ -2,7 +2,7 @@
 
 画面を作るときの決まり。CSS Modules に直接の値を書いていないかは `node scripts/check-css.ts` で確かめる。
 
-トークンの初期値は部品のライブラリ（`@patchouli/ui`、`app/packages/ui/tokens.css`）・動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）・外郭のライブラリ（`@patchouli/frame`、`app/packages/frame/tokens.css`）が持つ。外郭のトークンは `--shade`・`--window-close-ink`・`--pad-page`・`--w-sidebar`・`--z-sidebar`・`--delay-sidebar-open`。本体だけが使うもの（`--mark`・`--overlay*`・`--focus-ring`・`--w-filter`・`--z-peek`・`--blur`・`--scale-hover`・ノートの文字）は `app/src/styles/tokens.css` にあり、ライブラリの値を変えるときもここに書いて上書きする。
+トークンの初期値は部品のライブラリ（`@patchouli/ui`、`app/packages/ui/tokens.css`）・動きのライブラリ（`@patchouli/motion`、`app/packages/motion/tokens.css`）・外郭のライブラリ（`@patchouli/frame`、`app/packages/frame/tokens.css`）が持つ。外郭のトークンは `--shade`・`--window-close-ink`・`--pad-page`・`--w-sidebar`・`--z-window-buttons`・`--z-sidebar`・`--delay-sidebar-open`。本体だけが使うもの（`--mark`・`--overlay*`・`--focus-ring`・`--w-filter`・`--z-peek`・`--blur`・`--scale-hover`・ノートの文字）は `app/src/styles/tokens.css` にあり、ライブラリの値を変えるときもここに書いて上書きする。
 
 ## 画面の組み立て
 
@@ -156,7 +156,7 @@
 ## 重なり
 
 - ダイアログは `<dialog>` の `showModal()` で、メニュー・ポップオーバー・ツールチップ・通知は `popover` 属性で top layer に出す。あとから開いたものが上に重なる。
-- z-index は page の中の重なりに使い、`--z-peek`（Peek）と `--z-sidebar`（重ねたサイドバー）から選ぶ。部品の中で前後を入れ替えるだけなら `-9`〜`9` を書いてよい。窓のどの重なりよりも前に出すもの（つかんだタブの写しなど）は、z-index を使わず top layer に出す。
+- z-index は page の中の重なりに使い、後ろから順に `--z-window-buttons`（窓のボタン）・`--z-peek`（Peek）・`--z-sidebar`（重ねたサイドバーとその開閉のボタン）から選ぶ。部品の中で前後を入れ替えるだけなら `-9`〜`9` を書いてよい。窓のどの重なりよりも前に出すもの（つかんだタブの写しなど）は、z-index を使わず top layer に出す。
 - メニューとポップオーバーは同時に 1 つまで開く。新しく開くと前のものを閉じる。サブメニューは親と同時に開いてよい。
 - Esc で一番上のものから閉じる。モーダル以外は外側のクリックでも閉じる。閉じたらフォーカスを開いた元に戻す。Enter で閉じたときは、戻した先のボタンを同じ Enter で押させない。
 - 重ねたサイドバーは、窓の左端にカーソルを合わせて `--delay-sidebar-open` で左から滑り込ませて開き、離れて `--delay-hover-close` のあと左へ滑らせて閉じる。カーソルが窓の左端から外へ抜けたときは待たずに開く。カーソルが上にある間は、行き先を選んでも開いたままにする。
