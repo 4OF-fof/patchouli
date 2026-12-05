@@ -6,6 +6,11 @@ import { type ToastInit, createToaster } from './toaster'
 
 const SAMPLES: ToastInit[] = [
   { message: '3 件を削除しました', icon: 'trash', action: { label: '元に戻す', run: () => {} } },
+  {
+    message: '「5d2a9e0c81f4b7a36e9c0d18f2b54a7e93c6d01a8f7b2e4c5d9a3f6b0e1c7d48」を削除しました',
+    icon: 'trash',
+    action: { label: '元に戻す', run: () => {} },
+  },
   { message: '「配色のメモ」を作成しました', level: 'success' },
   { message: '外部で変更されたため再読み込みしました', level: 'warning' },
   { message: '保存に失敗しました：ディスクの空き容量が不足しています', level: 'error' },

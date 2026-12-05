@@ -67,6 +67,7 @@
 .message {
   min-width: 0;
   margin-right: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
 .action {
