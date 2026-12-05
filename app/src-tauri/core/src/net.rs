@@ -187,7 +187,7 @@ fn send_within(
             .join(location)
             .map_err(|e| format!("{url}: リダイレクト先が正しくありません：{e}"))
             .and_then(|u| parse(u.as_str()))?;
-        allow(&next).map_err(|e| format!("{url} のリダイレクト先を取りに行けません：{e}"))?;
+        allow(&next).map_err(|e| format!("{url} のリダイレクト先に接続できません：{e}"))?;
         if status == 303 || (matches!(status, 301 | 302) && method == Method::Post) {
             method = Method::Get;
             body = None;

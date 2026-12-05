@@ -418,10 +418,8 @@ export function createEdits(d: EditsDeps) {
       persist(async () => {
         await delFolder(id)
         setLib(withoutFolder(value(), id))
-        notify(
-          `「${f.name}」を削除し、中の項目を${value().placeName({ folder: f.parent }) ?? 'フォルダなし'}に移動しました`,
-          'success',
-        )
+        const dest = value().placeName({ folder: f.parent })
+        notify(`「${f.name}」を削除し、中の項目を${dest ? `「${dest}」` : 'ライブラリ直下'}に移動しました`, 'success')
       })
     })
   /** 拡張フォルダを作り、その ID を返す。一覧は後から届くので、届く前に開いても見つかるように先に足す */
@@ -511,12 +509,9 @@ export function createEdits(d: EditsDeps) {
     if (done.length) setLib(withChanged(value(), done, []))
     const name = r.item?.name ?? ''
     if (r.copy)
-      notify(`「${name}」の本文が外部での変更と重なったため、外部の内容を「${r.copy.name}」として保存しました`, 'info')
+      notify(`「${name}」が外部の変更と競合したため、外部の内容を「${r.copy.name}」として保存しました`, 'info')
     if (r.dropped)
-      notify(
-        `「${name}」の本文が編集中の内容と重なったため、プラグイン「${r.dropped}」による変更を破棄しました`,
-        'info',
-      )
+      notify(`「${name}」が編集中の内容と競合したため、プラグイン「${r.dropped}」による変更を破棄しました`, 'info')
     return r
   }
 

@@ -70,7 +70,7 @@ function Done(props: { class: string; onUndo: () => void }) {
       text="すべての確認が完了しました"
       action={
         <Button icon="undo" onClick={() => props.onUndo()}>
-          直前の判断を元に戻す
+          直前の操作を元に戻す
         </Button>
       }
     />
@@ -296,7 +296,7 @@ export function TidyPage(props: { view: TidyView }) {
       run: on(approve),
     },
     { id: 'reject', label: '却下', keys: 'Delete', enabled: () => !!current(), run: on(reject) },
-    { id: 'undo', label: '直前の判断を元に戻す', keys: 'Ctrl Z', enabled: () => steps().length > 0, run: undo },
+    { id: 'undo', label: '直前の操作を元に戻す', keys: 'Ctrl Z', enabled: () => steps().length > 0, run: undo },
     { id: 'next', label: '次の提案を選択', keys: '↓', run: () => move(1) },
     { id: 'prev', label: '前の提案を選択', keys: '↑', run: () => move(-1) },
   ])

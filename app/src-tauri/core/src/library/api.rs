@@ -476,7 +476,7 @@ pub fn find_library(core: &Core, spec: &str, secret: bool) -> Result<KnownLibrar
         [one] => Ok((*one).clone()),
         [] => Err(format!("ライブラリ「{spec}」が見つかりません")),
         many => Err(format!(
-            "「{spec}」に該当するライブラリが複数あります。ID で指定するか、名前を変えてください（{}）",
+            "「{spec}」に該当するライブラリが複数あります。ID で指定するか、名前を変更してください（{}）。",
             many.iter()
                 .map(|l| l.path.display().to_string())
                 .collect::<Vec<_>>()

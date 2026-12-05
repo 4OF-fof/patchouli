@@ -86,7 +86,7 @@ export function Detail(props: DetailProps) {
         <button
           type="button"
           class={styles.big}
-          aria-label={`「${props.item.name}」を重ねて表示`}
+          aria-label={`「${props.item.name}」をプレビュー表示`}
           onClick={() => nav.peekItem(props.item.id, { info: false })}
         >
           <Thumb {...thumbOf(props.item, 'L')} fit="contain" />

@@ -2,7 +2,7 @@
   "id": "patchouli.youtube",
   "name": "YouTube",
   "version": "0.5.0",
-  "description": "YouTube の動画 URL のサムネイルとプレーヤー表示",
+  "description": "YouTube 動画 URL のサムネイルとプレーヤー表示",
   "icon": "youtube",
   "icons": { "youtube": "youtube.svg" },
   "fetch": ["youtube.com", "ytimg.com"],

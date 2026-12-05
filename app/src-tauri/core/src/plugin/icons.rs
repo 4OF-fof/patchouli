@@ -53,7 +53,7 @@ fn check(rel: &str, read: impl Fn(&str) -> Option<Vec<u8>>) -> Result<String, St
         std::str::from_utf8(&body).map_err(|_| format!("{path} の読み込みに失敗しました"))?;
     if square_svg(text).is_none() {
         return Err(format!(
-            "{path} のルートが正方形の viewBox を持つ <svg> ではありません"
+            "{path} のルート要素が、正方形の viewBox を持つ <svg> ではありません"
         ));
     }
     Ok(format!(

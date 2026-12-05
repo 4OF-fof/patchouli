@@ -28,7 +28,7 @@ export function createEntrySource(items: EntryItem[]) {
       },
       (e: unknown) => {
         if (running?.id === id) running = undefined
-        if (!stop.signal.aborted) notify(`ファイルの取り出しに失敗しました：${messageOf(e)}`, 'error')
+        if (!stop.signal.aborted) notify(`ファイルの展開に失敗しました：${messageOf(e)}`, 'error')
         throw e
       },
     )

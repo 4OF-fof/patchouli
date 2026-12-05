@@ -32,7 +32,7 @@ export function RemoteAskDialog(props: RemoteAskDialogProps) {
       <ul class={styles.perms}>
         <For each={asked()}>{(p) => <li>{p.label}</li>}</For>
       </ul>
-      <p class={styles.hint}>許可した内容は、設定の「コネクタ」で変更できます。</p>
+      <p class={styles.hint}>許可した内容は、設定の「コネクタ」で変更できます</p>
     </Dialog>
   )
 }

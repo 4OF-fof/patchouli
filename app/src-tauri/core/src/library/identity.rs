@@ -80,7 +80,7 @@ pub fn ensure(root: &Path) -> Result<Identity, String> {
 pub fn rename(root: &Path, name: &str) -> Result<Identity, String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("ライブラリの名前を入力してください".into());
+        return Err("ライブラリ名を入力してください".into());
     }
     if seal::is_secret(root) {
         let h = seal::rename(root, name)?;

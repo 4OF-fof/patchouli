@@ -21,7 +21,7 @@ type Shown = 'graph' | 'list'
 
 const VIEWS: ChoiceOption<Shown>[] = [
   { value: 'list', label: '一覧' },
-  { value: 'graph', label: '図' },
+  { value: 'graph', label: 'グラフ' },
 ]
 
 const DIRS: Record<Dir, { icon: IconName; label: string }> = {

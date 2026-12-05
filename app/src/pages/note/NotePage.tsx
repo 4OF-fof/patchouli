@@ -110,7 +110,7 @@ export function NotePage(props: { view: NoteView }) {
   )
   const body = () => (current() ? text() : '')
   const headings = createMemo(() => headingsOf(body()))
-  const status = () => (saving() ? '保存しています' : failed() ? '保存に失敗しました' : '保存済み')
+  const status = () => (saving() ? '保存中…' : failed() ? '保存に失敗しました' : '保存済み')
 
   // 本文を書き換えたノートから離れたら（ほかのノートに移ったときや、タブが見えなくなったとき）知らせる
   let edited: string | undefined

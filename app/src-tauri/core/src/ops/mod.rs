@@ -63,7 +63,7 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
     let label = permission_label(op.permission);
     if op.reach == Reach::Script && !matches!(caller, Caller::Script) {
         return Err(Refused::Denied(format!(
-            "操作「{method}」は、スクリプトからだけ使えます"
+            "操作「{method}」はスクリプトからのみ利用できます"
         )));
     }
     match caller {
@@ -82,7 +82,7 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
         } => {
             if !permissions.iter().any(|g| g == op.permission) {
                 return Err(Refused::Denied(format!(
-                    "plugin.json の permissions に「{}」が記載されていないため、「{label}」は使えません",
+                    "plugin.json の permissions に「{}」が記載されていないため、「{label}」は利用できません",
                     op.permission
                 )));
             }
@@ -91,7 +91,7 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
                 .any(|x| op.permission.starts_with(x));
             if changes && !action {
                 return Err(Refused::Denied(format!(
-                    "「{label}」は、右クリックメニュー・フック・call・job の中でだけ使えます"
+                    "「{label}」は右クリックメニュー・フック・call・job 内でのみ利用できます"
                 )));
             }
             match op.reach {
@@ -103,12 +103,12 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
                 }
                 Reach::Library if op.permission != "search.similar" => {
                     return Err(Refused::Denied(format!(
-                        "操作「{method}」はライブラリ全体を対象とするため、プラグインからは使えません"
+                        "操作「{method}」はライブラリ全体を対象とするため、プラグインからは利用できません"
                     )));
                 }
                 Reach::Outside if op.permission == "app.window" => {
                     return Err(Refused::Denied(format!(
-                        "操作「{method}」は、プラグインからは使えません"
+                        "操作「{method}」はプラグインからは利用できません"
                     )));
                 }
                 _ => {}
@@ -234,7 +234,7 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
             let path = text(p, "path")?;
             let text = String::from_utf8(folder::read_file(&dir, &path)?)
-                .map_err(|_| format!("{path}: UTF-8 の文字列として読めません"))?;
+                .map_err(|_| format!("{path}: UTF-8 テキストとして読み込めません"))?;
             Ok(json!({ "text": text }))
         }
         "items.writeFile" => {
@@ -302,7 +302,7 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
         }
         "folders.delete" => {
             let r = with(cur, |l| match l.folder(&id)? {
-                (f, _) if f.kind.is_none() => Err(format!("フォルダ「{}」は消せません", f.name)),
+                (f, _) if f.kind.is_none() => Err(format!("フォルダ「{}」は削除できません", f.name)),
                 _ => l.delete_folder(&id),
             });
             recheck(core)?;
@@ -1132,7 +1132,7 @@ fn update(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     }
     if conflict.is_some() && (patch.memo.is_some() || patch.url.is_some()) {
         return Err(format!(
-            "「{}」がアプリの外で変更されていたため、書き換えずに読み込み直しました",
+            "「{}」が外部で変更されていたため、書き換えずに再読み込みしました",
             it.name
         ));
     }

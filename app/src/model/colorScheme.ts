@@ -215,9 +215,9 @@ export const parseSchemeJson = (text: string, fallbackName: string): Omit<ColorS
   } catch {
     throw new Error('JSON の読み込みに失敗しました')
   }
-  if (typeof raw !== 'object' || !raw || Array.isArray(raw)) throw new Error('配色のファイルではありません')
+  if (typeof raw !== 'object' || !raw || Array.isArray(raw)) throw new Error('配色ファイルではありません')
   const o: Record<string, unknown> = { ...raw }
-  if (o.type !== FILE_TYPE) throw new Error('配色のファイルではありません')
+  if (o.type !== FILE_TYPE) throw new Error('配色ファイルではありません')
   if (o.version !== FILE_VERSION) throw new Error(`このバージョン（${String(o.version)}）の配色には対応していません`)
   const colors = (mode: Mode): Colors => {
     const v = o[mode]
@@ -225,7 +225,7 @@ export const parseSchemeJson = (text: string, fallbackName: string): Omit<ColorS
     if (typeof v !== 'object' || !v || Array.isArray(v)) throw new Error(`「${mode}」の形式が正しくありません`)
     const out: Colors = {}
     for (const [k, c] of Object.entries(v)) {
-      if (!isKey(k)) throw new Error(`「${mode}.${k}」は対応していない色の項目です`)
+      if (!isKey(k)) throw new Error(`「${mode}.${k}」は未対応の色項目です`)
       if (typeof c !== 'string' || !parseColor(c))
         throw new Error(`「${mode}.${k}」には #rrggbb または oklch(L C H) を指定してください`)
       out[k] = c

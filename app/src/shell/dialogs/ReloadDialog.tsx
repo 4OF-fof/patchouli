@@ -21,7 +21,7 @@ export function ReloadDialog(props: ReloadDialogProps) {
           open
           alert
           title="プラグインの処理を実行中です"
-          description={`サムネイルや波形の生成が ${props.work ?? 0} 件残っています。`}
+          description={`サムネイルや波形の生成が ${props.work ?? 0} 件残っています`}
           onClose={ignore}
           actions={
             <>

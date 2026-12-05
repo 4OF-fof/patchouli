@@ -461,7 +461,7 @@ export function App(props: AppProps) {
           { label: '新しいタブで開く', icon: 'newTab', onSelect: () => openPinTab(id) },
           { label: '名前を変更', icon: 'rename', onSelect: () => setRenamingPin(id) },
           'separator',
-          { label: 'ピン留めを外す', icon: 'pin', onSelect: () => removePin(id) },
+          { label: 'ピン留めを解除', icon: 'pin', onSelect: () => removePin(id) },
         ],
       },
       host: () => MAIN_HOST,

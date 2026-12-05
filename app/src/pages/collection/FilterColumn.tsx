@@ -217,11 +217,11 @@ function MatchLine(props: { match: Match; onMatch: (m: Match) => void; onRemove?
   return (
     <div class={styles.match}>
       次の
-      <Pick label="一致の方法" value={props.match} options={MATCHES} onChange={props.onMatch} />
+      <Pick label="一致条件" value={props.match} options={MATCHES} onChange={props.onMatch} />
       に一致
       <Show when={props.onRemove}>
         {(remove) => (
-          <IconButton size="sm" icon="close" label="まとまりを削除" class={styles.end} onClick={() => remove()()} />
+          <IconButton size="sm" icon="close" label="条件グループを削除" class={styles.end} onClick={() => remove()()} />
         )}
       </Show>
     </div>
@@ -312,7 +312,7 @@ function Rules(props: RulesProps) {
           icon="plus"
           onClick={() => set([...c().rules, { match: 'any', rules: [fresh()] }])}
         >
-          まとまりを追加
+          条件グループを追加
         </Button>
       </div>
     </>
@@ -343,7 +343,7 @@ function RuleBox(props: RuleBoxProps) {
           onChange={setField}
         />
         <Pick
-          label="一致の方法"
+          label="一致条件"
           value={r().op}
           options={opsOf(r().field).map((op) => ({ value: op, label: opLabel(r().field, op) }))}
           onChange={(op) => props.onChange({ ...r(), op })}

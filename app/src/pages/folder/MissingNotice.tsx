@@ -14,7 +14,7 @@ export function MissingNotice(props: { type: string; detail: string; class?: str
         {missingText(props.type, plugin())}。{props.detail}
       </span>
       <Button size="sm" variant="quiet" onClick={() => plugins.openPlugins(plugin())}>
-        プラグインのページへ
+        プラグインを開く
       </Button>
     </div>
   )

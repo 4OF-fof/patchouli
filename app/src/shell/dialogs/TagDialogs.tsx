@@ -24,7 +24,7 @@ export function TagMergeDialog(props: TagMergeDialogProps) {
     <Dialog
       open
       title={`「# ${props.to}」はすでに存在します`}
-      description={`「# ${props.from}」が付いた ${props.count} 件を「# ${props.to}」に統合するか、別の名前に変更します。`}
+      description={`「# ${props.from}」が付いた ${props.count} 件を「# ${props.to}」に統合するか、別の名前に変更します`}
       onClose={props.onClose}
       actions={
         <>
@@ -47,7 +47,7 @@ export function TagMergeDialog(props: TagMergeDialogProps) {
               { value: 'from', label: `「# ${props.from}」の概要` },
             ]}
           />
-          <span class={styles.hint}>残さない概要はごみ箱に移動します。</span>
+          <span class={styles.hint}>残さない概要はごみ箱に移動します</span>
         </div>
       </Show>
       <div class={styles.rename}>

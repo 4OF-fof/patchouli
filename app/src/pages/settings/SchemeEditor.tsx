@@ -182,7 +182,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
                 })
               }
               class={styles.rename}
-              aria-label="配色の名前"
+              aria-label="配色名"
               value={draft()}
               onInput={setDraft}
               onBlur={commitName}
@@ -335,7 +335,7 @@ export function SchemeEditor(props: SchemeEditorProps) {
         open={deleting() && !!current()}
         danger
         title={`「${current()?.name ?? ''}」を削除しますか？`}
-        description="削除すると、標準の配色に戻ります。"
+        description="削除すると、標準の配色に戻ります"
         confirmLabel="削除"
         onConfirm={remove}
         onClose={() => setDeleting(false)}

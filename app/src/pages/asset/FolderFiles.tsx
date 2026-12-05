@@ -92,7 +92,7 @@ export function FolderFiles(props: { item: Item; missing: boolean }) {
       >
         <div class={collection.content}>
           <Show when={props.missing}>
-            <MissingNotice type={props.item.ext} detail="中のファイルを見ることだけができます。" />
+            <MissingNotice type={props.item.ext} detail="中のファイルの閲覧のみ可能です" />
           </Show>
           <div class={styles.bar}>
             <Show when={path()}>
@@ -110,10 +110,7 @@ export function FolderFiles(props: { item: Item; missing: boolean }) {
             </Show>
             <ItemSort c={c} />
           </div>
-          <Show
-            when={ready}
-            fallback={<EmptyState class={collection.empty} icon="box" text="内容を読み込んでいます" />}
-          >
+          <Show when={ready} fallback={<EmptyState class={collection.empty} icon="box" text="読み込み中…" />}>
             <Show
               when={folders().length || items().length}
               fallback={

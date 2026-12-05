@@ -195,7 +195,7 @@ export function NoMatch(props: { c: Collection }) {
   return (
     <Show
       when={props.c.narrowed()}
-      fallback={<EmptyState class={styles.empty} icon="grid" text="まだ項目がありません" />}
+      fallback={<EmptyState class={styles.empty} icon="grid" text="項目はまだありません" />}
     >
       <EmptyState
         class={styles.empty}

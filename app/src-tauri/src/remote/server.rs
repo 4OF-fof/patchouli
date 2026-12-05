@@ -132,7 +132,7 @@ fn identify(app: &AppHandle, p: &Value) -> Result<(String, String), String> {
             ))
         }
         Some("app") => {
-            let name = name.ok_or("アプリの名前（name）を指定してください")?;
+            let name = name.ok_or("アプリ名（name）を指定してください")?;
             Ok((format!("app:{name}"), name.to_owned()))
         }
         _ => Err("client には cli・extension・app のいずれかを指定してください".into()),
@@ -157,7 +157,7 @@ fn pick_library(app: &AppHandle, key: &str, p: &Value) -> Result<Option<KnownLib
         return Ok(None);
     };
     find_library(&core, &id, false).map(Some).map_err(|_| {
-        "CLI の既定のライブラリが見つかりません。Patchouli の設定の「コネクタ」で選び直すか、--library で指定してください"
+        "CLI の既定のライブラリが見つかりません。Patchouli の設定の「コネクタ」で選び直すか、--library で指定してください。"
             .into()
     })
 }
@@ -176,7 +176,7 @@ fn enter(app: &AppHandle, c: &Client) -> Result<u64, (i64, String)> {
     let core = app.state::<Core>();
     let Some(want) = c.library.as_deref() else {
         let m = if c.key == CLI {
-            "操作するライブラリが決まっていません。Patchouli の設定の「コネクタ」で CLI の既定のライブラリを選ぶか、--library で指定してください"
+            "操作するライブラリが決まっていません。Patchouli の設定の「コネクタ」で CLI の既定のライブラリを選ぶか、--library で指定してください。"
         } else {
             "hello の library で、操作するライブラリを指定してください"
         };
@@ -232,7 +232,7 @@ fn dispatch(
         }));
     }
     let Some(c) = client.as_ref() else {
-        return Err((DENIED, "最初に hello で名乗ってください".into()));
+        return Err((DENIED, "最初に hello で接続を初期化してください".into()));
     };
     let granted = clients::current(app, &c.key).map_err(|e| (DENIED, e))?;
     let op =

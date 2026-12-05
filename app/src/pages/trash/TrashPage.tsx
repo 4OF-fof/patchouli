@@ -54,7 +54,7 @@ export function TrashPage() {
   const purgeAll = async () => {
     const ok = await overlay.confirm({
       title: `削除済みの ${trashed().length} 件をすべて完全に削除しますか？`,
-      description: 'OS のごみ箱に移動します。',
+      description: 'OS のごみ箱に移動します',
       confirmLabel: 'すべて完全に削除',
       danger: true,
     })

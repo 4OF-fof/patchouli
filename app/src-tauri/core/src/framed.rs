@@ -17,9 +17,9 @@ pub fn split<T: DeserializeOwned>(body: &[u8]) -> Result<(T, &[u8]), String> {
     let len = body
         .first_chunk::<4>()
         .map(|b| u32::from_le_bytes(*b) as usize)
-        .ok_or("形がありません")?;
-    let head = body.get(4..4 + len).ok_or("形が足りません")?;
-    let head = serde_json::from_slice(head).map_err(|_| "形を読めません")?;
+        .ok_or("ヘッダーがありません")?;
+    let head = body.get(4..4 + len).ok_or("ヘッダーが不足しています")?;
+    let head = serde_json::from_slice(head).map_err(|_| "ヘッダーを読み込めません")?;
     Ok((head, &body[4 + len..]))
 }
 

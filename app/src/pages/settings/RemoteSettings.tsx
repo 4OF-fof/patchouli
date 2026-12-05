@@ -64,7 +64,7 @@ export function CliLibrarySetting(props: RemoteSettingsProps) {
       <div class={styles.what}>
         <span class={styles.name}>既定のライブラリ</span>
         <span class={styles.help}>
-          CLI が --library を付けずに操作するライブラリです。アプリで開いていないライブラリは操作できません
+          CLI が --library を付けずに操作するライブラリです。アプリで開いていないライブラリは操作できません。
         </span>
       </div>
       <Select
@@ -240,7 +240,7 @@ export function ExtensionSetting(props: RemoteSettingsProps) {
       <div class={styles.what}>
         <span class={styles.name}>ブラウザの拡張機能</span>
         <span class={styles.help}>
-          Native Messaging で接続できる拡張機能の ID を登録します。ホスト名は {props.status.host} です
+          Native Messaging で接続できる拡張機能の ID を登録します。ホスト名は {props.status.host} です。
         </span>
       </div>
       <TextList
@@ -261,7 +261,7 @@ export function AppClientSetting(props: RemoteSettingsProps) {
       <div class={styles.what}>
         <span class={styles.name}>接続したアプリ</span>
         <span class={styles.help}>
-          拡張機能やほかのアプリが初めて接続したときに、許可するかを確認します。削除すると、次に接続したときにもう一度確認します
+          拡張機能やほかのアプリが初めて接続したときに、許可するかを確認します。削除すると、次に接続したときにもう一度確認します。
         </span>
       </div>
       <For each={apps()} fallback={<p class={styles.none}>接続したアプリはまだありません</p>}>

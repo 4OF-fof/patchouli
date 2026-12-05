@@ -223,7 +223,7 @@ export function PluginPage(props: { view: PluginView }) {
   const uninstall = async (p: PluginStatus) => {
     const ok = await overlay.confirm({
       title: `「${p.name}」をアンインストールしますか？`,
-      description: 'ライブラリの記録とプラグインのファイルを削除します。この操作は元に戻せません。',
+      description: 'ライブラリ内の記録とプラグインファイルを削除します。この操作は元に戻せません。',
       confirmLabel: 'アンインストール',
       danger: true,
     })
@@ -532,7 +532,7 @@ export function ToolPage(props: { view: ToolView }) {
       </Row>
       <For
         each={[
-          { label: '必須としているプラグイン', need: '必須' },
+          { label: '必須のプラグイン', need: '必須' },
           { label: '任意で使用するプラグイン', need: '任意' },
         ]}
       >

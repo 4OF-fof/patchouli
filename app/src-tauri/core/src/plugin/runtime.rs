@@ -534,7 +534,7 @@ impl HostState {
     /// targets を書き換える頼みは右クリックメニューとフックの後で起こすので、job の中では受けない。
     fn outside_job(&self, what: &str) -> Result<(), String> {
         if self.job.is_some() {
-            return Err(format!("{what} は job の中では使えません"));
+            return Err(format!("{what} は job 内では使用できません"));
         }
         Ok(())
     }
@@ -623,10 +623,10 @@ impl HostState {
     fn menu_only(&self, what: &str) -> Result<(), String> {
         match self.context {
             Context::Menu => Ok(()),
-            Context::Hook => Err(format!("{what} は、フックの中では使えません")),
-            Context::Call => Err(format!("{what} は、call の中では使えません")),
-            Context::Job => Err(format!("{what} は、job の中では使えません")),
-            Context::Other => Err(format!("{what} は、右クリックメニューの中でだけ使えます")),
+            Context::Hook => Err(format!("{what} はフック内では使用できません")),
+            Context::Call => Err(format!("{what} は call 内では使用できません")),
+            Context::Job => Err(format!("{what} は job 内では使用できません")),
+            Context::Other => Err(format!("{what} は右クリックメニュー内でのみ利用できます")),
         }
     }
 
@@ -634,7 +634,7 @@ impl HostState {
         match self.context {
             Context::Menu | Context::Hook | Context::Call | Context::Job => Ok(()),
             Context::Other => Err(format!(
-                "{what} は、右クリックメニュー・フック・call・job の中でだけ使えます"
+                "{what} は右クリックメニュー・フック・call・job 内でのみ利用できます"
             )),
         }
     }
@@ -645,7 +645,7 @@ impl HostState {
             Ok(())
         } else {
             Err(format!(
-                "{what} は、URL の表示・call・job・右クリックメニュー・フックの中でだけ使えます"
+                "{what} は URL 表示・call・job・右クリックメニュー・フック内でのみ利用できます"
             ))
         }
     }
@@ -878,7 +878,7 @@ impl patchouli::plugin::models::Host for HostState {
 
     fn open(&mut self, name: String) -> Result<File, String> {
         let path = self.model(&name).ok_or_else(|| {
-            format!("models の「{name}」がないか、まだダウンロードし終えていません")
+            format!("models の「{name}」が存在しないか、ダウンロードが完了していません")
         })?;
         let size = fs::metadata(&path)
             .map_err(|e| format!("{name}: {e}"))?
@@ -904,7 +904,7 @@ impl patchouli::plugin::host::Host for HostState {
     fn read(&mut self, f: File, offset: u64, len: u32) -> Result<Vec<u8>, String> {
         if f.folder {
             return Err(
-                "フォルダの素材は read で読めません（entries と open-entry を使ってください）"
+                "フォルダ素材は read で読み込めません（entries と open-entry を使用してください）"
                     .into(),
             );
         }
@@ -1099,11 +1099,11 @@ impl patchouli::plugin::host::Host for HostState {
                 Err(RecvTimeoutError::Timeout) if !stop() => {}
                 Err(RecvTimeoutError::Timeout) => {
                     break Err(format!(
-                        "{shown}: 止めるよう頼まれたため、応答を待つのをやめました"
+                        "{shown}: キャンセルされたため、応答の待機を中止しました"
                     ));
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    break Err(format!("{shown}: 通信の処理が途中で止まりました"));
+                    break Err(format!("{shown}: 通信が途中で中断されました"));
                 }
             }
         };
@@ -1306,7 +1306,7 @@ impl patchouli::plugin::task::Host for HostState {
 
     fn temp_dir(&mut self) -> Result<String, String> {
         if self.job_sink().is_none() {
-            return Err("task の temp-dir は job の中でだけ使えます".into());
+            return Err("task の temp-dir は job 内でのみ利用できます".into());
         }
         if let Some(s) = &self.job_temp {
             return path_string(s.0.clone());
@@ -2426,7 +2426,7 @@ impl Runner {
         r??;
         if left.values().any(|&n| n != 0) {
             return Err(format!(
-                "プラグイン「{}」によるファイルの取り出しが途中で終了しました",
+                "プラグイン「{}」によるファイルの展開が途中で終了しました",
                 self.reg.plugins[i].manifest.id
             ));
         }

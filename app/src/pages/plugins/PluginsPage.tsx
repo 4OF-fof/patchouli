@@ -55,7 +55,7 @@ export function PluginsPage(props: { view: PluginsView }) {
   }
 
   const supports = (p: PluginStatus) => {
-    const pages = screens().some((x) => x.plugin === p.id) ? ['プラグインの画面'] : []
+    const pages = screens().some((x) => x.plugin === p.id) ? ['専用画面'] : []
     return [
       ...more(p.formats, (f) => `.${f}`),
       ...more(p.links),
@@ -143,7 +143,7 @@ export function PluginsPage(props: { view: PluginsView }) {
           </div>
         </Show>
         <Show when={!c.path && required()}>
-          <span class={styles.warn}>必須としているプラグインがあります</span>
+          <span class={styles.warn}>このツールを必要とするプラグインがあります</span>
         </Show>
       </li>
     )

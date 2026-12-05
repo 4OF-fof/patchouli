@@ -51,7 +51,7 @@ export function OrphanDialog(props: OrphanDialogProps) {
     <Dialog
       open
       class={styles.wide}
-      title={`本体が見つからないメタ情報が ${props.orphans.length} 件あります`}
+      title={`参照先が見つからないメタ情報が ${props.orphans.length} 件あります`}
       description="名前を変更した素材やフォルダに再リンクするか、削除します。削除したメタ情報はごみ箱に移動します。"
       onClose={props.onClose}
       actions={<Button onClick={() => props.onClose()}>保留</Button>}

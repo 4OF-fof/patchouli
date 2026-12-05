@@ -74,7 +74,7 @@ pub fn init(app_data: &Path) {
 fn dir_of(id: &str) -> Result<PathBuf, String> {
     ROOT.get()
         .map(|r| r.join(id))
-        .ok_or_else(|| "モデルの置き場を用意できません".to_owned())
+        .ok_or_else(|| "モデルの保存先フォルダを用意できません".to_owned())
 }
 
 /// ダウンロードしているプラグイン → 止めるよう頼んだか・進み具合。

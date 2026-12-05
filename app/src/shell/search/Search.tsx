@@ -250,7 +250,7 @@ export function Search(props: SearchProps) {
         return (
           <div class={styles.status}>
             <Spinner size={16} />
-            モデルを起動しています…
+            AI モデルを起動中…
           </div>
         )
       if (typeof p === 'object') return <div class={styles.status}>{p.error}</div>

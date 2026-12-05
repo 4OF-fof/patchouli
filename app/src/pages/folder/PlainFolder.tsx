@@ -94,13 +94,13 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
           <Show when={!kind() && type()}>
-            {(t) => <MissingNotice type={t()} detail="中の素材を扱うことだけができます。" />}
+            {(t) => <MissingNotice type={t()} detail="中の素材の操作のみ可能です" />}
           </Show>
           <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
           <Show
             when={all().length || folders().length}
             fallback={
-              <EmptyState class={styles.empty} icon={type() ? 'project' : 'group'} text="まだ項目がありません" />
+              <EmptyState class={styles.empty} icon={type() ? 'project' : 'group'} text="項目はまだありません" />
             }
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>

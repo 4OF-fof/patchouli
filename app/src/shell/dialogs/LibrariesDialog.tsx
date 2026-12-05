@@ -187,7 +187,7 @@ function SecretLibraryDialog(props: SecretLibraryDialogProps) {
         <div class={styles.remember}>
           <span>
             この PC にパスワードを保存
-            <small>次回からパスワードを入力せずに開きます。</small>
+            <small>次回からパスワードを入力せずに開きます</small>
           </span>
           <Switch label="この PC にパスワードを保存" checked={remember()} onChange={setRemember} />
         </div>

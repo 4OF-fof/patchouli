@@ -129,9 +129,9 @@ export function PlayerBar(props: PlayerBarProps) {
     <button
       type="button"
       class={`${styles.btn} ${styles.loop}`}
-      aria-label="繰り返し再生"
+      aria-label="ループ再生"
       aria-pressed={ariaBool(loop())}
-      data-tip="繰り返し再生"
+      data-tip="ループ再生"
       onClick={toggleLoop}
     >
       <Icon name="repeat" />
@@ -142,8 +142,8 @@ export function PlayerBar(props: PlayerBarProps) {
       <button
         type="button"
         class={styles.btn}
-        aria-label={muted() ? '消音を解除' : '消音'}
-        data-tip={muted() ? '消音を解除（M）' : '消音（M）'}
+        aria-label={muted() ? 'ミュート解除' : 'ミュート'}
+        data-tip={muted() ? 'ミュート解除（M）' : 'ミュート（M）'}
         onClick={toggleMuted}
       >
         <Icon name={muted() || volume() === 0 ? 'muted' : 'volume'} />
@@ -254,7 +254,12 @@ export function PlayerBar(props: PlayerBarProps) {
     </Show>
   )
   return (
-    <div class={[styles.root, props.class]} data-layout={props.layout ?? 'bar'} role="group" aria-label="再生の操作">
+    <div
+      class={[styles.root, props.class]}
+      data-layout={props.layout ?? 'bar'}
+      role="group"
+      aria-label="再生コントロール"
+    >
       <Switch
         fallback={
           <>

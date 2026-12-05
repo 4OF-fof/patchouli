@@ -1443,7 +1443,7 @@ impl Library {
             && !self.plugins.folder_assets(k)
         {
             return Err(format!(
-                "「{k}」は中を素材として扱う種類ではないため、フォルダとしては作れません（items.create で作ってください）"
+                "「{k}」はフォルダとして作成できない種類です（items.create を使用してください）"
             ));
         }
         let (parent, parent_id) = self.place_dir(place)?;
@@ -1495,7 +1495,7 @@ impl Library {
         check_name(base)?;
         if !folder::is_kind(kind) || self.plugins.folder_assets(kind) {
             return Err(format!(
-                "「{kind}」は 1 つの素材として作れる種類ではありません"
+                "「{kind}」は単一の素材として作成できる種類ではありません"
             ));
         }
         let (parent, folder_id) = self.place_dir(place)?;

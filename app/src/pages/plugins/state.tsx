@@ -205,7 +205,7 @@ function AddDialog(props: {
       open={props.open}
       onClose={props.onClose}
       title="プラグインを追加"
-      description="GitHub のリポジトリの URL を入力すると、最新のリリースの ZIP ファイルを取得します"
+      description="GitHub リポジトリの URL を入力すると、最新リリースの ZIP ファイルを取得します"
       actions={
         <>
           <Button onClick={props.onClose}>キャンセル</Button>
@@ -217,7 +217,7 @@ function AddDialog(props: {
     >
       <Input
         type="url"
-        aria-label="GitHub のリポジトリの URL"
+        aria-label="GitHub リポジトリの URL"
         placeholder="https://github.com/owner/name"
         value={url()}
         onInput={setUrl}
@@ -345,7 +345,7 @@ function VersionDialog(props: {
       open
       onClose={props.onClose}
       title="インストールするバージョンを選択"
-      description="ライブラリに記録されたバージョンと、最新のリリースが異なります"
+      description="ライブラリに記録されたバージョンと最新リリースが異なります"
       actions={
         <>
           <Button onClick={props.onClose}>キャンセル</Button>
@@ -359,7 +359,7 @@ function VersionDialog(props: {
         <legend class={styles.legend}>インストールするバージョン</legend>
         <For
           each={[
-            { value: props.latest, label: `最新のリリース（${props.latest}）` },
+            { value: props.latest, label: `最新リリース（${props.latest}）` },
             { value: props.recorded, label: `ライブラリに記録されたバージョン（${props.recorded}）` },
           ]}
         >

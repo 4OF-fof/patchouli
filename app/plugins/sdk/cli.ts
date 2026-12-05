@@ -169,7 +169,7 @@ async function bundle(dir: string, entry: string, out: string, id: string) {
                 return {
                   errors: [
                     {
-                      text: `${a.path} は読み込めません。CSS は .module.css に書いてください（クラス名をほかのプラグインや本体と重ならない名前にするため）`,
+                      text: `${a.path} は読み込めません。CSS はクラス名の衝突を防ぐため .module.css に記述してください。`,
                     },
                   ],
                 }
@@ -232,7 +232,7 @@ async function bundle(dir: string, entry: string, out: string, id: string) {
       ([file, o]) => file.endsWith('.js') && o.exports.includes(name),
     )
     if (exported)
-      throw new Error(`${entry}: 「${name}」はアプリ本体に渡すのに使うので、script.ts から export できません`)
+      throw new Error(`${entry}: 「${name}」はアプリ本体との連携に使用するため、script.ts から export できません`)
   }
   let code = fileOf(built, '.js')?.text
   // 識別子を縮めると CSS Modules のクラス名も 1 文字になり、ほかのプラグインと重なる。
@@ -301,7 +301,7 @@ function copyIcons(dir: string, m: Manifest, out: string) {
     else if (!body) errors.push(`icons の「${name}」の ${file} が見つかりません`)
     else if (body.length > ICON_MAX) errors.push(`icons の「${name}」の ${file} が 16 KB を超えています`)
     else if (!squareSvg(body.toString('utf8')))
-      errors.push(`icons の「${name}」の ${file} のルートが正方形の viewBox を持つ <svg> ではありません`)
+      errors.push(`icons の「${name}」（${file}）のルート要素が、正方形の viewBox を持つ <svg> ではありません`)
     else {
       const to = path.join(out, file)
       fs.mkdirSync(path.dirname(to), { recursive: true })

@@ -649,7 +649,7 @@ fn write_frame(out: &mut impl Write, v: &Value) -> io::Result<()> {
         bytes = json!({
             "jsonrpc": "2.0",
             "id": v.get("id"),
-            "error": { "code": proto::FAILED, "message": "応答が 1 MB を超えたため送信できません。limit を小さくしてください" },
+            "error": { "code": proto::FAILED, "message": "応答が 1 MB を超えたため送信できません。limit を小さくしてください。" },
         })
         .to_string()
         .into_bytes();

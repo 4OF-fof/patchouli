@@ -185,7 +185,7 @@ export function TagsPage() {
           <RenameDialog
             name=""
             create="タグを作成"
-            placeholder="タグの名前"
+            placeholder="タグ名"
             onRename={(name) => {
               const tag = name.replace(/^#\s*/, '')
               if (tag) open(tag)

@@ -142,7 +142,7 @@ export function Picker(props: PickerProps) {
       : tiles()
         ? [
             ['↑ ↓ ← →', '選択'],
-            ['Enter', props.pick ? '決定' : '埋め込む'],
+            ['Enter', props.pick ? '決定' : '埋め込み'],
             ['Esc', '閉じる'],
           ]
         : [

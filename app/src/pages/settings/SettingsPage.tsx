@@ -82,15 +82,15 @@ const SUGGEST: { value: TagSuggest; label: string; help: string }[] = [
   {
     value: 'auto',
     label: '自動で適用',
-    help: '選択済みの候補をそのまま付けます。選択済みの候補がない項目には何も付けません',
+    help: '確度の高い候補を自動で付けます。該当する候補がない項目には何も付けません。',
   },
   { value: 'confirm', label: '確認してから適用', help: '候補を分類の確認に表示し、承認したタグを付けます' },
   { value: 'off', label: '無効', help: 'タグの候補を作成しません' },
 ]
 
 const PLACES = {
-  dir: { key: 'pluginDirs', label: '開発用プラグインのフォルダ', noun: 'フォルダ' },
-  repo: { key: 'repos', label: 'プラグインのリポジトリ', noun: 'リポジトリ' },
+  dir: { key: 'pluginDirs', label: '開発用プラグインフォルダ', noun: 'フォルダ' },
+  repo: { key: 'repos', label: 'プラグインリポジトリ', noun: 'リポジトリ' },
 } as const
 
 const LAST = 'last'
@@ -314,7 +314,7 @@ export function SettingsPage(props: { view: SettingsView }) {
             help={
               a().installed
                 ? '自動分類と AI 検索に使用します'
-                : `自動分類と AI 検索に使用します。有効にすると、モデル（${bytesLabel(a().need)}）をダウンロードします`
+                : `自動分類と AI 検索に使用します。有効にすると、モデル（${bytesLabel(a().need)}）をダウンロードします。`
             }
           >
             <Switch
@@ -459,7 +459,7 @@ export function SettingsPage(props: { view: SettingsView }) {
         body: () => (
           <Row
             name="起動時に開くアプリ"
-            help="サイドバーのアプリとピン留めから選択します。「前回の状態」では、前回表示していたタブ・アプリ・ピン留めのいずれかを開きます"
+            help="サイドバーのアプリとピン留めから選択します。「前回の状態」では、前回表示していたタブ・アプリ・ピン留めのいずれかを開きます。"
           >
             <Select
               label="起動時に開くアプリ"
@@ -506,7 +506,7 @@ export function SettingsPage(props: { view: SettingsView }) {
                 <Show when={startup() !== undefined}>
                   <Row
                     name="スタートアップで起動"
-                    help="ログイン時に、ウィンドウを開かずにタスクトレイに常駐して起動します"
+                    help="OS のログイン時に、ウィンドウを開かずタスクトレイに常駐起動します"
                   >
                     <Switch
                       label="スタートアップで起動"
@@ -531,7 +531,7 @@ export function SettingsPage(props: { view: SettingsView }) {
         tab: 'general',
         words: '前後の項目への移動 端で停止 ループ 素材の詳細',
         body: () => (
-          <Row name="前後の項目への移動" help="素材の詳細で前後の項目に移動するときの、一覧の端での動作です">
+          <Row name="前後の項目への移動" help="素材の詳細表示で前後に移動したときの、一覧の端での動作です">
             <Segmented
               label="前後の項目への移動"
               options={[
@@ -594,16 +594,16 @@ export function SettingsPage(props: { view: SettingsView }) {
       ? [
           {
             tab: 'library' as const,
-            words: 'ライブラリの名前 CLI 外部アプリ 指定',
+            words: 'ライブラリ名 ライブラリの名前 CLI 外部アプリ 指定',
             body: () => {
               const name = shell.libraryName!
               return (
-                <Row name="ライブラリの名前" help="CLI や外部アプリから、このライブラリを指定するときに使います">
+                <Row name="ライブラリ名" help="CLI や外部アプリからこのライブラリを指定するときに使用します">
                   <Input
-                    aria-label="ライブラリの名前"
+                    aria-label="ライブラリ名"
                     value={name()}
                     required
-                    onCommit={(next) => run('ライブラリの名前を変更しています', () => shell.renameLibrary!(next))}
+                    onCommit={(next) => run('ライブラリ名を変更しています', () => shell.renameLibrary!(next))}
                   />
                 </Row>
               )
@@ -623,7 +623,7 @@ export function SettingsPage(props: { view: SettingsView }) {
                     name="ファイルの取り込み方法"
                     help={
                       a().importMode === 'move'
-                        ? 'ライブラリの外からドロップしたファイルを、ライブラリへ移動します。元の場所には残りません'
+                        ? 'ライブラリの外からドロップしたファイルを、ライブラリへ移動します。元の場所には残りません。'
                         : 'ライブラリの外からドロップしたファイルを、ライブラリへコピーします'
                     }
                   >
@@ -680,7 +680,7 @@ export function SettingsPage(props: { view: SettingsView }) {
                   {(a) => (
                     <Row
                       name="ジャケットとして適用"
-                      help="音声のサムネイルを変更すると、ジャケットにも適用します。MP3・FLAC はファイルのタグに画像を書き込みます"
+                      help="音声のサムネイルを変更すると、ジャケットにも適用します。MP3・FLAC はファイルのタグに画像を書き込みます。"
                     >
                       <Switch
                         label="ジャケットとして適用"
@@ -706,7 +706,7 @@ export function SettingsPage(props: { view: SettingsView }) {
                   {(a) => (
                     <Row
                       name="サムネイルの画質"
-                      help="変更すると、画面を再読み込みしてサムネイルを再作成します。高精細ではキャッシュの容量が約 4 倍になります"
+                      help="変更すると、画面を再読み込みしてサムネイルを再作成します。高精細ではキャッシュの容量が約 4 倍になります。"
                     >
                       <Segmented
                         label="サムネイルの画質"
@@ -881,7 +881,8 @@ export function SettingsPage(props: { view: SettingsView }) {
       ? [
           {
             tab: 'developer' as const,
-            words: '開発者モードを有効化 開発用プラグインのフォルダ プラグインのリポジトリ 再読み込み',
+            words:
+              '開発者モードを有効化 開発用プラグインフォルダ 開発用プラグインのフォルダ プラグインリポジトリ プラグインのリポジトリ 再読み込み',
             body: developerSettings,
           },
         ]
@@ -954,7 +955,7 @@ export function SettingsPage(props: { view: SettingsView }) {
       </PageBar>
       <Tabs
         class={styles.tabs}
-        label="設定のカテゴリ"
+        label="設定カテゴリ"
         tabs={tabs().map((t) => ({ key: t.key, label: t.label }))}
         value={searching() ? '' : tab()}
         onChange={(k) => {

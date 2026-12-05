@@ -151,7 +151,7 @@ export function RelatedGraph(props: RelatedGraphProps) {
           class={styles.svg}
           viewBox={`0 0 ${W} ${H}`}
           role="group"
-          aria-label="関連の図"
+          aria-label="関連グラフ"
           data-grabbing={grabbing() || undefined}
           onPointerDown={down}
         >

@@ -127,12 +127,12 @@ export function createPlugins(d: PluginsDeps) {
         } else if (r.output && 'toast' in r.output) notify(r.output.toast, r.output.level ?? 'info')
         else if (r.saved) notify(`「${r.saved}」に書き出しました`, 'success')
         if (r.output && 'overlay' in r.output)
-          setMenuResult({ title: r.output.overlay.title ?? label ?? 'プラグインの結果', rows: r.output.overlay.rows })
+          setMenuResult({ title: r.output.overlay.title ?? label ?? '実行結果', rows: r.output.overlay.rows })
         if (r.output && 'screen' in r.output) {
           const { id, state } = r.output.screen
           const s = screens().find((x) => x.plugin === plugin && x.id === id && !x.folder)
           if (s) go(screenView(s, 'menu', ids, state))
-          else notify(`プラグインの画面「${id}」が見つかりません`, 'error')
+          else notify(`プラグイン画面「${id}」が見つかりません`, 'error')
         }
       },
       (e: unknown) => notify(`プラグインの処理に失敗しました：${messageOf(e)}`, 'error'),
@@ -172,7 +172,7 @@ export function createPlugins(d: PluginsDeps) {
     ...(backend.pageApi?.(plugin) ?? NO_PAGE),
     openScreen: (id, opts) => {
       const s = screens().find((x) => x.plugin === plugin && x.id === id && !x.folder)
-      if (!s) throw new Error(`プラグインの画面「${id}」が見つかりません`)
+      if (!s) throw new Error(`プラグイン画面「${id}」が見つかりません`)
       openWith(screenView(s, 'screen', opts?.items ?? [], opts?.state), s.tab ? opts : undefined)
     },
     openFolder: (id, opts) => {
@@ -259,7 +259,7 @@ export function createPlugins(d: PluginsDeps) {
           toast={{
             level: 'info',
             icon: 'reload',
-            message: 'プラグインの変更は、画面の再読み込み後に反映されます',
+            message: 'プラグインの変更は、再読み込み後に反映されます',
             action: { label: '再読み込み', run: reload },
           }}
           onDismiss={() => setStale(false)}

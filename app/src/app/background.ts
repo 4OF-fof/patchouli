@@ -274,7 +274,7 @@ export function createBackground(d: BackgroundDeps) {
   ]
   const flatSub = () => {
     const f = value().placeName(dropPlace())
-    return f ? `ドロップして「${f}」に追加します` : 'ドロップしてフォルダなしで取り込みます'
+    return f ? `ドロップして「${f}」に追加します` : 'ドロップしてライブラリに追加します'
   }
   return {
     suggestions: () => suggestions,

@@ -82,7 +82,7 @@ impl Library {
                     Writer::Plugin(_) => {
                         let name = self.stored(id)?.map(|it| it.name).unwrap_or_default();
                         return Err(format!(
-                            "「{name}」の本文が編集中の内容と重なったため、変更を破棄しました"
+                            "「{name}」が編集中の内容と競合したため、変更を破棄しました"
                         ));
                     }
                     Writer::Screen | Writer::Outside => {

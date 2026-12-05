@@ -9,7 +9,7 @@ import type { FolderView } from '.'
 import styles from '../collection/Collection.module.css'
 
 /** フォルダ。中の項目とフォルダを並べる。拡張フォルダは種類を処理するプラグインの画面を開き、
- * 素材の一覧を選んだときと画面がないときは、印のないフォルダと同じページを出す。 */
+ * 素材一覧を選んだときと画面がないときは、印のないフォルダと同じページを出す。 */
 export function FolderPage(props: { view: FolderView }) {
   const { lib, screens } = useLibrary()
   const backend = useBackend()
@@ -42,7 +42,7 @@ export function FolderPage(props: { view: FolderView }) {
                   icon="project"
                   onClick={() => page.open({ s: 'folder', id: f().id, list: true })}
                 >
-                  素材の一覧
+                  素材一覧
                 </Button>
               }
             />

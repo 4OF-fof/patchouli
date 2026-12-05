@@ -80,9 +80,9 @@ pub async fn pick_command(app: tauri::AppHandle, name: String) -> Result<Option<
 #[tauri::command]
 pub async fn pick_dev_path(app: tauri::AppHandle, repo: bool) -> Result<Option<PathBuf>, String> {
     let title = if repo {
-        "プラグインのリポジトリを選択"
+        "プラグインリポジトリを選択"
     } else {
-        "開発用プラグインのフォルダを選択"
+        "開発用プラグインフォルダを選択"
     };
     let Some(p) = app.dialog().file().set_title(title).blocking_pick_folder() else {
         return Ok(None);

@@ -88,7 +88,7 @@ export function Band(props: BandProps) {
         {(m) => (
           <Menu
             open
-            label="同じ場所の項目"
+            label="同じ階層の項目"
             anchor={m.anchor}
             items={m.list.map((s) => ({
               label: s.label,

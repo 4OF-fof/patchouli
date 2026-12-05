@@ -140,7 +140,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
         <SelectArea class={shared.content} order={order}>
           <Show
             when={all().length}
-            fallback={<EmptyState class={shared.empty} icon="grid" text="まだ項目がありません" />}
+            fallback={<EmptyState class={shared.empty} icon="grid" text="項目はまだありません" />}
           >
             <Show
               when={items().length}

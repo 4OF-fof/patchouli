@@ -106,7 +106,7 @@ export function AllPage() {
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
           <FilterChips c={c} shown={lib().items.filter(c.match()).length} total={total()} />
-          <Show when={total()} fallback={<EmptyState class={styles.empty} icon="grid" text="まだ項目がありません" />}>
+          <Show when={total()} fallback={<EmptyState class={styles.empty} icon="grid" text="項目はまだありません" />}>
             <Show when={pinned().length || folders().length || rest().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
                 <FolderSection label="フォルダ" count={folders().length}>

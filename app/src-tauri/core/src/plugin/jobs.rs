@@ -183,7 +183,7 @@ fn check_lane(lane: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "列の名前「{lane}」は使えません。英数字と「-」「_」で {LANE_LEN} 文字までにし、英数字で始めてください"
+            "レーン名「{lane}」は使用できません。英数字と「-」「_」で {LANE_LEN} 文字以内とし、先頭は英数字にしてください。"
         ))
     }
 }
@@ -225,7 +225,7 @@ pub fn start(
         busy.sort();
         busy.dedup();
         if !busy.contains(&&lane) && busy.len() >= LANES {
-            return Err(format!("job を同時に動かせる列は {LANES} つまでです"));
+            return Err(format!("同時に実行できる job レーンは {LANES} つまでです"));
         }
         b.entries.push(Entry {
             status: JobStatus {

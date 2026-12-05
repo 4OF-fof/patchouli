@@ -46,7 +46,7 @@ export function QuickView(props: QuickViewProps) {
           </Show>
         </div>
         <Show when={props.text !== undefined}>
-          <p class={styles.text}>{props.text || 'まだ本文がありません'}</p>
+          <p class={styles.text}>{props.text || '本文はまだありません'}</p>
         </Show>
         <Show when={props.thumb}>{(t) => <Thumb {...t()} fit="contain" height={180} />}</Show>
         <Show when={props.image}>{(src) => <img class={styles.image} src={src()} alt="" />}</Show>

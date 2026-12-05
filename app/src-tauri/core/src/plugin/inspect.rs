@@ -464,7 +464,7 @@ fn make(
                 }
             }
         }
-        (Kind::Inspect, None) => return Err("inspect を受け持つプラグインがいません".into()),
+        (Kind::Inspect, None) => return Err("inspect に対応するプラグインがありません".into()),
     }
     cache.put_result(&s.id, &out)?;
     Ok(out)
@@ -484,7 +484,7 @@ fn filters(rows: &[Row]) -> Vec<(String, String)> {
 }
 
 fn details(r: &mut Runner, s: &Subject, w: &Want, refetch: bool) -> Result<Detailed, String> {
-    let none = || Err("details を受け持つプラグインがいません".to_owned());
+    let none = || Err("details に対応するプラグインがありません".to_owned());
     match (&w.url, w.index) {
         (Some(url), Some(_)) => r.link_details(url).unwrap_or_else(none),
         (Some(url), None) => {

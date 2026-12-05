@@ -59,7 +59,7 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
           <FilterChips c={c} shown={props.all.filter(c.match()).length} total={props.all.length} />
           <Show
             when={props.all.length || folders().length}
-            fallback={<EmptyState class={shared.empty} icon="box" text="まだ項目がありません" />}
+            fallback={<EmptyState class={shared.empty} icon="box" text="項目はまだありません" />}
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>

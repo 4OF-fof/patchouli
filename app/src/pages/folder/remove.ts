@@ -12,7 +12,7 @@ export function useRemoveFolder() {
     if (!f || !del) return
     const ok = await overlay.confirm({
       title: `「${f.name}」を削除しますか？`,
-      description: '中の項目は削除されません。',
+      description: '中の項目は削除されません',
       confirmLabel: '削除',
       danger: true,
     })

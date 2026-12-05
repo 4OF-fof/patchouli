@@ -139,7 +139,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
       const r = await a.extract(props.view.id, it.path, leaving.signal)
       page.open({ s: 'archive', id: r.id, name: it.name, path: '' }, o)
     } catch (e) {
-      if (!leaving.signal.aborted) notice.notify(`ファイルの取り出しに失敗しました：${messageOf(e)}`, 'error')
+      if (!leaving.signal.aborted) notice.notify(`ファイルの展開に失敗しました：${messageOf(e)}`, 'error')
     } finally {
       setOpening(false)
     }
@@ -159,7 +159,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
   }
 
   const meta = () => {
-    if (opening()) return 'ファイルを取り出しています'
+    if (opening()) return 'ファイルを展開しています'
     const d = here()
     return d ? `${d.count} 件・${bytes(d.size)}` : ''
   }
@@ -186,7 +186,7 @@ export function ArchivePage(props: { view: ArchiveView }) {
         class={styles.main}
       >
         <div class={styles.content}>
-          <Show when={ready} fallback={<EmptyState class={styles.empty} icon="box" text="内容を読み込んでいます" />}>
+          <Show when={ready} fallback={<EmptyState class={styles.empty} icon="box" text="読み込み中…" />}>
             <Show
               when={folders().length || nested().length || items().length}
               fallback={

@@ -177,7 +177,7 @@ fn bind(_: &Child) {}
 
 fn start() -> Result<Worker, String> {
     if !installed() {
-        return Err("AI のモデルが見つかりません".into());
+        return Err("AI モデルが見つかりません".into());
     }
     watch_idle();
     let start = Instant::now();
@@ -289,7 +289,7 @@ fn embed(req: &Request) -> Result<Vec<f32>, String> {
         Err(RecvTimeoutError::Timeout) => {
             *g = None;
             Err(format!(
-                "AI の処理が {} 秒以内に終わりませんでした",
+                "AI 処理が {} 秒以内に終わりませんでした",
                 EMBED_TIMEOUT.as_secs()
             ))
         }

@@ -32,7 +32,7 @@ struct Asset {
 /// 「https://github.com/owner/name」「github.com/owner/name」「owner/name」から owner/name を取り出す。
 pub fn repo_of(input: &str) -> Result<String, String> {
     let s = input.trim();
-    let bad = || format!("「{s}」は GitHub のリポジトリの URL ではありません");
+    let bad = || format!("「{s}」は GitHub リポジトリの URL ではありません");
     let rest = match s.split_once("://") {
         Some((_, r)) => r
             .strip_prefix("www.")

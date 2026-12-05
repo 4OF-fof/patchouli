@@ -161,7 +161,7 @@ impl Library {
         let row = self.row_of(&path)?;
         let name = path
             .file_name()
-            .ok_or_else(|| format!("{} の名前を読めません", path.display()))?
+            .ok_or_else(|| format!("{} の名前を取得できません", path.display()))?
             .to_owned();
         let base = dir_of(&self.root);
         let key = numbered(&name.to_string_lossy(), |n| store::exists(&base.join(n)));
@@ -232,7 +232,7 @@ impl Library {
             .item
             .file
             .file_name()
-            .ok_or_else(|| format!("{} の名前を読めません", dir.display()))?;
+            .ok_or_else(|| format!("{} の名前を取得できません", dir.display()))?;
         let src = dir.join(name);
         if !store::exists(&src) {
             return Err(format!("{} が見つかりません", src.display()));

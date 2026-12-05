@@ -222,7 +222,7 @@ export function CollectionsPage() {
         <div class={styles.content}>
           <Show
             when={total()}
-            fallback={<EmptyState class={shared.empty} icon="collection" text="まだフォルダがありません" />}
+            fallback={<EmptyState class={shared.empty} icon="collection" text="フォルダはまだありません" />}
           >
             <Show when={pinnedCount()}>
               <Heading class={styles.heading} label="ピン留め" count={pinnedCount()} />
