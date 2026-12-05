@@ -26,8 +26,11 @@ const APP_PATH: &str = "app-path";
 const SKILL: &str = include_str!("SKILL.md");
 const SKILL_DIR: &str = "patchouli";
 const SKILL_FILE: &str = "SKILL.md";
-/// 登録しなくても接続できる拡張機能。Firefox 版クリッパーの ID。
-const BUILT_IN_EXTENSIONS: &[&str] = &["patchouli-clipper@4of.dev"];
+/// 登録しなくても接続できる拡張機能。Firefox 版と Chrome 版のクリッパーの ID。
+const BUILT_IN_EXTENSIONS: &[&str] = &[
+    "patchouli-clipper@4of.dev",
+    "coglbafanhooeljjedebgdjffljkohnb",
+];
 
 fn err(p: &Path) -> impl Fn(std::io::Error) -> String + '_ {
     move |e| format!("{}: {e}", p.display())
