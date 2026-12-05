@@ -9,8 +9,8 @@ export interface UnsupportedProps {
   ext: string
   label: string
   blocker?: Blocker
-  /** プラグインはあるが、この環境のデコーダーで中身を読めなかった */
-  decoder?: boolean
+  /** プラグインはあるが、中身を読めなかった。decoder はこの環境のデコーダー、file はサムネイルを作るときのプラグイン */
+  unreadable?: 'decoder' | 'file'
   onEnable?: (p: Blocker) => Promise<void>
   onOpenPlugins?: (p?: Blocker) => void
   onReveal?: () => Promise<void>
@@ -25,7 +25,9 @@ export function Unsupported(props: UnsupportedProps) {
   const busy = () => working() !== undefined
   const run = (job: () => Promise<void>) => start('', job)
   const text = () => {
-    if (props.decoder) return 'この環境では、このファイル形式（コーデック）に対応していないため表示できません'
+    if (props.unreadable === 'decoder')
+      return 'この環境では、このファイル形式（コーデック）に対応していないため表示できません'
+    if (props.unreadable === 'file') return 'ファイルの読み込みに失敗したため表示できません'
     const b = props.blocker
     if (!b) return `${props.label ? `${props.label} ` : 'このファイル'}に対応したプラグインがありません`
     return b.state === 'disabled'
@@ -53,7 +55,7 @@ export function Unsupported(props: UnsupportedProps) {
             </Button>
           )}
         </Show>
-        <Show when={!props.decoder && props.onOpenPlugins}>
+        <Show when={!props.unreadable && props.onOpenPlugins}>
           {(open) => (
             <Button
               variant={props.blocker && !enable() ? 'primary' : 'outline'}

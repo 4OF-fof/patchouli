@@ -185,7 +185,7 @@ fn show_custom(it: &mut StoredItem, (path, custom): (PathBuf, CustomThumb)) {
     it.custom_thumb = Some(custom);
 }
 
-/// 裏でサムネイルと波形を作り、できたものから画面へ知らせる。
+/// 裏でサムネイルと波形を作り、できたものから画面へ知らせる。サムネイルを作れなかったものも知らせる。
 /// プラグインが画像を作らなかったもので、波形がもうあれば、波形をサムネイルにする。
 /// 自動分類はサムネイルから内容を読むので、作り終えたらベクトルを作り直す。
 pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Vec<thumb::Job>) {
@@ -195,6 +195,13 @@ pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Ve
         if j.work != thumb::Work::Wave {
             thumbed.store(true, Ordering::Relaxed);
         }
+        let p = p.unwrap_or_else(|e| {
+            log::warn!("サムネイルを作れない: {e}");
+            if j.work == thumb::Work::Thumbnail {
+                core.emit("thumbnail-failed", &j.id);
+            }
+            None
+        });
         let made = match j.work {
             thumb::Work::Thumbnail => {
                 thumb::end_making(&j.src);

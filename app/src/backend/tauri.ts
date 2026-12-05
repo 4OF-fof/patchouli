@@ -482,6 +482,7 @@ export function tauriBackend(): Backend {
       listen<{ id: string; fit: Fit; media?: Media }>('thumbnail-info', ({ payload: p }) => {
         sendThumb(p.id, { info: { fit: p.fit, ...(p.media && { media: p.media }) } })
       }),
+      listen<string>('thumbnail-failed', (e) => sendThumb(e.payload, { failed: true })),
     ]))
   const changes = heldStream<Changed>()
   let listeningChanges: Promise<unknown> | undefined

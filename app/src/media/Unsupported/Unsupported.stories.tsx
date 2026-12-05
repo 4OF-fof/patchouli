@@ -37,7 +37,11 @@ export const Blocked: Story = {
 }
 export const Decoder: Story = {
   name: 'デコーダーが対応していない',
-  args: { name: '撮影素材', ext: 'mov', label: '動画', decoder: true },
+  args: { name: '撮影素材', ext: 'mov', label: '動画', unreadable: 'decoder' },
+}
+export const Unreadable: Story = {
+  name: '読み込みに失敗',
+  args: { name: '旅行の写真', ext: 'avif', label: 'AVIF', unreadable: 'file' },
 }
 export const Failed: Story = {
   name: '開くのに失敗',

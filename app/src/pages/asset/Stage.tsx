@@ -381,6 +381,11 @@ export function Stage(props: StageProps) {
   }
   // フォルダの素材は、種類のプラグインがないか表示しないときに中のファイルを並べる
   const inside = () => isFolderItem(it().ext) && !props.outside && (unsupported() || (settled() && !look()))
+  const unreadable = () => {
+    if (undecoded()) return 'decoder' as const
+    if (settled() && !look() && it().thumbFailed) return 'file' as const
+    return undefined
+  }
   const reveal = () => (props.outside ? undefined : backend.revealItem && (() => backend.revealItem!(it().id)))
   const openDefault = () =>
     props.outside ? props.outside.openDefault : backend.openItemDefault && (() => backend.openItemDefault!(it().id))
@@ -436,16 +441,18 @@ export function Stage(props: StageProps) {
             </Show>
           </Loading>
         </Match>
-        <Match when={undecoded()}>
-          <Unsupported
-            name={it().name}
-            ext={it().ext}
-            label={lib().formatLabel(it())}
-            decoder
-            onReveal={reveal()}
-            onOpenDefault={openDefault()}
-            openDefaultDisabled={backend.sealed}
-          />
+        <Match when={unreadable()}>
+          {(why) => (
+            <Unsupported
+              name={it().name}
+              ext={it().ext}
+              label={lib().formatLabel(it())}
+              unreadable={why()}
+              onReveal={reveal()}
+              onOpenDefault={openDefault()}
+              openDefaultDisabled={backend.sealed}
+            />
+          )}
         </Match>
         <Match when={looks().length}>
           <div ref={strip} class={styles.strip}>

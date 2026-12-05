@@ -651,7 +651,7 @@ pub fn make_all(
     reg: &Arc<Registry>,
     mut jobs: Vec<Job>,
     wave_limit: u32,
-    done: impl Fn(&Job, Option<Placed>) + Sync,
+    done: impl Fn(&Job, Result<Option<Placed>, String>) + Sync,
 ) {
     // 波形は時間がかかり、サムネイルがなければ波形から描くので、サムネイルのあとにする
     jobs.sort_by(|a, b| {
@@ -682,11 +682,7 @@ pub fn make_all(
                             make_wave_job(&mut runner, &job, wave_limit);
                             Ok(None)
                         }
-                    }
-                    .unwrap_or_else(|e| {
-                        log::warn!("サムネイルを作れない: {e}");
-                        None
-                    });
+                    };
                     done(&job, placed);
                     set_pending(&job, false);
                 }
