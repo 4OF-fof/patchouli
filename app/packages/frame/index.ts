@@ -9,6 +9,7 @@ export {
   BandSlotsProvider,
   PageBar,
 } from './Band/PageBar'
+export { type CarryOptions, type DropTarget, startCarry, useDropTarget } from './carry/carry'
 export { type Underlay, connect } from './connect'
 export { type FrameProps, type SidebarSlot, Frame } from './Frame/Frame'
 export { WindowButtons } from './Frame/WindowButtons'

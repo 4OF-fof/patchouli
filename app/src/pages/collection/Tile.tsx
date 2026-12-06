@@ -5,6 +5,7 @@ import { useSelectArea } from '../../media/Selection/Selection'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { isFolderItem } from '../../model/folder'
 import { type Item, thumbOf } from '../../model/library'
+import { carryItems } from '../../shell/carry'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Icon, useDelay } from '@patchouli/ui'
 import styles from './Tile.module.css'
@@ -19,6 +20,8 @@ export interface TileProps {
   preview?: () => JSX.Element
   /** サムネイルの下に添えるもの。選んだ印はサムネイルだけを囲む */
   caption?: JSX.Element
+  /** ドラッグしてフォルダへ移せる。選んでいるカードをつかんだら、選んでいる項目をすべて運ぶ */
+  movable?: boolean
 }
 
 const excerptSize = (px: number) => (px < 120 ? 'S' : px < 180 ? 'M' : 'L')
@@ -40,6 +43,11 @@ export function Tile(props: TileProps) {
     setHovered(false)
   }
   const open = () => props.onOpen()
+  const carry = (e: PointerEvent & { currentTarget: HTMLElement }) => {
+    const face = e.currentTarget.firstElementChild
+    if (!props.movable || !face) return
+    carryItems(e, area?.sel.has(id()) ? area.sel.ids() : [id()], face, leave)
+  }
   return (
     <div
       class={styles.root}
@@ -56,6 +64,7 @@ export function Tile(props: TileProps) {
         data-card
         aria-label={props.item.name}
         onClick={(e) => (area ? area.click(e, id(), open) : open())}
+        onPointerDown={carry}
         {...middleClick((o) => props.onOpen(o))}
       >
         <Show

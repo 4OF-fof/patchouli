@@ -1,6 +1,7 @@
 import { For, Show, createSignal } from 'solid-js'
 import { IconButton, type IconRef, Menu } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
+import { type DropTarget, useDropTarget } from '../carry/carry'
 import styles from './Band.module.css'
 
 /** 最後の段を押したときに出す、同じ場所の項目 */
@@ -23,6 +24,8 @@ export interface BandProps {
   /** 段の名前。最後がいまの page */
   crumbs: string[]
   onCrumb: (i: number) => void
+  /** i 番目の段に運んだものを落とす先。返さない段は受けない */
+  crumbDrop?: (i: number) => DropTarget | undefined
   history?: BandHistory
   /** 最後の段を押したときに出す、同じ場所の項目 */
   siblings?: () => BandSibling[] | undefined
@@ -59,6 +62,7 @@ export function Band(props: BandProps) {
             {(c, i) => {
               const last = () => i() === props.crumbs.length - 1
               const menu = () => last() && !!props.siblings?.()?.length
+              const drop = useDropTarget(() => props.crumbDrop?.(i()))
               return (
                 <>
                   <Show when={i() > 0}>
@@ -67,8 +71,10 @@ export function Band(props: BandProps) {
                     </span>
                   </Show>
                   <button
+                    ref={drop.ref}
                     type="button"
                     class={styles.crumb}
+                    data-over={drop.over() || undefined}
                     aria-current={last() ? 'page' : undefined}
                     aria-haspopup={menu() ? 'menu' : undefined}
                     disabled={last() && !menu()}

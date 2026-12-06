@@ -1,4 +1,5 @@
 import { For, Show } from 'solid-js'
+import { type DropTarget, useDropTarget } from '@patchouli/frame'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
 import { Icon, type IconRef } from '@patchouli/ui'
@@ -18,16 +19,21 @@ export interface FolderCardProps {
   /** o は、中クリックで新しいタブに開くとき */
   onOpen: (o?: OpenIn) => void
   onMenu?: (e: MouseEvent) => void
+  /** 運んだものを落とす先 */
+  drop?: DropTarget
 }
 
 /** フォルダ（グループ）とアーカイブのカード。中の項目を 3 件まで、件数に合わせて空きなく表紙に並べる。 */
 export function FolderCard(props: FolderCardProps) {
   const h = () => Math.round(props.size * 0.85)
   const faces = () => props.faces.slice(0, 3)
+  const drop = useDropTarget(() => props.drop)
   return (
     <button
+      ref={drop.ref}
       type="button"
       class={styles.root}
+      data-over={drop.over() || undefined}
       style={{ '--folder-h': `${h()}px`, '--folder-w': `${Math.round(h() * 1.83)}px` }}
       data-card
       onClick={() => props.onOpen()}

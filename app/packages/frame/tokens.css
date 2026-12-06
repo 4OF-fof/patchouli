@@ -20,4 +20,5 @@
   --z-window-buttons: 10;
   --z-sidebar: 30;
   --delay-sidebar-open: 100ms;
+  --delay-carry-open: 700ms;
 }

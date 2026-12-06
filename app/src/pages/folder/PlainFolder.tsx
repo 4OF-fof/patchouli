@@ -4,6 +4,7 @@ import { SelectArea } from '../../media/Selection/Selection'
 import { type Folder, extensionOf, folderIcon, folderKind } from '../../model/folder'
 import { type Item, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
+import { usePlaceDrop } from '../../shell/carry'
 import { usePage } from '../../shell/page'
 import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, IconButton } from '@patchouli/ui'
@@ -34,6 +35,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
   const id = () => props.folder.id
   const here = () => ({ folder: id() })
   const actions = useFolderActions({ notes: here })
+  const placeDrop = usePlaceDrop()
   const type = () => extensionOf(props.folder)
   const kind = () => {
     const t = type()
@@ -116,6 +118,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
                         size={c.size()}
                         onOpen={(o) => page.open({ s: 'folder', id: f.id }, o)}
                         onMenu={(e) => actions.menu(e, f)}
+                        drop={placeDrop({ folder: f.id }, () => page.open({ s: 'folder', id: f.id }))}
                       />
                     )}
                   </For>
@@ -127,6 +130,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
                 rest={items()}
                 titled={folders().length > 0}
                 scroll={() => scroll}
+                movable
                 onOpen={open}
               />
             </Show>

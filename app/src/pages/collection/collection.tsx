@@ -217,6 +217,8 @@ export interface ItemGridProps {
   scroll: () => HTMLElement
   /** ライブラリの外の項目（アーカイブの中など）。ホバー再生をしない */
   plain?: boolean
+  /** カードをドラッグしてフォルダへ移せる */
+  movable?: boolean
   /** o は、中クリックで新しいタブに開くとき */
   onOpen: (it: Item, o?: OpenIn) => void
 }
@@ -245,6 +247,7 @@ export function ItemGrid(props: ItemGridProps) {
           size={props.c.size()}
           onOpen={(o) => props.onOpen(it, o)}
           preview={props.plain ? undefined : preview(it, { clock: true })}
+          movable={props.movable}
         />
       )}
     </JustifiedList>
@@ -303,7 +306,14 @@ export interface PinnedGridsProps extends Omit<ItemGridProps, 'items'> {
 /** 「ピン留め」と「その他」の段。ピン留めがなく titled でもなければ、見出しを付けずに並べる。 */
 export function PinnedGrids(props: PinnedGridsProps) {
   const grid = (items: () => Item[]) => (
-    <ItemGrid c={props.c} items={items()} scroll={props.scroll} plain={props.plain} onOpen={props.onOpen} />
+    <ItemGrid
+      c={props.c}
+      items={items()}
+      scroll={props.scroll}
+      plain={props.plain}
+      movable={props.movable}
+      onOpen={props.onOpen}
+    />
   )
   const rest = () => (
     <Show when={props.rest.length}>

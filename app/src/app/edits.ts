@@ -128,12 +128,57 @@ export function createEdits(d: EditsDeps) {
     const it = value().byId.get(id)
     if (it && !samePlace(it, to)) changeFile(id, { ...to }, placeOf(it), () => backend.moveItem(id, to))
   }
-  // 1 件ずつ動かし、動かせなかったものは元に戻して名前を知らせる。
+  // 1 件ずつ動かし、動かせなかったものは元の場所に戻して返す。
   // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、結果は一定の間隔でまとめて反映する
-  const moveItems = (ids: string[], to: ItemPlace) => {
+  const relocate = async (moves: { it: Item; to: ItemPlace }[]) => {
+    const failed: Item[] = []
+    let changed: Item[] = []
+    let shown = performance.now()
+    const show = () => {
+      if (changed.length) setLib(withChanged(value(), changed, []))
+      changed = []
+      shown = performance.now()
+    }
+    for (const { it, to } of moves) {
+      try {
+        const done = await backend.moveItem(it.id, to)
+        if (done) changed.push(done)
+      } catch {
+        const now = value().byId.get(it.id)
+        if (now) changed.push({ ...now, ...placeOf(it) })
+        failed.push(it)
+      }
+      if (performance.now() - shown >= MOVE_SHOW_MS) show()
+    }
+    show()
+    return failed
+  }
+  /** 動かす前の項目を受け取り、元の場所へ戻す。 */
+  const moveBack = (before: Item[]) => {
+    const moves = before.flatMap((b) => {
+      const now = value().byId.get(b.id)
+      return now && !samePlace(now, b) ? [{ it: now, to: placeOf(b) }] : []
+    })
+    if (!moves.length) return
+    setLib(
+      withChanged(
+        value(),
+        moves.map(({ it, to }) => ({ ...it, ...to })),
+        [],
+      ),
+    )
+    persist(async () => {
+      const failed = await relocate(moves)
+      if (failed.length) notify(`${namesOf(failed)}は、同じ名前のファイルが存在するため元に戻せませんでした`, 'error')
+    })
+  }
+  /** 2 件以上なら結果を知らせる。undo なら 1 件でも知らせ、通知に「元に戻す」を付ける */
+  const moveItems = (ids: string[], to: ItemPlace, o: { undo?: boolean } = {}) => {
     const its = ids.flatMap((id) => value().byId.get(id) ?? []).filter((it) => !samePlace(it, to))
-    if (its.length <= 1) {
-      if (its[0]) moveItem(its[0].id, to)
+    const [first] = its
+    if (!first) return
+    if (its.length === 1 && !o.undo) {
+      moveItem(first.id, to)
       return
     }
     setLib(
@@ -143,36 +188,24 @@ export function createEdits(d: EditsDeps) {
         [],
       ),
     )
-    selection.clear()
+    if (its.some((it) => selection.has(it.id))) selection.clear()
     persist(async () => {
-      const failed: Item[] = []
-      let changed: Item[] = []
-      let shown = performance.now()
-      const show = () => {
-        if (changed.length) setLib(withChanged(value(), changed, []))
-        changed = []
-        shown = performance.now()
-      }
-      for (const it of its) {
-        try {
-          const done = await backend.moveItem(it.id, to)
-          if (done) changed.push(done)
-        } catch {
-          const now = value().byId.get(it.id)
-          if (now) changed.push({ ...now, ...placeOf(it) })
-          failed.push(it)
-        }
-        if (performance.now() - shown >= MOVE_SHOW_MS) show()
-      }
-      show()
+      const failed = await relocate(its.map((it) => ({ it, to })))
+      const moved = its.filter((it) => !failed.includes(it))
       const place = `「${value().placeName(to) ?? 'フォルダなし'}」へ`
-      const moved = its.length - failed.length
+      const [one] = moved
+      const what = one && moved.length === 1 ? `「${one.name}」を` : `${moved.length} 件を`
       if (failed.length)
         notify(
-          `${moved ? `${moved} 件を${place}移動しました。` : ''}${namesOf(failed)}は、同じ名前のファイルが存在するため移動できませんでした`,
+          `${moved.length ? `${what}${place}移動しました。` : ''}${namesOf(failed)}は、同じ名前のファイルが存在するため移動できませんでした`,
           'error',
         )
-      else notify(`${moved} 件を${place}移動しました`, 'success')
+      else
+        notify(
+          `${what}${place}移動しました`,
+          'success',
+          o.undo ? { action: { label: '元に戻す', run: () => moveBack(moved) } } : undefined,
+        )
     })
   }
   /** 戻り値は、承認する前のタグと場所に戻す処理。 */

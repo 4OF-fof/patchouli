@@ -3,6 +3,7 @@ import { useLibrary, useNav } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Item, ROOT, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
+import { usePlaceDrop } from '../../shell/carry'
 import { usePage } from '../../shell/page'
 import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, IconButton } from '@patchouli/ui'
@@ -28,6 +29,7 @@ export function AllPage() {
   const { lib } = useLibrary()
   const nav = useNav()
   const actions = useFolderActions({ notes: () => ROOT })
+  const placeDrop = usePlaceDrop()
   const c = createCollection({
     kind: 'all',
     items: () => lib().items,
@@ -119,6 +121,7 @@ export function AllPage() {
                         size={c.size()}
                         onOpen={(o) => page.open({ s: 'folder', id: g.id }, o)}
                         onMenu={(e) => actions.menu(e, g)}
+                        drop={placeDrop({ folder: g.id }, () => page.open({ s: 'folder', id: g.id }))}
                       />
                     )}
                   </For>
@@ -130,6 +133,7 @@ export function AllPage() {
                 rest={rest()}
                 titled={folders().length > 0}
                 scroll={() => scroll}
+                movable
                 onOpen={open}
               />
             </Show>

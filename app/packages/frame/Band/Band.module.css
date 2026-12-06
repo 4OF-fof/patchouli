@@ -48,7 +48,7 @@
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.crumb:hover:not(:disabled) {
+.crumb:hover:not(:disabled, [data-over]) {
   background: var(--hover);
   color: var(--ink);
 }
@@ -59,6 +59,11 @@
 }
 .crumb:disabled {
   cursor: default;
+}
+/* 運んでいるものを落とす先 */
+.crumb[data-over] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
 }
 .sep {
   flex: none;

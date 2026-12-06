@@ -1,0 +1,65 @@
+/* 運んでいるものの写し。popover の既定の見た目を消して、カーソルに付けて動かす */
+.ghost {
+  position: fixed;
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: var(--carry-w);
+  height: var(--carry-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+  opacity: 0.92;
+  pointer-events: none;
+}
+.stack {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  isolation: isolate;
+}
+/* 2 件以上は後ろに紙を 1 枚、3 件以上は 2 枚重ねる */
+.stack[data-more]::after,
+.stack[data-more='2']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    var(--shadow-popover);
+}
+.stack[data-more]::after {
+  translate: var(--space-4) var(--space-4);
+}
+.stack[data-more='2']::before {
+  translate: var(--space-8) var(--space-8);
+}
+.face {
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-popover);
+}
+.count {
+  position: absolute;
+  top: calc(-1 * var(--space-8));
+  right: calc(-1 * var(--space-8));
+  min-width: var(--h-sm);
+  height: var(--h-sm);
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-full);
+  background: var(--accent-strong);
+  color: var(--on-accent-strong);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+  font-variant-numeric: tabular-nums;
+}

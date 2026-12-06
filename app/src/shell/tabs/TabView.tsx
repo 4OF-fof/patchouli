@@ -5,6 +5,7 @@ import { isElement, isNode, isTag } from '@patchouli/ui'
 import { useNav, useViews } from '../../app/services'
 import { type Tab, sameFamily } from '../../app/view'
 import { MAIN_WIN, type Workspace, splitSpace } from '../../app/workspace'
+import { placeOfView, usePlaceDrop } from '../carry'
 import { type PageContext, PageProvider } from '../page'
 import { SoundProvider } from '../sound'
 import { TabSelectionBar } from '../selection/TabSelectionBar'
@@ -39,6 +40,11 @@ export function TabView(props: TabViewProps) {
     const names = route().map(labelOf)
     return o ? [labelOf(o), ...names] : names
   }
+  const crumbView = (i: number) => {
+    const o = origin()
+    return o && i === 0 ? o : route()[o ? i - 1 : i]
+  }
+  const placeDrop = usePlaceDrop()
   // 前後の項目へ移るときは中身を動かさないよう、画面の種類と深さだけで見る
   const turn = () => `${t.stack().length}:${t.stack().at(-1)?.s ?? ''}`
   const rect = () => ws.rectOf(t)
@@ -72,6 +78,12 @@ export function TabView(props: TabViewProps) {
       ),
     back: () => t.back(),
   }
+  const toCrumb = (i: number) => {
+    const o = origin()
+    if (o && i === 0) return ws.backToDest(t, o)
+    const v = crumbView(i)
+    if (v) page.open(v)
+  }
   const el = children(() => (
     <TabPane
       active={active()}
@@ -104,11 +116,11 @@ export function TabView(props: TabViewProps) {
       bar={
         <Band
           crumbs={crumbs()}
-          onCrumb={(i) => {
-            const o = origin()
-            if (o && i === 0) return ws.backToDest(t, o)
-            const v = route()[o ? i - 1 : i]
-            if (v) page.open(v)
+          onCrumb={toCrumb}
+          crumbDrop={(i) => {
+            const v = crumbView(i)
+            const place = v && placeOfView(v)
+            return place && placeDrop(place, i < crumbs().length - 1 ? () => toCrumb(i) : undefined)
           }}
           siblings={() => siblingsOf(t, t.stack().length - 1)}
           onSibling={(id) => toSibling(t, t.stack().length - 1, id)}
