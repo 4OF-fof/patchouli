@@ -1,7 +1,8 @@
-import { Show, createEffect, createUniqueId, onSettled } from 'solid-js'
+import { Show, createEffect, createSignal, createUniqueId, onSettled, untrack } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
 import { useHost } from '../host'
 import { Button } from '../Button/Button'
+import { Input } from '../Input/Input'
 import { InLayer } from '../Popover/Popover'
 import { layer, useLeave } from '@patchouli/motion'
 import styles from './Dialog.module.css'
@@ -108,6 +109,64 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       }
     >
       {props.children}
+    </Dialog>
+  )
+}
+
+export interface NameDialogProps {
+  open: boolean
+  onClose: () => void
+  /** 決めたとき。前後の空白を除いた名前を渡し、そのあとで onClose を呼ぶ */
+  onConfirm: (name: string) => void
+  /** 開いたときの名前。名前の変更では今の名前 */
+  name: string
+  /** 作るときの見出し（「フォルダを作成」など）。あれば最初の名前のままでも決められる。省くと名前の変更になる */
+  create?: string
+  placeholder?: string
+  /** 前後の空白を除いた名前を確かめる。文を返すと欄に出し、決められなくする */
+  check?: (name: string) => string | undefined
+}
+
+/** 名前を入れて作る・変えるダイアログ。空の名前と、変更では今と同じ名前には決められない */
+export function NameDialog(props: NameDialogProps) {
+  const [name, setName] = createSignal(props.name)
+  createEffect(
+    () => props.open && untrack(() => props.name),
+    (start) => {
+      if (start !== false) setName(start)
+    },
+  )
+  const trimmed = () => name().trim()
+  const error = () => (trimmed() ? props.check?.(trimmed()) : undefined)
+  const ready = () => !!trimmed() && !error() && (!!props.create || trimmed() !== props.name)
+  const confirm = () => {
+    if (!ready()) return
+    props.onConfirm(trimmed())
+    props.onClose()
+  }
+  return (
+    <Dialog
+      open={props.open}
+      title={props.create ?? '名前を変更'}
+      onClose={props.onClose}
+      actions={
+        <>
+          <Button onClick={() => props.onClose()}>キャンセル</Button>
+          <Button variant="primary" disabled={!ready()} onClick={confirm}>
+            {props.create ? '作成' : '変更'}
+          </Button>
+        </>
+      }
+    >
+      <Input
+        aria-label="新しい名前"
+        placeholder={props.placeholder}
+        value={name()}
+        error={error()}
+        autofocus
+        onInput={setName}
+        onKeyDown={(e) => e.key === 'Enter' && !e.isComposing && confirm()}
+      />
     </Dialog>
   )
 }

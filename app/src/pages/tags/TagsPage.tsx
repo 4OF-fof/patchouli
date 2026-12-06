@@ -2,11 +2,10 @@ import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary, usePins } from '../../app/services'
 import { hasTag, tagsUsed } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
-import { RenameDialog } from '../../shell/dialogs/RenameDialog'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
-import { Button, EmptyState, useSize } from '@patchouli/ui'
+import { Button, EmptyState, NameDialog, useSize } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { LETTERS, PINNED, letterOf } from './kana'
 import { NamePopover } from './NamePopover'
@@ -182,11 +181,12 @@ export function TagsPage() {
       </div>
       <Presence when={creating()}>
         {() => (
-          <RenameDialog
+          <NameDialog
+            open
             name=""
             create="タグを作成"
             placeholder="タグ名"
-            onRename={(name) => {
+            onConfirm={(name) => {
               const tag = name.replace(/^#\s*/, '')
               if (tag) open(tag)
             }}

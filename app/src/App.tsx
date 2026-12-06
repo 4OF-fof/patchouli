@@ -8,7 +8,7 @@ import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
 import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
 import { Presence } from '@patchouli/motion'
-import { type Host, HostProvider, MAIN_HOST, Toast, useKeys } from '@patchouli/ui'
+import { type Host, HostProvider, MAIN_HOST, NameDialog, Toast, useKeys } from '@patchouli/ui'
 import {
   type SidebarEntry,
   type SidebarSlot,
@@ -54,7 +54,6 @@ import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
 import { PageProvider } from './shell/page'
 import { MAIN_WIN, PIN_KEY, createWorkspace } from './app/workspace'
-import { RenameDialog } from './shell/dialogs/RenameDialog'
 
 export interface AppProps {
   lib: Library
@@ -721,9 +720,10 @@ export function App(props: AppProps) {
                         {peekLayer(MAIN_WIN)}
                         <Presence when={renamingPin()} keyed>
                           {(id) => (
-                            <RenameDialog
+                            <NameDialog
+                              open
                               name={pinLabel(id)}
-                              onRename={(to) => renamePin(id, to === pinAuto(id) ? '' : to)}
+                              onConfirm={(to) => renamePin(id, to === pinAuto(id) ? '' : to)}
                               onClose={() => setRenamingPin(undefined)}
                             />
                           )}

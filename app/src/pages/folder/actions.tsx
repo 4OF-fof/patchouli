@@ -3,12 +3,11 @@ import { useEdits, useLibrary, usePins } from '../../app/services'
 import { type Folder, extensionOf, folderKind } from '../../model/folder'
 import type { Place } from '../../model/library'
 import { folderKinds } from '../../plugins/formats'
-import { RenameDialog } from '../../shell/dialogs/RenameDialog'
 import { useActions } from '../../shell/actions'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import type { OpenIn } from '../../shell/tabs/newTab'
-import type { MenuAction, MenuEntry } from '@patchouli/ui'
+import { type MenuAction, type MenuEntry, NameDialog } from '@patchouli/ui'
 import { Presence } from '@patchouli/motion'
 import { folderMenuItems } from './menu'
 import { useRemoveFolder } from './remove'
@@ -136,19 +135,21 @@ export function useFolderActions(opts: { notes?: () => Place } = {}) {
     <>
       <Presence when={renaming()} keyed>
         {(f) => (
-          <RenameDialog
+          <NameDialog
+            open
             name={f.name}
-            onRename={(to) => edits.renameFolder?.(f.id, to)}
+            onConfirm={(to) => edits.renameFolder?.(f.id, to)}
             onClose={() => setRenaming(undefined)}
           />
         )}
       </Presence>
       <Presence when={creating()} keyed>
         {(c) => (
-          <RenameDialog
+          <NameDialog
+            open
             name={c.type === null ? '新しいフォルダ' : c.label}
             create={`${c.label}を作成`}
-            onRename={(name) => void make(c, name)}
+            onConfirm={(name) => void make(c, name)}
             onClose={() => setCreating(undefined)}
           />
         )}

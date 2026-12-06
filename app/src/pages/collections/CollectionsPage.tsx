@@ -18,11 +18,10 @@ import {
 import { folderKinds } from '../../plugins/formats'
 import type { SmartFolder } from '../../model/smartFolder'
 import { PageBar } from '@patchouli/frame'
-import { RenameDialog } from '../../shell/dialogs/RenameDialog'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
-import { Button, EmptyState, Icon } from '@patchouli/ui'
+import { Button, EmptyState, Icon, NameDialog } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
 import { Presence } from '@patchouli/motion'
 import { Heading, useFacts } from '../collection/collection'
@@ -251,9 +250,10 @@ export function CollectionsPage() {
       </div>
       <Presence when={renaming()} keyed>
         {(f) => (
-          <RenameDialog
+          <NameDialog
+            open
             name={f.name}
-            onRename={(to) => edits.renameSmartFolder(f.id, to)}
+            onConfirm={(to) => edits.renameSmartFolder(f.id, to)}
             onClose={() => setRenaming(undefined)}
           />
         )}

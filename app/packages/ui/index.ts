@@ -8,7 +8,14 @@ export { type ChoiceOption, type SegmentedProps, Segmented } from './Choice/Segm
 export { type SelectProps, Select } from './Choice/Select'
 export { type SliderProps, Slider } from './Choice/Slider'
 export { type SwitchProps, Switch } from './Choice/Switch'
-export { type ConfirmDialogProps, type DialogProps, ConfirmDialog, Dialog } from './Dialog/Dialog'
+export {
+  type ConfirmDialogProps,
+  type DialogProps,
+  type NameDialogProps,
+  ConfirmDialog,
+  Dialog,
+  NameDialog,
+} from './Dialog/Dialog'
 export { type EmptyStateProps, EmptyState } from './EmptyState/EmptyState'
 export { useDelay, useDelayed } from './delayed'
 export { isElement, isHTMLElement, isNode, isTag, onConnected, requestFrame, winOf } from './dom'

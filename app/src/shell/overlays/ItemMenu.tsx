@@ -2,8 +2,7 @@ import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Place } from '../../model/library'
 import { fold } from '../../model/search'
 import { pluginIcon } from '../../plugins/icons'
-import { Chip, Icon, type IconName, Menu, type MenuAction, type MenuEntry, TagPicker } from '@patchouli/ui'
-import { RenameDialog } from '../dialogs/RenameDialog'
+import { Chip, Icon, type IconName, Menu, type MenuAction, type MenuEntry, NameDialog, TagPicker } from '@patchouli/ui'
 import { PlacePicker } from '../places/PlacePicker'
 import { placesOf } from '../places/places'
 import styles from './ItemMenu.module.css'
@@ -233,7 +232,7 @@ export function ItemMenu(props: ItemMenuProps) {
         />
       </Match>
       <Match when={step() === 'rename'}>
-        <RenameDialog name={one()?.name ?? ''} onRename={props.onRename} onClose={props.onClose} />
+        <NameDialog open name={one()?.name ?? ''} onConfirm={props.onRename} onClose={props.onClose} />
       </Match>
     </Switch>
   )
