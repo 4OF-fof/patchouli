@@ -1,7 +1,7 @@
 /*
  * プラグイン作成用の型定義とヘルパー。plugin.json の型とスクリプトに渡される API を定義する。
- * 元ファイルは app/plugins/sdk/ にあり、テンプレートの patchouli/ は scripts/plugin-template.ts でコピーされる。
- * スクリプトからは `@patchouli/plugin` として import する（ビルド時は cli.ts、型チェック時は tsconfig の paths で解決される）。
+ * 元ファイルは app/plugins/sdk/ にあり、テンプレートとプラグインの patchouli/ は scripts/plugin-sdk.ts でコピーされる。
+ * プラグインは patchouli/ を @patchouli/plugin パッケージとして依存し、スクリプトから `@patchouli/plugin` として import する（ビルド時は cli.ts が解決する）。
  * solid-js・@solidjs/web など shared.ts に挙げたモジュールはビルド時にアプリ本体の読み込んだものへの参照に書き換わる。
  *
  * スクリプトはアプリ本体と同じドキュメント上で描画されるため、Token に挙げた本体の CSS 変数を使用できる。ほかの変数は予告なく変わる。

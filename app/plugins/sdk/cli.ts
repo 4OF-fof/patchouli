@@ -1,8 +1,10 @@
+#!/usr/bin/env node
 /*
  * プラグインをビルドし、アプリに入れられる形（plugin.json・plugin.wasm・script.js・icons の SVG）を out に並べる。zip はそれを固める。
  * plugin.wasm は Cargo.toml から、script.js は script.ts から作る。
- * 使い方: node cli.ts build [フォルダ] [--out <dir>] [--no-wasm]
- *         node cli.ts zip [フォルダ] [--out <file>]
+ * 使い方: patchouli-plugin build [フォルダ] [--out <dir>] [--no-wasm]
+ *         patchouli-plugin zip [フォルダ] [--out <file>]
+ * patchouli-plugin は @patchouli/plugin の bin で、node cli.ts としても動かせる。
  * フォルダの既定はいまの場所、out の既定は <フォルダ>/dist と <フォルダ>/<id>-<版>.zip。
  * Node 22.18 以上と esbuild（プラグインのフォルダから見つかるもの）が要る。Cargo.toml があれば、cargo と wasm32-wasip2 も要る。
  * .tsx・.jsx は Solid の JSX として変換するため、それらがあれば @solidjs/compiler も要る。
@@ -283,7 +285,7 @@ function squareSvg(text: string) {
   return v.length === 4 && v.every(Number.isFinite) && v[2] > 0 && v[2] === v[3]
 }
 
-/** アプリ本体のアイコン名。scripts/plugin-template.ts がテンプレートに写すときに書き出すので、本体のリポジトリでは空になる。 */
+/** アプリ本体のアイコン名。scripts/plugin-sdk.ts がプラグインに写すときに書き出すので、本体のリポジトリでは空になる。 */
 function hostIcons(): string[] {
   const file = path.join(import.meta.dirname, 'icons.json')
   const names: unknown = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
@@ -409,12 +411,13 @@ async function main(argv: string[]) {
     console.log(`${r.manifest.id} ${r.manifest.version} を ${rel(r.out)} に出力しました`)
   } else {
     throw new Error(
-      '使い方: node cli.ts build [フォルダ] [--out <dir>] [--no-wasm] / node cli.ts zip [フォルダ] [--out <file>]',
+      '使い方: patchouli-plugin build [フォルダ] [--out <dir>] [--no-wasm] / patchouli-plugin zip [フォルダ] [--out <file>]',
     )
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+// bin から node_modules のリンクを通して呼ばれたときも、リンク先の実体と比べる
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url))
   await main(process.argv.slice(2)).catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e)
     process.exit(1)

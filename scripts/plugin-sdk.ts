@@ -1,3 +1,7 @@
+/*
+ * SDK（@patchouli/plugin）を組み立てて、テンプレートと隣に並べたプラグインの patchouli/ に写す。
+ * プラグインは patchouli/ を link: で依存するので、写せばそのまま新しい SDK で型検査とビルドができる。
+ */
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -5,8 +9,15 @@ import path from 'node:path'
 const root = path.resolve(import.meta.dirname, '..')
 const app = path.join(root, 'app')
 const sdk = path.join(app, 'plugins', 'sdk')
-const template = path.join(root, '..', 'patchouli-plugin', 'patchouli-plugin-template')
+const plugins = path.join(root, '..', 'patchouli-plugin')
+const template = path.join(plugins, 'patchouli-plugin-template')
 const dest = path.join(template, 'patchouli')
+/** テンプレートのほかに SDK を写すプラグイン。SDK を patchouli/ に置いているものを写す */
+const others = fs
+  .readdirSync(plugins, { withFileTypes: true })
+  .filter((e) => e.isDirectory() && e.name.startsWith('patchouli-plugin-'))
+  .map((e) => path.join(plugins, e.name))
+  .filter((dir) => dir !== template && fs.existsSync(path.join(dir, 'patchouli', 'index.ts')))
 const rel = (p: string) => path.relative(process.cwd(), p)
 
 fs.rmSync(dest, { recursive: true, force: true })
@@ -93,6 +104,22 @@ const iconNames = (iconType.isUnion() ? iconType.types : [iconType])
 fs.writeFileSync(path.join(dest, 'icons.json'), `${JSON.stringify(iconNames, null, 2)}\n`)
 console.log(`本体のアイコン名 ${iconNames.length} 件を ${rel(path.join(dest, 'icons.json'))} に書いた`)
 
+// パッケージの版は SDK の版（WIT の版）にする
+const wit = fs.readFileSync(path.join(dest, 'wit', 'plugin.wit'), 'utf8')
+const sdkVersion = /^package patchouli:plugin@(\S+);/m.exec(wit)?.[1]
+if (!sdkVersion) throw new Error('wit/plugin.wit から SDK の版を読み取れない')
+const sdkPackage = path.join(dest, 'package.json')
+const { name, ...rest } = JSON.parse(fs.readFileSync(sdkPackage, 'utf8')) as { name: string }
+fs.writeFileSync(sdkPackage, `${JSON.stringify({ name, version: sdkVersion, ...rest }, null, 2)}\n`)
+
+for (const dir of others) {
+  const to = path.join(dir, 'patchouli')
+  fs.rmSync(to, { recursive: true, force: true })
+  fs.cpSync(dest, to, { recursive: true })
+}
+if (others.length)
+  console.log(`${name} ${sdkVersion} を ${others.map((dir) => rel(path.join(dir, 'patchouli'))).join('・')} にも写した`)
+
 const appPackage = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')) as {
   version: string
   dependencies: Record<string, string>
@@ -106,14 +133,16 @@ if (plugin.version !== version) {
   console.log(`${rel(manifest)} の版を ${version} にした`)
 }
 
-// 型の宣言と JSX の変換に使うパッケージは、本体と同じ版にする
+// 型の宣言と JSX の変換に使うパッケージは、使っているプラグインでは本体と同じ版にする
 const SOLID = ['solid-js', '@solidjs/web', '@solidjs/compiler']
-const packageFile = path.join(template, 'package.json')
-const pkg = JSON.parse(fs.readFileSync(packageFile, 'utf8')) as { devDependencies?: Record<string, string> }
 const want = Object.fromEntries(SOLID.map((n) => [n, appPackage.dependencies[n] ?? appPackage.devDependencies[n]]))
-if (SOLID.some((n) => pkg.devDependencies?.[n] !== want[n])) {
-  const deps = { ...pkg.devDependencies, ...want }
-  pkg.devDependencies = Object.fromEntries(Object.keys(deps).sort().map((n) => [n, deps[n]]))
+for (const dir of [template, ...others]) {
+  const packageFile = path.join(dir, 'package.json')
+  const pkg = JSON.parse(fs.readFileSync(packageFile, 'utf8')) as { devDependencies?: Record<string, string> }
+  const deps = pkg.devDependencies ?? {}
+  const stale = SOLID.filter((n) => n in deps && deps[n] !== want[n])
+  if (!stale.length) continue
+  pkg.devDependencies = { ...deps, ...Object.fromEntries(stale.map((n) => [n, want[n]])) }
   fs.writeFileSync(packageFile, `${JSON.stringify(pkg, null, 2)}\n`)
-  console.log(`${rel(packageFile)} の ${SOLID.join('・')} を本体と同じ版にした`)
+  console.log(`${rel(packageFile)} の ${stale.join('・')} を本体と同じ版にした`)
 }
