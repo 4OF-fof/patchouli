@@ -1763,9 +1763,11 @@ impl Registry {
         let root = self.root.as_ref().ok_or("ライブラリが開かれていません")?;
         let id = &self.plugins[i].manifest.id;
         let mut all = self.stored.write().map_err(|e| e.to_string())?;
-        let s = all.entry(id.clone()).or_default();
-        f(s);
-        s.write(&record::stored_path(root, id)?)
+        let mut next = all.get(id).cloned().unwrap_or_default();
+        f(&mut next);
+        next.write(&record::stored_path(root, id)?)?;
+        all.insert(id.clone(), next);
+        Ok(())
     }
 
     fn data(&self, i: usize, key: &str) -> Option<String> {

@@ -197,8 +197,13 @@ pub fn plugin_call(
     let cur = core.current();
     let t = Target::of(cur, &id)?;
     let found = with(cur, |l| found(l, std::slice::from_ref(&id)))?;
-    let (out, ran) =
-        t.runner(|r| r.format_call(&found[0].file(), plugin.as_deref(), &method, &args))?;
+    let env = env_of(core, &t.thumbs);
+    let (out, ran) = t.runner(|r| {
+        r.set_env(Some(env));
+        let res = r.format_call(&found[0].file(), plugin.as_deref(), &method, &args);
+        r.set_env(None);
+        res
+    })?;
     add_from_call(core, std::slice::from_ref(&id), None, ran)?;
     Ok(out)
 }
@@ -303,8 +308,8 @@ pub fn jobs() -> Vec<plugin::jobs::JobStatus> {
 }
 
 pub fn plugin_data(core: &Core, plugin: String, key: String) -> Result<Option<String>, String> {
-    let cur = core.current();
-    with_session(cur, |s| s.plugins.data_of(&plugin, &key))
+    let plugins = with_session(core.current(), |s| Ok(Arc::clone(&s.plugins)))?;
+    plugins.data_of(&plugin, &key)
 }
 
 pub fn set_plugin_data(
@@ -313,20 +318,18 @@ pub fn set_plugin_data(
     key: String,
     value: Option<String>,
 ) -> Result<(), String> {
-    let cur = core.current();
-    with_session(cur, |s| s.plugins.set_data_of(&plugin, &key, value))
+    let plugins = with_session(core.current(), |s| Ok(Arc::clone(&s.plugins)))?;
+    plugins.set_data_of(&plugin, &key, value)
 }
 
 pub fn plugin_settings(
     core: &Core,
     plugin: String,
 ) -> Result<serde_json::Map<String, Value>, String> {
-    let cur = core.current();
-    with_session(cur, |s| {
-        s.plugins
-            .settings_of(&plugin)
-            .ok_or_else(|| format!("プラグイン「{plugin}」は有効ではありません"))
-    })
+    let plugins = with_session(core.current(), |s| Ok(Arc::clone(&s.plugins)))?;
+    plugins
+        .settings_of(&plugin)
+        .ok_or_else(|| format!("プラグイン「{plugin}」は有効ではありません"))
 }
 
 fn models_of(core: &Core, plugin: &str) -> Result<Vec<plugin::models::ModelDecl>, String> {
@@ -353,11 +356,12 @@ pub fn cancel_plugin_models(plugin: String) {
 /// plugin: の URL のパスが指すファイルの中身と種類。ないものは None。
 pub fn plugin_file(core: &Core, uri_path: &str) -> Option<(Vec<u8>, &'static str)> {
     let (id, rest) = plugin::files::split(uri_path)?;
-    let body = core
+    let plugins = core
         .current()
         .0
         .lock()
         .ok()
-        .and_then(|g| g.as_ref()?.plugins.file(&id, &rest))?;
+        .and_then(|g| Some(Arc::clone(&g.as_ref()?.plugins)))?;
+    let body = plugins.file(&id, &rest)?;
     Some((body, plugin::files::mime_of(std::path::Path::new(&rest))))
 }

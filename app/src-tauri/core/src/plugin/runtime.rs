@@ -1,6 +1,7 @@
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::fs::{self, File as FsFile};
-use std::io::{Read, Seek, SeekFrom};
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
@@ -438,6 +439,8 @@ pub struct HostState {
     stop_seen: Option<Instant>,
     /// 秘匿ライブラリのファイルを、メディアの読み込みやコマンドに渡すために復号したもの。handle ごと。
     locals: HashMap<u32, store::Local>,
+    readers: HashMap<u32, store::Reader>,
+    writers: HashMap<u32, BufWriter<FsFile>>,
 }
 
 impl HostState {
@@ -475,6 +478,8 @@ impl HostState {
             job_targets: Vec::new(),
             stop_seen: None,
             locals: HashMap::new(),
+            readers: HashMap::new(),
+            writers: HashMap::new(),
         }
     }
 
@@ -582,6 +587,8 @@ impl HostState {
     /// メディアの読み込みやコマンドに渡すファイルの場所。秘匿ライブラリの中なら、一時フォルダに復号したもの。
     fn local(&mut self, f: &File) -> Result<PathBuf, String> {
         let path = self.readable(f)?.to_owned();
+        self.close_writer(f.handle)?;
+        self.readers.remove(&f.handle);
         if !store::sealed(&path) {
             return Ok(path);
         }
@@ -592,6 +599,49 @@ impl HostState {
         let p = l.path().to_owned();
         self.locals.insert(f.handle, l);
         Ok(p)
+    }
+
+    fn write_handle(&mut self, handle: u32, path: &Path, data: &[u8]) -> Result<(), String> {
+        let w = match self.writers.entry(handle) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => {
+                let file = fs::OpenOptions::new()
+                    .append(true)
+                    .open(path)
+                    .map_err(|e| e.to_string())?;
+                e.insert(BufWriter::new(file))
+            }
+        };
+        w.write_all(data).map_err(|e| e.to_string())
+    }
+
+    fn flush_writer(&mut self, handle: u32) -> Result<(), String> {
+        if let Some(w) = self.writers.get_mut(&handle) {
+            w.flush().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    fn close_writer(&mut self, handle: u32) -> Result<(), String> {
+        if let Some(mut w) = self.writers.remove(&handle) {
+            w.flush().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+
+    fn flush_writers(&mut self) -> Result<(), String> {
+        let mut first = None;
+        for (_, mut w) in self.writers.drain() {
+            if let Err(e) = w.flush()
+                && first.is_none()
+            {
+                first = Some(e.to_string());
+            }
+        }
+        match first {
+            Some(e) => Err(e),
+            None => Ok(()),
+        }
     }
 
     /// targets の何番目か。
@@ -729,14 +779,6 @@ impl HostState {
     }
 }
 
-fn append(path: &Path, data: &[u8]) -> Result<(), String> {
-    let mut file = fs::OpenOptions::new()
-        .append(true)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    std::io::Write::write_all(&mut file, data).map_err(|e| e.to_string())
-}
-
 impl WasiView for HostState {
     fn ctx(&mut self) -> WasiCtxView<'_> {
         WasiCtxView {
@@ -772,8 +814,9 @@ impl patchouli::plugin::commands::Host for HostState {
                 std::time::Duration::from_millis(u64::from(ms))
             })
             .min(commands::TIMEOUT_MAX);
+        let stop = self.stop_probe();
         let begun = Instant::now();
-        let out = commands::run(&path, &args, timeout, || self.stopping());
+        let out = commands::run(&path, &args, timeout, stop);
         self.outside += begun.elapsed();
         let out = out?;
         Ok(CommandOutput {
@@ -909,12 +952,20 @@ impl patchouli::plugin::host::Host for HostState {
             );
         }
         let path = self.readable(&f)?.to_owned();
+        self.flush_writer(f.handle)?;
         if let Ok(i) = self.note_target(&f)
             && !self.bases.contains_key(&i)
         {
             self.bases.insert(i, library::merge::file_body(&path)?);
         }
-        read(&path, offset, len)
+        let file = match self.readers.entry(f.handle) {
+            Entry::Occupied(e) => e.into_mut(),
+            Entry::Vacant(e) => {
+                let r = store::open(&path).map_err(|e| e.to_string())?;
+                e.insert(r)
+            }
+        };
+        read_from(file, offset, len)
     }
 
     fn write(&mut self, f: File, data: Vec<u8>) -> Result<(), String> {
@@ -926,15 +977,18 @@ impl patchouli::plugin::host::Host for HostState {
             .checked_sub(data.len() as u64)
             .ok_or("entries で返したサイズを超えて書き込もうとしました")?;
         self.outputs.insert(f.handle, rest);
-        append(self.path(&f)?, &data)?;
-        if rest == 0
-            && !data.is_empty()
-            && let Some(finished) = &self.finished
-        {
-            // 受け手が追いつくまで待つ。待っている時間は制限時間に数えない
-            let begun = Instant::now();
-            let _ = finished.send(f.handle as usize - 1);
-            self.outside += begun.elapsed();
+        let path = self.path(&f)?.to_owned();
+        self.write_handle(f.handle, &path, &data)?;
+        if rest == 0 {
+            self.close_writer(f.handle)?;
+            if !data.is_empty()
+                && let Some(finished) = &self.finished
+            {
+                // 受け手が追いつくまで待つ。待っている時間は制限時間に数えない
+                let begun = Instant::now();
+                let _ = finished.send(f.handle as usize - 1);
+                self.outside += begun.elapsed();
+            }
         }
         Ok(())
     }
@@ -983,14 +1037,17 @@ impl patchouli::plugin::host::Host for HostState {
     }
 
     fn image_size(&mut self, f: File) -> Option<types::Dimensions> {
-        let (width, height) = library::image_size(self.readable(&f).ok()?)?;
+        let path = self.readable(&f).ok()?.to_owned();
+        self.flush_writer(f.handle).ok()?;
+        let (width, height) = library::image_size(&path)?;
         Some(types::Dimensions { width, height })
     }
 
     fn image_thumbnail(&mut self, f: File, edge: u32) -> Result<Vec<u8>, String> {
-        let path = self.readable(&f)?;
+        let path = self.readable(&f)?.to_owned();
+        self.flush_writer(f.handle)?;
         let begun = Instant::now();
-        let png = thumb::shrink(path, edge);
+        let png = thumb::shrink(&path, edge);
         self.outside += begun.elapsed();
         png
     }
@@ -1172,6 +1229,7 @@ impl patchouli::plugin::items::Host for HostState {
         if let Some(n) = &name {
             library::check_name(n)?;
         }
+        self.close_writer(f.handle)?;
         self.added.push(f.handle);
         if let Some(sink) = self.job_sink() {
             let begun = Instant::now();
@@ -1191,6 +1249,7 @@ impl patchouli::plugin::items::Host for HostState {
         if self.added.contains(&source.handle) {
             return Err("このファイルはすでに使用されています".into());
         }
+        self.close_writer(source.handle)?;
         self.added.push(source.handle);
         self.actions.push(Action::Replace { target, path });
         Ok(())
@@ -1239,6 +1298,7 @@ impl patchouli::plugin::export::Host for HostState {
         if self.exported.is_some() {
             return Err("一度に書き出せるファイルは 1 件のみです".into());
         }
+        self.close_writer(f.handle)?;
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
@@ -1259,7 +1319,8 @@ impl patchouli::plugin::files::Host for HostState {
     }
 
     fn write(&mut self, f: File, data: Vec<u8>) -> Result<(), String> {
-        append(self.created(&f)?, &data)
+        let path = self.created(&f)?.to_owned();
+        self.write_handle(f.handle, &path, &data)
     }
 }
 
@@ -1397,7 +1458,7 @@ impl patchouli::plugin::search::Host for HostState {
         let begun = Instant::now();
         let v = embed::text("sentence similarity", &s);
         self.outside += begun.elapsed();
-        v
+        Ok(v?)
     }
 
     fn content(&mut self, s: String, limit: u32) -> Result<Vec<types::SimilarItem>, String> {
@@ -1420,8 +1481,7 @@ impl patchouli::plugin::search::Host for HostState {
     }
 }
 
-pub fn read(path: &Path, offset: u64, len: u32) -> Result<Vec<u8>, String> {
-    let mut file = store::open(path).map_err(|e| e.to_string())?;
+fn read_from(file: &mut store::Reader, offset: u64, len: u32) -> Result<Vec<u8>, String> {
     file.seek(SeekFrom::Start(offset))
         .map_err(|e| e.to_string())?;
     let mut buf = Vec::new();
@@ -1429,6 +1489,11 @@ pub fn read(path: &Path, offset: u64, len: u32) -> Result<Vec<u8>, String> {
         .read_to_end(&mut buf)
         .map_err(|e| e.to_string())?;
     Ok(buf)
+}
+
+pub fn read(path: &Path, offset: u64, len: u32) -> Result<Vec<u8>, String> {
+    let mut file = store::open(path).map_err(|e| e.to_string())?;
+    read_from(&mut file, offset, len)
 }
 
 fn to_wit(v: &Value) -> Option<types::SettingValue> {
@@ -1476,11 +1541,12 @@ fn component(engine: &Engine, wasm: &[u8]) -> Result<Component, String> {
     let bytes = engine
         .precompile_component(wasm)
         .map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("tmp");
+    let tmp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4().simple()));
     let saved = fs::create_dir_all(dir)
         .and_then(|_| fs::write(&tmp, [&key[..], &bytes].concat()))
         .and_then(|_| fs::rename(&tmp, &path));
     if let Err(e) = saved {
+        let _ = fs::remove_file(&tmp);
         log::warn!("コンパイルした WASM を残せない: {}: {e}", path.display());
     }
     unsafe { Component::deserialize(engine, &bytes) }.map_err(|e| e.to_string())
@@ -2213,6 +2279,8 @@ impl Runner {
         if !self.instances.contains_key(&i) {
             let Some(pre) = self.reg.plugins[i].wasm.as_ref() else {
                 let st = self.store.data_mut();
+                st.readers.clear();
+                st.writers.clear();
                 st.files.clear();
                 st.need.clear();
                 st.locals.clear();
@@ -2253,13 +2321,17 @@ impl Runner {
             .collect();
         let r = f(plugin, &mut self.store, handles);
         let st = self.store.data_mut();
+        let flushed = st.flush_writers();
+        st.readers.clear();
         st.files.clear();
         st.need.clear();
         st.locals.clear();
-        r.map_err(|e| {
+        let r = r.map_err(|e| {
             self.reset();
             failed(&id, &e)
-        })
+        })?;
+        flushed?;
+        Ok(r)
     }
 
     /// 止まったプラグインを作り直す。止まったあとの store には入れないので、store から作り直す。

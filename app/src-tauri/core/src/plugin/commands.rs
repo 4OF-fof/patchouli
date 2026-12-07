@@ -167,14 +167,38 @@ pub struct Output {
     pub stderr: String,
 }
 
+/// run で受け取る標準出力と標準エラー出力の、それぞれの上限。
+const OUTPUT_MAX: usize = 256 << 20;
+
 fn drain(r: Option<impl Read + Send + 'static>) -> JoinHandle<Vec<u8>> {
     std::thread::spawn(move || {
         let mut buf = Vec::new();
-        if let Some(mut r) = r {
-            let _ = r.read_to_end(&mut buf);
+        if let Some(r) = r {
+            let _ = r.take(OUTPUT_MAX as u64 + 1).read_to_end(&mut buf);
         }
         buf
     })
+}
+
+/// 子プロセスを、それが起動したプロセスごと止める。
+fn kill_tree(child: &mut Child) {
+    #[cfg(windows)]
+    for pid in descendants(child.id()) {
+        terminate(pid);
+    }
+    #[cfg(unix)]
+    kill_group(child.id(), "-KILL");
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+#[cfg(unix)]
+fn kill_group(pid: u32, signal: &str) {
+    let _ = Command::new("kill")
+        .args([signal, "--", &format!("-{pid}")])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// stopped が true を返したら、子プロセスを止める。
@@ -199,6 +223,11 @@ pub fn run(
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         c.creation_flags(CREATE_NO_WINDOW);
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        c.process_group(0);
+    }
     let mut child = c
         .spawn()
         .map_err(|e| format!("外部ツール「{name}」の実行に失敗しました：{e}"))?;
@@ -206,36 +235,39 @@ pub fn run(
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
     let start = Instant::now();
-    let mut halted = false;
-    let status = loop {
-        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
-            break Some(s);
+    // 子プロセスが終わっても、それが起動したプロセスが出力を開いたままのことがあるため、読み終わるまで待つ
+    let ended = loop {
+        match child.try_wait() {
+            Ok(Some(s)) if stdout.is_finished() && stderr.is_finished() => break Ok(s),
+            Ok(_) => {}
+            Err(e) => break Err(e.to_string()),
         }
-        halted = stopped();
-        if halted || start.elapsed() > timeout {
-            let _ = child.kill();
-            let _ = child.wait();
-            break None;
+        if stopped() {
+            break Err(format!("外部ツール「{name}」の処理を中止しました"));
+        }
+        if start.elapsed() > timeout {
+            break Err(format!(
+                "外部ツール「{name}」が {} 秒以内に終了しませんでした",
+                timeout.as_secs_f64()
+            ));
         }
         std::thread::sleep(Duration::from_millis(20));
     };
+    let status = ended.inspect_err(|_| kill_tree(&mut child))?;
     let stdout = stdout
         .join()
         .map_err(|_| format!("外部ツール「{name}」の出力の読み込みに失敗しました"))?;
     let stderr = stderr
         .join()
         .map_err(|_| format!("外部ツール「{name}」の出力の読み込みに失敗しました"))?;
-    if halted {
-        return Err(format!("外部ツール「{name}」の処理を中止しました"));
-    }
-    if status.is_none() {
+    if stdout.len().max(stderr.len()) > OUTPUT_MAX {
         return Err(format!(
-            "外部ツール「{name}」が {} 秒以内に終了しませんでした",
-            timeout.as_secs_f64()
+            "外部ツール「{name}」の出力が大きすぎます（{} MB まで）",
+            OUTPUT_MAX >> 20
         ));
     }
     Ok(Output {
-        code: status.and_then(|s| s.code()),
+        code: status.code(),
         stdout,
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
@@ -452,13 +484,7 @@ impl Drop for Resident {
             drop(self.job.take());
         }
         #[cfg(unix)]
-        {
-            let _ = Command::new("kill")
-                .args(["-TERM", "--", &format!("-{}", self.child.id())])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
-        }
+        kill_group(self.child.id(), "-TERM");
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

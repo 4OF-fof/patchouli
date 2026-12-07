@@ -1,7 +1,7 @@
 //! フック。取り込んだり変えたりしたものを 1 つずつ裏で、形式に合うプラグインのフックへ、プラグインの一覧の順に渡す。
 //! フックの中で書き換えたものは、ここへは入れない。
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -21,11 +21,34 @@ struct Job {
     event: HookEvent,
 }
 
-static QUEUE: Mutex<VecDeque<Job>> = Mutex::new(VecDeque::new());
+fn event_key(e: HookEvent) -> u8 {
+    match e {
+        HookEvent::Added => 0,
+        HookEvent::Changed => 1,
+        HookEvent::Edited => 2,
+    }
+}
+
+struct Queue {
+    order: VecDeque<Job>,
+    keys: HashSet<(String, u8)>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Queue {
+    fn new() -> Queue {
+        Queue {
+            order: VecDeque::new(),
+            keys: HashSet::new(),
+            stop: Arc::new(AtomicBool::new(false)),
+        }
+    }
+}
+
+static QUEUE: LazyLock<Mutex<Queue>> = LazyLock::new(|| Mutex::new(Queue::new()));
 /// いまフックに渡しているものの ID。
 static RUNNING: Mutex<Option<String>> = Mutex::new(None);
 static WORKING: AtomicBool = AtomicBool::new(false);
-static STOP: LazyLock<Arc<AtomicBool>> = LazyLock::new(|| Arc::new(AtomicBool::new(false)));
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,11 +86,14 @@ pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
     if jobs.is_empty() {
         return;
     }
-    STOP.store(false, Ordering::Relaxed);
     if let Ok(mut q) = QUEUE.lock() {
+        if q.stop.load(Ordering::Acquire) {
+            q.stop = Arc::new(AtomicBool::new(false));
+        }
+        let ek = event_key(event);
         for id in jobs {
-            if !q.iter().any(|j| j.id == id && j.event == event) {
-                q.push_back(Job { session, id, event });
+            if q.keys.insert((id.clone(), ek)) {
+                q.order.push_back(Job { session, id, event });
             }
         }
     }
@@ -80,14 +106,19 @@ pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
 
 /// 待っているものと、いま渡しているものの ID。
 pub fn pending() -> Vec<String> {
-    let mut out: Vec<String> = RUNNING
-        .lock()
-        .ok()
-        .and_then(|r| r.clone())
-        .into_iter()
-        .collect();
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    if let Some(id) = RUNNING.lock().ok().and_then(|r| r.clone())
+        && seen.insert(id.clone())
+    {
+        out.push(id);
+    }
     if let Ok(q) = QUEUE.lock() {
-        out.extend(q.iter().map(|j| j.id.clone()));
+        for j in &q.order {
+            if seen.insert(j.id.clone()) {
+                out.push(j.id.clone());
+            }
+        }
     }
     out
 }
@@ -95,9 +126,10 @@ pub fn pending() -> Vec<String> {
 /// 待っているものを捨て、動いているフックを止める。
 pub fn stop() {
     if let Ok(mut q) = QUEUE.lock() {
-        q.clear();
+        q.order.clear();
+        q.keys.clear();
+        q.stop.store(true, Ordering::Release);
     }
-    STOP.store(true, Ordering::Relaxed);
     crate::news::work_changed();
 }
 
@@ -115,14 +147,15 @@ pub static WORK: Kind = Kind {
 fn work(core: &Core) {
     let mut runner: Option<Runner> = None;
     loop {
-        let job = QUEUE
-            .lock()
-            .ok()
-            .and_then(|mut q| crate::priority::take(&mut q, |s, j| s.of(&j.id)));
-        let Some(job) = job else {
+        let next = QUEUE.lock().ok().and_then(|mut q| {
+            let job = crate::priority::take_first(&mut q.order, |j| &j.id)?;
+            q.keys.remove(&(job.id.clone(), event_key(job.event)));
+            Some((job, Arc::clone(&q.stop)))
+        });
+        let Some((job, stop)) = next else {
             WORKING.store(false, Ordering::Release);
             // 止めたあとに入ったものは、ここで拾う
-            let more = QUEUE.lock().is_ok_and(|q| !q.is_empty());
+            let more = QUEUE.lock().is_ok_and(|q| !q.order.is_empty());
             if more && !WORKING.swap(true, Ordering::AcqRel) {
                 continue;
             }
@@ -132,7 +165,7 @@ fn work(core: &Core) {
             *r = Some(job.id.clone());
         }
         crate::news::work_changed();
-        run(core, &mut runner, &job);
+        run(core, &mut runner, &job, &stop);
         if let Ok(mut r) = RUNNING.lock() {
             *r = None;
         }
@@ -140,7 +173,7 @@ fn work(core: &Core) {
     }
 }
 
-fn run(core: &Core, runner: &mut Option<Runner>, job: &Job) {
+fn run(core: &Core, runner: &mut Option<Runner>, job: &Job, stop: &Arc<AtomicBool>) {
     let cur = core.current();
     let Ok(Some((reg, thumbs))) = with_session(cur, |s| {
         Ok((s.id == job.session).then(|| (Arc::clone(&s.plugins), s.thumbs.clone())))
@@ -154,15 +187,12 @@ fn run(core: &Core, runner: &mut Option<Runner>, job: &Job) {
     let hooks = reg.hooks_for(job.event, &first.ext, first.note);
     let r = match runner {
         Some(r) if Arc::ptr_eq(r.registry(), &reg) => r,
-        _ => {
-            let mut r = Runner::new(Arc::clone(&reg));
-            r.set_stop(Arc::clone(&STOP));
-            runner.insert(r)
-        }
+        _ => runner.insert(Runner::new(Arc::clone(&reg))),
     };
+    r.set_stop(Arc::clone(stop));
     r.set_env(Some(env_of(core, &thumbs)));
     for i in hooks {
-        if STOP.load(Ordering::Relaxed) {
+        if stop.load(Ordering::Acquire) {
             break;
         }
         let Ok(t) = Target::any(cur, &job.id) else {
@@ -185,7 +215,7 @@ fn run(core: &Core, runner: &mut Option<Runner>, job: &Job) {
                 Ok(a) => a.failed,
                 Err(e) => vec![e],
             },
-            Err(_) if STOP.load(Ordering::Relaxed) => break,
+            Err(_) if stop.load(Ordering::Acquire) => break,
             Err(e) => vec![e],
         };
         for e in failed {

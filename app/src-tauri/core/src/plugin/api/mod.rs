@@ -150,6 +150,12 @@ impl Found {
 }
 
 pub fn found(l: &Library, ids: &[String]) -> Result<Vec<Found>, String> {
+    let folders = if ids.is_empty() {
+        Vec::new()
+    } else {
+        l.cache().folders().unwrap_or_default()
+    };
+    let refs = Refs::new(&folders);
     ids.iter()
         .map(|id| {
             let (path, ext, note) = l.file(id)?;
@@ -157,7 +163,7 @@ pub fn found(l: &Library, ids: &[String]) -> Result<Vec<Found>, String> {
                 path: path.to_owned(),
                 ext,
                 note,
-                info: l.stored(id)?.map(|it| info_of(l, it)),
+                info: l.stored(id)?.map(|it| info_in(&refs, it)),
             })
         })
         .collect()

@@ -6,6 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -81,6 +82,7 @@ fn dir_of(id: &str) -> Result<PathBuf, String> {
 struct Running {
     cancel: Arc<AtomicBool>,
     progress: Option<Progress>,
+    forget: bool,
 }
 
 static RUNNING: Mutex<BTreeMap<String, Running>> = Mutex::new(BTreeMap::new());
@@ -115,10 +117,15 @@ pub struct State {
 }
 
 pub fn state(id: &str, decls: &[ModelDecl]) -> State {
+    let (downloading, progress) = {
+        let run = running();
+        match run.get(id) {
+            Some(r) => (true, r.progress.clone()),
+            None => (false, None),
+        }
+    };
     let dir = dir_of(id).ok();
     let at = |d: &ModelDecl| dir.as_ref().map(|r| r.join(&d.name));
-    let run = running();
-    let now = run.get(id);
     State {
         files: decls
             .iter()
@@ -132,8 +139,8 @@ pub fn state(id: &str, decls: &[ModelDecl]) -> State {
             .iter()
             .map(|d| at(d).map_or(d.size, |p| download::need(&d.asset(), &p)))
             .sum(),
-        downloading: now.is_some(),
-        progress: now.and_then(|r| r.progress.clone()),
+        downloading,
+        progress,
     }
 }
 
@@ -170,7 +177,10 @@ struct Finish<'a> {
 
 impl Drop for Finish<'_> {
     fn drop(&mut self) {
-        running().remove(self.id);
+        let forget = running().remove(self.id).is_some_and(|r| r.forget);
+        if forget && let Ok(dir) = dir_of(self.id) {
+            let _ = fs::remove_dir_all(dir);
+        }
         tell(self.core, self.id, self.decls);
     }
 }
@@ -206,6 +216,7 @@ pub fn download(core: &Core, id: &str, decls: &[ModelDecl]) -> Result<(), String
             Running {
                 cancel: Arc::clone(&cancel),
                 progress: None,
+                forget: false,
             },
         );
     }
@@ -223,8 +234,12 @@ pub fn download(core: &Core, id: &str, decls: &[ModelDecl]) -> Result<(), String
             .map(|(d, to)| download::need(&d.asset(), to))
             .sum(),
     )?;
+    const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+    let mut last: Option<Instant> = None;
     for (d, to) in todo {
         download::download(&d.asset(), &to, &cancel, &mut |p| {
+            let done = p.done >= p.total;
+            let emit = done || last.is_none_or(|t| t.elapsed() >= PROGRESS_EVERY);
             if let Some(r) = running().get_mut(id) {
                 r.progress = Some(Progress {
                     file: p.file.to_owned(),
@@ -232,7 +247,10 @@ pub fn download(core: &Core, id: &str, decls: &[ModelDecl]) -> Result<(), String
                     total: p.total,
                 });
             }
-            tell(core, id, decls);
+            if emit {
+                last = Some(Instant::now());
+                tell(core, id, decls);
+            }
         })?;
     }
     Ok(())
@@ -247,8 +265,17 @@ pub fn cancel(id: &str) {
 
 /// プラグインを消したときに、ダウンロードしたものも消す。
 pub fn forget(id: &str) {
-    cancel(id);
-    if let Ok(dir) = dir_of(id) {
+    let active = {
+        let mut run = running();
+        if let Some(r) = run.get_mut(id) {
+            r.cancel.store(true, Ordering::Relaxed);
+            r.forget = true;
+            true
+        } else {
+            false
+        }
+    };
+    if !active && let Ok(dir) = dir_of(id) {
         let _ = fs::remove_dir_all(dir);
     }
 }

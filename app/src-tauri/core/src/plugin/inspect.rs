@@ -3,7 +3,8 @@
 //! inspect は applies で素材に節を足すかを決め、read.metadata を持つプラグインは名前・タグ・メモ・置き場が変わったときにも決め直す。
 //! URL の details は、詳細を開くたびに裏で取り直す。
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -12,7 +13,7 @@ use serde::Serialize;
 
 use crate::Core;
 use crate::background::{self, Policy, Scene};
-use crate::library::cache::{Cache, Row as CacheRow, Saved, Sig};
+use crate::library::cache::{Cache, Saved, Sig};
 use crate::library::{Library, StoredItem};
 use crate::link;
 use crate::ops::Refs;
@@ -23,7 +24,7 @@ use crate::session::with_session;
 use crate::thumb::fnv;
 
 /// 結果の種類。写しの kind に入れる。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
     Details,
     Inspect,
@@ -180,37 +181,59 @@ struct Task {
     tell: bool,
 }
 
-impl Task {
-    fn same(&self, other: &Task) -> bool {
-        self.item.id == other.item.id && self.plugin == other.plugin && self.kind == other.kind
+type TaskKey = (String, String, Kind);
+
+struct Queue {
+    order: VecDeque<TaskKey>,
+    tasks: HashMap<TaskKey, Task>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Queue {
+    fn new() -> Queue {
+        Queue {
+            order: VecDeque::new(),
+            tasks: HashMap::new(),
+            stop: Arc::new(AtomicBool::new(false)),
+        }
     }
 }
 
-static QUEUE: Mutex<VecDeque<Task>> = Mutex::new(VecDeque::new());
+static QUEUE: LazyLock<Mutex<Queue>> = LazyLock::new(|| Mutex::new(Queue::new()));
 /// いま渡しているものの ID。
 static RUNNING: Mutex<Option<String>> = Mutex::new(None);
 static WORKING: AtomicBool = AtomicBool::new(false);
-static STOP: LazyLock<Arc<AtomicBool>> = LazyLock::new(|| Arc::new(AtomicBool::new(false)));
 
 /// 開いているライブラリのうち、結果がないか古いものを待ち行列に入れる。
 pub fn plan(core: &Core) {
-    plan_rows(core, |c| Ok(c.rows()?.into_values().collect()));
+    plan_rows(core, None);
 }
 
 /// ids の素材のうち、結果がないか古いものを待ち行列に入れる。
 pub fn plan_ids(core: &Core, ids: &[String]) {
     if !ids.is_empty() {
-        plan_rows(core, |c| c.rows_by_id(ids));
+        plan_rows(core, Some(ids));
     }
 }
 
-fn plan_rows(core: &Core, rows: impl FnOnce(&Cache) -> Result<Vec<CacheRow>, String>) {
+fn plan_rows(core: &Core, ids: Option<&[String]>) {
     let Ok((session, reg, cache)) = with_session(core.current(), |s| {
         Ok((s.id, Arc::clone(&s.plugins), s.lib.cache()))
     }) else {
         return;
     };
-    let found = rows(&cache).and_then(|rows| Ok((rows, cache.result_marks()?, cache.folders()?)));
+    let found = match ids {
+        Some(ids) => cache
+            .rows_by_id(ids)
+            .and_then(|rows| Ok((rows, cache.result_marks_for(ids)?, cache.folders()?))),
+        None => cache.rows().and_then(|rows| {
+            Ok((
+                rows.into_values().collect(),
+                cache.result_marks()?,
+                cache.folders()?,
+            ))
+        }),
+    };
     let (rows, mut marks, folders) = match found {
         Ok(x) => x,
         Err(e) => {
@@ -259,16 +282,22 @@ fn enqueue(core: &Core, tasks: Vec<Task>) {
     if tasks.is_empty() {
         return;
     }
-    STOP.store(false, Ordering::Relaxed);
     if let Ok(mut q) = QUEUE.lock() {
+        if q.stop.load(Ordering::Acquire) {
+            q.stop = Arc::new(AtomicBool::new(false));
+        }
         for mut t in tasks {
+            let key = (t.item.id.clone(), t.plugin.clone(), t.kind);
             // 待っている間に名前やタグが変わったものは、新しいほうで置き換える
-            match q.iter_mut().find(|x| x.same(&t)) {
-                Some(x) => {
-                    t.tell |= x.tell;
-                    *x = t;
+            match q.tasks.entry(key.clone()) {
+                Entry::Occupied(mut e) => {
+                    t.tell |= e.get().tell;
+                    e.insert(t);
                 }
-                None => q.push_back(t),
+                Entry::Vacant(e) => {
+                    e.insert(t);
+                    q.order.push_back(key);
+                }
             }
         }
     }
@@ -281,16 +310,17 @@ fn enqueue(core: &Core, tasks: Vec<Task>) {
 
 /// 待っているものと、いま渡しているものの ID。
 pub fn pending() -> Vec<String> {
-    let mut out: Vec<String> = RUNNING
-        .lock()
-        .ok()
-        .and_then(|r| r.clone())
-        .into_iter()
-        .collect();
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    if let Some(id) = RUNNING.lock().ok().and_then(|r| r.clone())
+        && seen.insert(id.clone())
+    {
+        out.push(id);
+    }
     if let Ok(q) = QUEUE.lock() {
-        for t in q.iter() {
-            if !out.contains(&t.item.id) {
-                out.push(t.item.id.clone());
+        for k in &q.order {
+            if seen.insert(k.0.clone()) {
+                out.push(k.0.clone());
             }
         }
     }
@@ -300,9 +330,10 @@ pub fn pending() -> Vec<String> {
 /// 待っているものを捨て、動いている details と inspect を止める。
 pub fn stop() {
     if let Ok(mut q) = QUEUE.lock() {
-        q.clear();
+        q.order.clear();
+        q.tasks.clear();
+        q.stop.store(true, Ordering::Release);
     }
-    STOP.store(true, Ordering::Relaxed);
     crate::news::work_changed();
 }
 
@@ -323,23 +354,29 @@ fn work(core: &Core) {
     let mut served: HashMap<String, u64> = HashMap::new();
     let mut tick = 0;
     loop {
-        let task = QUEUE.lock().ok().and_then(|mut q| {
-            priority::take(&mut q, |s, t| {
-                let p = if t.tell {
-                    Priority::High
-                } else {
-                    s.of(&t.item.id)
-                };
-                (p, served.get(&t.plugin).copied().unwrap_or(0))
-            })
+        let next = QUEUE.lock().ok().and_then(|mut q| {
+            let key = {
+                let Queue { order, tasks, .. } = &mut *q;
+                priority::take(order, |s, k| {
+                    let t = &tasks[k];
+                    let p = if t.tell {
+                        Priority::High
+                    } else {
+                        s.of(&t.item.id)
+                    };
+                    (p, served.get(&t.plugin).copied().unwrap_or(0))
+                })?
+            };
+            let task = q.tasks.remove(&key)?;
+            Some((task, Arc::clone(&q.stop)))
         });
-        if let Some(t) = &task {
+        if let Some((t, _)) = &next {
             tick += 1;
             served.insert(t.plugin.clone(), tick);
         }
-        let Some(task) = task else {
+        let Some((task, stop)) = next else {
             WORKING.store(false, Ordering::Release);
-            let more = QUEUE.lock().is_ok_and(|q| !q.is_empty());
+            let more = QUEUE.lock().is_ok_and(|q| !q.order.is_empty());
             if more && !WORKING.swap(true, Ordering::AcqRel) {
                 continue;
             }
@@ -349,7 +386,7 @@ fn work(core: &Core) {
             *r = Some(task.item.id.clone());
         }
         crate::news::work_changed();
-        run(core, &mut runner, &task);
+        run(core, &mut runner, &task, &stop);
         if let Ok(mut r) = RUNNING.lock() {
             *r = None;
         }
@@ -364,7 +401,7 @@ struct News<'a> {
     rows: &'a [Row],
 }
 
-fn run(core: &Core, runner: &mut Option<Runner>, task: &Task) {
+fn run(core: &Core, runner: &mut Option<Runner>, task: &Task, stop: &Arc<AtomicBool>) {
     let Ok(Some((reg, cache))) = with_session(core.current(), |s| {
         Ok((s.id == task.session).then(|| (Arc::clone(&s.plugins), s.lib.cache())))
     }) else {
@@ -379,12 +416,9 @@ fn run(core: &Core, runner: &mut Option<Runner>, task: &Task) {
     };
     let r = match runner {
         Some(r) if Arc::ptr_eq(r.registry(), &reg) => r,
-        _ => {
-            let mut r = Runner::new(Arc::clone(&reg));
-            r.set_stop(Arc::clone(&STOP));
-            runner.insert(r)
-        }
+        _ => runner.insert(Runner::new(Arc::clone(&reg))),
     };
+    r.set_stop(Arc::clone(stop));
     let made = cache.results(&task.item.id).and_then(|saved| {
         let prev = saved.into_iter().find(|x| w.is(&x.plugin, &x.kind));
         make(r, &cache, &task.item, &w, prev, task.tell)
@@ -403,7 +437,7 @@ fn run(core: &Core, runner: &mut Option<Runner>, task: &Task) {
                 );
             }
         }
-        Err(e) if !STOP.load(Ordering::Relaxed) => {
+        Err(e) if !stop.load(Ordering::Acquire) => {
             log::warn!(
                 "{} に失敗した（{}・{}）: {e}",
                 w.kind.key(),

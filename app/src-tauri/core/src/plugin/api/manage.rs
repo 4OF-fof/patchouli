@@ -95,14 +95,14 @@ pub fn stop_hooks() {
 }
 
 pub fn plugins(core: &Core) -> Result<plugin::PluginReport, String> {
-    let cur = core.current();
-    with_session(cur, |s| {
-        let mut r = s.plugins.report();
-        for p in &mut r.plugins {
-            p.follow.latest = s.latest.get(&p.id).cloned();
-        }
-        Ok(r)
-    })
+    let (plugins, latest) = with_session(core.current(), |s| {
+        Ok((Arc::clone(&s.plugins), s.latest.clone()))
+    })?;
+    let mut r = plugins.report();
+    for p in &mut r.plugins {
+        p.follow.latest = latest.get(&p.id).cloned();
+    }
+    Ok(r)
 }
 
 /// 取ってきて、入れるかを確かめてもらっているもの。
@@ -399,9 +399,9 @@ pub fn set_plugin_setting(
 ) -> Result<(), String> {
     let cur = core.current();
     let (plugins, thumbs, cache) = with_session(cur, |s| {
-        s.plugins.set_setting(&id, &key, &value)?;
         Ok((Arc::clone(&s.plugins), s.thumbs.clone(), s.lib.cache()))
     })?;
+    plugins.set_setting(&id, &key, &value)?;
     let reads = cache.thumb_reads()?;
     if !reads.values().any(|r| r.contains_key(&key)) {
         return Ok(());
