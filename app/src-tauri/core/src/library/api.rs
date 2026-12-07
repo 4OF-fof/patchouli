@@ -769,11 +769,9 @@ pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>
 
 /// 削除済みのものを OS のごみ箱へ移す。keys が None ならすべて移す。
 pub fn purge_trashed(core: &Core, keys: Option<Vec<String>>) -> Result<(), String> {
-    let cur = core.current();
-    let r = with(cur, |l| match &keys {
-        Some(keys) => l.purge(keys),
-        None => l.empty_trash(),
-    });
+    let purge = with(core.current(), |l| l.start_purge(keys.as_deref()))?;
+    core.emit("trash-changed", ());
+    let r = background::run(&trash::WORK, || purge.run());
     core.emit("trash-changed", ());
     r
 }

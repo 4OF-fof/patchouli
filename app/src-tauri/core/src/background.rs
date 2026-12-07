@@ -68,13 +68,23 @@ impl Drop for Running {
     }
 }
 
-pub fn spawn(kind: &'static Kind, f: impl FnOnce() + Send + 'static) {
+fn start(kind: &'static Kind) -> Running {
     *count(&mut running(), kind) += 1;
-    let running = Running(kind);
+    Running(kind)
+}
+
+pub fn spawn(kind: &'static Kind, f: impl FnOnce() + Send + 'static) {
+    let running = start(kind);
     std::thread::spawn(move || {
         let _running = running;
         f();
     });
+}
+
+/// 呼んだスレッドで動かし、結果を返す。halt での扱いは spawn と同じ。
+pub fn run<T>(kind: &'static Kind, f: impl FnOnce() -> T) -> T {
+    let _running = start(kind);
+    f()
 }
 
 /// scene で止めるものを止め、止めたものと待つものが終わるのを limit まで待つ。終わったら true。

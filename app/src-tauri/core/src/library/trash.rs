@@ -1,8 +1,11 @@
 //! 削除済み。削除した項目を 1 件ずつ `.patchouli/trash/<名前>/` に移しておき、元のフォルダに戻すか、
 //! 完全に削除するときにフォルダごと OS のごみ箱へ移す。OS のごみ箱から戻せば、削除済みにも戻る。
 
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
@@ -12,6 +15,7 @@ use super::{
     Library, Place, STATE_DIR, StoredItem, check_name, folder, free_path, logged, meta_path,
     numbered, read_json, write_file,
 };
+use crate::background::{Kind, Policy, Scene};
 use crate::store;
 use crate::thumb::custom;
 
@@ -22,6 +26,26 @@ const RECORD: &str = ".trash.json";
 const CUSTOM: &str = ".thumbnails";
 /// 一覧に出すために写した、削除したときのサムネイル。
 const THUMB: &str = ".thumb.png";
+/// OS のごみ箱へ一度に移す数。アプリを終えるときは、この区切りで止める。
+const PURGE_STEP: usize = 10;
+
+/// 完全に削除する処理。
+pub static WORK: Kind = Kind {
+    stop: |_| QUIT.store(true, Ordering::Relaxed),
+    policy: |s| match s {
+        Scene::Plugins { .. } => Policy::Keep,
+        Scene::Library => Policy::Wait,
+        Scene::Exit => Policy::Stop,
+    },
+};
+static QUIT: AtomicBool = AtomicBool::new(false);
+
+/// 完全に削除している途中のもの。終わるまで、削除済みにないものとして扱う。
+static PURGING: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+fn purging() -> MutexGuard<'static, BTreeSet<PathBuf>> {
+    PURGING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,9 +81,9 @@ fn dir_of(root: &Path) -> PathBuf {
     root.join(STATE_DIR).join(DIR)
 }
 
-/// 削除済みの 1 件のフォルダそのものか。
+/// 削除済みの 1 件のフォルダそのものか。完全に削除している途中のものは除く。
 pub fn is_entry(root: &Path, path: &Path) -> bool {
-    path.parent() == Some(dir_of(root).as_path())
+    path.parent() == Some(dir_of(root).as_path()) && !purging().contains(path)
 }
 
 fn place_of(root: &Path, path: &Path) -> String {
@@ -103,11 +127,15 @@ fn err(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
 /// 読んでいるあいだほかの操作を止めないよう、開いている Library を借りずに読む。
 pub fn list(root: &Path) -> Result<Vec<Trashed>, String> {
     let base = dir_of(root);
-    let rd = match store::read_dir(&base) {
+    let mut rd = match store::read_dir(&base) {
         Ok(rd) => rd,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(format!("{}: {e}", base.display())),
     };
+    {
+        let gone = purging();
+        rd.retain(|e| !gone.contains(&e.path));
+    }
     let mut list: Vec<Trashed> = rd
         .into_iter()
         .filter(|e| e.is_dir())
@@ -164,7 +192,10 @@ impl Library {
             .ok_or_else(|| format!("{} の名前を取得できません", path.display()))?
             .to_owned();
         let base = dir_of(&self.root);
-        let key = numbered(&name.to_string_lossy(), |n| store::exists(&base.join(n)));
+        let key = numbered(&name.to_string_lossy(), |n| {
+            let p = base.join(n);
+            store::exists(&p) || purging().contains(&p)
+        });
         let dir = base.join(&key);
         store::create_dir_all(&dir).map_err(err(&dir))?;
         let r = self.fill_trash(&dir, &path, note, &name, row.item);
@@ -227,6 +258,9 @@ impl Library {
     pub fn restore(&mut self, key: &str) -> Result<StoredItem, String> {
         check_name(key)?;
         let dir = dir_of(&self.root).join(key);
+        if purging().contains(&dir) {
+            return Err(format!("{} が見つかりません", dir.display()));
+        }
         let r = read_record(&dir)?;
         let name = r
             .item
@@ -288,34 +322,57 @@ impl Library {
         Ok(row.item)
     }
 
-    /// 削除済みのものを OS のごみ箱へ移す。
-    pub fn purge(&self, keys: &[String]) -> Result<(), String> {
+    /// 完全に削除するものを削除済みの一覧から外す。keys が None ならすべて外す。OS のごみ箱へは、返したものの run で移す。
+    pub fn start_purge(&self, keys: Option<&[String]>) -> Result<Purge, String> {
         let base = dir_of(&self.root);
-        let mut paths = Vec::new();
-        for k in keys {
-            check_name(k)?;
-            let p = base.join(k);
-            if store::exists(&p) {
-                paths.push(p);
+        let mut paths: Vec<PathBuf> = match keys {
+            Some(keys) => {
+                for k in keys {
+                    check_name(k)?;
+                }
+                let all = keys.iter().map(|k| base.join(k));
+                all.filter(|p| store::exists(p)).collect()
+            }
+            None => match store::read_dir(&base) {
+                Ok(rd) => rd.into_iter().map(|e| e.path).collect(),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+                Err(e) => return Err(format!("{}: {e}", base.display())),
+            },
+        };
+        let mut gone = purging();
+        paths.retain(|p| gone.insert(p.clone()));
+        Ok(Purge { base, paths })
+    }
+}
+
+/// 完全に削除するもの。手放すと、移せずに残ったものが削除済みの一覧に戻る。
+pub struct Purge {
+    base: PathBuf,
+    paths: Vec<PathBuf>,
+}
+
+impl Purge {
+    /// OS のごみ箱へ移す。数が多いと長くかかるので、開いている Library を借りずに呼ぶ。
+    /// 移せないものがあれば、ほかを移してから失敗にする。
+    pub fn run(self) -> Result<(), String> {
+        let mut failed = None;
+        for paths in self.paths.chunks(PURGE_STEP) {
+            if QUIT.load(Ordering::Relaxed) {
+                break;
+            }
+            if let Err(e) = store::trash(paths) {
+                failed.get_or_insert(e);
             }
         }
-        if paths.is_empty() {
-            return Ok(());
-        }
-        store::trash(&paths).map_err(err(&base))
+        failed.map_or(Ok(()), |e| Err(err(&self.base)(e)))
     }
+}
 
-    /// 削除済みのものをすべて OS のごみ箱へ移す。
-    pub fn empty_trash(&self) -> Result<(), String> {
-        let base = dir_of(&self.root);
-        let paths: Vec<PathBuf> = match store::read_dir(&base) {
-            Ok(rd) => rd.into_iter().map(|e| e.path).collect(),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) => return Err(format!("{}: {e}", base.display())),
-        };
-        if paths.is_empty() {
-            return Ok(());
+impl Drop for Purge {
+    fn drop(&mut self) {
+        let mut gone = purging();
+        for p in &self.paths {
+            gone.remove(p);
         }
-        store::trash(&paths).map_err(err(&base))
     }
 }
