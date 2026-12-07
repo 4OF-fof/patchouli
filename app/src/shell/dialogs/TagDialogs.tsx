@@ -9,6 +9,8 @@ export interface TagMergeDialogProps {
   count: number
   /** 両方のタグに概要があり、どちらを残すか選んでもらうとき */
   covers?: boolean
+  /** 秘匿ライブラリを開いているとき。残さない概要はごみ箱に移さず、直接消す */
+  sealed?: boolean
   onMerge: (keepFrom: boolean) => void
   onRename: (to: string) => void
   onClose: () => void
@@ -47,7 +49,9 @@ export function TagMergeDialog(props: TagMergeDialogProps) {
               { value: 'from', label: `「# ${props.from}」の概要` },
             ]}
           />
-          <span class={styles.hint}>残さない概要はごみ箱に移動します</span>
+          <span class={styles.hint}>
+            {props.sealed ? '残さない概要は完全に削除します' : '残さない概要はごみ箱に移動します'}
+          </span>
         </div>
       </Show>
       <div class={styles.rename}>
@@ -68,6 +72,8 @@ export function TagMergeDialog(props: TagMergeDialogProps) {
 
 export interface TagGoneDialogProps {
   tag: string
+  /** 秘匿ライブラリを開いているとき。概要はごみ箱に移さず、直接消す */
+  sealed?: boolean
   onDelete: () => void
   onClose: () => void
 }
@@ -78,7 +84,7 @@ export function TagGoneDialog(props: TagGoneDialogProps) {
     <ConfirmDialog
       open
       title={`「# ${props.tag}」が付いた項目がなくなりました`}
-      description="このタグの概要を削除しますか？ 概要はごみ箱に移動します。"
+      description={`このタグの概要を削除しますか？ ${props.sealed ? 'この操作は元に戻せません。' : '概要はごみ箱に移動します。'}`}
       confirmLabel="削除"
       danger
       onConfirm={props.onDelete}

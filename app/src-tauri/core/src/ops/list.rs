@@ -534,7 +534,7 @@ pub const OPS: &[Op] = &[
         cli: &["folder", "delete"],
         permission: "delete.item",
         reach: Reach::Library,
-        summary: "拡張フォルダを削除。中身はひとつ上のフォルダに移動し、フォルダはごみ箱に移動します。印のないフォルダは削除できません",
+        summary: "拡張フォルダを削除。中身はひとつ上のフォルダに移動し、フォルダはごみ箱に移動します（秘匿ライブラリでは完全に削除します）。印のないフォルダは削除できません",
         params: &[FOLDER],
     },
     Op {

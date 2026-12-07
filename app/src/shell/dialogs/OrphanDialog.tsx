@@ -40,6 +40,8 @@ function Row(props: { orphan: Orphan; onRelink: (to: string) => void; onDiscard:
 
 export interface OrphanDialogProps {
   orphans: Orphan[]
+  /** 秘匿ライブラリを開いているとき。メタ情報はごみ箱に移さず、直接消す */
+  sealed?: boolean
   onRelink: (meta: string, to: string) => void
   onDiscard: (meta: string) => void
   onClose: () => void
@@ -52,7 +54,7 @@ export function OrphanDialog(props: OrphanDialogProps) {
       open
       class={styles.wide}
       title={`参照先が見つからないメタ情報が ${props.orphans.length} 件あります`}
-      description="名前を変更した素材やフォルダに再リンクするか、削除します。削除したメタ情報はごみ箱に移動します。"
+      description={`名前を変更した素材やフォルダに再リンクするか、削除します。${props.sealed ? '削除したメタ情報は元に戻せません。' : '削除したメタ情報はごみ箱に移動します。'}`}
       onClose={props.onClose}
       actions={<Button onClick={() => props.onClose()}>保留</Button>}
     >

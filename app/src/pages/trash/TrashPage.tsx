@@ -1,5 +1,5 @@
 import { Show, createMemo } from 'solid-js'
-import { useEdits, useLibrary } from '../../app/services'
+import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { createSelection } from '../../app/selection'
 import type { Trashed } from '../../backend'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
@@ -32,11 +32,12 @@ const caption = (t: Trashed) => (
  * 選択はほかの画面の項目と混ざらないよう、この画面で別に持つ。
  */
 export function TrashPage() {
+  const backend = useBackend()
   const { trashed } = useLibrary()
   const { restoreTrashed, purgeTrashed } = useEdits()
   const overlay = useOverlay()
   const active = useActive()
-  const sel = createSelection(purgeTrashed && ((keys) => void purge(keys)))
+  const sel = createSelection(purgeTrashed && (() => void purge(picked())))
   // カードの ID は削除済みの中の名前にする。同じ ID の項目が 2 つ残っていることもある
   const cards = createMemo(() => trashed().map((t) => ({ ...t.item, id: t.key })))
   const byKey = createMemo(() => new Map(trashed().map((t) => [t.key, t])))
@@ -48,13 +49,23 @@ export function TrashPage() {
     await restoreTrashed?.(keys)
   }
   const purge = async (keys: string[]) => {
+    if (!keys.length) return
+    const ok =
+      !backend.sealed ||
+      (await overlay.confirm({
+        title: keys.length > 1 ? `${keys.length} 件の項目を完全に削除しますか？` : '項目を完全に削除しますか？',
+        description: 'この操作は元に戻せません',
+        confirmLabel: '完全に削除',
+        danger: true,
+      }))
+    if (!ok) return
     sel.clear()
     await purgeTrashed?.(keys)
   }
   const purgeAll = async () => {
     const ok = await overlay.confirm({
       title: `削除済みの ${trashed().length} 件をすべて完全に削除しますか？`,
-      description: 'OS のごみ箱に移動します',
+      description: backend.sealed ? 'この操作は元に戻せません' : 'OS のごみ箱に移動します',
       confirmLabel: 'すべて完全に削除',
       danger: true,
     })

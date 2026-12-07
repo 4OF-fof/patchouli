@@ -772,6 +772,7 @@ export function App(props: AppProps) {
                               to={m().to}
                               count={lib().items.filter((i) => hasTag(i, m().from)).length}
                               covers={tagClash(lib(), m().from, m().to).covers}
+                              sealed={backend.sealed}
                               onMerge={(keepFrom) => {
                                 renameTag(m().from, m().to, keepFrom)
                                 setMerging(undefined)
@@ -782,12 +783,20 @@ export function App(props: AppProps) {
                           )}
                         </Presence>
                         <Presence when={goneTags()[0]} keyed>
-                          {(t) => <TagGoneDialog tag={t} onDelete={() => deleteTagCover(t)} onClose={nextGoneTag} />}
+                          {(t) => (
+                            <TagGoneDialog
+                              tag={t}
+                              sealed={backend.sealed}
+                              onDelete={() => deleteTagCover(t)}
+                              onClose={nextGoneTag}
+                            />
+                          )}
                         </Presence>
                         <Presence when={!orphansHeld() && orphans().length > 0}>
                           {() => (
                             <OrphanDialog
                               orphans={orphans()}
+                              sealed={backend.sealed}
                               onRelink={(meta, to) =>
                                 settleOrphan(meta, backend.relinkMeta && (() => backend.relinkMeta!(meta, to)))
                               }

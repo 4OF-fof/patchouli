@@ -410,7 +410,11 @@ pub fn discard(o: &Orphan) -> Result<(), String> {
 }
 
 /// タグの一覧から指されていないカードのフォルダを、ごみ箱に移す。
+/// 秘匿ライブラリでは消すと戻せないので、そのまま残す。
 pub fn sweep(root: &Path, problems: &mut Vec<String>) {
+    if store::sealed(root) {
+        return;
+    }
     let dir = root.join(STATE_DIR).join(TAGS_DIR);
     let keep: HashSet<String> = match read_json(&dir.join(TAG_INDEX)) {
         Ok(Some(m)) => m

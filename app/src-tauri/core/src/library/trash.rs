@@ -1,5 +1,6 @@
 //! 削除済み。削除した項目を 1 件ずつ `.patchouli/trash/<名前>/` に移しておき、元のフォルダに戻すか、
 //! 完全に削除するときにフォルダごと OS のごみ箱へ移す。OS のごみ箱から戻せば、削除済みにも戻る。
+//! 秘匿ライブラリでは OS のごみ箱へ移さず、直接消す（store::trash）。
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;

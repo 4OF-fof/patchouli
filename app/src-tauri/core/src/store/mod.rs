@@ -525,26 +525,22 @@ pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// ごみ箱に移す。秘匿ライブラリの中は、暗号化したまま移す。
+/// ごみ箱に移す。秘匿ライブラリの中は、暗号化した名前が長く Windows のごみ箱に入らないことがあるので、直接消す。
+/// 消せないものがあれば、ほかを消してから失敗にする。
 pub fn trash(paths: &[PathBuf]) -> io::Result<()> {
-    let mut plain = Vec::new();
-    let mut physical = Vec::new();
-    for p in paths {
-        match place(p)? {
-            Some((_, x)) => {
-                db::forget_under(p);
-                physical.extend(Vault::companions(&x));
-                physical.push(x);
-            }
-            None => plain.push(p.clone()),
-        }
+    let (inside, plain): (Vec<&PathBuf>, Vec<&PathBuf>) = paths.iter().partition(|p| sealed(p));
+    let mut result = Ok(());
+    for p in inside {
+        result = result.and(if is_dir(p) {
+            remove_dir_all(p)
+        } else {
+            remove_file(p)
+        });
     }
-    for list in [plain, physical] {
-        if !list.is_empty() {
-            trash::delete_all(&list).map_err(|e| io::Error::other(e.to_string()))?;
-        }
+    if !plain.is_empty() {
+        result = result.and(trash::delete_all(&plain).map_err(|e| io::Error::other(e.to_string())));
     }
-    Ok(())
+    result
 }
 
 /// 秘匿ライブラリの中は、あるかを確かめて、そのまま返す。ライブラリのフォルダは開くときにたどってある。

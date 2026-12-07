@@ -278,7 +278,7 @@ export interface Trashed {
 /** 削除した 1 件の結果。key は戻すときの key、error は削除できなかった理由。 */
 export type Deleted = { id: string; key: string } | { id: string; error: string }
 
-/** 削除した項目は、完全に削除するまで削除済みに残る。 */
+/** 削除した項目は、完全に削除するまで削除済みに残る。秘匿ライブラリでは、OS のごみ箱へ移すものを直接消す。 */
 export interface TrashActions {
   /** 削除した日時の新しい順。いまの一覧を 1 回渡し、以降は変わるたびに渡す。 */
   watch(fn: (list: Trashed[]) => void): () => void
