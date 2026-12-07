@@ -309,7 +309,7 @@ export function TidyPage(props: { view: TidyView }) {
       </PageBar>
       <div ref={scroll} class={shared.main}>
         <div class={styles.content}>
-          <FilterChips c={c} shown={waiting().filter(c.match()).length} total={waiting().length} />
+          <FilterChips c={c} shown={rows().length} total={waiting().length} />
           <Show
             when={waiting().length}
             fallback={

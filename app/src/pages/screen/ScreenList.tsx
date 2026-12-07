@@ -56,7 +56,7 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
     <div class={shared.root}>
       <div ref={scroll} class={shared.main}>
         <SelectArea class={shared.content} order={order}>
-          <FilterChips c={c} shown={props.all.filter(c.match()).length} total={props.all.length} />
+          <FilterChips c={c} shown={items().length} total={props.all.length} />
           <Show
             when={props.all.length || folders().length}
             fallback={<EmptyState class={shared.empty} icon="box" text="項目はまだありません" />}

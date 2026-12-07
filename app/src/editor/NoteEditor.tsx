@@ -6,13 +6,11 @@ import { EditorView, type ViewUpdate, keymap } from '@codemirror/view'
 import { GFM } from '@lezer/markdown'
 import {
   For,
-  Loading,
   Show,
   createEffect,
   createMemo,
   createSignal,
   getOwner,
-  latest,
   onCleanup,
   onFlush as afterFlush,
   onSettled,
@@ -770,18 +768,24 @@ export function NoteEditor(props: NoteEditorProps) {
     return h && !same ? { id: h.id, url: h.url, left: h.left, top: h.bottom + 6 } : undefined
   }
   const shownUrl = createMemo(() => shown()?.url)
-  const preview = createMemo(() => {
-    const url = shownUrl()
-    return url ? props.urlPreviewOf?.(url).catch(() => undefined) : undefined
+  const [preview, setPreview] = createSignal<UrlPreview>()
+  createEffect(shownUrl, (url) => {
+    if (!url) return undefined
+    let wanted = true
+    let got: UrlPreview | undefined
+    props.urlPreviewOf?.(url).then(
+      (p) => {
+        if (wanted) setPreview((got = p))
+        else revokeThumb(p)
+      },
+      () => undefined,
+    )
+    return () => {
+      wanted = false
+      setPreview(undefined)
+      revokeThumb(got)
+    }
   })
-  createEffect(
-    () => latest(preview),
-    (p, prev) => {
-      if (p !== prev) revokeThumb(prev)
-    },
-    { defer: true },
-  )
-  onCleanup(() => revokeThumb(latest(preview)))
 
   return (
     <>
@@ -923,28 +927,15 @@ export function NoteEditor(props: NoteEditorProps) {
       </Show>
       <Show when={!selected() && shown()?.url}>
         {(url) => (
-          <Loading
-            fallback={
-              <QuickView
-                id={url()}
-                name={hostOf(url()) ?? url()}
-                kind="URL"
-                text={url()}
-                left={shown()?.left ?? 0}
-                top={shown()?.top ?? 0}
-              />
-            }
-          >
-            <QuickView
-              id={url()}
-              name={latest(preview)?.title ?? hostOf(url()) ?? url()}
-              kind="URL"
-              text={url()}
-              image={latest(preview)?.thumb}
-              left={shown()?.left ?? 0}
-              top={shown()?.top ?? 0}
-            />
-          </Loading>
+          <QuickView
+            id={url()}
+            name={preview()?.title ?? hostOf(url()) ?? url()}
+            kind="URL"
+            text={url()}
+            image={preview()?.thumb}
+            left={shown()?.left ?? 0}
+            top={shown()?.top ?? 0}
+          />
         )}
       </Show>
       <Show when={!selected() && shown()?.id ? shown() : undefined}>

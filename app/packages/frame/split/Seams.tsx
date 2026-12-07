@@ -32,6 +32,7 @@ export function Seams(props: SeamsProps) {
     const min = Math.min(MIN / span, (a + b) / 2)
     startDrag(e, {
       slop: 0,
+      perFrame: true,
       move: (m) => {
         const d = ((row ? m.clientX : m.clientY) - from) / span
         const next = Math.min(Math.max(a + d, min), a + b - min)

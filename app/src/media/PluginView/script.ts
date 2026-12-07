@@ -38,11 +38,14 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
   let off: (() => void) | undefined
   let release: (() => void) | undefined
   let stop: (() => void) | undefined
-  /** 描き始めた回数。描き直したら、前の読み込みの続きは捨てる */
+  /** 読み込みを始めた回数。読み込み直したら、前の読み込みの続きは捨てる */
   let run = 0
+  /** 片付けた回数。描いている途中で片付けたら、その結果と失敗は捨てる */
+  let cleared = 0
   const [shown, setShown] = createSignal<{ url: string; version: string }>()
 
   const close = () => {
+    cleared++
     const f = off
     off = undefined
     try {
@@ -52,12 +55,15 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
     }
     releaseSubs()
   }
+  const clear = () => {
+    close()
+    o.el().replaceChildren()
+  }
   // 読み込みの失敗は loadUi が知らせる
   const fail = (e: unknown) => {
     if (closed) return
     if (url) scriptFailed(url, e)
-    close()
-    o.el().replaceChildren()
+    clear()
     o.onError?.(e)
   }
   const decline = () => {
@@ -66,11 +72,17 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
     o.el().replaceChildren()
     o.onDecline?.()
   }
-  const draw = async (d: ScriptDraw, gone = () => closed) => {
-    const r = await runWithOwner(owner, () => d(o.el()))
-    if (r === false) decline()
-    else if (gone()) r?.()
-    else off = r ?? undefined
+  const draw = async (d: ScriptDraw) => {
+    const mine = cleared
+    try {
+      const r = await runWithOwner(owner, () => d(o.el()))
+      if (mine !== cleared) {
+        if (r) r()
+      } else if (r === false) decline()
+      else off = r ?? undefined
+    } catch (e) {
+      if (mine === cleared) fail(e)
+    }
   }
   const start = async () => {
     const mine = ++run
@@ -83,10 +95,12 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
     if (gone()) return
     url = version
     setShown({ url: s.url, version })
+    // 読み込み直しているあいだに、前の版で描き直していることがある
+    clear()
     const d = o.pick(mod, s, place)
     if (!d) return decline()
     release = holdStyle(s.url)
-    await draw(d, gone)
+    await draw(d)
   }
 
   onSettled(() => {
@@ -103,10 +117,9 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
     },
     (moved) => {
       if (!moved || closed) return
-      close()
+      clear()
       release?.()
       release = undefined
-      o.el().replaceChildren()
       start().catch(fail)
     },
   )
@@ -121,9 +134,8 @@ export function useScript<S extends { url: string }>(o: ScriptOptions<S>) {
     place,
     /** 描いたものを片付けてから、d で描き直す */
     redraw: (d: ScriptDraw) => {
-      close()
-      o.el().replaceChildren()
-      draw(d).catch(fail)
+      clear()
+      void draw(d)
     },
     /** 描いたものに対して f を呼ぶ。失敗したら描いたものを片付ける */
     run: (f: (el: HTMLElement) => void) => {

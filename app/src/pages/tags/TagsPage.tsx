@@ -1,6 +1,6 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary, usePins } from '../../app/services'
-import { hasTag, tagsUsed } from '../../model/library'
+import { tagsUsed } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
 import { usePage } from '../../shell/page'
@@ -36,7 +36,26 @@ export function TagsPage() {
 
   // 項目に付いているタグと、説明だけがあるタグ
   const tags = createMemo(() => [...new Set([...tagsUsed(lib()), ...lib().tagCovers.keys()])].toSorted(byName))
-  const count = (t: string) => lib().items.filter((i) => hasTag(i, t)).length
+  const counts = createMemo(() => {
+    const map = new Map<string, number>()
+    const seen = new Set<string>()
+    for (const it of lib().items) {
+      if (!it.tags.length) continue
+      seen.clear()
+      for (const t of it.tags) {
+        let i = t.length
+        while (i > 0) {
+          const p = t.slice(0, i)
+          if (seen.has(p)) break
+          seen.add(p)
+          map.set(p, (map.get(p) ?? 0) + 1)
+          i = t.lastIndexOf('/', i - 1)
+        }
+      }
+    }
+    return map
+  })
+  const count = (t: string) => counts().get(t) ?? 0
   const sections = createMemo(() => {
     const all = tags()
     const rows = new Map<string, Row[]>()
@@ -49,12 +68,24 @@ export function TagsPage() {
         PINNED,
         pinned.map((t) => ({ tag: t, depth: 0, count: count(t) })),
       )
-    for (const top of all.filter((t) => !t.includes('/'))) {
+    const topsList: string[] = []
+    const subsByTop = new Map<string, string[]>()
+    for (const t of all) {
+      const slash = t.indexOf('/')
+      if (slash < 0) topsList.push(t)
+      else {
+        const top = t.slice(0, slash)
+        const list = subsByTop.get(top)
+        if (list) list.push(t)
+        else subsByTop.set(top, [t])
+      }
+    }
+    for (const top of topsList) {
       const letter = letterOf(top)
       const list = rows.get(letter) ?? []
       rows.set(letter, list)
       list.push({ tag: top, depth: 0, count: count(top) })
-      for (const sub of all.filter((t) => t.startsWith(top + '/')))
+      for (const sub of subsByTop.get(top) ?? [])
         list.push({ tag: sub, depth: sub.split('/').length - 1, count: count(sub) })
     }
     return LETTERS.flatMap((letter) => {
@@ -134,38 +165,42 @@ export function TagsPage() {
         >
           <div class={styles.top}>
             <nav class={styles.index} aria-label="索引">
-              <For each={sections()}>
+              <For each={sections()} keyed={(s) => s.letter}>
                 {(s) => (
-                  <button type="button" class={styles.letter} onClick={() => jump(s.letter)}>
-                    {s.letter}
+                  <button type="button" class={styles.letter} onClick={() => jump(s().letter)}>
+                    {s().letter}
                   </button>
                 )}
               </For>
             </nav>
           </div>
           <div ref={setArea} class={styles.columns}>
-            <For each={columns()}>
+            <For each={columns()} keyed={false}>
               {(column) => (
                 <div class={styles.column}>
-                  <For each={column}>
+                  <For each={column()} keyed={(s) => s.letter}>
                     {(s) => (
-                      <section class={styles.section} data-letter={s.letter} aria-label={s.letter}>
-                        <h2 class={styles.heading}>{s.letter}</h2>
+                      <section class={styles.section} data-letter={s().letter} aria-label={s().letter}>
+                        <h2 class={styles.heading}>{s().letter}</h2>
                         <ul class={styles.list}>
-                          <For each={s.rows}>
+                          <For each={s().rows} keyed={(r) => r.tag}>
                             {(r) => (
-                              <li class={styles.row} style={{ '--depth': r.depth }} data-sub={r.depth > 0 || undefined}>
+                              <li
+                                class={styles.row}
+                                style={{ '--depth': r().depth }}
+                                data-sub={r().depth > 0 || undefined}
+                              >
                                 <button
                                   type="button"
                                   class={styles.tag}
-                                  onClick={() => open(r.tag)}
-                                  {...middleClick((o) => open(r.tag, o))}
-                                  onContextMenu={(e) => openMenu(e, r.tag, e.currentTarget)}
+                                  onClick={() => open(r().tag)}
+                                  {...middleClick((o) => open(r().tag, o))}
+                                  onContextMenu={(e) => openMenu(e, r().tag, e.currentTarget)}
                                 >
-                                  {r.depth ? r.tag.slice(r.tag.lastIndexOf('/') + 1) : `# ${r.tag}`}
+                                  {r().depth ? r().tag.slice(r().tag.lastIndexOf('/') + 1) : `# ${r().tag}`}
                                 </button>
                                 <span class={styles.leader} aria-hidden="true" />
-                                <span class={styles.count}>{r.count}</span>
+                                <span class={styles.count}>{r().count}</span>
                               </li>
                             )}
                           </For>

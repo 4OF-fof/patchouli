@@ -1,4 +1,4 @@
-import { For, Show } from 'solid-js'
+import { For, Show, createMemo } from 'solid-js'
 import { type DropTarget, useDropTarget } from '@patchouli/frame'
 import { Thumb, type ThumbProps } from '../../media/Thumb/Thumb'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
@@ -26,7 +26,7 @@ export interface FolderCardProps {
 /** フォルダ（グループ）とアーカイブのカード。中の項目を 3 件まで、件数に合わせて空きなく表紙に並べる。 */
 export function FolderCard(props: FolderCardProps) {
   const h = () => Math.round(props.size * 0.85)
-  const faces = () => props.faces.slice(0, 3)
+  const faces = createMemo(() => props.faces.slice(0, 3))
   const drop = useDropTarget(() => props.drop)
   return (
     <button
@@ -42,10 +42,10 @@ export function FolderCard(props: FolderCardProps) {
     >
       <span class={styles.faces} data-n={faces().length} aria-hidden="true">
         <Show when={faces().length} fallback={<Icon name={props.icon ?? 'folder'} size={24} />}>
-          <For each={faces()}>
+          <For each={faces()} keyed={false}>
             {(f) => (
               <span class={styles.face}>
-                <Thumb {...f} menu={false} />
+                <Thumb {...f()} menu={false} />
               </span>
             )}
           </For>

@@ -17,11 +17,11 @@ import {
   isGroup,
   isPluginField,
   matcher,
+  narrowing,
   pickedIn,
   pruned,
   ruleLabel,
   simpleOf,
-  statesOf,
   valueLabel,
   valuesOf,
 } from '../../model/condition'
@@ -44,38 +44,28 @@ export interface Facet {
   options: FacetOption[]
 }
 
-const counted = (values: string[]) => {
-  const m = new Map<string, number>()
-  for (const v of values) m.set(v, (m.get(v) ?? 0) + 1)
-  return [...m].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja')).map(([v]) => v)
-}
+const fromCounts = (m: ReadonlyMap<string, number>) =>
+  [...m].toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja')).map(([v]) => v)
 
 /** 条件に書いてある値。項目が持っていなくても候補に出し、外せるようにする */
 const usedValues = (c: Condition, f: Field) =>
   c.rules.flatMap((e) => (isGroup(e) ? e.rules : [e])).flatMap((r) => (r.field === f ? r.values : []))
 
-/** 段ごとに、候補の値を並び順に並べる。並びは絞り込む前の項目から決め、選んでも候補が消えたり動いたりしないようにする */
-export function candidatesOf(items: Item[], facts: Facts, c: Condition, f: Field): string[] {
-  const base = isPluginField(f)
-    ? counted(items.flatMap((it) => facts.pluginValues(it, f)))
-    : f === 'kind'
-      ? counted(items.map(facts.kindOf))
-      : f === 'tag'
-        ? counted(items.flatMap((it) => it.tags))
-        : f === 'folder'
-          ? counted(items.flatMap((it) => (it.folder ? facts.foldersOf(it) : [''])))
-          : f === 'age'
-            ? [...AGES]
-            : STATES.filter((s) => items.some((it) => statesOf(it, facts.isDup).includes(s)))
+const candidatesFrom = (m: ReadonlyMap<string, number>, c: Condition, f: Field): string[] => {
+  const base = f === 'age' ? [...AGES] : f === 'state' ? STATES.filter((s) => (m.get(s) ?? 0) > 0) : fromCounts(m)
   const has = new Set(base)
   return [...base, ...new Set(usedValues(c, f).filter((v) => !has.has(v)))]
+}
+
+/** 段ごとに、候補の値を並び順に並べる。並びは絞り込む前の項目から決め、選んでも候補が消えたり動いたりしないようにする */
+export function candidatesOf(items: Item[], facts: Facts, c: Condition, f: Field): string[] {
+  return candidatesFrom(f === 'age' ? new Map() : countsIn(items, facts, f), c, f)
 }
 
 /** 候補に出す名前。段の名前で何の値かわかるので、タグに「#」を付けない */
 const optionLabel = (f: Field, v: string, facts: Facts) => (f === 'tag' ? v : valueLabel(f, v, facts.folderName))
 
-const countsIn = (items: Item[], facts: Facts, f: Field) => {
-  const today = new Date()
+const countsIn = (items: Item[], facts: Facts, f: Field, today = new Date()) => {
   const m = new Map<string, number>()
   for (const it of items) for (const v of valuesOf(f, it, facts, today)) m.set(v, (m.get(v) ?? 0) + 1)
   return m
@@ -84,7 +74,7 @@ const countsIn = (items: Item[], facts: Facts, f: Field) => {
 /** 詳細な絞り込みで値を選ぶ候補。件数はほかの条件によらず、すべての項目で数える */
 export function choicesOf(items: Item[], facts: Facts, c: Condition, f: Field): FacetOption[] {
   const m = countsIn(items, facts, f)
-  return candidatesOf(items, facts, c, f).map((value) => ({
+  return candidatesFrom(m, c, f).map((value) => ({
     value,
     label: optionLabel(f, value, facts),
     count: m.get(value) ?? 0,
@@ -96,17 +86,24 @@ export function choicesOf(items: Item[], facts: Facts, c: Condition, f: Field): 
  * 条件が普段の列で表せないときは、絞り込む前の項目で数える
  */
 export function facetsOf(items: Item[], facts: Facts, c: Condition, fields: readonly Field[]): Facet[] {
+  const today = new Date()
   const s = simpleOf(c)
-  const countsOf = (f: Field) => {
-    const rest = s ? fromSimple(c.name, { ...s, [f]: [] }) : undefined
-    return countsIn(rest ? items.filter(matcher(rest, facts)) : items, facts, f)
-  }
+  const narrowed = narrowing(c)
+  const matched = s && narrowed ? items.filter(matcher(c, facts)) : items
   return fields.map((key) => {
-    const now = countsOf(key)
+    let pool: Item[]
+    if (!s) pool = items
+    else if (!pickedIn(s, key).length) pool = matched
+    else {
+      const rest = fromSimple(c.name, { ...s, [key]: [] })
+      pool = narrowing(rest) ? items.filter(matcher(rest, facts)) : items
+    }
+    const now = countsIn(pool, facts, key, today)
+    const base = pool === items || key === 'age' ? now : countsIn(items, facts, key, today)
     return {
       key,
       label: fieldLabel(key),
-      options: candidatesOf(items, facts, c, key).map((value) => ({
+      options: candidatesFrom(base, c, key).map((value) => ({
         value,
         label: optionLabel(key, value, facts),
         count: now.get(value) ?? 0,

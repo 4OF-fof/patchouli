@@ -129,19 +129,23 @@ export function Stage(props: StageProps) {
     (near) => {
       const id = viewOf()
       const vs = views()
-      if (!vs || !near?.length) return
+      if (!vs || !near?.length || props.outside) return
       void (id ? vs.view(id) : Promise.resolve()).then(() => vs.warm(near.filter(supported)))
     },
   )
   /** スクリプトの mount が扱わなかった素材と、代わりに出すもの。 */
   const [declined, setDeclined] = createSignal<{ id: string; view: ItemView | null }>()
+  let disposed = false
   createEffect(
     () => declined()?.view,
     (v, prev) => {
       if (prev !== v) revokeView(prev)
     },
   )
-  onCleanup(() => revokeView(declined()?.view))
+  onCleanup(() => {
+    disposed = true
+    revokeView(declined()?.view)
+  })
   const decline = (id: string) => {
     const v = viewReady()
     if (v?.kind !== 'ui') return
@@ -149,10 +153,11 @@ export function Stage(props: StageProps) {
       setDeclined({ id, view: null })
       return
     }
-    v.fallback().then(
-      (x) => setDeclined({ id, view: x }),
-      () => setDeclined({ id, view: null }),
-    )
+    const settle = (x: ItemView | null) => {
+      if (disposed || it().id !== id) revokeView(x)
+      else setDeclined({ id, view: x })
+    }
+    v.fallback().then(settle, () => settle(null))
   }
   const shownWave = useWaveform(it, host?.waveform)
   /** いまの素材について決まったもの。決まるまでは、前の素材のものもサムネイルも出さない。 */

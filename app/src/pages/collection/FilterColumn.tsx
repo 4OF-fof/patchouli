@@ -122,39 +122,39 @@ function Facets(props: FacetsProps) {
         </div>
       </Show>
       <div class={styles.facets} inert={!simple() || undefined} data-off={!simple() || undefined}>
-        <For each={props.facets.filter((f) => f.options.length > 0)}>
+        <For each={props.facets.filter((f) => f.options.length > 0)} keyed={(f) => f.key}>
           {(f) => {
-            const shown = () => (expanded().has(f.key) ? f.options : f.options.slice(0, LIMIT))
+            const shown = () => (expanded().has(f().key) ? f().options : f().options.slice(0, LIMIT))
             return (
               <section class={styles.facet}>
-                <h3 class={styles.heading}>{f.label}</h3>
-                <For each={shown()}>
+                <h3 class={styles.heading}>{f().label}</h3>
+                <For each={shown()} keyed={(o) => o.value}>
                   {(o) => {
-                    const on = () => !!simple()?.[f.key]?.includes(o.value)
+                    const on = () => !!simple()?.[f().key]?.includes(o().value)
                     return (
                       <label
                         class={styles.option}
                         data-state={on() ? 'in' : undefined}
-                        data-none={o.count === 0 || undefined}
+                        data-none={o().count === 0 || undefined}
                       >
                         <input
                           type="checkbox"
                           class={styles.input}
                           checked={on()}
-                          onChange={() => props.onFilter(toggled(props.filter, f.key, o.value))}
+                          onChange={() => props.onFilter(toggled(props.filter, f().key, o().value))}
                         />
                         <span class={styles.box} aria-hidden="true">
                           <Icon name="check" size={10} />
                         </span>
-                        <span class={styles.name}>{o.label}</span>
-                        <span class={styles.count}>{o.count}</span>
+                        <span class={styles.name}>{o().label}</span>
+                        <span class={styles.count}>{o().count}</span>
                       </label>
                     )
                   }}
                 </For>
-                <Show when={!expanded().has(f.key) && f.options.length > LIMIT}>
-                  <button type="button" class={styles.more} onClick={() => expand(f.key)}>
-                    すべて表示（{f.options.length}）
+                <Show when={!expanded().has(f().key) && f().options.length > LIMIT}>
+                  <button type="button" class={styles.more} onClick={() => expand(f().key)}>
+                    すべて表示（{f().options.length}）
                   </button>
                 </Show>
               </section>
@@ -420,20 +420,20 @@ function ValuePicker(props: ValuePickerProps) {
       >
         <Input icon="search" aria-label="検索" placeholder="検索" value={q()} onInput={setQ} />
         <div class={styles.pickerList}>
-          <For each={shown()} fallback={<p class={styles.meta}>一致する候補がありません</p>}>
+          <For each={shown()} keyed={(o) => o.value} fallback={<p class={styles.meta}>一致する候補がありません</p>}>
             {(o) => (
-              <label class={styles.option} data-state={props.values.includes(o.value) ? 'in' : undefined}>
+              <label class={styles.option} data-state={props.values.includes(o().value) ? 'in' : undefined}>
                 <input
                   type="checkbox"
                   class={styles.input}
-                  checked={props.values.includes(o.value)}
-                  onChange={() => toggle(o.value)}
+                  checked={props.values.includes(o().value)}
+                  onChange={() => toggle(o().value)}
                 />
                 <span class={styles.box} aria-hidden="true">
                   <Icon name="check" size={10} />
                 </span>
-                <span class={styles.name}>{o.label}</span>
-                <span class={styles.count}>{o.count}</span>
+                <span class={styles.name}>{o().label}</span>
+                <span class={styles.count}>{o().count}</span>
               </label>
             )}
           </For>

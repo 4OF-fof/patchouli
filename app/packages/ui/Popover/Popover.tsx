@@ -135,6 +135,7 @@ export function Popover(props: PopoverProps) {
       if (!s.open) return hide()
       if (shown()) return reposition()
       opener = el.ownerDocument.activeElement
+      downOnAnchor = false
       el.style.left = '0px'
       el.style.top = '0px'
       el.showPopover()
@@ -164,7 +165,7 @@ export function Popover(props: PopoverProps) {
     (e) => {
       downOnAnchor = inAnchor(e.target)
     },
-    { capture: true },
+    { capture: true, when: open },
   )
   useDocumentEvent(
     'keydown',
@@ -172,7 +173,7 @@ export function Popover(props: PopoverProps) {
       downOnAnchor = false
       key = e
     },
-    { capture: true },
+    { capture: true, when: open },
   )
 
   onSettled(() => () => {

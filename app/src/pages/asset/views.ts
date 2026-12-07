@@ -23,13 +23,18 @@ export function createViews(view: (id: string) => Promise<ItemView | null>) {
   const take = (id: string) => {
     let g = got.get(id)
     if (g) got.delete(id)
-    else
-      g = {
+    else {
+      const entry: Got = {
         view: view(id).then(
           (v) => v ?? null,
-          () => null,
+          () => {
+            if (got.get(id) === entry) got.delete(id)
+            return null
+          },
         ),
       }
+      g = entry
+    }
     got.set(id, g)
     for (const [old, x] of got) {
       if (got.size <= KEEP) break

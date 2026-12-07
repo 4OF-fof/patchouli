@@ -1,3 +1,5 @@
+import { onCleanup } from 'solid-js'
+
 export type Watch = (id: string, el: Element) => () => void
 
 /** 開いている項目を足す。戻り値の関数で外す。 */
@@ -7,6 +9,7 @@ export type Open = (id: string) => () => void
 export function watchOpened(onChange: (ids: string[]) => void): Open {
   const count = new Map<string, number>()
   let timer = 0
+  onCleanup(() => clearTimeout(timer))
   const tell = () => {
     clearTimeout(timer)
     timer = window.setTimeout(() => onChange([...count.keys()]), 100)
@@ -38,6 +41,12 @@ export function watchSeen(onChange: (ids: string[]) => void): Watch {
       else seen.delete(e.target)
     }
     tell()
+  })
+  onCleanup(() => {
+    clearTimeout(timer)
+    io.disconnect()
+    ids.clear()
+    seen.clear()
   })
   return (id, el) => {
     ids.set(el, id)

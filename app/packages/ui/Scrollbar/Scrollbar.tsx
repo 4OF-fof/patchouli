@@ -61,7 +61,8 @@ const shapeOf = ({ el, axis, layer }: Bar): Shape | undefined => {
     ? { left: left + el.clientWidth - THICK - GAP, top: top + INSET, width: THICK, height: el.clientHeight - INSET * 2 }
     : { left: left + INSET, top: top + el.clientHeight - THICK - GAP, width: el.clientWidth - INSET * 2, height: THICK }
   const room = y ? box.height : box.width
-  const size = Math.max(MIN_THUMB, (room * len) / full)
+  if (room <= 0) return undefined
+  const size = Math.min(room, Math.max(MIN_THUMB, (room * len) / full))
   const pos = y ? el.scrollTop : el.scrollLeft
   return { ...box, size, at: ((room - size) * pos) / (full - len) }
 }
@@ -71,11 +72,14 @@ const edgeAt = (el: Element, x: number, y: number): Axis | undefined => {
   const wide = el.scrollWidth > el.clientWidth + 1
   if ((!tall && !wide) || el.matches(BARE)) return undefined
   const s = getComputedStyle(el)
+  const down = tall && scrolls(s.overflowY)
+  const across = wide && scrolls(s.overflowX)
+  if (!down && !across) return undefined
   const r = el.getBoundingClientRect()
   const right = r.left + el.clientLeft + el.clientWidth
   const bottom = r.top + el.clientTop + el.clientHeight
-  if (tall && scrolls(s.overflowY) && x <= right && right - x < NEAR) return 'y'
-  if (wide && scrolls(s.overflowX) && y <= bottom && bottom - y < NEAR) return 'x'
+  if (down && x <= right && right - x < NEAR) return 'y'
+  if (across && y <= bottom && bottom - y < NEAR) return 'x'
   return undefined
 }
 
@@ -110,7 +114,8 @@ export function ScrollbarHost() {
 
   const show = (b: Bar | undefined) => {
     const s = b && shapeOf(b)
-    if (s) setLayer(b.layer)
+    // 消えていくあいだも同じ所に置いておく。閉じて外れたメニューやダイアログからは出す
+    setLayer((l) => (s ? b.layer : l?.isConnected ? l : undefined))
     setBar(s ? b : undefined)
     setShape(s)
   }
@@ -133,13 +138,18 @@ export function ScrollbarHost() {
     clearTimeout(idle)
     idle = setTimeout(() => setScrolling(false), IDLE)
   }
+  let point: { target: EventTarget | null; x: number; y: number }
   const onMove = (e: PointerEvent) => {
-    if (dragging() || frame) return
-    const { target, clientX, clientY } = e
-    frame = requestFrame(host().doc, () => {
+    if (dragging()) return
+    point = { target: e.target, x: e.clientX, y: e.clientY }
+    frame ??= requestFrame(host().doc, () => {
       frame = undefined
-      if (isNode(target) && el.contains(target)) return
-      const b = barAt(isElement(target) ? target : null, clientX, clientY)
+      const { target, x, y } = point
+      if (isNode(target) && el.contains(target)) {
+        setNear(true)
+        return
+      }
+      const b = barAt(isElement(target) ? target : null, x, y)
       setNear(!!b)
       if (b) show(b.el === bar()?.el && b.axis === bar()?.axis ? bar() : b)
     })

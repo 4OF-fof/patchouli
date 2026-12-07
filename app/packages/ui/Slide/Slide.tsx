@@ -80,7 +80,7 @@ export function Slide(props: SlideProps) {
           entering = false
           // 中に入れてから幅を測って動かす。それまでは幅 0 にしておき、広がった姿を一瞬も見せない
           el.style.width = '0px'
-          onConnected(el, () => slide(true))
+          onConnected(el, () => slide(last))
         }}
         class={styles.root}
         data-from={props.from}

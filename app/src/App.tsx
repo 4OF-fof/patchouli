@@ -23,7 +23,7 @@ import {
 } from '@patchouli/frame'
 import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
-import { type Library, hasTag, tagClash } from './model/library'
+import { type Item, type Library, hasTag, tagClash } from './model/library'
 import type { SmartFolder } from './model/smartFolder'
 import { FormatsProvider } from './plugins/formats'
 import type { ScreenInfo } from './plugins/types'
@@ -248,6 +248,7 @@ export function App(props: AppProps) {
   } = nav
   const edits = createEdits({
     backend,
+    lib,
     value,
     setLib,
     smartFolders,
@@ -265,7 +266,7 @@ export function App(props: AppProps) {
   const {
     recentTags,
     moveItems,
-    approveTags,
+    approveTagsMany,
     tagItems,
     deleteItems,
     renameItem,
@@ -293,7 +294,7 @@ export function App(props: AppProps) {
     setOrphans,
     setOrphansHeld,
     view,
-    approveTags,
+    approveTagsMany,
     notify,
   })
   const { suggestions, drag, making, waves, seenItems, activities, flatSub, intoNote } = background
@@ -574,7 +575,20 @@ export function App(props: AppProps) {
 
   const [ignored, setIgnored] = createSignal<ReadonlySet<string>>(new Set())
   const ignore = (id: string) => setIgnored(new Set([...ignored(), id]))
+  const brokenNotes = createMemo(() => {
+    const l = lib()
+    const out: { note: Item; lost: number }[] = []
+    for (const it of l.items) {
+      if (!it.note || !it.links?.length) continue
+      const lost = new Set<string>()
+      for (const id of it.links) if (!l.byId.has(id)) lost.add(id)
+      if (lost.size) out.push({ note: it, lost: lost.size })
+    }
+    return out
+  })
   const broken = createMemo(() => {
+    const all = brokenNotes()
+    if (!all.length) return all
     const open = new Set([
       ...viewTabs().flatMap((t) => {
         const v = t.stack().at(-1)
@@ -582,13 +596,8 @@ export function App(props: AppProps) {
       }),
       ...(peek() ?? []).flatMap((v) => (v.s === 'note' ? [v.id] : [])),
     ])
-    const l = lib()
     const skip = ignored()
-    return l.items.flatMap((it) => {
-      if (!it.note || open.has(it.id) || skip.has(it.id)) return []
-      const lost = new Set((it.links ?? []).filter((id) => !l.byId.has(id)))
-      return lost.size ? [{ note: it, lost: lost.size }] : []
-    })
+    return all.filter((b) => !open.has(b.note.id) && !skip.has(b.note.id))
   })
   const brokenMore = () => {
     const n = broken().length - 1

@@ -48,6 +48,7 @@ export interface TidyDecision {
 
 export interface EditsDeps {
   backend: Backend
+  lib: Accessor<Library>
   /** ライブラリの値。作り直したものを setLib に渡す */
   value: Accessor<Library>
   setLib: Setter<Library>
@@ -65,38 +66,91 @@ export interface EditsDeps {
   failLoad: (e: unknown) => void
 }
 
+/** 項目 1 つの書き換え。画面に change を出してから run で書き、書けなかったら undo で元に戻す */
+interface FileChange {
+  id: string
+  change: Partial<Item>
+  undo: Partial<Item>
+  /** 項目を返すと、それに替える */
+  run: () => Promise<Item | undefined>
+}
+
 /** 項目・タグ・フォルダを変える操作。先に画面を変え、書けなかったら元に戻す。 */
 export function createEdits(d: EditsDeps) {
-  const { backend, value, setLib, smartFolders, setSmartFolders, saveState } = d
+  const { backend, lib, value, setLib, smartFolders, setSmartFolders, saveState } = d
   const { selection, eachView, go, persist, notify, fail, failLoad } = d
-  // 文章が外で変わっていて書かなかったときは、読み直したものに替える。書けなかったときは元に戻す
+  // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、画面はまとめて変える。
+  // 同じ操作の中で先に変えたものを消さないよう、まだ反映されていない変更に重ねる
+  const put = (list: Pick<FileChange, 'id' | 'change'>[]) =>
+    setLib((l) => {
+      const next = new Map<string, Item>()
+      for (const { id, change } of list) {
+        const now = next.get(id) ?? l.byId.get(id)
+        if (now) next.set(id, { ...now, ...change })
+      }
+      return next.size ? withChanged(l, [...next.values()], []) : l
+    })
+  const write = ({ id, undo, run }: FileChange) =>
+    persist(async () => {
+      try {
+        const done = await run()
+        if (done) setLib(withChanged(value(), [done], []))
+      } catch (e) {
+        put([{ id, change: undo }])
+        throw e
+      }
+    })
+  const changeFiles = (list: FileChange[]) => {
+    put(list)
+    list.forEach(write)
+  }
+  // 文章が外で変わっていて書かなかったときは、読み直したものに替える
+  const editOf = (it: Item, change: Partial<Item>, patch: ItemPatch): FileChange => {
+    const old = new Map(Object.entries(it))
+    return {
+      id: it.id,
+      change,
+      undo: Object.fromEntries(Object.keys(change).map((k) => [k, old.get(k)])),
+      run: async () => {
+        const r = await backend.saveItem(it.id, patch)
+        if (!r.external) return undefined
+        notify('外部で変更されたため再読み込みしました', 'info')
+        return r.item
+      },
+    }
+  }
+  const moveOf = (it: Item, to: ItemPlace): FileChange => ({
+    id: it.id,
+    change: { ...to },
+    undo: placeOf(it),
+    run: () => backend.moveItem(it.id, to),
+  })
   const editItem = (id: string, change: Partial<Item>, patch: ItemPatch) => {
     const it = value().byId.get(id)
-    if (!it) return
-    const undo: Partial<Item> = Object.fromEntries(Object.entries(it).filter(([k]) => k in change))
-    changeFile(id, change, undo, async () => {
-      const r = await backend.saveItem(id, patch)
-      if (!r.external) return undefined
-      notify('外部で変更されたため再読み込みしました', 'info')
-      return r.item
-    })
+    if (it) changeFiles([editOf(it, change, patch)])
   }
   const [recentTags, setRecentTags] = createSignal<string[]>([])
   onSettled(() => void backend.tagHistory?.().then(setRecentTags, failLoad))
 
-  const tagItem = (id: string, tag: string, on: boolean) => {
-    const tags = value().byId.get(id)?.tags ?? []
+  const tagItems = (ids: string[], tag: string, on: boolean) => {
+    const its = ids.flatMap((id) => value().byId.get(id) ?? []).filter((it) => it.tags.includes(tag) !== on)
+    if (!its.length) return
     if (on) {
       const next = [tag, ...recentTags().filter((t) => t !== tag)].slice(0, 8)
       setRecentTags(next)
       persist(async () => backend.saveTagHistory?.(next))
     }
-    editItem(
-      id,
-      { tags: on ? [...tags, tag] : tags.filter((t) => t !== tag) },
-      { tags: on ? { add: [tag] } : { remove: [tag] } },
+    changeFiles(
+      its.map((it) =>
+        editOf(
+          it,
+          { tags: on ? [...it.tags, tag] : it.tags.filter((t) => t !== tag) },
+          { tags: on ? { add: [tag] } : { remove: [tag] } },
+        ),
+      ),
     )
   }
+  const tagItem = (id: string, tag: string, on: boolean) => tagItems([id], tag, on)
   const setAliases = (id: string, aliases: string[]) => {
     const old = value().byId.get(id)?.aliases ?? []
     editItem(
@@ -105,28 +159,9 @@ export function createEdits(d: EditsDeps) {
       { aliases: { add: aliases.filter((a) => !old.includes(a)), remove: old.filter((a) => !aliases.includes(a)) } },
     )
   }
-  // 先に画面を変えておき、ファイルを変えられなかったら元に戻す
-  const changeFile = (id: string, change: Partial<Item>, undo: Partial<Item>, run: () => Promise<Item | undefined>) => {
-    // 同じ操作の中で先に変えたものを消さないよう、まだ反映されていない変更に重ねる
-    const put = (c: Partial<Item>) =>
-      setLib((l) => {
-        const now = l.byId.get(id)
-        return now ? withChanged(l, [{ ...now, ...c }], []) : l
-      })
-    put(change)
-    persist(async () => {
-      try {
-        const done = await run()
-        if (done) setLib(withChanged(value(), [done], []))
-      } catch (e) {
-        put(undo)
-        throw e
-      }
-    })
-  }
   const moveItem = (id: string, to: ItemPlace) => {
     const it = value().byId.get(id)
-    if (it && !samePlace(it, to)) changeFile(id, { ...to }, placeOf(it), () => backend.moveItem(id, to))
+    if (it && !samePlace(it, to)) changeFiles([moveOf(it, to)])
   }
   // 1 件ずつ動かし、動かせなかったものは元の場所に戻して返す。
   // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、結果は一定の間隔でまとめて反映する
@@ -208,15 +243,29 @@ export function createEdits(d: EditsDeps) {
         )
     })
   }
+  const decisions = backend.tagDecisions
+  const approveTagsMany = (list: { id: string; decision: TidyDecision }[]) => {
+    const all = list.flatMap(({ id, decision }) => {
+      const it = value().byId.get(id)
+      if (!it) return []
+      const { tags, rejected, place } = decision
+      const add = tags.filter((t) => !it.tags.includes(t))
+      const changes: FileChange[] = []
+      if (add.length) changes.push(editOf(it, { tags: [...it.tags, ...add] }, { tags: { add } }))
+      if (place && !samePlace(it, place)) changes.push(moveOf(it, place))
+      return [{ id, tags, rejected, changes }]
+    })
+    put(all.flatMap((x) => x.changes))
+    for (const { id, tags, rejected, changes } of all) {
+      changes.forEach(write)
+      if (decisions) persist(() => decisions.record(id, tags, rejected))
+    }
+  }
   /** 戻り値は、承認する前のタグと場所に戻す処理。 */
   const approveTags = (id: string, decision: TidyDecision) => {
     const before = value().byId.get(id)
     if (!before) return () => {}
-    const add = decision.tags.filter((t) => !before.tags.includes(t))
-    if (add.length) editItem(id, { tags: [...before.tags, ...add] }, { tags: { add } })
-    if (decision.place) moveItem(id, decision.place)
-    const decisions = backend.tagDecisions
-    if (decisions) persist(() => decisions.record(id, decision.tags, decision.rejected))
+    approveTagsMany([{ id, decision }])
     return () => {
       const it = value().byId.get(id)
       if (!it) return
@@ -226,12 +275,10 @@ export function createEdits(d: EditsDeps) {
       if (decisions) persist(() => decisions.undo(id))
     }
   }
-  const tagItems = (ids: string[], tag: string, on: boolean) => {
-    for (const id of ids) if (value().byId.get(id)?.tags.includes(tag) !== on) tagItem(id, tag, on)
-  }
   const renameItem = (id: string, name: string) => {
     const it = value().byId.get(id)
-    if (it && it.name !== name) changeFile(id, { name }, { name: it.name }, () => backend.renameItem(id, name))
+    if (it && it.name !== name)
+      changeFiles([{ id, change: { name }, undo: { name: it.name }, run: () => backend.renameItem(id, name) }])
   }
 
   /** 戻ってきた項目を入れる。pins は消す前のピンの並びで、戻ってきたもののピンをその位置に戻す */
@@ -414,15 +461,11 @@ export function createEdits(d: EditsDeps) {
   // 概要のあるタグが、どの項目にも付かなくなったら、概要を削除するか聞く
   const [goneTags, setGoneTags] = createSignal<string[]>([])
   const nextGoneTag = () => setGoneTags(goneTags().slice(1))
-  let tagsBefore = value()
   createEffect(
-    () => value(),
-    (now) => {
-      const before = tagsBefore
-      tagsBefore = now
-      const had = tagsUsed(before)
-      const has = tagsUsed(now)
-      const gone = [...now.tagCovers.keys()].filter((t) => !has.has(t) && had.has(t))
+    () => (lib().tagCovers.size ? { used: tagsUsed(lib()), covers: lib().tagCovers } : undefined),
+    (now, before) => {
+      if (!now || !before) return
+      const gone = [...now.covers.keys()].filter((t) => !now.used.has(t) && before.used.has(t))
       if (gone.length) setGoneTags((g) => [...new Set([...g, ...gone])])
     },
   )
@@ -557,9 +600,9 @@ export function createEdits(d: EditsDeps) {
     saveState()
   }
   const pinItems = (ids: string[], on: boolean) => {
-    let next = value()
-    for (const id of ids) if (next.pins.includes(id) !== on) next = withToggledPin(next, id)
-    setLib(next)
+    const now = value()
+    const pins = on ? [...new Set([...now.pins, ...ids])] : now.pins.filter((id) => !ids.includes(id))
+    setLib(withChanged(now, [], [], now.folders, now.tagCovers, pins))
     saveState()
   }
   return {
@@ -570,6 +613,7 @@ export function createEdits(d: EditsDeps) {
     moveItem,
     moveItems,
     approveTags,
+    approveTagsMany,
     tagItems,
     renameItem,
     deleteItems,

@@ -46,8 +46,8 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
   let el: Field | undefined
   /** 欄に出した value。欄の文字がこれと違えば打っているところ */
   let shown = o.value
-  /** 確定して、終わるのを待っている値 */
-  let waiting: string | undefined
+  /** 確定して、終わるのを待っている値。待っているあいだに次を確定したら、前の終わりは見ない */
+  let waiting: { value: string } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const show = (v: string) => {
@@ -64,13 +64,15 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
     clearTimeout(timer)
     if (!el) return
     const v = read(el)
-    if (v === waiting) return
+    if (v === waiting?.value) return
     if (v !== base && (v || !o.required)) {
+      waiting = undefined
       const r = o.onCommit(v, target)
       if (isThenable(r)) {
-        waiting = v
+        const mine = (waiting = { value: v })
         if (sync) show(v)
         const done = () => {
+          if (waiting !== mine) return
           waiting = undefined
           flush()
           if (el?.value === v) show(o.value)
@@ -81,7 +83,7 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
       if (!sync) return
       flush()
     }
-    if (sync && waiting === undefined) show(o.value)
+    if (sync && !waiting) show(o.value)
   }
 
   createEffect(
@@ -95,7 +97,7 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
         show(now.value)
         return
       }
-      if (waiting !== undefined) return
+      if (waiting) return
       if (el.value === shown) show(now.value)
       else shown = now.value
     },
@@ -105,6 +107,7 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
     off?.()
     if (o.idle !== undefined) commit(false)
     clearTimeout(timer)
+    waiting = undefined
   })
 
   return {

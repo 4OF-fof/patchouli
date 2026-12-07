@@ -370,9 +370,14 @@ export function libraryOf(src: LibrarySource, cache: Cache): Library {
       if (!got) {
         got = untrack(() => {
           const ids = below(id)
-          return ids.size === 1
-            ? (byFolder().get(id) ?? [])
-            : items().filter((i) => i.folder !== null && ids.has(i.folder))
+          const by = byFolder()
+          if (ids.size === 1) return by.get(id) ?? []
+          const out: Item[] = []
+          for (const f of ids) {
+            const list = by.get(f)
+            if (list) for (const it of list) out.push(it)
+          }
+          return out
         })
         m.set(id, got)
       }
@@ -632,13 +637,26 @@ export const newestMoved = (items: readonly Item[], none = Infinity) => {
 }
 export const newerFirst = (a: Item, b: Item) => a.moved - b.moved || (b.mtime ?? 0) - (a.mtime ?? 0)
 
+function topN<T>(items: readonly T[], n: number, cmp: (a: T, b: T) => number): T[] {
+  if (n <= 0 || !items.length) return []
+  const out: T[] = []
+  for (const it of items) {
+    if (out.length === n && cmp(it, out[n - 1]) >= 0) continue
+    let i = out.length
+    while (i > 0 && cmp(it, out[i - 1]) < 0) i--
+    out.splice(i, 0, it)
+    if (out.length > n) out.pop()
+  }
+  return out
+}
+
 /** 表紙に向く順。サムネイルのある素材、これから作れる素材、ノート、サムネイルを作れない素材 */
 const faceRank = (lib: Library, it: Item) =>
   it.note ? 2 : it.thumb ? 0 : lib.formats.get(it.ext)?.thumbnail && !it.thumbFailed ? 1 : 3
 
 /** フォルダの束に重ねて見せる項目。表紙に向くものを先に、新しい順で 3 件まで */
 export const facesIn = (lib: Library, items: readonly Item[]) =>
-  items.toSorted((a, b) => faceRank(lib, a) - faceRank(lib, b) || newerFirst(a, b)).slice(0, 3)
+  topN(items, 3, (a, b) => faceRank(lib, a) - faceRank(lib, b) || newerFirst(a, b))
 
 export const facesOf = (lib: Library, folderId: string) => facesIn(lib, lib.inFolder(folderId))
 
@@ -689,13 +707,12 @@ export function coverOrder(lib: Library) {
 
 export function coverOf(lib: Library, p: Folder, n: number) {
   const pinned = new Set(lib.pins)
-  return lib
-    .inFolder(p.id)
-    .toSorted(
-      (a, b) =>
-        Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || Number(a.note) - Number(b.note) || newerFirst(a, b),
-    )
-    .slice(0, n)
+  return topN(
+    lib.inFolder(p.id),
+    n,
+    (a, b) =>
+      Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || Number(a.note) - Number(b.note) || newerFirst(a, b),
+  )
 }
 
 export const coverTile = (it: Item) =>

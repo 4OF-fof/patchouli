@@ -81,7 +81,6 @@ function Page(props: WebPageProps) {
   }
   onSettled(() => {
     if (!props.browser) return undefined
-    const offLayout = onLayout(sync)
     const off = props.browser.onMoved((k, p) => {
       if (k !== key) return
       setAt(p.url)
@@ -97,7 +96,6 @@ function Page(props: WebPageProps) {
     })
     sync()
     return () => {
-      offLayout()
       off()
       offPopup()
       offAudio()
@@ -106,6 +104,10 @@ function Page(props: WebPageProps) {
       props.browser?.close(key).catch((e: unknown) => console.warn('外のページを閉じられない', e))
     }
   })
+  createEffect(
+    () => Boolean(active() && props.browser),
+    (on) => (on ? onLayout(sync) : undefined),
+  )
   createEffect(
     () => [props.url, props.browser, active()] as const,
     ([url]) => {

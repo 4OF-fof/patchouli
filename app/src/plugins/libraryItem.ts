@@ -1,4 +1,4 @@
-import { createEffect, createMemo, mapArray, untrack } from 'solid-js'
+import { createEffect, createMemo, createProjection, mapArray, untrack } from 'solid-js'
 import type { LibraryItem, OpRef } from '../../plugins/sdk'
 import type { Item, Library } from '../model/library'
 
@@ -42,12 +42,17 @@ const frozen = <T>(x: T): T => {
  * 項目はプラグインのあいだで同じオブジェクトを渡すので凍結する。
  */
 export function createPluginItems(lib: Library) {
-  const pins = createMemo(() => new Set(lib.pins))
+  // ピンを変えたとき、その項目だけを作り直す
+  const pinned = createProjection<Partial<Record<string, true>>>((draft) => {
+    const next = new Set(lib.pins)
+    for (const id of Object.keys(draft)) if (!next.has(id)) delete draft[id]
+    for (const id of next) draft[id] = true
+  }, {})
   const rows = mapArray(
     () => lib.items,
     (it) => ({
       id: untrack(() => it.id),
-      get: createMemo(() => frozen(libraryItemOf(it, lib, pins().has(it.id))), { equals: sameJson }),
+      get: createMemo(() => frozen(libraryItemOf(it, lib, !!pinned[it.id])), { equals: sameJson }),
     }),
   )
   const all = createMemo(() => rows().map((r) => r.get()), { equals: sameList })

@@ -34,7 +34,7 @@ export interface DragHandlers {
   onDropAway?: (x: number, y: number) => void
   /** タブを運ぶドラッグ。動かしているあいだ carrying を立てる */
   carry?: boolean
-  /** 並びの向きにも、列の端から離れたら引き出したとみなす。すぐ外に別の受け口がある短い列（ピンの欄）に使う */
+  /** 並びの向きにも、列の端から離れたら引き出したとみなす。すぐ外に別の受け口がある短い列（ピンの欄）と、1 つだけのつまみに使う */
   bounded?: boolean
 }
 
@@ -97,6 +97,7 @@ export function dragTab(e: PointerEvent, from: number, list: HTMLElement, axis: 
     h.onAway?.(undefined)
   }
   startDrag(e, {
+    perFrame: true,
     start: () => {
       if (h.carry) setCarried(true)
     },

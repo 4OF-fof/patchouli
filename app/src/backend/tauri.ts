@@ -323,7 +323,19 @@ const ops = opsOf(op)
 const setSetting = (plugin: string, key: string, value: SettingValue) =>
   invoke<void>('set_plugin_setting', { id: plugin, key, value })
 
-const unlistenOf = (off: Promise<() => void>) => () => void off.then((f) => f())
+/** event で届く値を渡す。返す関数を呼んだら、外し終える前に届いたものも渡さない。 */
+// T は event で届く値の型で、呼ぶ側が書く
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+const listenLive = <T>(event: string, fn: (payload: T) => void) => {
+  let live = true
+  const off = listen<T>(event, (e) => {
+    if (live) fn(e.payload)
+  })
+  return () => {
+    live = false
+    void off.then((f) => f())
+  }
+}
 
 /** command で読んだいまの値を 1 回渡し、以降は event で届く値を渡す。読み終える前に event が届いたら、読んだ値は古いので渡さない。 */
 const watched =
@@ -332,6 +344,7 @@ const watched =
     let heard = false
     let live = true
     const off = listen<T>(event, (e) => {
+      if (!live) return
       heard = true
       fn(e.payload)
     })
@@ -358,6 +371,7 @@ const reread =
     let reading = false
     let again = false
     const load = () => {
+      if (!live) return
       if (reading) {
         again = true
         return
@@ -386,15 +400,15 @@ const reread =
 const jobs: JobActions = {
   list: () => invoke<JobStatus[]>('jobs'),
   stop: (id) => invoke('stop_job', { id }),
-  onChange: (fn) => unlistenOf(listen<JobStatus[]>('plugin-jobs', (e) => fn(e.payload))),
+  onChange: (fn) => listenLive<JobStatus[]>('plugin-jobs', fn),
   watch: watched<JobStatus[]>('jobs', 'plugin-jobs'),
-  onFailed: (fn) => unlistenOf(listen<JobFailed>('job-failed', (e) => fn(e.payload))),
+  onFailed: (fn) => listenLive<JobFailed>('job-failed', fn),
 }
 
 const pluginLogs: PluginLogActions = {
   list: (plugin) => invoke('plugin_logs', { plugin }),
   clear: (plugin) => invoke('clear_plugin_logs', { plugin }),
-  onAdded: (fn) => unlistenOf(listen<string[]>('plugin-logs', (e) => fn(e.payload))),
+  onAdded: (fn) => listenLive<string[]>('plugin-logs', fn),
 }
 
 /** pluginUrl で作った URL のプラグインの ID。 */
@@ -436,11 +450,9 @@ const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs' | 'models'> => {
       download: () => invoke<void>('download_plugin_models', { plugin }),
       cancel: () => invoke<void>('cancel_plugin_models', { plugin }),
       onChange: (fn) =>
-        unlistenOf(
-          listen<ModelsState & { plugin: string }>('plugin-models', (e) => {
-            if (e.payload.plugin === plugin) fn(e.payload)
-          }),
-        ),
+        listenLive<ModelsState & { plugin: string }>('plugin-models', (p) => {
+          if (p.plugin === plugin) fn(p)
+        }),
     },
   }
 }
@@ -543,6 +555,7 @@ export function tauriBackend(): Backend {
     ...ownApi(plugin),
   })
 
+  const LINK_THUMB_MAX = 64
   const linkThumbs = new Map<string, Promise<Blob | undefined>>()
 
   interface MenuDone {
@@ -687,7 +700,7 @@ export function tauriBackend(): Backend {
     },
     pluginWork: () => invoke<PluginWork>('plugin_work'),
     watchWork: watched<PluginWork>('plugin_work', 'work'),
-    onHookFailed: (fn) => unlistenOf(listen<HookFailed>('hook-failed', (e) => fn(e.payload))),
+    onHookFailed: (fn) => listenLive<HookFailed>('hook-failed', fn),
     jobs,
     pluginLogs,
     async stopPluginWork(part) {
@@ -818,14 +831,8 @@ export function tauriBackend(): Backend {
       forgetClient: (key) => invoke('forget_remote_client', { key }),
       asks: () => invoke<RemoteAsk[]>('remote_asks'),
       answer: (id, permissions) => invoke('answer_remote', { id, permissions: permissions ?? null }),
-      onAsk(cb) {
-        const off = listen<RemoteAsk>('remote-ask', (e) => cb(e.payload))
-        return () => void off.then((f) => f())
-      },
-      onAskClosed(cb) {
-        const off = listen<number>('remote-ask-closed', (e) => cb(e.payload))
-        return () => void off.then((f) => f())
-      },
+      onAsk: (cb) => listenLive<RemoteAsk>('remote-ask', cb),
+      onAskClosed: (cb) => listenLive<number>('remote-ask-closed', cb),
       onOpen: opens.on,
     },
     contentSearch: {
@@ -849,23 +856,24 @@ export function tauriBackend(): Backend {
       cancelDownload: () => invoke('cancel_auto_tag_download'),
       setSuggest: (mode) => invoke('set_tag_suggest', { mode }),
       setSearch: (on) => invoke('set_content_search', { on }),
-      onProgress(cb) {
-        const off = listen<AutoTagProgress>('auto-tag-progress', (e) => cb(e.payload))
-        return () => void off.then((f) => f())
-      },
+      onProgress: (cb) => listenLive<AutoTagProgress>('auto-tag-progress', cb),
     },
     onFileDrag(cb) {
-      const send = (e: FileDrag) => cb(e)
+      let live = true
+      const send = (e: FileDrag) => {
+        if (live) cb(e)
+      }
       let turn = 0
       let inspecting: Promise<Dropped> | undefined
       const off = getCurrentWebview().onDragDropEvent(async (e) => {
+        if (!live) return
         const p = e.payload
         if (p.type === 'enter') {
           const mine = ++turn
           dropped = p.paths
           inspecting = invoke<Dropped>('inspect_drop', { paths: p.paths })
           const info = await inspecting
-          if (mine === turn) send({ type: 'enter', dropped: info })
+          if (live && mine === turn) send({ type: 'enter', dropped: info })
         } else if (p.type === 'over') send({ type: 'over', ...at(p.position) })
         else if (p.type === 'drop') {
           turn++
@@ -879,7 +887,10 @@ export function tauriBackend(): Backend {
           send({ type: 'leave' })
         }
       })
-      return () => void off.then((f) => f())
+      return () => {
+        live = false
+        void off.then((f) => f())
+      }
     },
     async importDropped(place) {
       const r = await invoke<{ items: TauriItem[]; folders: StoredFolder[]; skipped: number; failed: string[] }>(
@@ -950,10 +961,7 @@ export function tauriBackend(): Backend {
       return viewOf(await invoke<TauriView | null>('item_view', { id }))
     },
     itemDetails: (id) => invoke<ItemDetails>('item_details', { id }),
-    onDetails: (fn) =>
-      unlistenOf(
-        listen<{ id: string; rows: ItemDetails['rows'] }>('item-details', ({ payload: p }) => fn(p.id, p.rows)),
-      ),
+    onDetails: (fn) => listenLive<{ id: string; rows: ItemDetails['rows'] }>('item-details', (p) => fn(p.id, p.rows)),
     async itemInspections(id) {
       const got = await invoke<TauriInspection[]>('item_inspections', { id })
       return got.map(({ name, ...s }): InspectSection => {
@@ -966,6 +974,7 @@ export function tauriBackend(): Backend {
       let live = true
       let held: ItemFilters[] | undefined = []
       const off = listen<ItemFilters>('item-filters', ({ payload }) => {
+        if (!live) return
         if (held) held.push(payload)
         else fn(payload, false)
       })
@@ -1032,12 +1041,21 @@ export function tauriBackend(): Backend {
     },
     linkThumb(url) {
       let t = linkThumbs.get(url)
-      if (!t) {
+      if (t) {
+        linkThumbs.delete(url)
+        linkThumbs.set(url, t)
+      } else {
         t = invoke<ArrayBuffer>('link_thumbnail', { url }).then((png) =>
           png.byteLength ? new Blob([png], { type: 'image/png' }) : undefined,
         )
         linkThumbs.set(url, t)
-        t.catch(() => linkThumbs.delete(url))
+        if (linkThumbs.size > LINK_THUMB_MAX) {
+          const oldest = linkThumbs.keys().next().value
+          if (oldest !== undefined) linkThumbs.delete(oldest)
+        }
+        t.catch(() => {
+          if (linkThumbs.get(url) === t) linkThumbs.delete(url)
+        })
       }
       return t.then((b) => b && URL.createObjectURL(b))
     },
@@ -1048,26 +1066,12 @@ export function tauriBackend(): Backend {
       layer: (layers) => invoke('browser_layer', { layers }),
       pointer: () => invoke('browser_pointer'),
       shade: (key, color) => invoke('browser_shade', { key, color }),
-      onFocus: (fn) => {
-        const off = listen<string>('browser-focus', ({ payload }) => fn(payload))
-        return () => void off.then((f) => f())
-      },
+      onFocus: (fn) => listenLive<string>('browser-focus', fn),
       hide: (key) => invoke('browser_hide', { key }),
       close: (key) => invoke('browser_close', { key }),
-      onMoved: (fn) => {
-        const off = listen<PageAt & { key: string }>('browser-url', ({ payload: { key, ...page } }) => fn(key, page))
-        return () => void off.then((f) => f())
-      },
-      onPopup: (fn) => {
-        const off = listen<{ key: string; url: string }>('browser-popup', ({ payload }) => fn(payload.key, payload.url))
-        return () => void off.then((f) => f())
-      },
-      onAudio: (fn) => {
-        const off = listen<{ key: string; playing: boolean }>('browser-audio', ({ payload }) =>
-          fn(payload.key, payload.playing),
-        )
-        return () => void off.then((f) => f())
-      },
+      onMoved: (fn) => listenLive<PageAt & { key: string }>('browser-url', ({ key, ...page }) => fn(key, page)),
+      onPopup: (fn) => listenLive<{ key: string; url: string }>('browser-popup', (p) => fn(p.key, p.url)),
+      onAudio: (fn) => listenLive<{ key: string; playing: boolean }>('browser-audio', (p) => fn(p.key, p.playing)),
     },
   }
 }

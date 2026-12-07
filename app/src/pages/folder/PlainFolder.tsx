@@ -98,7 +98,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
           <Show when={!kind() && type()}>
             {(t) => <MissingNotice type={t()} detail="中の素材の操作のみ可能です" />}
           </Show>
-          <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
+          <FilterChips c={c} shown={items().length} total={all().length} />
           <Show
             when={all().length || folders().length}
             fallback={

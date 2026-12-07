@@ -9,15 +9,33 @@ import { createPopoutControls } from './controls'
 /** 窓が閉じられたか、中身が作り直されたかを見る間隔（ms）。 */
 const POLL = 250
 
-/** 本体の窓の見た目（style と link、html の属性）を、別のウィンドウに写し続ける。 */
+/**
+ * 本体の窓の見た目（style と link、html の属性）を、別のウィンドウに写し続ける。
+ * 写し直した link は読み込み終わるまで効かず、見た目が一瞬崩れるので、変わったものだけを写す。
+ */
 export function mirror(doc: Document) {
+  for (const el of doc.head.querySelectorAll('[data-mirror]')) el.remove()
+  const copies = new Map<Element, HTMLElement>()
   const copy = () => {
-    for (const el of doc.head.querySelectorAll('[data-mirror]')) el.remove()
-    for (const el of document.head.querySelectorAll('style, link[rel="stylesheet"]')) {
-      const c = el.cloneNode(true)
-      if (!isHTMLElement(c)) continue
-      c.dataset.mirror = ''
-      doc.head.append(c)
+    const from = new Set(document.head.querySelectorAll('style, link[rel="stylesheet"]'))
+    for (const [el, c] of copies) {
+      if (from.has(el)) continue
+      c.remove()
+      copies.delete(el)
+    }
+    let prev: HTMLElement | undefined
+    for (const el of from) {
+      let c = copies.get(el)
+      if (!c) {
+        const made = el.cloneNode(true)
+        if (!isHTMLElement(made)) continue
+        c = made
+        c.dataset.mirror = ''
+        copies.set(el, c)
+        if (prev) prev.after(c)
+        else doc.head.prepend(c)
+      } else if (c.textContent !== el.textContent) c.textContent = el.textContent
+      prev = c
     }
   }
   const attrs = () => {
@@ -28,15 +46,7 @@ export function mirror(doc: Document) {
   }
   copy()
   attrs()
-  let queued = false
-  const head = new MutationObserver(() => {
-    if (queued) return
-    queued = true
-    queueMicrotask(() => {
-      queued = false
-      copy()
-    })
-  })
+  const head = new MutationObserver(copy)
   head.observe(document.head, { childList: true, subtree: true, characterData: true })
   const html = new MutationObserver(attrs)
   html.observe(document.documentElement, { attributes: true })

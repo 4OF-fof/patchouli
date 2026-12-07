@@ -55,7 +55,7 @@ const tick = () => {
   const b = holes.values().next().value?.browser ?? last
   if (!b) return
   last = b
-  const layers = collect()
+  const layers = holes.size ? collect() : []
   const now = JSON.stringify(layers)
   if (now !== sent) {
     sent = now

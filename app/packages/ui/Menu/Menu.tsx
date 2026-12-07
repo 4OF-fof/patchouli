@@ -113,9 +113,11 @@ function MenuList(props: MenuListProps) {
     setSub(i)
   }
 
-  const onPointerEnter = (item: HTMLElement, i: number | undefined) => {
-    item.focus({ preventScroll: true })
-    if (i !== undefined) return openSub(i, false)
+  const onPointerEnter = (item: HTMLElement, i: number | undefined, disabled: boolean | undefined) => {
+    if (!disabled) {
+      item.focus({ preventScroll: true })
+      if (i !== undefined) return openSub(i, false)
+    }
     if (sub() === undefined) return
     closing('--delay-hover-close', () => setSub(undefined))
   }
@@ -204,7 +206,7 @@ function MenuList(props: MenuListProps) {
                   aria-haspopup="menu"
                   aria-expanded={ariaBool(sub() === i())}
                   aria-disabled={ariaBool(entry.disabled || undefined)}
-                  data-sub={i()}
+                  data-sub={entry.disabled ? undefined : i()}
                   class={styles.item}
                   onClick={(e) => {
                     if (entry.disabled) return
@@ -212,7 +214,7 @@ function MenuList(props: MenuListProps) {
                     props.done(entry)
                     entry.onSelect()
                   }}
-                  onPointerEnter={(e) => !entry.disabled && onPointerEnter(e.currentTarget, i())}
+                  onPointerEnter={(e) => onPointerEnter(e.currentTarget, i(), entry.disabled)}
                 >
                   {mark(entry)}
                   <span class={styles.label}>{entry.label}</span>
@@ -248,8 +250,8 @@ function MenuList(props: MenuListProps) {
                 props.done(entry)
                 entry.onSelect()
               }}
-              onPointerEnter={(e) => onPointerEnter(e.currentTarget, undefined)}
-              onFocus={() => entry.onPreview?.(true)}
+              onPointerEnter={(e) => onPointerEnter(e.currentTarget, undefined, entry.disabled)}
+              onFocus={() => !entry.disabled && entry.onPreview?.(true)}
               onBlur={() => entry.onPreview?.(false)}
             >
               {mark(entry)}

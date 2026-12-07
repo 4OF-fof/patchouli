@@ -1,4 +1,4 @@
-import { type Accessor, For, Show, createEffect, createSignal } from 'solid-js'
+import { type Accessor, For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { useBackend, useLibrary } from '../../app/services'
 import type { PluginLog } from '../../backend/types'
@@ -42,7 +42,9 @@ const Chips = (props: { list: string[] }) => (
 /** プラグインの設定 1 つ。文字と数値は入力を終えたときに保存する */
 function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: Setting['value']) => void }) {
   const s = () => props.setting
-  const [text, setText] = createSignal(String(s().value))
+  // 設定を読み直しても、値が同じなら打っている文字を残す
+  const saved = createMemo(() => String(s().value))
+  const [text, setText] = createSignal(() => saved())
   const commit = () => {
     const x = s()
     if (x.kind === 'number') {

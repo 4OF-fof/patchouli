@@ -72,14 +72,14 @@ export interface BackgroundDeps {
   setOrphansHeld: (held: boolean) => void
   /** 操作している画面。ファイルのドロップの取り込み先を決める */
   view: () => View
-  approveTags: (id: string, d: TidyDecision) => void
+  approveTagsMany: (list: { id: string; decision: TidyDecision }[]) => void
   notify: (message: string, level: ToastLevel) => void
 }
 
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
   const { backend, value, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
-  const { view, approveTags, notify } = d
+  const { view, approveTagsMany, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
   let infos = new Map<string, ThumbInfo>()
@@ -105,18 +105,24 @@ export function createBackground(d: BackgroundDeps) {
     const next = withSuggestions(value(), s.items)
     setLib(next)
     // 選択済みの候補がないものは、分類の確認に残す
-    if (s.apply)
+    if (s.apply) {
+      const batch: { id: string; decision: TidyDecision }[] = []
       for (const it of next.pending()) {
         const tags = it.suggestion?.tags ?? []
         const chosen = tags.filter((t) => t.on).map((t) => t.tag)
         const place = it.suggestion?.places.find((x) => x.on)
         if (chosen.length || place)
-          approveTags(it.id, {
-            tags: chosen,
-            rejected: tags.filter((t) => !t.on).map((t) => t.tag),
-            place: place && placeOf(place),
+          batch.push({
+            id: it.id,
+            decision: {
+              tags: chosen,
+              rejected: tags.filter((t) => !t.on).map((t) => t.tag),
+              place: place && placeOf(place),
+            },
           })
       }
+      if (batch.length) approveTagsMany(batch)
+    }
   })
   onCleanup(() => stopSuggestions?.())
 

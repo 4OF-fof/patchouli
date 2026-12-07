@@ -56,7 +56,7 @@ interface Entry {
   /** タブの中の小見出し。続く項目が同じ小見出しなら、まとめて 1 つの下に並べる */
   group?: string
   /** 検索で当てる言葉。項目の名前と説明を並べる */
-  words: string
+  words: string | (() => string)
   body: () => JSX.Element
 }
 
@@ -242,7 +242,7 @@ export function SettingsPage(props: { view: SettingsView }) {
       },
       {
         tab: 'connectors',
-        words: `CLI 既定のライブラリ --library ${(remote()?.libraries ?? []).map((l) => l.name).join(' ')}`,
+        words: () => `CLI 既定のライブラリ --library ${(remote()?.libraries ?? []).map((l) => l.name).join(' ')}`,
         body: remotePart(actions, CliLibrarySetting),
       },
       {
@@ -260,7 +260,8 @@ export function SettingsPage(props: { view: SettingsView }) {
       },
       {
         tab: 'connectors',
-        words: `外部アプリ 接続したアプリ 権限 許可 拒否 削除 ${(remote()?.clients ?? []).map((c) => c.name).join(' ')}`,
+        words: () =>
+          `外部アプリ 接続したアプリ 権限 許可 拒否 削除 ${(remote()?.clients ?? []).map((c) => c.name).join(' ')}`,
         body: remotePart(actions, AppClientSetting),
       },
     ]),
@@ -733,7 +734,7 @@ export function SettingsPage(props: { view: SettingsView }) {
             },
             {
               tab: 'library' as const,
-              words: `ストレージ 未使用のプラグイン 削除 ${(unused() ?? []).map((p) => p.name).join(' ')}`,
+              words: () => `ストレージ 未使用のプラグイン 削除 ${(unused() ?? []).map((p) => p.name).join(' ')}`,
               body: () => (
                 <Row
                   name="未使用のプラグイン"
@@ -910,9 +911,11 @@ export function SettingsPage(props: { view: SettingsView }) {
   const searching = () => words().length > 0
   const hits = createMemo(() => {
     const ws = words()
+    if (!ws.length) return all()
     return all().filter((e) => {
-      const t = `${TABS.find((x) => x.key === e.tab)?.label} ${e.group ?? ''} ${e.words}`.toLowerCase()
-      return ws.every((w) => t.includes(w))
+      const w = typeof e.words === 'function' ? e.words() : e.words
+      const t = `${TABS.find((x) => x.key === e.tab)?.label} ${e.group ?? ''} ${w}`.toLowerCase()
+      return ws.every((x) => t.includes(x))
     })
   })
   const tabs = () => TABS.filter((t) => all().some((e) => e.tab === t.key))
@@ -976,19 +979,19 @@ export function SettingsPage(props: { view: SettingsView }) {
               {error() ?? (busy() ? `${busy()}…` : done())}
             </p>
           </Show>
-          <For each={shown()} fallback={<p class={styles.none}>一致する設定がありません</p>}>
+          <For each={shown()} keyed={(t) => t.key} fallback={<p class={styles.none}>一致する設定がありません</p>}>
             {(t) => (
               <section class={styles.section}>
                 <Show when={searching()}>
-                  <h2 class={styles.tabHead}>{t.label}</h2>
+                  <h2 class={styles.tabHead}>{t().label}</h2>
                 </Show>
-                <For each={groupsOf(t.key)}>
+                <For each={groupsOf(t().key)} keyed={(g) => g.name ?? ''}>
                   {(g) => (
                     <>
-                      <Show when={g.name}>
-                        <Heading>{g.name}</Heading>
+                      <Show when={g().name}>
+                        <Heading>{g().name}</Heading>
                       </Show>
-                      <For each={g.entries}>{(e) => e.body()}</For>
+                      <For each={g().entries}>{(e) => e.body()}</For>
                     </>
                   )}
                 </For>

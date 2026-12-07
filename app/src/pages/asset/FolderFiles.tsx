@@ -70,7 +70,7 @@ export function FolderFiles(props: { item: Item; missing: boolean }) {
   const folders = () => (flat() ? [] : (here()?.folders ?? []))
   const open = (picked: Item) => {
     const it: EntryItem | undefined = tree()?.files.get(picked.id)
-    if (it?.thumb) setFile(it.path)
+    if (it?.thumb) setFile(it.id)
   }
   const meta = () => {
     const d = here()
@@ -78,7 +78,8 @@ export function FolderFiles(props: { item: Item; missing: boolean }) {
   }
   const zoomed = () => {
     const f = file()
-    return f && tree()?.files.get(f)?.thumb
+    const it = f ? tree()?.files.get(f) : undefined
+    return it?.thumb ? { src: it.thumb, name: it.path.slice(it.path.lastIndexOf('/') + 1) } : undefined
   }
 
   let scroll!: HTMLDivElement
@@ -155,9 +156,9 @@ export function FolderFiles(props: { item: Item; missing: boolean }) {
   )
   return (
     <Show when={zoomed()} fallback={<Loading fallback={list(false)}>{list(true)}</Loading>}>
-      {(src) => (
+      {(z) => (
         <div class={styles.zoomRoot}>
-          <ImageZoom src={src()} name={file()!.slice(file()!.lastIndexOf('/') + 1)} class={styles.zoom} />
+          <ImageZoom src={z().src} name={z().name} class={styles.zoom} />
           <IconButton class={styles.close} icon="back" label="一覧に戻る" onClick={() => setFile(undefined)} />
         </div>
       )}

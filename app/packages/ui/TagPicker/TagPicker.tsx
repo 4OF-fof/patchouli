@@ -41,10 +41,11 @@ export function TagPicker(props: TagPickerProps) {
   let list!: HTMLDivElement
   const q = () => query().trim()
   const fold = (s: string) => (props.fold ?? lower)(s)
+  const known = createMemo(() => new Set(props.tags))
   const shown = createMemo(() => {
     const f = fold(q())
     if (f) return props.tags.filter((t) => fold(t).includes(f))
-    const recent = (props.recent ?? []).filter((t) => props.tags.includes(t))
+    const recent = (props.recent ?? []).filter((t) => known().has(t))
     return [...recent, ...props.tags.filter((t) => !recent.includes(t))]
   })
   const suggested = createMemo(() => {
@@ -54,7 +55,7 @@ export function TagPicker(props: TagPickerProps) {
   })
   // 検索しているときは、当たる提案があるときだけ段を出す
   const suggesting = () => suggested() === null || (!!suggested() && (!q() || !!suggested()?.length))
-  const creatable = () => !!q() && !props.tags.includes(q())
+  const creatable = () => !!q() && !known().has(q())
   const toggle = (tag: string) => props.onToggle(tag, props.state(tag) !== 'on')
   const create = () => {
     props.onToggle(q(), true)
@@ -79,7 +80,7 @@ export function TagPicker(props: TagPickerProps) {
         <Icon name={props.state(tag) === 'mixed' ? 'minus' : 'check'} size={12} />
       </span>
       <span class={styles.name}># {tag}</span>
-      <Show when={!props.tags.includes(tag)}>
+      <Show when={!known().has(tag)}>
         <span class={styles.fresh}>新規</span>
       </Show>
     </button>

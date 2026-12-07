@@ -45,6 +45,7 @@ export interface FlipOptions extends Timing {
 export function flip<K>(items: Keyed<K>, origin: Element, before: ReadonlyMap<K, Box>, options: FlipOptions) {
   const at = origin.getBoundingClientRect()
   const { duration, easing, appear, clock } = options
+  const pending: { el: Element; frames: Frames }[] = []
   for (const [k, el] of items) {
     const r = el.getBoundingClientRect()
     if (!r.width || !r.height) continue
@@ -61,7 +62,11 @@ export function flip<K>(items: Keyed<K>, origin: Element, before: ReadonlyMap<K,
       }
     }
     if (!frames) continue
+    pending.push({ el, frames })
+  }
+  const time = clock?.currentTime
+  for (const { el, frames } of pending) {
     const m = animate(el, frames, { duration, easing, tag: TAG })
-    if (clock) m.currentTime = clock.currentTime
+    if (time !== undefined) m.currentTime = time
   }
 }

@@ -29,6 +29,7 @@ export function PaneTools(props: PaneToolsProps) {
             onAway: props.onAway,
             onDropAway: props.onDropAway,
             carry: true,
+            bounded: true,
           })
         }
       >

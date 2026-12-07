@@ -73,19 +73,21 @@ export function CollectionsPage() {
   const [sortBy, setSortBy] = createSignal<ProjectSort>('moved')
   const [renaming, setRenaming] = createSignal<SmartFolder>()
 
-  const smart = createMemo(() => {
-    const entries = smartFolders().map((folder): SmartEntry => {
+  const smartEntries = createMemo(() =>
+    smartFolders().map((folder): SmartEntry => {
       const items = lib().items.filter(matcher(folder.filter, facts))
       return { folder, items, moved: newestMoved(items, 999) }
-    })
-    return entries.toSorted(
+    }),
+  )
+  const smart = createMemo(() =>
+    smartEntries().toSorted(
       sortBy() === 'name'
         ? byFolderName
         : sortBy() === 'count'
           ? (a, b) => b.items.length - a.items.length || byFolderName(a, b)
           : (a, b) => a.moved - b.moved || byFolderName(a, b),
-    )
-  })
+    ),
+  )
   const openSmart = (id: string, o?: OpenIn) => page.open({ s: 'smart', id }, o)
   const openSmartMenu = (e: MouseEvent, f: SmartFolder) => {
     e.preventDefault()
@@ -266,7 +268,7 @@ export function CollectionsPage() {
 function SmartRow(props: { entry: SmartEntry; onOpen: (o?: OpenIn) => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
   const facts = useFacts()
-  const faces = () => facesIn(lib(), props.entry.items).map((it) => thumbOf(it, 'S'))
+  const faces = createMemo(() => facesIn(lib(), props.entry.items).map((it) => thumbOf(it, 'S')))
   return (
     <button
       type="button"
@@ -312,7 +314,7 @@ function TypedCard(props: { folder: Folder; onOpen: (o?: OpenIn) => void; onMenu
     return t !== undefined && !kind() ? t : undefined
   }
   const icon = () => (type() === undefined ? 'folder' : (kind()?.icon ?? 'warning'))
-  const faces = () => coverOf(lib(), props.folder, 5).map(coverTile)
+  const faces = createMemo(() => coverOf(lib(), props.folder, 5).map(coverTile))
   return (
     <button
       type="button"
@@ -323,10 +325,10 @@ function TypedCard(props: { folder: Folder; onOpen: (o?: OpenIn) => void; onMenu
     >
       <span class={styles.faces} data-n={faces().length} aria-hidden="true">
         <Show when={faces().length} fallback={<Icon name={icon()} size={24} />}>
-          <For each={faces()}>
+          <For each={faces()} keyed={false}>
             {(f) => (
               <span class={styles.face}>
-                <Thumb {...f} menu={false} />
+                <Thumb {...f()} menu={false} />
               </span>
             )}
           </For>

@@ -94,6 +94,7 @@ export function startDrag(e: PointerEvent, o: DragOptions) {
   }
   const cancel = () => {
     stop()
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId)
     if (started) o.end?.(undefined)
   }
   const onMove = (m: PointerEvent) => {
