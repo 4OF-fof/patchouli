@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal } from 'solid-js'
 import { useEdits, useLibrary } from '../../app/services'
 import { type Place, samePlace } from '../../model/library'
 import { type Align, Icon, type IconName, Input, Popover, type Side, rove } from '@patchouli/ui'
@@ -11,14 +11,7 @@ export interface PlaceOption {
   p?: number
 }
 
-export interface PlacePickerProps {
-  open: boolean
-  onClose: () => void
-  anchor?: Element
-  /** 右クリックした位置など、要素のない場所に出すとき */
-  at?: { x: number; y: number }
-  side?: Side
-  align?: Align
+export interface PlaceChoiceProps {
   /** 提案の候補。すべてのフォルダより先に出す */
   candidates?: PlaceOption[]
   /** 対象の項目が入っているフォルダ。1 つならチェックを、2 つ以上なら一部の印を付ける */
@@ -26,10 +19,50 @@ export interface PlacePickerProps {
   onPick: (o: PlaceOption) => void
 }
 
+export interface PlacePickerProps extends PlaceChoiceProps {
+  open: boolean
+  onClose: () => void
+  anchor?: Element
+  /** 右クリックした位置など、要素のない場所に出すとき */
+  at?: { x: number; y: number }
+  side?: Side
+  align?: Align
+}
+
 type State = 'on' | 'off' | 'mixed'
 
-/** フォルダを選ぶポップオーバー。欄に入力した名前のフォルダがなければ作成できる。 */
+/** フォルダを選ぶポップオーバー。 */
 export function PlacePicker(props: PlacePickerProps) {
+  return (
+    <Popover
+      open={props.open}
+      onClose={props.onClose}
+      anchor={props.anchor}
+      at={props.at}
+      side={props.side ?? 'bottom'}
+      align={props.align ?? 'start'}
+      role="dialog"
+      aria-label="フォルダを選択"
+      onOpen={(el) => el.querySelector('input')?.focus()}
+    >
+      <PlaceChoice
+        open={props.open}
+        candidates={props.candidates}
+        current={props.current}
+        onPick={(o) => {
+          props.onPick(o)
+          props.onClose()
+        }}
+      />
+    </Popover>
+  )
+}
+
+/**
+ * フォルダを選ぶ検索欄と一覧。欄に入力した名前のフォルダがなければ作成できる。
+ * 閉じても残す所では open を渡し、閉じたときに入力を消す。
+ */
+export function PlaceChoice(props: PlaceChoiceProps & { open?: boolean }) {
   const { lib } = useLibrary()
   const edits = useEdits()
   const [query, setQuery] = createSignal('')
@@ -57,11 +90,14 @@ export function PlacePicker(props: PlacePickerProps) {
     props.current.some((c) => samePlace(c, p)) ? (props.current.length > 1 ? 'mixed' : 'on') : 'off'
   const rows = () => [...list.querySelectorAll<HTMLElement>('button')]
   const onKeyDown = (e: KeyboardEvent) => rove(e, rows(), { before: input })
-  const pick = (o: PlaceOption) => {
-    setQuery('')
-    props.onPick(o)
-    props.onClose()
-  }
+  createEffect(
+    () => props.open,
+    (open) => {
+      if (!open) setQuery('')
+    },
+    { defer: true },
+  )
+  const pick = (o: PlaceOption) => props.onPick(o)
   const create = async () => {
     const f = fresh()
     const make = edits.createPlace
@@ -89,22 +125,8 @@ export function PlacePicker(props: PlacePickerProps) {
     </button>
   )
   return (
-    <Popover
-      open={props.open}
-      onClose={() => {
-        setQuery('')
-        props.onClose()
-      }}
-      anchor={props.anchor}
-      at={props.at}
-      side={props.side ?? 'bottom'}
-      align={props.align ?? 'start'}
-      role="dialog"
-      aria-label="フォルダを選択"
-      class={styles.root}
-      onOpen={() => input?.focus()}
-      onKeyDown={onKeyDown}
-    >
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- 中の欄と行の ↑ ↓ を受ける
+    <div class={styles.root} onKeyDown={onKeyDown}>
       <Input
         ref={(el) => (input = el)}
         icon="search"
@@ -151,6 +173,6 @@ export function PlacePicker(props: PlacePickerProps) {
           {(p) => row({ place: p })}
         </For>
       </div>
-    </Popover>
+    </div>
   )
 }

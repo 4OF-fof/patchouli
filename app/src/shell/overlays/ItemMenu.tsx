@@ -2,8 +2,18 @@ import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Place } from '../../model/library'
 import { fold } from '../../model/search'
 import { pluginIcon } from '../../plugins/icons'
-import { Chip, Icon, type IconName, Menu, type MenuAction, type MenuEntry, NameDialog, TagPicker } from '@patchouli/ui'
-import { PlacePicker } from '../places/PlacePicker'
+import {
+  Chip,
+  Icon,
+  type IconName,
+  Menu,
+  type MenuAction,
+  type MenuEntry,
+  type MenuPanel,
+  NameDialog,
+  TagPicker,
+} from '@patchouli/ui'
+import { PlaceChoice } from '../places/PlacePicker'
 import { placesOf } from '../places/places'
 import styles from './ItemMenu.module.css'
 
@@ -54,7 +64,7 @@ export interface ItemMenuProps {
 
 const pick = (xs: (MenuAction | false | undefined)[]) => xs.filter((x): x is MenuAction => !!x)
 
-type Next = 'place' | 'tags' | 'rename'
+type Next = 'tags' | 'rename'
 
 export const itemIcon = (it: Item): IconName =>
   it.note
@@ -69,7 +79,7 @@ export const itemIcon = (it: Item): IconName =>
 
 const section = (xs: MenuEntry[]): MenuEntry[] => (xs.length ? ['separator', ...xs] : [])
 
-/** 項目の右クリックメニュー。フォルダの変更・タグの追加・名前の変更は、メニューを閉じてから続きを出す。 */
+/** 項目の右クリックメニュー。フォルダの変更は項目の横に開き、タグの編集と名前の変更は、メニューを閉じてから続きを出す。 */
 export function ItemMenu(props: ItemMenuProps) {
   const [step, setStep] = createSignal<'menu' | Next>(untrack(() => (props.rename ? 'rename' : 'menu')))
   const key = (k: string) => (props.keys ? k : undefined)
@@ -83,6 +93,20 @@ export function ItemMenu(props: ItemMenuProps) {
   const n = () => props.items.length
   const one = () => (n() === 1 ? props.items[0] : undefined)
   const allPinned = () => props.pinned === n()
+  // 開いているあいだに entries を作り直しても、入力中の欄が消えないよう同じ項目を使う
+  const place: MenuPanel = {
+    label: 'フォルダを変更',
+    icon: 'move',
+    panel: (done) => (
+      <PlaceChoice
+        current={placesOf(props.items)}
+        onPick={(o) => {
+          props.onMove(o.place)
+          done()
+        }}
+      />
+    ),
+  }
 
   const entries = (): MenuEntry[] => {
     const it = one()
@@ -116,12 +140,7 @@ export function ItemMenu(props: ItemMenuProps) {
         : undefined
     const edits: MenuEntry[] = [
       ...pick([page && it && stepTo('rename', { label: '名前を変更', icon: 'rename', keys: key('F2') })]),
-      ...(page
-        ? [
-            stepTo('place', { label: 'フォルダを変更', icon: 'move' }),
-            stepTo('tags', { label: 'タグを編集', icon: 'tag' }),
-          ]
-        : []),
+      ...(page ? [place, stepTo('tags', { label: 'タグを編集', icon: 'tag' })] : []),
       ...(thumb ? [thumb] : []),
     ]
     const copies = pick([
@@ -203,16 +222,6 @@ export function ItemMenu(props: ItemMenuProps) {
             if (next) setStep(next)
             else props.onClose()
           }}
-        />
-      </Match>
-      <Match when={step() === 'place'}>
-        <PlacePicker
-          open
-          anchor={props.anchor}
-          at={at()}
-          current={placesOf(props.items)}
-          onPick={(o) => props.onMove(o.place)}
-          onClose={props.onClose}
         />
       </Match>
       <Match when={step() === 'tags'}>

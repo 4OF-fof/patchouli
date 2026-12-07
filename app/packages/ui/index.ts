@@ -62,7 +62,7 @@ export {
 } from './Input/Input'
 export { Kbd } from './Kbd/Kbd'
 export { type ListProps, type ListRowProps, List, ListCell, ListHead, ListName, ListRow, ListThumb } from './List/List'
-export { type MenuAction, type MenuEntry, type MenuGroup, type MenuProps, Menu } from './Menu/Menu'
+export { type MenuAction, type MenuEntry, type MenuGroup, type MenuPanel, type MenuProps, Menu } from './Menu/Menu'
 export { type PopoverProps, InLayer, Popover } from './Popover/Popover'
 export { type Align, type Box, type PlaceOptions, type Side, place } from './Popover/place'
 export { raise } from './Popover/raise'
