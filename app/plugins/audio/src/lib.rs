@@ -36,9 +36,9 @@ struct Audio;
 
 impl role::thumbnail::Guest for Audio {
     /// タグに入っているジャケット。なければ画像は返さず、アプリが波形を描く。
-    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailResult>, String> {
+    fn thumbnail(_format: String, f: File, _edge: u32) -> Result<Option<ThumbnailResult>, String> {
         Ok(Some(ThumbnailResult {
-            image: cover::cover(&f, edge).ok().flatten(),
+            image: cover::cover(&f).ok().flatten(),
             size: None,
             fit: Fit::Center,
             media: Some(Media::Audio),

@@ -1,5 +1,5 @@
 import { definePlugin } from '@patchouli/plugin'
-import { type Mounted, mountAsync } from 'pele/lazy'
+import { type Mounted, detectType, load, mount, registered } from 'pele/lazy'
 
 const STYLE = `
 .patchouli-mermaid {
@@ -32,6 +32,14 @@ interface Drawn {
 
 const drawn = new WeakMap<HTMLElement, Drawn>()
 
+const typeOf = (src: string) => {
+  try {
+    return detectType(src)
+  } catch {
+    return null
+  }
+}
+
 function draw(d: Drawn) {
   if (!d.src.trim()) {
     d.mounted?.destroy()
@@ -39,19 +47,24 @@ function draw(d: Drawn) {
     d.box.replaceChildren()
     return
   }
-  if (d.mounted) {
-    if (d.mounted.source !== d.src) d.mounted.update(d.src)
+  if (d.loading || d.mounted?.source === d.src) return
+  const src = d.src
+  const type = typeOf(src)
+  if (d.mounted && (!type || registered(type))) {
+    d.mounted.update(src)
     return
   }
-  if (d.loading) return
   d.loading = true
-  void mountAsync(d.box, d.src).then((m) => {
-    d.loading = false
-    if (d.gone) return m.destroy()
-    d.mounted = m
-    if (m.source !== d.src) draw(d)
-    return undefined
-  })
+  // 読み込めなかった図は、pele が枠の中にエラーを出す
+  void load(type)
+    .catch(() => false)
+    .then(() => {
+      d.loading = false
+      if (d.gone) return
+      if (d.src !== src) draw(d)
+      else if (d.mounted) d.mounted.update(src)
+      else d.mounted = mount(d.box, src)
+    })
 }
 
 export default definePlugin({

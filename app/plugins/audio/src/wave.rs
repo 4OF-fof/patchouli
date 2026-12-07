@@ -119,7 +119,7 @@ const CHUNK: f64 = 60.0;
 
 fn by_os(f: &File, count: u32) -> Result<Vec<f32>, String> {
     let secs = host::media_info(f)?.duration;
-    if secs <= 0.0 {
+    if !secs.is_finite() || secs <= 0.0 {
         return Err("音声の長さを取得できません".into());
     }
     let mut meter = Meter::new(count);
@@ -136,5 +136,8 @@ fn by_os(f: &File, count: u32) -> Result<Vec<f32>, String> {
 
 /// symphonia で読めなければ、OS のメディア機能で読む。
 pub fn waveform(ext: &str, f: &File, count: u32) -> Result<Vec<f32>, String> {
+    if count == 0 {
+        return Ok(Vec::new());
+    }
     by_symphonia(ext, f, count).or_else(|e| by_os(f, count).map_err(|e2| format!("{e} / {e2}")))
 }

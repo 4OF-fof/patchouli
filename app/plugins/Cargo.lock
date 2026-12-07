@@ -463,7 +463,6 @@ dependencies = [
 name = "patchouli-plugin-audio"
 version = "0.1.0"
 dependencies = [
- "image",
  "symphonia",
  "wit-bindgen",
 ]

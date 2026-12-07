@@ -98,6 +98,7 @@ pub fn audio(ext: &str, f: &File, budget: &ExcerptBudget) -> Result<Vec<ExcerptP
     let rate = f64::from(
         params
             .sample_rate
+            .filter(|&r| r > 0)
             .ok_or("サンプリング周波数を取得できません")?,
     );
     let len = budget.max_audio_secs.max(1.0);

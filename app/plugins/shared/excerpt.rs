@@ -4,8 +4,11 @@ use crate::patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// secs を len 秒ずつに分けた区間の始まり。max より多ければ、全体から均等に max 個選ぶ。
 pub fn starts(secs: f64, len: f64, max: u32) -> Vec<f64> {
+    if max == 0 || !secs.is_finite() {
+        return Vec::new();
+    }
     let n = ((secs / len).ceil() as u64).max(1);
-    let max = u64::from(max.max(1));
+    let max = u64::from(max);
     let picked: Vec<u64> = if n <= max {
         (0..n).collect()
     } else {
@@ -56,7 +59,7 @@ pub fn wav(mono: &[f32], rate: f64) -> Vec<u8> {
 pub fn decoded(f: &File, secs: f64, budget: &ExcerptBudget) -> Vec<ExcerptPart> {
     let len = budget.max_audio_secs.max(1.0);
     let mut out = Vec::new();
-    if secs <= 0.0 {
+    if !secs.is_finite() || secs <= 0.0 {
         return out;
     }
     for s in starts(secs, len, budget.max_audio_parts) {

@@ -32,6 +32,7 @@ pub fn analyze(ext: &str, f: &File) -> Result<Analysis, String> {
     let rate = f64::from(
         params
             .sample_rate
+            .filter(|&r| r > 0)
             .ok_or("サンプリング周波数を取得できません")?,
     );
     let known = base
@@ -54,8 +55,8 @@ pub fn analyze(ext: &str, f: &File) -> Result<Analysis, String> {
     loop {
         let packet = match format.next_packet() {
             Ok(Some(p)) => p,
-            Ok(None) => break,
-            Err(Error::IoError(_) | Error::DecodeError(_)) => continue,
+            Ok(None) | Err(Error::IoError(_)) => break,
+            Err(Error::DecodeError(_)) => continue,
             Err(e) => return Err(e.to_string()),
         };
         if packet.track_id != id {

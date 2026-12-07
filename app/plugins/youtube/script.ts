@@ -8,7 +8,7 @@ const PLAYER = 'https://www.youtube-nocookie.com'
 
 function videoOf(url: string) {
   const u = new URL(url)
-  if (u.hostname === 'youtu.be') return u.pathname.slice(1) || undefined
+  if (u.hostname === 'youtu.be') return u.pathname.split('/')[1] || undefined
   const v = u.searchParams.get('v')
   if (v) return v
   return /^\/(?:shorts|embed|live)\/([\w-]+)/.exec(u.pathname)?.[1]
@@ -55,7 +55,12 @@ function start(el: HTMLElement, api: LinkApi, id: string, fill: boolean) {
 
   // 再生の状態はプレーヤーの IFrame API の知らせで受け取る。listening を送ると知らせが届き始めるので、届くまで送り直す
   let timer = 0
+  let win: Window = window
+  // 知らせは iframe のある窓に届く。タブを別のウィンドウに移すと iframe は読み込み直されるので、そのたびに受ける窓を合わせる
   const listen = () => {
+    win.removeEventListener('message', onMessage)
+    win = frame.ownerDocument.defaultView ?? window
+    win.addEventListener('message', onMessage)
     let left = 12
     clearInterval(timer)
     timer = window.setInterval(() => {
@@ -82,10 +87,9 @@ function start(el: HTMLElement, api: LinkApi, id: string, fill: boolean) {
     if (now.playerState !== 3) playing = now.playerState === 1
     api.setPlaying(playing && !now.muted && now.volume > 0)
   }
-  window.addEventListener('message', onMessage)
   frame.addEventListener('load', listen)
   return () => {
-    window.removeEventListener('message', onMessage)
+    win.removeEventListener('message', onMessage)
     clearInterval(timer)
     api.setPlaying(false)
     el.replaceChildren()
