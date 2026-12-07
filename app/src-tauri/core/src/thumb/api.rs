@@ -158,6 +158,7 @@ pub fn plan_thumbs<'a>(
             dir: thumbs.to_owned(),
             mtime: it.mtime,
             work,
+            quiet: false,
         };
         if it.thumb.is_none() && link {
             jobs.push(job(thumb::Work::Link));

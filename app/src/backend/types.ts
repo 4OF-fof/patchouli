@@ -490,6 +490,8 @@ export interface TagDecisions {
 
 export interface PluginWork {
   thumbnails: string[]
+  /** 編集のたびに作り直しているサムネイル。thumbnails には入らず、実行中の処理には出さない。 */
+  quietThumbnails: string[]
   waveforms: string[]
   /** フックを待っているもの。 */
   hooks: string[]

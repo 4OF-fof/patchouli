@@ -58,8 +58,11 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
 
 /// 裏で作っているか、作るのを待っているものの ID と、ライブラリを確かめ直しているか。変わったら news で知らせる。
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Work {
     thumbnails: Vec<String>,
+    /// 編集のたびに作り直しているサムネイル。thumbnails には入れない。
+    quiet_thumbnails: Vec<String>,
     waveforms: Vec<String>,
     inspections: Vec<String>,
     /// フックを待っているものと、いま渡しているもの。
@@ -70,6 +73,7 @@ pub struct Work {
 pub fn plugin_work() -> Work {
     Work {
         thumbnails: thumb::pending_items(),
+        quiet_thumbnails: thumb::pending_quiet(),
         waveforms: thumb::pending_waves(),
         inspections: plugin::inspect::pending(),
         hooks: hooks::pending(),

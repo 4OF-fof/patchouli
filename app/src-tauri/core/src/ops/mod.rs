@@ -415,8 +415,11 @@ fn write_inside(
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;
-    let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
+    let (mut jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     if !jobs.is_empty() {
+        for j in &mut jobs {
+            j.quiet = true;
+        }
         let core = core.clone();
         background::spawn(&crate::thumb::WORK, move || {
             make_thumbs(&core, &plugins, &cache, jobs)

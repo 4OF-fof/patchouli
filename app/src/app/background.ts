@@ -209,6 +209,7 @@ export function createBackground(d: BackgroundDeps) {
     }) ?? (() => {})
   onCleanup(stopDrag)
   const making = progress()
+  const remaking = progress()
   const waves = progress()
   const hooking = progress()
   const inspecting = progress()
@@ -253,6 +254,7 @@ export function createBackground(d: BackgroundDeps) {
   const stopWork =
     backend.watchWork?.((w) => {
       making.update(w.thumbnails)
+      remaking.update(w.quietThumbnails)
       waves.update(w.waveforms)
       hooking.update(w.hooks)
       inspecting.update(w.inspections)
@@ -286,8 +288,8 @@ export function createBackground(d: BackgroundDeps) {
     suggestions: () => suggestions,
     drag,
     importFiles,
-    making,
-    waves,
+    /** サムネイルか波形を作成中か */
+    isMaking: (id: string) => making.ids().has(id) || remaking.ids().has(id) || waves.ids().has(id),
     seenItems,
     /** 開いている項目を足す。裏の処理でいちばん先にする */
     openItem,

@@ -55,6 +55,8 @@ pub struct Job {
     pub dir: PathBuf,
     pub mtime: f64,
     pub work: Work,
+    /// 編集のたびに作り直すもの。画面の実行中の処理には出さない。
+    pub quiet: bool,
 }
 
 /// 波形の区間の数。
@@ -591,30 +593,60 @@ pub fn is_making(src: &Path) -> bool {
     making().lock().is_ok_and(|m| m.contains(src))
 }
 
-/// 作っている途中か、作るのを待っている項目の ID。サムネイル（形式とショートカット）と波形で分ける。
-fn pending_ids(work: Work) -> &'static Mutex<HashSet<String>> {
-    static THUMBS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    static WAVES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    (if work == Work::Wave { &WAVES } else { &THUMBS }).get_or_init(Default::default)
+/// 待っているものの分け方。サムネイルは形式とショートカットのもので、Quiet は画面の実行中の処理に出さないもの。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lane {
+    Thumbs,
+    Quiet,
+    Waves,
 }
 
-fn items_of(work: Work) -> Vec<String> {
-    pending_ids(work)
+impl Lane {
+    fn of(job: &Job) -> Lane {
+        match job.work {
+            Work::Wave => Lane::Waves,
+            _ if job.quiet => Lane::Quiet,
+            _ => Lane::Thumbs,
+        }
+    }
+}
+
+/// 作っている途中か、作るのを待っている項目の ID。
+fn pending_ids(lane: Lane) -> &'static Mutex<HashSet<String>> {
+    static THUMBS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    static QUIET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    static WAVES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    match lane {
+        Lane::Thumbs => &THUMBS,
+        Lane::Quiet => &QUIET,
+        Lane::Waves => &WAVES,
+    }
+    .get_or_init(Default::default)
+}
+
+fn items_of(lane: Lane) -> Vec<String> {
+    pending_ids(lane)
         .lock()
         .map(|p| p.iter().cloned().collect())
         .unwrap_or_default()
 }
 
 pub fn pending_items() -> Vec<String> {
-    items_of(Work::Thumbnail)
+    items_of(Lane::Thumbs)
+}
+
+pub fn pending_quiet() -> Vec<String> {
+    items_of(Lane::Quiet)
 }
 
 pub fn pending_waves() -> Vec<String> {
-    items_of(Work::Wave)
+    items_of(Lane::Waves)
 }
 
 pub fn wave_pending(id: &str) -> bool {
-    pending_ids(Work::Wave).lock().is_ok_and(|p| p.contains(id))
+    pending_ids(Lane::Waves)
+        .lock()
+        .is_ok_and(|p| p.contains(id))
 }
 
 /// 止めた回数。make_all は、始めたときと違っていたらその種類の残りを捨てる。
@@ -645,7 +677,7 @@ pub fn stop_waves() {
 }
 
 fn set_pending(job: &Job, on: bool) {
-    if let Ok(mut p) = pending_ids(job.work).lock() {
+    if let Ok(mut p) = pending_ids(Lane::of(job)).lock() {
         let changed = if on {
             p.insert(job.id.clone())
         } else {
@@ -662,12 +694,12 @@ fn set_pending_batch(jobs: &[Job], on: bool) {
         return;
     }
     let mut changed = false;
-    let mut apply = |work: Work, pred: fn(&Job) -> bool| {
-        if !jobs.iter().any(pred) {
-            return;
+    for lane in [Lane::Thumbs, Lane::Quiet, Lane::Waves] {
+        if !jobs.iter().any(|j| Lane::of(j) == lane) {
+            continue;
         }
-        if let Ok(mut p) = pending_ids(work).lock() {
-            for j in jobs.iter().filter(|j| pred(j)) {
+        if let Ok(mut p) = pending_ids(lane).lock() {
+            for j in jobs.iter().filter(|j| Lane::of(j) == lane) {
                 changed |= if on {
                     p.insert(j.id.clone())
                 } else {
@@ -675,9 +707,7 @@ fn set_pending_batch(jobs: &[Job], on: bool) {
                 };
             }
         }
-    };
-    apply(Work::Thumbnail, |j| j.work != Work::Wave);
-    apply(Work::Wave, |j| j.work == Work::Wave);
+    }
     if changed {
         crate::news::work_changed();
     }

@@ -297,7 +297,7 @@ export function App(props: AppProps) {
     approveTagsMany,
     notify,
   })
-  const { suggestions, drag, making, waves, seenItems, activities, flatSub, intoNote } = background
+  const { suggestions, drag, isMaking, seenItems, activities, flatSub, intoNote } = background
   const [choosing, setChoosing] = createSignal(false)
   const plugins = createPlugins({
     backend,
@@ -690,7 +690,7 @@ export function App(props: AppProps) {
       <OverlayProvider value={overlay}>
         <ActionsProvider value={actions}>
           <FormatsProvider value={() => lib().formats}>
-            <ThumbMakingProvider value={(id) => making.ids().has(id) || waves.ids().has(id)}>
+            <ThumbMakingProvider value={isMaking}>
               <ThumbSeenProvider value={seenItems ?? (() => () => {})}>
                 <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
                   <SelectionProvider value={selection}>
