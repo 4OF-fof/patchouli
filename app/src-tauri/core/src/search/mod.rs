@@ -90,8 +90,11 @@ pub type Shared = Arc<Mutex<Index>>;
 
 impl Index {
     fn refresh(&mut self, cache: &Cache) -> Result<(), String> {
-        let now = cache.generation();
-        match self.generation.and_then(|g| cache.changed_since(g)) {
+        let (now, changed) = match self.generation {
+            Some(g) => cache.changed_since(g),
+            None => (cache.generation(), None),
+        };
+        match changed {
             Some(ids) if ids.is_empty() => {}
             Some(ids) => {
                 for id in &ids {
@@ -190,27 +193,6 @@ fn best(fs: &[String], t: &str) -> f64 {
     fs.iter().map(|f| strength(f, t)).fold(0.0, f64::max)
 }
 
-/// フォルダの道筋と、そろえた道筋。
-struct Places {
-    refs: Refs,
-    names: HashMap<String, Option<(String, String)>>,
-}
-
-impl Places {
-    fn of(&mut self, folder: &Option<String>) -> Option<&(String, String)> {
-        let id = folder.as_deref()?;
-        if !self.names.contains_key(id) {
-            let path = self.refs.path(id);
-            let named = (!path.is_empty()).then(|| {
-                let f = fold(&path);
-                (path, f)
-            });
-            self.names.insert(id.to_owned(), named);
-        }
-        self.names.get(id).and_then(Option::as_ref)
-    }
-}
-
 fn contains(d: &Doc, place: &str, t: &str, names: &HashMap<String, String>) -> bool {
     [&d.f.name, &d.f.memo, &d.f.body, &d.f.ext]
         .into_iter()
@@ -221,7 +203,14 @@ fn contains(d: &Doc, place: &str, t: &str, names: &HashMap<String, String>) -> b
         || inspect_hit(d, t, names).is_some()
 }
 
-fn fits(d: &Doc, place: &str, label: &str, l: &Loose, names: &HashMap<String, String>) -> bool {
+fn fits(
+    d: &Doc,
+    place: &str,
+    l: &Loose,
+    names: &HashMap<String, String>,
+    labels: &HashMap<String, String>,
+    note_label: &str,
+) -> bool {
     if l.text.is_empty() {
         return true;
     }
@@ -229,7 +218,16 @@ fn fits(d: &Doc, place: &str, label: &str, l: &Loose, names: &HashMap<String, St
         Kind::Tag => d.f.tags.iter().any(|t| t.contains(&l.text)),
         Kind::Place => place.contains(&l.text),
         Kind::Not => !contains(d, place, &l.text, names),
-        Kind::Ext => d.f.ext.starts_with(&l.text) || label.contains(&l.text),
+        Kind::Ext => {
+            d.f.ext.starts_with(&l.text)
+                || if d.note {
+                    note_label.contains(&l.text)
+                } else if let Some(label) = labels.get(&d.ext) {
+                    label.contains(&l.text)
+                } else {
+                    fold(&d.ext.to_uppercase()).contains(&l.text)
+                }
+        }
     }
 }
 
@@ -306,22 +304,40 @@ pub fn search(
     index.refresh(cache)?;
     let q: Query = query::parse(q);
     let mark_terms = q.mark_terms();
-    let mut places = Places {
-        refs: Refs::new(&cache.folders()?),
-        names: HashMap::new(),
-    };
-    let labels: HashMap<String, String> = plugins
-        .formats()
-        .into_iter()
-        .map(|f| (f.ext, fold(&f.name)))
+    let folders = cache.folders()?;
+    let refs = Refs::new(&folders);
+    let places: HashMap<String, (String, String)> = folders
+        .iter()
+        .filter_map(|f| {
+            let path = refs.path(&f.id);
+            (!path.is_empty()).then(|| {
+                let folded = fold(&path);
+                (f.id.clone(), (path, folded))
+            })
+        })
         .collect();
+    let has_ext_loose = q.loose.iter().any(|l| matches!(l.kind, Kind::Ext));
+    let labels: HashMap<String, String> = if has_ext_loose {
+        plugins
+            .formats()
+            .into_iter()
+            .map(|f| (f.ext, fold(&f.name)))
+            .collect()
+    } else {
+        HashMap::new()
+    };
+    let note_label = if has_ext_loose {
+        fold(NOTE_LABEL)
+    } else {
+        String::new()
+    };
     let names = plugins.result_names();
     let within: HashMap<&str, HashSet<String>> = chips
         .iter()
         .filter_map(|c| match c {
             Chip::Place {
                 place: ChipPlace { folder: Some(f) },
-            } => Some((f.as_str(), places.refs.within(f))),
+            } => Some((f.as_str(), refs.within(f))),
             _ => None,
         })
         .collect();
@@ -334,8 +350,8 @@ pub fn search(
         .collect();
     let mut found = Vec::new();
     for (id, d) in &index.docs {
-        let place = places.of(&d.folder).cloned();
-        let place_f = place.as_ref().map_or("", |p| p.1.as_str());
+        let place = d.folder.as_deref().and_then(|fid| places.get(fid));
+        let place_f = place.map_or("", |p| p.1.as_str());
         let chip_ok = chips.iter().all(|c| match c {
             Chip::Tag { tag } => d.tags.iter().any(|x| {
                 x == tag
@@ -357,15 +373,11 @@ pub fn search(
         if !chip_ok {
             continue;
         }
-        let label = if d.note {
-            fold(NOTE_LABEL)
-        } else {
-            labels
-                .get(&d.ext)
-                .cloned()
-                .unwrap_or_else(|| fold(&d.ext.to_uppercase()))
-        };
-        if !q.loose.iter().all(|l| fits(d, place_f, &label, l, &names)) {
+        if !q
+            .loose
+            .iter()
+            .all(|l| fits(d, place_f, l, &names, &labels, &note_label))
+        {
             continue;
         }
         let mut score = 0.0;
@@ -415,7 +427,7 @@ pub fn search(
             true
         });
         if ok {
-            found.push((id, d, score, hits, place.map(|p| p.0)));
+            found.push((id, d, score, hits, place.map(|p| p.0.as_str())));
         }
     }
     found.sort_by(|a, b| b.2.total_cmp(&a.2));
@@ -425,10 +437,7 @@ pub fn search(
             let why = why_of(d, &hits, &names);
             let marks = Marks {
                 name: marks(&d.name, &mark_terms),
-                place: place
-                    .as_deref()
-                    .map(|p| marks(p, &mark_terms))
-                    .unwrap_or_default(),
+                place: place.map(|p| marks(p, &mark_terms)).unwrap_or_default(),
                 tags: d.tags.iter().map(|t| marks(t, &mark_terms)).collect(),
                 why: why
                     .as_deref()
@@ -438,7 +447,7 @@ pub fn search(
             Hit {
                 id: id.clone(),
                 score,
-                place,
+                place: place.map(str::to_owned),
                 why,
                 marks,
             }

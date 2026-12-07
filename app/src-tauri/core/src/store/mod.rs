@@ -237,15 +237,12 @@ pub fn replace(path: &Path, data: impl AsRef<[u8]>) -> io::Result<()> {
     if sealed(path) {
         return write(path, data);
     }
-    let name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "ファイル名がありません"))?;
-    let tmp = path.with_file_name(format!(".{name}.tmp"));
-    fs::write(&tmp, data)?;
-    fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = fs::remove_file(&tmp);
-    })
+    let tmp = vault::temp_beside(path);
+    fs::write(&tmp, data)
+        .and_then(|()| fs::rename(&tmp, path))
+        .inspect_err(|_| {
+            let _ = fs::remove_file(&tmp);
+        })
 }
 
 /// 末尾に書き足す。なければ作る。秘匿ライブラリの中は、読み直して全体を書き直す。

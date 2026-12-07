@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use crate::ai::embed::MODEL;
+use crate::ai::embed::{Fault, MODEL};
 
 pub struct Part {
     pub start: Option<f64>,
@@ -22,7 +22,7 @@ pub struct Store(Connection);
 /// 書き換えるたびに増やし、読み込んだ索引を作り直す目安にする。
 static GEN: AtomicU64 = AtomicU64::new(0);
 
-fn changed() {
+pub fn changed() {
     GEN.fetch_add(1, Ordering::Relaxed);
 }
 
@@ -135,7 +135,7 @@ impl Store {
     pub fn word(
         &self,
         key: &str,
-        make: impl FnOnce() -> Result<Vec<f32>, String>,
+        make: impl FnOnce() -> Result<Vec<f32>, Fault>,
     ) -> Result<Vec<f32>, String> {
         let got: Option<Vec<u8>> = self
             .0
@@ -190,23 +190,20 @@ impl Store {
         Ok(gone.len())
     }
 
-    fn vecs(&self, sql: &str) -> HashMap<String, Vec<f32>> {
-        let Ok(mut st) = self.0.prepare(sql) else {
-            return HashMap::new();
-        };
-        st.query_map([], |r| Ok((r.get(0)?, to_vec(&r.get::<_, Vec<u8>>(1)?))))
-            .map(|rows| rows.filter_map(Result::ok).collect())
-            .unwrap_or_default()
+    fn vecs(&self, sql: &str) -> rusqlite::Result<HashMap<String, Arc<[f32]>>> {
+        self.0
+            .prepare(sql)?
+            .query_map([], |r| {
+                Ok((r.get(0)?, to_vec(&r.get::<_, Vec<u8>>(1)?).into()))
+            })?
+            .collect()
     }
 
-    fn parts(&self) -> HashMap<String, Vec<Part>> {
+    fn parts(&self) -> rusqlite::Result<HashMap<String, Vec<Part>>> {
         let mut out: HashMap<String, Vec<Part>> = HashMap::new();
-        let Ok(mut st) = self
+        let mut st = self
             .0
-            .prepare("SELECT id, start, end, kind, vec FROM parts ORDER BY id, k")
-        else {
-            return out;
-        };
+            .prepare("SELECT id, start, end, kind, vec FROM parts ORDER BY id, k")?;
         let rows = st.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -217,22 +214,21 @@ impl Store {
                     vec: to_vec(&r.get::<_, Vec<u8>>(4)?),
                 },
             ))
-        });
-        if let Ok(rows) = rows {
-            for (id, p) in rows.filter_map(Result::ok) {
-                out.entry(id).or_default().push(p);
-            }
+        })?;
+        for row in rows {
+            let (id, p) = row?;
+            out.entry(id).or_default().push(p);
         }
-        out
+        Ok(out)
     }
 }
 
 /// 1 件のベクトル。whole は区間の平均（区間がなければサムネイル）、text は名前・メモ・本文。
 #[derive(Default)]
 pub struct Entry {
-    pub whole: Option<Vec<f32>>,
+    pub whole: Option<Arc<[f32]>>,
     pub parts: Vec<Part>,
-    pub text: Option<Vec<f32>>,
+    pub text: Option<Arc<[f32]>>,
 }
 
 pub type Index = HashMap<String, Entry>;
@@ -250,14 +246,18 @@ pub fn index(path: &Path) -> Result<Arc<Index>, String> {
     }
     let s = Store::open(path)?;
     let now = GEN.load(Ordering::Relaxed);
+    let err = |e: rusqlite::Error| e.to_string();
     let mut ix = Index::new();
-    for (id, v) in s.vecs("SELECT id, vec FROM content WHERE vec IS NOT NULL") {
+    for (id, v) in s
+        .vecs("SELECT id, vec FROM content WHERE vec IS NOT NULL")
+        .map_err(err)?
+    {
         ix.entry(id).or_default().whole = Some(v);
     }
-    for (id, ps) in s.parts() {
+    for (id, ps) in s.parts().map_err(err)? {
         ix.entry(id).or_default().parts = ps;
     }
-    for (id, v) in s.vecs("SELECT id, vec FROM text") {
+    for (id, v) in s.vecs("SELECT id, vec FROM text").map_err(err)? {
         ix.entry(id).or_default().text = Some(v);
     }
     let ix = Arc::new(ix);

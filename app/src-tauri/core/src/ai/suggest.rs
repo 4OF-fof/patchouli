@@ -72,9 +72,29 @@ struct Entry {
     /// 入っているいちばん外側のフォルダ
     top: Option<String>,
     tags: Vec<String>,
-    content: Option<Vec<f32>>,
-    text: Option<Vec<f32>>,
+    content: Option<Arc<[f32]>>,
+    text: Option<Arc<[f32]>>,
     words: Vec<(&'static str, String)>,
+}
+
+/// いちばん外側のフォルダごとの、タグの付いた項目の数と、タグごとの項目の数。
+#[derive(Default)]
+struct Peers {
+    items: usize,
+    tags: HashMap<String, usize>,
+}
+
+fn peers_of(entries: &[Entry]) -> HashMap<String, Peers> {
+    let mut out: HashMap<String, Peers> = HashMap::new();
+    for e in entries.iter().filter(|e| !e.tags.is_empty()) {
+        let Some(top) = &e.top else { continue };
+        let p = out.entry(top.clone()).or_default();
+        p.items += 1;
+        for t in &e.tags {
+            *p.tags.entry(t.clone()).or_default() += 1;
+        }
+    }
+    out
 }
 
 /// 1 件の、self.tags の順のタグごとの特徴と、中身・文章それぞれの近傍（近さ・id）。
@@ -88,7 +108,10 @@ struct Model {
     /// 作るときに読んだ、写しの番号
     generation: u64,
     entries: Vec<Entry>,
+    peers: HashMap<String, Peers>,
     tags: Vec<String>,
+    /// tags の順の、いちばん下の名前。小文字にしたもの
+    leaves: Vec<String>,
     tag_sim: Vec<Vec<f32>>,
     tag_cls: Vec<Vec<f32>>,
     words: HashMap<String, Vec<f32>>,
@@ -240,25 +263,25 @@ impl Model {
             self.near(i, |o| o.content.as_deref(), NEAR_MIN[0], tagged),
             self.near(i, |o| o.text.as_deref(), NEAR_MIN[1], tagged),
         ];
-        let peers: Vec<&Entry> = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter(|(j, o)| *j != i && e.top.is_some() && o.top == e.top && !o.tags.is_empty())
-            .map(|(_, o)| o)
-            .collect();
+        // 数には e 自身も入っているので、比べるときに引く
+        let own = usize::from(tagged(e));
+        let peers = e
+            .top
+            .as_ref()
+            .and_then(|t| self.peers.get(t))
+            .filter(|p| p.items > own);
         let rows = self
             .tags
             .iter()
             .enumerate()
             .map(|(k, t)| {
                 let word = wz.iter().map(|z| z[k]).fold(f32::MIN, f32::max);
-                let exact = e.words.iter().any(|(_, w)| *w == leaf(t).to_lowercase());
-                let proj = if peers.is_empty() {
-                    0.0
-                } else {
-                    peers.iter().filter(|o| o.tags.contains(t)).count() as f32 / peers.len() as f32
-                };
+                let exact = e.words.iter().any(|(_, w)| *w == self.leaves[k]);
+                let proj = peers.map_or(0.0, |p| {
+                    let with = p.tags.get(t).copied().unwrap_or(0);
+                    let with = with - usize::from(e.tags.contains(t));
+                    with as f32 / (p.items - own) as f32
+                });
                 [
                     (word - 1.8).max(0.0),
                     if exact { 1.0 } else { 0.0 },
@@ -442,7 +465,8 @@ impl Model {
 
     /// タグのない、まだ確認していない項目の候補。どこにも入っていないもの、フォルダに入っているもの、
     /// 候補の出ないものの順に、それぞれ自信の高い順に並べる。近いタグ付きの項目がなく、フォルダの候補もないものは出さない。
-    fn suggest(&self) -> HashMap<String, Suggestion> {
+    /// stale になったら、残りは見ない。
+    fn suggest(&self, stale: impl Fn() -> bool) -> HashMap<String, Suggestion> {
         let mut found: Vec<_> = self
             .entries
             .iter()
@@ -452,6 +476,7 @@ impl Model {
                     && (e.content.is_some() || e.text.is_some())
                     && !self.reviewed.contains(&e.id)
             })
+            .take_while(|_| !stale())
             .filter_map(|(i, e)| {
                 let places = self.places(i);
                 let (best, tags) = match self.candidates(i) {
@@ -663,7 +688,9 @@ fn build(
     let mut m = Model {
         root: root.to_owned(),
         generation,
+        peers: peers_of(&entries),
         entries,
+        leaves: tags.iter().map(|t| leaf(t).to_lowercase()).collect(),
         tags,
         tag_sim,
         tag_cls,
@@ -779,8 +806,9 @@ pub fn refresh(
         let started = Instant::now();
         match build(&root, &thumbs, &source, &tops, generation, run) {
             Ok(Some(m)) => {
-                let mut s = m.suggest();
-                if RUN.load(Ordering::Relaxed) != run {
+                let stale = || RUN.load(Ordering::Relaxed) != run;
+                let mut s = m.suggest(stale);
+                if stale() {
                     return;
                 }
                 stamp(&thumbs, &mut s);

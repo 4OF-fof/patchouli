@@ -1,6 +1,7 @@
 //! 画像は WIC、動画と音声は Media Foundation の Source Reader で読む。
 
 use std::path::Path;
+use std::sync::OnceLock;
 
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPRGBA, GUID_WICPixelFormat32bppRGBA,
@@ -14,9 +15,9 @@ use windows::Win32::Media::MediaFoundation::{
     MF_MT_SUBTYPE, MF_MT_VIDEO_ROTATION, MF_PD_DURATION, MF_SOURCE_READER_ALL_STREAMS,
     MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, MF_SOURCE_READER_FIRST_AUDIO_STREAM,
     MF_SOURCE_READER_FIRST_VIDEO_STREAM, MF_SOURCE_READER_MEDIASOURCE,
-    MF_SOURCE_READERF_ENDOFSTREAM, MF_VERSION, MFAudioFormat_Float, MFCreateAttributes,
-    MFCreateMediaType, MFCreateSourceReaderFromURL, MFMediaType_Audio, MFMediaType_Video,
-    MFSTARTUP_NOSOCKET, MFShutdown, MFStartup, MFVideoFormat_RGB32,
+    MF_SOURCE_READERF_ENDOFSTREAM, MF_SOURCE_READERF_ERROR, MF_VERSION, MFAudioFormat_Float,
+    MFCreateAttributes, MFCreateMediaType, MFCreateSourceReaderFromURL, MFMediaType_Audio,
+    MFMediaType_Video, MFSTARTUP_NOSOCKET, MFStartup, MFVideoFormat_RGB32,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
@@ -47,6 +48,9 @@ impl Drop for Com {
     }
 }
 
+/// 読むたびに始め直すと遅いため、一度始めたらアプリを閉じるまで終えない。
+static MF: OnceLock<Result<(), String>> = OnceLock::new();
+
 /// COM と Media Foundation を使うあいだ持つ。
 struct Session {
     _com: Com,
@@ -55,16 +59,9 @@ struct Session {
 impl Session {
     fn new() -> Result<Session, String> {
         let session = Session { _com: Com::new() };
-        unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET) }.map_err(err)?;
+        MF.get_or_init(|| unsafe { MFStartup(MF_VERSION, MFSTARTUP_NOSOCKET) }.map_err(err))
+            .clone()?;
         Ok(session)
-    }
-}
-
-impl Drop for Session {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = MFShutdown();
-        }
     }
 }
 
@@ -94,19 +91,24 @@ pub fn image(bytes: &[u8], edge: u32) -> Result<Frame, String> {
                 .ok()?;
             u16::try_from(&v).ok()
         });
+        let full = (width, height);
         let (width, height) = fit(width, height, edge);
-        // 透明なところの色がにじまないよう、乗算済みにしてから縮める
-        let premultiplied = convert(&f, &frame, &GUID_WICPixelFormat32bppPRGBA)?;
-        let scaler = f.CreateBitmapScaler().map_err(err)?;
-        scaler
-            .Initialize(
-                &premultiplied,
-                width,
-                height,
-                WICBitmapInterpolationModeHighQualityCubic,
-            )
-            .map_err(err)?;
-        let out = convert(&f, &scaler, &GUID_WICPixelFormat32bppRGBA)?;
+        let out = if (width, height) == full {
+            convert(&f, &frame, &GUID_WICPixelFormat32bppRGBA)?
+        } else {
+            // 透明なところの色がにじまないよう、乗算済みにしてから縮める
+            let premultiplied = convert(&f, &frame, &GUID_WICPixelFormat32bppPRGBA)?;
+            let scaler = f.CreateBitmapScaler().map_err(err)?;
+            scaler
+                .Initialize(
+                    &premultiplied,
+                    width,
+                    height,
+                    WICBitmapInterpolationModeHighQualityCubic,
+                )
+                .map_err(err)?;
+            convert(&f, &scaler, &GUID_WICPixelFormat32bppRGBA)?
+        };
         let mut rgba = vec![0u8; width as usize * height as usize * 4];
         out.CopyPixels(std::ptr::null(), width * 4, &mut rgba)
             .map_err(err)?;
@@ -249,6 +251,9 @@ fn next(r: &IMFSourceReader, stream: u32) -> Result<Option<(IMFSample, f64)>, St
             )
         }
         .map_err(err)?;
+        if flags & MF_SOURCE_READERF_ERROR.0 as u32 != 0 {
+            return Err("メディアの読み取りに失敗しました".into());
+        }
         if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
             return Ok(None);
         }
@@ -339,9 +344,9 @@ fn bgrx_to_rgba(s: &IMFSample, w: usize, h: usize, stride: i32) -> Result<Vec<u8
             buf.Lock(&mut p, None, Some(&mut len)).map_err(err)?;
             let pitch = stride.unsigned_abs() as usize;
             let rows = len as usize / pitch.max(1);
-            if pitch >= w * 4 && rows >= h {
+            if pitch >= w * 4 && h > 0 && h <= rows {
                 if stride < 0 {
-                    put(p.add((rows - 1) * pitch), -(pitch as isize));
+                    put(p.add((h - 1) * pitch), -(pitch as isize));
                 } else {
                     put(p, pitch as isize);
                 }

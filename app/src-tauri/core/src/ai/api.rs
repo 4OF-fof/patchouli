@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::Serialize;
 
 use crate::Core;
 use crate::ai::{content, decisions, embed, search, suggest};
+use crate::library::StoredItem;
 use crate::session::{root_of, with_session};
 use crate::settings;
 
@@ -166,34 +167,38 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
         return;
     }
     let cur = core.current();
-    let Ok((root, thumbs, generation, source, tops)) = with_session(cur, |s| {
-        let cache = s.lib.cache();
-        let generation = cache.generation();
-        let tops = crate::ops::Refs::new(&cache.folders()?).tops();
-        let changed = suggest::built(s.lib.root())
-            .filter(|_| !all)
-            .and_then(|g| cache.changed_since(g));
+    let Ok((root, thumbs, cache)) = with_session(cur, |s| {
+        Ok((s.lib.root().to_owned(), s.thumbs.clone(), s.lib.cache()))
+    }) else {
+        return;
+    };
+    let read = || -> Result<_, String> {
+        let (generation, changed) = match suggest::built(&root).filter(|_| !all) {
+            Some(g) => cache.changed_since(g),
+            None => (cache.generation(), None),
+        };
         let source = match changed {
             Some(ids) => {
-                let (mut items, mut removed) = (Vec::new(), Vec::new());
-                for id in ids {
-                    match s.lib.stored(&id)? {
-                        Some(it) => items.push(it),
-                        None => removed.push(id),
-                    }
-                }
+                let items: Vec<StoredItem> = cache
+                    .rows_by_id(&ids)?
+                    .into_iter()
+                    .map(|r| r.item)
+                    .collect();
+                let found: HashSet<&str> = items.iter().map(|it| it.id.as_str()).collect();
+                let removed = ids
+                    .iter()
+                    .filter(|id| !found.contains(id.as_str()))
+                    .cloned()
+                    .collect();
                 suggest::Source::Changed { items, removed }
             }
-            None => suggest::Source::All(s.lib.snapshot()?.items),
+            None => suggest::Source::All(cache.rows()?.into_values().map(|r| r.item).collect()),
         };
-        Ok((
-            s.lib.root().to_owned(),
-            s.thumbs.clone(),
-            generation,
-            source,
-            tops,
-        ))
-    }) else {
+        // 項目より先に読むと、その間にできたフォルダが抜ける
+        let tops = crate::ops::Refs::new(&cache.folders()?).tops();
+        Ok((generation, source, tops))
+    };
+    let Ok((generation, source, tops)) = read() else {
         return;
     };
     let core = core.clone();

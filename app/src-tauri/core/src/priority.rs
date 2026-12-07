@@ -59,3 +59,27 @@ pub fn take<T, K: Ord>(q: &mut VecDeque<T>, key: impl Fn(&Shown, &T) -> K) -> Op
     }?;
     q.remove(at)
 }
+
+/// take のうち、素材の優先度だけで選ぶもの。ありえるいちばん高い優先度のものを見つけたら、残りは見ない。
+pub fn take_first<T>(q: &mut VecDeque<T>, id: impl Fn(&T) -> &str) -> Option<T> {
+    let at = {
+        let s = shown();
+        let top = match (s.opened.is_empty(), s.seen.is_empty()) {
+            (false, _) => Priority::High,
+            (true, false) => Priority::Normal,
+            (true, true) => Priority::Low,
+        };
+        let mut best: Option<(Priority, usize)> = None;
+        for (i, x) in q.iter().enumerate() {
+            let p = s.of(id(x));
+            if best.is_none_or(|(b, _)| p < b) {
+                best = Some((p, i));
+            }
+            if p == top {
+                break;
+            }
+        }
+        best?.1
+    };
+    q.remove(at)
+}

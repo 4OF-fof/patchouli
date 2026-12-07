@@ -156,7 +156,9 @@ fn remove(p: &Path) -> Result<(), String> {
 
 pub fn clear(cache: &Path, root: &Path, kind: Kind) -> Result<(), String> {
     if matches!(kind, Kind::Thumbs | Kind::All) {
-        remove(&crate::thumb::dir_for(cache, root))?;
+        let removed = remove(&crate::thumb::dir_for(cache, root));
+        crate::ai::vectors::changed();
+        removed?;
         remove(&crate::archive::dir_for(cache, root))?;
     }
     if matches!(kind, Kind::Library | Kind::All) {

@@ -227,13 +227,13 @@ static LOCKED: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
 /// 解錠した秘匿ライブラリ。閉じるまで、この下のパスを暗号化して読み書きする。
 pub fn mount(v: Vault) -> Arc<Vault> {
     let v = Arc::new(v);
+    let mut m = MOUNTED.write().unwrap_or_else(PoisonError::into_inner);
+    m.retain(|x| x.root != v.root);
+    m.push(Arc::clone(&v));
     LOCKED
         .write()
         .unwrap_or_else(PoisonError::into_inner)
         .retain(|r| *r != v.root);
-    let mut m = MOUNTED.write().unwrap_or_else(PoisonError::into_inner);
-    m.retain(|x| x.root != v.root);
-    m.push(Arc::clone(&v));
     v
 }
 

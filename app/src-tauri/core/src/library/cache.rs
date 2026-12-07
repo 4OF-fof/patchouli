@@ -16,7 +16,7 @@ use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 20;
+const VERSION: i32 = 21;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {
@@ -151,14 +151,25 @@ fn next_generation() -> u64 {
 /// since より後に、どの項目がいつ変わったか。
 struct Changed {
     since: u64,
+    current: u64,
     ids: HashMap<String, u64>,
 }
 
 impl Changed {
     fn fresh() -> Changed {
+        let now = next_generation();
         Changed {
-            since: next_generation(),
+            since: now,
+            current: now,
             ids: HashMap::new(),
+        }
+    }
+
+    fn record(&mut self, ids: impl IntoIterator<Item = String>) {
+        let at = next_generation();
+        self.current = at;
+        for id in ids {
+            self.ids.insert(id, at);
         }
     }
 }
@@ -244,6 +255,8 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
     let c = store::db::open(path)?;
     c.busy_timeout(std::time::Duration::from_secs(5))?;
     c.pragma_update(None, "journal_mode", "WAL")?;
+    // 1 件ずつ書くたびにディスクへの書き込みを待たない。電源が落ちて最後の分が消えても、次に開いたときに読み直せる
+    c.pragma_update(None, "synchronous", "NORMAL")?;
     let v: i32 = c.pragma_query_value(None, "user_version", |r| r.get(0))?;
     if v != VERSION {
         c.execute_batch(
@@ -256,13 +269,18 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
     c.execute_batch(
         "CREATE TABLE IF NOT EXISTS items (
             path TEXT PRIMARY KEY,
+            id TEXT NOT NULL,
+            note INTEGER NOT NULL,
             file_mtime REAL NOT NULL,
             meta_mtime REAL NOT NULL,
             saved INTEGER NOT NULL,
             item TEXT NOT NULL,
             body TEXT
         );
+        CREATE INDEX IF NOT EXISTS items_id ON items(id);
+        CREATE INDEX IF NOT EXISTS items_note ON items(note) WHERE note = 1;
         CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, dir TEXT NOT NULL, folder TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS folders_dir ON folders(dir);
         CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 0), state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS tag_covers (id INTEGER PRIMARY KEY CHECK (id = 0), covers TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS thumb_reads (id TEXT PRIMARY KEY, reads TEXT NOT NULL);
@@ -296,13 +314,15 @@ fn forget_thumb(c: &Connection, id: &str) -> Result<(), String> {
 fn put_rows(c: &Connection, rows: &[Row]) -> Result<(), String> {
     let mut st = c
         .prepare_cached(
-            "INSERT OR REPLACE INTO items (path, file_mtime, meta_mtime, saved, item, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT OR REPLACE INTO items (path, id, note, file_mtime, meta_mtime, saved, item, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         )
         .map_err(|e| e.to_string())?;
     for r in rows {
         let item = serde_json::to_string(&r.item).map_err(|e| e.to_string())?;
         st.execute(params![
             r.item.file.to_string_lossy(),
+            r.item.id,
+            r.item.note,
             r.sig.file,
             r.sig.meta,
             r.saved,
@@ -312,6 +332,49 @@ fn put_rows(c: &Connection, rows: &[Row]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+fn read_rows<P: rusqlite::Params>(
+    c: &Connection,
+    filter: &str,
+    params: P,
+    out: &mut HashMap<PathBuf, Row>,
+) -> Result<(), String> {
+    let mut st = c
+        .prepare(&format!(
+            "SELECT file_mtime, meta_mtime, saved, item, body FROM items {filter}"
+        ))
+        .map_err(|e| e.to_string())?;
+    let it = st
+        .query_map(params, |r| {
+            Ok((
+                Sig {
+                    file: r.get(0)?,
+                    meta: r.get(1)?,
+                },
+                r.get::<_, bool>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    for r in it {
+        let (sig, saved, item, body) = r.map_err(|e| e.to_string())?;
+        match serde_json::from_str::<StoredItem>(&item) {
+            Ok(mut item) => {
+                item.body = body;
+                out.insert(item.file.clone(), Row { item, saved, sig });
+            }
+            Err(e) => warn("一部読めない", e),
+        }
+    }
+    Ok(())
+}
+
+fn row_in(c: &Connection, path: &Path) -> Result<Option<Row>, String> {
+    let mut out = HashMap::new();
+    read_rows(c, "WHERE path = ?1", [path.to_string_lossy()], &mut out)?;
+    Ok(out.into_values().next())
 }
 
 fn put_folders(c: &Connection, folders: &[StoredFolder]) -> Result<(), String> {
@@ -408,26 +471,31 @@ impl Cache {
 
     /// ノートの行だけ。
     pub fn note_rows(&self) -> Result<HashMap<PathBuf, Row>, String> {
-        self.query_rows("WHERE json_extract(item, '$.note') = 1", [])
+        self.query_rows("WHERE note = 1", [])
     }
 
     /// ids の行。ないものは含まない。
     pub fn rows_by_id(&self, ids: &[String]) -> Result<Vec<Row>, String> {
-        let marks = vec!["?"; ids.len()].join(", ");
-        Ok(self
-            .query_rows(
-                &format!("WHERE json_extract(item, '$.id') IN ({marks})"),
-                rusqlite::params_from_iter(ids),
-            )?
-            .into_values()
-            .collect())
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.with("読めない", |c| {
+            let mut out = HashMap::new();
+            for chunk in ids.chunks(500) {
+                let marks = vec!["?"; chunk.len()].join(", ");
+                read_rows(
+                    c,
+                    &format!("WHERE id IN ({marks})"),
+                    rusqlite::params_from_iter(chunk),
+                    &mut out,
+                )?;
+            }
+            Ok(out.into_values().collect())
+        })
     }
 
     pub fn row(&self, path: &Path) -> Result<Option<Row>, String> {
-        Ok(self
-            .query_rows("WHERE path = ?1", [path.to_string_lossy()])?
-            .into_values()
-            .next())
+        self.with("読めない", |c| row_in(c, path))
     }
 
     fn query_rows<P: rusqlite::Params>(
@@ -436,35 +504,8 @@ impl Cache {
         params: P,
     ) -> Result<HashMap<PathBuf, Row>, String> {
         self.with("読めない", |c| {
-            let mut st = c
-                .prepare(&format!(
-                    "SELECT file_mtime, meta_mtime, saved, item, body FROM items {filter}"
-                ))
-                .map_err(|e| e.to_string())?;
-            let it = st
-                .query_map(params, |r| {
-                    Ok((
-                        Sig {
-                            file: r.get(0)?,
-                            meta: r.get(1)?,
-                        },
-                        r.get::<_, bool>(2)?,
-                        r.get::<_, String>(3)?,
-                        r.get::<_, Option<String>>(4)?,
-                    ))
-                })
-                .map_err(|e| e.to_string())?;
             let mut out = HashMap::new();
-            for r in it {
-                let (sig, saved, item, body) = r.map_err(|e| e.to_string())?;
-                match serde_json::from_str::<StoredItem>(&item) {
-                    Ok(mut item) => {
-                        item.body = body;
-                        out.insert(item.file.clone(), Row { item, saved, sig });
-                    }
-                    Err(e) => warn("一部読めない", e),
-                }
-            }
+            read_rows(c, filter, params, &mut out)?;
             Ok(out)
         })
     }
@@ -553,23 +594,24 @@ impl Cache {
         state: &LibraryState,
         tag_covers: &Map<String, Value>,
     ) -> Result<(), String> {
-        *self.1.lock().unwrap_or_else(PoisonError::into_inner) = Changed::fresh();
         self.with("書けない", |c| {
             let tx = c.transaction().map_err(|e| e.to_string())?;
             tx.execute_batch("DELETE FROM items; DELETE FROM folders;")
                 .map_err(|e| e.to_string())?;
             put_rows(&tx, rows)?;
             tx.execute_batch(
-                "DELETE FROM thumb_reads WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);
-                DELETE FROM thumb_info WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);
-                DELETE FROM results WHERE id NOT IN (SELECT json_extract(item, '$.id') FROM items);",
+                "DELETE FROM thumb_reads WHERE id NOT IN (SELECT id FROM items);
+                DELETE FROM thumb_info WHERE id NOT IN (SELECT id FROM items);
+                DELETE FROM results WHERE id NOT IN (SELECT id FROM items);",
             )
             .map_err(|e| e.to_string())?;
             put_folders(&tx, folders)?;
             put_state(&tx, state)?;
             put_tag_covers(&tx, tag_covers)?;
             tx.commit().map_err(|e| e.to_string())
-        })
+        })?;
+        *self.1.lock().unwrap_or_else(PoisonError::into_inner) = Changed::fresh();
+        Ok(())
     }
 
     pub fn update(&self, rows: &[Row], gone: &[PathBuf]) -> Result<(), String> {
@@ -585,7 +627,7 @@ impl Cache {
             for p in gone {
                 let id = tx
                     .query_row(
-                        "SELECT json_extract(item, '$.id') FROM items WHERE path = ?1",
+                        "SELECT id FROM items WHERE path = ?1",
                         [p.to_string_lossy()],
                         |r| r.get::<_, String>(0),
                     )
@@ -603,11 +645,7 @@ impl Cache {
             tx.commit().map_err(|e| e.to_string())?;
             Ok(ids)
         })?;
-        let at = next_generation();
-        let mut g = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        for id in rows.iter().map(|r| &r.item.id).chain(&gone_ids) {
-            g.ids.insert(id.clone(), at);
-        }
+        self.touch(rows.iter().map(|r| r.item.id.clone()).chain(gone_ids));
         Ok(())
     }
 
@@ -665,6 +703,44 @@ impl Cache {
             for x in it {
                 let (id, mark) = x.map_err(|e| e.to_string())?;
                 out.entry(id).or_default().push(mark);
+            }
+            Ok(out)
+        })
+    }
+
+    /// 指定した素材の ID ごとの、details と inspect の結果の印。
+    pub fn result_marks_for(&self, ids: &[String]) -> Result<HashMap<String, Vec<Mark>>, String> {
+        if ids.is_empty() {
+            return Ok(HashMap::new());
+        }
+        self.with("読めない", |c| {
+            let mut out: HashMap<String, Vec<Mark>> = HashMap::new();
+            for chunk in ids.chunks(500) {
+                let marks = vec!["?"; chunk.len()].join(", ");
+                let mut st = c
+                    .prepare(&format!(
+                        "SELECT id, plugin, kind, sig, cond, applies, json IS NOT NULL FROM results WHERE id IN ({marks})"
+                    ))
+                    .map_err(|e| e.to_string())?;
+                let it = st
+                    .query_map(rusqlite::params_from_iter(chunk), |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            Mark {
+                                plugin: r.get(1)?,
+                                kind: r.get(2)?,
+                                sig: r.get(3)?,
+                                cond: r.get(4)?,
+                                applies: r.get(5)?,
+                                made: r.get(6)?,
+                            },
+                        ))
+                    })
+                    .map_err(|e| e.to_string())?;
+                for x in it {
+                    let (id, mark) = x.map_err(|e| e.to_string())?;
+                    out.entry(id).or_default().push(mark);
+                }
             }
             Ok(out)
         })
@@ -783,7 +859,7 @@ impl Cache {
                 None => {
                     let mut st = c
                         .prepare(
-                            "SELECT id, plugin, filters FROM results WHERE filters IS NOT NULL AND applies AND id IN (SELECT json_extract(item, '$.id') FROM items)",
+                            "SELECT id, plugin, filters FROM results WHERE filters IS NOT NULL AND applies AND id IN (SELECT id FROM items)",
                         )
                         .map_err(|e| e.to_string())?;
                     let mut rows = st.query([]).map_err(|e| e.to_string())?;
@@ -820,28 +896,29 @@ impl Cache {
     }
 
     fn touch(&self, ids: impl IntoIterator<Item = String>) {
-        let at = next_generation();
         let mut g = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        for id in ids {
-            g.ids.insert(id, at);
-        }
+        g.record(ids);
     }
 
     /// いまの番号。これより後の書き換えは changed_since で分かる。
     pub fn generation(&self) -> u64 {
-        GENERATION.load(Ordering::Relaxed)
+        self.1
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .current
     }
 
-    /// generation より後に変わった項目の ID。丸ごと入れ替えたあとなど、分からなければ None。
-    pub fn changed_since(&self, generation: u64) -> Option<Vec<String>> {
+    /// generation より後に変わった項目の ID と、取得時点の最新番号。丸ごと入れ替えたあとなど、分からなければ None。
+    pub fn changed_since(&self, generation: u64) -> (u64, Option<Vec<String>>) {
         let g = self.1.lock().unwrap_or_else(PoisonError::into_inner);
-        (generation >= g.since).then(|| {
+        let changed = (generation >= g.since).then(|| {
             g.ids
                 .iter()
                 .filter(|(_, at)| **at > generation)
                 .map(|(id, _)| id.clone())
                 .collect()
-        })
+        });
+        (g.current, changed)
     }
 
     pub fn put_folder(&self, folder: &StoredFolder) -> Result<(), String> {
@@ -875,35 +952,40 @@ impl Cache {
         (width, height): (u32, u32),
         reads: &Reads,
     ) -> Result<Option<StoredItem>, String> {
-        let Some(mut row) = self.row(src)? else {
-            return Ok(None);
-        };
-        let wave = crate::thumb::is_wave_thumb(thumb);
-        if row.item.custom_thumb.is_none() {
-            row.item.thumb = Some(thumb.to_owned());
-            row.item.wave_thumb = wave;
-        } else if !wave && row.item.thumb.as_deref() != Some(thumb) {
-            row.item.standard_thumb = Some(thumb.to_owned());
-        }
-        if row.item.width.is_none() {
-            (row.item.width, row.item.height) = (Some(width), Some(height));
-        }
-        self.update(std::slice::from_ref(&row), &[])?;
-        self.with("書けない", |c| {
+        let item = self.with("書けない", |c| {
+            let tx = c.transaction().map_err(|e| e.to_string())?;
+            let Some(mut row) = row_in(&tx, src)? else {
+                return Ok(None);
+            };
+            let wave = crate::thumb::is_wave_thumb(thumb);
+            if row.item.custom_thumb.is_none() {
+                row.item.thumb = Some(thumb.to_owned());
+                row.item.wave_thumb = wave;
+            } else if !wave && row.item.thumb.as_deref() != Some(thumb) {
+                row.item.standard_thumb = Some(thumb.to_owned());
+            }
+            if row.item.width.is_none() {
+                (row.item.width, row.item.height) = (Some(width), Some(height));
+            }
+            put_rows(&tx, std::slice::from_ref(&row))?;
             let id = &row.item.id;
             if reads.is_empty() {
-                c.execute("DELETE FROM thumb_reads WHERE id = ?1", [id])
+                tx.execute("DELETE FROM thumb_reads WHERE id = ?1", [id])
             } else {
                 let json = serde_json::to_string(reads).map_err(|e| e.to_string())?;
-                c.execute(
+                tx.execute(
                     "INSERT OR REPLACE INTO thumb_reads (id, reads) VALUES (?1, ?2)",
                     params![id, json],
                 )
             }
-            .map(drop)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
+            Ok(Some(row.item))
         })?;
-        Ok(Some(row.item))
+        if let Some(ref it) = item {
+            self.touch([it.id.clone()]);
+        }
+        Ok(item)
     }
 
     /// WASM の thumbnail が返した出し方を残す。size は元の大きさで、まだ分かっていなければ使う。
@@ -914,28 +996,33 @@ impl Cache {
         info: Info,
         size: Option<(u32, u32)>,
     ) -> Result<Option<(StoredItem, bool)>, String> {
-        let Some(mut row) = self.row(src)? else {
-            return Ok(None);
-        };
-        let changed = row.item.fit != Some(info.fit) || row.item.media != info.media;
-        row.item.fit = Some(info.fit);
-        row.item.media = info.media;
-        if row.item.width.is_none()
-            && let Some((w, h)) = size
-        {
-            (row.item.width, row.item.height) = (Some(w), Some(h));
-        }
-        self.update(std::slice::from_ref(&row), &[])?;
         let json = serde_json::to_string(&info).map_err(|e| e.to_string())?;
-        self.with("書けない", |c| {
-            c.execute(
+        let out = self.with("書けない", |c| {
+            let tx = c.transaction().map_err(|e| e.to_string())?;
+            let Some(mut row) = row_in(&tx, src)? else {
+                return Ok(None);
+            };
+            let changed = row.item.fit != Some(info.fit) || row.item.media != info.media;
+            row.item.fit = Some(info.fit);
+            row.item.media = info.media;
+            if row.item.width.is_none()
+                && let Some((w, h)) = size
+            {
+                (row.item.width, row.item.height) = (Some(w), Some(h));
+            }
+            put_rows(&tx, std::slice::from_ref(&row))?;
+            tx.execute(
                 "INSERT OR REPLACE INTO thumb_info (id, info) VALUES (?1, ?2)",
                 params![row.item.id, json],
             )
-            .map(drop)
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
+            Ok(Some((row.item, changed)))
         })?;
-        Ok(Some((row.item, changed)))
+        if let Some((ref it, _)) = out {
+            self.touch([it.id.clone()]);
+        }
+        Ok(out)
     }
 
     /// 中身を入れ替えたときに、前の中身から読んだ値と出し方を捨てる。
@@ -979,16 +1066,25 @@ impl Cache {
     }
 
     pub fn set_shown_thumb(&self, it: &StoredItem) -> Result<(), String> {
-        let Some(mut row) = self.row(&it.file)? else {
-            return Ok(());
-        };
-        row.item.thumb.clone_from(&it.thumb);
-        row.item.standard_thumb.clone_from(&it.standard_thumb);
-        row.item.wave_thumb = it.wave_thumb;
-        row.item.custom_thumb = it.custom_thumb;
-        row.item.fit = it.fit;
-        row.item.media = it.media;
-        self.update(&[row], &[])
+        let id = self.with("書けない", |c| {
+            let tx = c.transaction().map_err(|e| e.to_string())?;
+            let Some(mut row) = row_in(&tx, &it.file)? else {
+                return Ok(None);
+            };
+            row.item.thumb.clone_from(&it.thumb);
+            row.item.standard_thumb.clone_from(&it.standard_thumb);
+            row.item.wave_thumb = it.wave_thumb;
+            row.item.custom_thumb = it.custom_thumb;
+            row.item.fit = it.fit;
+            row.item.media = it.media;
+            put_rows(&tx, std::slice::from_ref(&row))?;
+            tx.commit().map_err(|e| e.to_string())?;
+            Ok(Some(row.item.id))
+        })?;
+        if let Some(id) = id {
+            self.touch([id]);
+        }
+        Ok(())
     }
 
     pub fn thumb_read(&self, id: &str) -> Result<Option<Reads>, String> {

@@ -248,7 +248,11 @@ fn running(g: &mut Option<Worker>) -> Result<&mut Worker, String> {
 /// AI の子プロセスを起動し終えるまで待つ。
 pub fn warm() -> Result<(), String> {
     let mut g = worker().lock().map_err(|e| e.to_string())?;
-    running(&mut g).map(|_| ())
+    let r = running(&mut g).map(|_| ());
+    if STOP.swap(false, Ordering::Relaxed) {
+        *g = None;
+    }
+    r
 }
 
 /// 処理中なら、終わってから止める。
@@ -266,11 +270,34 @@ pub fn normalize(mut v: Vec<f32>) -> Vec<f32> {
     v
 }
 
+/// ベクトルにできなかったわけ。
+#[derive(Debug)]
+pub enum Fault {
+    /// 渡したものを読めない。ほかのものは続けられる。
+    Input(String),
+    /// AI の子プロセスが起動しないか、途中で終わった。
+    Engine(String),
+}
+
+impl std::fmt::Display for Fault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (Fault::Input(e) | Fault::Engine(e)) = self;
+        f.write_str(e)
+    }
+}
+
+impl From<Fault> for String {
+    fn from(f: Fault) -> String {
+        let (Fault::Input(e) | Fault::Engine(e)) = f;
+        e
+    }
+}
+
 /// 頼みは 1 つずつ流す。
-fn embed(req: &Request) -> Result<Vec<f32>, String> {
-    let line = serde_json::to_string(req).map_err(|e| e.to_string())?;
-    let mut g = worker().lock().map_err(|e| e.to_string())?;
-    let w = running(&mut g)?;
+fn embed(req: &Request) -> Result<Vec<f32>, Fault> {
+    let line = serde_json::to_string(req).map_err(|e| Fault::Input(e.to_string()))?;
+    let mut g = worker().lock().map_err(|e| Fault::Engine(e.to_string()))?;
+    let w = running(&mut g).map_err(Fault::Engine)?;
     let r = writeln!(w.stdin, "{line}")
         .and_then(|()| w.stdin.flush())
         .map_err(|_| RecvTimeoutError::Disconnected)
@@ -281,17 +308,17 @@ fn embed(req: &Request) -> Result<Vec<f32>, String> {
     }
     match r {
         Ok(Reply::Vector(v)) => Ok(normalize(v)),
-        Ok(Reply::Error(e)) => Err(e),
+        Ok(Reply::Error(e)) => Err(Fault::Input(e)),
         Ok(_) | Err(RecvTimeoutError::Disconnected) => {
             *g = None;
-            Err("AI エンジンが途中で終了しました".into())
+            Err(Fault::Engine("AI エンジンが途中で終了しました".into()))
         }
         Err(RecvTimeoutError::Timeout) => {
             *g = None;
-            Err(format!(
+            Err(Fault::Engine(format!(
                 "AI 処理が {} 秒以内に終わりませんでした",
                 EMBED_TIMEOUT.as_secs()
-            ))
+            )))
         }
     }
 }
@@ -303,17 +330,17 @@ fn media_of<'a>(parts: impl IntoIterator<Item = &'a [u8]>) -> Request {
 }
 
 /// 素材の文章は classification、検索の言葉は search result の書き方で渡す。
-pub fn text(task: &str, s: &str) -> Result<Vec<f32>, String> {
+pub fn text(task: &str, s: &str) -> Result<Vec<f32>, Fault> {
     embed(&Request::Text {
         text: format!("task: {task} | query: {s}"),
     })
 }
 
-pub fn image(b: &[u8]) -> Result<Vec<f32>, String> {
+pub fn image(b: &[u8]) -> Result<Vec<f32>, Fault> {
     embed(&media_of([b]))
 }
 
-pub fn media(m: &ExcerptMedia) -> Result<Vec<f32>, String> {
+pub fn media(m: &ExcerptMedia) -> Result<Vec<f32>, Fault> {
     match m {
         ExcerptMedia::Images(bs) => embed(&media_of(bs.iter().map(Vec::as_slice))),
         ExcerptMedia::Audio(wav) => embed(&media_of([wav.as_slice()])),

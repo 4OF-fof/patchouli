@@ -62,6 +62,9 @@ pub fn decode_audio(
     if rate == 0 {
         return Err("サンプリング周波数は 1 以上にしてください".into());
     }
+    if !start.is_finite() || end.is_some_and(f64::is_nan) {
+        return Err("音声の範囲が不正です".into());
+    }
     let start = start.max(0.0);
     if end.is_some_and(|e| e <= start) {
         return Ok(Vec::new());
@@ -123,21 +126,21 @@ impl Resampler {
     fn push(&mut self, interleaved: &[f32], channels: usize) -> Result<(), String> {
         for frame in interleaved.chunks_exact(channels.max(1)) {
             let x = frame.iter().sum::<f32>() / frame.len() as f32;
-            self.push_one(x);
-            if self.out.len() > self.max {
-                return Err(too_long(self.max));
-            }
+            self.push_one(x)?;
         }
         Ok(())
     }
 
-    fn push_one(&mut self, x: f32) {
+    fn push_one(&mut self, x: f32) -> Result<(), String> {
         let i = self.taken as f64;
         self.taken += 1;
         if self.step >= 1.0 {
             self.sum += f64::from(x);
             self.count += 1;
             if self.taken as f64 >= self.next + self.step {
+                if self.out.len() >= self.max {
+                    return Err(too_long(self.max));
+                }
                 self.out.push((self.sum / f64::from(self.count)) as f32);
                 self.sum = 0.0;
                 self.count = 0;
@@ -148,12 +151,16 @@ impl Resampler {
                 self.prev = x;
             }
             while self.next <= i {
+                if self.out.len() >= self.max {
+                    return Err(too_long(self.max));
+                }
                 let t = (self.next - (i - 1.0)).clamp(0.0, 1.0) as f32;
                 self.out.push(self.prev + (x - self.prev) * t);
                 self.next += self.step;
             }
             self.prev = x;
         }
+        Ok(())
     }
 
     fn finish(mut self) -> Vec<f32> {

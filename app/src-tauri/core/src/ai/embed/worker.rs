@@ -345,14 +345,23 @@ impl Ai {
                 out.truncate(n as usize);
                 return Ok(out);
             }
+            if n == i32::MIN {
+                return Err("入力が長すぎます".into());
+            }
             out.resize(n.unsigned_abs() as usize, 0);
         }
     }
 
+    /// 長い文章は、入る分だけ前から使う。
     fn text(&mut self, text: &str) -> Result<Vec<f32>, String> {
-        let tokens = self.tokenize(text)?;
-        if tokens.is_empty() {
+        let mut tokens = self.tokenize(text)?;
+        let Some(&last) = tokens.last() else {
             return Err("入力が空です".into());
+        };
+        if tokens.len() > N_CTX as usize {
+            // 最後のトークンは、文章の終わりの印
+            tokens.truncate(N_CTX as usize - 1);
+            tokens.push(last);
         }
         let batch = Batch::new(self.ctx)?;
         for (i, t) in tokens.iter().enumerate() {

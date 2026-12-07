@@ -2,11 +2,11 @@ pub mod api;
 pub mod custom;
 
 use crate::store;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
@@ -137,11 +137,46 @@ pub fn is_wave_thumb(file: &Path) -> bool {
 
 const WAVE_THUMBS: &str = "wave-thumbs";
 
+/// フォルダ → 項目（place_of）→ その項目のファイルの名前。前の版を探すたびにフォルダを読み直さないよう覚えておく。
+type Places = HashMap<PathBuf, HashMap<String, Vec<String>>>;
+
+static PLACES: LazyLock<Mutex<Places>> = LazyLock::new(Default::default);
+
+fn places() -> MutexGuard<'static, Places> {
+    PLACES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// name と同じ項目の、前の版のファイル。
+fn outdated(dir: &Path, name: &str) -> Vec<PathBuf> {
+    let Some(place) = place_of(name) else {
+        return Vec::new();
+    };
+    let mut all = places();
+    let known = all.entry(dir.to_owned()).or_insert_with(|| {
+        let mut m: HashMap<String, Vec<String>> = HashMap::new();
+        for e in store::read_dir(dir).into_iter().flatten() {
+            if let Some(n) = e.name.to_str()
+                && let Some(p) = place_of(n)
+            {
+                m.entry(p.to_owned()).or_default().push(n.to_owned());
+            }
+        }
+        m
+    });
+    known
+        .insert(place.to_owned(), vec![name.to_owned()])
+        .into_iter()
+        .flatten()
+        .filter(|n| n != name)
+        .map(|n| dir.join(n))
+        .collect()
+}
+
 pub fn keep(out: &Path, bytes: &[u8]) {
     let (Some(dir), Some(name)) = (out.parent(), out.file_name().and_then(|n| n.to_str())) else {
         return;
     };
-    let tmp = out.with_extension("tmp");
+    let tmp = store::vault::temp_beside(out);
     let r = store::create_dir_all(dir)
         .and_then(|()| store::write(&tmp, bytes))
         .and_then(|()| store::rename(&tmp, out));
@@ -150,14 +185,8 @@ pub fn keep(out: &Path, bytes: &[u8]) {
         let _ = store::remove_file(&tmp);
         return;
     }
-    let place = place_of(name);
-    for e in store::read_dir(dir).into_iter().flatten() {
-        if e.name
-            .to_str()
-            .is_some_and(|n| n != name && place_of(n) == place)
-        {
-            let _ = store::remove_file(&e.path);
-        }
+    for p in outdated(dir, name) {
+        let _ = store::remove_file(&p);
     }
 }
 
@@ -221,6 +250,7 @@ fn place_of(name: &str) -> Option<&str> {
 ///
 /// 書きかけ（.tmp）と、since より後に書いたもの（current を作るために読んでいるあいだに取り込んだものなど）には触らない。
 pub fn prune(dir: &Path, current: &[PathBuf], all_found: bool, since: SystemTime) {
+    places().retain(|d, _| !d.starts_with(dir));
     let Ok(rd) = store::read_dir(dir) else { return };
     let names: HashSet<&str> = current
         .iter()
@@ -438,7 +468,14 @@ fn make(runner: &mut Runner, job: &Job) -> Result<Option<Placed>, String> {
         media: made.media,
     };
     let original = made.size.filter(|(w, h)| *w > 0 && *h > 0);
-    let (out, size) = match &made.image {
+    // 音声のジャケットが壊れていたら、画像なしにして波形を出す
+    let image = match made.image {
+        Some(image) if made.media == Some(Media::Audio) => fitted(&image)
+            .inspect_err(|e| log::warn!("{}", err(&format!("ジャケットを読めない: {e}"))))
+            .ok(),
+        image => image,
+    };
+    let (out, size) = match &image {
         Some(image) => {
             let out = path_for(&job.dir, &job.id, &job.src, &made.reads)
                 .ok_or_else(|| err(&"読み込みに失敗しました"))?;
@@ -522,9 +559,13 @@ pub fn place(image: &[u8], original: Option<(u32, u32)>, out: &Path) -> Result<(
     if let Some(dir) = out.parent() {
         store::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let tmp = out.with_extension("tmp");
-    store::write(&tmp, &png).map_err(|e| e.to_string())?;
-    store::rename(&tmp, out).map_err(|e| e.to_string())?;
+    let tmp = store::vault::temp_beside(out);
+    store::write(&tmp, &png)
+        .and_then(|()| store::rename(&tmp, out))
+        .map_err(|e| {
+            let _ = store::remove_file(&tmp);
+            e.to_string()
+        })?;
     Ok(original.filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((w, h)))
 }
 
@@ -580,14 +621,6 @@ pub fn wave_pending(id: &str) -> bool {
 static STOPS: AtomicUsize = AtomicUsize::new(0);
 static WAVE_STOPS: AtomicUsize = AtomicUsize::new(0);
 
-fn stops_of(work: Work) -> &'static AtomicUsize {
-    if work == Work::Wave {
-        &WAVE_STOPS
-    } else {
-        &STOPS
-    }
-}
-
 pub fn stop() {
     stop_thumbs();
     stop_waves();
@@ -624,26 +657,70 @@ fn set_pending(job: &Job, on: bool) {
     }
 }
 
-/// 作らずに終えたもの。
-fn drop_jobs(jobs: &[Job]) {
-    for j in jobs {
-        if j.work == Work::Thumbnail {
-            end_making(&j.src);
+fn set_pending_batch(jobs: &[Job], on: bool) {
+    if jobs.is_empty() {
+        return;
+    }
+    let mut changed = false;
+    let mut apply = |work: Work, pred: fn(&Job) -> bool| {
+        if !jobs.iter().any(pred) {
+            return;
         }
-        set_pending(j, false);
+        if let Ok(mut p) = pending_ids(work).lock() {
+            for j in jobs.iter().filter(|j| pred(j)) {
+                changed |= if on {
+                    p.insert(j.id.clone())
+                } else {
+                    p.remove(&j.id)
+                };
+            }
+        }
+    };
+    apply(Work::Thumbnail, |j| j.work != Work::Wave);
+    apply(Work::Wave, |j| j.work == Work::Wave);
+    if changed {
+        crate::news::work_changed();
     }
 }
 
+/// 作らずに終えたもの。
+fn drop_jobs(jobs: &[Job]) {
+    if jobs.is_empty() {
+        return;
+    }
+    if jobs.iter().any(|j| j.work == Work::Thumbnail)
+        && let Ok(mut m) = making().lock()
+    {
+        for j in jobs.iter().filter(|j| j.work == Work::Thumbnail) {
+            m.remove(&j.src);
+        }
+    }
+    set_pending_batch(jobs, false);
+}
+
+struct Queue {
+    jobs: VecDeque<Job>,
+    /// 止めたものを捨て終えた種類。サムネイル・波形の順。
+    stopped: [bool; 2],
+}
+
 /// 次に作るもの。優先度の高い項目を先に、同じ優先度なら波形より先にサムネイルを作る。止めた種類のものは捨てる。
-fn next_job(jobs: &Mutex<VecDeque<Job>>, started: [usize; 2]) -> Option<Job> {
-    let mut q = jobs.lock().ok()?;
-    let live = |j: &Job| {
-        stops_of(j.work).load(Ordering::Relaxed) == started[usize::from(j.work == Work::Wave)]
-    };
-    let (keep, gone): (Vec<Job>, Vec<Job>) = q.drain(..).partition(live);
-    *q = keep.into();
-    drop_jobs(&gone);
-    priority::take(&mut q, |s, j| (s.of(&j.id), j.work == Work::Wave))
+fn next_job(queue: &Mutex<Queue>, started: [usize; 2]) -> Option<Job> {
+    let mut q = queue.lock().ok()?;
+    let stopped = [
+        STOPS.load(Ordering::Relaxed) != started[0],
+        WAVE_STOPS.load(Ordering::Relaxed) != started[1],
+    ];
+    if stopped != q.stopped {
+        q.stopped = stopped;
+        let (gone, keep): (Vec<Job>, Vec<Job>) = q
+            .jobs
+            .drain(..)
+            .partition(|j| stopped[usize::from(j.work == Work::Wave)]);
+        q.jobs = keep.into();
+        drop_jobs(&gone);
+    }
+    priority::take_first(&mut q.jobs, |j| &j.id)
 }
 
 /// jobs を作る。wave_limit は波形 1 つにかける時間の上限（秒）で、0 なら上限なし。
@@ -659,14 +736,15 @@ pub fn make_all(
             .cmp(&(b.work == Work::Wave))
             .then(b.mtime.total_cmp(&a.mtime))
     });
-    for j in &jobs {
-        set_pending(j, true);
-    }
+    set_pending_batch(&jobs, true);
     let started = [
         STOPS.load(Ordering::Relaxed),
         WAVE_STOPS.load(Ordering::Relaxed),
     ];
-    let jobs = Mutex::new(VecDeque::from(jobs));
+    let jobs = Mutex::new(Queue {
+        jobs: VecDeque::from(jobs),
+        stopped: [false; 2],
+    });
     let width = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
     std::thread::scope(|s| {
         for _ in 0..width {
@@ -689,6 +767,6 @@ pub fn make_all(
             });
         }
     });
-    let undone: Vec<Job> = jobs.into_inner().unwrap_or_default().into();
+    let undone: Vec<Job> = jobs.into_inner().map(|q| q.jobs.into()).unwrap_or_default();
     drop_jobs(&undone);
 }

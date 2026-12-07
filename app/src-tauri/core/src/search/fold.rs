@@ -138,6 +138,9 @@ pub fn strength(f: &str, t: &str) -> f64 {
 
 /// 元の文字列で、そろえた terms のどれかに当たるところ。UTF-16 の位置で、重ならず並ぶ。
 pub fn marks(text: &str, terms: &[String]) -> Vec<[u32; 2]> {
+    if terms.iter().all(String::is_empty) {
+        return Vec::new();
+    }
     let (f, spans) = fold_map(text);
     let mut on: Vec<(usize, usize)> = Vec::new();
     for t in terms.iter().filter(|t| !t.is_empty()) {

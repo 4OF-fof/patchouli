@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::Core;
-use crate::ai::embed;
+use crate::ai::embed::{self, Fault};
 use crate::ai::vectors::{self, Store};
 use crate::background::{self, Kind, Policy, Scene};
 use crate::library::{StoredItem, shortcut};
@@ -204,8 +204,7 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     background::spawn(&WORK, move || {
         let mut runner = Runner::new(plugins);
         runner.set_stop(Arc::clone(&stop));
-        while let Some((source, mut work)) =
-            crate::priority::take(&mut wasm, |s, (_, w)| s.of(&w.id))
+        while let Some((source, mut work)) = crate::priority::take_first(&mut wasm, |(_, w)| &w.id)
         {
             if stop.load(Ordering::Relaxed) {
                 return;
@@ -235,8 +234,21 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     });
 }
 
+/// AI の子プロセスが続けてこれだけ失敗したら、残りをあきらめる。
+const ENGINE_FAULTS: usize = 3;
+
+/// 続けられる失敗なら true。engine は、AI の子プロセスが続けて失敗した数。
+fn skip(what: &str, e: &Fault, engine: &mut usize) -> bool {
+    log::warn!("ベクトルにできない: {what}: {e}");
+    *engine = match e {
+        Fault::Input(_) => 0,
+        Fault::Engine(_) => *engine + 1,
+    };
+    *engine < ENGINE_FAULTS
+}
+
 /// texts は（ID・sig・文章）。区間はすべて揃ってから保存するので、途中で止めたものは次に作り直す。
-/// 止めたか失敗したら false。
+/// ベクトルにできないものは飛ばし、次に集めるときにまた試す。止めたか、続けられなくなったら false。
 fn embed_all(
     store: &mut Store,
     texts: Vec<(String, String, String)>,
@@ -246,17 +258,17 @@ fn embed_all(
 ) -> bool {
     let started = Instant::now();
     let n = texts.len();
+    let mut engine = 0;
     for (id, sig, text) in texts {
         if stop.load(Ordering::Relaxed) {
             return false;
         }
         let v = match embed::text("classification", &text) {
             Ok(v) => v,
-            Err(e) => {
-                log::warn!("文章をベクトルにできない: {e}");
-                return false;
-            }
+            Err(e) if skip(&id, &e, &mut engine) => continue,
+            Err(_) => return false,
         };
+        engine = 0;
         if let Err(e) = store.put_text(&id, &sig, &v) {
             log::warn!("ベクトルを保存できない: {e}");
             return false;
@@ -274,16 +286,14 @@ fn embed_all(
         }
         match embed_work(&w, stop) {
             Ok(Some((whole, parts))) => {
+                engine = 0;
                 if let Err(e) = store.put_content(&w.id, &w.sig, whole.as_deref(), &parts) {
                     log::warn!("ベクトルを保存できない: {e}");
                     return false;
                 }
             }
-            Ok(None) => return false,
-            Err(e) => {
-                log::warn!("ベクトルにできない: {}: {e}", w.name);
-                return false;
-            }
+            Err(e) if skip(&w.name, &e, &mut engine) => {}
+            Ok(None) | Err(_) => return false,
         }
     }
     !stop.load(Ordering::Relaxed)
@@ -308,7 +318,7 @@ fn received<'a>(rx: &'a Receiver<Work>, stop: &'a AtomicBool) -> impl Iterator<I
 type Embedded = (Option<Vec<f32>>, Vec<vectors::Part>);
 
 /// 止めたら None。
-fn embed_work(w: &Work, stop: &AtomicBool) -> Result<Option<Embedded>, String> {
+fn embed_work(w: &Work, stop: &AtomicBool) -> Result<Option<Embedded>, Fault> {
     let started = Instant::now();
     let mut parts = Vec::with_capacity(w.parts.len());
     for p in &w.parts {
@@ -329,7 +339,8 @@ fn embed_work(w: &Work, stop: &AtomicBool) -> Result<Option<Embedded>, String> {
         }
         Some(embed::normalize(sum))
     } else if let Some(t) = &w.thumb {
-        Some(embed::image(&store::read(t).map_err(|e| e.to_string())?)?)
+        let bytes = store::read(t).map_err(|e| Fault::Input(e.to_string()))?;
+        Some(embed::image(&bytes)?)
     } else {
         None
     };

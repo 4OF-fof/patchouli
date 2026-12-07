@@ -23,6 +23,12 @@ struct Held {
 }
 
 static HELD: Mutex<Vec<Held>> = Mutex::new(Vec::new());
+/// 書き戻しているあいだ持つ。手放したり消したりしたものを、あとから書き戻さないようにする。HELD より先に取る。
+static SAVING: Mutex<()> = Mutex::new(());
+
+fn saving() -> std::sync::MutexGuard<'static, ()> {
+    SAVING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 fn held() -> std::sync::MutexGuard<'static, Vec<Held>> {
     HELD.lock().unwrap_or_else(PoisonError::into_inner)
@@ -87,27 +93,51 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
     Connection::open(&name)
 }
 
-fn save(h: &mut Held) -> Result<(), String> {
+/// 前に書き戻したときから変わっていれば、いまの中身と番号。
+fn snapshot(h: &mut Held) -> Result<Option<(Vec<u8>, i64)>, String> {
     let version = data_version(&h.keeper).map_err(|e| e.to_string())?;
     if version == h.version {
-        return Ok(());
+        return Ok(None);
     }
-    let v = vault::find(&h.path).ok_or("秘匿ライブラリが閉じられています")?;
     let c = &mut h.keeper;
-    // 書き出すあいだ、ほかの接続に書き換えられないよう読み込みの鍵を持つ
-    c.execute_batch("BEGIN; SELECT count(*) FROM sqlite_schema;")
-        .map_err(|e| e.to_string())?;
-    let written = c
-        .serialize(MAIN_DB)
+    // 写し取るあいだ、ほかの接続に書き換えられないよう読み込みの鍵を持つ
+    let data = c
+        .execute_batch("BEGIN; SELECT count(*) FROM sqlite_schema;")
+        .and_then(|()| c.serialize(MAIN_DB).map(|d| d.to_vec()));
+    if !c.is_autocommit() {
+        c.execute_batch("ROLLBACK").map_err(|e| e.to_string())?;
+    }
+    Ok(Some((data.map_err(|e| e.to_string())?, version)))
+}
+
+fn write(path: &Path, data: &[u8]) -> Result<(), String> {
+    let v = vault::find(path).ok_or("秘匿ライブラリが閉じられています")?;
+    v.physical_for_write(path)
+        .and_then(|p| v.write(&p, data))
+        .map(drop)
         .map_err(|e| e.to_string())
-        .and_then(|data| {
-            v.physical_for_write(&h.path)
-                .and_then(|p| v.write(&p, &data[..]))
-                .map_err(|e| format!("{}: {e}", h.path.display()))
-        });
-    let _ = c.execute_batch("COMMIT");
-    written?;
-    h.version = version;
+}
+
+fn save(h: &mut Held) -> Result<(), String> {
+    if let Some((data, version)) = snapshot(h)? {
+        write(&h.path, &data)?;
+        h.version = version;
+    }
+    Ok(())
+}
+
+/// save と同じ。暗号化して書くあいだは HELD を放し、ほかの DB を開けるようにする。
+fn save_apart(path: &Path) -> Result<(), String> {
+    let taken = match held().iter_mut().find(|h| h.path == path) {
+        Some(h) => snapshot(h)?,
+        None => None,
+    };
+    if let Some((data, version)) = taken {
+        write(path, &data)?;
+        if let Some(h) = held().iter_mut().find(|h| h.path == path) {
+            h.version = version;
+        }
+    }
     Ok(())
 }
 
@@ -119,9 +149,11 @@ fn start_saving() {
     std::thread::spawn(|| {
         loop {
             std::thread::sleep(SAVE_EVERY);
-            for h in held().iter_mut() {
-                if let Err(e) = save(h) {
-                    log::warn!("{}: 書き戻せない: {e}", h.path.display());
+            let _saving = saving();
+            let paths: Vec<PathBuf> = held().iter().map(|h| h.path.clone()).collect();
+            for path in paths {
+                if let Err(e) = save_apart(&path) {
+                    log::warn!("{}: 書き戻せない: {e}", path.display());
                 }
             }
         }
@@ -130,6 +162,7 @@ fn start_saving() {
 
 /// root の下で開いたものを書き戻して閉じる。ライブラリを閉じるときと、アプリを閉じるとき。
 pub fn close(root: &Path) {
+    let _saving = saving();
     let mut g = held();
     for h in g.iter_mut().filter(|h| h.path.starts_with(root)) {
         if let Err(e) = save(h) {
@@ -141,6 +174,7 @@ pub fn close(root: &Path) {
 
 /// 開いたものをすべて書き戻す。
 pub fn close_all() {
+    let _saving = saving();
     let mut g = held();
     for h in g.iter_mut() {
         if let Err(e) = save(h) {
@@ -152,9 +186,11 @@ pub fn close_all() {
 
 /// ファイルを消したとき。書き戻さずに手放す。
 pub fn forget(path: &Path) {
+    let _saving = saving();
     held().retain(|h| h.path != path);
 }
 
 pub fn forget_under(path: &Path) {
+    let _saving = saving();
     held().retain(|h| !h.path.starts_with(path));
 }

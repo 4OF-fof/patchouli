@@ -61,7 +61,7 @@ fn write_header(root: &Path, h: &Header) -> Result<(), String> {
     let dir = root.join(STATE_DIR);
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let text = serde_json::to_string_pretty(h).map_err(|e| e.to_string())? + "\n";
-    let tmp = dir.join(format!(".{HEADER}.tmp"));
+    let tmp = vault::temp_beside(&path);
     fs::write(&tmp, text)
         .and_then(|()| fs::rename(&tmp, &path))
         .map_err(|e| {

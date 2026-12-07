@@ -77,7 +77,7 @@ pub fn save(root: &Path, id: &str, png: &[u8], jacket: bool) -> Result<(), Strin
     if let Some(dir) = out.parent() {
         store::create_dir_all(dir).map_err(err)?;
     }
-    let tmp = out.with_extension("tmp");
+    let tmp = store::vault::temp_beside(&out);
     store::write(&tmp, png)
         .and_then(|()| store::rename(&tmp, &out))
         .map_err(|e| {
