@@ -29,6 +29,17 @@ const styled = (el: Element): el is HTMLElement | SVGElement => 'style' in el
 
 const noop = () => {}
 
+let sweeping = false
+/** 閉じたウィンドウの動きは finish が届かず、要素ごと残り続けるので、次に何かを動かすときに止める。 */
+const sweep = () => {
+  if (sweeping) return
+  sweeping = true
+  queueMicrotask(() => {
+    sweeping = false
+    for (const r of live) if (!r.el.ownerDocument.defaultView) r.stop()
+  })
+}
+
 /**
  * anime.js の Web Animations 版で動かす。終わったら動かす前のインラインのスタイルに戻し、終わりの姿は CSS に任せる（Web Animations の fill: none と同じ）。
  * 戻すのは finished の then で呼んだ処理のあとなので、そこまでは終わりの姿が残る。終わりの姿のまま要素を外すときや、続けて測るときはそこで行う。
@@ -55,6 +66,7 @@ class Run implements Motion {
     if (!set) runsOf.set(el, (set = new Set()))
     set.add(this)
     live.add(this)
+    sweep()
     this.a = reduced(el)
       ? undefined
       : waapi.animate(styled(el) ? el : [], {

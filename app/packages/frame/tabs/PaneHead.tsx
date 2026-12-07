@@ -14,7 +14,6 @@ export function PaneHead(props: TabStripProps) {
   animateTabs(
     () => list,
     () => props.tabs,
-    () => props.current,
     'x',
   )
   return (

@@ -1,5 +1,5 @@
 import { createEffect } from 'solid-js'
-import { type Frames, animate, linger, onChange, reverse, timing } from '@patchouli/motion'
+import { type Frames, animate, linger, reverse, timing } from '@patchouli/motion'
 import { isHTMLElement } from '@patchouli/ui'
 
 const ITEM = ':scope > [data-tab]'
@@ -50,48 +50,47 @@ const leave = (list: HTMLElement, face: HTMLElement, before: Node | null, axis: 
 
 /**
  * タブの列で、開いたタブを大きさ 0 から広げ、閉じたタブは閉じる前の姿を縮めて消す。axis は並びの向き。
- * タブは For keyed={false} で並べ、要素とタブが対応しないので、key（なければ id）の増減から決める。閉じたタブの姿は変わるたびに写しておく。
+ * タブは For keyed={false} で並べ、要素とタブが対応しないので、key（なければ id）の増減から決める。
  */
 export function animateTabs(
   list: () => HTMLElement,
   tabs: () => readonly { id: number; key?: number }[],
-  current: () => number,
   axis: 'x' | 'y',
 ) {
-  const ids = () => tabs().map((t) => t.key ?? t.id)
-  const faces = new Map<number, HTMLElement>()
-  onChange(
-    ids,
-    (next, prev) => {
+  /** 画面に出ている並び */
+  let shown: readonly number[] | undefined
+  createEffect(
+    () => {
+      const next = tabs().map((t) => t.key ?? t.id)
+      const prev = shown ?? next
+      // ワークスペースを切り替えて並びがすべて入れ替わったときは動かさない。空の列に開いたタブと、最後のタブを閉じたときは動かす
+      const still = prev.length > 0 && next.length > 0 && !prev.some((id) => next.includes(id))
+      const faces = new Map<number, HTMLElement>()
+      // 画面はこの計算のあとで変わるので、閉じるタブの姿はここで写す
+      if (!still && prev.some((id) => !next.includes(id))) {
+        const items = itemsOf(list())
+        prev.forEach((id, i) => {
+          const face = next.includes(id) ? undefined : items[i]?.cloneNode(true)
+          if (isHTMLElement(face)) faces.set(id, face)
+        })
+      }
+      return { next, prev, still, faces }
+    },
+    ({ next, prev, still, faces }) => {
+      shown = next
+      if (still || (!faces.size && next.every((id) => prev.includes(id)))) return
       const el = list()
       const items = itemsOf(el)
-      // ワークスペースを切り替えて並びがすべて入れ替わったときは動かさない。空の列に開いたタブと、最後のタブを閉じたときは動かす
-      const swapped = prev.length > 0 && next.length > 0 && !prev.some((id) => next.includes(id))
       prev.forEach((id, i) => {
         const face = faces.get(id)
-        if (next.includes(id)) return
-        faces.delete(id)
-        if (swapped || !face) return
+        if (!face) return
         const after = prev.slice(i + 1).find((x) => next.includes(x))
         const before = after === undefined ? (items.at(-1)?.nextSibling ?? null) : (items[next.indexOf(after)] ?? null)
         leave(el, face, before, axis)
       })
-      if (!swapped)
-        next.forEach((id, i) => {
-          const item = items[i]
-          if (item && !prev.includes(id)) enter(item, axis)
-        })
-    },
-    (a, b) => a.length === b.length && a.every((x, i) => x === b[i]),
-  )
-  // 閉じたタブの姿は、閉じる動きで使うまで残す
-  createEffect(
-    () => ({ next: ids(), tabs: tabs(), current: current() }),
-    ({ next }) => {
-      const items = itemsOf(list())
       next.forEach((id, i) => {
-        const face = items[i]?.cloneNode(true)
-        if (isHTMLElement(face)) faces.set(id, face)
+        const item = items[i]
+        if (item && !prev.includes(id)) enter(item, axis)
       })
     },
   )

@@ -45,7 +45,6 @@ export function TabStrip(props: TabStripProps) {
   animateTabs(
     () => list,
     () => props.tabs,
-    () => props.current,
     'y',
   )
   return (
