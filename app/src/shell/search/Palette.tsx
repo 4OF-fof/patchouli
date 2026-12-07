@@ -1,6 +1,6 @@
 import { For, Show, createEffect, onSettled } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
-import { Chip, Icon, InLayer, Kbd, isHTMLElement, useHost } from '@patchouli/ui'
+import { Chip, Icon, InLayer, Kbd, isHTMLElement, openerOf, useHost } from '@patchouli/ui'
 import { layer, useLeave } from '@patchouli/motion'
 import styles from './Palette.module.css'
 
@@ -52,7 +52,7 @@ export function Palette(props: PaletteProps) {
   )
   onSettled(() => {
     const doc = host().doc
-    const before = doc.activeElement
+    const before = openerOf(doc)
     el.showModal()
     input.focus()
     return () => {

@@ -2,6 +2,7 @@ import { Show, createEffect, createSignal, createUniqueId, onSettled, untrack } 
 import { type JSX, Portal } from '@solidjs/web'
 import { spendEnter } from '../enter'
 import { useHost } from '../host'
+import { openerOf } from '../press'
 import { Button } from '../Button/Button'
 import { Input } from '../Input/Input'
 import { InLayer } from '../Popover/Popover'
@@ -35,7 +36,10 @@ export function Dialog(props: DialogProps) {
   }
   createEffect(open, (on) => {
     if (!on) close()
-    else if (!el.open) el.showModal()
+    else if (!el.open) {
+      openerOf(el.ownerDocument)
+      el.showModal()
+    }
   })
   onSettled(() => close)
 

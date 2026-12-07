@@ -33,6 +33,7 @@ export function PaneHead(props: TabStripProps) {
         <button
           type="button"
           class={styles.add}
+          tabindex={-1}
           aria-label="このペインで新しいタブを開く"
           onClick={() => props.onNew()}
         >

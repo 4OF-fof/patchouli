@@ -41,6 +41,10 @@ mark {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
+/* 中の空いた所やボタンを押したあとのキーを受けるためにフォーカスを持つ入れ物には、線を出さない */
+:where(dialog, [popover], [role='dialog'], div[tabindex='-1']:not([role])):focus-visible {
+  outline: none;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

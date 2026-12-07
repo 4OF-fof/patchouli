@@ -65,7 +65,6 @@ export function PluginView(props: PluginViewProps) {
   }
   const choose = (s: HTMLSelectElement, value: string) => {
     setPicking(undefined)
-    s.focus()
     if (value === s.value) return
     s.value = value
     s.dispatchEvent(new Event('input', { bubbles: true }))
@@ -155,11 +154,7 @@ export function PluginView(props: PluginViewProps) {
               checked: o.value === s.value,
               onSelect: () => choose(s, o.value),
             }))}
-            onClose={() => {
-              if (picking() !== s) return
-              setPicking(undefined)
-              s.focus()
-            }}
+            onClose={() => picking() === s && setPicking(undefined)}
           />
         )}
       </Show>

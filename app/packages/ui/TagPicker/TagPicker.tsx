@@ -1,9 +1,9 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { isHTMLElement } from '../dom'
 import { Icon } from '../Icon/Icon'
 import { Input } from '../Input/Input'
 import { Popover } from '../Popover/Popover'
 import type { Align, Side } from '../Popover/place'
+import { currentOf } from '../press'
 import { rove } from '../rove'
 import { Spinner } from '../Spinner/Spinner'
 import styles from './TagPicker.module.css'
@@ -64,7 +64,8 @@ export function TagPicker(props: TagPickerProps) {
   const rows = () => [...list.querySelectorAll<HTMLElement>('button')]
   const move = (e: KeyboardEvent, input?: HTMLInputElement) => {
     const all = rows()
-    const at = isHTMLElement(e.target) ? all.indexOf(e.target) : -1
+    const now = currentOf(list.ownerDocument)
+    const at = all.findIndex((r) => r === now)
     if (at >= 0) rove(e, all, { at, before: input })
   }
   let input: HTMLInputElement | undefined

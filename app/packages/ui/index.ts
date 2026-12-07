@@ -43,6 +43,7 @@ export {
   matchesKeys,
   useKeys,
 } from './keys'
+export { currentOf, openerOf } from './press'
 export { type MoveOptions, type RoveOptions, focusInView, moveFocus, rove } from './rove'
 export { type VisibleRows, type VisibleRowsOptions, useVisibleRows } from './rows'
 export { ActiveProvider, SeenProvider, ShownProvider, useActive, useSeen, useShown } from './scope'

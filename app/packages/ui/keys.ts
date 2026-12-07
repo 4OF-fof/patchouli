@@ -2,6 +2,7 @@
  * 窓全体で受けるキー操作。部品は useKeys で層を置き、どの窓のキーも 1 か所で上の層から順に配る。
  * フォーカスのある要素が先にキーを使い、使わなかったものを層が受ける。ただし、フォーカスのある所より上の層
  * （ページの上に重ねたサイドバーなど）は、要素より先に受ける。ダイアログやポップオーバーの中のキーは、その外の層に渡さない。
+ * ダイアログを開いているあいだは、どこにもフォーカスがないときのキーも渡さない。
  */
 import { type Accessor, createSignal, onSettled } from 'solid-js'
 import { isElement, isHTMLElement, isNode } from './dom'
@@ -104,7 +105,8 @@ function dispatch(e: KeyboardEvent, win: Window, capture: boolean) {
   })
   const others = list.filter((l) => !l.inside && !within(l))
   let order: Layer[]
-  if (el?.closest('dialog[open], :popover-open')) order = capture ? [] : home
+  if (el?.closest('dialog[open], :popover-open') || win.document.querySelector('dialog:modal'))
+    order = capture ? [] : home
   else {
     const top = Math.max(ORDER.page, ...home.map((l) => l.order))
     order = capture

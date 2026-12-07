@@ -2,6 +2,7 @@
  * 並んだ項目のあいだでフォーカスを移す仕組み。一覧・メニュー・タブ・ツールバーなどの矢印キーに使う。
  * どのキーで移るか・端で折り返すかは使う側が決める。
  */
+import { currentOf } from './press'
 
 export interface MoveOptions {
   /** 端から先へ進むと反対の端に戻る */
@@ -32,7 +33,8 @@ export function focusInView(el: HTMLElement) {
 export function moveFocus(items: readonly HTMLElement[], by: number | 'first' | 'last', o: MoveOptions = {}) {
   const n = items.length
   if (!n) return undefined
-  const active = items[0]?.ownerDocument.activeElement
+  const doc = items[0]?.ownerDocument
+  const active = doc && currentOf(doc)
   const now = o.at ?? items.findIndex((i) => i === active)
   // before にフォーカスがあるときは、先頭の 1 つ前にいるとみなす
   const onBefore = now < 0 && !!o.before && active === o.before

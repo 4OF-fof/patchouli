@@ -4,6 +4,7 @@ import { isHTMLElement, isNode, winOf } from '../dom'
 import { swallowClick } from '../drag'
 import { spendEnter } from '../enter'
 import { useDocumentEvent, useHost, useWindowEvent } from '../host'
+import { openerOf } from '../press'
 import { useResize } from '../size'
 import { layer, useLeave } from '@patchouli/motion'
 import { type Align, type Side, place } from './place'
@@ -132,7 +133,7 @@ export function Popover(props: PopoverProps) {
       target = s
       if (!s.open) return hide()
       if (shown()) return reposition()
-      opener = el.ownerDocument.activeElement
+      opener = openerOf(el.ownerDocument)
       downOnAnchor = false
       el.style.left = '0px'
       el.style.top = '0px'
@@ -187,6 +188,7 @@ export function Popover(props: PopoverProps) {
         el = e
         props.ref?.(e)
       }}
+      tabindex={(props.mode ?? 'auto') === 'auto' ? -1 : undefined}
       popover={props.mode ?? 'auto'}
       class={[styles.root, layer.root, layer.grow, layer.quick, props.class]}
       onBeforeToggle={onBeforeToggle}

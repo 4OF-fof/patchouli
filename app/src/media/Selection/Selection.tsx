@@ -1,6 +1,6 @@
 import { Show, createContext, createSignal, useContext } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { heldKeys, isElement, isHTMLElement, moveFocus, startDrag, useActive, useKeys } from '@patchouli/ui'
+import { currentOf, heldKeys, isElement, isHTMLElement, moveFocus, startDrag, useActive, useKeys } from '@patchouli/ui'
 import { type Selection, createSelection } from '../../app/selection'
 import { useActions } from '../../shell/actions'
 import { useItemMenu } from '../Thumb/Thumb'
@@ -57,13 +57,13 @@ export function SelectArea(props: SelectAreaProps) {
   useKeys({ Escape: () => (sel.ids().length ? sel.clear() : false) })
   // 帯のボタンなど、カードの外にフォーカスがあるときは矢印で移らない
   const canStep = () => {
-    const now = el.ownerDocument.activeElement
+    const now = currentOf(el.ownerDocument)
     return !now || now === el.ownerDocument.body || el.contains(now)
   }
   const itemMenu = useItemMenu()
   // フォーカスしたカード、なければ 1 つだけ選んでいる項目
   const target = () => {
-    const now = el.ownerDocument.activeElement
+    const now = currentOf(el.ownerDocument)
     const card = isHTMLElement(now) && el.contains(now) ? now.closest<HTMLElement>('[data-select]') : null
     return card?.dataset.select ?? (sel.ids().length === 1 ? sel.ids()[0] : undefined)
   }

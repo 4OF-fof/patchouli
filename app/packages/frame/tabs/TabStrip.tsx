@@ -72,7 +72,13 @@ export function TabStrip(props: TabStripProps) {
           />
         )}
       </Show>
-      <button type="button" class={styles.add} data-tip="新しいタブを開く（Ctrl T）" onClick={() => props.onNew()}>
+      <button
+        type="button"
+        class={styles.add}
+        tabindex={-1}
+        data-tip="新しいタブを開く（Ctrl T）"
+        onClick={() => props.onNew()}
+      >
         <Icon name="plus" size={14} />
         <span class={styles.label}>新しいタブを開く</span>
       </button>
