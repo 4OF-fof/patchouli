@@ -187,18 +187,33 @@ fn kill_tree(child: &mut Child) {
         terminate(pid);
     }
     #[cfg(unix)]
-    kill_group(child.id(), "-KILL");
+    kill_group(child, rustix::process::Signal::KILL);
     let _ = child.kill();
     let _ = child.wait();
 }
 
+/// child のプロセスグループに signal を送る。child を wait する前に呼ぶ。
 #[cfg(unix)]
-fn kill_group(pid: u32, signal: &str) {
-    let _ = Command::new("kill")
-        .args([signal, "--", &format!("-{pid}")])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+fn kill_group(child: &Child, signal: rustix::process::Signal) {
+    let _ = rustix::process::kill_process_group(rustix::process::Pid::from_child(child), signal);
+}
+
+/// 終わっていれば終了コード（シグナルで終わったなら None）。動いていれば None。
+#[cfg(windows)]
+fn exit_of(child: &mut Child) -> std::io::Result<Option<Option<i32>>> {
+    Ok(child.try_wait()?.map(|s| s.code()))
+}
+
+/// 終わっていれば終了コード（シグナルで終わったなら None）。動いていれば None。
+/// try_wait で確かめると PID が空き、残ったプロセスを止めるときに、その PID を使い回した別のプロセスのグループに届くことがある。
+#[cfg(unix)]
+fn exit_of(child: &mut Child) -> std::io::Result<Option<Option<i32>>> {
+    use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+    let s = waitid(
+        WaitId::Pid(Pid::from_child(child)),
+        WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT,
+    )?;
+    Ok(s.map(|s| s.exit_status()))
 }
 
 /// stopped が true を返したら、子プロセスを止める。
@@ -237,8 +252,8 @@ pub fn run(
     let start = Instant::now();
     // 子プロセスが終わっても、それが起動したプロセスが出力を開いたままのことがあるため、読み終わるまで待つ
     let ended = loop {
-        match child.try_wait() {
-            Ok(Some(s)) if stdout.is_finished() && stderr.is_finished() => break Ok(s),
+        match exit_of(&mut child) {
+            Ok(Some(code)) if stdout.is_finished() && stderr.is_finished() => break Ok(code),
             Ok(_) => {}
             Err(e) => break Err(e.to_string()),
         }
@@ -253,7 +268,8 @@ pub fn run(
         }
         std::thread::sleep(Duration::from_millis(20));
     };
-    let status = ended.inspect_err(|_| kill_tree(&mut child))?;
+    let code = ended.inspect_err(|_| kill_tree(&mut child))?;
+    let _ = child.wait();
     let stdout = stdout
         .join()
         .map_err(|_| format!("外部ツール「{name}」の出力の読み込みに失敗しました"))?;
@@ -267,7 +283,7 @@ pub fn run(
         ));
     }
     Ok(Output {
-        code: status.code(),
+        code,
         stdout,
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
     })
@@ -458,11 +474,7 @@ fn feed(stdin: Option<ChildStdin>) -> Option<Sender<Vec<u8>>> {
 impl Resident {
     fn poll(&mut self) -> Option<Option<i32>> {
         if self.exited.is_none() {
-            match self.child.try_wait() {
-                Ok(Some(s)) => self.exited = Some(s.code()),
-                Ok(None) => {}
-                Err(_) => self.exited = Some(None),
-            }
+            self.exited = exit_of(&mut self.child).unwrap_or(Some(None));
         }
         self.exited
     }
@@ -484,7 +496,7 @@ impl Drop for Resident {
             drop(self.job.take());
         }
         #[cfg(unix)]
-        kill_group(self.child.id(), "-TERM");
+        kill_group(&self.child, rustix::process::Signal::TERM);
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
