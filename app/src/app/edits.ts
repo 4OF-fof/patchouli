@@ -1,5 +1,5 @@
 import { type Accessor, type Setter, createEffect, createSignal, onSettled } from 'solid-js'
-import type { Backend, ItemPatch, Orphan } from '../backend'
+import type { Backend, ItemPatch, ListDiff, Orphan } from '../backend'
 import type { Selection } from './selection'
 import type { ToastInit, ToastLevel } from '@patchouli/ui'
 import { flush } from '../model/persist'
@@ -34,8 +34,8 @@ import type { OpenIn } from '../shell/tabs/newTab'
 import { messageOf, namesOf } from './notice'
 import type { View } from './view'
 
-/** まとめて移動するとき、結果を画面に反映する間隔（ms）。 */
-const MOVE_SHOW_MS = 150
+/** 続けて書いた結果を画面に反映する間隔（ms）。 */
+const RESULT_SHOW_MS = 150
 
 /** 分類の確認で 1 項目に下した判断。 */
 export interface TidyDecision {
@@ -71,8 +71,23 @@ interface FileChange {
   id: string
   change: Partial<Item>
   undo: Partial<Item>
+  /** 書く前に項目がほかの結果に替わったとき、その項目に重ねるもの。省くと change */
+  rebase?: (it: Item) => Partial<Item>
   /** 項目を返すと、それに替える */
   run: () => Promise<Item | undefined>
+}
+
+const edited = (list: readonly string[], d: ListDiff) => [
+  ...new Set([...list.filter((x) => !d.remove?.includes(x)), ...(d.add ?? [])]),
+]
+
+/** before から now までに変わった値。 */
+const changedFrom = (before: Item, now: Item): Partial<Item> => {
+  if (before === now) return {}
+  const old = new Map<string, unknown>(Object.entries(before))
+  const cur = new Map<string, unknown>(Object.entries(now))
+  const keys = [...new Set([...old.keys(), ...cur.keys()])].filter((k) => old.get(k) !== cur.get(k))
+  return Object.fromEntries(keys.map((k) => [k, cur.get(k)]))
 }
 
 /** 項目・タグ・フォルダを変える操作。先に画面を変え、書けなかったら元に戻す。 */
@@ -90,19 +105,59 @@ export function createEdits(d: EditsDeps) {
       }
       return next.size ? withChanged(l, [...next.values()], []) : l
     })
-  const write = ({ id, undo, run }: FileChange) =>
+  /** 書くのを待っている変更。項目ごとに頼んだ順 */
+  const waiting = new Map<string, FileChange[]>()
+  // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、書いた結果は一定の間隔でまとめて反映する。
+  // 結果には書くのを待っている変更と、受け取ったあとに届いたもの（サムネイルなど）が入っていないので重ね、
+  // 画面から消した項目は戻さない
+  const createResults = () => {
+    let list: { it: Item; seen: Item }[] = []
+    let shown = performance.now()
+    const show = () => {
+      const done = list
+      list = []
+      shown = performance.now()
+      if (!done.length) return
+      setLib((l) => {
+        const next = new Map<string, Item>()
+        for (const { it, seen } of done) {
+          const now = l.byId.get(it.id)
+          if (!now) continue
+          const left = (waiting.get(it.id) ?? []).reduce((x, c) => ({ ...x, ...(c.rebase?.(x) ?? c.change) }), it)
+          next.set(it.id, { ...left, ...changedFrom(seen, now) })
+        }
+        return next.size ? withChanged(l, [...next.values()], []) : l
+      })
+    }
+    const add = (it: Item) => {
+      const seen = value().byId.get(it.id)
+      if (seen) list.push({ it, seen })
+      if (performance.now() - shown >= RESULT_SHOW_MS) show()
+    }
+    return { add, show }
+  }
+  const write = (c: FileChange, results: ReturnType<typeof createResults>) => {
+    waiting.set(c.id, [...(waiting.get(c.id) ?? []), c])
+    const settle = () => {
+      const rest = waiting.get(c.id)?.filter((x) => x !== c)
+      if (rest?.length) waiting.set(c.id, rest)
+      else waiting.delete(c.id)
+    }
     persist(async () => {
       try {
-        const done = await run()
-        if (done) setLib(withChanged(value(), [done], []))
+        const done = await c.run().finally(settle)
+        if (done) results.add(done)
       } catch (e) {
-        put([{ id, change: undo }])
+        put([{ id: c.id, change: c.undo }])
         throw e
       }
     })
+  }
   const changeFiles = (list: FileChange[]) => {
+    const results = createResults()
     put(list)
-    list.forEach(write)
+    for (const c of list) write(c, results)
+    persist(async () => results.show())
   }
   // 文章が外で変わっていて書かなかったときは、読み直したものに替える
   const editOf = (it: Item, change: Partial<Item>, patch: ItemPatch): FileChange => {
@@ -111,6 +166,11 @@ export function createEdits(d: EditsDeps) {
       id: it.id,
       change,
       undo: Object.fromEntries(Object.keys(change).map((k) => [k, old.get(k)])),
+      rebase: (now) => ({
+        ...change,
+        ...(patch.tags && { tags: edited(now.tags, patch.tags) }),
+        ...(patch.aliases && { aliases: edited(now.aliases ?? [], patch.aliases) }),
+      }),
       run: async () => {
         const r = await backend.saveItem(it.id, patch)
         if (!r.external) return undefined
@@ -163,29 +223,21 @@ export function createEdits(d: EditsDeps) {
     const it = value().byId.get(id)
     if (it && !samePlace(it, to)) changeFiles([moveOf(it, to)])
   }
-  // 1 件ずつ動かし、動かせなかったものは元の場所に戻して返す。
-  // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、結果は一定の間隔でまとめて反映する
+  /** 1 件ずつ動かし、動かせなかったものは元の場所に戻して返す。 */
   const relocate = async (moves: { it: Item; to: ItemPlace }[]) => {
     const failed: Item[] = []
-    let changed: Item[] = []
-    let shown = performance.now()
-    const show = () => {
-      if (changed.length) setLib(withChanged(value(), changed, []))
-      changed = []
-      shown = performance.now()
-    }
+    const results = createResults()
     for (const { it, to } of moves) {
       try {
         const done = await backend.moveItem(it.id, to)
-        if (done) changed.push(done)
+        if (done) results.add(done)
       } catch {
         const now = value().byId.get(it.id)
-        if (now) changed.push({ ...now, ...placeOf(it) })
+        if (now) results.add({ ...now, ...placeOf(it) })
         failed.push(it)
       }
-      if (performance.now() - shown >= MOVE_SHOW_MS) show()
     }
-    show()
+    results.show()
     return failed
   }
   /** 動かす前の項目を受け取り、元の場所へ戻す。 */
@@ -255,11 +307,13 @@ export function createEdits(d: EditsDeps) {
       if (place && !samePlace(it, place)) changes.push(moveOf(it, place))
       return [{ id, tags, rejected, changes }]
     })
+    const results = createResults()
     put(all.flatMap((x) => x.changes))
     for (const { id, tags, rejected, changes } of all) {
-      changes.forEach(write)
+      for (const c of changes) write(c, results)
       if (decisions) persist(() => decisions.record(id, tags, rejected))
     }
+    persist(async () => results.show())
   }
   /** 戻り値は、承認する前のタグと場所に戻す処理。 */
   const approveTags = (id: string, decision: TidyDecision) => {
