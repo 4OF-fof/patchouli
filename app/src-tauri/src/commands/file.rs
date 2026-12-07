@@ -61,15 +61,20 @@ fn serve(path: &Path, req: &Request<Vec<u8>>) -> Result<Response<Vec<u8>>, Strin
             .map_err(|e| e.to_string());
     };
     let end = end.min(start + MAX_LEN - 1);
-    let mut body = Vec::with_capacity((end + 1 - start) as usize);
-    let mut file = store::open(path).map_err(|e| e.to_string())?;
-    file.seek(SeekFrom::Start(start))
-        .and_then(|_| file.take(end + 1 - start).read_to_end(&mut body))
-        .map_err(|e| e.to_string())?;
+    let mut size = end + 1 - start;
+    let mut body = Vec::new();
+    if req.method() != Method::HEAD {
+        body.reserve_exact(size as usize);
+        let mut file = store::open(path).map_err(|e| e.to_string())?;
+        file.seek(SeekFrom::Start(start))
+            .and_then(|_| file.take(size).read_to_end(&mut body))
+            .map_err(|e| e.to_string())?;
+        size = body.len() as u64;
+    }
     res.status(StatusCode::PARTIAL_CONTENT)
         .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "content-range")
         .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}"))
-        .header(header::CONTENT_LENGTH, body.len())
+        .header(header::CONTENT_LENGTH, size)
         .body(body)
         .map_err(|e| e.to_string())
 }

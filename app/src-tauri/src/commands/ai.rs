@@ -32,8 +32,9 @@ pub async fn set_tag_suggest(
 }
 
 #[tauri::command]
-pub fn set_content_search(core: State<'_, Core>, on: bool) -> Result<(), String> {
-    patchouli_core::ai::api::set_content_search(&core, on)
+pub async fn set_content_search(core: State<'_, Core>, on: bool) -> Result<(), String> {
+    let core = core.inner().clone();
+    run(move || patchouli_core::ai::api::set_content_search(&core, on)).await
 }
 
 #[tauri::command]

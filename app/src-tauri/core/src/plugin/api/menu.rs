@@ -14,9 +14,10 @@ use crate::plugin::{
 use crate::Core;
 use crate::framed::Raw;
 use crate::library::api::import_paths;
+use crate::ops::Refs;
 use crate::plugin::api::call::{Detail, rows_of};
-use crate::plugin::api::{Target, env_of, info_of, targets};
-use crate::session::{Current, with, with_session};
+use crate::plugin::api::{Target, env_of, info_in, targets};
+use crate::session::{Current, root_of, with, with_session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
 
 /// 選んだものをまとめて plugin のメニューに渡す。
@@ -28,8 +29,10 @@ fn run_menu_of<T>(
 ) -> Result<T, String> {
     let first = ts.first().ok_or("項目が選択されていません")?;
     let infos: Vec<Option<ItemInfo>> = with(cur, |l| {
+        let folders = l.cache().folders().unwrap_or_default();
+        let refs = Refs::new(&folders);
         ts.iter()
-            .map(|t| Ok(l.stored(&t.id)?.map(|it| info_of(l, it))))
+            .map(|t| Ok(l.stored(&t.id)?.map(|it| info_in(&refs, it))))
             .collect()
     })?;
     let files: Vec<TargetFile> = ts
@@ -242,7 +245,7 @@ fn add_made(
         })?;
     }
     if !assets.is_empty() {
-        let r = import_paths(cur, assets, place, true)?;
+        let r = import_paths(cur, &root_of(cur)?, assets, place, true)?;
         out.added.extend(r.items);
         out.failed.extend(r.failed);
     }

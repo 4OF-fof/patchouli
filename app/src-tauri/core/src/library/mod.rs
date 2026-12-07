@@ -545,6 +545,7 @@ impl Library {
             tend: orphan::Tend::new(root, &known),
             items: Vec::new(),
             folders: Vec::new(),
+            folder_ids: HashSet::new(),
             problems: Vec::new(),
         };
 
@@ -776,7 +777,7 @@ impl Library {
         let id = m
             .get(ID_KEY)
             .and_then(Value::as_str)
-            .filter(|id| check_name(id).is_ok() && !f.folders.iter().any(|x| x.id == *id))
+            .filter(|id| check_name(id).is_ok() && !f.folder_ids.contains(*id))
             .map(str::to_owned)
             .unwrap_or_else(|| {
                 let id = new_id();
@@ -785,6 +786,7 @@ impl Library {
                 id
             });
         let at = f.folders.len();
+        f.folder_ids.insert(id.clone());
         f.folders.push(StoredFolder {
             id: id.clone(),
             name: name_of(dir),
@@ -1274,11 +1276,7 @@ impl Library {
         let from = row.item.file.clone();
         let (meta_from, meta_to) = (meta_path(&from), meta_path(to));
         let has_meta = !row.item.note && store::exists(&meta_from);
-        // 大文字と小文字だけを変えるときは、変える前のものが見つかる
-        let other = |a: &Path, b: &Path| {
-            store::exists(b) && store::canonicalize(a).ok() != store::canonicalize(b).ok()
-        };
-        if other(&from, to) || (has_meta && other(&meta_from, &meta_to)) {
+        if taken_by_other(&from, to) || (has_meta && taken_by_other(&meta_from, &meta_to)) {
             return Err(taken);
         }
         store::rename(&from, to).map_err(|e| format!("{}: {e}", from.display()))?;
@@ -1533,11 +1531,11 @@ impl Library {
             return Ok(());
         }
         let target = dir.parent().unwrap_or(&self.root).join(to);
-        if store::exists(&target) || store::exists(&meta_path(&target)) {
+        let meta = meta_path(&dir);
+        if taken_by_other(&dir, &target) || taken_by_other(&meta, &meta_path(&target)) {
             return Err(format!("「{to}」はすでに存在します"));
         }
         store::rename(&dir, &target).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let meta = meta_path(&dir);
         if store::exists(&meta)
             && let Err(e) = store::rename(&meta, &meta_path(&target))
         {
@@ -1907,7 +1905,13 @@ struct Found<'a> {
     tend: orphan::Tend<'a>,
     items: Vec<Row>,
     folders: Vec<StoredFolder>,
+    folder_ids: HashSet<String>,
     problems: Vec<String>,
+}
+
+/// from を to に移すとき、to に別のものがあるか。大文字と小文字だけを変えるときは、to に from が見つかる。
+fn taken_by_other(from: &Path, to: &Path) -> bool {
+    store::exists(to) && store::canonicalize(from).ok() != store::canonicalize(to).ok()
 }
 
 pub fn name_of(path: &Path) -> String {

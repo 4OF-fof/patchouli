@@ -1,6 +1,8 @@
 //! CLI・拡張機能・ほかのアプリからの要求を受けるパイプ。
 
 use std::io::{BufRead, BufReader, Write};
+use std::path::PathBuf;
+use std::time::Duration;
 
 use interprocess::local_socket::{ListenerOptions, Stream, prelude::*};
 use serde_json::{Value, json};
@@ -18,6 +20,8 @@ use crate::remote::{clients, ops, setup};
 use crate::shell::tray;
 
 const CLI: &str = "cli";
+/// 接続を受けられなかったときに、次に受けるまで待つ長さ。
+const ACCEPT_RETRY: Duration = Duration::from_millis(500);
 
 /// ほかに動いているアプリがあれば true。activate なら、そちらのウィンドウを出してもらう。
 pub fn running(activate: bool) -> bool {
@@ -57,7 +61,10 @@ pub fn start(app: &AppHandle) {
                     let app = app.clone();
                     std::thread::spawn(move || serve(&app, conn));
                 }
-                Err(e) => log::warn!("外からの接続を受けられない: {e}"),
+                Err(e) => {
+                    log::warn!("外からの接続を受けられない: {e}");
+                    std::thread::sleep(ACCEPT_RETRY);
+                }
             }
         }
     });
@@ -171,8 +178,8 @@ fn needs_library(op: &Op, p: &Value) -> bool {
     }
 }
 
-/// 指定したライブラリがアプリで開いているか確かめ、開いていればそのセッションの番号を返す。
-fn enter(app: &AppHandle, c: &Client) -> Result<u64, (i64, String)> {
+/// 指定したライブラリがアプリで開いているか確かめ、開いていればその場所を返す。
+fn enter(app: &AppHandle, c: &Client) -> Result<PathBuf, (i64, String)> {
     let core = app.state::<Core>();
     let Some(want) = c.library.as_deref() else {
         let m = if c.key == CLI {
@@ -184,7 +191,7 @@ fn enter(app: &AppHandle, c: &Client) -> Result<u64, (i64, String)> {
     };
     patchouli_core::ops::wait_open(&core).map_err(|e| (FAILED, e))?;
     match current_library(&core) {
-        Some((session, _, ident)) if ident.id == want => Ok(session),
+        Some((root, ident)) if ident.id == want => Ok(root),
         _ => {
             let name = find_library(&core, want, c.key != CLI)
                 .map_or_else(|_| want.to_owned(), |l| l.name);
@@ -240,8 +247,8 @@ fn dispatch(
             Refused::NotFound(e) => (NOT_FOUND, e),
             Refused::Denied(e) => (DENIED, e),
         })?;
-    let session = needs_library(op, p).then(|| enter(app, c)).transpose()?;
-    let mut result = ops::call(app, method, p).map_err(|e| (FAILED, e))?;
+    let root = needs_library(op, p).then(|| enter(app, c)).transpose()?;
+    let mut result = ops::call(app, root.as_deref(), method, p).map_err(|e| (FAILED, e))?;
     // 秘匿ライブラリは CLI からは指定できないので、ないものとして見せる
     if method == "libraries.list"
         && c.key == CLI
@@ -253,12 +260,6 @@ fn dispatch(
                 m.remove("secret");
             }
         }
-    }
-    // 操作のあいだに画面でライブラリを切り替えていたら、別のライブラリの結果を返さない
-    if let Some(session) = session
-        && current_library(&app.state::<Core>()).map(|(s, _, _)| s) != Some(session)
-    {
-        return Err((FAILED, "操作中にライブラリが切り替わりました".into()));
     }
     Ok(result)
 }

@@ -170,11 +170,14 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(web::Pages::default())
-        .register_uri_scheme_protocol("plugin", |ctx, req| {
+        .register_asynchronous_uri_scheme_protocol("plugin", |ctx, req, res| {
             if !web::ours(ctx.webview_label()) {
-                return commands::plugin::not_found();
+                return res.respond(commands::plugin::not_found());
             }
-            commands::plugin::plugin_file(ctx.app_handle(), &req)
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                res.respond(commands::plugin::plugin_file(&app, &req))
+            });
         })
         .register_asynchronous_uri_scheme_protocol(commands::file::SCHEME, |ctx, req, res| {
             if !web::ours(ctx.webview_label()) {

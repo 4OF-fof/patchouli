@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -22,6 +22,8 @@ use crate::store;
 
 /// 最後の変更から突き合わせるまで待つ長さ。保存や同期は、1 件を何度かに分けて書く。
 const SETTLE: Duration = Duration::from_millis(400);
+/// 変更が途切れなくても、ここまで待ったら突き合わせる。
+const SETTLE_MAX: Duration = Duration::from_secs(10);
 
 /// 手放すと監視をやめる。
 pub struct Watch {
@@ -51,7 +53,8 @@ pub fn start(core: &Core, id: u64, root: &Path) -> Option<Watch> {
 fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
     while let Ok(first) = rx.recv() {
         let mut events = vec![first];
-        loop {
+        let since = Instant::now();
+        while since.elapsed() < SETTLE_MAX {
             match rx.recv_timeout(SETTLE) {
                 Ok(e) => events.push(e),
                 Err(RecvTimeoutError::Timeout) => break,
@@ -140,14 +143,11 @@ fn watched(root: &Path, path: &Path) -> bool {
 }
 
 /// アプリが書いたものと消したものだけなら、ディスクが写しと合っている。
+/// 数が多いとほかの操作を待たせるので、ロックは 1 件ごとに取り直す。
 fn outside(core: &Core, id: u64, paths: &[PathBuf]) -> bool {
-    with_session(core.current(), |s| {
-        if s.id != id {
-            return Ok(false);
-        }
-        Ok(paths.iter().any(|p| !s.lib.agrees(p)))
+    paths.iter().any(|p| {
+        with_session(core.current(), |s| Ok(s.id == id && !s.lib.agrees(p))).unwrap_or(false)
     })
-    .unwrap_or(false)
 }
 
 impl Library {
@@ -226,26 +226,25 @@ fn folder_agrees(f: &StoredFolder) -> bool {
 
 /// 1 つの素材の形のフォルダの中のパスを、そのフォルダのパスにする。
 fn lift(core: &Core, id: u64, paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    let dirs = with_session(core.current(), |s| {
+    let dirs: HashSet<PathBuf> = with_session(core.current(), |s| {
         Ok(if s.id == id {
             s.lib.unit_dirs()
         } else {
             Vec::new()
         })
     })
-    .unwrap_or_default();
-    if dirs.is_empty() {
-        return paths;
-    }
-    let mut out: Vec<PathBuf> = Vec::new();
-    for p in paths {
-        let p = match dirs.iter().find(|d| p != **d && p.starts_with(d)) {
-            Some(d) => d.clone(),
-            None => p,
-        };
-        if !out.contains(&p) {
-            out.push(p);
-        }
-    }
-    out
+    .unwrap_or_default()
+    .into_iter()
+    .collect();
+    let mut seen = HashSet::new();
+    paths
+        .into_iter()
+        .map(
+            |p| match p.ancestors().skip(1).find(|d| dirs.contains(*d)) {
+                Some(d) => d.to_owned(),
+                None => p,
+            },
+        )
+        .filter(|p| seen.insert(p.clone()))
+        .collect()
 }

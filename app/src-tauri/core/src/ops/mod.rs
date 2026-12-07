@@ -3,7 +3,7 @@
 pub mod list;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -15,11 +15,11 @@ use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
 use crate::library::trash::Deleted;
 use crate::library::{
-    Changes, ItemPatch, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
+    Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
 };
 use crate::net::{self, Url};
 use crate::plugin::{HookEvent, hooks};
-use crate::session::{Current, with, with_session};
+use crate::session::{self, Current, Session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
 use crate::{Core, background, settings};
 use list::{Op, Reach, permission_label};
@@ -118,14 +118,42 @@ pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Re
     Ok(op)
 }
 
+/// 操作するライブラリ。途中でほかのライブラリに切り替わったら、そちらには触らずに失敗する。
+#[derive(Clone, Copy)]
+struct At<'a> {
+    cur: &'a Current,
+    root: &'a Path,
+}
+
+fn with_session<T>(at: At, f: impl FnOnce(&mut Session) -> Result<T, String>) -> Result<T, String> {
+    session::with_session(at.cur, |s| {
+        if s.lib.root() != at.root {
+            return Err("操作中にライブラリが切り替わりました".into());
+        }
+        f(s)
+    })
+}
+
+fn with<T>(at: At, f: impl FnOnce(&mut Library) -> Result<T, String>) -> Result<T, String> {
+    with_session(at, |s| f(&mut s.lib))
+}
+
+/// すべての項目とフォルダ。多いと時間がかかるので、Session のロックの外で読む。
+fn all(at: At) -> Result<(Vec<StoredItem>, Vec<StoredFolder>), String> {
+    let cache = with(at, |l| Ok(l.cache()))?;
+    Ok(cache.load()?.map_or_else(Default::default, |s| {
+        (s.rows.into_iter().map(|r| r.item).collect(), s.folders)
+    }))
+}
+
 /// 権限を確かめてから操作する。
 pub fn call(core: &Core, caller: &Caller, method: &str, p: &Value) -> Result<Value, String> {
     check(caller, method, p)?;
-    run(core, method, p)
+    run(core, None, method, p)
 }
 
-/// 権限を確かめずに操作する。確かめるのは呼ぶ側。
-pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
+/// 権限を確かめずに操作する。確かめるのは呼ぶ側。root は操作するライブラリで、None なら開いているもの。
+pub fn run(core: &Core, root: Option<&Path>, method: &str, p: &Value) -> Result<Value, String> {
     match method {
         "search.embed" => return embed_text(core, p),
         "export.clipboard" => {
@@ -140,7 +168,11 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         _ => {}
     }
     wait_open(core)?;
-    let cur = core.current();
+    let root = root.map_or_else(|| session::root_of(core.current()), |r| Ok(r.to_owned()))?;
+    let cur = At {
+        cur: core.current(),
+        root: &root,
+    };
     match method {
         "library.info" => info(cur),
         "items.list" => list(cur, p),
@@ -254,7 +286,7 @@ pub fn run(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
     }
 }
 
-fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value, String> {
+fn folders(core: &Core, cur: At, method: &str, p: &Value) -> Result<Value, String> {
     let emit_folders = |core: &Core| -> Result<(), String> {
         let folders = with(cur, |l| l.cache().folders())?;
         emit(
@@ -268,14 +300,13 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
     };
     if method == "folders.list" {
         let kind = opt_text(p, "type");
-        let s = with(cur, |l| l.snapshot())?;
+        let (items, all) = all(cur)?;
         let mut counts: HashMap<&str, usize> = HashMap::new();
-        for f in s.items.iter().filter_map(|i| i.folder.as_deref()) {
+        for f in items.iter().filter_map(|i| i.folder.as_deref()) {
             *counts.entry(f).or_default() += 1;
         }
-        let by = folders_by(&s.folders);
-        let folders: Vec<Value> = s
-            .folders
+        let by = folders_by(&all);
+        let folders: Vec<Value> = all
             .iter()
             .filter(|f| kind.is_none() || f.kind == kind)
             .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
@@ -302,7 +333,9 @@ fn folders(core: &Core, cur: &Current, method: &str, p: &Value) -> Result<Value,
         }
         "folders.delete" => {
             let r = with(cur, |l| match l.folder(&id)? {
-                (f, _) if f.kind.is_none() => Err(format!("フォルダ「{}」は削除できません", f.name)),
+                (f, _) if f.kind.is_none() => {
+                    Err(format!("フォルダ「{}」は削除できません", f.name))
+                }
                 _ => l.delete_folder(&id),
             });
             recheck(core)?;
@@ -341,7 +374,7 @@ fn export_file(core: &Core, p: &Value) -> Result<Value, String> {
     Ok(json!(to))
 }
 
-fn set_tags(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn set_tags(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let id = text(p, "id")?;
     let mut tags: Vec<String> = Vec::new();
     for t in texts(p, "tags").iter().map(|t| t.trim()) {
@@ -373,7 +406,7 @@ fn set_tags(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
 /// フォルダの素材の中を書き換え、サムネイルを作り直す。
 fn write_inside(
     core: &Core,
-    cur: &Current,
+    cur: At,
     p: &Value,
     write: impl FnOnce(&std::path::Path) -> Result<(), String>,
 ) -> Result<Value, String> {
@@ -394,7 +427,7 @@ fn write_inside(
     Ok(Value::Null)
 }
 
-fn replace(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let id = text(p, "id")?;
     let it = stored(cur, &id)?;
     if it.note {
@@ -438,9 +471,8 @@ pub fn wait_open(core: &Core) -> Result<(), String> {
 }
 
 /// 項目があるか確かめる。ライブラリを開き終えていなければ待つ。
-pub fn exists(core: &Core, id: &str) -> Result<(), String> {
-    wait_open(core)?;
-    stored(core.current(), id).map(|_| ())
+pub fn exists(core: &Core, root: Option<&Path>, id: &str) -> Result<(), String> {
+    run(core, root, "items.get", &json!({ "id": id })).map(drop)
 }
 
 pub fn opt_text(p: &Value, key: &str) -> Option<String> {
@@ -475,7 +507,7 @@ fn place(p: &Value) -> Place {
     }
 }
 
-fn stored(cur: &Current, id: &str) -> Result<StoredItem, String> {
+fn stored(cur: At, id: &str) -> Result<StoredItem, String> {
     with(cur, |l| l.stored(id))?.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))
 }
 
@@ -558,7 +590,7 @@ impl Refs {
     }
 }
 
-fn refs(cur: &Current) -> Result<Refs, String> {
+fn refs(cur: At) -> Result<Refs, String> {
     with(cur, |l| Ok(Refs::new(&l.cache().folders()?)))
 }
 
@@ -645,17 +677,18 @@ fn known_libraries(core: &Core) -> Result<Value, String> {
     Ok(json!(list))
 }
 
-fn info(cur: &Current) -> Result<Value, String> {
-    let (s, ident) = with_session(cur, |s| Ok((s.lib.snapshot()?, s.library.clone())))?;
-    let notes = s.items.iter().filter(|i| i.note).count();
-    let tags: HashSet<&String> = s.items.iter().flat_map(|i| &i.tags).collect();
+fn info(cur: At) -> Result<Value, String> {
+    let ident = with_session(cur, |s| Ok(s.library.clone()))?;
+    let (items, folders) = all(cur)?;
+    let notes = items.iter().filter(|i| i.note).count();
+    let tags: HashSet<&String> = items.iter().flat_map(|i| &i.tags).collect();
     Ok(json!({
         "id": ident.id,
-        "root": s.root,
+        "root": cur.root,
         "name": ident.name,
-        "assets": s.items.len() - notes,
+        "assets": items.len() - notes,
         "notes": notes,
-        "folders": s.folders.len(),
+        "folders": folders.len(),
         "tags": tags.len(),
     }))
 }
@@ -668,11 +701,10 @@ fn has_tag(it: &StoredItem, tag: &str) -> bool {
     })
 }
 
-fn list(cur: &Current, p: &Value) -> Result<Value, String> {
-    let (s, cache, plugins) = with_session(cur, |s| {
-        Ok((s.lib.snapshot()?, s.lib.cache(), Arc::clone(&s.plugins)))
-    })?;
-    let refs = Refs::new(&s.folders);
+fn list(cur: At, p: &Value) -> Result<Value, String> {
+    let (cache, plugins) = with_session(cur, |s| Ok((s.lib.cache(), Arc::clone(&s.plugins))))?;
+    let (items, folders) = all(cur)?;
+    let refs = Refs::new(&folders);
     let words: Vec<String> = opt_text(p, "query")
         .unwrap_or_default()
         .to_lowercase()
@@ -698,7 +730,7 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
     // None は絞り込まない。空の集まりはフォルダなし
     let within: Option<HashSet<String>> = match opt_text(p, "folder") {
         Some(id) if !id.is_empty() => {
-            if !s.folders.iter().any(|f| f.id == id) {
+            if !folders.iter().any(|f| f.id == id) {
                 return Err(format!("ID「{id}」のフォルダが見つかりません"));
             }
             if p.get("deep").and_then(Value::as_bool) == Some(true) {
@@ -719,8 +751,7 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
             "type は note か asset を指定してください（指定：{k}）"
         ));
     }
-    let mut hits: Vec<&StoredItem> = s
-        .items
+    let mut hits: Vec<&StoredItem> = items
         .iter()
         .filter(|it| {
             if kind.as_deref().is_some_and(|k| (k == "note") != it.note) {
@@ -777,10 +808,10 @@ fn list(cur: &Current, p: &Value) -> Result<Value, String> {
     Ok(json!({ "total": total, "items": items }))
 }
 
-fn tags(cur: &Current) -> Result<Value, String> {
-    let s = with(cur, |l| l.snapshot())?;
+fn tags(cur: At) -> Result<Value, String> {
+    let (items, _) = all(cur)?;
     let mut counts: HashMap<&str, usize> = HashMap::new();
-    for t in s.items.iter().flat_map(|i| &i.tags) {
+    for t in items.iter().flat_map(|i| &i.tags) {
         *counts.entry(t).or_default() += 1;
     }
     let mut list: Vec<(&str, usize)> = counts.into_iter().collect();
@@ -792,7 +823,7 @@ fn tags(cur: &Current) -> Result<Value, String> {
     ))
 }
 
-fn search_content(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn search_content(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     if !settings::auto_tag(core)? {
         return Err("AI 機能が無効になっています".into());
     }
@@ -803,9 +834,9 @@ fn search_content(core: &Core, cur: &Current, p: &Value) -> Result<Value, String
     embed::warm()?;
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
     let hits = serde_json::to_value(search::search(&thumbs, &query)?).map_err(|e| e.to_string())?;
-    let s = with(cur, |l| l.snapshot())?;
-    let refs = Refs::new(&s.folders);
-    let items: HashMap<&str, &StoredItem> = s.items.iter().map(|i| (i.id.as_str(), i)).collect();
+    let (items, folders) = all(cur)?;
+    let refs = Refs::new(&folders);
+    let items: HashMap<&str, &StoredItem> = items.iter().map(|i| (i.id.as_str(), i)).collect();
     let limit = number(p, "limit").unwrap_or(20);
     let found: Vec<Value> = hits
         .as_array()
@@ -828,7 +859,7 @@ fn search_content(core: &Core, cur: &Current, p: &Value) -> Result<Value, String
 /// 取り込んだものにタグと URL を付け、サムネイルとフックを用意して画面に知らせる。
 fn added(
     core: &Core,
-    cur: &Current,
+    cur: At,
     items: Vec<StoredItem>,
     tags: &[String],
     url: Option<String>,
@@ -870,14 +901,14 @@ fn added(
     Ok(items)
 }
 
-fn outs(cur: &Current, items: &[StoredItem]) -> Result<Value, String> {
+fn outs(cur: At, items: &[StoredItem]) -> Result<Value, String> {
     let refs = refs(cur)?;
     Ok(json!(
         items.iter().map(|it| out(it, &refs)).collect::<Vec<_>>()
     ))
 }
 
-fn import(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let paths: Vec<PathBuf> = texts(p, "paths").into_iter().map(PathBuf::from).collect();
     if paths.is_empty() {
         return Err("取り込むファイルかフォルダのパスを指定してください".into());
@@ -886,7 +917,7 @@ fn import(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
         Some(m) => m,
         None => settings::app_settings(core)?.import_mode == settings::ImportMode::Move,
     };
-    let r = import_paths(cur, &paths, &place(p), mv)?;
+    let r = import_paths(cur.cur, cur.root, &paths, &place(p), mv)?;
     if !r.folders.is_empty() {
         let folders = with(cur, |l| l.cache().folders())?;
         emit(
@@ -908,7 +939,7 @@ fn import(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
 
 fn import_bytes(
     core: &Core,
-    cur: &Current,
+    cur: At,
     p: &Value,
     name: &str,
     bytes: &[u8],
@@ -986,7 +1017,7 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn import_url(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn import_url(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let url = net::parse(&text(p, "url")?)?;
     let referer = opt_text(p, "referer").filter(|r| !r.is_empty());
     let cookie = opt_text(p, "cookie").filter(|c| !c.is_empty());
@@ -1047,7 +1078,7 @@ fn page_title(url: &Url) -> Option<String> {
     (!t.is_empty()).then_some(t)
 }
 
-fn add_link(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn add_link(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let url = net::parse(&text(p, "url")?)?;
     let name = opt_text(p, "name")
         .or_else(|| page_title(&url))
@@ -1064,7 +1095,7 @@ fn add_link(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     )
 }
 
-fn create_note(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn create_note(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let at = place(p);
     let it = with(cur, |l| l.create_note(&text(p, "name")?, &at))?;
     let it = match opt_text(p, "body") {
@@ -1088,7 +1119,7 @@ fn create_note(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
         .ok_or_else(|| "ノートの作成に失敗しました".into())
 }
 
-fn write_note(core: &Core, cur: &Current, id: &str, body: &str) -> Result<Value, String> {
+fn write_note(core: &Core, cur: At, id: &str, body: &str) -> Result<Value, String> {
     let it = stored(cur, id)?;
     if !it.note {
         return Err(format!("「{}」はノートではありません", it.name));
@@ -1108,7 +1139,7 @@ fn diff(p: &Value, add: &str, remove: &str) -> Option<ListDiff> {
     (!add.is_empty() || !remove.is_empty()).then_some(ListDiff { add, remove })
 }
 
-fn update(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn update(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let id = text(p, "id")?;
     let patch = ItemPatch {
         tags: diff(p, "addTags", "removeTags"),
@@ -1128,7 +1159,7 @@ fn update(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
         hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
     }
     if patch.url.is_some() {
-        relinked(core, cur, &id)?;
+        relinked(core, cur.cur, &id)?;
     }
     if conflict.is_some() && (patch.memo.is_some() || patch.url.is_some()) {
         return Err(format!(
@@ -1139,7 +1170,7 @@ fn update(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     Ok(out(&it, &refs(cur)?))
 }
 
-fn rename(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn rename(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let id = text(p, "id")?;
     let name = text(p, "name")?;
     let (it, old, mut renamed) = with(cur, |l| {
@@ -1157,25 +1188,25 @@ fn rename(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
     Ok(out(&it, &refs(cur)?))
 }
 
-fn rename_tag(core: &Core, cur: &Current, p: &Value) -> Result<Value, String> {
+fn rename_tag(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let (from, to) = (text(p, "from")?, text(p, "to")?);
     if to.trim().is_empty() {
         return Err("新しい名前を指定してください".into());
     }
-    let ids: Vec<String> = with(cur, |l| l.snapshot())?
-        .items
+    let ids: Vec<String> = all(cur)?
+        .0
         .into_iter()
         .filter(|it| has_tag(it, &from))
         .map(|it| it.id)
         .collect();
     let r = with(cur, |l| l.rename_tag(&from, &to, false));
-    let (items, covers) = with(cur, |l| {
-        let items: Vec<StoredItem> = ids
-            .iter()
-            .filter_map(|id| l.stored(id).ok().flatten())
-            .collect();
-        Ok((items, l.cache().tag_covers()?))
-    })?;
+    let cache = with(cur, |l| Ok(l.cache()))?;
+    let items: Vec<StoredItem> = cache
+        .rows_by_id(&ids)?
+        .into_iter()
+        .map(|r| r.item)
+        .collect();
+    let covers = cache.tag_covers()?;
     hooks::queue(core, HookEvent::Edited, &ids);
     emit(
         core,

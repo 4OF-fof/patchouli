@@ -1,3 +1,4 @@
+use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::io::{Read, Seek, SeekFrom};
@@ -349,6 +350,20 @@ impl<'a> Tend<'a> {
     }
 
     fn find(&mut self, dir: &Path, l: &Listing) {
+        let bare_files = LazyCell::new(|| -> Vec<String> {
+            l.files
+                .iter()
+                .filter(|f| !is_note(f) && bare(&meta_path(f), &[ID_KEY]))
+                .map(|f| name_of(f))
+                .collect()
+        });
+        let bare_dirs = LazyCell::new(|| -> Vec<String> {
+            l.dirs
+                .iter()
+                .filter(|d| bare(&meta_path(d), &[ID_KEY, PRINT_KEY]))
+                .map(|d| name_of(d))
+                .collect()
+        });
         for m in l.metas.iter().filter(|m| !owned(l, m)) {
             let map = read_json(m).ok().flatten().unwrap_or_default();
             let kind = if !map.contains_key(PRINT_KEY) && !map.contains_key(TYPE_KEY) {
@@ -361,17 +376,9 @@ impl<'a> Tend<'a> {
                 OrphanKind::Group
             };
             let candidates = if kind == OrphanKind::Asset {
-                l.files
-                    .iter()
-                    .filter(|f| !is_note(f) && bare(&meta_path(f), &[ID_KEY]))
-                    .map(|f| name_of(f))
-                    .collect()
+                bare_files.clone()
             } else {
-                l.dirs
-                    .iter()
-                    .filter(|d| bare(&meta_path(d), &[ID_KEY, PRINT_KEY]))
-                    .map(|d| name_of(d))
-                    .collect()
+                bare_dirs.clone()
             };
             self.orphans.push(Orphan {
                 meta: m.clone(),

@@ -17,20 +17,23 @@ pub async fn run_op(
 ) -> Result<serde_json::Value, String> {
     run(move || {
         patchouli_core::ops::check(&patchouli_core::ops::Caller::Script, &method, &params)?;
-        crate::remote::ops::call(&app, &method, &params)
+        crate::remote::ops::call(&app, None, &method, &params)
     })
     .await
 }
 
 #[tauri::command]
 pub async fn pick_plugin(app: AppHandle) -> Result<Option<PathBuf>, String> {
-    app.dialog()
-        .file()
-        .set_title("プラグインの ZIP ファイルを選択")
-        .add_filter("zip", &["zip"])
-        .blocking_pick_file()
-        .map(|p| p.into_path().map_err(|e| e.to_string()))
-        .transpose()
+    run(move || {
+        app.dialog()
+            .file()
+            .set_title("プラグインの ZIP ファイルを選択")
+            .add_filter("zip", &["zip"])
+            .blocking_pick_file()
+            .map(|p| p.into_path().map_err(|e| e.to_string()))
+            .transpose()
+    })
+    .await
 }
 
 /// plugin: の URL で、プラグインのファイルを出す。
@@ -325,8 +328,13 @@ pub async fn commit_plugin(core: State<'_, Core>, token: String) -> Result<(), S
 }
 
 #[tauri::command]
-pub fn cancel_plugin(core: State<'_, Core>, token: String) {
-    patchouli_core::plugin::api::manage::cancel_plugin(&core, token)
+pub async fn cancel_plugin(core: State<'_, Core>, token: String) -> Result<(), String> {
+    let core = core.inner().clone();
+    run(move || {
+        patchouli_core::plugin::api::manage::cancel_plugin(&core, token);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]

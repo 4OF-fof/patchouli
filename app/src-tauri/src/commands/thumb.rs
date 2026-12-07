@@ -13,17 +13,21 @@ pub async fn pick_custom_thumb(
     core: State<'_, Core>,
     id: String,
 ) -> Result<Option<Applied>, String> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_title("サムネイルの画像を選択")
-        .add_filter("画像", &["png", "jpg", "jpeg", "webp", "gif", "bmp"])
-        .blocking_pick_file()
-    else {
-        return Ok(None);
-    };
-    let path = picked.into_path().map_err(|e| e.to_string())?;
-    patchouli_core::thumb::api::pick_custom_thumb(&core, id, &path).map(Some)
+    let core = core.inner().clone();
+    run(move || {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .set_title("サムネイルの画像を選択")
+            .add_filter("画像", &["png", "jpg", "jpeg", "webp", "gif", "bmp"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = picked.into_path().map_err(|e| e.to_string())?;
+        patchouli_core::thumb::api::pick_custom_thumb(&core, id, &path).map(Some)
+    })
+    .await
 }
 
 #[tauri::command]

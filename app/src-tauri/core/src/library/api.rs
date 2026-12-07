@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
@@ -32,10 +33,14 @@ use crate::workspace;
 /// 開いているライブラリのロック。ほかのアプリが同じライブラリを開いて、キャッシュやメタ情報を書き合わないようにする。
 static LOCKED: Mutex<Option<(PathBuf, std::fs::File)>> = Mutex::new(None);
 
-fn lock_library(root: &Path) -> Result<(), String> {
-    let mut held = LOCKED.lock().unwrap_or_else(|e| e.into_inner());
+/// 切り替える前の秘匿ライブラリの裏の処理を待つ長さ。
+const SWITCH_WAIT: Duration = Duration::from_secs(10);
+
+/// root のロックを取る。もう取ってあれば None。切り替える前のライブラリのロックは、切り替え終えるまで放さない。
+fn lock_library(root: &Path) -> Result<Option<std::fs::File>, String> {
+    let held = LOCKED.lock().unwrap_or_else(|e| e.into_inner());
     if held.as_ref().is_some_and(|(r, _)| r == root) {
-        return Ok(());
+        return Ok(None);
     }
     let dir = root.join(library::STATE_DIR);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -47,10 +52,7 @@ fn lock_library(root: &Path) -> Result<(), String> {
         .open(&path)
         .map_err(|e| format!("{}: {e}", path.display()))?;
     match file.try_lock() {
-        Ok(()) => {
-            *held = Some((root.to_owned(), file));
-            Ok(())
-        }
+        Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Err(format!(
             "このライブラリ（{}）は別のウィンドウで開いています",
             root.display()
@@ -75,10 +77,14 @@ pub fn open(core: &Core) -> Result<Opened, String> {
             library::identity::read(&root).map_or_else(|| library::name_of(&root), |i| i.name);
         return Err(format!("秘匿ライブラリ「{name}」はロックされています"));
     }
-    lock_library(&root)?;
+    let lock = lock_library(&root)?;
     // 切り替える前のライブラリの裏の処理を止める。ここより前に開いていれば、それは別のライブラリ
-    if core.current().lock().is_some() {
+    if let Ok(prev) = root_of(core.current()) {
         background::stop(core, Scene::Library);
+        // 秘匿ライブラリは、このあと鍵を手放すと読み書きできなくなる。新しいライブラリの処理を始める前に待つ
+        if vault::mounted(&prev) && !background::wait(Scene::Library, SWITCH_WAIT) {
+            log::warn!("裏の処理が終わらないまま、秘匿ライブラリを閉じる");
+        }
     }
     let identity = library::identity::ensure(&root)?;
     let (plugins, plugin_problems) =
@@ -161,6 +167,9 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     // 切り替える前の秘匿ライブラリは、鍵を手放して閉じる
     if let Some(prev) = prev.filter(|p| *p != root && vault::mounted(p)) {
         seal::lock(&prev);
+    }
+    if let Some(file) = lock {
+        *LOCKED.lock().unwrap_or_else(|e| e.into_inner()) = Some((root.clone(), file));
     }
     // キャッシュから開いたときは、確かめ終えてから作る
     if !checking && settings::auto_tag(core).unwrap_or(false) {
@@ -318,16 +327,21 @@ pub fn inspect_drop(core: &Core, paths: Vec<PathBuf>) -> Result<import::DropInfo
     Ok(import::inspect(&paths, root.as_deref()))
 }
 
-/// ファイルのコピーはロックの外で行い、ロックは置き場所を決めるときと、項目を覚えるときだけ取る。
+/// root のライブラリに取り込む。ファイルのコピーはロックの外で行い、ロックは置き場所を決めるときと、項目を覚えるときだけ取る。
 pub fn import_paths(
     cur: &Current,
+    root: &Path,
     paths: &[PathBuf],
     place: &Place,
     mv: bool,
 ) -> Result<import::Imported, String> {
-    let root = with_session(cur, |s| Ok(s.lib.root().to_owned()))?;
-    let found = import::gather(paths, &root);
-    let mut plan = with_session(cur, |s| s.lib.plan_import(found, place))?;
+    let found = import::gather(paths, root);
+    let mut plan = with_session(cur, |s| {
+        if s.lib.root() != root {
+            return Err("取り込み中にライブラリが切り替わりました".into());
+        }
+        s.lib.plan_import(found, place)
+    })?;
     let mut staged = import::stage(&mut plan, mv);
     let r = with_session(cur, |s| s.lib.finish_import(plan, &mut staged, mv));
     import::unstage(staged, mv);
@@ -341,7 +355,7 @@ pub fn import_files(
 ) -> Result<import::Imported, String> {
     let cur = core.current();
     let mv = settings::app_settings(core)?.import_mode == settings::ImportMode::Move;
-    let mut out = import_paths(cur, &paths, &place, mv)?;
+    let mut out = import_paths(cur, &root_of(cur)?, &paths, &place, mv)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;
@@ -408,7 +422,7 @@ pub struct KnownLibrary {
 }
 
 pub fn libraries(core: &Core) -> Result<Vec<KnownLibrary>, String> {
-    let current = current_library(core).map(|(_, root, ident)| (root, ident));
+    let current = current_library(core);
     Ok(settings::recent(core)?
         .into_iter()
         .map(|r| {
@@ -432,11 +446,11 @@ pub fn libraries(core: &Core) -> Result<Vec<KnownLibrary>, String> {
         .collect())
 }
 
-/// 開いているライブラリ。セッションの番号・場所・ID と名前。
-pub fn current_library(core: &Core) -> Option<(u64, PathBuf, library::identity::Identity)> {
+/// 開いているライブラリ。場所・ID と名前。
+pub fn current_library(core: &Core) -> Option<(PathBuf, library::identity::Identity)> {
     let g = core.current().lock();
     g.as_ref()
-        .map(|s| (s.id, s.lib.root().to_owned(), s.library.clone()))
+        .map(|s| (s.lib.root().to_owned(), s.library.clone()))
 }
 
 /// 画面が読む、秘匿ライブラリの中のファイル。uri_path はパスを URL に入れたもの。開いていて解錠したライブラリの中だけを返す。
@@ -450,7 +464,7 @@ pub fn sealed_file(core: &Core, uri_path: &str) -> Option<PathBuf> {
     {
         return None;
     }
-    let root = current_library(core)?.1;
+    let root = current_library(core)?.0;
     (path.starts_with(&root) && vault::mounted(&root)).then_some(path)
 }
 

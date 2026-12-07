@@ -39,10 +39,22 @@ impl Held {
     }
 
     /// 溜めた知らせを渡し、これからの知らせはそのまま渡す。
+    /// 渡すあいだはロックを放し、そのあいだの知らせは順番が入れ替わらないよう溜めて、続けて渡す。
     pub fn release(&self, app: &AppHandle) {
-        let mut held = self.lock();
-        for (event, payload) in held.take().unwrap_or_default() {
-            send(app, &event, payload);
+        loop {
+            let events = {
+                let mut held = self.lock();
+                match held.take() {
+                    Some(events) if !events.is_empty() => {
+                        *held = Some(Vec::new());
+                        events
+                    }
+                    _ => return,
+                }
+            };
+            for (event, payload) in events {
+                send(app, &event, payload);
+            }
         }
     }
 

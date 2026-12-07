@@ -1,7 +1,8 @@
 //! つないできた口ごとの権限。初めての口には、画面で許可を聞く。
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
@@ -28,6 +29,8 @@ type Answer = Option<Vec<String>>;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static ASKS: Mutex<Vec<(Ask, mpsc::Sender<Answer>)>> = Mutex::new(Vec::new());
+/// 口の key ごとの順番。同じ口が同時につないできても、許可を聞くのは 1 回にする。
+static TURNS: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
 
 fn now() -> f64 {
     SystemTime::now()
@@ -47,6 +50,14 @@ pub fn grant(
     name: &str,
     wanted: Vec<String>,
 ) -> Result<Vec<String>, String> {
+    let turn = Arc::clone(
+        TURNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key.to_owned())
+            .or_default(),
+    );
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
     let known = settings::update_remote(&app.state::<Core>(), |r| {
         let c = r.clients.iter_mut().find(|c| c.key == key);
         Ok(c.map(|c| {

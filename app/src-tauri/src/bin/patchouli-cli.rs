@@ -694,6 +694,11 @@ impl Bridge {
         self.pending().is_some()
     }
 
+    /// つながっていて、応答を待っている要求がない。
+    fn idle(&self) -> bool {
+        self.pending().as_ref().is_some_and(Vec::is_empty)
+    }
+
     /// 送れなかったら、エラーとして返す応答。
     fn send(&self, req: &Value) -> Option<Value> {
         let id = req.get("id").cloned().unwrap_or(Value::Null);
@@ -765,6 +770,13 @@ fn native(extension: &str) -> ExitCode {
                     if let Some(v) = p.get(k) {
                         hello[k] = v.clone();
                     }
+                }
+            }
+            // 応答を待っていなければ、同じパイプで名乗り直す。つなぎ直すと、前のパイプとそれを読むスレッドが残る
+            if let Some(b) = bridge.as_ref().filter(|b| b.idle()) {
+                let req = json!({ "jsonrpc": "2.0", "id": id, "method": HELLO, "params": hello });
+                if b.send(&req).is_none() {
+                    continue;
                 }
             }
             let reply = match Bridge::open(hello.clone()) {

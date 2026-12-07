@@ -4,6 +4,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::commands::run;
 use crate::remote::clients::{self, Ask};
 use crate::remote::proto::HOST;
 use crate::remote::setup;
@@ -46,8 +47,12 @@ pub(crate) struct LibraryChoice {
 
 #[tauri::command]
 pub(crate) async fn remote_status(app: AppHandle) -> Result<RemoteStatus, String> {
+    run(move || status(&app)).await
+}
+
+fn status(app: &AppHandle) -> Result<RemoteStatus, String> {
     let r = settings::remote(&app.state::<Core>())?;
-    let suggested = setup::skill_candidates(&app)?;
+    let suggested = setup::skill_candidates(app)?;
     let mut skills: Vec<SkillPlace> = suggested
         .iter()
         .map(|d| SkillPlace {
@@ -67,7 +72,7 @@ pub(crate) async fn remote_status(app: AppHandle) -> Result<RemoteStatus, String
     clients.sort_by(|a, b| b.last.total_cmp(&a.last));
     Ok(RemoteStatus {
         cli: setup::cli(),
-        command: setup::command(&app)?,
+        command: setup::command(app)?,
         path: r.path,
         host: HOST,
         skills,
@@ -90,39 +95,41 @@ pub(crate) async fn remote_status(app: AppHandle) -> Result<RemoteStatus, String
 
 #[tauri::command]
 pub(crate) async fn set_remote_library(app: AppHandle, id: Option<String>) -> Result<(), String> {
-    settings::update_remote(&app.state::<Core>(), |r| {
-        r.library = id;
-        Ok(())
+    run(move || {
+        settings::update_remote(&app.state::<Core>(), |r| {
+            r.library = id;
+            Ok(())
+        })
     })
+    .await
 }
 
 #[tauri::command]
 pub(crate) async fn set_remote_path(app: AppHandle, on: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || setup::set_path(&app, on))
-        .await
-        .map_err(|e| e.to_string())?
+    run(move || setup::set_path(&app, on)).await
 }
 
 #[tauri::command]
 pub(crate) async fn install_skill(app: AppHandle, dir: PathBuf) -> Result<(), String> {
-    setup::install_skill(&app, &dir)
+    run(move || setup::install_skill(&app, &dir)).await
 }
 
 #[tauri::command]
 pub(crate) async fn remove_skill(app: AppHandle, dir: PathBuf) -> Result<(), String> {
-    setup::remove_skill(&app, &dir)
+    run(move || setup::remove_skill(&app, &dir)).await
 }
 
 #[tauri::command]
 pub(crate) async fn pick_skill_dir(app: AppHandle) -> Result<Option<PathBuf>, String> {
-    let picked = app
-        .dialog()
-        .file()
-        .set_title("skill をインストールするフォルダを選択")
-        .blocking_pick_folder();
-    picked
-        .map(|p| p.into_path().map_err(|e| e.to_string()))
-        .transpose()
+    run(move || {
+        app.dialog()
+            .file()
+            .set_title("skill をインストールするフォルダを選択")
+            .blocking_pick_folder()
+            .map(|p| p.into_path().map_err(|e| e.to_string()))
+            .transpose()
+    })
+    .await
 }
 
 #[tauri::command]
@@ -131,23 +138,29 @@ pub(crate) async fn add_extension(app: AppHandle, id: String) -> Result<(), Stri
     if !setup::valid_extension(&id) {
         return Err(format!("「{id}」は拡張機能の ID として使用できません"));
     }
-    settings::update_remote(&app.state::<Core>(), |r| {
-        if !r.extensions.contains(&id) {
-            r.extensions.push(id.clone());
-        }
-        Ok(())
-    })?;
-    setup::write_hosts(&app)
+    run(move || {
+        settings::update_remote(&app.state::<Core>(), |r| {
+            if !r.extensions.contains(&id) {
+                r.extensions.push(id.clone());
+            }
+            Ok(())
+        })?;
+        setup::write_hosts(&app)
+    })
+    .await
 }
 
 #[tauri::command]
 pub(crate) async fn remove_extension(app: AppHandle, id: String) -> Result<(), String> {
-    settings::update_remote(&app.state::<Core>(), |r| {
-        r.extensions.retain(|x| x != &id);
-        r.clients.retain(|c| c.key != format!("extension:{id}"));
-        Ok(())
-    })?;
-    setup::write_hosts(&app)
+    run(move || {
+        settings::update_remote(&app.state::<Core>(), |r| {
+            r.extensions.retain(|x| x != &id);
+            r.clients.retain(|c| c.key != format!("extension:{id}"));
+            Ok(())
+        })?;
+        setup::write_hosts(&app)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -157,24 +170,30 @@ pub(crate) async fn set_remote_client(
     allowed: bool,
     permissions: Vec<String>,
 ) -> Result<(), String> {
-    settings::update_remote(&app.state::<Core>(), |r| {
-        let c = r
-            .clients
-            .iter_mut()
-            .find(|c| c.key == key)
-            .ok_or_else(|| format!("接続先「{key}」が見つかりません"))?;
-        c.allowed = allowed;
-        c.permissions = clients::known_permissions(permissions);
-        Ok(())
+    run(move || {
+        settings::update_remote(&app.state::<Core>(), |r| {
+            let c = r
+                .clients
+                .iter_mut()
+                .find(|c| c.key == key)
+                .ok_or_else(|| format!("接続先「{key}」が見つかりません"))?;
+            c.allowed = allowed;
+            c.permissions = clients::known_permissions(permissions);
+            Ok(())
+        })
     })
+    .await
 }
 
 #[tauri::command]
 pub(crate) async fn forget_remote_client(app: AppHandle, key: String) -> Result<(), String> {
-    settings::update_remote(&app.state::<Core>(), |r| {
-        r.clients.retain(|c| c.key != key);
-        Ok(())
+    run(move || {
+        settings::update_remote(&app.state::<Core>(), |r| {
+            r.clients.retain(|c| c.key != key);
+            Ok(())
+        })
     })
+    .await
 }
 
 #[tauri::command]

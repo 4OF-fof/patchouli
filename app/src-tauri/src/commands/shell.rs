@@ -10,7 +10,8 @@ use crate::shell::{ghost, os, web};
 
 #[tauri::command]
 pub async fn developer(core: State<'_, Core>) -> Result<settings::Developer, String> {
-    settings::developer(&core)
+    let core = core.inner().clone();
+    run(move || settings::developer(&core)).await
 }
 
 #[tauri::command]
@@ -18,17 +19,20 @@ pub async fn set_developer(
     core: State<'_, Core>,
     developer: settings::Developer,
 ) -> Result<(), String> {
-    settings::set_developer(&core, &developer)
+    let core = core.inner().clone();
+    run(move || settings::set_developer(&core, &developer)).await
 }
 
 #[tauri::command]
 pub async fn set_window_background(core: State<'_, Core>, color: String) -> Result<(), String> {
-    settings::set_window_background(&core, &color)
+    let core = core.inner().clone();
+    run(move || settings::set_window_background(&core, &color)).await
 }
 
 #[tauri::command]
 pub async fn app_settings(core: State<'_, Core>) -> Result<settings::AppSettings, String> {
-    settings::app_settings(&core)
+    let core = core.inner().clone();
+    run(move || settings::app_settings(&core)).await
 }
 
 #[tauri::command]
@@ -66,15 +70,15 @@ pub async fn remove_unused_plugins(core: State<'_, Core>) -> Result<(), String> 
 
 #[tauri::command]
 pub async fn pick_command(app: tauri::AppHandle, name: String) -> Result<Option<PathBuf>, String> {
-    let Some(p) = app
-        .dialog()
-        .file()
-        .set_title(format!("{name} の場所を選択"))
-        .blocking_pick_file()
-    else {
-        return Ok(None);
-    };
-    p.into_path().map(Some).map_err(|e| e.to_string())
+    run(move || {
+        app.dialog()
+            .file()
+            .set_title(format!("{name} の場所を選択"))
+            .blocking_pick_file()
+            .map(|p| p.into_path().map_err(|e| e.to_string()))
+            .transpose()
+    })
+    .await
 }
 
 #[tauri::command]
@@ -84,51 +88,66 @@ pub async fn pick_dev_path(app: tauri::AppHandle, repo: bool) -> Result<Option<P
     } else {
         "開発用プラグインフォルダを選択"
     };
-    let Some(p) = app.dialog().file().set_title(title).blocking_pick_folder() else {
-        return Ok(None);
-    };
-    let p = p.into_path().map_err(|e| e.to_string())?;
-    if repo && !p.join(plugin::MANIFEST).is_file() {
-        return Err(format!(
-            "{}: {} が見つかりません",
-            p.display(),
-            plugin::MANIFEST
-        ));
-    }
-    Ok(Some(p))
+    run(move || {
+        let Some(p) = app.dialog().file().set_title(title).blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let p = p.into_path().map_err(|e| e.to_string())?;
+        if repo && !p.join(plugin::MANIFEST).is_file() {
+            return Err(format!(
+                "{}: {} が見つかりません",
+                p.display(),
+                plugin::MANIFEST
+            ));
+        }
+        Ok(Some(p))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn reveal_item(core: State<'_, Core>, id: String) -> Result<(), String> {
-    let path = with(core.current(), |l| Ok(l.path(&id)?.to_owned()))?;
-    if store::sealed(&path) {
-        return Err("秘匿ライブラリのファイルは保存先のフォルダを開けません".into());
-    }
-    os::reveal(&path)
+    let core = core.inner().clone();
+    run(move || {
+        let path = with(core.current(), |l| Ok(l.path(&id)?.to_owned()))?;
+        if store::sealed(&path) {
+            return Err("秘匿ライブラリのファイルは保存先のフォルダを開けません".into());
+        }
+        os::reveal(&path)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn open_item_default(core: State<'_, Core>, id: String) -> Result<(), String> {
-    let path = with(core.current(), |l| {
-        let (path, ext, _) = l.file(&id)?;
-        if l.is_extracted(&id) && patchouli_core::archive::is_executable(&ext) {
-            return Err("アーカイブ内の実行形式のファイルは開けません".into());
+    let core = core.inner().clone();
+    run(move || {
+        let path = with(core.current(), |l| {
+            let (path, ext, _) = l.file(&id)?;
+            if l.is_extracted(&id) && patchouli_core::archive::is_executable(&ext) {
+                return Err("アーカイブ内の実行形式のファイルは開けません".into());
+            }
+            Ok(path.to_owned())
+        })?;
+        if store::sealed(&path) {
+            return Err("秘匿ライブラリのファイルは既定のアプリで開けません".into());
         }
-        Ok(path.to_owned())
-    })?;
-    if store::sealed(&path) {
-        return Err("秘匿ライブラリのファイルは既定のアプリで開けません".into());
-    }
-    os::open(&path)
+        os::open(&path)
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn item_path(core: State<'_, Core>, id: String) -> Result<PathBuf, String> {
-    let path = with(core.current(), |l| Ok(l.path(&id)?.to_owned()))?;
-    if store::sealed(&path) {
-        return Err("秘匿ライブラリのファイルのパスはコピーできません".into());
-    }
-    Ok(path)
+    let core = core.inner().clone();
+    run(move || {
+        let path = with(core.current(), |l| Ok(l.path(&id)?.to_owned()))?;
+        if store::sealed(&path) {
+            return Err("秘匿ライブラリのファイルのパスはコピーできません".into());
+        }
+        Ok(path)
+    })
+    .await
 }
 
 #[tauri::command]

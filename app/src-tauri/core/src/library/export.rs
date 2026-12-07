@@ -113,6 +113,13 @@ fn export_zip(core: &Core, srcs: &[Src]) -> Result<Option<PathBuf>, String> {
     let Some(to) = core.host().save_file(&format!("{}.zip", split(&first).0)) else {
         return Ok(None);
     };
+    if srcs
+        .iter()
+        .flat_map(|s| std::iter::once(s).chain(&s.deps))
+        .any(|s| same(&s.path, &to))
+    {
+        return Err("書き出し先が元のファイルと同じです".into());
+    }
     let fail = |e: &dyn Display| format!("「{}」への書き出しに失敗しました：{e}", to.display());
     let file = File::create(&to).map_err(|e| fail(&e))?;
     let done = write_zip(BufWriter::new(file), srcs);

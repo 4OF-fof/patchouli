@@ -55,17 +55,21 @@ pub async fn open_library(
 /// 選んだフォルダを、開くライブラリにする。選ばなかったときは false。
 #[tauri::command]
 pub async fn choose_library(app: AppHandle, core: State<'_, Core>) -> Result<bool, String> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_title("ライブラリのフォルダを選択")
-        .blocking_pick_folder()
-    else {
-        return Ok(false);
-    };
-    let dir = picked.into_path().map_err(|e| e.to_string())?;
-    patchouli_core::library::api::choose_library(&core, &dir)?;
-    Ok(true)
+    let core = core.inner().clone();
+    run(move || {
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .set_title("ライブラリのフォルダを選択")
+            .blocking_pick_folder()
+        else {
+            return Ok(false);
+        };
+        let dir = picked.into_path().map_err(|e| e.to_string())?;
+        patchouli_core::library::api::choose_library(&core, &dir)?;
+        Ok(true)
+    })
+    .await
 }
 
 /// 画面が開いている項目。裏の処理でいちばん先にする。
@@ -157,21 +161,23 @@ pub async fn create_secret_library(
     password: String,
     remember: bool,
 ) -> Result<bool, String> {
-    let Some(picked) = app
-        .dialog()
-        .file()
-        .set_title("秘匿ライブラリを作成する空のフォルダを選択")
-        .blocking_pick_folder()
-    else {
-        return Ok(false);
-    };
-    let dir = picked.into_path().map_err(|e| e.to_string())?;
     let core = core.inner().clone();
     run(move || {
-        patchouli_core::library::api::create_secret_library(&core, &dir, &name, &password, remember)
+        let Some(picked) = app
+            .dialog()
+            .file()
+            .set_title("秘匿ライブラリを作成する空のフォルダを選択")
+            .blocking_pick_folder()
+        else {
+            return Ok(false);
+        };
+        let dir = picked.into_path().map_err(|e| e.to_string())?;
+        patchouli_core::library::api::create_secret_library(
+            &core, &dir, &name, &password, remember,
+        )?;
+        Ok(true)
     })
-    .await?;
-    Ok(true)
+    .await
 }
 
 #[tauri::command]
@@ -248,8 +254,13 @@ pub async fn rename_item(
 }
 
 #[tauri::command]
-pub fn note_left(core: State<'_, Core>, id: String) {
-    patchouli_core::library::api::note_left(&core, id)
+pub async fn note_left(core: State<'_, Core>, id: String) -> Result<(), String> {
+    let core = core.inner().clone();
+    run(move || {
+        patchouli_core::library::api::note_left(&core, id);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
