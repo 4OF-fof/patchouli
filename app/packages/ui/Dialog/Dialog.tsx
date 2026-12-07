@@ -1,5 +1,6 @@
 import { Show, createEffect, createSignal, createUniqueId, onSettled, untrack } from 'solid-js'
 import { type JSX, Portal } from '@solidjs/web'
+import { spendEnter } from '../enter'
 import { useHost } from '../host'
 import { Button } from '../Button/Button'
 import { Input } from '../Input/Input'
@@ -27,11 +28,16 @@ export function Dialog(props: DialogProps) {
   const open = () => props.open && !leaving()
   let el!: HTMLDialogElement
 
+  const close = () => {
+    if (!el.open) return
+    spendEnter()
+    el.close()
+  }
   createEffect(open, (on) => {
-    if (on && !el.open) el.showModal()
-    else if (!on && el.open) el.close()
+    if (!on) close()
+    else if (!el.open) el.showModal()
   })
-  onSettled(() => () => el.open && el.close())
+  onSettled(() => close)
 
   return (
     <Portal mount={host().doc.body}>

@@ -2,6 +2,7 @@ import { createContext, createEffect, omit, onSettled, useContext } from 'solid-
 import { type JSX, Portal } from '@solidjs/web'
 import { isHTMLElement, isNode, winOf } from '../dom'
 import { swallowClick } from '../drag'
+import { spendEnter } from '../enter'
 import { useDocumentEvent, useHost, useWindowEvent } from '../host'
 import { useResize } from '../size'
 import { layer, useLeave } from '@patchouli/motion'
@@ -85,13 +86,10 @@ export function Popover(props: PopoverProps) {
     el.style.transformOrigin = `${ox}px ${oy}px`
   }
 
-  /** 最後に押したキー。配っている途中に閉じたかを見分ける */
-  let key: KeyboardEvent | undefined
   const returnFocus = () => {
     if (!el.contains(el.ownerDocument.activeElement)) return
     if (!isHTMLElement(opener) || !opener.isConnected) return
-    // Enter で閉じたとき、ボタンは続く keypress で押されるので、戻した先の開いた元のボタンを同じ Enter で押させない
-    if (key?.key === 'Enter' && key.eventPhase !== Event.NONE) key.preventDefault()
+    spendEnter()
     opener.focus({ preventScroll: true })
   }
 
@@ -169,9 +167,8 @@ export function Popover(props: PopoverProps) {
   )
   useDocumentEvent(
     'keydown',
-    (e) => {
+    () => {
       downOnAnchor = false
-      key = e
     },
     { capture: true, when: open },
   )
