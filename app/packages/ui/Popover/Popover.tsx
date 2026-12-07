@@ -196,5 +196,5 @@ export function Popover(props: PopoverProps) {
     </div>
   )
 
-  return <>{(props.inline ?? inLayer) ? node() : <Portal mount={host().doc.body}>{node()}</Portal>}</>
+  return <>{props.inline || inLayer ? node() : <Portal mount={host().doc.body}>{node()}</Portal>}</>
 }
