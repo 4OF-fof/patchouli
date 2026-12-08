@@ -40,18 +40,28 @@ const Chips = (props: { list: string[] }) => (
 )
 
 /** プラグインの設定 1 つ。文字と数値は入力を終えたときに保存する */
-function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: Setting['value']) => void }) {
+function SettingRow(props: {
+  setting: Setting
+  disabled: boolean
+  onChange: (v: Setting['value']) => Promise<boolean> | void
+}) {
   const s = () => props.setting
   // 設定を読み直しても、値が同じなら打っている文字を残す
   const saved = createMemo(() => String(s().value))
   const [text, setText] = createSignal(() => saved())
+  const save = (v: Setting['value']) => {
+    const sent = String(v)
+    void Promise.resolve(props.onChange(v)).then((ok) => {
+      if (ok === false && text() === sent) setText(saved())
+    })
+  }
   const commit = () => {
     const x = s()
     if (x.kind === 'number') {
       const n = Number(text())
-      if (text().trim() && Number.isFinite(n) && n !== x.value) props.onChange(n)
+      if (text().trim() && Number.isFinite(n) && n !== x.value) save(n)
       else setText(String(x.value))
-    } else if (text() !== x.value) props.onChange(text())
+    } else if (text() !== x.value) save(text())
   }
   const choices = () => {
     const x = s()
@@ -67,7 +77,7 @@ function SettingRow(props: { setting: Setting; disabled: boolean; onChange: (v: 
   }
   const reset = () => {
     setText(String(s().default))
-    props.onChange(s().default)
+    save(s().default)
   }
   const { lib } = useLibrary()
   /** 先頭が空文字列の none。値はフォルダの ID。types があればその種類だけ。保存した ID のフォルダがなくなっていたら、そう出す */
@@ -457,9 +467,7 @@ export function PluginPage(props: { view: PluginView }) {
       <Show when={p().state === 'active' && p().settings.length}>
         <Heading>設定</Heading>
         <For keyed={false} each={p().settings}>
-          {(x) => (
-            <SettingRow setting={x()} disabled={!a.setSetting} onChange={(v) => void s.setSetting(p(), x().key, v)} />
-          )}
+          {(x) => <SettingRow setting={x()} disabled={!a.setSetting} onChange={(v) => s.setSetting(p(), x().key, v)} />}
         </For>
       </Show>
       <Logs plugin={p().id} />

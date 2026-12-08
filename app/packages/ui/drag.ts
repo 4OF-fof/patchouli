@@ -88,6 +88,7 @@ export function startDrag(e: PointerEvent, o: DragOptions) {
     win.removeEventListener('pointerup', onUp, true)
     win.removeEventListener('pointercancel', onCancel, true)
     win.removeEventListener('keydown', onKey, true)
+    win.removeEventListener('blur', cancel)
     frame?.()
     frame = undefined
     if (select !== undefined) doc.body.style.userSelect = select
@@ -133,5 +134,6 @@ export function startDrag(e: PointerEvent, o: DragOptions) {
   win.addEventListener('pointerup', onUp, true)
   win.addEventListener('pointercancel', onCancel, true)
   win.addEventListener('keydown', onKey, true)
+  win.addEventListener('blur', cancel)
   if (slop <= 0 && !begin(e)) stop()
 }

@@ -43,8 +43,10 @@ export function createPluginsState() {
     setError(undefined)
     try {
       await job()
+      return true
     } catch (e) {
       fail(e)
+      return false
     } finally {
       refresh()
     }

@@ -106,7 +106,16 @@ export function createEdits(d: EditsDeps) {
       return next.size ? withChanged(l, [...next.values()], []) : l
     })
   /** 書くのを待っている変更。項目ごとに頼んだ順 */
-  const waiting = new Map<string, FileChange[]>()
+  type WaitingChange = Pick<FileChange, 'id' | 'change' | 'rebase'>
+  const waiting = new Map<string, WaitingChange[]>()
+  const hold = (c: WaitingChange) => {
+    waiting.set(c.id, [...(waiting.get(c.id) ?? []), c])
+    return () => {
+      const rest = waiting.get(c.id)?.filter((x) => x !== c)
+      if (rest?.length) waiting.set(c.id, rest)
+      else waiting.delete(c.id)
+    }
+  }
   // 1 件ごとにライブラリを作り直すと件数が多いときに重いので、書いた結果は一定の間隔でまとめて反映する。
   // 結果には書くのを待っている変更と、受け取ったあとに届いたもの（サムネイルなど）が入っていないので重ね、
   // 画面から消した項目は戻さない
@@ -123,8 +132,12 @@ export function createEdits(d: EditsDeps) {
         for (const { it, seen } of done) {
           const now = l.byId.get(it.id)
           if (!now) continue
-          const left = (waiting.get(it.id) ?? []).reduce((x, c) => ({ ...x, ...(c.rebase?.(x) ?? c.change) }), it)
-          next.set(it.id, { ...left, ...changedFrom(seen, now) })
+          const pending = waiting.get(it.id) ?? []
+          const pendingKeys = new Set(pending.flatMap((c) => Object.keys(c.change)))
+          const diff = Object.fromEntries(Object.entries(changedFrom(seen, now)).filter(([k]) => !pendingKeys.has(k)))
+          const base = { ...it, ...diff }
+          const left = pending.reduce((x, c) => ({ ...x, ...(c.rebase?.(x) ?? c.change) }), base)
+          next.set(it.id, left)
         }
         return next.size ? withChanged(l, [...next.values()], []) : l
       })
@@ -137,12 +150,7 @@ export function createEdits(d: EditsDeps) {
     return { add, show }
   }
   const write = (c: FileChange, results: ReturnType<typeof createResults>) => {
-    waiting.set(c.id, [...(waiting.get(c.id) ?? []), c])
-    const settle = () => {
-      const rest = waiting.get(c.id)?.filter((x) => x !== c)
-      if (rest?.length) waiting.set(c.id, rest)
-      else waiting.delete(c.id)
-    }
+    const settle = hold(c)
     persist(async () => {
       try {
         const done = await c.run().finally(settle)
@@ -224,12 +232,12 @@ export function createEdits(d: EditsDeps) {
     if (it && !samePlace(it, to)) changeFiles([moveOf(it, to)])
   }
   /** 1 件ずつ動かし、動かせなかったものは元の場所に戻して返す。 */
-  const relocate = async (moves: { it: Item; to: ItemPlace }[]) => {
+  const relocate = async (moves: { it: Item; to: ItemPlace; settle: () => void }[]) => {
     const failed: Item[] = []
     const results = createResults()
-    for (const { it, to } of moves) {
+    for (const { it, to, settle } of moves) {
       try {
-        const done = await backend.moveItem(it.id, to)
+        const done = await backend.moveItem(it.id, to).finally(settle)
         if (done) results.add(done)
       } catch {
         const now = value().byId.get(it.id)
@@ -254,8 +262,9 @@ export function createEdits(d: EditsDeps) {
         [],
       ),
     )
+    const held = moves.map((m) => ({ ...m, settle: hold({ id: m.it.id, change: { ...m.to } }) }))
     persist(async () => {
-      const failed = await relocate(moves)
+      const failed = await relocate(held)
       if (failed.length) notify(`${namesOf(failed)}は、同じ名前のファイルが存在するため元に戻せませんでした`, 'error')
     })
   }
@@ -276,8 +285,9 @@ export function createEdits(d: EditsDeps) {
       ),
     )
     if (its.some((it) => selection.has(it.id))) selection.clear()
+    const held = its.map((it) => ({ it, to, settle: hold({ id: it.id, change: { ...to } }) }))
     persist(async () => {
-      const failed = await relocate(its.map((it) => ({ it, to })))
+      const failed = await relocate(held)
       const moved = its.filter((it) => !failed.includes(it))
       const place = `「${value().placeName(to) ?? 'フォルダなし'}」へ`
       const [one] = moved
@@ -461,11 +471,33 @@ export function createEdits(d: EditsDeps) {
 
   const renameTag = (from: string, to: string, keepFrom = false) => {
     const re = retag(from, to)
+    const affected = value().items.filter(
+      (it) => it.tags.some((t) => re(t) !== t) || it.suggestion?.tags.some((c) => re(c.tag) !== c.tag),
+    )
     setLib(withRenamedTag(value(), from, to, keepFrom))
     setSmartFolders(smartFolders().map((f) => ({ ...f, filter: withValues(f.filter, 'tag', re) })))
     const renamed = (v: View): View => (v.s === 'tag' ? { ...v, tag: re(v.tag) } : v)
     eachView(renamed)
-    persist(() => backend.renameTag(from, to, keepFrom))
+    const settles = affected.map((it) =>
+      hold({
+        id: it.id,
+        change: { tags: [...new Set(it.tags.map(re))] },
+        rebase: (now) => ({
+          tags: [...new Set(now.tags.map(re))],
+          ...(now.suggestion && {
+            suggestion: {
+              ...now.suggestion,
+              tags: now.suggestion.tags.map((c) => ({ ...c, tag: re(c.tag) })),
+            },
+          }),
+        }),
+      }),
+    )
+    persist(() =>
+      backend.renameTag(from, to, keepFrom).finally(() => {
+        for (const settle of settles) settle()
+      }),
+    )
     saveState()
   }
   // 件数が多いと 1 件ずつライブラリを作り直すのが重いので、画面はまとめて変え、ファイルは 1 件ずつ書く
@@ -482,9 +514,14 @@ export function createEdits(d: EditsDeps) {
     )
     for (const it of its) {
       const remove = it.tags.filter(gone)
+      const settle = hold({
+        id: it.id,
+        change: { tags: it.tags.filter((t) => !gone(t)) },
+        rebase: (now) => ({ tags: now.tags.filter((t) => !gone(t)) }),
+      })
       persist(async () => {
         try {
-          const r = await backend.saveItem(it.id, { tags: { remove } })
+          const r = await backend.saveItem(it.id, { tags: { remove } }).finally(settle)
           if (r.external) setLib(withChanged(value(), [r.item], []))
         } catch (e) {
           const now = value().byId.get(it.id)
