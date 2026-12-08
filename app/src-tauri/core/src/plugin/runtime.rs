@@ -440,7 +440,18 @@ pub struct HostState {
     /// 秘匿ライブラリのファイルを、メディアの読み込みやコマンドに渡すために復号したもの。handle ごと。
     locals: HashMap<u32, store::Local>,
     readers: HashMap<u32, store::Reader>,
+    reader_order: Vec<u32>,
     writers: HashMap<u32, BufWriter<FsFile>>,
+    writer_order: Vec<u32>,
+}
+
+const OPEN_FILES_MAX: usize = 32;
+
+fn touch_order(order: &mut Vec<u32>, handle: u32) {
+    if let Some(i) = order.iter().position(|&h| h == handle) {
+        order.remove(i);
+    }
+    order.push(handle);
 }
 
 impl HostState {
@@ -479,7 +490,9 @@ impl HostState {
             stop_seen: None,
             locals: HashMap::new(),
             readers: HashMap::new(),
+            reader_order: Vec::new(),
             writers: HashMap::new(),
+            writer_order: Vec::new(),
         }
     }
 
@@ -588,7 +601,7 @@ impl HostState {
     fn local(&mut self, f: &File) -> Result<PathBuf, String> {
         let path = self.readable(f)?.to_owned();
         self.close_writer(f.handle)?;
-        self.readers.remove(&f.handle);
+        self.close_reader(f.handle);
         if !store::sealed(&path) {
             return Ok(path);
         }
@@ -601,7 +614,19 @@ impl HostState {
         Ok(p)
     }
 
+    fn close_reader(&mut self, handle: u32) {
+        self.readers.remove(&handle);
+        if let Some(i) = self.reader_order.iter().position(|&h| h == handle) {
+            self.reader_order.remove(i);
+        }
+    }
+
     fn write_handle(&mut self, handle: u32, path: &Path, data: &[u8]) -> Result<(), String> {
+        if !self.writers.contains_key(&handle) && self.writers.len() >= OPEN_FILES_MAX {
+            if let Some(old) = self.writer_order.first().copied() {
+                self.close_writer(old)?;
+            }
+        }
         let w = match self.writers.entry(handle) {
             Entry::Occupied(e) => e.into_mut(),
             Entry::Vacant(e) => {
@@ -612,6 +637,7 @@ impl HostState {
                 e.insert(BufWriter::new(file))
             }
         };
+        touch_order(&mut self.writer_order, handle);
         w.write_all(data).map_err(|e| e.to_string())
     }
 
@@ -623,6 +649,9 @@ impl HostState {
     }
 
     fn close_writer(&mut self, handle: u32) -> Result<(), String> {
+        if let Some(i) = self.writer_order.iter().position(|&h| h == handle) {
+            self.writer_order.remove(i);
+        }
         if let Some(mut w) = self.writers.remove(&handle) {
             w.flush().map_err(|e| e.to_string())?;
         }
@@ -630,6 +659,7 @@ impl HostState {
     }
 
     fn flush_writers(&mut self) -> Result<(), String> {
+        self.writer_order.clear();
         let mut first = None;
         for (_, mut w) in self.writers.drain() {
             if let Err(e) = w.flush()
@@ -958,6 +988,11 @@ impl patchouli::plugin::host::Host for HostState {
         {
             self.bases.insert(i, library::merge::file_body(&path)?);
         }
+        if !self.readers.contains_key(&f.handle) && self.readers.len() >= OPEN_FILES_MAX {
+            if let Some(old) = self.reader_order.first().copied() {
+                self.close_reader(old);
+            }
+        }
         let file = match self.readers.entry(f.handle) {
             Entry::Occupied(e) => e.into_mut(),
             Entry::Vacant(e) => {
@@ -965,6 +1000,7 @@ impl patchouli::plugin::host::Host for HostState {
                 e.insert(r)
             }
         };
+        touch_order(&mut self.reader_order, f.handle);
         read_from(file, offset, len)
     }
 
@@ -2323,6 +2359,7 @@ impl Runner {
         let st = self.store.data_mut();
         let flushed = st.flush_writers();
         st.readers.clear();
+        st.reader_order.clear();
         st.files.clear();
         st.need.clear();
         st.locals.clear();

@@ -248,7 +248,7 @@ fn skip(what: &str, e: &Fault, engine: &mut usize) -> bool {
 }
 
 /// texts は（ID・sig・文章）。区間はすべて揃ってから保存するので、途中で止めたものは次に作り直す。
-/// ベクトルにできないものは飛ばし、次に集めるときにまた試す。止めたか、続けられなくなったら false。
+/// 読めない項目は sig だけ残して飛ばし、中身が変わるまで再試行しない。止めたか、続けられなくなったら false。
 fn embed_all(
     store: &mut Store,
     texts: Vec<(String, String, String)>,
@@ -263,15 +263,23 @@ fn embed_all(
         if stop.load(Ordering::Relaxed) {
             return false;
         }
-        let v = match embed::text("classification", &text) {
-            Ok(v) => v,
-            Err(e) if skip(&id, &e, &mut engine) => continue,
+        match embed::text("classification", &text) {
+            Ok(v) => {
+                engine = 0;
+                if let Err(e) = store.put_text(&id, &sig, &v) {
+                    log::warn!("ベクトルを保存できない: {e}");
+                    return false;
+                }
+            }
+            Err(e) if skip(&id, &e, &mut engine) => {
+                if matches!(e, Fault::Input(_))
+                    && let Err(e) = store.put_text_skip(&id, &sig)
+                {
+                    log::warn!("ベクトルを保存できない: {e}");
+                    return false;
+                }
+            }
             Err(_) => return false,
-        };
-        engine = 0;
-        if let Err(e) = store.put_text(&id, &sig, &v) {
-            log::warn!("ベクトルを保存できない: {e}");
-            return false;
         }
     }
     if n > 0 {
@@ -292,7 +300,14 @@ fn embed_all(
                     return false;
                 }
             }
-            Err(e) if skip(&w.name, &e, &mut engine) => {}
+            Err(e) if skip(&w.name, &e, &mut engine) => {
+                if matches!(e, Fault::Input(_))
+                    && let Err(e) = store.put_content(&w.id, &w.sig, None, &[])
+                {
+                    log::warn!("ベクトルを保存できない: {e}");
+                    return false;
+                }
+            }
             Ok(None) | Err(_) => return false,
         }
     }

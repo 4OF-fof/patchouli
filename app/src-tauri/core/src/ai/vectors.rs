@@ -166,6 +166,17 @@ impl Store {
         Ok(())
     }
 
+    /// 読めなかった文章の sig を空のベクトルで残し、中身が変わるまで再試行しない。
+    pub fn put_text_skip(&self, id: &str, sig: &str) -> Result<(), String> {
+        self.0
+            .execute(
+                "INSERT OR REPLACE INTO text (id, sig, vec) VALUES (?1, ?2, ?3)",
+                params![id, sig, Vec::<u8>::new()],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// keep にない項目の行を消す。
     pub fn retain(&mut self, keep: &HashSet<String>) -> Result<usize, String> {
         let gone: Vec<String> = self
@@ -257,7 +268,10 @@ pub fn index(path: &Path) -> Result<Arc<Index>, String> {
     for (id, ps) in s.parts().map_err(err)? {
         ix.entry(id).or_default().parts = ps;
     }
-    for (id, v) in s.vecs("SELECT id, vec FROM text").map_err(err)? {
+    for (id, v) in s
+        .vecs("SELECT id, vec FROM text WHERE length(vec) > 0")
+        .map_err(err)?
+    {
         ix.entry(id).or_default().text = Some(v);
     }
     let ix = Arc::new(ix);

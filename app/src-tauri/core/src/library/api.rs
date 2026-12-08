@@ -79,7 +79,14 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     }
     let lock = lock_library(&root)?;
     // 切り替える前のライブラリの裏の処理を止める。ここより前に開いていれば、それは別のライブラリ
-    if let Ok(prev) = root_of(core.current()) {
+    let stopping = {
+        let g = core.current().lock();
+        g.as_ref().map(|s| {
+            s.plugins.stop();
+            s.lib.root().to_owned()
+        })
+    };
+    if let Some(prev) = stopping {
         background::stop(core, Scene::Library);
         // 秘匿ライブラリは、このあと鍵を手放すと読み書きできなくなる。新しいライブラリの処理を始める前に待つ
         if vault::mounted(&prev) && !background::wait(Scene::Library, SWITCH_WAIT) {

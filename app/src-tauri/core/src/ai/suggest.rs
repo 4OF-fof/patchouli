@@ -103,11 +103,21 @@ struct Feat {
     near: [Vec<(f32, String)>; 2],
 }
 
+/// どこにも入っていない 1 件のフォルダ候補と、中身・文章それぞれの近傍（近さ・id）。
+struct PlaceFeat {
+    places: Vec<PlaceCandidate>,
+    near: [Vec<(f32, String)>; 2],
+}
+
 struct Model {
     root: PathBuf,
     /// 作るときに読んだ、写しの番号
     generation: u64,
     entries: Vec<Entry>,
+    tagged_content: Vec<usize>,
+    tagged_text: Vec<usize>,
+    filed_content: Vec<usize>,
+    filed_text: Vec<usize>,
     peers: HashMap<String, Peers>,
     tags: Vec<String>,
     /// tags の順の、いちばん下の名前。小文字にしたもの
@@ -121,6 +131,7 @@ struct Model {
     df: HashMap<String, usize>,
     /// 候補を出す項目と判断のある項目の特徴。次に作るときに、変わっていなければ持ち越す
     feats: HashMap<String, Arc<Feat>>,
+    places_cache: HashMap<String, Arc<PlaceFeat>>,
     weights: Weights,
     /// 分類の確認で判断した項目。タグを付けずに却下したものも含む
     reviewed: HashSet<String>,
@@ -211,27 +222,39 @@ impl Model {
         standardize(self.tag_sim.iter().map(|t| dot(v, t)).collect())
     }
 
-    /// keep に当たるほかの項目のうち、近さが min 以上のものを近い順に NEIGHBORS 件（近さ・番号）。
+    /// pool のうち、近さが min 以上のものを近い順に NEIGHBORS 件（近さ・番号）。
     fn near(
         &self,
         i: usize,
+        pool: &[usize],
         pick: impl Fn(&Entry) -> Option<&[f32]>,
         min: f32,
-        keep: impl Fn(&Entry) -> bool,
     ) -> Vec<(f32, usize)> {
         let Some(v) = pick(&self.entries[i]) else {
             return Vec::new();
         };
-        let mut near: Vec<(f32, usize)> = self
-            .entries
-            .iter()
-            .enumerate()
-            .filter(|(j, o)| *j != i && keep(o))
-            .filter_map(|(j, o)| pick(o).map(|w| (dot(v, w), j)))
-            .filter(|(s, _)| *s >= min)
-            .collect();
-        near.sort_by(|a, b| b.0.total_cmp(&a.0));
-        near.truncate(NEIGHBORS);
+        let mut near: Vec<(f32, usize)> = Vec::with_capacity(NEIGHBORS);
+        let mut floor = min;
+        for &j in pool {
+            if j == i {
+                continue;
+            }
+            let Some(w) = pick(&self.entries[j]) else {
+                continue;
+            };
+            let s = dot(v, w);
+            if s < floor || (near.len() == NEIGHBORS && s <= floor) {
+                continue;
+            }
+            let pos = near.partition_point(|(x, _)| *x > s);
+            if near.len() == NEIGHBORS {
+                near.pop();
+            }
+            near.insert(pos, (s, j));
+            if near.len() == NEIGHBORS {
+                floor = near[NEIGHBORS - 1].0;
+            }
+        }
         near
     }
 
@@ -260,8 +283,13 @@ impl Model {
             .collect();
         let tagged = |o: &Entry| !o.tags.is_empty();
         let near = [
-            self.near(i, |o| o.content.as_deref(), NEAR_MIN[0], tagged),
-            self.near(i, |o| o.text.as_deref(), NEAR_MIN[1], tagged),
+            self.near(
+                i,
+                &self.tagged_content,
+                |o| o.content.as_deref(),
+                NEAR_MIN[0],
+            ),
+            self.near(i, &self.tagged_text, |o| o.text.as_deref(), NEAR_MIN[1]),
         ];
         // 数には e 自身も入っているので、比べるときに引く
         let own = usize::from(tagged(e));
@@ -420,15 +448,57 @@ impl Model {
         Some((best, tags))
     }
 
+    fn keeps_place(
+        &self,
+        i: usize,
+        f: &PlaceFeat,
+        changed: &[(Option<&Entry>, Option<&Entry>)],
+    ) -> bool {
+        let e = &self.entries[i];
+        changed.iter().all(|(old, new)| {
+            let Some(id) = old.or(*new).map(|c| c.id.as_str()) else {
+                return true;
+            };
+            if id == e.id || f.near.iter().flatten().any(|(_, n)| n == id) {
+                return false;
+            }
+            let Some(c) = new.filter(|c| c.folder.is_some()) else {
+                return true;
+            };
+            [
+                (e.content.as_deref(), c.content.as_deref()),
+                (e.text.as_deref(), c.text.as_deref()),
+            ]
+            .into_iter()
+            .zip(&f.near)
+            .zip(NEAR_MIN)
+            .all(|((pair, near), min)| match pair {
+                (Some(v), Some(w)) => {
+                    let s = dot(v, w);
+                    s < min
+                        || (near.len() == NEIGHBORS && near.last().is_some_and(|(n, _)| s <= *n))
+                }
+                _ => true,
+            })
+        })
+    }
+
     /// どこにも入っていない項目のフォルダの候補。中身・文章の近い、フォルダに入っている項目のフォルダを、近さで重みを付けて数える。
-    fn places(&self, i: usize) -> Vec<PlaceCandidate> {
+    fn compute_places(&self, i: usize) -> PlaceFeat {
         if self.entries[i].folder.is_some() {
-            return Vec::new();
+            return PlaceFeat {
+                places: Vec::new(),
+                near: [Vec::new(), Vec::new()],
+            };
         }
-        let filed = |o: &Entry| o.folder.is_some();
         let near = [
-            self.near(i, |o| o.content.as_deref(), NEAR_MIN[0], filed),
-            self.near(i, |o| o.text.as_deref(), NEAR_MIN[1], filed),
+            self.near(
+                i,
+                &self.filed_content,
+                |o| o.content.as_deref(),
+                NEAR_MIN[0],
+            ),
+            self.near(i, &self.filed_text, |o| o.text.as_deref(), NEAR_MIN[1]),
         ];
         let mut score: HashMap<String, f32> = HashMap::new();
         let mut kinds = 0.0;
@@ -444,23 +514,42 @@ impl Model {
                 }
             }
         }
-        if kinds == 0.0 {
+        let places = if kinds == 0.0 {
+            Vec::new()
+        } else {
+            let mut out: Vec<(String, f32)> = score
+                .into_iter()
+                .map(|(k, v)| (k, v / kinds))
+                .filter(|(_, p)| *p >= 0.2)
+                .collect();
+            out.sort_by(|a, b| b.1.total_cmp(&a.1));
+            out.truncate(3);
+            out.into_iter()
+                .map(|(folder, p)| PlaceCandidate {
+                    folder,
+                    p,
+                    on: p >= 0.5,
+                })
+                .collect()
+        };
+        PlaceFeat {
+            places,
+            near: near.map(|n| {
+                n.into_iter()
+                    .map(|(s, j)| (s, self.entries[j].id.clone()))
+                    .collect()
+            }),
+        }
+    }
+
+    fn places(&self, i: usize) -> Vec<PlaceCandidate> {
+        if self.entries[i].folder.is_some() {
             return Vec::new();
         }
-        let mut out: Vec<(String, f32)> = score
-            .into_iter()
-            .map(|(k, v)| (k, v / kinds))
-            .filter(|(_, p)| *p >= 0.2)
-            .collect();
-        out.sort_by(|a, b| b.1.total_cmp(&a.1));
-        out.truncate(3);
-        out.into_iter()
-            .map(|(folder, p)| PlaceCandidate {
-                folder,
-                p,
-                on: p >= 0.5,
-            })
-            .collect()
+        match self.places_cache.get(&self.entries[i].id) {
+            Some(p) => p.places.clone(),
+            None => self.compute_places(i).places,
+        }
     }
 
     /// タグのない、まだ確認していない項目の候補。どこにも入っていないもの、フォルダに入っているもの、
@@ -685,10 +774,36 @@ fn build(
     for (_, w) in entries.iter().flat_map(|e| &e.words) {
         *df.entry(w.clone()).or_default() += 1;
     }
+    let mut tagged_content = Vec::new();
+    let mut tagged_text = Vec::new();
+    let mut filed_content = Vec::new();
+    let mut filed_text = Vec::new();
+    for (i, e) in entries.iter().enumerate() {
+        if !e.tags.is_empty() {
+            if e.content.is_some() {
+                tagged_content.push(i);
+            }
+            if e.text.is_some() {
+                tagged_text.push(i);
+            }
+        }
+        if e.folder.is_some() {
+            if e.content.is_some() {
+                filed_content.push(i);
+            }
+            if e.text.is_some() {
+                filed_text.push(i);
+            }
+        }
+    }
     let mut m = Model {
         root: root.to_owned(),
         generation,
         peers: peers_of(&entries),
+        tagged_content,
+        tagged_text,
+        filed_content,
+        filed_text,
         entries,
         leaves: tags.iter().map(|t| leaf(t).to_lowercase()).collect(),
         tags,
@@ -698,6 +813,7 @@ fn build(
         best: HashMap::new(),
         df,
         feats: HashMap::new(),
+        places_cache: HashMap::new(),
         weights: (WEIGHTS, BIAS),
         reviewed: HashSet::new(),
     };
@@ -715,7 +831,9 @@ fn build(
     m.reviewed = reviewed;
     let decided: HashSet<&str> = ds.iter().map(|d| d.item.as_str()).collect();
     let changed = same.map(|p| m.changed(p)).unwrap_or_default();
+    let changed_any = prev.as_deref().map(|p| m.changed(p));
     let mut feats = HashMap::new();
+    let mut places_cache = HashMap::new();
     let mut made = 0;
     for (i, e) in m.entries.iter().enumerate() {
         let open = e.tags.is_empty() && (e.content.is_some() || e.text.is_some());
@@ -736,9 +854,25 @@ fn build(
             }
         };
         feats.insert(e.id.clone(), f);
+        if open && e.folder.is_none() && !m.reviewed.contains(&e.id) {
+            let kept = prev
+                .as_deref()
+                .and_then(|p| p.places_cache.get(&e.id))
+                .filter(|pf| {
+                    changed_any
+                        .as_deref()
+                        .is_some_and(|ch| m.keeps_place(i, pf, ch))
+                });
+            let pf = match kept {
+                Some(pf) => Arc::clone(pf),
+                None => Arc::new(m.compute_places(i)),
+            };
+            places_cache.insert(e.id.clone(), pf);
+        }
     }
     log::info!("候補の特徴を作り直した: {made} / {} 件", feats.len());
     m.feats = feats;
+    m.places_cache = places_cache;
     if let Some(w) = m.learn(&ds) {
         m.weights = w;
     }

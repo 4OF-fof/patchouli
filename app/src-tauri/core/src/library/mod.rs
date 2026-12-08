@@ -435,40 +435,11 @@ impl Library {
     }
 
     fn read_state(&self, problems: &mut Vec<String>) -> LibraryState {
-        let path = self.state_path();
-        match read_json(&path) {
-            Ok(Some(m)) => serde_json::from_value(Value::Object(m)).unwrap_or_else(|e| {
-                problems.push(format!("{}: {e}", path.display()));
-                LibraryState::default()
-            }),
-            Ok(None) => LibraryState::default(),
-            Err(e) => {
-                problems.push(format!("{}: {e}", path.display()));
-                LibraryState::default()
-            }
-        }
+        read_state_at(&self.root, problems)
     }
 
     fn read_tag_covers(&self, problems: &mut Vec<String>) -> Map<String, Value> {
-        let path = self.tags_dir().join(TAG_INDEX);
-        let index = read_json(&path).unwrap_or_else(|e| {
-            problems.push(format!("{}: {e}", path.display()));
-            None
-        });
-        let mut covers = Map::new();
-        for (tag, id) in index.unwrap_or_default() {
-            match id.as_str().filter(|id| check_name(id).is_ok()) {
-                Some(id) => {
-                    let (cover, _) = cover::read(&self.tags_dir().join(id), problems);
-                    covers.insert(tag, cover);
-                }
-                None => problems.push(format!(
-                    "{}: タグ「{tag}」の ID の読み込みに失敗しました",
-                    path.display()
-                )),
-            }
-        }
-        covers
+        read_tag_covers_at(&self.root, problems)
     }
 
     pub fn cached(
@@ -940,8 +911,8 @@ impl Library {
         Some(Row { item, saved, sig })
     }
 
-    /// 書き終えた項目を読み直して写しに入れる。ファイルは書けているので、写しを読めなくても失敗にはしない。
-    fn refresh(&mut self, id: &str) -> Option<StoredItem> {
+    /// 書き終えた項目を読み直して Row を作る。ファイルは書けているので、写しを読めなくても失敗にはしない。
+    fn refresh_row(&mut self, id: &str) -> Option<Row> {
         let e = self.entry(id).ok()?;
         let (path, note) = (e.path.clone(), e.note);
         self.mark(&path);
@@ -962,6 +933,12 @@ impl Library {
         row.saved = true;
         row.sig = Sig::of(&path, note);
         row.item.mtime = row.sig.file();
+        Some(row)
+    }
+
+    /// 書き終えた項目を読み直して写しに入れる。ファイルは書けているので、写しを読めなくても失敗にはしない。
+    fn refresh(&mut self, id: &str) -> Option<StoredItem> {
+        let row = self.refresh_row(id)?;
         logged(self.cache.update(std::slice::from_ref(&row), &[]));
         Some(row.item)
     }
@@ -969,6 +946,16 @@ impl Library {
     pub fn remember(&mut self, row: &Row) {
         self.mark(&row.item.file);
         logged(self.cache.update(std::slice::from_ref(row), &[]));
+    }
+
+    fn remember_all(&mut self, rows: &[Row]) {
+        if rows.is_empty() {
+            return;
+        }
+        for row in rows {
+            self.mark(&row.item.file);
+        }
+        logged(self.cache.update(rows, &[]));
     }
 
     fn entry(&self, id: &str) -> Result<&Entry, String> {
@@ -1053,6 +1040,20 @@ impl Library {
         let e = self.entry(id)?;
         let ext = e.kind.clone().unwrap_or_else(|| ext_of(&e.path));
         Ok((&e.path, ext, e.note))
+    }
+
+    fn write_item_patch(&mut self, id: &str, patch: &ItemPatch) -> Result<(), String> {
+        let e = self.entry(id)?;
+        let (path, note) = (e.path.clone(), e.note);
+        if note {
+            save_note(&path, id, patch)?
+        } else {
+            save_asset(&path, id, patch)?
+        }
+        if let Some(e) = self.entries.get_mut(id) {
+            e.saved = true;
+        }
+        Ok(())
     }
 
     pub fn save_item(&mut self, id: &str, patch: &ItemPatch) -> Result<Option<StoredItem>, String> {
@@ -1672,15 +1673,22 @@ impl Library {
             })
             .collect();
         let mut failed = Vec::new();
+        let mut rows = Vec::with_capacity(retagged.len());
         for (id, diff) in retagged {
             let patch = ItemPatch {
                 tags: Some(diff),
                 ..ItemPatch::default()
             };
-            if let Err(e) = self.save_item(&id, &patch) {
-                failed.push(e);
+            match self.write_item_patch(&id, &patch) {
+                Ok(()) => {
+                    if let Some(row) = self.refresh_row(&id) {
+                        rows.push(row);
+                    }
+                }
+                Err(e) => failed.push(e),
             }
         }
+        self.remember_all(&rows);
         self.rename_tag_covers(&re, keep_from)?;
         match failed.first() {
             Some(e) => Err(format!(
@@ -2134,4 +2142,42 @@ fn save_asset(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {
         None => {}
     }
     write_json(&meta, &m)
+}
+
+fn read_state_at(root: &Path, problems: &mut Vec<String>) -> LibraryState {
+    let path = root.join(STATE_DIR).join(STATE_FILE);
+    match read_json(&path) {
+        Ok(Some(m)) => serde_json::from_value(Value::Object(m)).unwrap_or_else(|e| {
+            problems.push(format!("{}: {e}", path.display()));
+            LibraryState::default()
+        }),
+        Ok(None) => LibraryState::default(),
+        Err(e) => {
+            problems.push(format!("{}: {e}", path.display()));
+            LibraryState::default()
+        }
+    }
+}
+
+fn read_tag_covers_at(root: &Path, problems: &mut Vec<String>) -> Map<String, Value> {
+    let tags_dir = root.join(STATE_DIR).join(TAGS_DIR);
+    let path = tags_dir.join(TAG_INDEX);
+    let index = read_json(&path).unwrap_or_else(|e| {
+        problems.push(format!("{}: {e}", path.display()));
+        None
+    });
+    let mut covers = Map::new();
+    for (tag, id) in index.unwrap_or_default() {
+        match id.as_str().filter(|id| check_name(id).is_ok()) {
+            Some(id) => {
+                let (cover, _) = cover::read(&tags_dir.join(id), problems);
+                covers.insert(tag, cover);
+            }
+            None => problems.push(format!(
+                "{}: タグ「{tag}」の ID の読み込みに失敗しました",
+                path.display()
+            )),
+        }
+    }
+    covers
 }

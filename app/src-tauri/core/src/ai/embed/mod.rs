@@ -237,7 +237,9 @@ fn running(g: &mut Option<Worker>) -> Result<&mut Worker, String> {
         *g = None;
     }
     if g.is_none() {
-        STOP.store(false, Ordering::Relaxed);
+        if STOP.load(Ordering::Relaxed) {
+            return Err("AI 処理を中止しました".into());
+        }
         *g = Some(start()?);
     }
     let w = g.as_mut().ok_or("AI エンジンが見つかりません")?;
@@ -297,7 +299,15 @@ impl From<Fault> for String {
 fn embed(req: &Request) -> Result<Vec<f32>, Fault> {
     let line = serde_json::to_string(req).map_err(|e| Fault::Input(e.to_string()))?;
     let mut g = worker().lock().map_err(|e| Fault::Engine(e.to_string()))?;
-    let w = running(&mut g).map_err(Fault::Engine)?;
+    let w = match running(&mut g) {
+        Ok(w) => w,
+        Err(e) => {
+            if STOP.swap(false, Ordering::Relaxed) {
+                *g = None;
+            }
+            return Err(Fault::Engine(e));
+        }
+    };
     let r = writeln!(w.stdin, "{line}")
         .and_then(|()| w.stdin.flush())
         .map_err(|_| RecvTimeoutError::Disconnected)
@@ -309,6 +319,7 @@ fn embed(req: &Request) -> Result<Vec<f32>, Fault> {
     match r {
         Ok(Reply::Vector(v)) => Ok(normalize(v)),
         Ok(Reply::Error(e)) => Err(Fault::Input(e)),
+        Ok(Reply::EngineError(e)) => Err(Fault::Engine(e)),
         Ok(_) | Err(RecvTimeoutError::Disconnected) => {
             *g = None;
             Err(Fault::Engine("AI エンジンが途中で終了しました".into()))

@@ -9,11 +9,11 @@ use notify::event::ModifyKind;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::Value;
 
-use super::cache::Sig;
+use super::cache::{Cache, Sig};
 use super::trash;
 use super::{
     Changes, ID_KEY, Library, NOTE_EXT, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder,
-    folder_mtime, logged, meta_path, read_json,
+    folder_mtime, logged, meta_path, read_json, read_state_at, read_tag_covers_at,
 };
 use crate::Core;
 use crate::library::api::check;
@@ -143,42 +143,47 @@ fn watched(root: &Path, path: &Path) -> bool {
 }
 
 /// アプリが書いたものと消したものだけなら、ディスクが写しと合っている。
-/// 数が多いとほかの操作を待たせるので、ロックは 1 件ごとに取り直す。
+/// ロックの外でディスクと写しを突き合わせる。
 fn outside(core: &Core, id: u64, paths: &[PathBuf]) -> bool {
-    paths.iter().any(|p| {
-        with_session(core.current(), |s| Ok(s.id == id && !s.lib.agrees(p))).unwrap_or(false)
+    let target = with_session(core.current(), |s| {
+        Ok((s.id == id).then(|| (s.lib.root().to_owned(), s.lib.cache())))
     })
+    .ok()
+    .flatten();
+    let Some((root, cache)) = target else {
+        return false;
+    };
+    paths.iter().any(|p| !agrees_at(&root, &cache, p))
+}
+
+/// path のいまの中身が写しと合っているか。写しにもディスクにもないもの（アプリが消したもの）は合っている。
+fn agrees_at(root: &Path, cache: &Cache, path: &Path) -> bool {
+    if path == root.join(STATE_DIR).join(STATE_FILE) {
+        let mut problems = Vec::new();
+        let now = serde_json::to_value(read_state_at(root, &mut problems)).ok();
+        return problems.is_empty()
+            && cache
+                .state()
+                .is_ok_and(|was| serde_json::to_value(was).ok() == now);
+    }
+    if path.starts_with(root.join(STATE_DIR).join(TAGS_DIR)) {
+        let mut problems = Vec::new();
+        let now = read_tag_covers_at(root, &mut problems);
+        return problems.is_empty() && cache.tag_covers().is_ok_and(|was| was == now);
+    }
+    let file = owner_of(path);
+    let note = file
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case(NOTE_EXT));
+    match (cache.row(&file), cache.folder_at(&file)) {
+        (Ok(Some(r)), _) => r.sig == Sig::of(&file, note),
+        (Ok(None), Ok(Some(f))) => folder_agrees(&f),
+        (Ok(None), Ok(None)) => !store::exists(path) && !store::exists(&file),
+        _ => false,
+    }
 }
 
 impl Library {
-    /// path のいまの中身が写しと合っているか。写しにもディスクにもないもの（アプリが消したもの）は合っている。
-    fn agrees(&self, path: &Path) -> bool {
-        if path == self.state_path() {
-            let mut problems = Vec::new();
-            let now = serde_json::to_value(self.read_state(&mut problems)).ok();
-            return problems.is_empty()
-                && self
-                    .cache
-                    .state()
-                    .is_ok_and(|was| serde_json::to_value(was).ok() == now);
-        }
-        if path.starts_with(self.tags_dir()) {
-            let mut problems = Vec::new();
-            let now = self.read_tag_covers(&mut problems);
-            return problems.is_empty() && self.cache.tag_covers().is_ok_and(|was| was == now);
-        }
-        let file = owner_of(path);
-        let note = file
-            .extension()
-            .is_some_and(|x| x.eq_ignore_ascii_case(NOTE_EXT));
-        match (self.cache.row(&file), self.cache.folder_at(&file)) {
-            (Ok(Some(r)), _) => r.sig == Sig::of(&file, note),
-            (Ok(None), Ok(Some(f))) => folder_agrees(&f),
-            (Ok(None), Ok(None)) => !store::exists(path) && !store::exists(&file),
-            _ => false,
-        }
-    }
-
     /// paths のあるフォルダと、その上のフォルダの更新日時を読み直したときと同じ値にする。変わったら写しに書き、すべてのフォルダを返す。
     fn restamp(&self, paths: &[PathBuf]) -> Option<Vec<StoredFolder>> {
         let mut dirs = HashSet::new();

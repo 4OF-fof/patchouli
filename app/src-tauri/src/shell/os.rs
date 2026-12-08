@@ -58,7 +58,13 @@ fn spawn(c: Command, path: &Path) -> Result<(), String> {
 
 /// 終わるのは裏で待ち、結果は見ない（explorer は開けても 0 以外で終わることがある）。待たないと、Unix では終わったプロセスが残る。
 fn launch(mut c: Command) -> std::io::Result<()> {
-    let mut child = c.spawn()?;
-    std::thread::spawn(move || child.wait());
+    let child = c.spawn()?;
+    #[cfg(unix)]
+    {
+        let mut child = child;
+        std::thread::spawn(move || child.wait());
+    }
+    #[cfg(not(unix))]
+    drop(child);
     Ok(())
 }

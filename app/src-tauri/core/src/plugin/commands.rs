@@ -181,10 +181,16 @@ fn drain(r: Option<impl Read + Send + 'static>) -> JoinHandle<Vec<u8>> {
 }
 
 /// 子プロセスを、それが起動したプロセスごと止める。
-fn kill_tree(child: &mut Child) {
+fn kill_tree(child: &mut Child, #[cfg(windows)] job: Option<&Job>) {
     #[cfg(windows)]
-    for pid in descendants(child.id()) {
-        terminate(pid);
+    {
+        if let Some(job) = job {
+            job.terminate();
+        } else {
+            for pid in descendants(child.id()) {
+                terminate(pid);
+            }
+        }
     }
     #[cfg(unix)]
     kill_group(child, rustix::process::Signal::KILL);
@@ -246,6 +252,8 @@ pub fn run(
     let mut child = c
         .spawn()
         .map_err(|e| format!("外部ツール「{name}」の実行に失敗しました：{e}"))?;
+    #[cfg(windows)]
+    let job = Job::bind_group(&child);
     // 出力が詰まって止まらないよう、どちらも別のスレッドで読み続ける
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
@@ -268,7 +276,12 @@ pub fn run(
         }
         std::thread::sleep(Duration::from_millis(20));
     };
-    let code = ended.inspect_err(|_| kill_tree(&mut child))?;
+    let code = ended.inspect_err(|_| {
+        #[cfg(windows)]
+        kill_tree(&mut child, job.as_ref());
+        #[cfg(not(windows))]
+        kill_tree(&mut child);
+    })?;
     let _ = child.wait();
     let stdout = stdout
         .join()
@@ -355,6 +368,32 @@ impl Job {
                 return None;
             }
             Some(Job(job as usize))
+        }
+    }
+
+    /// 閉じただけでは止めず、terminate を呼んだときだけ子孫ごと止めるジョブに入れる。
+    fn bind_group(child: &Child) -> Option<Job> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW};
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return None;
+            }
+            if AssignProcessToJobObject(job, child.as_raw_handle()) == 0 {
+                CloseHandle(job);
+                return None;
+            }
+            Some(Job(job as usize))
+        }
+    }
+
+    fn terminate(&self) {
+        use windows_sys::Win32::Foundation::HANDLE;
+        use windows_sys::Win32::System::JobObjects::TerminateJobObject;
+        unsafe {
+            TerminateJobObject(self.0 as HANDLE, 1);
         }
     }
 }

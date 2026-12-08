@@ -42,6 +42,7 @@ pub(super) enum Reply {
     Vector(Vec<f32>),
     Devices(Vec<String>),
     Error(String),
+    EngineError(String),
 }
 
 /// 子プロセスとして起動されたなら、その仕事をして終了コードを返す。
@@ -160,7 +161,11 @@ fn serve(model: &Path, mmproj: &Path) -> i32 {
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         let r = match serde_json::from_str::<Request>(&line) {
-            Ok(req) => ai.run(req).map_or_else(Reply::Error, Reply::Vector),
+            Ok(req) => match ai.run(req) {
+                Ok(v) => Reply::Vector(v),
+                Err(super::Fault::Input(e)) => Reply::Error(e),
+                Err(super::Fault::Engine(e)) => Reply::EngineError(e),
+            },
             Err(e) => Reply::Error(e.to_string()),
         };
         reply(&r);
@@ -312,13 +317,17 @@ impl Ai {
         Ok(ai)
     }
 
-    fn run(&mut self, req: Request) -> Result<Vec<f32>, String> {
+    fn run(&mut self, req: Request) -> Result<Vec<f32>, super::Fault> {
         match req {
             Request::Text { text } => self.text(&text),
             Request::Media { parts } => {
                 let bytes = parts
                     .iter()
-                    .map(|p| STANDARD.decode(p).map_err(|e| e.to_string()))
+                    .map(|p| {
+                        STANDARD
+                            .decode(p)
+                            .map_err(|e| super::Fault::Input(e.to_string()))
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 self.media(&bytes)
             }
@@ -353,25 +362,25 @@ impl Ai {
     }
 
     /// 長い文章は、入る分だけ前から使う。
-    fn text(&mut self, text: &str) -> Result<Vec<f32>, String> {
-        let mut tokens = self.tokenize(text)?;
+    fn text(&mut self, text: &str) -> Result<Vec<f32>, super::Fault> {
+        let mut tokens = self.tokenize(text).map_err(super::Fault::Input)?;
         let Some(&last) = tokens.last() else {
-            return Err("入力が空です".into());
+            return Err(super::Fault::Input("入力が空です".into()));
         };
         if tokens.len() > N_CTX as usize {
             // 最後のトークンは、文章の終わりの印
             tokens.truncate(N_CTX as usize - 1);
             tokens.push(last);
         }
-        let batch = Batch::new(self.ctx)?;
+        let batch = Batch::new(self.ctx).map_err(super::Fault::Engine)?;
         for (i, t) in tokens.iter().enumerate() {
-            batch.token(*t, i as i32)?;
+            batch.token(*t, i as i32).map_err(super::Fault::Engine)?;
         }
-        self.decode(&batch)
+        self.decode(&batch).map_err(super::Fault::Engine)
     }
 
     /// 画像か音声を、それぞれ印に置き換えた文章として渡す。
-    fn media(&mut self, parts: &[Vec<u8>]) -> Result<Vec<f32>, String> {
+    fn media(&mut self, parts: &[Vec<u8>]) -> Result<Vec<f32>, super::Fault> {
         let mut bitmaps = Vec::with_capacity(parts.len());
         for b in parts {
             let w = unsafe {
@@ -384,14 +393,16 @@ impl Ai {
                 )
             };
             if w.bitmap.is_null() {
-                return Err("画像または音声の読み込みに失敗しました".into());
+                return Err(super::Fault::Input(
+                    "画像または音声の読み込みに失敗しました".into(),
+                ));
             }
             bitmaps.push(Bitmap(w.bitmap));
         }
         let marker = unsafe { CStr::from_ptr(sys::mtmd_default_marker()) }
             .to_string_lossy()
             .repeat(parts.len());
-        let text = CString::new(marker).map_err(|e| e.to_string())?;
+        let text = CString::new(marker).map_err(|e| super::Fault::Input(e.to_string()))?;
         let input = sys::mtmd_input_text {
             text: text.as_ptr(),
             text_len: text.as_bytes().len(),
@@ -405,7 +416,9 @@ impl Ai {
             sys::mtmd_tokenize(self.mtmd, chunks.0, &input, ptrs.as_mut_ptr(), ptrs.len())
         };
         if r != 0 {
-            return Err(format!("画像または音声の前処理に失敗しました（{r}）"));
+            return Err(super::Fault::Input(format!(
+                "画像または音声の前処理に失敗しました（{r}）"
+            )));
         }
         let n_embd = unsafe { sys::llama_model_n_embd_inp(self.model) } as usize;
         let chunk = |i| unsafe { sys::mtmd_input_chunks_get(chunks.0, i) };
@@ -420,7 +433,9 @@ impl Ai {
                 continue;
             }
             if unsafe { sys::mtmd_encode_chunk(self.mtmd, c) } != 0 {
-                return Err("画像または音声の解析に失敗しました".into());
+                return Err(super::Fault::Engine(
+                    "画像または音声の解析に失敗しました".into(),
+                ));
             }
             let n = unsafe { sys::mtmd_input_chunk_get_n_tokens(c) };
             let out = unsafe { sys::mtmd_get_output_embd(self.mtmd) };
@@ -428,7 +443,7 @@ impl Ai {
                 unsafe { std::slice::from_raw_parts(out, n * n_embd) }.to_vec(),
             ));
         }
-        let batch = Batch::new(self.ctx)?;
+        let batch = Batch::new(self.ctx).map_err(super::Fault::Engine)?;
         let mut pos = 0;
         for (i, row) in rows.iter().enumerate() {
             match row {
@@ -436,19 +451,19 @@ impl Ai {
                     let mut n = 0;
                     let p = unsafe { sys::mtmd_input_chunk_get_tokens_text(chunk(i), &mut n) };
                     for t in unsafe { std::slice::from_raw_parts(p, n) } {
-                        batch.token(*t, pos)?;
+                        batch.token(*t, pos).map_err(super::Fault::Engine)?;
                         pos += 1;
                     }
                 }
                 Some(r) => {
                     for e in r.chunks_exact(n_embd) {
-                        batch.embd(e, pos)?;
+                        batch.embd(e, pos).map_err(super::Fault::Engine)?;
                         pos += 1;
                     }
                 }
             }
         }
-        self.decode(&batch)
+        self.decode(&batch).map_err(super::Fault::Engine)
     }
 
     fn decode(&mut self, batch: &Batch) -> Result<Vec<f32>, String> {

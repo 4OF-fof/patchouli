@@ -7,6 +7,7 @@ use std::time::SystemTime;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::library::cache::Row;
 use crate::library::{
     ID_KEY, Library, PRINT_KEY, Place, StoredFolder, StoredItem, check_name, dunce,
     folder as kinds, listed, meta_path, numbered, read_json, write_json,
@@ -451,6 +452,7 @@ impl Library {
             return Err("取り込み中にライブラリが切り替わりました".into());
         }
         let mut out = p.out;
+        let mut rows = Vec::with_capacity(staged.len());
         for s in std::mem::take(staged) {
             let name = s
                 .src
@@ -459,9 +461,12 @@ impl Library {
                 .unwrap_or_default();
             let meta = unit_meta(&s.src);
             let unit = meta.is_some();
-            match self.put_in(name, &s.dir, &s.place, meta, |to| store::rename(&s.tmp, to)) {
-                Ok((item, problems)) => {
-                    out.items.extend(item);
+            match self.put_in_row(name, &s.dir, &s.place, meta, |to| store::rename(&s.tmp, to)) {
+                Ok((row, problems)) => {
+                    if let Some(row) = row {
+                        out.items.push(row.item.clone());
+                        rows.push(row);
+                    }
                     out.failed.extend(problems);
                     if mv && unit {
                         let _ = store::remove_file(&meta_path(&s.src));
@@ -473,6 +478,7 @@ impl Library {
                 }
             }
         }
+        self.remember_all(&rows);
         // 取り込まなかったファイルが残っていれば、フォルダは消えない
         if mv {
             for d in &p.emptied {
@@ -483,16 +489,14 @@ impl Library {
         Ok(out)
     }
 
-    /// file_name の名前で dir に書き、項目として読む。同じ名前があれば番号を付ける。
-    /// meta は 1 つの素材の形のフォルダの元の .meta で、ID と照合用の値のほかを引き継ぐ。
-    fn put_in(
+    fn put_in_row(
         &mut self,
         file_name: &str,
         dir: &Path,
         place: &Place,
         meta: Option<Map<String, Value>>,
         write: impl FnOnce(&Path) -> std::io::Result<()>,
-    ) -> Result<(Option<StoredItem>, Vec<String>), String> {
+    ) -> Result<(Option<Row>, Vec<String>), String> {
         let to = free_file(dir, file_name);
         write(&to).map_err(|e| e.to_string())?;
         let kind = match meta {
@@ -515,6 +519,20 @@ impl Library {
             kind.as_deref(),
             &mut problems,
         );
+        Ok((row, problems))
+    }
+
+    /// file_name の名前で dir に書き、項目として読む。同じ名前があれば番号を付ける。
+    /// meta は 1 つの素材の形のフォルダの元の .meta で、ID と照合用の値のほかを引き継ぐ。
+    fn put_in(
+        &mut self,
+        file_name: &str,
+        dir: &Path,
+        place: &Place,
+        meta: Option<Map<String, Value>>,
+        write: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) -> Result<(Option<StoredItem>, Vec<String>), String> {
+        let (row, problems) = self.put_in_row(file_name, dir, place, meta, write)?;
         if let Some(row) = &row {
             self.remember(row);
         }
