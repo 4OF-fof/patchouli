@@ -14,6 +14,18 @@ const SAMPLES: ToastInit[] = [
   { message: '「配色のメモ」を作成しました', level: 'success' },
   { message: '外部で変更されたため再読み込みしました', level: 'warning' },
   { message: '保存に失敗しました：ディスクの空き容量が不足しています', level: 'error' },
+  {
+    message: [
+      'プラグイン「サンプル」の処理に失敗しました：外部コマンド「export」の実行に失敗しました：書き出し先のフォルダに書き込めませんでした（開始前に終了）',
+      'Traceback (most recent call last):',
+      ...Array.from(
+        { length: 12 },
+        (_, i) => `  File "C:\\Tools\\example\\export.py", line ${1100 + i}, in export`,
+      ),
+      'RuntimeError: the output folder is read-only or does not exist, so the export stopped before writing any file',
+    ].join('\n'),
+    level: 'error',
+  },
 ]
 
 function Live() {

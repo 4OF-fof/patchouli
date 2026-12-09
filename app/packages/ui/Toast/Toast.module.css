@@ -64,13 +64,41 @@
   color: var(--danger);
 }
 
+/* 長い本文は 3 行で切り詰め、広げたら高さを決めてスクロールする。改行と字下げはそのまま出す */
 .message {
+  display: -webkit-box;
   min-width: 0;
   margin-right: var(--space-4);
+  overflow: hidden;
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
-.action {
+.message[data-open] {
+  display: block;
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+  user-select: text;
+  -webkit-line-clamp: none;
+}
+
+/* 切り詰めるほど長いときはアイコンとボタンを本文の 1 行目にそろえる */
+.toast[data-long] {
+  align-items: flex-start;
+}
+
+.toast[data-long] .icon {
+  margin-top: calc((var(--h-sm) - 16px) / 2);
+}
+
+.toast[data-long] .message {
+  margin-top: calc((var(--h-sm) - 1lh) / 2);
+}
+
+.action,
+.more {
   height: var(--h-sm);
   flex: none;
   padding: 0 var(--space-8);
@@ -98,11 +126,18 @@
   cursor: pointer;
 }
 
+.more {
+  color: var(--ink-2);
+  font-weight: inherit;
+}
+
 .action:hover,
+.more:hover,
 .close:hover {
   background: var(--hover);
 }
 
+.more:hover,
 .close:hover {
   color: var(--ink);
 }

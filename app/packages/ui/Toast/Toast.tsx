@@ -35,23 +35,46 @@ export interface ToastProps {
   onDismiss: (acted?: boolean) => void
 }
 
-/** 通知 1 つ。 */
+/** 通知 1 つ。本文が長いときは切り詰め、「全文を表示」で通知の中に広げる。 */
 export function Toast(props: ToastProps) {
   const leaving = useLeave(() => el)
   const level = () => props.toast.level ?? 'info'
+  const [long, setLong] = createSignal(false)
+  const [open, setOpen] = createSignal(false)
   let el!: HTMLDivElement
+  let text!: HTMLSpanElement
+  // 広げているあいだの scrollHeight は切り詰めでなくスクロールの分を表すので、たたんだときに測る
+  const sized = useResize(() => {
+    if (!open()) setLong(text.scrollHeight > text.clientHeight + 1)
+  })
   // 通知の層はほかの要素の上に重ねるために出し直すので、CSS の動きでは出ている通知まで動き直す
-  onSettled(() => enter(el, 'drop'))
+  onSettled(() => {
+    enter(el, 'drop')
+    sized.observe(text)
+  })
   onChange(leaving, (on) => (on ? leave(el, 'drop') : enter(el, 'drop')))
   return (
     <div
       ref={el}
       class={[styles.toast, styles[level()]]}
       data-leaving={leaving() || undefined}
+      data-long={long() || undefined}
       role={level() === 'error' ? 'alert' : 'status'}
     >
       <Icon name={props.toast.icon ?? LEVEL_ICON[level()]} class={styles.icon} />
-      <span class={styles.message}>{props.toast.message}</span>
+      <span ref={text} class={styles.message} data-open={open() || undefined}>
+        {props.toast.message}
+      </span>
+      <Show when={long()}>
+        <button
+          type="button"
+          class={styles.more}
+          aria-expanded={open() ? 'true' : 'false'}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open() ? '折りたたむ' : '全文を表示'}
+        </button>
+      </Show>
       <Show when={props.toast.action}>
         {(action) => (
           <button
