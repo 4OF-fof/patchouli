@@ -21,6 +21,7 @@
   min-height: 0;
   overflow-y: auto;
   display: flex;
+  align-items: flex-start;
   justify-content: center;
   padding: var(--space-8) var(--pad-page) var(--space-24);
 }
