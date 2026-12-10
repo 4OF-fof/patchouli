@@ -1,15 +1,15 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js'
-import type { Backend, Dropped, Imported, Orphan } from '../backend'
-import type { IconName } from '../components/base/Icon/Icon'
-import type { NoteEditorApi } from '../components/editor/NoteEditor/NoteEditor'
-import { watchSeen } from '../components/media/Thumb/Thumb'
-import type { Activity } from '../components/nav/ActivityButton/ActivityButton'
-import type { ToastLevel } from '../components/overlay/Toast/Toast'
+import type { Backend, Dropped, Imported, JobStatus, Orphan } from '../backend'
+import type { IconRef, ToastLevel } from '@patchouli/ui'
+import type { NoteEditorApi } from '../editor/NoteEditor'
+import { ownIcon } from '../plugins/icons'
+import { watchOpened, watchSeen } from './seen'
 import {
   type Library,
   type Place as ItemPlace,
   ROOT,
   type Suggestion,
+  type ThumbInfo,
   type Thumbnail,
   placeOf,
   withAdded,
@@ -17,15 +17,17 @@ import {
   withSuggestions,
   withThumbs,
 } from '../model/library'
-import type { TidyDecision } from '../screens/Tidy/TidyScreen'
-import type { Tab, View } from './view'
+import { extensionOf } from '../model/folder'
+import type { SmartFolder } from '../model/smartFolder'
+import type { TidyDecision } from './edits'
+import type { View } from './view'
 
 const importedNotice = (r: Imported) => {
   const n = r.items.length
   const parts = [n ? `${n} 件を取り込みました` : '取り込めるファイルがありませんでした']
-  if (r.groups.length) parts.push(`グループ ${r.groups.length} 件`)
-  if (r.skipped) parts.push(`${r.skipped} 件はライブラリ内のファイルなどのためスキップ`)
-  if (r.failed.length) parts.push(`${r.failed.length} 件のコピーに失敗`)
+  if (r.folders.length) parts.push(`フォルダ ${r.folders.length} 件`)
+  if (r.skipped) parts.push(`${r.skipped} 件はライブラリ内のファイルなどのためスキップしました`)
+  if (r.failed.length) parts.push(`${r.failed.length} 件の取り込みに失敗しました`)
   return parts.join('、')
 }
 
@@ -44,36 +46,51 @@ function progress() {
 }
 type Progress = ReturnType<typeof progress>
 
+/** 裏で進めている処理。帯に進み具合を出す。 */
+export interface Activity {
+  key: string
+  icon: IconRef
+  label: string
+  /** 名前の下に出す、いま何をしているか */
+  detail?: string
+  done?: number
+  total?: number
+  /** 進み具合（0〜1）。件数で数えられないもの */
+  rate?: number
+  /** 同じプラグインの同じ列で順番を待っている job の数 */
+  waiting?: number
+  onStop?: () => void
+}
+
 export interface BackgroundDeps {
   backend: Backend
-  lib: Accessor<Library>
+  /** ライブラリの値。作り直したものを setLib に渡す */
+  value: Accessor<Library>
   setLib: (l: Library) => void
-  setPinnedProjects: (n: string[]) => void
-  setPinnedTags: (t: string[]) => void
+  setSmartFolders: (f: SmartFolder[]) => void
   setOrphans: (o: Orphan[]) => void
   setOrphansHeld: (held: boolean) => void
-  tabs: Accessor<Tab[]>
-  currentTab: Accessor<Tab>
+  /** 操作している画面。ファイルのドロップの取り込み先を決める */
   view: () => View
-  peek: Accessor<string | undefined>
-  editors: Map<number, NoteEditorApi>
-  approveTags: (id: string, d: TidyDecision) => void
-  forget: (ids: string[]) => void
+  approveTagsMany: (list: { id: string; decision: TidyDecision }[]) => void
   notify: (message: string, level: ToastLevel) => void
 }
 
 /** 裏で届くもの（サムネイル・提案・外での変更・ドロップ・プラグインの作業）を受けてライブラリに反映する。 */
 export function createBackground(d: BackgroundDeps) {
-  const { backend, lib, setLib, setPinnedProjects, setPinnedTags, setOrphans, setOrphansHeld } = d
-  const { tabs, currentTab, view, peek, editors, approveTags, forget, notify } = d
+  const { backend, value, setLib, setSmartFolders, setOrphans, setOrphansHeld } = d
+  const { view, approveTagsMany, notify } = d
   // サムネイルは 1 枚ずつ届くので、少し溜めてからまとめて付ける
   let thumbs = new Map<string, Thumbnail>()
+  let infos = new Map<string, ThumbInfo>()
   let flush = 0
   const stopThumbs = backend.onThumbnail((id, t) => {
-    thumbs.set(id, t)
+    if ('info' in t) infos.set(id, t.info)
+    else thumbs.set(id, t)
     flush ||= window.setTimeout(() => {
-      setLib(withThumbs(lib(), thumbs))
+      setLib(withThumbs(value(), thumbs, infos))
       thumbs = new Map()
+      infos = new Map()
       flush = 0
     }, 150)
   })
@@ -85,37 +102,35 @@ export function createBackground(d: BackgroundDeps) {
   let suggestions: Record<string, Suggestion> | undefined
   const stopSuggestions = backend.tagDecisions?.onSuggestions((s) => {
     suggestions = s.items
-    setLib(withSuggestions(lib(), s.items))
+    const next = withSuggestions(value(), s.items)
+    setLib(next)
     // 選択済みの候補がないものは、分類の確認に残す
-    if (s.apply)
-      for (const it of lib().pending()) {
+    if (s.apply) {
+      const batch: { id: string; decision: TidyDecision }[] = []
+      for (const it of next.pending()) {
         const tags = it.suggestion?.tags ?? []
         const chosen = tags.filter((t) => t.on).map((t) => t.tag)
-        if (chosen.length)
-          approveTags(it.id, {
-            tags: chosen,
-            rejected: tags.filter((t) => !t.on).map((t) => t.tag),
-            project: it.project,
+        const place = it.suggestion?.places.find((x) => x.on)
+        if (chosen.length || place)
+          batch.push({
+            id: it.id,
+            decision: {
+              tags: chosen,
+              rejected: tags.filter((t) => !t.on).map((t) => t.tag),
+              place: place && placeOf(place),
+            },
           })
       }
+      if (batch.length) approveTagsMany(batch)
+    }
   })
   onCleanup(() => stopSuggestions?.())
 
   const stopChanged =
     backend.onChanged?.((c) => {
       const s = c.state
-      const open = new Set(
-        tabs().flatMap((t) => {
-          const v = t.stack().at(-1)
-          return v?.s === 'note' ? [v.id] : []
-        }),
-      )
-      const rewritten = c.items.filter((it) => open.has(it.id) && it.body !== lib().byId.get(it.id)?.body)
-      setLib(withChanged(lib(), c.items, c.removed, c.projects, c.tagCovers, s?.pins, c.groups))
-      for (const it of rewritten) notify(`「${it.name}」が外部で変更されたため再読み込みしました`, 'info')
-      if (c.removed.length) forget(c.removed)
-      if (s?.pinnedProjects) setPinnedProjects(s.pinnedProjects)
-      if (s?.pinnedTags) setPinnedTags(s.pinnedTags)
+      setLib(withChanged(value(), c.items, c.removed, c.folders, c.tagCovers, s?.pins))
+      if (s?.smartFolders) setSmartFolders(s.smartFolders)
       if (c.orphans) {
         setOrphans(c.orphans)
         setOrphansHeld(false)
@@ -130,48 +145,50 @@ export function createBackground(d: BackgroundDeps) {
   const [drag, setDrag] = createSignal<Dropped>()
   const dropPlace = (): ItemPlace => {
     const v = view()
-    if (v.s === 'project') return { project: v.name, group: null }
-    const g = v.s === 'group' ? lib().groupBy.get(v.id) : undefined
-    return g ? { project: g.project, group: g.id } : ROOT
+    if (v.s !== 'folder') return ROOT
+    const f = value().folderBy.get(v.id)
+    return f && (!extensionOf(f) || v.list) ? { folder: f.id } : ROOT
   }
   const [importing, setImporting] = createSignal(0)
   const importDropped = async (place = dropPlace()) => {
     if (!backend.importDropped) return []
-    setImporting(importing() + 1)
+    setImporting((n) => n + 1)
     try {
       const r = await backend.importDropped(place)
       if (r.failed.length) console.warn('取り込めなかったもの', r.failed)
-      setLib(withAdded(lib(), r.items, [], r.groups))
+      setLib(withAdded(value(), r.items, r.folders))
       notify(importedNotice(r), r.failed.length ? 'error' : r.items.length ? 'success' : 'info')
       return r.items
     } catch (e) {
       notify(`取り込みに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
       return []
     } finally {
-      setImporting(importing() - 1)
+      setImporting((n) => n - 1)
     }
   }
-  const importFiles = async (files: File[], place: ItemPlace) => {
-    const take = backend.importData
-    if (!take) return []
-    setImporting(importing() + 1)
-    try {
-      const done = await Promise.allSettled(files.map((f) => take(f, place)))
-      const items = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
-      const failed = done.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
-      if (failed.length) console.warn('取り込めなかったもの', failed)
-      setLib(withAdded(lib(), items))
-      if (failed.length) notify(`${failed.length} 件の取り込みに失敗しました`, 'error')
-      return items
-    } finally {
-      setImporting(importing() - 1)
-    }
-  }
+  const take = backend.importData
+  const importFiles =
+    take &&
+    (async (files: File[], place: ItemPlace) => {
+      setImporting((n) => n + 1)
+      try {
+        const done = await Promise.allSettled(files.map((f) => take(f, place)))
+        const items = done.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+        const failed = done.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
+        if (failed.length) console.warn('取り込めなかったもの', failed)
+        setLib(withAdded(value(), items))
+        if (failed.length) notify(`${failed.length} 件の取り込みに失敗しました`, 'error')
+        return items
+      } finally {
+        setImporting((n) => n - 1)
+      }
+    })
 
+  const [noteEditor, setNoteEditor] = createSignal<NoteEditorApi>()
   const intoNote = () => {
     const v = view()
-    const editor = editors.get(currentTab().id)
-    return v.s === 'note' && editor && !peek() ? { editor, place: placeOf(lib().byId.get(v.id) ?? ROOT) } : undefined
+    const editor = noteEditor()
+    return v.s === 'note' && editor ? { editor, place: placeOf(value().byId.get(v.id) ?? ROOT) } : undefined
   }
   const stopDrag =
     backend.onFileDrag?.((e) => {
@@ -192,27 +209,65 @@ export function createBackground(d: BackgroundDeps) {
     }) ?? (() => {})
   onCleanup(stopDrag)
   const making = progress()
+  const remaking = progress()
   const waves = progress()
   const hooking = progress()
+  const inspecting = progress()
   const stopHookFailed =
     backend.onHookFailed?.((f) =>
       notify(`プラグイン「${f.plugin}」が「${f.item}」を処理できませんでした：${f.message}`, 'error'),
     ) ?? (() => {})
   onCleanup(stopHookFailed)
-  const seenThumbs = backend.seenThumbs && watchSeen((ids) => backend.seenThumbs?.(ids))
-  const [checking, setChecking] = createSignal(false)
-  if (backend.pluginWork || backend.checking) {
-    const poll = window.setInterval(() => {
-      void backend.pluginWork?.().then((w) => {
-        making.update(w.thumbnails)
-        waves.update(w.waveforms)
-        hooking.update(w.hooks)
-      })
-      void backend.checking?.().then(setChecking)
-    }, 1000)
-    onCleanup(() => clearInterval(poll))
+  const [jobs, setJobs] = createSignal<JobStatus[]>([])
+  if (backend.jobs) {
+    const j = backend.jobs
+    onCleanup(j.watch(setJobs))
+    onCleanup(j.onFailed((f) => notify(`プラグイン「${f.plugin}」の処理に失敗しました：${f.message}`, 'error')))
   }
-  const working = (key: string, icon: IconName, label: string, p: Progress, part: 'thumbnail' | 'waveform' | 'hook') =>
+  const stopJob = (id: number) =>
+    void backend.jobs?.stop(id).catch((e: unknown) => console.warn('job を止められない', e))
+  // job はプラグインの列ごとに 1 つずつ動くので、列ごとに 1 行にまとめ、待っている数を添える
+  const jobActivities = (): Activity[] => {
+    const byLane = new Map<string, JobStatus[]>()
+    for (const x of jobs())
+      if (x.state === 'waiting' || x.state === 'running') {
+        const key = `${x.plugin}/${x.lane ?? ''}`
+        byLane.set(key, [...(byLane.get(key) ?? []), x])
+      }
+    return [...byLane.entries()].map(([key, xs]) => {
+      const run = xs.find((x) => x.state === 'running')
+      const head = run ?? xs[0]
+      return {
+        key: `job-${key}`,
+        icon: ownIcon(head.plugin),
+        label: head.label,
+        detail: run ? run.text || undefined : '待機中',
+        rate: run?.value,
+        waiting: xs.length - 1,
+        onStop: () => stopJob(head.id),
+      }
+    })
+  }
+  const seenItems = backend.seenItems && watchSeen((ids) => backend.seenItems?.(ids))
+  const openItem = backend.openedItems && watchOpened((ids) => backend.openedItems?.(ids))
+  const [checking, setChecking] = createSignal(false)
+  const stopWork =
+    backend.watchWork?.((w) => {
+      making.update(w.thumbnails)
+      remaking.update(w.quietThumbnails)
+      waves.update(w.waveforms)
+      hooking.update(w.hooks)
+      inspecting.update(w.inspections)
+      setChecking(w.checking)
+    }) ?? (() => {})
+  onCleanup(stopWork)
+  const working = (
+    key: string,
+    icon: IconRef,
+    label: string,
+    p: Progress,
+    part: 'thumbnail' | 'waveform' | 'hook' | 'inspect',
+  ) =>
     p.ids().size
       ? [{ key, icon, label, done: p.done(), total: p.total(), onStop: () => void backend.stopPluginWork?.(part) }]
       : []
@@ -221,21 +276,30 @@ export function createBackground(d: BackgroundDeps) {
     ...working('thumbs', 'image', 'サムネイルを作成中', making, 'thumbnail'),
     ...working('waves', 'audio', '音声を解析中', waves, 'waveform'),
     ...working('hooks', 'plugin', 'プラグインで処理中', hooking, 'hook'),
+    ...working('inspect', 'plugin', 'プラグインで解析中', inspecting, 'inspect'),
+    ...jobActivities(),
     ...(importing() ? [{ key: 'import', icon: 'import' as const, label: 'ファイルを取り込み中' }] : []),
   ]
   const flatSub = () => {
-    const f = lib().placeName(dropPlace())
-    return f ? `ドロップして「${f}」に追加します` : 'ドロップして所属なしで取り込みます'
+    const f = value().placeName(dropPlace())
+    return f ? `ドロップして「${f}」に追加します` : 'ドロップしてライブラリに追加します'
   }
   return {
     suggestions: () => suggestions,
     drag,
     importFiles,
-    making,
-    waves,
-    seenThumbs,
+    /** サムネイルか波形を作成中か */
+    isMaking: (id: string) => making.ids().has(id) || remaking.ids().has(id) || waves.ids().has(id),
+    seenItems,
+    /** 開いている項目を足す。裏の処理でいちばん先にする */
+    openItem,
     activities,
     flatSub,
     intoNote,
+    /** ファイルのドロップを editor に入れる。操作しているノートの画面が置き、返す関数で外す */
+    dropTo: (editor: NoteEditorApi) => {
+      setNoteEditor(editor)
+      return () => setNoteEditor((now) => (now === editor ? undefined : now))
+    },
   }
 }

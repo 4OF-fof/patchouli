@@ -1,7 +1,23 @@
 {
   "id": "^[a-z0-9][a-z0-9._-]*$",
   "screenId": "^[A-Za-z0-9_-]+$",
-  "fetchHost": "^[^.]+(\\.[^.]+)+$",
+  "fetchHost": "^(localhost|[^.]+(\\.[^.]+)+)$",
   "codeLang": "^[^\\s`]+$",
-  "permissions": ["library", "clipboard", "notes", "edit", "assets", "export", "embed"]
+  "reserved": { "files": ["url"], "note": ["math"] },
+  "folderKind": "^[a-z0-9][a-z0-9_-]*$",
+  "modelName": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+  "types": ["item", "note", "folder", "menu", "hook"],
+  "permissions": [
+    "read.metadata",
+    "read.note",
+    "read.asset",
+    "search.similar",
+    "create.note",
+    "write.note",
+    "write.metadata",
+    "create.asset",
+    "write.asset",
+    "export.clipboard",
+    "export.file"
+  ]
 }

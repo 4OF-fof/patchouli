@@ -1,0 +1,95 @@
+.root {
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  outline: none;
+}
+
+/* 選んだタブの印。Tabs.tsx が選んだタブの位置と大きさに合わせ、切り替えると滑らせる */
+.mark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border-bottom: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+.mark[data-sliding] {
+  transition:
+    translate var(--dur) var(--ease),
+    width var(--dur) var(--ease),
+    height var(--dur) var(--ease);
+}
+
+.tab {
+  position: relative;
+  height: var(--h-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-bottom: -1px;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-control);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--ink);
+}
+
+.count {
+  font-size: var(--fs-meta);
+  color: var(--faint);
+}
+
+.tab[aria-selected='true'] .count {
+  color: var(--muted);
+}
+
+.pill {
+  align-items: center;
+  min-height: var(--h-lg);
+  border-bottom: 0;
+}
+
+.pill .tab {
+  height: var(--h-sm);
+  margin-bottom: 0;
+  border-bottom: 0;
+  border-radius: var(--radius-full);
+}
+
+.pill .tab:hover {
+  background: var(--hover);
+}
+
+.pill .mark {
+  border-bottom: 0;
+  border-radius: var(--radius-full);
+  background: var(--accent-soft);
+}
+
+.pill .tab[aria-selected='true'] {
+  background: transparent;
+  color: var(--accent-ink);
+}
+
+.pill .tab[aria-selected='true'] .count {
+  color: var(--accent-ink);
+}

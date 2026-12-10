@@ -1,0 +1,57 @@
+.root {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: var(--space-16);
+  border: 0;
+  background: var(--scrim);
+  color: var(--ink);
+  /* 閉じる動きのあいだも display: grid が残るので、寄せ方は [open] に限らず指定する */
+  place-items: center;
+}
+
+.root[open] {
+  display: grid;
+}
+
+.root::backdrop {
+  background: transparent;
+}
+
+.panel {
+  width: 400px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  overflow: auto;
+  padding: var(--space-24);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-dialog);
+  background: var(--raised);
+  box-shadow: var(--shadow-dialog);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+}
+
+.description {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  margin-top: var(--space-12);
+}

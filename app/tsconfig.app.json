@@ -16,8 +16,13 @@
     "moduleDetection": "force",
     "noEmit": true,
     "jsx": "preserve",
-    "jsxImportSource": "solid-js",
-    "paths": { "@patchouli/plugin": ["./plugins/sdk/index.ts"] },
+    "jsxImportSource": "@solidjs/web",
+    "paths": {
+      "@patchouli/plugin": ["./plugins/sdk/index.ts"],
+      "@patchouli/motion": ["./packages/motion/index.ts"],
+      "@patchouli/ui": ["./packages/ui/index.ts"],
+      "@patchouli/frame": ["./packages/frame/index.ts"]
+    },
 
     /* Linting */
     "noUnusedLocals": true,
@@ -25,6 +30,6 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "plugins", ".storybook/*.ts", ".storybook/*.tsx"],
-  "exclude": ["plugins/sdk/cli.ts"]
+  "include": ["src", "packages", "plugins", ".storybook/*.ts", ".storybook/*.tsx"],
+  "exclude": ["plugins/sdk/cli.ts", "plugins/sdk/css.d.ts"]
 }

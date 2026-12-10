@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 #[cfg(not(windows))]
@@ -9,10 +8,8 @@ use tauri::webview::PageLoadEvent;
 use tauri::webview::{NewWindowFeatures, NewWindowResponse, WebviewBuilder};
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Url, Webview, WebviewUrl,
-    WebviewWindowBuilder, Wry,
+    WebviewWindow, WebviewWindowBuilder, Wry,
 };
-
-use crate::shell::toast;
 
 /// 本体の画面の WebView。ほかの WebView（外のページ）からは、本体の関数とプラグインのファイルを使わせない。
 pub const MAIN: &str = "main";
@@ -26,29 +23,53 @@ pub fn ours(label: &str) -> bool {
     label == MAIN || label.starts_with(POPOUT)
 }
 
+/// 本体の画面の WebView で、ブラウザが入力の履歴から候補を出す自動入力を切る。
+pub fn no_autofill(w: &WebviewWindow) {
+    #[cfg(windows)]
+    {
+        use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings4;
+        use windows_core::Interface;
+        let set = w.with_webview(|pv| {
+            // SAFETY: with_webview は UI スレッドで呼ばれる
+            let done = unsafe {
+                pv.controller()
+                    .CoreWebView2()
+                    .and_then(|c| c.Settings())
+                    .and_then(|s| s.cast::<ICoreWebView2Settings4>())
+                    .and_then(|s| s.SetIsGeneralAutofillEnabled(false))
+            };
+            if let Err(e) = done {
+                log::warn!("入力欄の自動入力を切れない: {e}");
+            }
+        });
+        if let Err(e) = set {
+            log::warn!("入力欄の自動入力を切れない: {e}");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = w;
+}
+
 /// 本体の画面の window.open。空のページだけを開き、本体の画面から触れるよう、開いた側とつないだまま返す。
 pub fn popout(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWindowResponse<Wry> {
     if url.as_str() != "about:blank" {
         return NewWindowResponse::Deny;
     }
-    let built = if toast::take_expected() {
-        toast::build(app, url, features)
-    } else {
-        let label = format!("{POPOUT}{}", POPOUTS.fetch_add(1, Ordering::Relaxed));
-        // 枠は本体の画面が描くので、OS の枠は外す
-        WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
-            .window_features(features)
-            .title("Patchouli")
-            .decorations(false)
-            .on_document_title_changed(|w, title| {
-                if let Err(e) = w.set_title(&title) {
-                    log::warn!("別のウィンドウの名前を変えられない: {e}");
-                }
-            })
-            .build()
-    };
+    let label = format!("{POPOUT}{}", POPOUTS.fetch_add(1, Ordering::Relaxed));
+    // 枠は本体の画面が描くので、OS の枠は外す
+    let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::External(url))
+        .window_features(features)
+        .title("Patchouli")
+        .decorations(false)
+        .on_document_title_changed(|w, title| {
+            if let Err(e) = w.set_title(&title) {
+                log::warn!("別のウィンドウの名前を変えられない: {e}");
+            }
+        })
+        .build();
     match built {
         Ok(window) => {
+            no_autofill(&window);
             let label = window.label().to_owned();
             // 開いた順に label を知らせる。本体の画面は、これで窓のボタンとドラッグをその窓に向ける
             if let Err(e) = app.emit_to(MAIN, "popout", &label) {
@@ -61,115 +82,6 @@ pub fn popout(app: &AppHandle, url: Url, features: NewWindowFeatures) -> NewWind
             NewWindowResponse::Deny
         }
     }
-}
-
-/// 一度に取ってこられる大きさ。
-const LIMIT: u64 = 16 << 20;
-const TIMEOUT: Duration = Duration::from_secs(20);
-
-pub fn parse(url: &str) -> Result<Url, String> {
-    let u = Url::parse(url).map_err(|e| format!("URL「{url}」が正しくありません：{e}"))?;
-    if !matches!(u.scheme(), "http" | "https") {
-        return Err(format!("http か https の URL ではありません：{url}"));
-    }
-    Ok(u)
-}
-
-/// 取ってきたものの見出し。url はリダイレクトをたどったあとのもの。
-#[derive(Serialize)]
-pub struct Head {
-    pub status: u16,
-    pub url: String,
-    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
-    pub kind: Option<String>,
-}
-
-/// たどるリダイレクトの数。
-const REDIRECTS: usize = 5;
-
-/// 取ってきたもの。頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く。
-pub fn fetch(url: &Url, allow: impl Fn(&Url) -> Result<(), String>) -> Result<Vec<u8>, String> {
-    let (head, body) = get(url, allow)?;
-    crate::framed::join(&head, &body)
-}
-
-/// GET で取ってくる。リダイレクトは 1 回ずつたどり、行き先ごとに allow で確かめる。
-pub fn get(
-    url: &Url,
-    allow: impl Fn(&Url) -> Result<(), String>,
-) -> Result<(Head, Vec<u8>), String> {
-    get_within(url, allow, &Sent::default(), LIMIT, TIMEOUT)
-}
-
-/// 取得するときに付けるヘッダー。Cookie は最初の URL と同じホストにだけ送る。
-#[derive(Default)]
-pub struct Sent<'a> {
-    pub referer: Option<&'a str>,
-    pub cookie: Option<&'a str>,
-}
-
-pub fn get_within(
-    url: &Url,
-    allow: impl Fn(&Url) -> Result<(), String>,
-    sent: &Sent,
-    limit: u64,
-    timeout: Duration,
-) -> Result<(Head, Vec<u8>), String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .max_redirects(0)
-        .user_agent(concat!("Patchouli/", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into();
-    let err = |e: ureq::Error| format!("{url}: {e}");
-    let mut at = url.clone();
-    let mut hops = 0;
-    let mut res = loop {
-        let mut req = agent.get(at.as_str());
-        if let Some(r) = sent.referer {
-            req = req.header("referer", r);
-        }
-        if let Some(c) = sent.cookie
-            && at.host_str() == url.host_str()
-        {
-            req = req.header("cookie", c);
-        }
-        let res = req.call().map_err(err)?;
-        let location = res
-            .status()
-            .is_redirection()
-            .then(|| res.headers().get("location"))
-            .flatten()
-            .and_then(|v| v.to_str().ok());
-        let Some(location) = location else { break res };
-        if hops == REDIRECTS {
-            return Err(format!("{url}: リダイレクトが多すぎます"));
-        }
-        hops += 1;
-        let next = at
-            .join(location)
-            .map_err(|e| format!("{url}: リダイレクト先が正しくありません：{e}"))
-            .and_then(|u| parse(u.as_str()))?;
-        allow(&next).map_err(|e| format!("{url} のリダイレクト先を取りに行けません：{e}"))?;
-        at = next;
-    };
-    let head = Head {
-        status: res.status().as_u16(),
-        url: at.to_string(),
-        kind: res
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned),
-    };
-    let body = res
-        .body_mut()
-        .with_config()
-        .limit(limit)
-        .read_to_vec()
-        .map_err(err)?;
-    Ok((head, body))
 }
 
 /// タブの中に出す外のページの位置と大きさ（CSS の px）。
@@ -190,13 +102,29 @@ impl From<Bounds> for Rect {
     }
 }
 
+/// 外のページのスクロールバーを、本体の画面と同じ細いつまみにする。ページの明暗が分からないので、色はどちらでも見える灰色にする。
+/// 文書を作った直後で head がまだないため、style 要素ではなく adoptedStyleSheets に足す。
+const SCROLLBAR: &str = r#"(() => {
+  const s = new CSSStyleSheet();
+  s.replaceSync(`
+    ::-webkit-scrollbar { width: 9px; height: 9px; }
+    ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 6px; background: #808080 padding-box; }
+    ::-webkit-scrollbar-thumb:vertical { border-left-width: 3px; }
+    ::-webkit-scrollbar-thumb:horizontal { border-top-width: 3px; }
+    ::-webkit-scrollbar-thumb:vertical:hover, ::-webkit-scrollbar-thumb:vertical:active { border-left-width: 0; }
+    ::-webkit-scrollbar-thumb:horizontal:hover, ::-webkit-scrollbar-thumb:horizontal:active { border-top-width: 0; }
+  `);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];
+})();"#;
+
 /// 開いた外のページ（WebView の label → 開いた URL）。
 #[derive(Default)]
 pub struct Pages(Mutex<HashMap<String, Url>>);
 
 fn label_of(key: &str) -> Result<String, String> {
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return Err(format!("外のページの名前が正しくありません：{key}"));
+        return Err(format!("内蔵ブラウザのページ名が正しくありません：{key}"));
     }
     Ok(format!("web-{key}"))
 }
@@ -209,7 +137,7 @@ pub fn show(
     url: &str,
     bounds: Bounds,
 ) -> Result<(), String> {
-    let url = parse(url)?;
+    let url = patchouli_core::net::parse(url)?;
     let label = label_of(key)?;
     let mut opened = pages.0.lock().map_err(|e| e.to_string())?;
     let e = |e: tauri::Error| e.to_string();
@@ -227,8 +155,9 @@ pub fn show(
     let to = app.clone();
     let popup_key = key.to_owned();
     // 新しいウィンドウは開かず、本体に知らせて既定のブラウザで開くかを尋ねる
-    let b = WebviewBuilder::new(&label, WebviewUrl::External(url.clone())).on_new_window(
-        move |url, _| {
+    let b = WebviewBuilder::new(&label, WebviewUrl::External(url.clone()))
+        .initialization_script_for_all_frames(SCROLLBAR)
+        .on_new_window(move |url, _| {
             let popup = Popup {
                 key: popup_key.clone(),
                 url: url.to_string(),
@@ -237,8 +166,7 @@ pub fn show(
                 eprintln!("外のページが開こうとした URL を知らせられません：{e}");
             }
             NewWindowResponse::Deny
-        },
-    );
+        });
     // Windows では、履歴が変わったときに WebView2 から URL と戻れるかを読む
     #[cfg(not(windows))]
     let b = b.on_page_load(|wv, p| {
@@ -290,18 +218,99 @@ struct Popup {
     url: String,
 }
 
+/// 外のページの中で音が鳴っているか。
+#[cfg(windows)]
+#[derive(Clone, Serialize)]
+struct Audio {
+    key: String,
+    playing: bool,
+}
+
 fn tell(wv: &Webview, moved: Moved) {
     if let Err(e) = wv.emit_to(MAIN, "browser-url", moved) {
         eprintln!("外のページの URL を知らせられません：{e}");
     }
 }
 
+/// 外のページを暗くする面。分割したときの、操作していないペインの外のページに重ねる。
+const SHADE: &str = "patchouli-shade";
+
+/// key の外のページの上に color の面を重ねる。None なら外す。ページを開き直すと消えるので、本体の画面がそのたびに呼ぶ。
+pub fn shade(app: &AppHandle, key: &str, color: Option<&str>) -> Result<(), String> {
+    let Some(wv) = app.get_webview(&label_of(key)?) else {
+        return Ok(());
+    };
+    let id = serde_json::to_string(SHADE).map_err(|e| e.to_string())?;
+    let script = match color {
+        Some(c) => {
+            let c = serde_json::to_string(c).map_err(|e| e.to_string())?;
+            format!(
+                "(() => {{ let e = document.getElementById({id}); if (!e) {{ e = document.createElement('div'); e.id = {id}; document.documentElement.append(e); }} e.style.cssText = 'position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:' + {c}; }})();"
+            )
+        }
+        None => format!("document.getElementById({id})?.remove();"),
+    };
+    wv.eval(script).map_err(|e| e.to_string())
+}
+
 #[cfg(windows)]
 fn watch(wv: &Webview, key: String) -> tauri::Result<()> {
-    use webview2_com::{HistoryChangedEventHandler, take_pwstr};
-    use windows_core::{BOOL, PWSTR};
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_8;
+    use webview2_com::{
+        FocusChangedEventHandler, HistoryChangedEventHandler,
+        IsDocumentPlayingAudioChangedEventHandler, take_pwstr,
+    };
+    use windows_core::{BOOL, Interface, PWSTR};
     let to = wv.clone();
+    // ページの中を押すと WebView2 にフォーカスが移る。本体の画面はそれを見て、そのペインを操作するタブにする
+    let focus_to = wv.clone();
+    let focus_key = key.clone();
+    // 音が鳴りはじめたか止んだかを、本体の画面がタブに出す
+    let audio_to = wv.clone();
+    let audio_key = key.clone();
     wv.with_webview(move |pv| {
+        let audible =
+            IsDocumentPlayingAudioChangedEventHandler::create(Box::new(move |core, _| {
+                let Some(core) = core else {
+                    return Ok(());
+                };
+                let mut playing = BOOL::default();
+                // SAFETY: WebView2 の UI スレッドで、渡された ICoreWebView2 に問い合わせるだけ
+                unsafe {
+                    core.cast::<ICoreWebView2_8>()?
+                        .IsDocumentPlayingAudio(&mut playing)?
+                };
+                let audio = Audio {
+                    key: audio_key.clone(),
+                    playing: playing.as_bool(),
+                };
+                if let Err(e) = audio_to.emit_to(MAIN, "browser-audio", audio) {
+                    eprintln!("外のページの音を知らせられません：{e}");
+                }
+                Ok(())
+            }));
+        let mut audio_token = 0;
+        // SAFETY: with_webview は UI スレッドで呼ばれる
+        let added = unsafe {
+            pv.controller()
+                .CoreWebView2()
+                .and_then(|c| c.cast::<ICoreWebView2_8>())
+                .and_then(|c| c.add_IsDocumentPlayingAudioChanged(&audible, &mut audio_token))
+        };
+        if let Err(e) = added {
+            eprintln!("外のページの音を見張れません：{e}");
+        }
+        let focused = FocusChangedEventHandler::create(Box::new(move |_, _| {
+            if let Err(e) = focus_to.emit_to(MAIN, "browser-focus", &focus_key) {
+                eprintln!("外のページのフォーカスを知らせられません：{e}");
+            }
+            Ok(())
+        }));
+        let mut focus_token = 0;
+        // SAFETY: with_webview は UI スレッドで呼ばれる
+        if let Err(e) = unsafe { pv.controller().add_GotFocus(&focused, &mut focus_token) } {
+            eprintln!("外のページのフォーカスを見張れません：{e}");
+        }
         let handler = HistoryChangedEventHandler::create(Box::new(move |core, _| {
             let Some(core) = core else {
                 return Ok(());
@@ -360,6 +369,38 @@ pub fn layer(app: &AppHandle, layers: Vec<Layer>) -> Result<(), String> {
     }
 }
 
+/// 本体の画面の座標（CSS の px）での位置。
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct Point {
+    x: f64,
+    y: f64,
+}
+
+/// 本体のウィンドウの中のカーソルの位置。外のページの上の動きは本体の画面に届かないので、本体の画面から聞きに来る。
+/// ウィンドウの外か、ほかのウィンドウに隠れた所なら None。
+pub fn pointer(app: &AppHandle) -> Result<Option<Point>, String> {
+    let e = |e: tauri::Error| e.to_string();
+    let win = app
+        .get_window(MAIN)
+        .ok_or("本体のウィンドウが見つかりません")?;
+    let at = win.cursor_position().map_err(e)?;
+    let from = win.inner_position().map_err(e)?;
+    let size = win.inner_size().map_err(e)?;
+    let (x, y) = (at.x - f64::from(from.x), at.y - f64::from(from.y));
+    if x < 0.0 || y < 0.0 || x >= f64::from(size.width) || y >= f64::from(size.height) {
+        return Ok(None);
+    }
+    #[cfg(windows)]
+    if !layer::top_at(&win, at.x, at.y) {
+        return Ok(None);
+    }
+    let scale = win.scale_factor().map_err(e)?;
+    Ok(Some(Point {
+        x: x / scale,
+        y: y / scale,
+    }))
+}
+
 /// 外のページは本体の画面の下に置き、本体の画面の WebView を入れたウィンドウに
 /// ウィンドウの領域（SetWindowRgn）で穴を開けて見せる。穴の上に重ねる表示の所は領域に戻すので、
 /// 本体の画面の表示がそのままページの前に出る。領域の外のクリックは下のページに届く。
@@ -371,11 +412,13 @@ mod layer {
     use tauri::webview::PlatformWebview;
     use tauri::{AppHandle, Manager, Webview};
     use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::Graphics::Gdi::{
         CombineRgn, CreateRectRgn, DeleteObject, HRGN, RGN_DIFF, RGN_OR, SetWindowRgn,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowPos,
+        GA_ROOT, GetAncestor, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+        SetWindowPos, WindowFromPoint,
     };
 
     use super::{Layer, MAIN};
@@ -428,6 +471,19 @@ mod layer {
                 )
             };
         })
+    }
+
+    /// 画面の (x, y)（物理の px）で、いちばん上に見えているのが win か。
+    pub fn top_at(win: &tauri::Window, x: f64, y: f64) -> bool {
+        let Ok(h) = win.hwnd() else {
+            return false;
+        };
+        let p = POINT {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        };
+        // SAFETY: 位置からウィンドウを引き、その一番外のウィンドウを比べるだけ
+        unsafe { GetAncestor(WindowFromPoint(p), GA_ROOT) == h.0 }
     }
 
     pub fn cut(app: &AppHandle, layers: Vec<Layer>) -> tauri::Result<()> {

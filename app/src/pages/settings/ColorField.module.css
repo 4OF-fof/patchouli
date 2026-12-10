@@ -1,0 +1,117 @@
+.swatch {
+  flex: none;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.swatch:hover:not(:disabled),
+.swatch[aria-expanded='true'] {
+  border-color: var(--muted);
+}
+.swatch:disabled {
+  cursor: default;
+}
+
+.pop {
+  width: 280px;
+  padding: var(--space-12);
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-bottom: var(--space-12);
+}
+.big {
+  flex: none;
+  width: var(--h-lg);
+  height: var(--h-lg);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+.what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.name {
+  font-size: var(--fs-control);
+}
+.hex {
+  width: 96px;
+  height: var(--h-sm);
+  padding: 0 var(--space-6);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  font: 400 var(--fs-meta) var(--f-mono);
+  outline: none;
+}
+.hex:focus {
+  border-color: var(--accent);
+}
+.hex[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.sliders {
+  display: grid;
+  gap: var(--space-8);
+}
+.slider {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: var(--space-8);
+  font-size: var(--fs-meta);
+  color: var(--ink-2);
+}
+.num {
+  font: 400 var(--fs-meta) var(--f-mono);
+  color: var(--muted);
+  text-align: right;
+}
+.range {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  cursor: pointer;
+}
+.range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--track);
+}
+.range::-moz-range-track {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--track);
+}
+.range::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: calc((8px - 14px) / 2);
+  border: 2px solid var(--stage);
+  border-radius: var(--radius-full);
+  background: var(--overlay-ink);
+  appearance: none;
+}
+.range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--stage);
+  border-radius: var(--radius-full);
+  background: var(--overlay-ink);
+}
+.range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}

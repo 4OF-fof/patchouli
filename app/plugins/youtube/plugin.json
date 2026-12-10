@@ -1,9 +1,14 @@
 {
   "id": "patchouli.youtube",
   "name": "YouTube",
-  "version": "0.1.0",
-  "description": "YouTube の動画 URL のサムネイルとプレーヤー表示",
-  "script": "ui/youtube.js",
+  "version": "0.5.0",
+  "description": "YouTube 動画 URL のサムネイルとプレーヤー表示",
+  "icon": "youtube",
+  "icons": { "youtube": "youtube.svg" },
   "fetch": ["youtube.com", "ytimg.com"],
-  "links": [{ "host": ["youtube.com", "youtu.be"], "parts": ["thumbnail", "view", "embed", "details"] }]
+  "types": {
+    "item": {
+      "links": ["youtube.com", "youtu.be"]
+    }
+  }
 }

@@ -1,0 +1,39 @@
+.root {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.mount {
+  flex: 1;
+  min-height: 0;
+  font: var(--fs-control) var(--f-sans);
+}
+.scroll {
+  overflow: auto;
+}
+.error {
+  margin: auto;
+  padding: var(--space-8) var(--space-12);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: var(--fs-control);
+  user-select: text;
+}
+
+/* プラグインが描く素の要素の既定の色と書体。:where で詳細度を 0 にして、プラグインの CSS で上書きできるようにする */
+:where(.mount) :where(input[type='checkbox'], input[type='radio'], input[type='range']) {
+  accent-color: var(--accent);
+}
+:where(.mount) :where(a) {
+  color: var(--accent);
+}
+:where(.mount) :where(code, pre, kbd) {
+  font-family: var(--f-mono);
+}
+:where(.mount) :where(hr) {
+  border: 0;
+  border-top: 1px solid var(--line);
+}

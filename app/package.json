@@ -1,6 +1,6 @@
 {
   "name": "app",
-  "version": "0.0.1-alpha-wit",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -24,14 +24,19 @@
     "@lezer/common": "1.5.4",
     "@lezer/highlight": "1.2.5",
     "@lezer/markdown": "1.8.0",
+    "@lucide/solid": "^1.77.0",
+    "@solidjs/signals": "^2.0.3",
+    "@solidjs/web": "^2.0.3",
     "@tauri-apps/api": "^2.12.4",
+    "animejs": "^4.5.0",
     "katex": "0.19.1",
-    "lucide-solid": "^1.61.0",
     "pele": "1.12.0",
-    "solid-js": "^1.9.17"
+    "solid-js": "^2.0.3"
   },
   "devDependencies": {
     "@chromatic-com/storybook": "^5.6.0",
+    "@solidjs/compiler": "2.0.2",
+    "@solidjs/vite-plugin": "^3.0.1",
     "@storybook/addon-a11y": "^10.6.3",
     "@storybook/addon-docs": "^10.6.3",
     "@storybook/addon-mcp": "^10.6.3",
@@ -46,7 +51,6 @@
     "storybook-solidjs-vite": "^10.7.4",
     "typescript": "~6.0.3",
     "vite": "catalog:",
-    "vite-plugin-solid": "^2.11.14",
     "vite-plus": "catalog:",
     "vitest": "catalog:"
   },

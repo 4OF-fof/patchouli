@@ -1,0 +1,196 @@
+.root {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 1120px はカードが 4 列までになる幅。タブと一覧をこの幅で中央にそろえる */
+.tabs {
+  flex: none;
+  width: 1120px;
+  max-width: calc(100% - var(--pad-page) * 2);
+  margin: 0 auto;
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-8) var(--pad-page) var(--space-24);
+}
+
+.status {
+  margin: 0 0 var(--space-12);
+  font-size: var(--fs-meta);
+  color: var(--muted);
+  text-align: center;
+}
+
+.status[data-error='true'] {
+  color: var(--danger);
+}
+
+.empty {
+  min-height: 100%;
+}
+
+.loading {
+  margin: var(--space-24) 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-12);
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  min-width: 0;
+  min-height: 198px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-12);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  outline-offset: -1px;
+  transition:
+    outline-color var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
+}
+
+.card:has(.name:active) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.card[data-warn='true'] {
+  outline: 1px solid var(--warn-line);
+}
+
+.card:hover,
+.card:focus-within {
+  outline: 1px solid var(--accent);
+}
+
+.card[data-off='true'] > :not(.top),
+.card[data-off='true'] .mark,
+.card[data-off='true'] .title {
+  opacity: 0.6;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.mark {
+  width: var(--h-md);
+  height: var(--h-md);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--paper);
+  font-size: var(--fs-control);
+  font-weight: var(--fw-bold);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
+}
+
+/* 名前のボタンをカード全体に広げ、カードのどこを押しても開くようにする */
+.name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.meta {
+  font-size: var(--fs-tiny);
+  color: var(--muted);
+}
+
+.switch {
+  position: relative;
+}
+
+.desc {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chips {
+  display: flex;
+  gap: var(--space-4);
+  overflow: hidden;
+}
+
+.support {
+  height: var(--h-sm);
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-full);
+  background: var(--line-strong);
+  color: var(--ink-3);
+  font-size: var(--fs-tiny);
+  white-space: nowrap;
+}
+
+.perms {
+  min-height: calc(var(--h-sm) * 2 + var(--space-4));
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.lock {
+  color: var(--muted);
+}
+
+.warn {
+  margin-top: auto;
+  font-size: var(--fs-tiny);
+  color: var(--warn);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,0 +1,24 @@
+/*
+ * 外郭のトークンの初期値。決まりと使い分けは docs/design.md。
+ * 使う側が :root で書けば上書きできるよう、:where で詳細度を 0 にする。ライトの値を変えるときは :root[data-theme='light'] に書く。
+ */
+
+/* 色 */
+:where(:root) {
+  --shade: rgb(0 0 0 / 0.28);
+  --window-close-ink: oklch(0.93 0 0);
+}
+:where(:root[data-theme='light']) {
+  --shade: rgb(0 0 0 / 0.08);
+  --window-close-ink: var(--ink);
+}
+
+/* 大きさ・重なり・待ち時間 */
+:where(:root) {
+  --pad-page: 24px;
+  --w-sidebar: 240px;
+  --z-window-buttons: 10;
+  --z-sidebar: 30;
+  --delay-sidebar-open: 100ms;
+  --delay-carry-open: 700ms;
+}

@@ -1,0 +1,248 @@
+import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
+import type { Item, Place } from '../../model/library'
+import { fold } from '../../model/search'
+import { pluginIcon } from '../../plugins/icons'
+import {
+  Chip,
+  Icon,
+  type IconName,
+  Menu,
+  type MenuAction,
+  type MenuEntry,
+  type MenuPanel,
+  NameDialog,
+  TagPicker,
+} from '@patchouli/ui'
+import { PlaceChoice } from '../places/PlacePicker'
+import { placesOf } from '../places/places'
+import styles from './ItemMenu.module.css'
+
+/** プラグイン 1 つが追加する項目。 */
+export interface ItemMenuGroup {
+  plugin: string
+  items: { id: string; label: string; icon?: string }[]
+}
+
+export interface ItemMenuProps {
+  /** 選択中の項目。2 つ以上なら、操作をすべてにかける */
+  items: Item[]
+  x: number
+  y: number
+  anchor?: Element
+  /** 開いている page の「その他」から出したとき。page のボタンや情報でできる操作と、開く操作は出さない */
+  onScreen?: boolean
+  /** 一覧のカードから出したとき。開く・名前を変更・削除にショートカットを添える */
+  keys?: boolean
+  /** メニューを出さずに、名前の変更から始める */
+  rename?: boolean
+  /** items のうち、ピン留めしている数 */
+  pinned: number
+  tags: string[]
+  recentTags: string[]
+  plugins?: ItemMenuGroup[]
+  revealLabel?: string
+  onOpen: () => void
+  onOpenInTab: () => void
+  onOpenDefault?: () => void
+  /** 既定のアプリで開く操作を無効にして表示する */
+  openDefaultDisabled?: boolean
+  onReveal?: () => void
+  onRename: (name: string) => void
+  onMove: (place: Place) => void
+  onTag: (tag: string, on: boolean) => void
+  onPin: (on: boolean) => void
+  onCopyPath?: () => void
+  onCopyName: () => void
+  onThumbPick?: () => void
+  onThumbPaste?: () => void
+  onThumbClear?: () => void
+  onExport?: () => void
+  onPlugin?: (plugin: string, entry: string) => void
+  onDelete?: () => void
+  onClose: () => void
+}
+
+const pick = (xs: (MenuAction | false | undefined)[]) => xs.filter((x): x is MenuAction => !!x)
+
+type Next = 'tags' | 'rename'
+
+export const itemIcon = (it: Item): IconName =>
+  it.note
+    ? 'note'
+    : it.media === 'image'
+      ? 'image'
+      : it.media === 'video'
+        ? 'video'
+        : it.media === 'audio'
+          ? 'audio'
+          : 'file'
+
+const section = (xs: MenuEntry[]): MenuEntry[] => (xs.length ? ['separator', ...xs] : [])
+
+/** 項目の右クリックメニュー。フォルダの変更は項目の横に開き、タグの編集と名前の変更は、メニューを閉じてから続きを出す。 */
+export function ItemMenu(props: ItemMenuProps) {
+  const [step, setStep] = createSignal<'menu' | Next>(untrack(() => (props.rename ? 'rename' : 'menu')))
+  const key = (k: string) => (props.keys ? k : undefined)
+  /** 選ぶと、メニューを閉じて続きを出す項目 */
+  const steps = new WeakMap<object, Next>()
+  const stepTo = (next: Next, entry: Omit<MenuAction, 'onSelect'>): MenuAction => {
+    const e = { ...entry, onSelect: () => {} }
+    steps.set(e, next)
+    return e
+  }
+  const n = () => props.items.length
+  const one = () => (n() === 1 ? props.items[0] : undefined)
+  const allPinned = () => props.pinned === n()
+  // 開いているあいだに entries を作り直しても、入力中の欄が消えないよう同じ項目を使う
+  const place: MenuPanel = {
+    label: 'フォルダを変更',
+    icon: 'move',
+    panel: (done) => (
+      <PlaceChoice
+        current={placesOf(props.items)}
+        onPick={(o) => {
+          props.onMove(o.place)
+          done()
+        }}
+      />
+    ),
+  }
+
+  const entries = (): MenuEntry[] => {
+    const it = one()
+    const page = !props.onScreen
+    const opens = it
+      ? pick([
+          page && { label: '開く', icon: it.note ? 'note' : 'file', keys: key('Enter'), onSelect: props.onOpen },
+          page && { label: '新しいタブで開く', icon: 'newTab', onSelect: props.onOpenInTab },
+          props.onOpenDefault && {
+            label: '既定のアプリで開く',
+            icon: 'external',
+            disabled: props.openDefaultDisabled,
+            onSelect: props.onOpenDefault,
+          },
+          props.onReveal && { label: props.revealLabel ?? 'フォルダを開く', icon: 'folder', onSelect: props.onReveal },
+        ])
+      : []
+    const thumb: MenuEntry | undefined =
+      it && props.onThumbPick
+        ? {
+            label: 'サムネイルを変更',
+            icon: 'image',
+            disabled: it.note,
+            items: pick([
+              { label: 'ファイルから選択', icon: 'file', onSelect: props.onThumbPick },
+              props.onThumbPaste && { label: 'クリップボードから貼り付け', icon: 'copy', onSelect: props.onThumbPaste },
+              it.customThumb &&
+                props.onThumbClear && { label: '標準に戻す', icon: 'undo', onSelect: props.onThumbClear },
+            ]),
+          }
+        : undefined
+    const edits: MenuEntry[] = [
+      ...pick([page && it && stepTo('rename', { label: '名前を変更', icon: 'rename', keys: key('F2') })]),
+      ...(page ? [place, stepTo('tags', { label: 'タグを編集', icon: 'tag' })] : []),
+      ...(thumb ? [thumb] : []),
+    ]
+    const copies = pick([
+      page && {
+        label: allPinned() ? 'ピン留めを解除' : 'ピン留め',
+        icon: 'pin',
+        onSelect: () => props.onPin(!allPinned()),
+      },
+      props.onCopyPath && { label: 'パスをコピー', icon: 'copy', onSelect: props.onCopyPath },
+      { label: '名前をコピー', icon: 'copy', onSelect: props.onCopyName },
+      props.onExport && {
+        label: it ? 'エクスポート' : `${n()} 件をエクスポート`,
+        icon: 'export',
+        onSelect: props.onExport,
+      },
+    ])
+    const plugins = (props.plugins ?? []).flatMap((g) =>
+      section(
+        g.items.map((e): MenuEntry => ({
+          label: e.label,
+          icon: pluginIcon(g.plugin, e.icon),
+          onSelect: () => props.onPlugin?.(g.plugin, e.id),
+        })),
+      ),
+    )
+    const del = props.onDelete
+    return [
+      ...opens,
+      ...section(edits),
+      ...section(copies),
+      ...plugins,
+      ...(del
+        ? section([
+            { label: it ? '削除' : `${n()} 件を削除`, icon: 'trash', keys: key('Delete'), danger: true, onSelect: del },
+          ])
+        : []),
+    ].filter((x, i) => !(i === 0 && x === 'separator'))
+  }
+
+  const countOf = (t: string) => props.items.filter((i) => i.tags.includes(t)).length
+  const at = () => (props.anchor ? undefined : { x: props.x, y: props.y })
+  // 一覧から 1 つだけ出したときは、何の操作かを名前・種類・タグで示す
+  const head = () => {
+    const it = one()
+    return (
+      it &&
+      !props.onScreen && (
+        <div class={styles.head}>
+          <span class={styles.icon}>
+            <Icon name={itemIcon(it)} size={20} />
+          </span>
+          <span class={styles.summary}>
+            <span class={styles.name}>{it.name}</span>
+            <Show when={it.tags.length}>
+              <span class={styles.tags}>
+                <For each={it.tags}>{(t) => <Chip kind="tag">{`# ${t}`}</Chip>}</For>
+              </span>
+            </Show>
+          </span>
+        </div>
+      )
+    )
+  }
+
+  return (
+    <Switch>
+      <Match when={step() === 'menu'}>
+        <Menu
+          open
+          label={one() ? `「${one()?.name}」の操作` : `${n()} 件の項目の操作`}
+          head={head()}
+          items={entries()}
+          anchor={props.anchor}
+          at={at()}
+          side={props.anchor ? 'bottom' : undefined}
+          align={props.anchor ? 'end' : undefined}
+          onClose={(chosen) => {
+            const next = chosen && steps.get(chosen)
+            if (next) setStep(next)
+            else props.onClose()
+          }}
+        />
+      </Match>
+      <Match when={step() === 'tags'}>
+        <TagPicker
+          open
+          anchor={props.anchor}
+          at={at()}
+          tags={props.tags}
+          recent={props.recentTags}
+          state={(t) => {
+            const c = countOf(t)
+            return c === 0 ? 'off' : c === n() ? 'on' : 'mixed'
+          }}
+          onToggle={props.onTag}
+          onClose={props.onClose}
+          fold={fold}
+        />
+      </Match>
+      <Match when={step() === 'rename'}>
+        <NameDialog open name={one()?.name ?? ''} onConfirm={props.onRename} onClose={props.onClose} />
+      </Match>
+    </Switch>
+  )
+}

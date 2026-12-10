@@ -1,0 +1,124 @@
+.root {
+  flex: none;
+  background: var(--side);
+}
+.bar {
+  display: flex;
+  align-items: stretch;
+  height: var(--h-lg);
+  padding: var(--space-8) calc(var(--space-4) + var(--edge-end, 0px)) 0 calc(var(--space-4) + var(--edge-start, 0px));
+  color: var(--ink-2);
+  font-size: var(--fs-control);
+  user-select: none;
+  box-shadow: inset 0 -1px var(--line);
+}
+/* 表のタブは、下の段の上の線にかぶせて、下の段とつなげる */
+.list {
+  --sort-z: 3;
+  --sort-raised: var(--paper);
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tab {
+  position: relative;
+  flex: 0 1 auto;
+  width: 150px;
+  min-width: 64px;
+  display: flex;
+  align-items: center;
+  margin-right: -1px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--muted);
+  cursor: grab;
+}
+.tab[data-current] {
+  z-index: 1;
+  background: var(--paper);
+  color: var(--ink);
+}
+.seg {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  border-radius: inherit;
+}
+.seg:hover {
+  color: var(--ink);
+}
+.main {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-4) 0 var(--space-8);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  cursor: inherit;
+}
+.main:focus-visible {
+  outline-offset: -2px;
+}
+.main svg {
+  flex: none;
+}
+/* かなは字面の中心が高く見えるので、アイコンの中心より 1px 下げる */
+.label {
+  min-width: 0;
+  padding-top: var(--space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.close {
+  flex: none;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  margin-right: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  visibility: hidden;
+}
+.seg:hover .close,
+.close:focus-visible {
+  visibility: visible;
+}
+.close:hover {
+  background: var(--card);
+  color: var(--ink);
+}
+.add {
+  width: var(--h-md);
+  height: var(--h-md);
+  flex: none;
+  align-self: center;
+  margin-left: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.add:hover {
+  background: var(--card);
+  color: var(--ink);
+}

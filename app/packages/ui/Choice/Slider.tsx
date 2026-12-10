@@ -1,0 +1,44 @@
+import styles from './Choice.module.css'
+
+export interface SliderProps {
+  value: number
+  min?: number
+  max?: number
+  step?: number
+  /** 段階から選ぶときの値。小さい順に並べる。つまみは段階の位置で止まり、min・max・step の代わりに使う */
+  steps?: readonly number[]
+  /** 動かしているあいだ */
+  onInput: (value: number) => void
+  /** 動かし終えたとき */
+  onChange?: (value: number) => void
+  label: string
+  class?: string
+}
+
+/** 値に最も近い段階の番号。 */
+const nearestOf = (steps: readonly number[], v: number) =>
+  steps.reduce((best, s, i) => (Math.abs(s - v) < Math.abs((steps[best] ?? 0) - v) ? i : best), 0)
+
+export function Slider(props: SliderProps) {
+  const min = () => (props.steps ? 0 : (props.min ?? 0))
+  const max = () => (props.steps ? props.steps.length - 1 : (props.max ?? 100))
+  const at = () => (props.steps ? nearestOf(props.steps, props.value) : props.value)
+  const valueOf = (v: number) => (props.steps ? (props.steps[v] ?? props.value) : v)
+  const pct = () => `${((at() - min()) / (max() - min())) * 100}%`
+  return (
+    <input
+      type="range"
+      class={[styles.slider, props.class]}
+      style={{ '--p': pct() }}
+      min={min()}
+      max={max()}
+      step={props.steps ? 1 : (props.step ?? 1)}
+      value={at()}
+      aria-label={props.label}
+      aria-valuetext={props.steps ? `${at() + 1} / ${props.steps.length}` : undefined}
+      data-tip={props.label}
+      onInput={(e) => props.onInput(valueOf(e.currentTarget.valueAsNumber))}
+      onChange={(e) => props.onChange?.(valueOf(e.currentTarget.valueAsNumber))}
+    />
+  )
+}

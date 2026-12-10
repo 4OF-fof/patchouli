@@ -1,15 +1,18 @@
 //! つないできた口ごとの権限。初めての口には、画面で許可を聞く。
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Manager};
 
-use crate::remote::proto::PERMISSIONS;
-use crate::shell::settings::{self, RemoteClient};
-use crate::shell::{tray, web};
+use crate::host;
+use crate::shell::tray;
+use patchouli_core::Core;
+use patchouli_core::ops::list::known_remote;
+use patchouli_core::settings::{self, RemoteClient};
 
 const ASK_WAIT: Duration = Duration::from_secs(300);
 
@@ -26,6 +29,8 @@ type Answer = Option<Vec<String>>;
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static ASKS: Mutex<Vec<(Ask, mpsc::Sender<Answer>)>> = Mutex::new(Vec::new());
+/// 口の key ごとの順番。同じ口が同時につないできても、許可を聞くのは 1 回にする。
+static TURNS: LazyLock<Mutex<HashMap<String, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
 
 fn now() -> f64 {
     SystemTime::now()
@@ -35,11 +40,7 @@ fn now() -> f64 {
 
 pub fn known_permissions(list: impl IntoIterator<Item = String>) -> Vec<String> {
     let list: Vec<String> = list.into_iter().collect();
-    PERMISSIONS
-        .iter()
-        .filter(|p| list.iter().any(|x| x == *p))
-        .map(|p| (*p).to_owned())
-        .collect()
+    known_remote(&list)
 }
 
 /// key の口に許した権限。初めての口なら、画面で聞いてから決める。
@@ -49,7 +50,15 @@ pub fn grant(
     name: &str,
     wanted: Vec<String>,
 ) -> Result<Vec<String>, String> {
-    let known = settings::update_remote(app, |r| {
+    let turn = Arc::clone(
+        TURNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key.to_owned())
+            .or_default(),
+    );
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = settings::update_remote(&app.state::<Core>(), |r| {
         let c = r.clients.iter_mut().find(|c| c.key == key);
         Ok(c.map(|c| {
             c.last = now();
@@ -71,19 +80,17 @@ pub fn grant(
     };
     let (tx, rx) = mpsc::channel();
     lock().push((ask.clone(), tx));
-    if let Err(e) = app.emit_to(web::MAIN, "remote-ask", &ask) {
-        log::warn!("接続の許可を画面で聞けない: {e}");
-    }
     tray::show_main(app);
+    host::tell(app, "remote-ask", &ask);
     let answer = rx.recv_timeout(ASK_WAIT);
     lock().retain(|(a, _)| a.id != ask.id);
-    let _ = app.emit_to(web::MAIN, "remote-ask-closed", ask.id);
+    host::tell(app, "remote-ask-closed", ask.id);
     let Ok(answer) = answer else {
         return Err("接続の許可がタイムアウトしました".into());
     };
     let allowed = answer.is_some();
     let permissions = answer.map(known_permissions).unwrap_or_default();
-    settings::update_remote(app, |r| {
+    settings::update_remote(&app.state::<Core>(), |r| {
         r.clients.retain(|c| c.key != key);
         r.clients.push(RemoteClient {
             key: key.to_owned(),
@@ -117,7 +124,7 @@ pub fn answer(id: u64, permissions: Answer) {
 
 /// 許した権限を、いまつないでいる口にも効かせるため、要求ごとに読み直す。
 pub fn current(app: &AppHandle, key: &str) -> Result<Vec<String>, String> {
-    let r = settings::remote(app)?;
+    let r = settings::remote(&app.state::<Core>())?;
     match r.clients.into_iter().find(|c| c.key == key) {
         Some(c) if c.allowed => Ok(c.permissions),
         Some(c) => Err(format!("「{}」からの接続は拒否されています", c.name)),

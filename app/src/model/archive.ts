@@ -1,6 +1,6 @@
 import type { ArchiveEntry, ArchiveThumb } from '../backend/types'
 import type { FormatInfo } from '../plugins/types'
-import { type Group, ICON_RATIO, type Item, NOTE_EXT } from './library'
+import { ICON_RATIO, type Item, NOTE_EXT, frameRatio } from './library'
 
 /** アーカイブの中のファイル。ライブラリの項目ではないので、編集はできない。 */
 export interface EntryItem extends Item {
@@ -18,7 +18,11 @@ const NOTE_MAX = 8 << 20
 
 export const isNoteEntry = (it: Item) => isEntry(it) && it.ext === NOTE_EXT && it.size <= NOTE_MAX
 
-export interface ArchiveFolder extends Group {
+export interface ArchiveFolder {
+  /** アーカイブの中のパス。「/」区切り */
+  id: string
+  name: string
+  parent: string | null
   files: EntryItem[]
   folders: ArchiveFolder[]
   /** サブフォルダも含めたファイルの件数 */
@@ -34,8 +38,8 @@ export interface ArchiveTree {
 
 export const entryId = (archive: string, path: string) => `${archive}!${path}`
 
-/** id が item か、その中のファイルか。 */
-export const isInside = (id: string, item: string) => id === item || id.startsWith(`${item}!`)
+/** id が指す、ライブラリの項目の id。アーカイブの中のファイルや入れ子のアーカイブなら、外側の項目。 */
+export const outerItem = (id: string) => id.split('!', 1)[0] ?? id
 
 const splitName = (file: string) => {
   const dot = file.lastIndexOf('.')
@@ -49,15 +53,13 @@ const entryItem = (archive: string, e: ArchiveEntry, formats: ReadonlyMap<string
     id: entryId(archive, e.path),
     note: false,
     name,
-    project: null,
-    group: null,
+    folder: null,
     tags: [],
     moved: 0,
     hue: 40,
-    ratio: e.encrypted ? ICON_RATIO : (f?.ratio ?? ICON_RATIO),
+    ratio: e.encrypted ? ICON_RATIO : frameRatio(f),
     ext,
     memo: '',
-    fit: f?.fit,
     archive,
     path: e.path,
     size: e.size,
@@ -70,10 +72,7 @@ const entryItem = (archive: string, e: ArchiveEntry, formats: ReadonlyMap<string
 const folderOf = (path: string, name: string, parent: string | null): ArchiveFolder => ({
   id: path,
   name,
-  project: null,
   parent,
-  touched: '',
-  mtime: 0,
   files: [],
   folders: [],
   count: 0,
@@ -135,4 +134,6 @@ export const withThumb = (it: EntryItem, t: ArchiveThumb): EntryItem =>
         thumbFailed: false,
         waveThumb: t.wave,
         ratio: t.width && t.height ? t.width / t.height : it.ratio,
+        fit: t.fit,
+        media: t.media,
       }

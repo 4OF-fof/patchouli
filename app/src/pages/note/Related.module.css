@@ -1,0 +1,257 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin-top: var(--space-24);
+  padding-top: var(--space-16);
+  border-top: 1px solid var(--line);
+  font-size: var(--fs-control);
+  line-height: var(--lh-tight);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+}
+
+.count {
+  margin-left: var(--space-8);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-regular);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.captionRow {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+
+.tally {
+  min-width: var(--space-16);
+  padding: var(--space-2) var(--space-6);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--ink-2);
+  line-height: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.why {
+  color: var(--faint);
+  font-size: var(--fs-tiny);
+}
+
+.none {
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+}
+
+.link {
+  cursor: pointer;
+}
+
+.link:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--card);
+  color: var(--ink);
+}
+
+.card[data-near] {
+  padding-right: var(--space-4);
+  border-style: dashed;
+  border-color: color-mix(in oklch, var(--accent) 40%, transparent);
+  background: transparent;
+}
+
+.card[data-broken] .name,
+.card[data-broken] .sub {
+  color: var(--warn);
+}
+
+.open {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.open:hover .name {
+  color: var(--ink);
+}
+
+.mark {
+  width: var(--h-md);
+  height: var(--h-md);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--side);
+  color: var(--muted);
+}
+
+.mark[data-small] {
+  width: var(--h-sm);
+  height: var(--h-sm);
+}
+
+.thumb {
+  height: 100%;
+}
+
+.text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-tiny);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dir {
+  flex: none;
+  display: flex;
+  color: var(--muted);
+}
+
+/* 経由したリンクの下に、そこからリンクしている項目を線でつないで並べる */
+.tree,
+.kids {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kids {
+  position: relative;
+  margin-left: calc(var(--space-8) + var(--h-sm) / 2);
+  padding-left: var(--space-16);
+}
+
+.kids::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: calc(var(--h-md) / 2 + var(--space-2));
+  left: 0;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.node {
+  position: relative;
+  width: 100%;
+  min-height: calc(var(--h-md) + var(--space-4));
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.node:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.node[data-via] {
+  color: var(--ink-3);
+  font-size: var(--fs-meta);
+}
+
+.kids .node::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(var(--space-16) * -1);
+  width: var(--space-12);
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.place {
+  margin-left: auto;
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: var(--fs-tiny);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

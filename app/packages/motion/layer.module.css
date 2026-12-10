@@ -1,0 +1,83 @@
+/*
+ * 最前面の層（dialog・popover）に出すものの出し入れ。ずれと長さは enter.ts の rise・drop と同じにする。
+ * 閉じたあとも閉じる動きのあいだは display と overlay を残して描くので、押せないようにする。
+ */
+.root {
+  --layer-in: var(--dur);
+  --layer-out: var(--dur-out);
+  transition:
+    opacity var(--layer-out) var(--ease),
+    translate var(--layer-out) var(--ease),
+    scale var(--layer-out) var(--ease),
+    display var(--layer-out) allow-discrete,
+    overlay var(--layer-out) allow-discrete;
+}
+
+.quick {
+  --layer-in: var(--dur-fast);
+  --layer-out: var(--dur-fast);
+}
+
+.root:is([open], :popover-open) {
+  transition-duration: var(--layer-in);
+}
+
+.root:not([open], :popover-open) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@starting-style {
+  .root:is([open], :popover-open) {
+    opacity: 0;
+  }
+}
+
+/* 幕のすぐ下の枠は、幕と同じ長さで動かし、縮みも付ける */
+.scrim > :is(.rise, .drop) {
+  transition:
+    translate var(--layer-out) var(--ease),
+    scale var(--layer-out) var(--ease);
+}
+
+.scrim:is([open], :popover-open) > :is(.rise, .drop) {
+  transition-duration: var(--layer-in);
+}
+
+.scrim:not([open], :popover-open) > :is(.rise, .drop) {
+  scale: var(--scale-in);
+}
+
+.root:not([open], :popover-open).rise,
+.scrim:not([open], :popover-open) > .rise {
+  translate: 0 calc(var(--rise) / 2);
+}
+
+.root:not([open], :popover-open).drop,
+.scrim:not([open], :popover-open) > .drop {
+  translate: 0 calc(var(--rise) / -2);
+}
+
+.root:not([open], :popover-open).grow {
+  scale: 0.96;
+}
+
+@starting-style {
+  .scrim:is([open], :popover-open) > :is(.rise, .drop) {
+    scale: var(--scale-in);
+  }
+
+  .root:is([open], :popover-open).rise,
+  .scrim:is([open], :popover-open) > .rise {
+    translate: 0 var(--rise);
+  }
+
+  .root:is([open], :popover-open).drop,
+  .scrim:is([open], :popover-open) > .drop {
+    translate: 0 calc(var(--rise) * -1);
+  }
+
+  .root:is([open], :popover-open).grow {
+    scale: 0.92;
+  }
+}

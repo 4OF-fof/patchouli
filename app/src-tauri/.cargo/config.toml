@@ -1,0 +1,2 @@
+[env]
+CMAKE_PROJECT_INCLUDE = { value = "core/cmake/llama.cmake", relative = true }

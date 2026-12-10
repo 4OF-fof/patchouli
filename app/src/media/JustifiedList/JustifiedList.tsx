@@ -1,0 +1,224 @@
+import { For, createEffect, createMemo, createSignal, mapArray, onCleanup, onSettled } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { type Box, flip, measure, onReflow, timing } from '@patchouli/motion'
+import { isHTMLElement, useResize, useVisibleRows } from '@patchouli/ui'
+import styles from './JustifiedList.module.css'
+
+export interface JustifiedListProps<T> {
+  /** スクロールする枠。見えている段を決めるのに使う */
+  scroll: () => HTMLElement | undefined
+  items: readonly T[]
+  /** カードの縦横比。カードが --ar に渡す値と同じにする */
+  ratio: (it: T) => number
+  /** 段の高さの目安 */
+  height: number
+  gap?: number
+  /** 項目を見分ける値。渡すと、項目が加わったときや縦横比が変わったときに、カードを前の位置から動かす */
+  key?: (it: T) => string
+  /** 一覧の外から新しく加わった項目か。前の一覧になかった項目がすべてこれに当たるときだけ動かす */
+  fresh?: (it: T) => boolean
+  children: (it: T) => JSX.Element
+}
+
+interface Row<T> {
+  items: T[]
+  /** サムネイルの高さ。名前などの分は描いてから測る */
+  h: number
+  /** 最後の段で、幅いっぱいまで伸ばさないもの。上の段と同じ高さで左に寄せる */
+  last: boolean
+}
+
+/** 前の項目がすべて同じ順のまま残り、新しい項目が加わったか中身が変わったか。絞り込みや並び順を変えたときは動かさない */
+function grows<T>(old: readonly T[], next: readonly T[], key: (it: T) => string, fresh?: (it: T) => boolean) {
+  if (old.length === next.length && old.every((x, i) => x === next[i])) return false
+  const at = new Map(next.map((it, i) => [key(it), i]))
+  const had = new Set<string>()
+  let last = -1
+  for (const it of old) {
+    const k = key(it)
+    const i = at.get(k)
+    if (i === undefined || i < last) return false
+    last = i
+    had.add(k)
+  }
+  return !fresh || next.every((it) => had.has(key(it)) || fresh(it))
+}
+
+/**
+ * 縦横比を保ったまま段の幅いっぱいに並べ、見えている所の近くの段だけを描く。
+ * 段の分け方は flex-wrap と同じ規則で求め、段の中の幅は CSS の flex に任せる。
+ * 描いていない段の高さは、サムネイルの高さに、描いた段で測った名前などの高さを足して見積もる。
+ */
+export function JustifiedList<T>(props: JustifiedListProps<T>) {
+  let root!: HTMLDivElement
+  const gap = () => props.gap ?? 8
+  const [width, setWidth] = createSignal(0)
+  let seen: readonly T[] | undefined
+  let before: Map<string, Box> | undefined
+
+  const rows = createMemo((prev: Row<T>[] = []) => {
+    const w = width()
+    if (!w) return []
+    // 並べ直す前の DOM が残っているうちに、カードの位置を覚える
+    if (props.items !== seen) {
+      if (seen && props.key && elRows.size && grows(seen, props.items, props.key, props.fresh))
+        before ??= measure(cards(), root)
+      seen = props.items
+    }
+    const hh = props.height
+    const g = gap()
+    const reuse = new Map(prev.map((r) => [r.items[0], r]))
+    const out: Row<T>[] = []
+    let line: T[] = []
+    let basis = 0
+    let ars = 0
+    const flush = (end: boolean) => {
+      const n = line.length
+      // 最後の段は上の段と同じ高さにする。その高さで幅に収まらなければ、ほかの段と同じく幅いっぱいに広げる
+      const top = out.at(-1)?.h ?? hh
+      const last = end && ars * top + g * (n - 1) < w
+      const h = last ? top : (w - g * (n - 1)) / ars
+      const old = reuse.get(line[0])
+      const same =
+        old && old.last === last && old.h === h && old.items.length === n && old.items.every((x, i) => x === line[i])
+      out.push(same ? old : { items: line, h, last })
+      line = []
+      basis = 0
+      ars = 0
+    }
+    for (const it of props.items) {
+      const ar = props.ratio(it)
+      if (line.length && basis + ar * hh + g * line.length > w) flush(false)
+      line.push(it)
+      basis += ar * hh
+      ars += ar
+    }
+    if (line.length) flush(true)
+    return out
+  })
+
+  // 測った段の高さ。段は作り直すと別のものになるので、古いものは勝手に消える
+  const sizes = new WeakMap<Row<T>, number>()
+  const [measured, setMeasured] = createSignal(0)
+  const [extra, setExtra] = createSignal(0)
+  const heightOf = (r: Row<T>) => sizes.get(r) ?? r.h + extra()
+  const offsets = createMemo(() => {
+    void measured()
+    const out = [0]
+    for (const r of rows()) out.push((out.at(-1) ?? 0) + heightOf(r) + gap())
+    return out
+  })
+  const total = () => Math.max(0, (offsets().at(-1) ?? 0) - gap())
+
+  // 幅が変わって並べ直すときは、見えている所の先頭の段の最初の項目を同じ位置に保つ。
+  // 項目は幅が変わる前に覚えておく。幅が変わるときには、上にある一覧がすでに並び直していることがあるため
+  const visible = useVisibleRows({
+    scroll: () => props.scroll(),
+    count: () => rows().length,
+    offset: (i) => offsets()[i] ?? 0,
+    key: (i) => rows()[i]?.items[0],
+    find: (it) => (it === undefined ? -1 : rows().findIndex((r) => r.items.includes(it))),
+    items: () => props.items,
+    measure: () => {
+      const w = root.clientWidth
+      if (w !== width() && rows().length) visible.hold()
+      setWidth(w)
+    },
+  })
+  const range = visible.range
+  const shown = createMemo(() => rows().slice(range()[0], range()[1]))
+  // 段は並べ直すたびに作り直すので、カードは段の外で項目ごとに作り、描いているあいだは保って新しい段へ移す。
+  // 段ごとに作ると、並べ直すたびにカードの中身（スクリプトの描くカードなど）が描き直されて、動いている途中で姿が変わる
+  const made = mapArray(
+    () => shown().flatMap((r) => r.items),
+    (it) => ({ it, el: props.children(it) }),
+  )
+  const cardOf = createMemo(() => new Map(made().map((c) => [c.it, c.el])))
+
+  const elRows = new Map<Element, Row<T>>()
+  const ro = useResize((changed) => {
+    let next: number | undefined
+    for (const [el, e] of changed) {
+      const r = elRows.get(el)
+      if (!r) continue
+      const h = e.borderBoxSize[0]?.blockSize ?? el.getBoundingClientRect().height
+      if (sizes.get(r) === h) continue
+      sizes.set(r, h)
+      next = Math.max(0, h - r.h)
+    }
+    if (next === undefined) return
+    setExtra(next)
+    setMeasured((n) => n + 1)
+  })
+  const watch = (r: Row<T>) => {
+    let el: HTMLDivElement | undefined
+    onCleanup(() => {
+      if (!el) return
+      ro.unobserve(el)
+      elRows.delete(el)
+    })
+    return (e: HTMLDivElement) => {
+      el = e
+      elRows.set(e, r)
+      ro.observe(e)
+    }
+  }
+
+  /** 描いている段のカード。段の子は項目と同じ順に並ぶ */
+  const cards = () => {
+    const key = props.key
+    const out: (readonly [string, HTMLElement])[] = []
+    if (!key) return out
+    for (const [el, r] of elRows)
+      r.items.forEach((it, i) => {
+        const c = el.children[i]
+        if (isHTMLElement(c)) out.push([key(it), c])
+      })
+    return out
+  }
+  // 並べ直したあと、カードを覚えた位置から動かす。新しく加わったカードはフェードして出す
+  createEffect(
+    () => rows(),
+    () => {
+      const from = before
+      before = undefined
+      if (from && root.isConnected) flip(cards(), root, from, { ...timing(root), appear: true })
+    },
+  )
+
+  onSettled(() => {
+    // 列の開け閉めで幅を止めたときは、止めた幅ですぐに並べ直す。並べ直すとカードを作り直すので、カードは項目で対応させる
+    onReflow(root, { lock: visible.update, items: cards })
+  })
+
+  return (
+    <div
+      ref={(el) => {
+        root = el
+        visible.list(el)
+      }}
+      class={styles.root}
+      data-reflow
+      style={{
+        height: `${total()}px`,
+        '--hh': `${props.height}px`,
+        '--gap': `${gap()}px`,
+      }}
+    >
+      <div class={styles.rows} style={{ top: `${offsets()[range()[0]] ?? 0}px` }}>
+        <For each={shown()}>
+          {(r) => (
+            <div
+              ref={watch(r)}
+              class={styles.row}
+              data-last={r.last || undefined}
+              style={r.last ? { '--row-h': `${r.h}px` } : undefined}
+            >
+              <For each={r.items}>{(it) => <>{cardOf().get(it)}</>}</For>
+            </div>
+          )}
+        </For>
+      </div>
+    </div>
+  )
+}

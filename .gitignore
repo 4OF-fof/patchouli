@@ -5,12 +5,15 @@
 /example/dev-library/
 /example/dev-plugins/
 /example/dev-zips/
-# 開発中のアプリの設定
+# 開発中のアプリの設定と、開いていたタブとサイドバーのピン
 /example/dev-settings.json
+/example/dev-state.sqlite*
 # 負荷を調べるための大きなライブラリ（scripts/dev-library.ts --stress で作る）
 /example/stress-library/
-# 自動分類の llama.cpp とモデル
+# 自動分類のモデル
 /example/dev-embed/
+/example/dev-plugin-models/
+/example/dev-plugin-work/
 # 例のプラグインのビルド
 /example/target/
 /example/*/dist/

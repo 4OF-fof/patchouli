@@ -5,7 +5,7 @@ wit_bindgen::generate!({
         package local:archive;
 
         world archive {
-            include patchouli:plugin/archive-role@0.13.1;
+            include patchouli:plugin/archive-role@0.21.0;
         }
     ",
     path: "../sdk/wit",
@@ -192,7 +192,13 @@ fn zip_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
         if wanted.done() {
             break;
         }
-        let name = name_of(a.by_index_raw(i).map_err(text)?.name_raw());
+        let name = {
+            let e = a.by_index_raw(i).map_err(text)?;
+            if e.is_dir() || e.is_symlink() {
+                continue;
+            }
+            name_of(e.name_raw())
+        };
         if let Some(out) = wanted.take(&name) {
             copy(&mut a.by_index(i).map_err(text)?, &out)?;
         }
@@ -215,18 +221,25 @@ fn seven_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
     let mut r = ArchiveReader::new(Source::new(f), Password::empty()).map_err(seven_error)?;
     let a = r.archive();
     let mut left = vec![0usize; a.blocks.len()];
-    let mut block_of = HashMap::new();
-    for (e, block) in a.files.iter().zip(&a.stream_map.file_block_index) {
-        let Some(block) = *block else { continue };
-        block_of.insert(e.name.clone(), block);
-        if clean(&e.name).is_some_and(|p| wanted.0.contains_key(&p)) {
-            left[block] += 1;
+    let mut seen = HashSet::new();
+    // 同じ名前のファイルが別のブロックにもあることがあるので、名前でなく a.files の中のアドレスで見分ける
+    let mut marks = HashMap::new();
+    for (e, &block) in a.files.iter().zip(&a.stream_map.file_block_index) {
+        let take = !e.is_directory
+            && !e.is_anti_item
+            && clean(&e.name).is_some_and(|p| wanted.0.contains_key(&p) && seen.insert(p));
+        if take && let Some(b) = block {
+            left[b] += 1;
         }
+        marks.insert(std::ptr::from_ref(e).addr(), (block, take));
     }
     let mut failed = None;
     r.for_each_entries_with_decision(|e, data| {
-        let block = block_of.get(&e.name).copied();
-        if let Some(out) = wanted.take(&e.name) {
+        let (block, take) = marks
+            .get(&std::ptr::from_ref(e).addr())
+            .copied()
+            .unwrap_or_default();
+        if take && let Some(out) = wanted.take(&e.name) {
             if let Err(message) = copy(data, &out) {
                 failed = Some(message);
                 return Ok(EntryDecision::Stop);
@@ -269,7 +282,11 @@ fn rar_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
     a.extract_with_control(ArchiveReadOptions::new(), |m| {
         Ok(if wanted.done() {
             ExtractionDecision::Stop
-        } else if m.meta.is_directory || m.meta.is_redirection {
+        } else if m.meta.is_directory
+            || m.meta.is_redirection
+            || m.meta.is_split_before
+            || m.meta.is_split_after
+        {
             ExtractionDecision::Skip
         } else if let Some(out) = wanted.take(&name_of(&m.meta.name)) {
             ExtractionDecision::Extract(Box::new(BufWriter::with_capacity(CHUNK, Output(out))))

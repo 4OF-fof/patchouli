@@ -1,0 +1,139 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.list {
+  --sort-z: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.tab {
+  position: relative;
+  height: var(--h-md);
+  flex: none;
+  display: flex;
+  border-radius: var(--radius-md);
+  color: var(--ink-2);
+}
+.seg {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  border-radius: inherit;
+}
+.seg:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.tab[data-current] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.main,
+.part {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-4) 0 var(--space-8);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.main:focus-visible,
+.part:focus-visible {
+  outline-offset: -2px;
+}
+.main svg,
+.part svg {
+  flex: none;
+  color: var(--ink-3);
+}
+/* 分割したワークスペースは、ペインの数だけ均等に分ける。操作していないペインは薄くする */
+.parts {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+}
+.part {
+  flex: 1 1 0;
+  gap: var(--space-6);
+  border-radius: 0;
+}
+.part:first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+.part + .part {
+  box-shadow: inset 1px 0 var(--line-strong);
+}
+.tab[data-current] .part[aria-selected='true'] {
+  background: var(--hover);
+}
+.tab[data-current] .part[aria-selected='false'] {
+  color: var(--muted);
+}
+.tab[data-current] .part[aria-selected='false'] svg {
+  color: var(--faint);
+}
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.close {
+  flex: none;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  margin-right: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  visibility: hidden;
+}
+.seg:hover .close,
+.seg[data-current] .close,
+.close:focus-visible {
+  visibility: visible;
+}
+.close:hover {
+  background: var(--card);
+  color: var(--ink);
+}
+.add {
+  width: 100%;
+  height: var(--h-md);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.add:hover {
+  background: var(--hover);
+  color: var(--ink);
+}

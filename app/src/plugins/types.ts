@@ -1,28 +1,31 @@
-/* プラグインの形。plugin.json と、Rust 側（src-tauri/src/plugin/）から届くもの。Rust 側と合わせる。 */
+/* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { CoverOn, Deps, Detail, Fit, Media, Part, Permission, SettingValue } from '../../plugins/sdk'
-import type { ToastLevel } from '../components/overlay/Toast/Toast'
+import type { Deps, Detail, Json, LinkApi, On, Permission, SettingValue, Targets, Type } from '../../plugins/sdk'
+import type { Item } from '../model/library'
+import type { IconRef, ToastLevel } from '@patchouli/ui'
+import type { UiApi } from './ui'
 
 export type {
+  ItemCap,
   CommandDep,
-  CoverDecl,
-  CoverOn,
   Deps,
-  Fit,
-  FormatDecl,
-  LinkDecl,
   Manifest,
-  Media,
-  MenuDecl,
-  NotesDecl,
-  Part,
+  On,
   Permission,
   PluginDep,
   Probe,
-  ScreenDecl,
   SettingValue,
-  SlashDecl,
+  Type,
 } from '../../plugins/sdk'
+
+/** サムネイルの表示方法。WASM の thumbnail が返す。 */
+export type Fit = 'center' | 'top' | 'contain'
+
+/** 本体がそのまま出す種類。WASM の thumbnail が返す。 */
+export type Media = 'image' | 'video' | 'audio'
+
+/** 受け持つ機能。 */
+export type Part = 'thumbnail' | 'view' | 'hover' | 'details' | 'embed' | 'excerpt' | 'waveform' | 'archive'
 
 export type By = 'wasm' | 'script'
 
@@ -33,10 +36,10 @@ export type By = 'wasm' | 'script'
 export type MenuOutput =
   | { toast: string; level?: ToastLevel }
   | { overlay: { title?: string; rows: Detail[] } }
-  | { screen: { id: string } }
+  | { screen: { id: string; state?: Json } }
 
-/** 受け持つもの。formats の Part に、plugin.json の menu の右クリックメニューを足したもの。 */
-export type CapPart = Part | 'menu'
+/** 受け持つもの。formats の Part に、右クリックメニューと link の WASM が受け持つものを足したもの。 */
+export type CapPart = Part | 'menu' | 'link-thumbnail' | 'link-details' | 'link-excerpt' | 'inspect' | 'call' | 'job'
 
 export interface Cap {
   part: CapPart
@@ -50,30 +53,46 @@ export interface UiRef {
 
 export interface FormatInfo {
   ext: string
-  label: string
-  ratio: number
-  fit: Fit
   /** 受け持つプラグイン。本体が読む形式にはない。 */
   plugin?: string
+  /** 受け持つプラグインの名前。形式の名前として出す。 */
+  name: string
   thumbnail: boolean
-  uiThumbnail?: UiRef
-  media?: Media
-  uiHover?: UiRef
-  uiEmbed?: UiRef
+  /** WASM の view が、詳細に出す画像を作る。 */
+  decoded?: boolean
+  /** 受け持つプラグインのスクリプト。mount・thumb・hover・embed を書き出していれば使う。 */
+  module?: string
+  /** スクリプトが thumb を書き出している。一覧のカードの画像をスクリプトが描く。 */
+  scriptThumb?: boolean
   /** アーカイブとして中のファイルを一覧できる。 */
   archive?: boolean
   /** 本体が読むショートカット。URL ごとに受け持つものが描く。 */
   link?: boolean
+  /** フォルダの種類のアイコン。スクリプトの kinds から読む。 */
+  icon?: IconRef
+  /** 拡張フォルダ（中を素材として扱うフォルダ）の種類。項目の形式ではなく、種類の表示名・アイコン・詳細表示に使う。 */
+  assets?: boolean
 }
 
 /** URL のホスト名ごとに受け持つプラグイン。 */
 export interface LinkInfo extends UiRef {
   host: string
-  parts: Part[]
 }
 
-/** コードブロックを描くもの。app は本体で、WASM のないコア機能だけが使う。 */
-export type CodeBy = 'wasm' | 'script' | 'app'
+/** スクリプトを持つプラグイン。画面・カード・/ メニューの項目は、スクリプトの書き出しから読む。 */
+export interface ScriptInfo extends UiRef {
+  name: string
+  types: Type[]
+  /** plugin.json の folder の handles（中に素材を置く拡張フォルダの種類）。 */
+  folders?: string[]
+  /** plugin.json の item の kinds（フォルダの素材として読む種類）。 */
+  items?: string[]
+  /** スクリプトを書き換えると変わる印。コア機能は空。 */
+  stamp: string
+}
+
+/** コードブロックを描くもの。app は本体で、WASM もスクリプトもないコア機能だけが使う。 */
+export type CodeBy = 'wasm' | 'script'
 
 /** コードブロックの言語ごとに描くもの。module は、スクリプトが描くときの ES モジュール。 */
 export interface CodeInfo {
@@ -87,33 +106,30 @@ export interface CodeInfo {
 export interface SlashInfo {
   plugin: string
   label: string
-  icon?: string
+  icon: IconRef
   keys: string
   insert: string
 }
 
-/** ノートに足すもの。core は、有効なコア機能の ID。 */
+/** ノートに足すもの。 */
 export interface NotesInfo {
   code: CodeInfo[]
   slash: SlashInfo[]
-  core: string[]
-}
-
-/** プラグインが概要に足すカード。card は plugin.json の covers の id。 */
-export interface CoverInfo extends UiRef {
-  card: string
-  label: string
-  note: string
-  on: CoverOn[]
-  multiple: boolean
 }
 
 /** プラグインが足す画面。 */
 export interface ScreenInfo extends UiRef {
   id: string
   label: string
-  icon?: string
-  place: boolean
+  icon: IconRef
+  /** アプリとしてサイドバーの上段に出すか。 */
+  app: boolean
+  /** タブで開けるか。false ならアプリと同じく画面を 1 つだけ持つ。 */
+  tab: boolean
+  /** フォルダの右クリックメニューに出す項目名。 */
+  folderMenu?: string
+  /** 拡張フォルダの画面なら、その種類（<プラグイン ID>/<名前>）。 */
+  folder?: string
 }
 
 export interface Problem {
@@ -133,8 +149,13 @@ export type Setting = {
 } & (
   | { kind: 'toggle' }
   | { kind: 'number'; min?: number | null; max?: number | null; step?: number | null }
-  | { kind: 'text' }
+  /** multiline なら複数行の入力欄。 */
+  | { kind: 'text'; multiline?: boolean }
   | { kind: 'choice'; choices: { value: string; label: string }[] }
+  /** 端末ごとに OS の資格情報の保管庫に入れる文字列。画面では伏せて出す。 */
+  | { kind: 'secret' }
+  /** ライブラリのフォルダの ID。空文字列は none（省略時は「フォルダなし」）の選択肢。 */
+  | { kind: 'folder'; none?: string | null; types?: (string | null)[] }
 )
 
 export type PluginState = 'active' | 'missing' | 'broken' | 'blocked' | 'disabled'
@@ -146,28 +167,44 @@ export interface PluginStatus {
   recorded?: string
   source?: PluginSource
   description: string
+  /** プラグイン自体のアイコンの名前。 */
+  icon?: string
+  /** plugin.json の icons のうち使えるもの。名前 → data URL。 */
+  icons?: Record<string, string>
   builtin: boolean
   dev: boolean
   enabled: boolean
   state: PluginState
-  required: Deps
-  optional: Deps
+  /** plugin.json に書いた type。 */
+  types: Type[]
+  /** plugin.json の dependencies。 */
+  dependencies: Deps
   via: Via[]
+  /** WASM が受け持つもの。 */
   caps: Cap[]
   formats: string[]
   /** 受け持つ URL のホスト名。 */
-  links?: string[]
-  /** 足す画面の名前。 */
-  screens?: string[]
-  /** 概要に足すカードの名前。 */
-  covers?: string[]
+  links: string[]
+  /** item の inspect の対象の拡張子。 */
+  inspects: string[]
   /** 描くコードブロックの言語。 */
-  code?: string[]
-  permissions?: Permission[]
+  code: string[]
+  /** フォルダの素材として読む種類。 */
+  kinds: string[]
+  /** 中に素材を置く拡張フォルダの種類。 */
+  folders: string[]
+  /** 右クリックメニューの対象。 */
+  menu?: Targets
+  /** フックの対象。 */
+  hook?: Targets
+  /** フックが動くとき。 */
+  on: On[]
+  /** plugin.json の permissions。item・folder が前提とする権限も含む。 */
+  permissions: Permission[]
   /** スクリプトを持つか。持つものは本体と同じ権限で動く。 */
-  script?: boolean
-  /** plugin.json の fetch に書いたホスト名。 */
-  fetch?: string[]
+  script: boolean
+  /** plugin.json の fetch に書いたホスト名と、接続先にする設定（「設定：{ラベル}」）。 */
+  fetch: string[]
   settings: Setting[]
   problems: Problem[]
   /** GitHub から入れたときの、リリースのタグ。 */
@@ -175,6 +212,16 @@ export interface PluginStatus {
   /** 調べて分かった、最新のリリースのタグ。 */
   latest?: string
   prerelease?: boolean
+}
+
+/** 素材を開けないときに、原因として出すプラグイン。 */
+export type Blocker = Pick<PluginStatus, 'id' | 'name' | 'dev' | 'state'>
+
+/** 一覧のカードとホバー表示で、素材を受け持つスクリプトとそれに渡す API。 */
+export interface ItemUiHost {
+  ui?: (item: Item, ui: UiRef) => { url: string; api: UiApi }
+  /** ショートカットが指す URL の hover を受け持つ links のスクリプト。 */
+  link?: (item: Item) => Promise<{ url: string; api: LinkApi } | undefined>
 }
 
 /** 入れる前に見せる、プラグインができること。 */
@@ -193,25 +240,35 @@ export interface Prepared {
   /** 入っているものより増えたもの。初めて入れるときは全部。 */
   added: Risk
   first: boolean
+  /** いま使っているものと競合する値。 */
+  clashes: Clash[]
 }
 
 export interface PluginReport {
   plugins: PluginStatus[]
   commands?: CommandStatus[]
-  /** 複数のプラグインが受け持っているため、どれも使っていない形式。plugins はプラグインの id。 */
   conflicts?: Conflict[]
-  /** 複数のプラグインが受け持っているため、どれも使っていないホスト名。 */
-  linkConflicts?: LinkConflict[]
 }
 
+/** 競合を選べる欄。item の files・links と note の handles。 */
+export type ConflictType = 'files' | 'links' | 'note'
+
+/** 複数のプラグインが扱う handles の値。plugins はプラグインの id で、選んでいなければ先頭のもの（後から入れたもの）を使う。 */
 export interface Conflict {
-  ext: string
+  type: ConflictType
+  value: string
   plugins: string[]
+  /** 使っているもの。 */
+  chosen: string
+  /** 利用者が選んだもの。 */
+  picked: boolean
 }
 
-export interface LinkConflict {
-  host: string
-  plugins: string[]
+/** 入れようとしているものが、いま使っているもの（with）と競合する値。 */
+export interface Clash {
+  type: ConflictType
+  value: string
+  with: string
 }
 
 export interface CommandStatus {
@@ -238,6 +295,8 @@ export interface ItemDetails {
 export interface MenuEntry {
   id: string
   label: string
+  /** plugin.json の icons の名前か、アプリ本体のアイコン名 */
+  icon?: string
 }
 
 /** プラグイン 1 つが右クリックメニューに足す項目。 */
@@ -250,7 +309,8 @@ export type ItemView =
   | { kind: 'image'; url?: string }
   | { kind: 'video' }
   | { kind: 'audio' }
-  | { kind: 'ui'; plugin: string; url: string }
+  /** fallback は、スクリプトの mount が false を返したときに出すもの。 */
+  | { kind: 'ui'; plugin: string; url: string; fallback?: () => Promise<ItemView | null> }
   /** ファイルが指す URL。ui があれば links のプラグインが描き、なければページをそのまま出す。 */
   | { kind: 'link'; url: string; ui?: { plugin: string; url: string } }
   /** アーカイブの中のノート。読み取り専用で表示する。 */
@@ -271,4 +331,6 @@ export interface PluginActions {
   remove?: (id: string) => Promise<void>
   setSetting?: (id: string, key: string, value: SettingValue) => Promise<void>
   setEnabled?: (id: string, dev: boolean, enabled: boolean) => Promise<void>
+  /** 競合した値に使うものを選ぶ。plugin がなければ選んだものを外す。 */
+  setChoice?: (type: ConflictType, value: string, plugin?: string) => Promise<void>
 }

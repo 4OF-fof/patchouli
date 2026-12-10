@@ -1,67 +1,90 @@
-import { type Accessor, createMemo, createResource, createSignal } from 'solid-js'
-import type { NewNote, OpenOptions, OwnApi } from '../../plugins/sdk'
-import type { Backend, ItemPatch, PluginWork } from '../backend'
-import type { UrlPreview } from '../components/editor/NoteEditor/NoteEditor'
-import type { HoverHost } from '../components/media/HoverPreview/HoverPreview'
-import type { Selection } from '../components/media/Selection/Selection'
-import type { MenuAt } from '../components/media/Thumb/Thumb'
-import type { Blocker } from '../components/media/Unsupported/Unsupported'
-import { asNewTab } from '../components/nav/TabPane/newTab'
-import { Toast, type ToastLevel } from '../components/overlay/Toast/Toast'
+import { type Accessor, createEffect, createMemo, createSignal, getOwner, runWithOwner } from 'solid-js'
+import type { Band, FolderItemPage, Json, OpenOptions, PageApi, PickOptions, Side } from '../../plugins/sdk'
+import type { Backend, PluginWork } from '../backend'
+import type { UrlPreview } from '../editor/NoteEditor'
+import type { Selection } from './selection'
+import type { OpenIn } from '../shell/tabs/newTab'
+import { Presence } from '@patchouli/motion'
+import { type Host, HostProvider, Toast, type ToastInit, type ToastLevel, useDelayed } from '@patchouli/ui'
+import { Picker } from '../shell/search/Picker'
 import { type Item, type Library, type Suggestion, withChanged, withSuggestions } from '../model/library'
 import { flush as flushWrites } from '../model/persist'
 import { BUILTIN_NOTES } from '../plugins/builtin'
-import type { MenuGroup, ScreenInfo } from '../plugins/types'
-import type { BarRequest } from '../screens/AppBar'
-import type { CardHost } from '../screens/Detail/pluginCards'
-import { noteSyntax as syntaxFor } from '../screens/Note/code'
-import { embedOf as embedFor } from '../screens/Note/embed'
-import { PluginScreen } from '../screens/Plugin/PluginScreen'
+import { type PluginItems, createPluginItems } from '../plugins/libraryItem'
+import { type UiApi, type UiItem, uiItemOf } from '../plugins/ui'
+import { isFolderItem } from '../model/folder'
+import { NO_OWN, NO_PAGE } from '../plugins/ops'
+import { clashTarget } from '../plugins/labels'
+import type { Blocker, ItemUiHost, MenuGroup, PluginStatus, ScreenInfo } from '../plugins/types'
+import type { SmartFolder } from '../model/smartFolder'
+import type { View } from './view'
+import { noteSyntax as syntaxFor } from '../editor/codeView'
+import { embedOf as embedFor } from '../editor/embed'
 import { messageOf } from './notice'
-import { LABEL, type View } from './view'
 
-/** 設定と残した値を持てないときに、プラグインの画面に渡す窓口。 */
-const NO_OWN: OwnApi = {
-  settings: async () => ({}),
-  setSetting: async () => {},
-  getData: async () => undefined,
-  setData: async () => {},
+// プラグインを読み直すときに待つもの
+const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.length + w.inspections.length : 0)
+
+/** 読み直した一覧のうち、中身が前と同じものは前のものを使う。変わっていない画面を作り直さないため */
+const sameAs = <T,>(prev: readonly T[], next: T[]): T[] => {
+  const was = new Map(prev.map((p) => [JSON.stringify(p), p]))
+  return next.map((n) => was.get(JSON.stringify(n)) ?? n)
 }
-
-const workCount = (w?: PluginWork) => (w ? w.thumbnails.length + w.waveforms.length : 0)
 
 /** 待っている書き込みを終えてから読み込み直す。 */
 export const reload = () => void flushWrites().finally(() => window.location.reload())
 
-export const openWith = (opts: OpenOptions | undefined, open: () => void) => (opts?.newTab ? asNewTab(open) : open())
+const screenView = (s: ScreenInfo, from: 'menu' | 'screen', items: string[], state?: Json): View => ({
+  s: 'screen',
+  plugin: s.plugin,
+  id: s.id,
+  from,
+  ...(items.length && { items }),
+  ...(state !== undefined && { state }),
+})
 
 export interface PluginsDeps {
   backend: Backend
+  /** 画面が読む形のライブラリ。 */
   lib: Accessor<Library>
+  /** ライブラリの値。作り直したものを setLib に渡す */
+  value: Accessor<Library>
   setLib: (l: Library) => void
   screens: Accessor<ScreenInfo[]>
   setScreens: (s: ScreenInfo[]) => void
-  setPinnedProjects: (n: string[]) => void
-  setPinnedTags: (t: string[]) => void
+  setSmartFolders: (f: SmartFolder[]) => void
   selection: Selection
-  screenOfView: (v: View & { s: 'screen' }) => ScreenInfo | undefined
-  go: (v: View) => void
-  openItem: (id: string) => void
-  addNoteWith: (n: NewNote) => Promise<Item | undefined>
-  editItem: (id: string, change: Partial<Item>, patch: ItemPatch) => void
-  setTags: (id: string, tags: string[]) => void
-  renameItem: (id: string, name: string) => void
+  go: (v: View, o?: OpenIn) => void
+  /** 素材かノートを開く画面。 */
+  itemView: (id: string) => View | undefined
+  /** 重ねて表示で開く。 */
+  peekItem: (id: string) => void
+  peekOpen: (v: View) => void
   /** 読み込み直したライブラリに重ねる自動分類の提案。 */
   suggestions: () => Record<string, Suggestion> | undefined
-  setBarRequest: (r: BarRequest) => void
-  notify: (message: string, level: ToastLevel) => void
+  notify: (message: string, level: ToastLevel, more?: Pick<ToastInit, 'action'>) => void
   failOpen: (e: unknown) => void
+  /** いま操作しているウィンドウ。プラグインが出す素材選びをそこに出す。 */
+  hostNow: () => Host
+}
+
+/** anchor はメニューを開いたボタン。開いている間にもう一度押すと閉じる。 */
+export interface MenuAt {
+  x: number
+  y: number
+  anchor?: Element
+  /** 一覧のカードから開いたとき。一覧で効くショートカットをメニューに出す */
+  list?: boolean
+  /** メニューを出さずに、名前の変更から始める */
+  rename?: boolean
 }
 
 /** プラグインの右クリックのメニュー・画面・読み込み直しと形式の衝突の知らせ。 */
 export function createPlugins(d: PluginsDeps) {
-  const { backend, lib, setLib, screens, setScreens, setPinnedProjects, setPinnedTags, selection, screenOfView } = d
-  const { go, openItem, addNoteWith, editItem, setTags, renameItem, setBarRequest, notify, failOpen } = d
+  const { backend, lib, value, setLib, screens, setScreens, setSmartFolders, selection } = d
+  const { go, notify, failOpen } = d
+  const openWith = (v: View, opts: OpenOptions | undefined) =>
+    opts?.peek ? d.peekOpen(v) : go(v, { newTab: opts?.newTab })
   const copy = (text: string, done: string) =>
     navigator.clipboard.writeText(text).then(
       () => notify(done, 'success'),
@@ -75,8 +98,8 @@ export function createPlugins(d: PluginsDeps) {
       setMenu(undefined)
       return
     }
-    const ids = selection.has(id) ? selection.ids() : [id]
-    if (!selection.has(id)) selection.clear()
+    const ids = selection.has(id) && !at.rename ? selection.ids() : [id]
+    if (!selection.has(id) && !at.rename) selection.clear()
     const m = { ids, ...at }
     setMenu(m)
     setMenuPlugins(undefined)
@@ -93,7 +116,7 @@ export function createPlugins(d: PluginsDeps) {
       ?.items.find((e) => e.id === entry)?.label
     return backend.runItemMenu?.(ids, plugin, entry).then(
       (r) => {
-        if (r.items.length) setLib(withChanged(lib(), r.items, []))
+        if (r.items.length) setLib(withChanged(value(), r.items, []))
         if (r.copy !== undefined)
           navigator.clipboard
             .writeText(r.copy)
@@ -104,40 +127,93 @@ export function createPlugins(d: PluginsDeps) {
         } else if (r.output && 'toast' in r.output) notify(r.output.toast, r.output.level ?? 'info')
         else if (r.saved) notify(`「${r.saved}」に書き出しました`, 'success')
         if (r.output && 'overlay' in r.output)
-          setMenuResult({ title: r.output.overlay.title ?? label ?? 'プラグインの結果', rows: r.output.overlay.rows })
+          setMenuResult({ title: r.output.overlay.title ?? label ?? '実行結果', rows: r.output.overlay.rows })
         if (r.output && 'screen' in r.output) {
-          const { id } = r.output.screen
-          const s = screens().find((x) => x.plugin === plugin && x.id === id)
-          if (s) openScreen(s, ids)
-          else notify(`プラグインの画面「${id}」が見つかりません`, 'error')
+          const { id, state } = r.output.screen
+          const s = screens().find((x) => x.plugin === plugin && x.id === id && !x.folder)
+          if (s) go(screenView(s, 'menu', ids, state))
+          else notify(`プラグイン画面「${id}」が見つかりません`, 'error')
         }
       },
       (e: unknown) => notify(`プラグインの処理に失敗しました：${messageOf(e)}`, 'error'),
     )
   }
 
-  const pluginScreen = (v: View & { s: 'screen' }) => {
-    const s = screenOfView(v)
-    return (
-      <PluginScreen
-        lib={lib()}
-        url={s && backend.uiUrl?.(s)}
-        screen={v.id}
-        targets={v.targets ?? []}
-        label={s?.label ?? LABEL.screen}
-        own={backend.ownApi?.(v.plugin) ?? NO_OWN}
-        onOpen={(id, o) => openWith(o, () => openItem(id))}
-        onOpenTag={(tag, o) => openWith(o, () => go({ s: 'tag', tag }))}
-        onOpenProject={(name, o) => openWith(o, () => go({ s: 'project', name }))}
-        onCreateNote={addNoteWith}
-        onBody={(id, body) => editItem(id, { body }, { body })}
-        onTags={setTags}
-        onRename={renameItem}
-      />
-    )
+  const [picking, setPicking] = createSignal<{ opts: PickOptions; host: Host; resolve: (ids: string[]) => void }>()
+  const pickItems = (opts?: PickOptions) =>
+    new Promise<string[]>((resolve) => {
+      picking()?.resolve([])
+      setPicking({ opts: opts ?? {}, host: d.hostNow(), resolve })
+    })
+  const picked = (ids: string[]) => {
+    const p = picking()
+    setPicking(undefined)
+    p?.resolve(ids)
   }
-  const openScreen = (s: ScreenInfo, targets: string[]) =>
-    go({ s: 'screen', plugin: s.plugin, id: s.id, ...(targets.length && { targets }) })
+  /** プラグインの api.pickItems で出す素材選び。 */
+  const itemPicker = () => (
+    <Presence when={picking()} keyed>
+      {(p) => (
+        <HostProvider value={() => p.host}>
+          <Picker
+            lib={lib()}
+            search={backend.search}
+            pick={{ title: p.opts.title, exts: p.opts.exts, multiple: p.opts.multiple }}
+            onPick={(it) => picked([it.id])}
+            onPickMany={(its) => picked(its.map((it) => it.id))}
+            onClose={() => picked([])}
+          />
+        </HostProvider>
+      )}
+    </Presence>
+  )
+  /** プラグインの WASM と、そのプラグインの画面を開く口。open は拡張フォルダを開く所で、画面は自分のペインに開くものを渡す。 */
+  const pageOf = (plugin: string, open: (v: View, opts: OpenOptions | undefined) => void = openWith): PageApi => ({
+    ...(backend.pageApi?.(plugin) ?? NO_PAGE),
+    openScreen: (id, opts) => {
+      const s = screens().find((x) => x.plugin === plugin && x.id === id && !x.folder)
+      if (!s) throw new Error(`プラグイン画面「${id}」が見つかりません`)
+      openWith(screenView(s, 'screen', opts?.items ?? [], opts?.state), s.tab ? opts : undefined)
+    },
+    openFolder: (id, opts) => {
+      if (!d.lib().folderBy.has(id)) throw new Error(`ID「${id}」のフォルダが見つかりません`)
+      open({ s: 'folder', id, ...(opts?.state !== undefined && { state: opts.state }) }, opts)
+    },
+    open: (id, opts) => {
+      const to = d.itemView(id)
+      if (!to) throw new Error(`項目「${id}」が見つかりません`)
+      if (opts?.peek) d.peekItem(id)
+      else open(to, opts)
+    },
+    openTag: (tag, opts) => open({ s: 'tag', tag }, opts),
+    openSettings: (opts) => {
+      const p = statuses().find((x) => x.id === plugin)
+      if (!p) throw new Error(`プラグイン「${plugin}」が見つかりません`)
+      open({ s: 'plugin', id: p.id, dev: p.dev, name: p.name }, opts)
+    },
+    pickItems,
+    inspection: async (id) => {
+      const s = (await backend.itemInspections?.(id))?.find((x) => x.plugin === plugin)
+      return s && { rows: s.rows, ...(s.data !== undefined && { data: s.data }) }
+    },
+    toast: (message, opts) => notify(message, opts?.level ?? 'info', opts?.action && { action: opts.action }),
+  })
+  // プラグインに渡す項目の一覧は、初めて使うときに作り、アプリを閉じるまで持つ
+  const owner = getOwner()
+  let made: PluginItems | undefined
+  const pluginItems = () => (made ??= runWithOwner(owner, () => createPluginItems(lib())))
+  const itemsApi = {
+    libraryItems: () => [...pluginItems().all()],
+    findItem: (id: string) => pluginItems().find(id),
+    onItemsChange: (fn: () => void) => pluginItems().onChange(fn),
+  }
+  /** フォルダの素材の詳細表示に足す口。 */
+  const folderItemPage = (plugin: string, band: Band, side: Side): FolderItemPage => ({
+    ...pageOf(plugin),
+    ...itemsApi,
+    band,
+    side,
+  })
   const embedHost = () => ({
     format: (ext: string) => lib().formats.get(ext),
     view: backend.itemView,
@@ -157,10 +233,10 @@ export function createPlugins(d: PluginsDeps) {
     ])
     return { title: page?.title, thumb }
   }
-  /** 設定に合わせて、内蔵ブラウザ（新しい画面）か既定のアプリで開く。 */
-  const openUrl = async (url: string) => {
+  /** 設定に合わせて、内蔵ブラウザか既定のアプリで開く。内蔵ブラウザの画面は web で開く。 */
+  const openUrl = async (url: string, web: (v: View) => void = go) => {
     const s = await backend.appSettings?.get().catch(() => undefined)
-    if (s?.linkOpen === 'builtin' || !backend.openUrl) go({ s: 'web', url })
+    if (s?.linkOpen === 'builtin' || !backend.openUrl) web({ s: 'web', url })
     else await backend.openUrl(url).catch(failOpen)
   }
 
@@ -174,22 +250,36 @@ export function createPlugins(d: PluginsDeps) {
       fetch: backend.pluginFetch,
     })
   })
-  const cardHost = createMemo((): CardHost => {
-    plugged()
-    return {
-      cards: backend.covers?.() ?? [],
-      url: (ui) => backend.uiUrl?.(ui),
-      own: (p) => backend.ownApi?.(p) ?? NO_OWN,
-      open: (id, o) => openWith(o, () => openItem(id)),
-      openTag: (tag, o) => openWith(o, () => go({ s: 'tag', tag })),
-    }
-  })
+  /** プラグインをその場で読み直せないとき、アプリ全体の再読み込みを促す知らせ */
+  const [stale, setStale] = createSignal(false)
+  const reloadNotice = () => (
+    <Presence when={stale()}>
+      {() => (
+        <Toast
+          toast={{
+            level: 'info',
+            icon: 'reload',
+            message: 'プラグインの変更は、再読み込み後に反映されます',
+            action: { label: '再読み込み', run: reload },
+          }}
+          onDismiss={() => setStale(false)}
+        />
+      )}
+    </Presence>
+  )
   const [reloading, setReloading] = createSignal<{ step: 'ask' | 'wait' | 'load'; work?: number; quiet?: boolean }>()
+  // すぐ終わる読み込みで画面を暗くしないよう、読み込んでいるあいだの表示は時間がかかったときだけ出す
+  const slowLoad = useDelayed(() => reloading()?.step === 'load' && !reloading()?.quiet, '--delay-busy')
+  /** 出している再読み込みの表示 */
+  const shownReload = () => {
+    const r = reloading()
+    return r && (r.step !== 'load' || slowLoad()) ? r : undefined
+  }
   let answer: ((a: 'wait' | 'stop') => void) | undefined
   /** quiet のときは、読み込んでいるあいだの表示を出さない。 */
   const reloadPlugins = async (quiet?: boolean) => {
     if (!backend.reloadPlugins) {
-      reload()
+      setStale(true)
       return
     }
     if (reloading()) return
@@ -202,19 +292,15 @@ export function createPlugins(d: PluginsDeps) {
       wait = a === 'wait'
     }
     setReloading({ step: wait && work > 0 ? 'wait' : 'load', quiet })
-    const poll = window.setInterval(() => {
-      if (reloading()?.step === 'wait')
-        void backend
-          .pluginWork?.()
-          .then((w) => reloading()?.step === 'wait' && setReloading({ step: 'wait', work: workCount(w) }))
-    }, 500)
+    const stopWork = backend.watchWork?.(
+      (w) => reloading()?.step === 'wait' && setReloading({ step: 'wait', work: workCount(w) }),
+    )
     try {
       const o = await backend.reloadPlugins(wait)
       const suggestions = d.suggestions()
       setLib(suggestions ? withSuggestions(o.lib, suggestions) : o.lib)
-      setScreens(o.screens ?? [])
-      setPinnedProjects(o.pinnedProjects)
-      setPinnedTags(o.pinnedTags)
+      setScreens(sameAs(screens(), o.screens ?? []))
+      setSmartFolders(o.smartFolders)
       setPlugged(plugged() + 1)
       if (o.problems.length) {
         console.warn('読めなかったもの', o.problems)
@@ -223,17 +309,14 @@ export function createPlugins(d: PluginsDeps) {
     } catch (e) {
       notify(`プラグインの読み込みに失敗しました：${e instanceof Error ? e.message : String(e)}`, 'error')
     } finally {
-      clearInterval(poll)
+      stopWork?.()
       setReloading(undefined)
     }
   }
 
+  const openPlugin = (p: Blocker) => go({ s: 'plugin', id: p.id, dev: p.dev, name: p.name })
   const blockerOf = async (ext: string): Promise<Blocker | undefined> => {
     const report = await backend.plugins()
-    const clash = report.conflicts?.find((c) => c.ext === ext)
-    const clashing = clash && report.plugins.filter((p) => clash.plugins.includes(p.id))
-    const [first] = clashing ?? []
-    if (clashing && first) return { ...first, conflict: clashing.map((p) => p.name) }
     const of = report.plugins.filter((p) => p.formats.includes(ext))
     return (
       of.find((p) => p.state === 'disabled' && !p.dev) ??
@@ -248,24 +331,31 @@ export function createPlugins(d: PluginsDeps) {
       await setEnabled(p.id, p.dev, true)
       await reloadPlugins(true)
     })
+  const makeUi = backend.uiApi
+  const viewUi =
+    makeUi &&
+    ((item: UiItem, plugin: string, band: Band, side: Side): UiApi => {
+      const a = makeUi(item, plugin)
+      return isFolderItem(item.ext) ? { ...a, page: folderItemPage(plugin, band, side) } : a
+    })
   const viewHost = backend.itemView && {
     view: backend.itemView,
-    ui: backend.uiApi,
+    ui: viewUi,
     waveform: backend.waveform,
     details: backend.itemDetails,
     linkOf: backend.linkOf,
     browser: backend.browser,
     openUrl: backend.openUrl && ((url: string) => void backend.openUrl?.(url).catch(failOpen)),
-    openLink: (url: string) => void openUrl(url),
+    openLink: (url: string, web?: (v: View) => void) => void openUrl(url, web),
   }
   const { uiApi, uiUrl, itemView, linkOf } = backend
-  const hoverHost: HoverHost = {
+  const itemUi: ItemUiHost = {
     ui:
       uiApi &&
       uiUrl &&
       ((it, ui) => ({
         url: uiUrl(ui),
-        api: uiApi({ id: it.id, name: it.name, ext: it.ext, url: it.src }, 'hover', ui.plugin),
+        api: uiApi(uiItemOf(it), ui.plugin),
       })),
     link:
       itemView &&
@@ -276,34 +366,44 @@ export function createPlugins(d: PluginsDeps) {
       }),
   }
 
-  const [report] = createResource(plugged, () => backend.plugins().catch(() => undefined))
+  // 読み込むまで clashes() と clashNotice() は保留になるので、読むところを <Loading> で囲む
+  const report = createMemo(() => {
+    plugged()
+    return backend.plugins().catch(() => undefined)
+  })
+  // 拡張フォルダのカードは読み込みを待たずに出すので、届いたものを写して読む
+  const [statuses, setStatuses] = createSignal<PluginStatus[]>([])
+  createEffect(
+    () => report(),
+    (r) => {
+      setStatuses(r?.plugins ?? [])
+    },
+  )
   const [ignoredClash, setIgnoredClash] = createSignal<ReadonlySet<string>>(new Set())
   const clashes = createMemo(() => {
     const r = report()
     return (r?.conflicts ?? []).flatMap((c) => {
-      if (ignoredClash().has(c.ext)) return []
+      const key = `${c.type}:${c.value}`
+      if (c.picked || ignoredClash().has(key)) return []
       const by = r?.plugins.filter((p) => c.plugins.includes(p.id)) ?? []
-      return by.length ? [{ ext: c.ext, by }] : []
+      const chosen = by.find((p) => p.id === c.chosen)
+      return chosen ? [{ ...c, key, by, chosen }] : []
     })
   })
   const clashNotice = () => {
     const [c, ...rest] = clashes()
     if (!c) return undefined
-    const skip = () => setIgnoredClash(new Set([...ignoredClash(), c.ext]))
+    const skip = () => setIgnoredClash(new Set([...ignoredClash(), c.key]))
     const names = c.by.map((p) => `「${p.name}」`).join('')
-    const more = rest.length ? `（ほか ${rest.length} 件の形式にもあります）` : ''
-    const [first] = c.by
+    const more = rest.length ? `（ほか ${rest.length} 件）` : ''
     return (
       <Toast
-        level="warning"
-        message={`「.${c.ext}」に複数のプラグイン（${names}）が対応しているため、使用していません${more}`}
-        actionLabel="修正"
-        onAction={() => {
-          skip()
-          setBarRequest({ state: 'plugins', plugin: first && { id: first.id, dev: first.dev } })
+        toast={{
+          level: 'warning',
+          message: `${clashTarget(c.type, c.value)}に複数のプラグイン（${names}）が対応しているため、「${c.chosen.name}」を使用しています${more}`,
+          action: { label: '修正', run: () => openPlugin(c.chosen) },
         }}
-        onClose={skip}
-        closeLabel="無視"
+        onDismiss={skip}
       />
     )
   }
@@ -316,20 +416,27 @@ export function createPlugins(d: PluginsDeps) {
     menuResult,
     setMenuResult,
     runPlugin,
-    pluginScreen,
     embedHost,
     embedOf,
     urlPreviewOf,
     noteSyntax,
-    cardHost,
+    pageOf,
+    /** プラグインに渡す項目の一覧と、その変更の知らせ。 */
+    itemsApi,
+    folderItemPage,
     plugged,
-    reloading,
+    reloadNotice,
+    itemPicker,
+    reloading: shownReload,
     reloadPlugins,
     answerReload: (a: 'wait' | 'stop') => answer?.(a),
     blockerOf,
     enablePlugin,
+    openPlugins: (p?: Blocker) => (p ? openPlugin(p) : go({ s: 'plugins' })),
+    /** 入れてあるプラグイン。読み込むまでは空 */
+    pluginOf: (id: string) => statuses().find((p) => p.id === id),
     viewHost,
-    hoverHost,
+    itemUi,
     clashes,
     clashNotice,
   }

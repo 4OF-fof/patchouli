@@ -1,0 +1,21 @@
+/* 窓のほかの重なりより前に出すため top layer（popover）に出す。popover の既定の見た目は、写し元のタブの列の CSS より弱く消す */
+:where(body > .ghost) {
+  inset: auto;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  color: inherit;
+}
+/* 写し元のタブの列の CSS より強くするため、body の子として指定する */
+body > .ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  margin: 0;
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: var(--shadow-popover);
+  opacity: 0.92;
+  pointer-events: none;
+  cursor: grabbing;
+}

@@ -1,0 +1,75 @@
+.root {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  transition: scale var(--dur-fast) var(--ease);
+}
+.root:hover {
+  --thumb-zoom: var(--scale-hover);
+}
+.root:has(.open:active) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+.root[data-selected] > .open {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mark {
+  position: absolute;
+  left: var(--space-8);
+  top: var(--space-8);
+  width: var(--h-sm);
+  height: var(--h-sm);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px solid var(--overlay-ink);
+  border-radius: var(--radius-full);
+  background: var(--overlay);
+  color: transparent;
+  opacity: 0;
+  scale: 0.7;
+  visibility: hidden;
+  cursor: pointer;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease),
+    visibility var(--dur-fast),
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+.root:hover .mark,
+.root[data-selected] .mark {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+}
+.root[data-selected] .mark {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent-strong);
+}
+/* 選んだときだけ弾ませる。外すときに弾ませると、縮みすぎて裏返る */
+.check {
+  scale: 0;
+  transition: scale var(--dur) var(--ease);
+}
+.root[data-selected] .check {
+  scale: 1;
+  transition-timing-function: var(--ease-pop);
+}

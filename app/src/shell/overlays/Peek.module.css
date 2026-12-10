@@ -1,0 +1,58 @@
+/* 押した位置から広げて出す。位置は Peek.tsx が transform-origin に入れる */
+/* 中央に置き、丸いボタンの列が右上の窓のボタン（--frame-end）にかかるときだけ左に寄せる。寄せても入らなければ狭める */
+.ov {
+  --gutter: calc(var(--h-md) + var(--space-12) * 2);
+  --w: min(1440px, calc(100% - var(--gutter) * 2 - var(--frame-end, 0px)));
+  --x: min(calc(50% - var(--w) / 2), calc(100% - var(--frame-end, 0px) - var(--gutter) - var(--w)));
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-peek);
+  background: var(--scrim);
+}
+.ov[data-leaving] {
+  pointer-events: none;
+}
+.panel {
+  position: absolute;
+  top: var(--space-24);
+  bottom: 24px;
+  left: var(--x);
+  width: var(--w);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--shadow-popover);
+}
+.panel:focus {
+  outline: none;
+}
+.tools {
+  position: absolute;
+  top: var(--space-24);
+  left: calc(var(--x) + var(--w) + var(--space-12));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.tools .tool {
+  width: var(--h-md);
+  height: var(--h-md);
+  border-radius: var(--radius-full);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+}
+/* 押した状態の面は半透明なので、幕の上でも沈まないよう raised に重ねる */
+.tools .tool[aria-pressed='true'] {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)) var(--raised);
+}
+/* 中の page が置く情報の列の開閉。Peek の操作とは間を空ける */
+.info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  margin-top: var(--space-6);
+}
+.info:empty {
+  display: none;
+}

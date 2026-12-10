@@ -1,19 +1,27 @@
 //! CLI・拡張機能・ほかのアプリからの要求を受けるパイプ。
 
-use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::path::PathBuf;
+use std::time::Duration;
 
 use interprocess::local_socket::{ListenerOptions, Stream, prelude::*};
 use serde_json::{Value, json};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
+
+use patchouli_core::library::api::{KnownLibrary, current_library, find_library};
+use patchouli_core::ops::list::{Op, REMOTE_PERMISSIONS, Reach};
+use patchouli_core::ops::{Caller, Refused};
+use patchouli_core::{Core, settings};
 
 use crate::remote::proto::{
-    self, ACTIVATE, DENIED, FAILED, HELLO, INVALID, NOT_FOUND, PARSE_ERROR, PERMISSIONS,
+    self, ACTIVATE, DENIED, FAILED, HELLO, INVALID, NOT_FOUND, PARSE_ERROR,
 };
 use crate::remote::{clients, ops, setup};
 use crate::shell::tray;
+
+const CLI: &str = "cli";
+/// 接続を受けられなかったときに、次に受けるまで待つ長さ。
+const ACCEPT_RETRY: Duration = Duration::from_millis(500);
 
 /// ほかに動いているアプリがあれば true。activate なら、そちらのウィンドウを出してもらう。
 pub fn running(activate: bool) -> bool {
@@ -53,66 +61,39 @@ pub fn start(app: &AppHandle) {
                     let app = app.clone();
                     std::thread::spawn(move || serve(&app, conn));
                 }
-                Err(e) => log::warn!("外からの接続を受けられない: {e}"),
+                Err(e) => {
+                    log::warn!("外からの接続を受けられない: {e}");
+                    std::thread::sleep(ACCEPT_RETRY);
+                }
             }
         }
     });
 }
 
-/// つないでいる口。応答のほかに、アプリから知らせ（id のない JSON-RPC の要求）を送る。
-struct Peer {
-    conn: Stream,
-    /// 応答と知らせの行が混ざらないように、1 行ずつ書く
-    writing: Mutex<()>,
-}
-
-impl Peer {
-    fn send(&self, v: &Value) -> std::io::Result<()> {
-        let _held = self.writing.lock().unwrap_or_else(|e| e.into_inner());
-        (&self.conn).write_all(format!("{v}\n").as_bytes())
-    }
-}
-
-static PEERS: LazyLock<Mutex<HashMap<u64, Arc<Peer>>>> = LazyLock::new(Mutex::default);
-static NEXT_PEER: AtomicU64 = AtomicU64::new(1);
-
-/// peer の口に知らせを送る。
-pub fn notify(peer: u64, method: &str, params: Value) -> Result<(), String> {
-    let found = PEERS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .get(&peer)
-        .cloned();
-    let p = found.ok_or("接続が切れています")?;
-    p.send(&json!({ "jsonrpc": "2.0", "method": method, "params": params }))
-        .map_err(|e| format!("接続が切れています：{e}"))
+/// 名乗った口と、操作するライブラリ。
+struct Client {
+    key: String,
+    /// 操作するライブラリの ID。決まっていなければ None
+    library: Option<String>,
 }
 
 fn serve(app: &AppHandle, conn: Stream) {
-    let peer = Arc::new(Peer {
-        conn,
-        writing: Mutex::new(()),
-    });
-    let id = NEXT_PEER.fetch_add(1, Ordering::Relaxed);
-    let peers = || PEERS.lock().unwrap_or_else(|e| e.into_inner());
-    peers().insert(id, Arc::clone(&peer));
-    let mut client: Option<String> = None;
-    for line in BufReader::new(&peer.conn).lines() {
+    let mut client: Option<Client> = None;
+    for line in BufReader::new(&conn).lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
             continue;
         }
-        let Some(reply) = respond(app, id, &mut client, &line) else {
+        let Some(reply) = respond(app, &mut client, &line) else {
             continue;
         };
-        if peer.send(&reply).is_err() {
+        if (&conn).write_all(format!("{reply}\n").as_bytes()).is_err() {
             break;
         }
     }
-    peers().remove(&id);
 }
 
-fn respond(app: &AppHandle, peer: u64, client: &mut Option<String>, line: &str) -> Option<Value> {
+fn respond(app: &AppHandle, client: &mut Option<Client>, line: &str) -> Option<Value> {
     let req: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(e) => {
@@ -125,7 +106,7 @@ fn respond(app: &AppHandle, peer: u64, client: &mut Option<String>, line: &str) 
     };
     let method = req.get("method").and_then(Value::as_str).unwrap_or("");
     let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
-    let result = dispatch(app, peer, client, method, &params);
+    let result = dispatch(app, client, method, &params);
     let id = req.get("id")?.clone();
     Some(match result {
         Ok(v) => json!({ "jsonrpc": "2.0", "id": id, "result": v }),
@@ -143,7 +124,7 @@ fn identify(app: &AppHandle, p: &Value) -> Result<(String, String), String> {
         .map(str::trim)
         .filter(|s| !s.is_empty());
     match p.get("client").and_then(Value::as_str) {
-        Some("cli") => Ok(("cli".into(), "CLI".into())),
+        Some(CLI) => Ok((CLI.into(), "CLI".into())),
         Some("extension") => {
             let id = p
                 .get("extension")
@@ -158,17 +139,73 @@ fn identify(app: &AppHandle, p: &Value) -> Result<(String, String), String> {
             ))
         }
         Some("app") => {
-            let name = name.ok_or("アプリの名前（name）を指定してください")?;
+            let name = name.ok_or("アプリ名（name）を指定してください")?;
             Ok((format!("app:{name}"), name.to_owned()))
         }
         _ => Err("client には cli・extension・app のいずれかを指定してください".into()),
     }
 }
 
+/// 名乗りで指定したライブラリ。CLI は、指定がなければ設定の既定のライブラリにする。
+fn pick_library(app: &AppHandle, key: &str, p: &Value) -> Result<Option<KnownLibrary>, String> {
+    let core = app.state::<Core>();
+    let spec = p
+        .get("library")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if let Some(spec) = spec {
+        return find_library(&core, spec, key != CLI).map(Some);
+    }
+    if key != CLI {
+        return Ok(None);
+    }
+    let Some(id) = settings::remote(&core)?.library else {
+        return Ok(None);
+    };
+    find_library(&core, &id, false).map(Some).map_err(|_| {
+        "CLI の既定のライブラリが見つかりません。Patchouli の設定の「コネクタ」で選び直すか、--library で指定してください。"
+            .into()
+    })
+}
+
+/// 操作の対象にライブラリが要るか。
+fn needs_library(op: &Op, p: &Value) -> bool {
+    match op.method {
+        "libraries.list" => false,
+        "app.show" => p.get("id").and_then(Value::as_str).is_some(),
+        _ => op.reach != Reach::Outside,
+    }
+}
+
+/// 指定したライブラリがアプリで開いているか確かめ、開いていればその場所を返す。
+fn enter(app: &AppHandle, c: &Client) -> Result<PathBuf, (i64, String)> {
+    let core = app.state::<Core>();
+    let Some(want) = c.library.as_deref() else {
+        let m = if c.key == CLI {
+            "操作するライブラリが決まっていません。Patchouli の設定の「コネクタ」で CLI の既定のライブラリを選ぶか、--library で指定してください。"
+        } else {
+            "hello の library で、操作するライブラリを指定してください"
+        };
+        return Err((DENIED, m.into()));
+    };
+    patchouli_core::ops::wait_open(&core).map_err(|e| (FAILED, e))?;
+    match current_library(&core) {
+        Some((root, ident)) if ident.id == want => Ok(root),
+        _ => {
+            let name = find_library(&core, want, c.key != CLI)
+                .map_or_else(|_| want.to_owned(), |l| l.name);
+            Err((
+                FAILED,
+                format!("ライブラリ「{name}」はアプリで開かれていません"),
+            ))
+        }
+    }
+}
+
 fn dispatch(
     app: &AppHandle,
-    peer: u64,
-    client: &mut Option<String>,
+    client: &mut Option<Client>,
     method: &str,
     p: &Value,
 ) -> Result<Value, (i64, String)> {
@@ -178,35 +215,51 @@ fn dispatch(
     }
     if method == HELLO {
         let (key, name) = identify(app, p).map_err(|e| (INVALID, e))?;
+        let library = pick_library(app, &key, p).map_err(|e| (INVALID, e))?;
         let wanted = match p.get("permissions").and_then(Value::as_array) {
             Some(a) => a
                 .iter()
                 .filter_map(Value::as_str)
                 .map(str::to_owned)
                 .collect(),
-            None => PERMISSIONS.iter().map(|s| (*s).to_owned()).collect(),
+            None => REMOTE_PERMISSIONS.iter().map(|s| (*s).to_owned()).collect(),
         };
         let granted = clients::grant(app, &key, &name, wanted).map_err(|e| (DENIED, e))?;
-        *client = Some(key);
+        let shown = library
+            .as_ref()
+            .map(|l| json!({ "id": l.id, "name": l.name }));
+        *client = Some(Client {
+            key,
+            library: library.and_then(|l| l.id),
+        });
         return Ok(json!({
             "permissions": granted,
             "version": app.package_info().version.to_string(),
+            "library": shown,
         }));
     }
-    let Some(key) = client.as_deref() else {
-        return Err((DENIED, "最初に hello で名乗ってください".into()));
+    let Some(c) = client.as_ref() else {
+        return Err((DENIED, "最初に hello で接続を初期化してください".into()));
     };
+    let granted = clients::current(app, &c.key).map_err(|e| (DENIED, e))?;
     let op =
-        proto::op(method).ok_or_else(|| (NOT_FOUND, format!("操作「{method}」は存在しません")))?;
-    let granted = clients::current(app, key).map_err(|e| (DENIED, e))?;
-    if !granted.iter().any(|g| g == op.permission) {
-        return Err((
-            DENIED,
-            format!(
-                "権限「{}」が許可されていません",
-                proto::permission_label(op.permission)
-            ),
-        ));
+        patchouli_core::ops::check(&Caller::Remote(&granted), method, p).map_err(|r| match r {
+            Refused::NotFound(e) => (NOT_FOUND, e),
+            Refused::Denied(e) => (DENIED, e),
+        })?;
+    let root = needs_library(op, p).then(|| enter(app, c)).transpose()?;
+    let mut result = ops::call(app, root.as_deref(), method, p).map_err(|e| (FAILED, e))?;
+    // 秘匿ライブラリは CLI からは指定できないので、ないものとして見せる
+    if method == "libraries.list"
+        && c.key == CLI
+        && let Some(list) = result.as_array_mut()
+    {
+        list.retain(|l| l.get("secret") != Some(&Value::Bool(true)));
+        for l in list.iter_mut() {
+            if let Some(m) = l.as_object_mut() {
+                m.remove("secret");
+            }
+        }
     }
-    ops::call(app, peer, method, p).map_err(|e| (FAILED, e))
+    Ok(result)
 }

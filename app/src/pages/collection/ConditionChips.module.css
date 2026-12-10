@@ -1,0 +1,16 @@
+.or {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+}
+.unsaved {
+  border-style: dashed;
+}

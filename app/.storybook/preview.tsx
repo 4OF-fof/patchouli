@@ -1,6 +1,6 @@
 import type { Preview } from 'storybook-solidjs-vite'
 import '../src/index.css'
-import { TooltipHost } from '../src/components/overlay/Tooltip/Tooltip'
+import { ScrollbarHost, TooltipHost } from '@patchouli/ui'
 
 document.documentElement.lang = 'ja'
 
@@ -27,6 +27,7 @@ const preview: Preview = {
         <>
           <Story />
           <TooltipHost />
+          <ScrollbarHost />
         </>
       )
     },

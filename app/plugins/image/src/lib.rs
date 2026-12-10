@@ -3,9 +3,9 @@ wit_bindgen::generate!({
         package local:image;
 
         world image {
-            include patchouli:plugin/thumbnail-role@0.13.1;
-            include patchouli:plugin/details-role@0.13.1;
-            include patchouli:plugin/excerpt-role@0.13.1;
+            include patchouli:plugin/thumbnail-role@0.21.0;
+            include patchouli:plugin/details-role@0.21.0;
+            include patchouli:plugin/excerpt-role@0.21.0;
         }
     ",
     path: "../sdk/wit",
@@ -14,46 +14,37 @@ wit_bindgen::generate!({
 });
 
 use exports::patchouli::plugin as role;
+use patchouli::plugin::host;
 use patchouli::plugin::types::{
-    Detail, ExcerptBudget, ExcerptMedia, ExcerptPart, File, ThumbnailImage,
+    Detail, DetailsResult, ExcerptBudget, ExcerptMedia, ExcerptPart, File, Fit, Media,
+    ThumbnailResult,
 };
-use patchouli::plugin::{commands, host};
-
-#[path = "../../shared/frame.rs"]
-mod frame;
 
 struct Image;
 
-/// 本体が読めない形式は、ffmpeg があればそちらで縮める。
-fn shrink(f: &File, edge: u32) -> Result<Vec<u8>, String> {
-    match host::image_thumbnail(f, edge) {
-        Ok(png) => Ok(png),
-        Err(e) if commands::available("ffmpeg") => {
-            frame::frame(f, 0.0, edge).map_err(|e2| format!("{e} / {e2}"))
-        }
-        Err(e) => Err(e),
-    }
-}
-
 impl role::thumbnail::Guest for Image {
-    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailImage>, String> {
-        let png = shrink(&f, edge)?;
-        Ok(Some(ThumbnailImage {
-            png,
+    fn thumbnail(_format: String, f: File, edge: u32) -> Result<Option<ThumbnailResult>, String> {
+        let png = host::image_thumbnail(&f, edge)?;
+        Ok(Some(ThumbnailResult {
+            image: Some(png),
             size: host::image_size(&f),
+            fit: Fit::Center,
+            media: Some(Media::Image),
         }))
     }
 }
 
 impl role::details::Guest for Image {
-    fn details(_format: String, f: File) -> Result<Vec<Detail>, String> {
-        Ok(host::image_size(&f)
+    fn details(_format: String, f: File) -> Result<DetailsResult, String> {
+        let rows = host::image_size(&f)
             .map(|d| Detail {
                 label: "解像度".into(),
                 value: format!("{} × {}", d.width, d.height),
+                filter: None,
             })
             .into_iter()
-            .collect())
+            .collect();
+        Ok(DetailsResult { rows, text: None })
     }
 }
 
@@ -63,7 +54,7 @@ impl role::excerpt::Guest for Image {
         f: File,
         budget: ExcerptBudget,
     ) -> Result<Vec<ExcerptPart>, String> {
-        let png = shrink(&f, budget.edge)?;
+        let png = host::image_thumbnail(&f, budget.edge)?;
         Ok(vec![ExcerptPart {
             start: None,
             end: None,

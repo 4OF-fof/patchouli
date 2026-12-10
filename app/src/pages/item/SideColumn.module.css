@@ -1,0 +1,35 @@
+/* 本文と分けるため、サイドバーと同じ面にする */
+.root {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--side);
+}
+
+/* 左の線に重ねる。列は Slide の中で外にはみ出せないので、当たりは内側に取る */
+.seam {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.seam::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  transition: background var(--dur-fast) var(--ease);
+}
+.seam:hover::after,
+.seam:active::after {
+  background: var(--accent);
+}

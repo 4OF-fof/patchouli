@@ -1,0 +1,44 @@
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  background: var(--paper);
+}
+
+.status {
+  margin-right: var(--space-4);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.main {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  display: flex;
+}
+
+.scroll {
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  container-type: inline-size;
+}
+
+/* 左には段落のつまみが出るため、本文がかからないよう空けておく */
+.doc {
+  max-width: var(--note-width, 880px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  margin: 0 auto;
+  padding: var(--space-48) var(--space-48) calc(var(--space-48) * 3);
+  padding-left: max(var(--space-32), min(66px, 66px - (100cqw - var(--note-width, 880px)) / 2));
+}
+
+.doc .title {
+  height: auto;
+  font-size: var(--fs-display);
+  line-height: 1.25;
+}

@@ -1,0 +1,111 @@
+import { createEffect, createSignal } from 'solid-js'
+import { Portal } from '@solidjs/web'
+import { isElement } from '../dom'
+import { useDocumentEvent, useHost, useWindowEvent } from '../host'
+import { onTop } from '../onTop'
+import { place } from '../Popover/place'
+import { useDelay } from '../delayed'
+import { layer } from '@patchouli/motion'
+import styles from './Tooltip.module.css'
+
+const MODIFIERS = new Set(['Control', 'Shift', 'Alt', 'Meta'])
+
+const tipOf = (n: EventTarget | null) => (isElement(n) ? (n.closest('[data-tip]') ?? undefined) : undefined)
+
+/**
+ * data-tip を持つ要素にカーソルを合わせるかキーボードでフォーカスすると、その文言を要素の下に出す。
+ * プラグインの画面の要素にも出すため、要素ごとに部品を置かず、窓ごとに 1 つ置いて委譲で拾う。
+ */
+export function TooltipHost() {
+  const host = useHost()
+  const [tip, setTip] = createSignal<{ text: string; target: Element }>()
+  // 閉じる動きのあいだも文言を残す
+  const [label, setLabel] = createSignal('')
+  let el!: HTMLDivElement
+  let over: Element | undefined
+  let muted: Element | undefined
+  const wait = useDelay()
+
+  const hide = () => {
+    wait.cancel()
+    setTip(undefined)
+  }
+  const later = (t: Element) =>
+    wait('--delay-tooltip', () => {
+      const text = t.getAttribute('data-tip')
+      if (!text || !t.isConnected) return
+      setLabel(text)
+      setTip({ text, target: t })
+    })
+
+  const onOver = (e: PointerEvent) => {
+    const t = tipOf(e.target)
+    if (t === over) return
+    hide()
+    over = t
+    if (t !== muted) muted = undefined
+    if (t && !muted && e.pointerType !== 'touch') later(t)
+  }
+  const onOut = (e: PointerEvent) => {
+    if (e.relatedTarget) return
+    hide()
+    over = undefined
+  }
+  const onFocusIn = (e: FocusEvent) => {
+    const t = tipOf(e.target)
+    if (t && isElement(e.target) && e.target.matches(':focus-visible')) later(t)
+  }
+  const onFocusOut = (e: FocusEvent) => {
+    if (tipOf(e.target) !== over) hide()
+  }
+  // 押したり打ったりしたら消し、離れるまで出し直さない
+  const mute = () => {
+    hide()
+    muted = over
+  }
+  const onKey = (e: KeyboardEvent) => {
+    if (!MODIFIERS.has(e.key)) mute()
+  }
+
+  useDocumentEvent('pointerover', onOver)
+  useDocumentEvent('pointerout', onOut)
+  useDocumentEvent('focusin', onFocusIn)
+  useDocumentEvent('focusout', onFocusOut)
+  useDocumentEvent('pointerdown', mute, { capture: true })
+  useDocumentEvent('keydown', onKey, { capture: true })
+  useDocumentEvent('wheel', mute, { capture: true, passive: true })
+  useWindowEvent('scroll', hide, { capture: true, passive: true })
+  useWindowEvent('blur', mute)
+
+  createEffect(tip, (t) => {
+    if (el.matches(':popover-open')) el.hidePopover()
+    if (!t) return
+    el.showPopover()
+    const win = el.ownerDocument.defaultView ?? window
+    const p = place(
+      el.getBoundingClientRect(),
+      t.target.getBoundingClientRect(),
+      {
+        width: win.innerWidth,
+        height: win.innerHeight,
+      },
+      { side: 'bottom', align: 'center', gap: 6 },
+    )
+    el.style.left = `${p.left}px`
+    el.style.top = `${p.top}px`
+  })
+
+  return (
+    <Portal mount={host().doc.body}>
+      <div
+        ref={el}
+        popover="manual"
+        data-on-top={onTop('tooltip')}
+        role="tooltip"
+        class={[styles.root, layer.root, layer.drop, layer.quick]}
+      >
+        {label()}
+      </div>
+    </Portal>
+  )
+}

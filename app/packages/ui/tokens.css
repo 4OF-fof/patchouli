@@ -1,0 +1,162 @@
+/*
+ * 部品のトークンの初期値。決まりと使い分けは docs/design.md。
+ * 使う側が :root で書けば上書きできるよう、:where で詳細度を 0 にする。ライトの値を変えるときは :root[data-theme='light'] に書く。
+ * 「公開」の節はプラグインのスクリプトからも使えるため、名前を変えるときはドキュメントサイト（patchouli-docs）の docs/plugins/reference/script.md と SDK の Token も変える。
+ */
+
+/* 公開：配色で変えられる色 */
+:where(:root) {
+  --stage: oklch(0.191 0 0);
+  --side: oklch(0.218 0 0);
+  --paper: oklch(0.239 0 0);
+  --card: oklch(0.269 0 0);
+  --line: oklch(0.285 0 0);
+  --ink: oklch(0.925 0 0);
+  --muted: oklch(0.676 0 0);
+  --accent: oklch(0.673 0.035 235);
+  --folder: oklch(0.68 0.075 54);
+  --warn: oklch(0.68 0.075 54);
+  --danger: oklch(0.69 0.13 25);
+  --ok: oklch(0.665 0.09 155);
+  --base08: oklch(0.729 0.1 25);
+  --base09: oklch(0.725 0.1 55);
+  --base0a: oklch(0.718 0.1 90);
+  --base0b: oklch(0.706 0.1 155);
+  --base0c: oklch(0.706 0.1 195);
+  --base0d: oklch(0.713 0.1 235);
+  --base0e: oklch(0.726 0.1 300);
+  --base0f: oklch(0.721 0.045 55);
+  color-scheme: dark;
+}
+:where(:root[data-theme='light']) {
+  --stage: oklch(0.945 0 0);
+  --side: oklch(0.965 0 0);
+  --paper: oklch(0.99 0 0);
+  --card: oklch(0.935 0 0);
+  --line: oklch(0.92 0 0);
+  --ink: oklch(0.307 0 0);
+  --muted: oklch(0.523 0 0);
+  --accent: oklch(0.52 0.045 235);
+  --folder: oklch(0.529 0.09 55);
+  --warn: oklch(0.529 0.09 55);
+  --danger: oklch(0.54 0.15 25);
+  --ok: oklch(0.508 0.11 155);
+  --base08: oklch(0.455 0.12 25);
+  --base09: oklch(0.451 0.11 55);
+  --base0a: oklch(0.442 0.09 90);
+  --base0b: oklch(0.427 0.104 155);
+  --base0c: oklch(0.427 0.072 195);
+  --base0d: oklch(0.436 0.092 235);
+  --base0e: oklch(0.453 0.12 300);
+  --base0f: oklch(0.444 0.054 55);
+  color-scheme: light;
+}
+
+/* 公開：上の色から作る色。文字は ink（濃い側）と muted、線と札は面（paper）へ寄せて作るので、ライトでも同じ式で向きが合う */
+:where(:root) {
+  --ink-2: color-mix(in oklch, var(--ink) 72%, var(--muted));
+  --ink-3: color-mix(in oklch, var(--ink) 30%, var(--muted));
+  --faint: color-mix(in oklch, var(--muted) 66%, var(--paper));
+  --disabled: color-mix(in oklch, var(--muted) 54%, var(--paper));
+  --line-strong: color-mix(in oklch, var(--line) 88%, var(--ink));
+  --hover: color-mix(in oklch, var(--ink) 6%, transparent);
+  --accent-soft: color-mix(in oklch, var(--accent) 18%, transparent);
+  --accent-ink: color-mix(in oklch, var(--accent) 37%, var(--ink));
+  --danger-soft: color-mix(in oklch, var(--danger) 12%, transparent);
+  --base00: var(--side);
+  --base01: var(--paper);
+  --base02: var(--card);
+  --base03: var(--muted);
+  --base04: var(--ink-3);
+  --base05: var(--ink-2);
+  --base06: var(--ink);
+  --base07: color-mix(in oklch, var(--ink) 50%, white);
+}
+:where(:root[data-theme='light']) {
+  --hover: color-mix(in oklch, var(--ink) 5%, transparent);
+  --accent-soft: color-mix(in oklch, var(--accent) 12%, transparent);
+  --base07: color-mix(in oklch, var(--ink) 65%, black);
+}
+
+/* 内部：部品だけが使う色 */
+:where(:root) {
+  --raised: var(--card);
+  --accent-strong: color-mix(in oklch, var(--accent) 57%, var(--paper));
+  --on-accent-strong: var(--ink);
+  --tag-line: color-mix(in oklch, var(--accent) 57%, var(--paper));
+  --tag-line-weak: color-mix(in oklch, var(--accent) 78%, var(--paper));
+  --tag-bg: color-mix(in oklch, var(--accent) 14%, transparent);
+  --tag-ink: color-mix(in oklch, var(--accent) 15%, var(--ink));
+  --folder-line: color-mix(in oklch, var(--folder) 50%, var(--paper));
+  --folder-bg: color-mix(in oklch, var(--folder) 14%, transparent);
+  --folder-ink: color-mix(in oklch, var(--folder) 36%, var(--ink));
+  --warn-line: color-mix(in oklch, var(--warn) 50%, var(--paper));
+  --warn-bg: color-mix(in oklch, var(--warn) 14%, transparent);
+  --warn-ink: color-mix(in oklch, var(--warn) 36%, var(--ink));
+  --danger-line: color-mix(in oklch, var(--danger) 45%, transparent);
+}
+:where(:root[data-theme='light']) {
+  --raised: var(--paper);
+  --accent-strong: var(--accent);
+  --on-accent-strong: var(--paper);
+  --tag-bg: color-mix(in oklch, var(--accent) 10%, transparent);
+  --folder-bg: color-mix(in oklch, var(--folder) 10%, transparent);
+  --warn-bg: color-mix(in oklch, var(--warn) 10%, transparent);
+  --danger-line: color-mix(in oklch, var(--danger) 35%, transparent);
+}
+
+/* 公開：影と暗幕 */
+:where(:root) {
+  --scrim: rgb(10 10 10 / 0.62);
+  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.6);
+}
+:where(:root[data-theme='light']) {
+  --scrim: rgb(0 0 0 / 0.3);
+  --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.12);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.16);
+}
+
+/* 公開：文字・間隔・高さ・角丸 */
+:where(:root) {
+  --f-sans: 'Noto Sans JP Variable', 'Hiragino Sans', 'Yu Gothic', system-ui, sans-serif;
+  --f-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+  --fs-tiny: 11px;
+  --fs-meta: 12px;
+  --fs-control: 13px;
+  --fs-body: 14px;
+  --fs-title: 15px;
+  --fs-name: 17px;
+  --fs-display: 22px;
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+  --h-sm: 24px;
+  --h-md: 30px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 999px;
+}
+
+/* 内部：文字の太さと行の高さ・大きさ・待ち時間 */
+:where(:root) {
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-bold: 700;
+  --lh-body: 1.6;
+  --lh-tight: 1.3;
+  --h-lg: 40px;
+  --radius-dialog: 12px;
+  --scale-press: 0.97;
+  --delay-hover-open: 200ms;
+  --delay-hover-close: 200ms;
+  --delay-tooltip: 600ms;
+  --delay-busy: 500ms;
+}

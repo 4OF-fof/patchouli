@@ -1,0 +1,80 @@
+/* 角に置いた開閉のボタンと窓のボタンの幅。角に来るペインは、帯をこの分だけ空ける */
+.root {
+  --frame-start: calc(var(--space-6) + var(--h-md));
+  --frame-end: 0px;
+  height: 100vh;
+  display: flex;
+  overflow: hidden;
+  background: var(--side);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.root[data-pinned] {
+  --frame-start: 0px;
+}
+.root[data-buttons] {
+  --frame-end: calc(46px * 3);
+}
+.body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.start,
+.end {
+  position: absolute;
+  top: 0;
+  height: var(--h-lg);
+  display: flex;
+  align-items: center;
+  user-select: none;
+}
+.start {
+  z-index: var(--z-sidebar);
+  left: 0;
+  padding-left: var(--space-6);
+}
+.end {
+  z-index: var(--z-window-buttons);
+  right: 0;
+  align-items: stretch;
+}
+.pane {
+  width: var(--w-sidebar);
+  flex: none;
+  border-right: 1px solid var(--line);
+}
+/* 重ねたサイドバーは、窓のいちばん上の段（帯かペインのタブ）にかぶせず、そのすぐ下から出す */
+/* 角の丸みは、画面の下の表示より前に出す範囲を中のサイドバーの角に合わせるために付ける */
+.float {
+  position: absolute;
+  z-index: var(--z-sidebar);
+  left: var(--space-8);
+  top: calc(var(--h-lg) + var(--space-4));
+  bottom: var(--space-8);
+  width: calc(var(--w-sidebar) - var(--space-8));
+  display: flex;
+  border-radius: var(--radius-lg);
+}
+.float[data-closing] {
+  pointer-events: none;
+}
+.overlay {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-popover);
+}
+/* 重ねたサイドバーと上下をそろえる。はみ出た所にカーソルがあると、開いてはサイドバーの外として閉じるのを繰り返す */
+.edge {
+  position: absolute;
+  z-index: var(--z-sidebar);
+  left: 0;
+  top: calc(var(--h-lg) + var(--space-4));
+  bottom: var(--space-8);
+  width: var(--space-16);
+}

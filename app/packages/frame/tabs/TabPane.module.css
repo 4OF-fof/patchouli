@@ -1,0 +1,58 @@
+/* 中の浮かべた部品の重なり順をペインの中に閉じ込め、移動先の印などをペインの上に重ねられるようにする */
+.root {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  isolation: isolate;
+}
+.top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+/* 角のボタンの幅を空けるのは、いちばん上の段だけ */
+.top > * + * {
+  --edge-start: 0px;
+  --edge-end: 0px;
+}
+/* 中の部品の重なりを閉じ込め、暗くする面より下に置く */
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  isolation: isolate;
+}
+/* 裏のペインは中身のレイアウトと描画を止める。display: none と違ってスクロールの位置が残る */
+.root:not([data-active]) {
+  content-visibility: hidden;
+}
+/* 操作していないペインは暗くする。ペインの操作の札はその上に出す */
+.root[data-dim]::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  background: var(--shade);
+  pointer-events: none;
+}
+.tools {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  translate: -50% 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.tools:empty {
+  display: none;
+}
+.root:hover > .tools,
+.root[data-pointed] > .tools,
+.tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}

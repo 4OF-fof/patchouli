@@ -1,0 +1,11 @@
+/* 幅 0 から中身の幅まで広げる。中身は出てくる側と反対の端にそろえ、はみ出した分を隠す */
+.root {
+  flex: none;
+  display: flex;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.root[data-from='left'] {
+  justify-content: flex-end;
+}

@@ -1,0 +1,175 @@
+import { Show, createEffect, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { IconButton, Slide, useDelay, useKeys, useWindowEvent } from '@patchouli/ui'
+import { enter, finished, leave } from '@patchouli/motion'
+import { underPointer } from '../connect'
+import { type WindowControls, useWindowControls } from '../window/controls'
+import { WindowButtons } from './WindowButtons'
+import styles from './Frame.module.css'
+
+/** サイドバーの置き方に合わせて、Frame が中身に渡すもの。head は固定したときに上端に置く開閉のボタン。 */
+export interface SidebarSlot {
+  class: string
+  head?: JSX.Element
+}
+
+export interface FrameProps {
+  /** ない窓では、サイドバーと開閉のボタンを出さず、左上の角に start を置く */
+  sidebar?: (slot: SidebarSlot) => JSX.Element
+  /** 固定して左のペインに出しているか */
+  sidebarOpen?: boolean
+  onSidebar?: (open: boolean) => void
+  start?: JSX.Element
+  window?: WindowControls
+  children?: JSX.Element
+}
+
+/** pane は左上のボタンで固定したとき、hover は閉じているときに左端にカーソルを合わせたとき */
+type Mode = 'pane' | 'hover'
+
+/**
+ * 窓の骨組み。左にサイドバー、右に page を置く。サイドバーを閉じているときは、開閉のボタンを page の左上の角に置く。
+ * 窓のボタンは page の右上の角に置き、角に来るペインには --frame-start・--frame-end でその幅を渡す。
+ */
+export function Frame(props: FrameProps) {
+  const fromFrame = useWindowControls()
+  const [hover, setHover] = createSignal(false)
+  const [closing, setClosing] = createSignal(false)
+  const mode = (): Mode | undefined =>
+    !props.sidebar ? undefined : props.sidebarOpen ? 'pane' : hover() ? 'hover' : undefined
+  const floating = () => mode() === 'hover'
+  const later = useDelay()
+  const finish = () => {
+    later.cancel()
+    setClosing(false)
+    setHover(false)
+  }
+  const close = () => {
+    later.cancel()
+    if (hover() && !closing()) setClosing(true)
+  }
+  createEffect(
+    () => props.sidebarOpen,
+    (open) => {
+      if (open) finish()
+    },
+  )
+  let float: HTMLDivElement | undefined
+  createEffect(floating, (on) => {
+    if (on) enter(float, 'edge-left')
+  })
+  createEffect(closing, (on) => {
+    if (!on || !float) return
+    leave(float, 'edge-left')
+    void finished(float).then(() => closing() && finish())
+  })
+  // 開いた直後のカーソルは左端の隙間にあってサイドバーの外なので、離れたかは要素の出入りでなく位置で見る
+  let leaving = false
+  useKeys({ Escape: () => (closing() ? false : close()) }, { rank: 'frame', active: floating, root: () => float })
+  // 滑り込んでいるあいだも、開き終えた位置で見る
+  const inFloat = (x: number, y: number) => {
+    const p = float?.offsetParent?.getBoundingClientRect()
+    if (!float || !p) return false
+    const top = p.top + float.offsetTop
+    return x <= p.left + float.offsetLeft + float.offsetWidth && y >= top && y <= top + float.offsetHeight
+  }
+  const at = (x: number, y: number) => {
+    if (closing()) return
+    if (inFloat(x, y)) {
+      leaving = false
+      later.cancel()
+    } else if (!leaving) {
+      leaving = true
+      later('--delay-hover-close', close)
+    }
+  }
+  const move = (e: PointerEvent) => at(e.clientX, e.clientY)
+  // 画面の下の表示（外のページなど）の上や窓の外に出ると pointermove が来なくなるので、窓の画面から出たときも離れたとみなす
+  const out = (e: PointerEvent) => {
+    if (e.relatedTarget || closing() || leaving) return
+    leaving = true
+    later('--delay-hover-close', close)
+  }
+  createEffect(floating, (on) => {
+    if (on) leaving = false
+  })
+  useWindowEvent('pointermove', move, { when: floating })
+  useWindowEvent('pointerout', out, { when: floating })
+  // 窓が画面の左端にないと、カーソルは左端の要素に留まらずに窓の外へ抜けるので、左へ抜けたらすぐに開く。
+  // 抜けたときの位置が端から少し離れて届くこともあるので、左端の要素の倍の幅まで見る
+  let edge: HTMLDivElement | undefined
+  const away = (e: PointerEvent) => {
+    if (e.relatedTarget || mode()) return
+    const r = edge?.getBoundingClientRect()
+    if (r && e.clientX < r.left + r.width * 2 && e.clientY >= r.top && e.clientY < r.bottom) {
+      later.cancel()
+      setHover(true)
+    }
+  }
+  useWindowEvent('pointerout', away, { when: () => !!props.sidebar && !mode() })
+  // 画面の下の表示の上では左端の要素にカーソルの出入りが届かないので、カーソルの位置で見る
+  let opening = false
+  createEffect(underPointer, (p) => {
+    if (p && floating()) return at(p.x, p.y)
+    const r = p && !mode() ? edge?.getBoundingClientRect() : undefined
+    const inside = !!p && !!r && p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
+    if (inside && !opening) {
+      opening = true
+      later('--delay-sidebar-open', () => {
+        opening = false
+        setHover(true)
+      })
+    } else if (!inside && opening) {
+      opening = false
+      later.cancel()
+    }
+  })
+  const toggle = () => (
+    <IconButton
+      icon="sidebar"
+      label="サイドバー"
+      keys="Ctrl \"
+      pressed={props.sidebarOpen}
+      onClick={() => props.onSidebar?.(!props.sidebarOpen)}
+    />
+  )
+  const buttons = () => !!(props.window ?? fromFrame)
+  return (
+    <div class={styles.root} data-pinned={mode() === 'pane' || undefined} data-buttons={buttons() || undefined}>
+      <Show when={props.sidebar}>
+        {(sidebar) => (
+          <Slide open={mode() === 'pane'} from="left">
+            {sidebar()({ class: styles.pane, head: toggle() })}
+          </Slide>
+        )}
+      </Show>
+      <div class={styles.body}>
+        {props.children}
+        <Show when={mode() !== 'pane'}>
+          <div class={styles.start} data-tauri-drag-region>
+            {props.sidebar ? toggle() : props.start}
+          </div>
+        </Show>
+        <Show when={buttons()}>
+          <div class={styles.end}>
+            <WindowButtons window={props.window} />
+          </div>
+        </Show>
+        <Show when={floating()}>
+          <div ref={float} data-cover class={styles.float} data-closing={closing() || undefined}>
+            {props.sidebar?.({ class: styles.overlay })}
+          </div>
+        </Show>
+        <Show when={props.sidebar && !mode()}>
+          <div
+            ref={edge}
+            class={styles.edge}
+            aria-hidden="true"
+            onPointerEnter={() => later('--delay-sidebar-open', () => setHover(true))}
+            onPointerLeave={later.cancel}
+          />
+        </Show>
+      </div>
+    </div>
+  )
+}

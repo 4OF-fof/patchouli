@@ -2,27 +2,42 @@
 import rules from './rules.json' with { type: 'json' }
 
 /**
- * 形式ごとに対応する機能。
- * - thumbnail: サムネイル生成
- * - view: 詳細表示。WASM は PNG を返し、スクリプトは DOM に描画する
- * - details: ファイルの詳細欄に追加する行
- * - excerpt: AI 検索・自動分類のために抽出する区間データ
- * - hover: サムネイルにカーソルを合わせたときのホバー表示
- * - embed: ノートに埋め込んだときの表示
- * - archive: アーカイブの内容の一覧と取り出し
- *
- * hover・embed はスクリプトのみ、archive は WASM のみ対応可能。
+ * プラグインが持つ機能の種類。plugin.json の types のキー。
+ * - item: 項目の表示と情報。ファイルの形式（files）・URL のホスト名（links）・フォルダの素材の種類（kinds）を受け持ち、素材の詳細欄に節（inspect）を足す
+ * - note: ノートのコードブロック（言語名）。WASM の code の render かスクリプトが描画する
+ * - folder: 中に素材を置く拡張フォルダの種類。画面はスクリプトの screens に folder を書いて描画する
+ * - menu: 右クリックメニュー。WASM の menu・run-menu が処理する
+ * - hook: 取り込みや変更のときに呼ぶフック。WASM の hook が処理する
  */
-export type Part = 'thumbnail' | 'view' | 'details' | 'excerpt' | 'hover' | 'embed' | 'archive'
+export type Type = 'item' | 'note' | 'folder' | 'menu' | 'hook'
 
 /**
- * アプリ本体が標準プレーヤーで表示するメディア種別。詳細表示とノートへの埋め込みを標準コンポーネントで表示し、
- * ホバー時は video を消音で再生し、audio を音声付きで再生する。parts に view・hover・embed がある場合はそちらが優先される。
+ * フックが動くとき。
+ * - added: 取り込み時（右クリックメニューで作成したノートや追加した素材を含む）
+ * - changed: 内容変更時（ノートは編集後に画面を離れたとき、ファイルは外部での変更を検出したとき）
+ * - edited: 名前・タグ・フォルダの変更時
+ *
+ * フック内で行われた変更に対してはフックは再実行されない。
  */
-export type Media = 'image' | 'video' | 'audio'
+export type On = 'added' | 'changed' | 'edited'
 
-/** サムネイルの表示方法。center は中央基準で切り抜き、top は上端基準で切り抜き、contain は切り抜かずに全体を表示する。 */
-export type Fit = 'center' | 'top' | 'contain'
+/**
+ * プラグインに許可するコアの操作の権限。指定していない権限の操作は使用できず、その操作の WIT の interface を import する WASM は読み込まれない。
+ * item・folder は read.asset を指定しなくても使用できる。使える場面は決まっている。
+ * 表示の処理（サムネイル・詳細・inspect など）は読み取り（read.*・search.similar）だけ、call・job は作る（create.*）まで、右クリックメニューとフックはすべて。
+ */
+export type Permission =
+  | 'read.metadata'
+  | 'read.note'
+  | 'read.asset'
+  | 'search.similar'
+  | 'create.note'
+  | 'write.note'
+  | 'write.metadata'
+  | 'create.asset'
+  | 'write.asset'
+  | 'export.clipboard'
+  | 'export.file'
 
 /** 外部コマンドのバージョン取得方法。args で実行し、出力から正規表現 pattern でバージョン文字列を抽出する（キャプチャグループがあれば第 1 グループ）。 */
 export interface Probe {
@@ -36,221 +51,265 @@ export interface CommandDep {
   version?: Probe
   /** 用途の説明。プラグイン一覧に表示される。 */
   description?: string
+  /** true なら、見つからなくても機能を止めない。 */
+  optional?: boolean
 }
 
 /** 依存する他プラグイン 1 件の設定。 */
 export interface PluginDep {
   min?: string
+  /** true なら、有効でなくても機能を止めない。 */
+  optional?: boolean
 }
 
-/** 依存関係の設定。 */
+/** 依存関係の設定。optional でない依存を満たさないプラグインは使用されない。 */
 export interface Deps {
   /**
    * 外部コマンド（コマンド名 → 最小バージョンなど）。PATH または設定で指定された場所から検索する。
    * 外部コマンドは WASM サンドボックスの外で、アプリ本体と同じ権限で実行される。
    */
   commands?: Record<string, CommandDep>
-  /** 依存プラグイン（プラグイン ID → 最小バージョン）。 */
+  /** 依存プラグイン（プラグイン ID → 最小バージョンなど）。 */
   plugins?: Record<string, PluginDep>
 }
 
-/** 同じ設定で扱う拡張子の定義。 */
-export interface FormatDecl {
-  /** 拡張子の配列。小文字に正規化される。 */
-  ext: string[]
-  label?: string
-  /** 既定の縦横比（幅 / 高さ）。サムネイル生成前に使用される。 */
-  ratio?: number
-  /** サムネイルの表示方法（省略時は center）。 */
-  fit?: Fit
-  media?: Media
-  /** 対応する機能。 */
-  parts?: Part[]
+/**
+ * 通信を許可する先。文字列はホスト名（サブドメインも含む。「com」のようなトップレベルドメイン単体は指定不可）。
+ * { setting } は text の設定項目のキーで、その値（URL かホスト名）のホストを許可する。
+ */
+export type FetchTo = string | { setting: string }
+
+/**
+ * item の対象。拡張子・種類は小文字に正規化される。
+ * files・links の同じ値を複数のプラグインが指定した場合は、設定で選んだもの（未選択なら後からインストールしたもの）が使われる。
+ */
+export interface ItemCap {
+  /** 受け持つファイルの形式（拡張子）。WASM がサムネイル・詳細・区間データ・波形・アーカイブを処理し、スクリプトが詳細表示・ホバー・埋め込みを描画する。 */
+  files?: string[]
+  /** 受け持つ URL のホスト名（サブドメインも含む）。WASM の link-thumbnail・link-details・link-excerpt かスクリプトが処理する。 */
+  links?: string[]
   /**
-   * parts のうちスクリプト（plugin.json トップレベルの script）で処理するもの。指定しないものは WASM（plugin.wasm）が処理する。
-   * WASM はアプリから渡されたファイルのみ読み取り可能で、スクリプト内からは api.wasm() で WASM の同名機能を呼び出せる。
+   * フォルダ全体を 1 つの素材として扱う拡張フォルダの種類（英小文字・数字・_・-）。ライブラリでは「<プラグイン ID>/<名前>」として保存される。
+   * files と同じく WASM がサムネイルを処理し、スクリプトの mount が詳細表示を描画する。表示名とアイコンはスクリプトの kinds に書く。
    */
-  script?: Part[]
+  kinds?: string[]
+  /** 詳細欄に節を足す素材の拡張子。受け持たない形式にも足せる。WASM の applies が対象を決め、inspect がファイルを読む。 */
+  inspect?: string[]
+}
+
+/** note・folder の対象。 */
+export interface Listed {
+  /** note はコードブロックの言語名、folder は中に素材を置く拡張フォルダの種類（英小文字・数字・_・-）。 */
+  handles: string[]
+}
+
+/** 右クリックメニューとフックの対象。拡張子の配列か all（ノートを含む全項目）・files（ノートを除く全ファイル）のいずれか（ノートの拡張子は md）。 */
+export type Targets = string[] | 'all' | 'files'
+
+export interface MenuCap {
+  handles: Targets
+}
+
+export interface HookCap {
+  handles: Targets
+  on: On[]
+}
+
+/** plugin.json の types。 */
+export interface Types {
+  item?: ItemCap
+  note?: Listed
+  folder?: Listed
+  menu?: MenuCap
+  hook?: HookCap
 }
 
 /**
- * URL のホスト名ごとの対応設定。対応する機能はすべてスクリプトで実装する。
- * アプリ本体が扱うショートカット（.url）もリンク先 URL に一致するものが処理する。thumbnail・view・details・embed に未対応の場合はアプリ本体が OGP から生成する。
+ * 設定項目の種類。number は min・max・step、choice は choices、folder は none を指定できる。
+ * secret は API のトークンなどに使う文字列。ライブラリでなく端末ごとに OS の資格情報の保管庫に保存し、画面では伏せて表示する。
+ * folder はライブラリのフォルダの ID。空文字列は none の選択肢になる。
  */
-export interface LinkDecl {
-  /**
-   * ホスト名の配列（サブドメインも含む）。
-   * 複数一致する場合は最も長いホスト名の設定が使われる。同じホスト名を複数のプラグインが指定した場合は競合となり使用されない。
-   */
-  host: string[]
-  /** 対応する機能。指定可能な値は formats の parts と同じ。 */
-  parts?: Part[]
-}
+export type SettingKind = 'toggle' | 'number' | 'text' | 'choice' | 'secret' | 'folder'
 
-/** アプリに追加するカスタム画面。ホームや「すべて」と並べてナビゲーションメニューやコマンドから開ける。描画はスクリプトの screens で行う。 */
-export interface ScreenDecl {
-  /** ナビゲーションメニューやタブに表示する名前。 */
+/** 設定項目 1 件。プラグイン一覧の設定欄に表示される。 */
+export interface SettingDecl {
+  key: string
   label: string
-  /** アプリ本体のアイコン名（home・grid・note など）。省略時や未定義の名前はプラグインのアイコンになる。 */
-  icon?: string
-  /** ナビゲーションメニュー・コマンド・起動時の画面の選択肢に表示するか（省略時は true）。false の画面は右クリックメニューなどから開く。 */
-  place?: boolean
+  /** 項目の下に表示する補足説明。 */
+  help?: string
+  kind: SettingKind
+  min?: number
+  max?: number
+  step?: number
+  choices?: { value: string; label: string }[]
+  /** folder で、空文字列の選択肢に表示する名前。省略すると「フォルダなし」。 */
+  none?: string
+  /** folder で、選べるフォルダの種類（<プラグイン ID>/<名前>）。null は印のないフォルダ。省略するとすべて。 */
+  types?: (string | null)[]
+  /** text で、項目の下に幅いっぱいの複数行の入力欄を出す。「既定に戻す」で default に戻せる。 */
+  multiline?: boolean
+  /** 既定値。kind に合う型（toggle は真偽値、number は数値、text・choice・secret・folder は文字列）で指定する。 */
+  default: boolean | number | string
 }
 
 /**
- * 右クリックメニューに項目を追加する対象。WASM の menu・run-menu で処理する。
- * formats には拡張子の配列、all（ノートを含む全項目）、files（ノートを除く全ファイル）のいずれかを指定する（ノートの拡張子は md）。
- * 選択中の項目がすべて対象に含まれる場合のみ項目が表示される。
+ * プラグインが使うモデルなどの大きなファイル 1 つ。アプリ本体がダウンロードし、ハッシュ値を確かめてから置く。
+ * ダウンロードはスクリプトの api.models で始め、WASM は models の path で場所を、open で読むためのファイルを受け取る。
  */
-export interface MenuDecl {
-  formats: string[] | 'all' | 'files'
-}
-
-/** フックの対象。formats の指定方法は menu と同じ。 */
-export interface HookDecl {
-  formats: string[] | 'all' | 'files'
+export interface ModelDecl {
+  /** 置くときのファイル名。英数字・.・_・- で、先頭は英数字。 */
+  name: string
+  /** https の URL。中身が変わらないよう、版を固定した URL を指定する。 */
+  url: string
+  /** バイト数。 */
+  size: number
+  /** SHA-256 のハッシュ値（16 進数）。 */
+  sha256: string
 }
 
 /**
- * フックの設定。対象形式の項目に対して WASM の hook をバックグラウンドで呼び出す。
- * added は取り込み時（右クリックメニューで作成したノートや追加した素材を含む）、
- * changed は内容変更時（ノートは編集後に画面を離れたとき、ファイルは外部での変更を検出したとき）、
- * edited は名前・タグ・所属の変更時。フック内で行われた変更に対してはフックは再実行されない。
+ * plugin.json の型。WASM は plugin.wasm、スクリプトは script.js（ソースは script.ts）に置く。
  */
-export interface HooksDecl {
-  added?: HookDecl
-  changed?: HookDecl
-  edited?: HookDecl
-}
-
-/** ノートの / メニューに追加する項目。 */
-export interface SlashDecl {
-  /** メニューに表示する名前。 */
-  label: string
-  /** アプリ本体のアイコン名（codeBlock・diagram・math など）。省略時や未定義の名前はプラグインのアイコンになる。 */
-  icon?: string
-  /** / メニューの絞り込みで名前のほかに一致させる検索語（空白区切り）。 */
-  keys?: string
-  /** 挿入するテキスト。カーソル行が空ならその行に、文字があれば次の段落として挿入し、$0 の位置にカーソルを置く。 */
-  insert: string
-}
-
-/**
- * ノート機能の拡張設定。
- * code には ``` の直後に記述する言語名を指定する（小文字に正規化される）。
- * 同じ言語名を外部プラグインとコア機能が指定した場合は外部プラグインが優先され、外部プラグインどうしが重複した場合はどちらも使用されない。
- */
-export interface NotesDecl {
-  code?: string[]
-  /** code のうちスクリプトで描画するもの。指定しないものは WASM の code の render が SVG または PNG を返す。 */
-  script?: string[]
-  slash?: SlashDecl[]
-}
-
-/** 概要カードを配置できる画面。tag はタグの概要、project はプロジェクトの概要。 */
-export type CoverOn = 'tag' | 'project'
-
-/** タグやプロジェクトの概要欄に追加するカード。描画はスクリプトの covers で行う。 */
-export interface CoverDecl {
-  /** カードの見出しと「セクションを追加」メニューに表示する名前。 */
-  label: string
-  /** 「セクションを追加」メニューで名前の下に表示する補足説明。 */
-  note?: string
-  /** 配置できる画面（省略時は両方）。 */
-  on?: CoverOn[]
-  /** 1 つの概要欄に複数配置できるか（省略時は false）。 */
-  multiple?: boolean
-}
-
-/**
- * WASM に許可するホストインターフェース（WIT）。指定していないインターフェースを import する WASM は読み込まれない。
- * library は項目情報の読み取り、embed は EmbeddingGemma による文章のベクトル化と類似検索、
- * clipboard はクリップボードへのコピー、notes はノートの作成と本文の更新、edit は名前とタグの変更、
- * assets は素材の追加とファイル内容の置き換え、export はライブラリ外へのファイルの書き出し。clipboard と export は run-menu 内でのみ使用可能。
- */
-export type Permission = 'library' | 'clipboard' | 'notes' | 'edit' | 'assets' | 'export' | 'embed'
-
-/** plugin.json の型。 */
 export interface Manifest {
   id: string
   name: string
   version: string
   description?: string
-  /** 必須の依存関係。 */
-  required?: Deps
-  /** 任意の依存関係。 */
-  optional?: Deps
-  /**
-   * formats の script、links、screens、notes の script、covers を処理する ES モジュール（plugin.json からの相対パス、.js）。
-   * ビルド時は拡張子を .ts に置き換えたソースファイルからバンドルされる。
-   */
-  script?: string
-  formats?: FormatDecl[]
-  links?: LinkDecl[]
-  /** 画面 ID → 画面の設定。ID には英数字・ハイフン・アンダースコアのみ使用可能。 */
-  screens?: Record<string, ScreenDecl>
-  menu?: MenuDecl
-  hooks?: HooksDecl
-  notes?: NotesDecl
-  /** カード ID → 概要カードの設定。ID には英数字・ハイフン・アンダースコアのみ使用可能。 */
-  covers?: Record<string, CoverDecl>
   permissions?: Permission[]
-  /** スクリプトの api.fetch と WASM の host::fetch で通信を許可するホスト名（サブドメインも含む。「com」のようなトップレベルドメイン単体は指定不可）。 */
-  fetch?: string[]
+  /** api.fetch と WASM の host::fetch・socket::connect で通信を許可する先。WASM は表示の処理のうち URL のもの（link-*）と、call・job・右クリックメニュー・フックの中で通信できる。 */
+  fetch?: FetchTo[]
+  dependencies?: Deps
+  /** 画面（スクリプトの screens）だけのプラグインは空にする。 */
+  types: Types
+  settings?: SettingDecl[]
+  /**
+   * アイコンの名前 → パッケージ内の SVG。スクリプトの画面・/ メニューの項目と、WASM の右クリックメニューの icon に名前で指定する。
+   * SVG は正方形の viewBox で 16 KB まで。形だけを使い、アプリ本体の文字色で塗る。アプリ本体のアイコン名と同じ名前は指定できない。
+   */
+  icons?: Record<string, string>
+  /**
+   * プラグイン自体のアイコン。icons の名前か、アプリ本体のアイコン名。プラグイン一覧・導入の確認・job の進み具合に表示し、
+   * 画面・/ メニュー・右クリックメニューの項目の icon を省いたときにも使う。省略時は、一覧と導入の確認では名前の頭文字、ほかは plugin のアイコンになる。
+   */
+  icon?: string
+  /** プラグインが使うモデル。端末にプラグインごとに置き、ライブラリをまたいで共有する。プラグインを削除すると一緒に削除する。 */
+  models?: ModelDecl[]
 }
+
+/** types のキーの一覧。 */
+export const TYPES: readonly string[] = rules.types
 
 /** permissions に指定可能な値の一覧。 */
 export const PERMISSIONS: readonly string[] = rules.permissions
 
-const COVER_ON: readonly string[] = ['tag', 'project'] satisfies CoverOn[]
+const ON: readonly string[] = ['added', 'changed', 'edited'] satisfies On[]
 
-/** plugin.json からの相対パスであり、親ディレクトリへ出ないか判定する。 */
-const inside = (rel: string) =>
-  rel !== '' && !/^([\\/]|[A-Za-z]:)/.test(rel) && rel.split(/[\\/]/).every((c) => c !== '' && c !== '.' && c !== '..')
+/** 欄の名前（問題の文に使う）と、予約された値を探すときの rules.json の reserved のキー。 */
+const SLOTS = [
+  ['files', 'item の files'],
+  ['links', 'item の links'],
+  ['kinds', 'item の kinds'],
+  ['inspect', 'item の inspect'],
+  ['note', 'note の handles'],
+  ['folder', 'folder の handles'],
+] as const
+
+type Slot = (typeof SLOTS)[number][0]
+
+const slotValues = (m: Manifest, s: Slot): string[] => {
+  const t = m.types ?? {}
+  const v = s === 'note' ? t.note?.handles : s === 'folder' ? t.folder?.handles : t.item?.[s]
+  return Array.isArray(v) ? v : []
+}
 
 /**
- * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。
+ * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。src-tauri/core/src/plugin/mod.rs の check と合わせる。
  */
 export function checkManifest(m: Manifest): { errors: string[]; warnings: string[] } {
   const errors: string[] = []
   const warnings: string[] = []
   if (!new RegExp(rules.id).test(m.id)) errors.push(`プラグイン ID「${m.id}」の形式が正しくありません`)
+  for (const t of Object.keys(m.types ?? {}))
+    if (!TYPES.includes(t))
+      errors.push(`types の「${t}」は無効です（${TYPES.join('・')} のいずれかを指定してください）`)
+  const { item, note, folder, menu, hook } = m.types ?? {}
+  if (item && !(['files', 'links', 'kinds', 'inspect'] as const).some((s) => slotValues(m, s).length))
+    errors.push('item に files・links・kinds・inspect のいずれかを指定してください')
+  if (note && !slotValues(m, 'note').length) errors.push('note の handles が空です')
+  if (folder && !slotValues(m, 'folder').length) errors.push('folder の handles が空です')
+  const reserved = rules.reserved as Record<string, string[]>
+  const kinds = new Set<string>()
+  for (const [s, name] of SLOTS) {
+    const seen = new Set<string>()
+    for (const v of slotValues(m, s)) {
+      const key = s === 'links' ? v.replace(/\.+$/, '').toLowerCase() : v.toLowerCase()
+      if (reserved[s]?.includes(key)) warnings.push(`${name} の「${v}」は予約されているため使用できません`)
+      if (s !== 'links' && v !== key) warnings.push(`${name} の「${v}」は小文字として扱われます`)
+      if (s === 'note' && !new RegExp(rules.codeLang).test(v))
+        errors.push(`note の handles の「${v}」に空白や \` は使用できません`)
+      if (s === 'kinds' || s === 'folder') {
+        if (!new RegExp(rules.folderKind).test(v))
+          errors.push(`${name} の「${v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）`)
+        else if (kinds.has(key))
+          errors.push(`拡張フォルダの種類「${v}」が item の kinds と folder の handles に重複して指定されています`)
+        kinds.add(key)
+      } else if (seen.has(key)) errors.push(`「${v}」が ${name} に重複して指定されています`)
+      seen.add(key)
+    }
+  }
+  for (const [t, c] of [
+    ['menu', menu],
+    ['hook', hook],
+  ] as const) {
+    if (!c) continue
+    const h = c.handles
+    if (!Array.isArray(h) && h !== 'all' && h !== 'files')
+      errors.push(`${t} の handles には、拡張子の配列または all・files を指定してください`)
+    else if (Array.isArray(h) && !h.length) errors.push(`${t} の handles が空です`)
+  }
+  if (hook && (!hook.on?.length || hook.on.some((o) => !ON.includes(o))))
+    errors.push('hook の on には added・changed・edited のいずれかを指定してください')
   for (const x of m.permissions ?? [])
     if (!PERMISSIONS.includes(x))
       errors.push(`permissions の「${x}」は無効です（${PERMISSIONS.join('・')} のいずれかを指定してください）`)
-  for (const id of Object.keys(m.screens ?? {}))
-    if (!new RegExp(rules.screenId).test(id))
-      errors.push(`画面の ID「${id}」には、英数字・ハイフン・アンダースコアのみ使用できます`)
-  for (const h of m.fetch ?? [])
-    if (!new RegExp(rules.fetchHost).test(h.replace(/\.+$/, '').toLowerCase()))
-      errors.push(`fetch の「${h}」は無効です（「example.com」のようにドメイン名を指定してください）`)
-  if (m.script !== undefined && !inside(m.script))
-    errors.push(`script のファイル（${m.script}）は plugin.json のフォルダ内に配置してください`)
-  for (const d of m.formats ?? []) {
-    for (const ext of d.ext)
-      if (ext !== ext.toLowerCase()) warnings.push(`formats の「${ext}」は小文字として扱われます`)
-    for (const p of d.script ?? [])
-      if (!d.parts?.includes(p)) errors.push(`「.${d.ext.join('・.')}」の script の ${p} は parts にも指定してください`)
-    if (d.script?.includes('archive'))
-      errors.push(`「.${d.ext.join('・.')}」の archive は WASM のみ対応しているため、script からは外してください`)
+  for (const f of m.fetch ?? [])
+    if (typeof f !== 'string') {
+      if (!m.settings?.some((s) => s.key === f.setting && s.kind === 'text'))
+        errors.push(`fetch の設定「${f.setting}」は settings の text の項目ではありません`)
+    } else if (!new RegExp(rules.fetchHost).test(f.replace(/\.+$/, '').toLowerCase()))
+      errors.push(`fetch の「${f}」は無効です（「example.com」のようにドメイン名を指定してください）`)
+  for (const [name, file] of Object.entries(m.icons ?? {})) {
+    if (!name.trim()) errors.push('icons の名前が空です')
+    if (!/\.svg$/i.test(file) || /^([a-z]:|[/\\])/i.test(file) || file.split(/[/\\]/).includes('..'))
+      errors.push(`icons の「${name}」は無効です（パッケージ内の .svg ファイルを指定してください）`)
   }
-  const code = m.notes?.code ?? []
-  for (const lang of code) {
-    if (!new RegExp(rules.codeLang).test(lang)) errors.push(`notes の code の「${lang}」に空白や \` は使用できません`)
-    if (lang !== lang.toLowerCase()) warnings.push(`notes の code の「${lang}」は小文字として扱われます`)
+  const names = new Set<string>()
+  for (const d of m.models ?? []) {
+    if (!new RegExp(rules.modelName).test(d.name) || d.name.endsWith('.part'))
+      errors.push(`models の name「${d.name}」は無効です（英数字・.・_・- のファイル名で、先頭は英数字）`)
+    else if (!d.url?.startsWith('https://')) errors.push(`models の「${d.name}」の url は https:// で始めてください`)
+    else if (!/^[0-9a-f]{64}$/i.test(d.sha256 ?? ''))
+      errors.push(`models の「${d.name}」の sha256 には 64 桁の 16 進数を指定してください`)
+    else if (!Number.isInteger(d.size) || d.size < 1)
+      errors.push(`models の「${d.name}」の size には 1 以上を指定してください`)
+    else if (names.has(d.name)) errors.push(`models の「${d.name}」が重複しています`)
+    names.add(d.name)
   }
-  for (const lang of m.notes?.script ?? [])
-    if (!code.some((c) => c.toLowerCase() === lang.toLowerCase()))
-      errors.push(`notes の script の「${lang}」は code にも指定してください`)
-  for (const s of m.notes?.slash ?? [])
-    if (!s.label || typeof s.insert !== 'string') errors.push('notes の slash には label と insert を指定してください')
-  for (const [id, c] of Object.entries(m.covers ?? {})) {
-    if (!new RegExp(rules.screenId).test(id))
-      errors.push(`カードの ID「${id}」には、英数字・ハイフン・アンダースコアのみ使用できます`)
-    if (!c.label?.trim()) errors.push(`カード「${id}」の label が空です`)
-    if (c.on && !c.on.length) errors.push(`カード「${id}」の on が空です（tag・project のいずれかを指定してください）`)
-    if (c.on?.some((o) => !COVER_ON.includes(o)))
-      errors.push(`カード「${id}」の on には tag・project のいずれかを指定してください`)
+  const keys = new Set<string>()
+  for (const s of m.settings ?? []) {
+    if (!s.key?.trim()) errors.push('settings の key が空です')
+    else if (keys.has(s.key)) errors.push(`settings の「${s.key}」が重複しています`)
+    keys.add(s.key)
+    if (s.kind === 'choice' && !s.choices?.length) errors.push(`settings の「${s.key}」の choices が空です`)
+    const ok =
+      s.kind === 'toggle'
+        ? typeof s.default === 'boolean'
+        : s.kind === 'number'
+          ? typeof s.default === 'number'
+          : s.kind === 'choice'
+            ? !!s.choices?.some((c) => c.value === s.default)
+            : typeof s.default === 'string'
+    if (!ok) errors.push(`settings の「${s.key}」の default が kind に合っていません`)
   }
   return { errors, warnings }
 }

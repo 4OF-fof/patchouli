@@ -1,4 +1,53 @@
 @import '@fontsource-variable/noto-sans-jp/wght.css';
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/600.css';
+@import '@patchouli/motion/tokens.css';
+@import '@patchouli/ui/tokens.css';
+@import '@patchouli/frame/tokens.css';
 @import './styles/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+/* ScrollbarHost が内容に重ねるつまみを出すので、標準のスクロールバーは出さない */
+* {
+  scrollbar-width: none;
+}
+/* 文字は既定で選べない。入力欄のほかに選べるようにする所は、それぞれの CSS で user-select: text を指定する */
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: var(--fw-regular) var(--fs-body) / var(--lh-body) var(--f-sans);
+  user-select: none;
+}
+:where(input, textarea, [contenteditable]:not([contenteditable='false'])) {
+  user-select: text;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+mark {
+  background: var(--mark);
+  color: inherit;
+  border-radius: var(--radius-sm);
+}
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+/* 中の空いた所やボタンを押したあとのキーを受けるためにフォーカスを持つ入れ物には、線を出さない */
+:where(dialog, [popover], [role='dialog'], div[tabindex='-1']:not([role])):focus-visible {
+  outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

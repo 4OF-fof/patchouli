@@ -14,6 +14,29 @@ export function onFlush(write: () => void): () => void {
   return () => waiting.delete(write)
 }
 
+/**
+ * 返す関数を呼ぶたびに待ち直し、ms のあいだ呼ばれなければ write を呼ぶ。待っているあいだに flush が来たら待たずに呼ぶ。
+ * now は待っているものをすぐに呼び、pending は待っているかを返す。
+ */
+export function later(ms: number, write: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let off: (() => void) | undefined
+  const now = () => {
+    if (timer === undefined) return
+    clearTimeout(timer)
+    timer = undefined
+    off?.()
+    off = undefined
+    write()
+  }
+  const schedule = () => {
+    clearTimeout(timer)
+    timer = setTimeout(now, ms)
+    off ??= onFlush(now)
+  }
+  return Object.assign(schedule, { now, pending: () => timer !== undefined })
+}
+
 export async function flush(): Promise<void> {
   for (const write of waiting) write()
   await queue

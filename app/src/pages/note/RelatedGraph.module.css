@@ -1,0 +1,191 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--side);
+}
+
+/* ドラッグで動かし、ホイールで広げる */
+.svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: inherit;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.svg[data-grabbing] {
+  cursor: grabbing;
+}
+
+.reset {
+  position: absolute;
+  top: var(--space-6);
+  right: var(--space-6);
+}
+
+.edge {
+  stroke: color-mix(in oklch, var(--accent) 55%, var(--line));
+  stroke-width: 1.5;
+}
+
+.edge[data-kind='broken'] {
+  stroke: var(--warn);
+  stroke-dasharray: 2 3;
+}
+
+.edge[data-kind='near'] {
+  stroke: var(--accent);
+  stroke-dasharray: 5 4;
+  stroke-width: 1.25;
+  opacity: 0.8;
+}
+
+.edge[data-kind='hop'] {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.node {
+  outline: none;
+  cursor: pointer;
+}
+
+.hit {
+  fill: transparent;
+}
+
+.node:focus-visible .hit,
+.node[aria-expanded='true'] .hit {
+  fill: var(--accent-soft);
+}
+
+.dot {
+  fill: var(--accent);
+}
+
+.node[data-kind='broken'] .dot {
+  fill: none;
+  stroke: var(--warn);
+  stroke-width: 1.5;
+}
+
+.node[data-kind='near'] .dot {
+  fill: var(--side);
+  stroke: var(--accent);
+  stroke-dasharray: 3 2;
+  stroke-width: 1.5;
+}
+
+.node[data-kind='hop'] .dot {
+  fill: var(--side);
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+
+/* 線と重なっても読めるよう、文字の周りを背景の色で縁取る */
+.label,
+.centerLabel {
+  paint-order: stroke;
+  stroke: var(--side);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.label {
+  fill: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.node:hover .label {
+  fill: var(--ink);
+}
+
+.node[data-kind='broken'] .label {
+  fill: var(--warn);
+}
+
+.node[data-kind='near'] .label {
+  fill: var(--accent-ink);
+}
+
+.node[data-kind='hop'] .label {
+  fill: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.center {
+  fill: var(--ink);
+}
+
+.centerLabel {
+  fill: var(--ink);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-bold);
+}
+
+.legend {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-16);
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.swatch {
+  width: 18px;
+  border-top: 1.5px solid color-mix(in oklch, var(--accent) 55%, var(--line));
+}
+
+.swatch[data-kind='near'] {
+  border-top: 1.5px dashed var(--accent);
+}
+
+.ring {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--muted);
+  border-radius: var(--radius-full);
+}
+
+.pop {
+  width: 220px;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-12);
+  font-size: var(--fs-meta);
+}
+
+.pop:popover-open {
+  display: flex;
+}
+
+.popName {
+  color: var(--ink);
+  font-size: var(--fs-control);
+}
+
+.popSub {
+  color: var(--muted);
+}
+
+.popActions {
+  display: flex;
+  gap: var(--space-6);
+}

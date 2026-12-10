@@ -2,7 +2,7 @@ import path from 'node:path'
 import { storybookTest } from '@storybook/addon-vitest/vitest-plugin'
 import { defineConfig, lazyPlugins } from 'vite-plus'
 import { playwright } from 'vite-plus/test/browser-playwright'
-import solid from 'vite-plugin-solid'
+import solid from '@solidjs/vite-plugin'
 
 export default defineConfig({
   staged: {
@@ -38,17 +38,25 @@ export default defineConfig({
       typeCheck: true,
     },
   },
-  plugins: lazyPlugins(() => [solid()]),
+  // 開発サーバーでは既定で Performance パネル用の記録を取る。反応のたびに performance.measure を呼び、操作が数倍重くなるので切る
+  plugins: lazyPlugins(() => [solid({ performanceTracks: false })]),
+  // app/packages/ のライブラリは、あとで切り出せるようにパッケージ名で読み込む。tsconfig.app.json の paths とそろえる
+  resolve: {
+    alias: [
+      { find: /^@patchouli\/motion$/, replacement: path.join(import.meta.dirname, 'packages/motion/index.ts') },
+      { find: /^@patchouli\/motion\/(.*)$/, replacement: path.join(import.meta.dirname, 'packages/motion/$1') },
+      { find: /^@patchouli\/ui$/, replacement: path.join(import.meta.dirname, 'packages/ui/index.ts') },
+      { find: /^@patchouli\/ui\/(.*)$/, replacement: path.join(import.meta.dirname, 'packages/ui/$1') },
+      { find: /^@patchouli\/frame$/, replacement: path.join(import.meta.dirname, 'packages/frame/index.ts') },
+      { find: /^@patchouli\/frame\/(.*)$/, replacement: path.join(import.meta.dirname, 'packages/frame/$1') },
+    ],
+  },
   // Tauri は devUrl のポートを決め打ちで開くので、ずらさない
   server: {
     strictPort: true,
     watch: { ignored: ['**/src-tauri/**'] },
-    // 画面の見本が、例のプラグインの plugin.json（../example/）を読む
-    fs: { allow: [import.meta.dirname, path.join(import.meta.dirname, '../example')] },
   },
   test: {
-    // vite-plugin-solid は既定で jsdom を使おうとするので、明示しておく
-    environment: 'node',
     projects: [
       {
         extends: true,
@@ -60,6 +68,8 @@ export default defineConfig({
       {
         extends: true,
         plugins: [storybookTest({ configDir: path.join(import.meta.dirname, '.storybook') })],
+        // 上の server.strictPort を受け継ぐと、ほかのワークツリーで同時に流したテストとブラウザのポートを取り合って失敗するので外す
+        server: { strictPort: false },
         test: {
           name: 'storybook',
           browser: {

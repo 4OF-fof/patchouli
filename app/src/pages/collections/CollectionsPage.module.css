@@ -1,0 +1,302 @@
+.content {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--pad-page) var(--space-48);
+}
+
+.heading:not(:first-child) {
+  margin-top: var(--space-4);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-12);
+}
+
+.folderItems {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: var(--space-12);
+}
+
+/* フォルダの素材の表紙。幅は列に合わせ、高さは本の縦横比（--thumb-ar）で決める */
+.folderItem {
+  --thumb-h: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: scale var(--dur-fast) var(--ease);
+}
+
+.folderItem:hover {
+  --thumb-zoom: var(--scale-hover);
+}
+
+.folderItem:active {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.folderItem:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.card {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-8) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-meta);
+  text-align: left;
+  cursor: pointer;
+  transition: scale var(--dur-fast) var(--ease);
+}
+
+.card:hover {
+  --thumb-zoom: var(--scale-hover);
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+
+.card:active {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.faces {
+  --thumb-h: 100%;
+  height: 104px;
+  display: grid;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.faces[data-n='2'] {
+  grid-template-columns: 2fr 1fr;
+}
+
+.faces[data-n='3'] {
+  grid-template: 1fr 1fr / 1fr 1fr;
+}
+
+.faces[data-n='4'],
+.faces[data-n='5'] {
+  grid-template: 1fr 1fr / 2fr 1fr 1fr;
+}
+
+.faces[data-n='3'] > .face:first-child,
+.faces[data-n='4'] > .face:first-child,
+.faces[data-n='5'] > .face:first-child {
+  grid-row: 1 / 3;
+}
+
+.faces[data-n='4'] > .face:last-child {
+  grid-column: 2 / 4;
+}
+
+.faces[data-n='0'] {
+  place-items: center;
+  background: var(--hover);
+  color: var(--faint);
+}
+
+.face {
+  min-width: 0;
+  min-height: 0;
+  background: var(--hover);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-4);
+}
+
+.name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.faint {
+  flex: none;
+  color: var(--faint);
+}
+
+.desc {
+  min-height: 1lh;
+  padding: 0 var(--space-4);
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.week {
+  color: var(--faint);
+}
+
+.week[data-on] {
+  color: var(--accent-ink);
+}
+
+.grow {
+  flex: 1;
+}
+
+.due {
+  flex: none;
+  color: var(--muted);
+}
+
+.due[data-late] {
+  color: var(--danger);
+}
+
+.tasks {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-4);
+  font-size: var(--fs-tiny);
+  color: var(--faint);
+}
+
+/* タスクのないカードも、ほかのカードと高さをそろえる */
+.tasks[data-hidden] {
+  visibility: hidden;
+}
+
+.bar {
+  flex: 1;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--line-strong);
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.srow {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-6) var(--space-12) var(--space-6) var(--space-6);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-meta);
+  text-align: left;
+  cursor: pointer;
+  transition: scale var(--dur-fast) var(--ease);
+}
+
+.srow:hover {
+  --thumb-zoom: var(--scale-hover);
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+
+.srow:active {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.srow:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.srowFaces {
+  --thumb-h: 100%;
+  width: 132px;
+  height: var(--h-lg);
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.srowMain {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.srowName {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+}
+
+.srowName > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.srowCond {
+  color: var(--muted);
+}
+
+.ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.srowCount {
+  flex: none;
+  color: var(--muted);
+}
+
+.missing {
+  color: var(--warn);
+}

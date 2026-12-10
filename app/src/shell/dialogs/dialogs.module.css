@@ -1,0 +1,149 @@
+.wide {
+  width: 600px;
+}
+
+.result {
+  width: 640px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.names {
+  margin: 0;
+  padding: 0 0 0 var(--space-16);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.names li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.more {
+  list-style: none;
+  margin-left: calc(-1 * var(--space-16));
+  color: var(--muted);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.label {
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  font-weight: var(--fw-medium);
+}
+
+.rename {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.rows {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.name {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.name b {
+  overflow: hidden;
+  font-weight: var(--fw-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name small {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.pick {
+  width: 180px;
+}
+
+.none {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.perms {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.perms li {
+  padding: var(--space-8) 0;
+  border-top: 1px solid var(--line);
+}
+
+.values {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  font-size: var(--fs-control);
+}
+
+.value {
+  display: grid;
+  grid-template-columns: minmax(80px, 30%) 1fr auto;
+  align-items: start;
+  gap: var(--space-12);
+}
+
+.value dt {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.value dd {
+  margin: 0;
+  font-family: var(--f-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.busy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+}

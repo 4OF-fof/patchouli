@@ -6,7 +6,7 @@ use symphonia::core::formats::{FormatReader, SeekMode, SeekTo, TrackType};
 use symphonia::core::io::{MediaSource, MediaSourceStream};
 use symphonia::core::units::Time;
 
-use crate::excerpt::{part, starts};
+use crate::excerpt::{part, starts, wav};
 use crate::patchouli::plugin::host;
 use crate::patchouli::plugin::types::File;
 use crate::patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
@@ -81,35 +81,6 @@ pub fn reader(ext: &str, f: &File) -> Result<Box<dyn FormatReader>, String> {
         .map_err(|e| e.to_string())
 }
 
-const RATE: f64 = 16_000.0;
-
-/// rate のモノラルを、区切りごとの平均で 16 kHz に落とした WAV にする。
-fn wav(mono: &[f32], rate: f64) -> Vec<u8> {
-    let step = rate / RATE;
-    let n = (mono.len() as f64 / step) as usize;
-    let mut out = Vec::with_capacity(44 + n * 2);
-    let data = (n * 2) as u32;
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(36 + data).to_le_bytes());
-    out.extend_from_slice(b"WAVEfmt ");
-    out.extend_from_slice(&16u32.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&1u16.to_le_bytes());
-    out.extend_from_slice(&(RATE as u32).to_le_bytes());
-    out.extend_from_slice(&(RATE as u32 * 2).to_le_bytes());
-    out.extend_from_slice(&2u16.to_le_bytes());
-    out.extend_from_slice(&16u16.to_le_bytes());
-    out.extend_from_slice(b"data");
-    out.extend_from_slice(&data.to_le_bytes());
-    for k in 0..n {
-        let (a, b) = ((k as f64 * step) as usize, ((k + 1) as f64 * step) as usize);
-        let s = &mono[a..b.clamp(a + 1, mono.len())];
-        let v = s.iter().sum::<f32>() / s.len() as f32;
-        out.extend_from_slice(&((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
-    }
-    out
-}
-
 /// max-audio-secs ごとの 16 kHz・モノラルの WAV。区間を全部読むときは頭から続けてデコードし、
 /// 間引くときは区間ごとに 1 回だけシークする（MP4 では、映像のパケットを読み飛ばすあいだにシークし直すと進まなくなる）。
 pub fn audio(ext: &str, f: &File, budget: &ExcerptBudget) -> Result<Vec<ExcerptPart>, String> {
@@ -127,6 +98,7 @@ pub fn audio(ext: &str, f: &File, budget: &ExcerptBudget) -> Result<Vec<ExcerptP
     let rate = f64::from(
         params
             .sample_rate
+            .filter(|&r| r > 0)
             .ok_or("サンプリング周波数を取得できません")?,
     );
     let len = budget.max_audio_secs.max(1.0);

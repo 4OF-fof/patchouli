@@ -1,0 +1,69 @@
+[package]
+name = "patchouli-core"
+version = "0.1.0"
+description = "Patchouli のライブラリ・プラグイン・サムネイル・アーカイブ・AI"
+license = "MIT"
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+name = "patchouli_core"
+
+[dependencies]
+serde_json = { version = "1.0", features = ["preserve_order"] }
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+serde_yaml_ng = { version = "0.10.0", default-features = false }
+imagesize = "0.15.0"
+uuid = { version = "1.29.0", features = ["v4"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "ico"] }
+kamadak-exif = "0.6.1"
+wasmtime = { version = "50", default-features = false, features = ["cranelift", "component-model", "runtime", "std"] }
+wasmtime-wasi = { version = "50", default-features = false, features = ["p2"] }
+zip = { version = "9.1.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+rusqlite = { version = "0.41.0", features = ["backup", "bundled", "serialize"] }
+sha2 = "0.11.1"
+regex = { version = "1.13.1", default-features = false, features = ["std", "unicode-perl"] }
+trash = "5.2.9"
+jpeg-decoder = { version = "0.3.2", default-features = false }
+ureq = { version = "3.5.0", features = ["json"] }
+base64 = "0.23.1"
+fs4 = "1.1.0"
+encoding_rs = "0.8"
+lofty = { version = "0.25.5" }
+arboard = "3.7.0"
+url = "2.5.8"
+patchouli-media = { version = "0.1.0", path = "media" }
+keyring = "4.2.0"
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+similar = "3.2.1"
+notify = "8.2.2"
+llama-cpp-sys-2 = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "feebf11b8f06f7bdac44a101bc226cb785920b66", version = "0.1.162", default-features = false, features = [
+  "mtmd",
+] }
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
+age = "0.12.1"
+aes-siv = "0.8.0"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_System_JobObjects",
+  "Win32_Security",
+  "Win32_System_Threading",
+  "Win32_System_Diagnostics_ToolHelp",
+] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.5", features = ["process"] }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+llama-cpp-sys-2 = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "feebf11b8f06f7bdac44a101bc226cb785920b66", version = "0.1.162", default-features = false, features = [
+  "vulkan",
+  "dynamic-backends",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+llama-cpp-sys-2 = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "feebf11b8f06f7bdac44a101bc226cb785920b66", version = "0.1.162", default-features = false, features = [
+  "metal",
+] }

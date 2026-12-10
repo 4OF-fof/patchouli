@@ -1,59 +1,64 @@
 /*
- * 組み込み UI。plugin.json の script の ES モジュールを、隔離せずに本体の画面で動かす。中身は default で書き出した PluginModule。
- * 本体の画面と同じ文書で動くので、色や字体の CSS 変数（src/styles/tokens.css）はそのまま使え、
+ * 組み込み UI。プラグインの script.js の ES モジュールを、隔離せずに本体の画面で動かす。中身は default で書き出した PluginModule。
+ * 本体の画面と同じ文書で動くので、SDK の Token に挙げた CSS 変数（@patchouli/ui と @patchouli/motion の tokens.css の「公開」の節）を使え、
  * 描く場所の中では、ボタンや入力欄などの素の要素に本体と同じ見た目が付き、select は本体の一覧で開く（PluginView）。
  */
-import type {
-  Api,
-  ExcerptApi,
-  ExcerptBudget,
-  ExcerptPart,
-  Detail,
-  DetailsApi,
-  Item,
-  LinkApi,
-  LinkThumbnailApi,
-  PluginModule,
-  Thumbnail,
-  ThumbnailApi,
-} from '../../plugins/sdk'
+import { createSignal } from 'solid-js'
+import type { Api, Item, PluginModule } from '../../plugins/sdk'
+import wit from '../../plugins/sdk/wit/plugin.wit?raw'
+import type { Item as LibItem } from '../model/library'
+import { onFailureElsewhere, shareModules } from './shared'
 
 export type UiApi = Api
 export type UiItem = Item
 export type UiModule = PluginModule
 
-const THUMB_LIMIT = 10_000
-const THUMB_LIMIT_MAX = 30_000
-
-export class ThumbnailTimeout extends Error {
-  readonly ms: number
-  constructor(ms: number) {
-    super(`サムネイルの生成が ${ms / 1000} 秒以内に終わりませんでした`)
-    this.ms = ms
-  }
-}
-
-const limitOf = (mod: UiModule) => {
-  const t = mod.thumbnailTimeout
-  return typeof t === 'number' && t > 0 ? Math.min(t, THUMB_LIMIT_MAX) : THUMB_LIMIT
-}
-
-/** サムネイルの長いほうの辺の長さ（px）。src-tauri/src/thumb.rs と合わせる。 */
-export const EDGE = 512
+/** スクリプトに渡す素材情報。 */
+export const uiItemOf = (it: LibItem): UiItem => ({
+  id: it.id,
+  name: it.name,
+  ext: it.ext,
+  url: it.src,
+  thumb: it.thumb,
+})
 
 const loaded = new Map<string, Promise<UiModule>>()
 
-const MODULE_FNS = ['mount', 'thumbnail', 'hover', 'embed', 'details', 'excerpt']
-const LINK_FNS = ['thumbnail', 'mount', 'details', 'excerpt', 'hover', 'embed']
+/** 本体の SDK バージョン。WIT のパッケージのバージョンと同じ。 */
+const SDK_VERSION = /^package patchouli:plugin@(\S+);/m.exec(wit)?.[1] ?? ''
+
+const versionOf = (v: string) => {
+  const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v)
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined
+}
+
+/** WASM と同じく、同じマイナーバージョン（1.0 以降は同じメジャーバージョン）で本体以下のものを読み込む。 */
+const checkSdk = (v: unknown) => {
+  if (typeof v !== 'string') throw new Error('スクリプトに SDK バージョンが記載されていないため、読み込めません')
+  const s = versionOf(v)
+  const h = versionOf(SDK_VERSION)
+  if (!s || !h) throw new Error(`スクリプトの SDK バージョン（${v}）の形式が正しくありません`)
+  const at = s.findIndex((n, i) => n !== h[i])
+  if (at >= 0 && s[at] > h[at])
+    throw new Error(`スクリプトの SDK バージョン（${v}）がアプリ（${SDK_VERSION}）より新しいため、読み込めません`)
+  if (s[0] !== h[0] || (s[0] === 0 && s[1] !== h[1]))
+    throw new Error(`スクリプトの SDK バージョン（${v}）に互換性がないため、読み込めません`)
+}
+
+const MODULE_FNS = ['mount', 'thumb', 'hover', 'embed']
+const LINK_FNS = ['mount', 'hover', 'embed']
 
 const isFn = (v: unknown) => v === undefined || typeof v === 'function'
+const isText = (v: unknown, k: string) => typeof Reflect.get(Object(v), k) === 'string'
 const isLinks = (v: unknown) =>
   v === undefined || (typeof v === 'object' && v !== null && LINK_FNS.every((k) => isFn(Reflect.get(v, k))))
 const isMounts = (v: unknown) =>
   v === undefined ||
   (typeof v === 'object' &&
     v !== null &&
-    Object.values(v).every((s: unknown) => typeof s === 'object' && s !== null && isFn(Reflect.get(s, 'mount'))))
+    Object.values(v).every(
+      (s: unknown) => typeof s === 'object' && s !== null && isText(s, 'label') && isFn(Reflect.get(s, 'mount')),
+    ))
 const isCode = (v: unknown) =>
   v === undefined ||
   (typeof v === 'object' &&
@@ -65,6 +70,14 @@ const isCode = (v: unknown) =>
         typeof Reflect.get(c, 'render') === 'function' &&
         isFn(Reflect.get(c, 'update')),
     ))
+const isSlash = (v: unknown) =>
+  v === undefined || (Array.isArray(v) && v.every((s: unknown) => isText(s, 'label') && isText(s, 'insert')))
+const isInspect = (v: unknown) =>
+  v === undefined ||
+  (typeof v === 'object' &&
+    v !== null &&
+    typeof Reflect.get(v, 'mount') === 'function' &&
+    (Reflect.get(v, 'label') === undefined || isText(v, 'label')))
 const isModule = (m: unknown): m is UiModule =>
   typeof m === 'object' &&
   m !== null &&
@@ -72,102 +85,119 @@ const isModule = (m: unknown): m is UiModule =>
   isLinks(Reflect.get(m, 'links')) &&
   isMounts(Reflect.get(m, 'screens')) &&
   isCode(Reflect.get(m, 'code')) &&
-  isMounts(Reflect.get(m, 'covers'))
+  isSlash(Reflect.get(m, 'slash')) &&
+  isInspect(Reflect.get(m, 'inspect'))
 
+/** スクリプトの URL ごとの印。書き換えたスクリプトだけ印が変わる。読み込みと CSS は、印を付けた URL ごとに持つ */
+let stamps: ReadonlyMap<string, string> = new Map()
+const [stamped, setStamped] = createSignal(0)
+
+const keyOf = (url: string) => {
+  const s = stamps.get(url)
+  return s ? `${url}${url.includes('?') ? '&' : '?'}v=${encodeURIComponent(s)}` : url
+}
+
+/** url のスクリプトのいまの版。描いているスクリプトは、これが変わったら読み直す。 */
+export const scriptVersion = (url: string) => {
+  stamped()
+  return keyOf(url)
+}
+
+/**
+ * スクリプトの CSS（build が .module.css をまとめ、名前付きの export の css に入れたもの）。
+ * 本体の窓の head に置き、別のウィンドウには frame の mirror が写す。
+ * スクリプトを書き換えると古くなり、描いている画面がなくなったものから外す。
+ */
+interface Sheet {
+  url: string
+  css: string
+  el?: HTMLStyleElement
+  users: number
+  stale: boolean
+}
+
+const sheets = new Map<string, Sheet>()
+
+const putSheet = (s: Sheet) => {
+  if (s.el) return
+  s.el = document.createElement('style')
+  s.el.textContent = s.css
+  document.head.append(s.el)
+}
+
+const dropSheet = (s: Sheet) => {
+  s.el?.remove()
+  s.el = undefined
+}
+
+/** url のいまの版のスクリプトで描いているあいだ、その CSS を外さない。戻り値の関数で放す。 */
+export const holdStyle = (url: string) => {
+  const s = sheets.get(keyOf(url))
+  if (!s) return () => {}
+  s.users++
+  putSheet(s)
+  return () => {
+    s.users--
+    if (s.stale && !s.users) dropSheet(s)
+  }
+}
+
+/**
+ * プラグインを読み込んだときに、スクリプトの URL ごとの印を渡す。
+ * 印が変わったスクリプトの CSS は描いている画面がないものから外し、描いているスクリプトには読み直させる。
+ */
+export const setScriptStamps = (next: ReadonlyMap<string, string>) => {
+  stamps = next
+  for (const [key, s] of sheets) {
+    if (keyOf(s.url) === key) continue
+    s.stale = true
+    if (!s.users) dropSheet(s)
+  }
+  setStamped((n) => n + 1)
+}
+
+let report: (url: string, e: unknown) => void = () => {}
+
+/** スクリプトの読み込みと描画の失敗を知らせる先を決める。 */
+export const onScriptError = (fn: (url: string, e: unknown) => void) => {
+  report = fn
+}
+
+export const scriptFailed = (url: string, e: unknown) => report(url, e)
+
+onFailureElsewhere((stack, e) => {
+  const url = [...loaded.keys()].find((u) => stack.includes(u))
+  if (url) report(url, e)
+  else console.error('プラグインの描画に失敗した', e)
+})
+
+/** url のスクリプトのいまの版を読み込む。 */
 export const loadUi = (url: string): Promise<UiModule> => {
-  let m = loaded.get(url)
+  const key = keyOf(url)
+  let m = loaded.get(key)
   if (!m) {
-    m = import(/* @vite-ignore */ url).then((ns: unknown) => {
+    shareModules()
+    m = import(/* @vite-ignore */ key).then((ns: unknown) => {
+      checkSdk(Reflect.get(Object(ns), 'sdk'))
       const mod: unknown = typeof ns === 'object' && ns !== null ? Reflect.get(ns, 'default') : undefined
       if (!isModule(mod))
         throw new Error(
-          `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens の mount、code の render・update、covers の mount のいずれかが関数ではありません`,
+          `default エクスポートの ${MODULE_FNS.join('・')}、links の ${LINK_FNS.join('・')}、screens の label・mount、code の render・update、slash の label・insert、inspect の label・mount のいずれかの形が正しくありません`,
         )
+      const css: unknown = Reflect.get(Object(ns), 'css')
+      if (typeof css === 'string' && css && !sheets.has(key)) {
+        // 読み込んでいるあいだに書き換わったものは、古いものとして扱う
+        const s = { url, css, users: 0, stale: keyOf(url) !== key }
+        sheets.set(key, s)
+        if (!s.stale) putSheet(s)
+      }
       return mod
     })
-    loaded.set(url, m)
-    m.catch(() => loaded.delete(url))
+    loaded.set(key, m)
+    m.catch((e: unknown) => {
+      loaded.delete(key)
+      report(key, e)
+    })
   }
   return m
-}
-
-type MadeThumbnail = { png: Uint8Array; width?: number; height?: number }
-
-/** making が作り終えるのを、mod の上限の時間まで待つ。 */
-async function made(mod: UiModule, making: Promise<Thumbnail | null>): Promise<MadeThumbnail | null> {
-  const limit = limitOf(mod)
-  let timer = 0
-  const late = new Promise<never>((_, reject) => {
-    timer = window.setTimeout(() => reject(new ThumbnailTimeout(limit)), limit)
-  })
-  const t = await Promise.race([making, late]).finally(() => clearTimeout(timer))
-  if (!t) return null
-  const png =
-    t.png instanceof Uint8Array ? t.png : new Uint8Array(t.png instanceof Blob ? await t.png.arrayBuffer() : t.png)
-  return { png, width: t.width, height: t.height }
-}
-
-export async function uiThumbnail(url: string, api: Omit<ThumbnailApi, 'edge'>): Promise<MadeThumbnail | null> {
-  const mod = await loadUi(url)
-  if (!mod.thumbnail) throw new Error('サムネイル生成の関数（thumbnail）が見つかりません')
-  return made(mod, mod.thumbnail({ ...api, edge: EDGE }))
-}
-
-const isText = (v: unknown, k: string) => typeof Reflect.get(Object(v), k) === 'string'
-
-/** label と value が文字列のものだけを残す。 */
-const details = (v: unknown): Detail[] =>
-  Array.isArray(v) ? v.filter((x): x is Detail => isText(x, 'label') && isText(x, 'value')) : []
-
-export async function uiDetails(url: string, api: DetailsApi): Promise<Detail[]> {
-  const mod = await loadUi(url)
-  if (!mod.details) throw new Error('ファイルの詳細を取得する関数（details）が見つかりません')
-  return details(await mod.details(api))
-}
-
-export async function uiLinkThumbnail(url: string, api: Omit<LinkThumbnailApi, 'edge'>): Promise<MadeThumbnail | null> {
-  const mod = await loadUi(url)
-  const links = mod.links
-  if (!links?.thumbnail) throw new Error('URL のサムネイルを生成する関数（links.thumbnail）が見つかりません')
-  return made(mod, links.thumbnail({ ...api, edge: EDGE }))
-}
-
-export async function uiLinkDetails(url: string, api: LinkApi): Promise<Detail[]> {
-  const mod = await loadUi(url)
-  const links = mod.links
-  if (!links?.details) throw new Error('URL の詳細を取得する関数（links.details）が見つかりません')
-  return details(await links.details(api))
-}
-
-/** 区間を作るのを待つ長さ。長い動画では数百回シークする。 */
-const CONTENT_LIMIT = 600_000
-
-/** stop が中止になるか、時間の上限を過ぎると、signal で止めてもらう。 */
-async function excerptOf(run: (signal: AbortSignal) => Promise<ExcerptPart[]>, stop: AbortSignal) {
-  const late = AbortSignal.timeout(CONTENT_LIMIT)
-  const parts = await run(AbortSignal.any([stop, late]))
-  if (late.aborted) throw new Error(`区間の作成が ${CONTENT_LIMIT / 1000} 秒以内に終わりませんでした`)
-  return Array.isArray(parts) ? parts : []
-}
-
-export async function uiExcerpt(
-  url: string,
-  api: Omit<ExcerptApi, 'budget' | 'signal'>,
-  budget: ExcerptBudget,
-  stop: AbortSignal,
-): Promise<ExcerptPart[]> {
-  const mod = await loadUi(url)
-  if (!mod.excerpt) throw new Error('区間を作成する関数（excerpt）が見つかりません')
-  return excerptOf((signal) => mod.excerpt?.({ ...api, budget, signal }) ?? Promise.resolve([]), stop)
-}
-
-export async function uiLinkExcerpt(
-  url: string,
-  api: LinkApi,
-  budget: ExcerptBudget,
-  stop: AbortSignal,
-): Promise<ExcerptPart[]> {
-  const links = (await loadUi(url)).links
-  if (!links?.excerpt) throw new Error('URL の区間を作成する関数（links.excerpt）が見つかりません')
-  return excerptOf((signal) => links.excerpt?.({ ...api, budget, signal }) ?? Promise.resolve([]), stop)
 }

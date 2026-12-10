@@ -1,0 +1,229 @@
+import { Loading, Show, createEffect, createMemo, createSignal } from 'solid-js'
+import type { JSX } from '@solidjs/web'
+import { Icon, startDrag, useSize } from '@patchouli/ui'
+import { token } from '@patchouli/motion'
+import { appearance } from '../../model/prefs'
+import { PlayerBar } from '../PlayerBar/PlayerBar'
+import { clock } from '../PlayerBar/clock'
+import { createMediaState } from '../PlayerBar/media'
+import { undecodable } from '../PlayerBar/undecodable'
+import styles from './AudioPlayer.module.css'
+import { loadArt, paintWave, toneOf } from './jacket'
+
+export interface AudioPlayerProps {
+  src: string
+  wave?: Uint8Array | null
+  name: string
+  /** stage は左にジャケット、右に children・波形・時間・操作を並べる。row は再生のボタン・波形・時間・音量を 1 行に並べる */
+  look?: 'stage' | 'row'
+  /** stage では左に出し、波形の棒をその絵で切り抜く。row では左端に出す */
+  jacket?: string
+  /** stage で、波形の上に出すもの */
+  children?: JSX.Element
+  /** キーを、この中にフォーカスがあるときだけ受ける */
+  local?: boolean
+  class?: string
+  /** あれば、読み込めたときにこの秒に移る */
+  start?: number
+  /** 読み込めたら再生する */
+  autoplay?: boolean
+  /** 読み込めたとき。読めなかったときも呼ぶ */
+  onReady?: () => void
+  /** WebView のデコーダーが形式に対応していなかったとき */
+  onUnsupported?: () => void
+}
+
+/** 棒の幅と、棒と次の棒の間（CSS px）。stage は src-tauri/src/thumb.rs の WAVE_BAR・WAVE_GAP と合わせる。 */
+const BARS = { stage: [5, 2], row: [3, 1] } as const
+
+const fix = (v: number) => +v.toFixed(2)
+
+function wavePath(wave: Uint8Array | null | undefined, w: number, h: number, [BAR, GAP]: readonly [number, number]) {
+  const vals = wave ?? new Uint8Array(1)
+  const n = vals.length
+  const count = Math.max(1, Math.floor((w + GAP) / (BAR + GAP)))
+  const levels: number[] = []
+  for (let k = 0; k < count; k++) {
+    const from = Math.min(n - 1, Math.floor((k * n) / count))
+    const to = Math.min(n, Math.max(from + 1, Math.floor(((k + 1) * n) / count)))
+    let sq = 0
+    for (let i = from; i < to; i++) sq += (vals[i] ?? 0) ** 2
+    levels.push(Math.sqrt(sq / (to - from)))
+  }
+  const top = Math.max(...levels)
+  const pitch = w / count
+  const r = BAR / 2
+  let d = ''
+  for (let k = 0; k < count; k++) {
+    const len = Math.max(BAR, top > 0 ? ((levels[k] ?? 0) / top) * h : 0)
+    const x = k * pitch + (pitch - BAR) / 2
+    const y = (h - len) / 2
+    d += `M${fix(x)} ${fix(y + r)}a${r} ${r} 0 0 1 ${BAR} 0v${fix(len - BAR)}a${r} ${r} 0 0 1 ${-BAR} 0z`
+  }
+  return d
+}
+
+export function AudioPlayer(props: AudioPlayerProps) {
+  const [root, setRoot] = createSignal<HTMLDivElement>()
+  let area!: HTMLDivElement
+  const [audio, setAudio] = createSignal<HTMLAudioElement>()
+  const areaSize = useSize(() => area)
+  const box = () => areaSize() ?? { w: 0, h: 0 }
+  const { at, length } = createMediaState(audio)
+  const look = () => props.look ?? 'stage'
+  const path = createMemo(() => {
+    const { w, h } = box()
+    return w && h ? wavePath(props.wave, w, h, BARS[look()]) : ''
+  })
+  const art = createMemo(() => {
+    const src = look() === 'stage' ? props.jacket : undefined
+    return src ? loadArt(src).catch(() => null) : undefined
+  })
+  const shownArt = () => art() ?? undefined
+  const [baseCv, setBaseCv] = createSignal<HTMLCanvasElement>()
+  const [doneCv, setDoneCv] = createSignal<HTMLCanvasElement>()
+  const stage = useSize(() => (shownArt() ? root() : undefined))
+  createEffect(
+    () => {
+      const a = shownArt()
+      const [r, base, done] = [root(), baseCv(), doneCv()]
+      const s = stage()
+      const { w, h } = box()
+      const d = path()
+      appearance()
+      return { a, r, base, done, s, w, h, d }
+    },
+    ({ a, r, base, done, s, w, h, d }) => {
+      if (!a || !r || !base || !done || !s || !w || !h) return
+      const tone = toneOf(a, token(r, '--stage'))
+      const [R, A] = [r.getBoundingClientRect(), area.getBoundingClientRect()]
+      paintWave({ base, done }, a, tone, s, { x: A.left - R.left, y: A.top - R.top, w, h }, d)
+    },
+  )
+  const view = () => `0 0 ${box().w || 1} ${box().h || 1}`
+  const seekAt = (clientX: number) => {
+    const m = audio()
+    const r = area.getBoundingClientRect()
+    if (!m || !r.width || !Number.isFinite(m.duration)) return
+    m.currentTime = Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * m.duration
+  }
+  const onDown = (e: PointerEvent) =>
+    startDrag(e, {
+      slop: 0,
+      start: (d) => {
+        seekAt(d.clientX)
+      },
+      move: (m) => seekAt(m.clientX),
+    })
+  const played = () => (length() > 0 ? Math.min(100, (at() / length()) * 100) : 0)
+  const clip = () => `inset(0 ${100 - played()}% 0 0)`
+  const [brokenJacket, setBrokenJacket] = createSignal<string>()
+  const [hover, setHover] = createSignal<number>()
+  const hoverAt = (clientX: number) => {
+    const r = area.getBoundingClientRect()
+    setHover(r.width ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) : undefined)
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    const m = audio()
+    if (!m || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.shiftKey) return
+    e.preventDefault()
+    m.currentTime = Math.min(m.duration || 0, Math.max(0, m.currentTime + (e.key === 'ArrowLeft' ? -5 : 5)))
+  }
+  const bars = () => (
+    <>
+      <svg class={styles.base} viewBox={view()} aria-hidden="true">
+        <path d={path()} />
+      </svg>
+      <svg class={styles.done} viewBox={view()} aria-hidden="true" style={{ 'clip-path': clip() }}>
+        <path d={path()} />
+      </svg>
+    </>
+  )
+  const wave = (
+    <div
+      ref={area}
+      class={styles.wave}
+      role="slider"
+      tabindex={0}
+      aria-label={`${props.name} の再生位置`}
+      aria-valuemin={0}
+      aria-valuemax={Math.floor(length())}
+      aria-valuenow={Math.floor(at())}
+      aria-valuetext={clock(at())}
+      onPointerDown={onDown}
+      onPointerMove={(e) => hoverAt(e.clientX)}
+      onPointerLeave={() => setHover(undefined)}
+      onKeyDown={onKeyDown}
+    >
+      <Loading fallback={bars()}>
+        <Show when={shownArt()} fallback={bars()}>
+          <canvas ref={setBaseCv} class={styles.base} aria-hidden="true" />
+          <canvas ref={setDoneCv} class={styles.done} aria-hidden="true" style={{ 'clip-path': clip() }} />
+        </Show>
+      </Loading>
+      <Show when={look() === 'stage' && hover() !== undefined && length() > 0}>
+        <span class={styles.hover} style={{ left: `${(hover() ?? 0) * 100}%` }}>
+          <span class={styles.hoverTime}>{clock((hover() ?? 0) * length())}</span>
+        </span>
+      </Show>
+    </div>
+  )
+  const media = (
+    // oxlint-disable-next-line jsx-a11y/media-has-caption -- 素材に字幕はない
+    <audio
+      ref={setAudio}
+      src={props.src}
+      preload="metadata"
+      onLoadedMetadata={(e) => {
+        if (props.start !== undefined) e.currentTarget.currentTime = props.start
+        if (props.autoplay) void e.currentTarget.play().catch(() => undefined)
+        props.onReady?.()
+      }}
+      onError={(e) => {
+        if (undecodable(e.currentTarget.error)) props.onUnsupported?.()
+        props.onReady?.()
+      }}
+    />
+  )
+  return (
+    <Show
+      when={look() === 'row'}
+      fallback={
+        <div ref={setRoot} class={`${styles.root} ${props.class ?? ''}`} data-look="stage">
+          <div class={styles.body}>
+            <div class={styles.cover}>
+              <Show when={props.jacket !== brokenJacket() && props.jacket} fallback={<Icon name="audio" size={48} />}>
+                {(src) => <img class={styles.art} src={src()} alt="" onError={() => setBrokenJacket(src())} />}
+              </Show>
+            </div>
+            <div class={styles.side}>
+              {props.children}
+              {wave}
+              <div class={styles.times}>
+                <span class={styles.now}>{clock(at())}</span>
+                <span>{clock(length())}</span>
+              </div>
+              <PlayerBar media={audio} scope={props.local ? root : undefined} layout="panel" />
+              {media}
+            </div>
+          </div>
+        </div>
+      }
+    >
+      <div ref={setRoot} class={`${styles.root} ${props.class ?? ''}`} data-look="row">
+        {media}
+        <PlayerBar
+          media={audio}
+          scope={props.local ? root : undefined}
+          layout="row"
+          lead={
+            <Show when={props.jacket !== brokenJacket() && props.jacket}>
+              {(src) => <img class={styles.jacket} src={src()} alt="" onError={() => setBrokenJacket(src())} />}
+            </Show>
+          }
+          track={wave}
+        />
+      </div>
+    </Show>
+  )
+}

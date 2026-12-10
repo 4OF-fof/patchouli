@@ -1,23 +1,12 @@
 {
   "id": "patchouli.image",
   "name": "画像",
-  "version": "0.5.0",
+  "version": "0.8.0",
   "description": "写真やイラストのサムネイルと表示",
-  "optional": {
-    "commands": {
-      "ffmpeg": {
-        "version": { "args": ["-version"], "pattern": "ffmpeg version n?([0-9][^ ]*)" },
-        "description": "AVIF のサムネイル生成と AI 機能での解析"
-      }
+  "icon": "image",
+  "types": {
+    "item": {
+      "files": ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"]
     }
-  },
-  "formats": [
-    {
-      "ext": ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"],
-      "label": "画像",
-      "ratio": 1.6,
-      "media": "image",
-      "parts": ["thumbnail", "details", "excerpt"]
-    }
-  ]
+  }
 }

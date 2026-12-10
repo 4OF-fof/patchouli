@@ -1,0 +1,121 @@
+.root {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: max(calc(var(--space-48) + var(--space-16)), 20vh) var(--space-16) var(--space-16);
+  border: 0;
+  background: var(--scrim);
+  color: var(--ink);
+  /* 閉じる動きのあいだも display: flex が残るので、寄せ方は [open] に限らず指定する */
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.root[open] {
+  display: flex;
+}
+
+.root::backdrop {
+  background: transparent;
+}
+
+.panel {
+  width: 600px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-dialog);
+  background: var(--raised);
+  box-shadow: var(--shadow-dialog);
+  font-size: var(--fs-control);
+}
+
+.wide {
+  width: 760px;
+}
+
+.top {
+  height: 52px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-16);
+  border-bottom: 1px solid var(--line);
+}
+
+.glass {
+  flex: none;
+  color: var(--muted);
+}
+
+.badge {
+  height: var(--h-sm);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.input {
+  min-width: 0;
+  height: var(--h-md);
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-title);
+}
+.input:focus-visible {
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--faint);
+}
+
+.results {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+
+.foot {
+  height: var(--h-lg);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-16);
+  padding: 0 var(--space-16);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  white-space: nowrap;
+}
+
+.grow {
+  flex: 1;
+}
+
+.syntax {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}

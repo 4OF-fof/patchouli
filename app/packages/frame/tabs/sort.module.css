@@ -1,0 +1,32 @@
+/* ドラッグ中は、ほかの行がよけて入る場所を空ける。つかんだ行はカーソルに付けて動かす */
+.list[data-dragging] .item {
+  transition: transform var(--dur) var(--ease);
+}
+.list[data-dragging] .item[data-dragged] {
+  z-index: var(--sort-z, 1);
+  background: var(--sort-raised, var(--side));
+  box-shadow: var(--shadow-popover);
+  transition: none;
+  cursor: grabbing;
+}
+/* 列の外へ引き出した行は、もとの場所を薄くして残す */
+.list[data-dragging] .item[data-lifted] {
+  box-shadow: none;
+  opacity: 0.4;
+}
+/* ほかの列から運んできたタブが入るところ */
+.item[data-drop]::before {
+  content: '';
+  position: absolute;
+  z-index: calc(var(--sort-z, 1) + 1);
+  left: var(--space-4);
+  right: var(--space-4);
+  top: -1px;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.item[data-drop='after']::before {
+  top: auto;
+  bottom: -1px;
+}

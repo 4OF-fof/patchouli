@@ -1,0 +1,171 @@
+import { Show, createEffect, createMemo, createSignal } from 'solid-js'
+import { useEdits, useLibrary, usePins } from '../../app/services'
+import { SelectArea } from '../../media/Selection/Selection'
+import { hasTag, tagsUsed } from '../../model/library'
+import { useActions } from '../../shell/actions'
+import { PageBar } from '@patchouli/frame'
+import { useOverlay } from '../../shell/overlay'
+import { Button, CommitTextArea, EmptyState, IconButton, ariaBool } from '@patchouli/ui'
+import {
+  FilterChips,
+  FilterSide,
+  FilterToggle,
+  ItemSort,
+  NoMatch,
+  PinnedGrids,
+  ViewTools,
+  createCollection,
+  createRows,
+  splitPinned,
+} from '../collection/collection'
+import { Tabs } from '../collection/Tabs'
+import { NameField } from '../item/fields'
+import type { TagView } from '.'
+import shared from '../collection/Collection.module.css'
+import head from '../collection/Head.module.css'
+import styles from './TagPage.module.css'
+
+/** 「すべて」のタブ。ほかのタブの値はサブタグの名前 */
+const ALL = ''
+
+const cleanTag = (s: string) => s.replace(/^#\s*/, '').trim()
+
+/** タグ。見出しと説明の下にサブタグのタブを置き、付いている項目を並べる。 */
+export function TagPage(props: { view: TagView }) {
+  const { lib } = useLibrary()
+  const pins = usePins()
+  const edits = useEdits()
+  const overlay = useOverlay()
+  const tag = () => props.view.tag
+  const all = createMemo(() => lib().items.filter((i) => hasTag(i, tag())))
+  const c = createCollection({ kind: 'tag', items: all, facets: ['kind', 'folder', 'age', 'state'] })
+  const [shown, setShown] = createSignal(ALL)
+  const [editing, setEditing] = createSignal(false)
+
+  let scroll!: HTMLDivElement
+  let content: HTMLDivElement | undefined
+  let title: HTMLInputElement | undefined
+
+  const kids = createMemo(() => {
+    const prefix = tag() + '/'
+    return [...tagsUsed(lib())]
+      .filter((t) => t.startsWith(prefix) && !t.slice(prefix.length).includes('/'))
+      .map((t) => ({ tag: t, n: all().filter((i) => hasTag(i, t)).length }))
+      .toSorted((a, b) => b.n - a.n || a.tag.localeCompare(b.tag, 'ja'))
+  })
+  // 名前を変えたときなど、選んだサブタグがなくなったら「すべて」に戻す
+  createEffect(kids, (k) => {
+    if (shown() !== ALL && !k.some((x) => x.tag === shown())) setShown(ALL)
+  })
+  const tabs = () => [
+    { key: ALL, label: 'すべて', count: all().length },
+    ...kids().map((k) => ({ key: k.tag, label: k.tag.slice(tag().length + 1), count: k.n })),
+  ]
+  const { rows, order, open } = createRows(
+    c,
+    () => ({ tag: tag(), sub: shown() }),
+    (a, s) => {
+      const items = lib().items.filter((i) => hasTag(i, s.tag) && (s.sub === ALL || hasTag(i, s.sub)))
+      return splitPinned(a.arrange(items), lib().pins)
+    },
+  )
+  const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
+
+  const desc = () => {
+    const d = lib()
+      .tagCovers.get(tag())
+      ?.find((x) => x.type === 'desc')
+    return d?.text ?? ''
+  }
+  const setDesc = (text: string) => {
+    const t = text.trim()
+    if (t === desc()) return
+    const d = lib()
+      .tagCovers.get(tag())
+      ?.find((x) => x.type === 'desc')
+    if (t) edits.saveTagCover(tag(), [{ id: d?.id ?? 'desc', type: 'desc', text: t }])
+    else edits.deleteTagCover(tag())
+  }
+
+  const rename = () => {
+    title?.focus()
+    title?.select()
+  }
+  const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
+    overlay.menu({
+      label: 'その他',
+      anchor: e.currentTarget,
+      items: [
+        { label: 'サイドバーにピン留め', icon: 'pin', onSelect: () => pins.add({ s: 'tag', tag: tag() }) },
+        { label: '名前を変更', icon: 'rename', keys: 'F2', onSelect: rename },
+      ],
+    })
+
+  useActions(() => [
+    { id: 'rename', label: '名前を変更', keys: 'F2', run: rename },
+    { id: 'edit', label: 'タグを編集', run: () => setEditing(!editing()) },
+  ])
+
+  return (
+    <div class={shared.root}>
+      <PageBar meta={meta()}>
+        <Button variant="quiet" icon="rename" aria-pressed={ariaBool(editing())} onClick={() => setEditing(!editing())}>
+          {editing() ? '編集を完了' : 'タグを編集'}
+        </Button>
+        <ViewTools c={c} />
+        <ItemSort c={c} />
+        <FilterToggle c={c} />
+        <IconButton icon="more" label="その他" aria-haspopup="menu" onClick={openMenu} />
+      </PageBar>
+      <div ref={scroll} class={shared.main}>
+        <header class={head.head}>
+          <h1 class={head.title}>
+            <span class={styles.hash} aria-hidden="true">
+              #
+            </span>
+            <NameField
+              class={head.name}
+              target={tag()}
+              value={tag()}
+              clean={cleanTag}
+              onChange={(to) => edits.requestRenameTag(tag(), to)}
+              ref={(el) => (title = el)}
+            />
+          </h1>
+          <Show when={editing()} fallback={<Show when={desc()}>{(t) => <p class={head.desc}>{t()}</p>}</Show>}>
+            <CommitTextArea
+              class={head.descEdit}
+              aria-label="説明"
+              placeholder="説明を入力"
+              value={desc()}
+              target={tag()}
+              onCommit={setDesc}
+            />
+          </Show>
+          <Show when={kids().length}>
+            <Tabs
+              class={head.tabs}
+              label="サブタグ"
+              tabs={tabs()}
+              value={shown()}
+              onChange={setShown}
+              panel={() => content}
+            />
+          </Show>
+        </header>
+        <SelectArea ref={(e) => (content = e)} class={shared.content} order={order}>
+          <FilterChips c={c} shown={all().filter(c.match()).length} total={all().length} />
+          <Show
+            when={all().length}
+            fallback={<EmptyState class={shared.empty} icon="hash" text="このタグが付いた項目はありません" />}
+          >
+            <Show when={rows().pinned.length + rows().rest.length} fallback={<NoMatch c={c} />}>
+              <PinnedGrids c={c} pinned={rows().pinned} rest={rows().rest} scroll={() => scroll} onOpen={open} />
+            </Show>
+          </Show>
+        </SelectArea>
+      </div>
+      <FilterSide c={c} />
+    </div>
+  )
+}

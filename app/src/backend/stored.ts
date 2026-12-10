@@ -1,38 +1,41 @@
 import {
-  COVER_TYPES,
-  type CoverPart,
-  type Group,
-  ICON_RATIO,
+  FOLDER_ITEM_RATIO,
   type Item,
   NOTE_RATIO,
-  type Project,
   TAG_COVER_TYPES,
   type TagCoverPart,
   buildLibrary,
   daysBefore,
+  frameRatio,
   touchedLabel,
 } from '../model/library'
+import { type Folder, isFolderItem } from '../model/folder'
+import { smartFoldersOf } from '../model/smartFolder'
 import { isSiteIcon } from '../plugins/links'
-import type { CoverInfo, FormatInfo, LinkInfo, NotesInfo, ScreenInfo } from '../plugins/types'
-import type { Changed, LibraryState, Opened, Orphan } from './types'
+import type { Fit, FormatInfo, Media } from '../plugins/types'
+import type { Changed, LibraryState, Opened, Orphan, SavedTabs } from './types'
 
 export interface StoredItem {
   id: string
   note: boolean
   name: string
   ext: string
-  project: string | null
-  group: string | null
+  folder: string | null
   tags: string[]
   memo: string
   url?: string
   aliases?: string[]
-  body?: string
+  excerpt?: string
+  links?: string[]
   mtime: number
   width?: number
   height?: number
+  /** WASM の thumbnail が返した出し方。 */
+  fit?: Fit
+  media?: Media
   waveThumb?: boolean
   customThumb?: CustomThumb
+  print?: string
 }
 
 export interface CustomThumb {
@@ -42,42 +45,36 @@ export interface CustomThumb {
   stamp: number
 }
 
-export interface StoredProject {
-  name: string
-  cover: CoverPart[]
-  mtime: number
-}
-
-export interface StoredGroup {
+export interface StoredFolder {
   id: string
   name: string
-  project: string | null
+  type: string | null
   parent: string | null
   mtime: number
 }
 
+/** スマートフォルダはファイルから読んだままなので、確かめてから使う */
+export type StoredState = Partial<Omit<LibraryState, 'smartFolders'> & { smartFolders: unknown }>
+
 export interface StoredLibrary<I extends StoredItem = StoredItem> {
   root: string
+  /** ライブラリの ID と名前 */
+  library?: { id: string; name: string }
   items: I[]
-  projects: StoredProject[]
-  groups: StoredGroup[]
-  state: Partial<LibraryState>
+  folders: StoredFolder[]
+  state: StoredState
   tagCovers: Record<string, TagCoverPart[]>
   orphans: Orphan[]
   formats: FormatInfo[]
-  links?: LinkInfo[]
-  screens?: ScreenInfo[]
-  covers?: CoverInfo[]
-  notes?: NotesInfo
   problems: string[]
+  tabs?: SavedTabs
 }
 
 export interface StoredChanged<I extends StoredItem = StoredItem> {
   items: I[]
   removed: string[]
-  projects?: StoredProject[]
-  groups?: StoredGroup[]
-  state?: Partial<LibraryState>
+  folders?: StoredFolder[]
+  state?: StoredState
   tagCovers?: Record<string, TagCoverPart[]>
   orphans?: Orphan[]
   problems: string[]
@@ -93,11 +90,12 @@ const hueOfName = (name: string) => hash(name) % 360
 
 function ratioOf(s: StoredItem, formats: ReadonlyMap<string, FormatInfo>) {
   if (s.note) return NOTE_RATIO
+  if (isFolderItem(s.ext)) return FOLDER_ITEM_RATIO
   if (s.customThumb) return s.customThumb.width / s.customThumb.height
   const f = formats.get(s.ext)
   // サムネイルを作らない形式に残っている幅と高さは、以前のサムネイルのもの
   if (f?.thumbnail && s.width && s.height) return s.width / s.height
-  return f?.ratio ?? ICON_RATIO
+  return frameRatio(f)
 }
 
 export interface ItemUrls {
@@ -113,23 +111,25 @@ export function toItem(
   urls: ItemUrls = {},
 ): Item {
   const h = hash(s.name)
-  const base = s.project ? hueOfName(s.project) : 40
+  const base = s.folder ? hueOfName(s.folder) : 40
   return {
     id: s.id,
     note: s.note,
     name: s.name,
-    project: s.project,
-    group: s.group,
+    folder: s.folder,
     tags: s.tags,
     moved: daysBefore(today, new Date(s.mtime)),
     mtime: s.mtime,
     hue: s.note ? base : (base + (h % 41) - 20 + 360) % 360,
     ratio: ratioOf(s, formats),
-    fit: formats.get(s.ext)?.fit,
+    ...(s.fit && { fit: s.fit }),
+    ...(s.media && { media: s.media }),
+    ...(s.print && { print: s.print }),
     ext: s.ext,
     memo: s.memo,
     ...(s.url && { url: s.url }),
-    ...(s.body !== undefined && { body: s.body }),
+    ...(s.excerpt && { excerpt: s.excerpt }),
+    ...(s.links?.length && { links: s.links }),
     ...(s.aliases && { aliases: s.aliases }),
     ...(urls.src && { src: urls.src }),
     ...(urls.thumb && { thumb: urls.thumb }),
@@ -143,25 +143,20 @@ export function toItem(
   }
 }
 
-/** プラグインのカードは、どのプラグインのどのカードかが書いてあるものだけを読む。 */
-const known = (types: ReadonlySet<string>, c: CoverPart | TagCoverPart) =>
-  types.has(c.type) && (c.type !== 'plugin' || (typeof c.plugin === 'string' && typeof c.card === 'string'))
+const known = (types: ReadonlySet<string>, c: TagCoverPart) => types.has(c.type)
 
-export const toProject = (s: StoredProject, today: Date): Project => ({
-  name: s.name,
-  hue: hueOfName(s.name),
-  touched: touchedLabel(today, new Date(s.mtime)),
-  cover: s.cover.filter((c) => known(COVER_TYPES, c)),
-})
-
-export const toGroup = (s: StoredGroup, today: Date): Group => ({
+export const toFolder = (s: StoredFolder, today: Date): Folder => ({
   id: s.id,
   name: s.name,
-  project: s.project,
+  type: s.type,
   parent: s.parent,
-  touched: touchedLabel(today, new Date(s.mtime)),
+  hue: hueOfName(s.id),
   mtime: s.mtime,
+  touched: touchedLabel(today, new Date(s.mtime)),
 })
+
+const toFolders = (s: StoredFolder[], today: Date) =>
+  s.toSorted((a, b) => b.mtime - a.mtime).map((f) => toFolder(f, today))
 
 // 並びにだけ書かれた知らない id は、中身のない種類として届くので外す
 const toTagCovers = (s: Record<string, TagCoverPart[]>) =>
@@ -170,27 +165,30 @@ const toTagCovers = (s: Record<string, TagCoverPart[]>) =>
 export function toOpened<I extends StoredItem>(s: StoredLibrary<I>, today: Date, urlsOf: (it: I) => ItemUrls): Opened {
   const formats = new Map(s.formats.map((f) => [f.ext, f]))
   const items = s.items.map((i) => toItem(i, today, formats, urlsOf(i)))
-  const projects = s.projects.toSorted((a, b) => b.mtime - a.mtime).map((p) => toProject(p, today))
   const covers = toTagCovers(s.tagCovers)
   const ids = new Set(items.map((i) => i.id))
   return {
     lib: buildLibrary(
       items,
-      projects,
+      toFolders(s.folders, today),
       today,
       covers,
       (s.state.pins ?? []).filter((id) => ids.has(id)),
       formats,
-      s.groups.map((g) => toGroup(g, today)),
     ),
-    pinnedProjects: s.state.pinnedProjects ?? [],
-    pinnedTags: s.state.pinnedTags ?? [],
+    smartFolders: smartFoldersOf(s.state.smartFolders),
+    tabs: s.tabs,
     orphans: s.orphans,
     location: s.root,
-    screens: s.screens ?? [],
+    libraryName: s.library?.name,
     problems: s.problems,
   }
 }
+
+const stateOf = ({ smartFolders, ...rest }: StoredState): Partial<LibraryState> => ({
+  ...rest,
+  ...(smartFolders !== undefined && { smartFolders: smartFoldersOf(smartFolders) }),
+})
 
 export const toChanged = <I extends StoredItem>(
   s: StoredChanged<I>,
@@ -200,11 +198,8 @@ export const toChanged = <I extends StoredItem>(
 ): Changed => ({
   items: s.items.map((i) => toItem(i, today, formats, urlsOf(i))),
   removed: s.removed,
-  ...(s.projects && {
-    projects: s.projects.toSorted((a, b) => b.mtime - a.mtime).map((p) => toProject(p, today)),
-  }),
-  ...(s.groups && { groups: s.groups.map((g) => toGroup(g, today)) }),
-  ...(s.state && { state: s.state }),
+  ...(s.folders && { folders: toFolders(s.folders, today) }),
+  ...(s.state && { state: stateOf(s.state) }),
   ...(s.tagCovers && { tagCovers: toTagCovers(s.tagCovers) }),
   ...(s.orphans && { orphans: s.orphans }),
   problems: s.problems,

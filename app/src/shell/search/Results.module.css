@@ -1,0 +1,255 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-6);
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12) var(--space-4);
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.count {
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.sep {
+  height: 1px;
+  margin: var(--space-6) var(--space-4);
+  background: var(--line);
+}
+
+.row {
+  min-height: var(--h-lg);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-4) var(--space-12);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row[aria-selected='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.lead {
+  width: 36px;
+  flex: none;
+  display: flex;
+  justify-content: center;
+  color: var(--ink-3);
+}
+
+.thumb {
+  --thumb-h: 26px;
+  width: 36px;
+  flex: none;
+}
+
+.text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.title,
+.sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  color: var(--ink);
+}
+
+.sub {
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.title mark,
+.sub mark,
+.filter mark {
+  background: transparent;
+  color: var(--ink);
+  font-weight: var(--fw-bold);
+}
+
+.tag + .tag {
+  margin-left: var(--space-4);
+}
+
+.aside,
+.enter {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.none {
+  margin: 0;
+  padding: var(--space-12);
+  color: var(--muted);
+}
+
+.tiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-12) var(--space-12);
+}
+
+.tiles .heading {
+  padding: var(--space-6) 0 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.filtersLabel {
+  width: 64px;
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.filter {
+  height: var(--h-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+
+.filter[data-kind='tag'] {
+  border-color: var(--tag-line);
+  background: var(--tag-bg);
+  color: var(--tag-ink);
+}
+
+.filter[data-kind='place'] {
+  border-color: var(--folder-line);
+  background: var(--folder-bg);
+  color: var(--folder-ink);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-8);
+}
+
+.tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile:hover {
+  background: var(--hover);
+}
+
+.tile[aria-selected='true'] {
+  background: var(--accent-soft);
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tileThumb {
+  --thumb-h: 96px;
+  position: relative;
+  margin-bottom: var(--space-2);
+}
+
+.tileCheck {
+  position: absolute;
+  left: var(--space-6);
+  top: var(--space-6);
+  width: var(--h-sm);
+  height: var(--h-sm);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--on-accent-strong);
+}
+
+.tileName,
+.tileSub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tileName {
+  font-size: var(--fs-meta);
+}
+
+.tileSub {
+  color: var(--muted);
+  font-size: var(--fs-tiny);
+}
+
+.keys {
+  padding: 0 var(--space-6) var(--space-6);
+}
+
+.keyList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.keyRow {
+  min-height: var(--h-md);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-12);
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.keyRow > .title {
+  flex: 1;
+  color: inherit;
+}

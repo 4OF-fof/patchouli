@@ -1,0 +1,95 @@
+.root {
+  height: var(--h-md);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: 0 var(--space-12);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-control);
+  font-weight: var(--fw-medium);
+  line-height: var(--lh-tight);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
+}
+
+.root:hover {
+  background: var(--hover);
+}
+
+.root:active:not(:disabled) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.primary {
+  border-color: transparent;
+  background: var(--accent-strong);
+  color: var(--on-accent-strong);
+}
+
+.primary:hover {
+  background: var(--accent-strong);
+  box-shadow: inset 0 0 0 999px var(--hover);
+}
+
+.quiet {
+  border-color: transparent;
+  color: var(--ink-2);
+}
+
+.danger {
+  border-color: var(--danger-line);
+  color: var(--danger);
+}
+
+.danger:hover {
+  background: var(--danger-soft);
+}
+
+.root:disabled {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--disabled);
+  box-shadow: none;
+  cursor: default;
+}
+
+.quiet:disabled {
+  border-color: transparent;
+}
+
+.sm {
+  height: var(--h-sm);
+  padding: 0 var(--space-8);
+}
+
+/* 文字とアイコンは、処理の最中に隠しても幅を保つよう、箱を作らずにまとめる */
+.label {
+  display: contents;
+}
+
+.waiting {
+  position: relative;
+}
+
+.waiting .label {
+  visibility: hidden;
+}
+
+.root .spin {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-color: var(--line-strong);
+  border-top-color: currentColor;
+}

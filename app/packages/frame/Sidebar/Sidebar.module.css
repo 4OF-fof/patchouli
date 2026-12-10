@@ -1,0 +1,145 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--space-8) var(--space-8);
+  background: var(--side);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  outline: none;
+}
+/* 開閉のボタンは、閉じたときに page の角に置くものと同じ位置にそろえる */
+.head {
+  height: var(--h-lg);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-left: calc(-1 * var(--space-2));
+  user-select: none;
+}
+/* 幅をそろえて --cols 個ずつ折り返し、数の少ない最後の段は中央に寄せる */
+.apps {
+  --cols: 1;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+  padding-bottom: var(--space-8);
+  border-bottom: 1px solid var(--line);
+}
+.apps:first-child {
+  margin-top: var(--space-8);
+}
+.app {
+  width: calc((100% - (var(--cols) - 1) * var(--space-6)) / var(--cols));
+  height: var(--h-lg);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--hover);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.app:hover {
+  background: linear-gradient(var(--hover), var(--hover)), var(--hover);
+  color: var(--ink);
+}
+.app[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  overflow-y: auto;
+}
+/* ピンの欄の上の余白は、運んできたタブを受ける所に含めるため欄の中に持つ */
+.scroll:has(> .list[hidden]) {
+  padding-top: var(--space-6);
+}
+.list {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--space-6) 0;
+  border-bottom: 1px solid var(--line);
+}
+.list[hidden] {
+  display: none;
+}
+.entry {
+  position: relative;
+  width: 100%;
+  height: var(--h-md);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.entry:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.entry[aria-current='page'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.entry[data-faded],
+.entry[data-faded] .icon {
+  color: var(--faint);
+}
+/* つかめるピンがないときに、運んできたタブが入る印を出す所。ほかに行がなければ、タブを運んでいるあいだだけ 1 行空ける */
+/* 固定の行があるときは高さを持たず、行の間の 1px も打ち消して、最後の行のすぐ下に印だけを出す */
+.slot {
+  position: relative;
+  height: var(--h-md);
+  flex: none;
+}
+.entry ~ .slot {
+  height: 0;
+  margin-top: -1px;
+}
+.icon {
+  flex: none;
+  color: var(--ink-3);
+}
+.label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.count {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+.foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line);
+}

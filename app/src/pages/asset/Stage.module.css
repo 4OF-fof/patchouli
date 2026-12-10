@@ -1,0 +1,111 @@
+.root {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--stage);
+  color: var(--overlay-ink);
+}
+
+.root:not([data-controls]) {
+  --player-controls: 0;
+  --player-events: none;
+}
+
+.strip {
+  position: absolute;
+  inset: 0;
+}
+
+.look {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.look[data-next] {
+  visibility: hidden;
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+}
+
+.fill {
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+}
+
+.audio {
+  min-height: 0;
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+}
+
+.audioHead {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.audioMeta {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.audioName {
+  overflow: hidden;
+  font-size: var(--fs-display);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audioChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.box {
+  width: auto;
+  height: min(88%, 66vw);
+  max-width: 96%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-sm);
+}
+
+.archive {
+  position: absolute;
+  bottom: var(--space-24);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.note {
+  overflow-y: auto;
+  background: var(--paper);
+}
+
+.noteDoc {
+  max-width: var(--note-width, 880px);
+  margin: 0 auto;
+  padding: var(--space-32) var(--space-48);
+}

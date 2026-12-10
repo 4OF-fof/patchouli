@@ -1,0 +1,31 @@
+/* page の下の中央に浮かべる。中身より後ろに置くので z-index は使わない */
+.root {
+  position: absolute;
+  left: 50%;
+  bottom: var(--space-24);
+  transform: translateX(-50%);
+  height: var(--h-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-8) 0 var(--space-16);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  box-shadow: var(--shadow-popover);
+  font-size: var(--fs-control);
+  white-space: nowrap;
+}
+.root[data-leaving] {
+  pointer-events: none;
+}
+.count {
+  margin-right: var(--space-4);
+  color: var(--ink);
+}
+.sep {
+  width: 1px;
+  height: var(--h-sm);
+  margin: 0 var(--space-4);
+  background: var(--line-strong);
+}

@@ -1,0 +1,40 @@
+.root {
+  width: 280px;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-12);
+}
+.root:popover-open {
+  display: flex;
+}
+.title {
+  margin: 0;
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.label {
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-meta);
+}
+.pin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  color: var(--ink);
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+}

@@ -1,0 +1,60 @@
+.root {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.root[data-layer] {
+  position: absolute;
+  z-index: 1;
+}
+
+.root[data-shown] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 長さは動かさず、太さだけを動かす。長さも動かすと、出すたびに前の長さから伸び縮みする */
+.thumb {
+  position: absolute;
+  right: 2px;
+  width: 7px;
+}
+
+.thumb::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  transition: width var(--dur-fast) var(--ease);
+}
+
+.root[data-axis='x'] .thumb {
+  right: auto;
+  bottom: 2px;
+  height: 7px;
+}
+
+.root[data-axis='x'] .thumb::before {
+  inset: auto 0 0;
+  width: auto;
+  height: 4px;
+  transition-property: height;
+}
+
+.root[data-axis='y'][data-active] .thumb::before {
+  width: 7px;
+}
+
+.root[data-axis='x'][data-active] .thumb::before {
+  height: 7px;
+}

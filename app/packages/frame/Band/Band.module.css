@@ -1,0 +1,89 @@
+/* 右端の操作が広いときは、重ならないよう見出しを詰める。窓のボタンの手前は、page の余白より詰めない */
+.root {
+  height: var(--h-lg);
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--space-12);
+  padding: 0 max(var(--pad-page), calc(var(--edge-end, 0px) + var(--space-8))) 0
+    calc(var(--space-6) + var(--edge-start, 0px));
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font-size: var(--fs-body);
+  user-select: none;
+}
+.history {
+  flex: none;
+  display: flex;
+  gap: var(--space-2);
+}
+/* 狭いときは件数まで右の操作の下にもぐらせず切る。フォーカスの枠は切らない */
+.place {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  overflow: clip;
+  overflow-clip-margin: var(--space-4);
+}
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+  color: var(--muted);
+}
+.crumb {
+  min-width: 0;
+  height: var(--h-md);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.crumb:hover:not(:disabled, [data-over]) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.crumb[aria-current='page'] {
+  flex: 0 1 auto;
+  color: var(--ink);
+  font-weight: var(--fw-medium);
+}
+.crumb:disabled {
+  cursor: default;
+}
+/* 運んでいるものを落とす先 */
+.crumb[data-over] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+.sep {
+  flex: none;
+}
+.meta {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-control);
+  white-space: nowrap;
+}
+.meta:empty {
+  display: none;
+}
+/* ピン留めのようなボタンは、名前のすぐ右に寄せる */
+.meta:has(> button) {
+  margin-left: calc(-1 * var(--space-6));
+}
+.tools {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}

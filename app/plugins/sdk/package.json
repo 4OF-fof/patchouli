@@ -1,0 +1,13 @@
+{
+  "name": "@patchouli/plugin",
+  "private": true,
+  "description": "Patchouli のプラグインを作るための SDK（型・ビルドの CLI・WIT・部品と動きの型の宣言）",
+  "bin": {
+    "patchouli-plugin": "./cli.ts"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./tsconfig.base.json": "./tsconfig.base.json"
+  }
+}

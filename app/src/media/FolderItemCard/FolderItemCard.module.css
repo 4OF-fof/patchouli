@@ -1,0 +1,92 @@
+/* 並べる側が --thumb-h で高さを、高さを auto にしたときは --thumb-ar で縦横比を決める（Thumb と同じ） */
+.root {
+  display: flex;
+  overflow: hidden;
+  width: 100%;
+  height: var(--thumb-h, 104px);
+  aspect-ratio: var(--thumb-ar, auto);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  container-type: size;
+  text-align: left;
+}
+.page {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8);
+}
+.cover {
+  --thumb-h: 100%;
+  flex: 1;
+  min-height: 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.name {
+  flex: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-control);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+  color: var(--ink);
+}
+.blank {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-8);
+  color: var(--muted);
+}
+.title {
+  align-self: stretch;
+  overflow: hidden;
+  padding: var(--space-6) 0;
+  border-block: 1px solid var(--line-strong);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  line-height: var(--lh-tight);
+  color: var(--ink);
+}
+.kind {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-tight);
+  color: var(--muted);
+}
+.ell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 低い段では表紙だけを出す */
+@container (height < 136px) {
+  .name,
+  .kind {
+    display: none;
+  }
+  .title {
+    border-block: 0;
+    font-size: var(--fs-meta);
+  }
+}
+@container (height < 72px) {
+  .title {
+    display: none;
+  }
+}

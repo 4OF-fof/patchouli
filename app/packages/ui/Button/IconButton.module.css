@@ -1,0 +1,58 @@
+.root {
+  width: var(--h-md);
+  height: var(--h-md);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    scale var(--dur-fast) var(--ease);
+}
+
+.root:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.root:active:not(:disabled) {
+  scale: var(--scale-press);
+  transition-duration: var(--dur-press);
+}
+
+.root[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.fill[aria-pressed='true'] {
+  background: transparent;
+  color: var(--accent);
+}
+
+.fill[aria-pressed='true']:hover {
+  background: var(--hover);
+}
+
+.fill[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+
+.root:disabled {
+  background: transparent;
+  color: var(--disabled);
+  cursor: default;
+}
+
+.sm {
+  width: var(--h-sm);
+  height: var(--h-sm);
+  border-radius: var(--radius-sm);
+}

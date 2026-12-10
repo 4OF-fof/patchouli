@@ -1,9 +1,13 @@
 //! 動いている Patchouli を操作する CLI。ブラウザの拡張機能から呼ぶ Native Messaging のホストも兼ねる。
-//! アプリの本体は大きいので、ライブラリのクレートは使わず、決まりを書いた proto.rs だけを読む。
+//! アプリの本体は大きいので、ライブラリのクレートは使わず、決まりを書いた proto.rs と操作の一覧だけを読む。
 
 #[path = "../remote/proto.rs"]
 #[allow(dead_code)]
 mod proto;
+
+#[path = "../../core/src/ops/list.rs"]
+#[allow(dead_code)]
+mod list;
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -14,7 +18,8 @@ use std::time::{Duration, Instant};
 use interprocess::local_socket::{Stream, prelude::*};
 use serde_json::{Map, Value, json};
 
-use proto::{HELLO, Kind, OPS, Op, PERMISSIONS, Param};
+use list::{Kind, OPS, Op, Param, REMOTE_PERMISSIONS};
+use proto::HELLO;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const COMMAND: &str = "patchouli";
@@ -111,8 +116,12 @@ impl Conn {
     }
 }
 
-fn hello(client: &str) -> Value {
-    json!({ "client": client, "permissions": PERMISSIONS })
+fn hello(client: &str, library: Option<&str>) -> Value {
+    let mut v = json!({ "client": client, "permissions": REMOTE_PERMISSIONS });
+    if let Some(l) = library {
+        v["library"] = json!(l);
+    }
+    v
 }
 
 fn connect() -> io::Result<Stream> {
@@ -186,21 +195,24 @@ fn help(words: &[String]) {
         })
         .flatten();
     if let Some(op) = found {
-        println!("{}\n    {}", proto::usage(COMMAND, op), op.summary);
+        println!("{}\n    {}", list::usage(COMMAND, op), op.summary);
         for p in op.params {
             println!("    {}: {}", flag_name(p), p.help);
         }
         return;
     }
     println!("Patchouli の CLI {VERSION}\n");
-    println!("使い方: {COMMAND} <コマンド> [引数] [--json]\n");
+    println!("使い方: {COMMAND} <コマンド> [引数] [--library <ID か名前>] [--json]\n");
     println!(
-        "動いている Patchouli のライブラリを操作します。アプリが動いていなければ、トレイに常駐する形で起動します。"
+        "起動中の Patchouli のライブラリを操作します。アプリが起動していなければ、タスクトレイに常駐して起動します。"
     );
     println!(
-        "--json を付けると、結果を JSON で表示します。文を受け取るオプションに「-」を渡すと、標準入力から読み込みます。\n"
+        "操作するのは、アプリの設定で決めた既定のライブラリです。--library でほかのライブラリを指定できます。指定したライブラリがアプリで開かれていなければ、エラーになります。"
     );
-    print!("{}", proto::reference(COMMAND));
+    println!(
+        "--json を付けると、結果を JSON で表示します。テキストを受け取るオプションに「-」を渡すと、標準入力から読み込みます。\n"
+    );
+    print!("{}", list::reference(COMMAND));
 }
 
 fn flag_name(p: &Param) -> String {
@@ -225,7 +237,7 @@ fn put(m: &mut Map<String, Value>, p: &Param, v: &str) -> Result<(), String> {
         Kind::Str | Kind::Text => json!(v),
         Kind::Int => json!(
             v.parse::<u64>()
-                .map_err(|_| format!("{} には数を指定してください（指定：{v}）", flag_name(p)))?
+                .map_err(|_| format!("{} には数値を指定してください（指定：{v}）", flag_name(p)))?
         ),
         Kind::Bool => json!(v != "false"),
         Kind::List => {
@@ -306,6 +318,23 @@ fn parse(op: &Op, rest: &[&str]) -> Result<Map<String, Value>, String> {
     Ok(m)
 }
 
+/// どのコマンドにも付けられる --library を抜き出す。
+fn take_library(args: Vec<&str>) -> Result<(Vec<&str>, Option<&str>), String> {
+    let mut rest = Vec::new();
+    let mut library = None;
+    let mut it = args.into_iter();
+    while let Some(a) = it.next() {
+        if a == "--library" {
+            library = Some(it.next().ok_or("--library に値を指定してください")?);
+        } else if let Some(v) = a.strip_prefix("--library=") {
+            library = Some(v);
+        } else {
+            rest.push(a);
+        }
+    }
+    Ok((rest, library))
+}
+
 fn run(args: &[String]) -> ExitCode {
     let as_json = args.iter().any(|a| a == "--json");
     let args: Vec<&str> = args
@@ -313,6 +342,13 @@ fn run(args: &[String]) -> ExitCode {
         .map(String::as_str)
         .filter(|a| *a != "--json")
         .collect();
+    let (args, library) = match take_library(args) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
     let op = OPS
         .iter()
         .filter(|o| {
@@ -336,11 +372,11 @@ fn run(args: &[String]) -> ExitCode {
     let params = match parse(op, rest) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("{e}\n使い方: {}", proto::usage(COMMAND, op));
+            eprintln!("{e}\n使い方: {}", list::usage(COMMAND, op));
             return ExitCode::from(2);
         }
     };
-    let result = Conn::open(hello("cli")).and_then(|(mut c, _)| {
+    let result = Conn::open(hello("cli", library)).and_then(|(mut c, _)| {
         c.call(op.method, Value::Object(params))
             .map_err(CallError::message)
     });
@@ -385,15 +421,21 @@ fn file_name(it: &Value) -> String {
     }
 }
 
+/// 項目のフォルダ（{ id, name, path }）の道筋。
 fn place(it: &Value) -> String {
-    let project = str_of(it, "project");
-    let group = str_of(it, "groupName");
-    match (project.is_empty(), group.is_empty()) {
-        (true, true) => String::new(),
-        (false, true) => project.to_owned(),
-        (true, false) => group.to_owned(),
-        (false, false) => format!("{project} / {group}"),
-    }
+    it.get("folder")
+        .and_then(|r| r.get("path"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned()
+}
+
+fn folder_line(f: &Value) -> String {
+    let kind = f
+        .get("type")
+        .and_then(Value::as_str)
+        .map_or_else(String::new, |t| format!("  [{t}]"));
+    format!("{}  {}{kind}", str_of(f, "id"), str_of(f, "name"))
 }
 
 fn item_line(it: &Value) -> String {
@@ -448,21 +490,21 @@ fn show_item(it: &Value) {
                 "素材".into()
             },
         ),
-        ("場所", place(it)),
+        ("フォルダ", place(it)),
         ("タグ", strs(it, "tags").join(", ")),
         ("別名", strs(it, "aliases").join(", ")),
         ("メモ", str_of(it, "memo").to_owned()),
         ("URL", str_of(it, "url").to_owned()),
         ("ファイル", str_of(it, "file").to_owned()),
         (
-            "大きさ",
+            "サイズ",
             match (it.get("width"), it.get("height")) {
                 (Some(w), Some(h)) => format!("{w} × {h}"),
                 _ => String::new(),
             },
         ),
         (
-            "更新",
+            "更新日時",
             it.get("mtime")
                 .and_then(Value::as_f64)
                 .map(utc)
@@ -532,41 +574,50 @@ fn show(op: &Op, v: &Value) {
                 );
             }
         }
-        ("projects.list", _) => {
-            println!("プロジェクト");
-            for p in v
-                .get("projects")
+        ("folders.list", _) => {
+            let folders = v
+                .get("folders")
                 .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                let n = p.get("count").and_then(Value::as_u64).unwrap_or(0);
-                println!("  {}  {n} 件", str_of(p, "name"));
+                .cloned()
+                .unwrap_or_default();
+            fn walk(all: &[Value], parent: Option<&str>, depth: usize) {
+                for f in all
+                    .iter()
+                    .filter(|f| f.get("parent").and_then(Value::as_str) == parent)
+                {
+                    let n = f.get("count").and_then(Value::as_u64).unwrap_or(0);
+                    println!("{}{}  {n} 件", "  ".repeat(depth), folder_line(f));
+                    walk(all, Some(str_of(f, "id")), depth + 1);
+                }
             }
-            println!("グループ");
-            for g in v
-                .get("groups")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                let project = str_of(g, "project");
-                let at = if project.is_empty() {
+            walk(&folders, None, 0);
+        }
+        ("folders.create", _) => println!("{}", folder_line(v)),
+        ("libraries.list", Value::Array(a)) => {
+            for l in a {
+                let mut marks = Vec::new();
+                if l.get("default").and_then(Value::as_bool) == Some(true) {
+                    marks.push("既定");
+                }
+                if l.get("current").and_then(Value::as_bool) == Some(true) {
+                    marks.push("使用中");
+                }
+                let marks = if marks.is_empty() {
                     String::new()
                 } else {
-                    format!("  [{project}]")
+                    format!("  [{}]", marks.join("・"))
                 };
-                println!("  {}  {}{at}", str_of(g, "id"), str_of(g, "name"));
+                println!("{}  {}{marks}", str_of(l, "id"), str_of(l, "name"));
             }
         }
         ("library.info", _) => {
+            println!("ID: {}", str_of(v, "id"));
             println!("ライブラリ: {}", str_of(v, "name"));
             println!("場所: {}", str_of(v, "root"));
             for (k, label) in [
                 ("assets", "素材"),
                 ("notes", "ノート"),
-                ("projects", "プロジェクト"),
-                ("groups", "グループ"),
+                ("folders", "フォルダ"),
                 ("tags", "タグ"),
             ] {
                 println!(
@@ -598,7 +649,7 @@ fn write_frame(out: &mut impl Write, v: &Value) -> io::Result<()> {
         bytes = json!({
             "jsonrpc": "2.0",
             "id": v.get("id"),
-            "error": { "code": proto::FAILED, "message": "応答が 1 MB を超えたため送信できません。limit を小さくしてください" },
+            "error": { "code": proto::FAILED, "message": "応答が 1 MB を超えたため送信できません。limit を小さくしてください。" },
         })
         .to_string()
         .into_bytes();
@@ -612,12 +663,12 @@ fn rpc_error(id: Value, message: String) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": proto::FAILED, "message": message } })
 }
 
-/// ブラウザへ 1 件送る。応答と知らせを別のスレッドから送るので、1 件ずつまとめて書く。
+/// ブラウザへ 1 件送る。応答とエラーを別のスレッドから送るので、1 件ずつまとめて書く。
 fn to_browser(v: &Value) -> io::Result<()> {
     write_frame(&mut io::stdout().lock(), v)
 }
 
-/// 名乗り終えたパイプ。届いた応答と知らせは、裏のスレッドが届いた順にブラウザへ渡す。
+/// 名乗り終えたパイプ。届いた応答は、裏のスレッドが届いた順にブラウザへ渡す。
 struct Bridge {
     stream: Arc<Stream>,
     /// 応答を待っている要求の id。切れたら None にして、待っていたものにエラーを返す
@@ -641,6 +692,11 @@ impl Bridge {
 
     fn alive(&self) -> bool {
         self.pending().is_some()
+    }
+
+    /// つながっていて、応答を待っている要求がない。
+    fn idle(&self) -> bool {
+        self.pending().as_ref().is_some_and(Vec::is_empty)
     }
 
     /// 送れなかったら、エラーとして返す応答。
@@ -692,12 +748,11 @@ fn relay(stream: &Stream, left: Vec<u8>, pending: &Mutex<Option<Vec<Value>>>) {
 }
 
 /// ブラウザの拡張機能と、パイプのあいだを取り持つ。拡張機能は最初に hello で名前と権限を名乗れる。
-/// アプリからの知らせ（トーストの再試行など）も、そのままブラウザへ渡す。
 fn native(extension: &str) -> ExitCode {
     let mut input = io::stdin().lock();
     let mut bridge: Option<Bridge> = None;
     let mut hello =
-        json!({ "client": "extension", "extension": extension, "permissions": PERMISSIONS });
+        json!({ "client": "extension", "extension": extension, "permissions": REMOTE_PERMISSIONS });
     while let Ok(Some(msg)) = read_frame(&mut input) {
         let mut req: Value = match serde_json::from_slice(&msg) {
             Ok(v) => v,
@@ -711,10 +766,17 @@ fn native(extension: &str) -> ExitCode {
         };
         if req.get("method").and_then(Value::as_str) == Some(HELLO) {
             if let Some(p) = req.get("params") {
-                for k in ["name", "permissions"] {
+                for k in ["name", "permissions", "library"] {
                     if let Some(v) = p.get(k) {
                         hello[k] = v.clone();
                     }
+                }
+            }
+            // 応答を待っていなければ、同じパイプで名乗り直す。つなぎ直すと、前のパイプとそれを読むスレッドが残る
+            if let Some(b) = bridge.as_ref().filter(|b| b.idle()) {
+                let req = json!({ "jsonrpc": "2.0", "id": id, "method": HELLO, "params": hello });
+                if b.send(&req).is_none() {
+                    continue;
                 }
             }
             let reply = match Bridge::open(hello.clone()) {

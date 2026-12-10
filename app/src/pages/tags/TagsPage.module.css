@@ -1,0 +1,137 @@
+.top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-12) var(--pad-page) var(--space-12);
+  border-bottom: 1px solid var(--line);
+}
+
+.index {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.letter {
+  min-width: 34px;
+  height: var(--h-sm);
+  padding: 0 var(--space-6);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-control);
+  cursor: pointer;
+}
+
+.letter:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* 段は並びを保ったまま列に振り分け、使った列だけを中央に並べる */
+.columns {
+  --col: 240px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: var(--space-24);
+  padding: var(--space-16) var(--pad-page) var(--space-48);
+}
+
+.column {
+  flex: 0 1 var(--col);
+  min-width: 0;
+}
+
+.section {
+  padding-bottom: var(--space-16);
+  scroll-margin-top: var(--space-12);
+}
+
+.heading {
+  margin: 0 0 var(--space-6);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-title);
+  font-weight: var(--fw-bold);
+  color: var(--accent-ink);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  height: var(--h-lg);
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0 calc(var(--space-6) * -1);
+  padding: 0 var(--space-6) 0 calc(var(--space-6) + var(--depth) * 16px);
+  border-radius: var(--radius-sm);
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.tag {
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-body);
+  font-weight: var(--fw-bold);
+  text-align: left;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 名前のボタンを行全体に広げ、ホバーで背景を敷いた所ならどこを押しても開く */
+.tag::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.row[data-sub] .tag {
+  color: var(--ink-2);
+  font-size: var(--fs-control);
+  font-weight: var(--fw-regular);
+}
+
+.tag:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+  border-radius: var(--radius-sm);
+}
+
+.leader {
+  min-width: var(--space-8);
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.count {
+  flex: none;
+  font-size: var(--fs-meta);
+  color: var(--muted);
+}
+
+.empty {
+  height: 100%;
+}

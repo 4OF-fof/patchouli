@@ -1,0 +1,7 @@
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: var(--space-16);
+  color: var(--muted);
+}

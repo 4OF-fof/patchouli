@@ -1,0 +1,9 @@
+/* 日本語の字面は行の箱より少し下に寄るので、並べたアイコンをそれに合わせる */
+.withText {
+  translate: 0 1px;
+}
+.image {
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}

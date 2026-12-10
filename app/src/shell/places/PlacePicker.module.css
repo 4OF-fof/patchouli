@@ -1,0 +1,100 @@
+.root {
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-8);
+}
+
+.list {
+  max-height: 300px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.group {
+  height: var(--h-sm);
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--space-8);
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.sep {
+  height: 1px;
+  flex: none;
+  margin: var(--space-4) 0;
+  background: var(--line);
+}
+
+.row {
+  height: var(--h-md);
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 0 var(--space-8);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-control);
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover:not(:disabled),
+.row:focus-visible {
+  outline: none;
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.row:disabled {
+  color: var(--disabled);
+  cursor: default;
+}
+
+.check {
+  flex: none;
+  color: transparent;
+}
+
+.row[data-state='on'] .check,
+.row[data-state='mixed'] .check {
+  color: var(--accent-ink);
+}
+
+.kind {
+  flex: none;
+  color: var(--muted);
+}
+
+.add {
+  flex: none;
+  color: var(--accent);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sub {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--fs-meta);
+}
+
+.none {
+  margin: 0;
+  padding: var(--space-8);
+  color: var(--muted);
+}
