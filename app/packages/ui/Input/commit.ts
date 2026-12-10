@@ -49,6 +49,8 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
   /** 確定して、終わるのを待っている値。待っているあいだに次を確定したら、前の終わりは見ない */
   let waiting: { value: string } | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** 最後に受け取った value と target */
+  let last = { value: o.value, target: o.target }
 
   const show = (v: string) => {
     shown = v
@@ -89,6 +91,7 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
   createEffect(
     () => ({ value: o.value, target: o.target }),
     (now, before) => {
+      last = now
       if (!el) return
       if (before && now.target !== before.target) {
         if (o.idle !== undefined && el.value !== shown) commit(false, before.value, before.target)
@@ -105,7 +108,8 @@ export function useCommit(o: CommitOptions, multiline: boolean) {
   const off = o.commitOn?.(() => commit(false))
   onCleanup(() => {
     off?.()
-    if (o.idle !== undefined) commit(false)
+    // 片付くときは値の元がもう消えていて value を読めないことがあるので、打ちかけのときだけ最後に受け取った値と比べて確定する
+    if (o.idle !== undefined && el && el.value !== shown) commit(false, last.value, last.target)
     clearTimeout(timer)
     waiting = undefined
   })
