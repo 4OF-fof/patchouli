@@ -116,6 +116,8 @@ ComfyUI・sorter・convert のソースは、`node_modules` と `target` を除�
 
 ## 決まっていないこと
 
+決めることと作業は、7 枚のシートにして Artifact「移行の作業と決めること」（https://claude.ai/artifact/LMdkRUca7UjQqMC4QWAxjq）にまとめた。選んだ答えはページの db（`answers/<項目の ID>`）に保存される。下はその中の大きなもの。
+
 - 画面アプリの技術（GPUI か myGo）。動画と音声の再生・ノートの編集と IME・Web の表示（内蔵ブラウザ・mermaid）・大量のサムネイルの一覧・OS とのドラッグ＆ドロップ・複数ウィンドウを試作で確かめてから決める。myGo は v0.3 台。
 - コアの最低限の画面。Tauri を残して設定の窓だけ WebView にするか、tray-icon などで作るか。接続の許可の確認・トースト・設定をどう出すか。
 - 別アプリへの受け渡し。素材管理の右クリックから ComfyUI の欄へ渡すような連携を、コアの仲立ちで作るか。
