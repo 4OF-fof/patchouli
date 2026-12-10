@@ -99,7 +99,10 @@ WIT のプラグインはライブラリの解釈だけにする。今の解釈�
 | youtube | WASM の部分だけ残す。表示は画面アプリ |
 | mermaid | 画面アプリに移す |
 | ComfyUI | 生成情報の読み取り（`inspect`）と拡張フォルダの種類を解釈のプラグインに残し、生成画面などは別アプリにする |
-| convert・sorter・project | 削除する。convert は git の管理外なので消すと戻せない |
+| convert・sorter | 削除する |
+| project | 削除する |
+
+ComfyUI・sorter・convert のソースは、`node_modules` と `target` を除いて `../patchouli-plugin/archive/` に zip で置いた（2026-12-10）。`.git` も含むので、ComfyUI と sorter は履歴ごと戻せる。0.2.0 は開発者モードの `pluginDirs` で各ソースの `dist/` を読んでいた。ふだん使いには、その `dist/` を固めた `../patchouli-plugin/archive/install/` の zip をプラグインとして入れる。
 
 削除に合わせて、移行ツールの sorter の処理（`patchouli-migrate/examples/legacy.rs:765`）とドキュメントの参照（`docs/migrate/index.md:101`・`docs/plugins/reference/script.md:131`）を消す。
 
