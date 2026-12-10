@@ -1,12 +1,10 @@
 import { Show, createEffect, createMemo, createSignal } from 'solid-js'
-import { useEdits, useLibrary, useNav, usePins } from '../../app/services'
+import { useEdits, useLibrary, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Item, hasTag, tagsUsed } from '../../model/library'
+import { hasTag, tagsUsed } from '../../model/library'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
-import { usePage } from '../../shell/page'
-import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, CommitTextArea, EmptyState, IconButton, ariaBool } from '@patchouli/ui'
 import {
   FilterChips,
@@ -17,6 +15,7 @@ import {
   PinnedGrids,
   ViewTools,
   createCollection,
+  createRows,
   splitPinned,
 } from '../collection/collection'
 import { Tabs } from '../collection/Tabs'
@@ -33,10 +32,8 @@ const cleanTag = (s: string) => s.replace(/^#\s*/, '').trim()
 
 /** タグ。見出しと説明の下にサブタグのタブを置き、付いている項目を並べる。 */
 export function TagPage(props: { view: TagView }) {
-  const page = usePage()
   const { lib } = useLibrary()
   const pins = usePins()
-  const nav = useNav()
   const edits = useEdits()
   const overlay = useOverlay()
   const tag = () => props.view.tag
@@ -64,12 +61,14 @@ export function TagPage(props: { view: TagView }) {
     { key: ALL, label: 'すべて', count: all().length },
     ...kids().map((k) => ({ key: k.tag, label: k.tag.slice(tag().length + 1), count: k.n })),
   ]
-  const items = createMemo(() => {
-    const s = shown()
-    return c.arrange(s === ALL ? all() : all().filter((i) => hasTag(i, s)))
-  })
-  const split = createMemo(() => splitPinned(items(), lib().pins))
-  const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
+  const { rows, order, open } = createRows(
+    c,
+    () => ({ tag: tag(), sub: shown() }),
+    (a, s) => {
+      const items = lib().items.filter((i) => hasTag(i, s.tag) && (s.sub === ALL || hasTag(i, s.sub)))
+      return splitPinned(a.arrange(items), lib().pins)
+    },
+  )
   const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
 
   const desc = () => {
@@ -102,10 +101,6 @@ export function TagPage(props: { view: TagView }) {
       ],
     })
 
-  const open = (it: Item, o?: OpenIn) => {
-    const v = nav.itemView(it.id, order())
-    if (v) page.open(v, o)
-  }
   useActions(() => [
     { id: 'rename', label: '名前を変更', keys: 'F2', run: rename },
     { id: 'edit', label: 'タグを編集', run: () => setEditing(!editing()) },
@@ -164,8 +159,8 @@ export function TagPage(props: { view: TagView }) {
             when={all().length}
             fallback={<EmptyState class={shared.empty} icon="hash" text="このタグが付いた項目はありません" />}
           >
-            <Show when={items().length} fallback={<NoMatch c={c} />}>
-              <PinnedGrids c={c} pinned={split().pinned} rest={split().rest} scroll={() => scroll} onOpen={open} />
+            <Show when={rows().pinned.length + rows().rest.length} fallback={<NoMatch c={c} />}>
+              <PinnedGrids c={c} pinned={rows().pinned} rest={rows().rest} scroll={() => scroll} onOpen={open} />
             </Show>
           </Show>
         </SelectArea>

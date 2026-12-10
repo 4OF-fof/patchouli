@@ -1,6 +1,6 @@
 import { type Accessor, Show, createMemo, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { useLibrary } from '../../app/services'
+import { useLibrary, useNav } from '../../app/services'
 import { useHoverPreview } from '../../media/HoverPreview/HoverPreview'
 import { JustifiedList } from '../../media/JustifiedList/JustifiedList'
 import {
@@ -19,6 +19,7 @@ import { CARD_SIZES, type Sort, cardGapOf, cardSizeOf, prefs, setCardSize } from
 import { useFormats } from '../../plugins/formats'
 import { Button, Chip, EmptyState, IconButton, Slide, Slider } from '@patchouli/ui'
 import { SortButton } from '../../shell/band/SortButton'
+import { usePage } from '../../shell/page'
 import type { OpenIn } from '../../shell/tabs/newTab'
 import { ConditionChips } from './ConditionChips'
 import { FilterColumn } from './FilterColumn'
@@ -46,6 +47,14 @@ export interface CollectionOpts {
 }
 
 const NO_VALUES: readonly string[] = []
+
+/** 絞り込みと並び順を当てるもの */
+export interface Arranger {
+  /** 絞り込みに当たるか */
+  match: (it: Item) => boolean
+  /** 絞り込みに当たるものを並び順に並べる */
+  arrange: (items: Item[]) => Item[]
+}
 
 /** 種類と重複の見分け方、フォルダの名前と並び、プラグインの段の値。条件を当てるときと札に出すときに使う */
 export function useFacts(): Facts {
@@ -80,7 +89,11 @@ export function createCollection(o: CollectionOpts) {
   const [detailed, setDetailed] = createSignal(!simpleOf(o.filter ?? NO_CONDITION))
   // 動かしているあいだの段の高さ。動かし終えたら設定に保存する
   const [sliding, setSliding] = createSignal<number>()
-  const match = createMemo(() => matcher(filter(), facts))
+  const arrangerOf = (f: Condition, s: Sort): Arranger => {
+    const match = matcher(f, facts)
+    return { match, arrange: (items) => items.filter(match).toSorted(sorter(s, facts.kindOf)) }
+  }
+  const arranger = createMemo(() => arrangerOf(filter(), sortBy()))
   const shownFields = createMemo((): Field[] =>
     o.facets.length ? [...o.facets, ...pluginFieldsIn(o.items(), facts, filter())] : [],
   )
@@ -111,19 +124,53 @@ export function createCollection(o: CollectionOpts) {
     detailed,
     setDetailed,
     narrowed: () => narrowing(filter()),
-    match,
+    match: () => arranger().match,
     /** 詳細な絞り込みで値を選ぶ候補 */
     choices: (f: Field) => choicesOf(o.items(), facts, filter(), f),
     /** 詳細な絞り込みで選べる段 */
     fields: allFields,
     /** 絞り込みに当たるものを並び順に並べる */
-    arrange: (items: Item[]) => items.filter(match()).toSorted(sorter(sortBy(), facts.kindOf)),
+    arrange: (items: Item[]) => arranger().arrange(items),
+    arranger,
+    /** 今の絞り込みと並び順を当てるものを、呼ぶたびにその時点のライブラリで作る。一覧を閉じたあとも使える */
+    frozen: () => {
+      const f = filter()
+      const s = sortBy()
+      return () => arrangerOf(f, s)
+    },
     facets,
     chips,
   }
 }
 
 export type Collection = ReturnType<typeof createCollection>
+
+/** 一覧に出す項目。ピン留めしたものと、そのほか */
+export interface Rows {
+  pinned: Item[]
+  rest: Item[]
+}
+
+const idsOf = (r: Rows) => [...r.pinned, ...r.rest].map((it) => it.id)
+
+/**
+ * 一覧に出す項目と、そこから素材を開く処理。rowsOf は、絞り込みと並び順 a と画面の状態 s から項目を並べる。
+ * 開いた素材の前後の並びは、開いたときの a と s のまま、ライブラリが変わるたびに rowsOf で作り直す。
+ * 一覧を閉じたあとも呼ぶので、rowsOf は画面の中で作ったメモを読まず、ライブラリから直に読む
+ */
+export function createRows<S>(c: Collection, state: Accessor<S>, rowsOf: (a: Arranger, s: S) => Rows) {
+  const nav = useNav()
+  const page = usePage()
+  const rows = createMemo(() => rowsOf(c.arranger(), state()))
+  const order = createMemo(() => idsOf(rows()))
+  const open = (it: Item, o?: OpenIn) => {
+    const s = state()
+    const a = c.frozen()
+    const v = nav.itemView(it.id, order(), { live: () => idsOf(rowsOf(a(), s)) })
+    if (v) page.open(v, o)
+  }
+  return { rows, order, open }
+}
 
 /** 帯に置くカードのサイズ。 */
 export function ViewTools(props: { c: Collection }) {

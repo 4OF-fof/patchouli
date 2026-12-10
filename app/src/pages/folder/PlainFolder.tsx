@@ -1,12 +1,11 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { useLibrary, useNav } from '../../app/services'
+import { useLibrary } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Folder, extensionOf, folderIcon, folderKind } from '../../model/folder'
-import { type Item, facesOf, thumbOf } from '../../model/library'
+import { facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { usePlaceDrop } from '../../shell/carry'
 import { usePage } from '../../shell/page'
-import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, IconButton } from '@patchouli/ui'
 import {
   FilterChips,
@@ -18,6 +17,7 @@ import {
   PinnedGrids,
   ViewTools,
   createCollection,
+  createRows,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import { useFolderActions } from './actions'
@@ -31,7 +31,6 @@ import styles from '../collection/Collection.module.css'
 export function PlainFolder(props: { folder: Folder; list?: boolean }) {
   const page = usePage()
   const { lib } = useLibrary()
-  const nav = useNav()
   const id = () => props.folder.id
   const here = () => ({ folder: id() })
   const actions = useFolderActions({ notes: here })
@@ -49,7 +48,15 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
 
   // 絞り込んでいるときは、フォルダの中まで探す
   const deep = () => flat() || c.narrowed()
-  const items = createMemo(() => c.arrange(deep() ? all() : lib().inPlace(here())))
+  const { rows, order, open } = createRows(
+    c,
+    () => ({ id: id(), deep: deep() }),
+    (a, s) => ({
+      pinned: [],
+      rest: a.arrange(s.deep ? lib().inFolder(s.id) : lib().inPlace({ folder: s.id })),
+    }),
+  )
+  const items = () => rows().rest
   const folders = createMemo(() =>
     deep()
       ? []
@@ -57,13 +64,7 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
           .foldersIn(here())
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
-  const order = createMemo(() => items().map((it) => it.id))
   const meta = () => (c.narrowed() ? undefined : `${all().length} 件`)
-
-  const open = (it: Item, o?: OpenIn) => {
-    const v = nav.itemView(it.id, order())
-    if (v) page.open(v, o)
-  }
 
   return (
     <div class={styles.root}>

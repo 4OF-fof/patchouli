@@ -1,11 +1,10 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { useLibrary, useNav } from '../../app/services'
+import { useLibrary } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Item, ROOT, facesOf, thumbOf } from '../../model/library'
+import { type Library, ROOT, facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { usePlaceDrop } from '../../shell/carry'
 import { usePage } from '../../shell/page'
-import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, IconButton } from '@patchouli/ui'
 import {
   FilterChips,
@@ -17,17 +16,21 @@ import {
   PinnedGrids,
   ViewTools,
   createCollection,
+  createRows,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import { SaveSmartFolder } from '../collection/SaveSmartFolder'
 import { useFolderActions } from '../folder/actions'
 import styles from '../collection/Collection.module.css'
 
+/** 印のないフォルダの中にあるフォルダ */
+const groupedIn = (lib: Library) =>
+  new Set(lib.folders.filter((f) => lib.folderPath(f.id).some((x) => x.type === null)).map((f) => f.id))
+
 /** すべての項目の一覧。フォルダ・ピン留めした項目・フォルダに入っていない項目の順に並べる。 */
 export function AllPage() {
   const page = usePage()
   const { lib } = useLibrary()
-  const nav = useNav()
   const actions = useFolderActions({ notes: () => ROOT })
   const placeDrop = usePlaceDrop()
   const c = createCollection({
@@ -41,30 +44,18 @@ export function AllPage() {
 
   // 絞り込んでいるときは、フォルダの中まで探す
   const deep = () => flat() || c.narrowed()
-  const pinned = createMemo(() =>
-    lib()
-      .pins.flatMap((id) => lib().byId.get(id) ?? [])
-      .filter(c.match()),
-  )
-  // 印のないフォルダの中の項目は、フォルダのカードにまとめる
-  const grouped = createMemo(
-    () =>
-      new Set(
-        lib()
-          .folders.filter((f) =>
-            lib()
-              .folderPath(f.id)
-              .some((x) => x.type === null),
-          )
-          .map((f) => f.id),
-      ),
-  )
-  const rest = createMemo(() => {
-    const pins = new Set(lib().pins)
-    return c.arrange(
-      lib().items.filter((it) => !pins.has(it.id) && (deep() || it.folder === null || !grouped().has(it.folder))),
-    )
+  const { rows, order, open } = createRows(c, deep, (a, d) => {
+    const l = lib()
+    const pins = new Set(l.pins)
+    // 印のないフォルダの中の項目は、フォルダのカードにまとめる
+    const grouped = d ? undefined : groupedIn(l)
+    return {
+      pinned: l.pins.flatMap((id) => l.byId.get(id) ?? []).filter(a.match),
+      rest: a.arrange(l.items.filter((it) => !pins.has(it.id) && (it.folder === null || !grouped?.has(it.folder)))),
+    }
   })
+  const pinned = () => rows().pinned
+  const rest = () => rows().rest
   // 外側に印のないフォルダがない、印のないフォルダ。拡張フォルダの中にあるものも並べる
   const folders = createMemo(() =>
     deep()
@@ -80,14 +71,8 @@ export function AllPage() {
           )
           .toSorted((a, b) => a.name.localeCompare(b.name, 'ja')),
   )
-  const order = createMemo(() => [...pinned(), ...rest()].map((it) => it.id))
   const total = () => lib().items.length
   const meta = () => (c.narrowed() ? undefined : `${total()} 件`)
-
-  const open = (it: Item, o?: OpenIn) => {
-    const v = nav.itemView(it.id, order())
-    if (v) page.open(v, o)
-  }
 
   return (
     <div class={styles.root}>

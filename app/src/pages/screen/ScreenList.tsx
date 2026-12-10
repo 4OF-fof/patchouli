@@ -1,11 +1,10 @@
 import { For, Show, createMemo } from 'solid-js'
 import type { ItemListShow } from '../../../plugins/sdk'
-import { useLibrary, useNav } from '../../app/services'
+import { useLibrary } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { folderIcon } from '../../model/folder'
 import { type Item, type Library, facesOf, hasTag, thumbOf } from '../../model/library'
 import { usePage } from '../../shell/page'
-import type { OpenIn } from '../../shell/tabs/newTab'
 import { EmptyState } from '@patchouli/ui'
 import {
   FilterChips,
@@ -14,6 +13,7 @@ import {
   NoMatch,
   PinnedGrids,
   createCollection,
+  createRows,
   splitPinned,
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
@@ -32,12 +32,16 @@ export function itemsOf(lib: Library, p: ItemListShow): Item[] {
 export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCollection }) {
   const { lib } = useLibrary()
   const page = usePage()
-  const nav = useNav()
   const actions = useFolderActions()
   const c = props.c
   let scroll!: HTMLDivElement
 
-  const items = createMemo(() => c.arrange(props.all))
+  const { rows, order, open } = createRows(
+    c,
+    () => props.show,
+    (a, show) => splitPinned(a.arrange(itemsOf(lib(), show)), lib().pins),
+  )
+  const count = () => rows().pinned.length + rows().rest.length
   const folders = createMemo(() => {
     const at = props.show.folder
     if (at === undefined || props.show.deep || c.narrowed()) return []
@@ -45,23 +49,17 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
       .foldersIn({ folder: at })
       .toSorted((a, b) => a.name.localeCompare(b.name, 'ja'))
   })
-  const split = createMemo(() => splitPinned(items(), lib().pins))
-  const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
-  const open = (it: Item, o?: OpenIn) => {
-    const v = nav.itemView(it.id, order())
-    if (v) page.open(v, o)
-  }
 
   return (
     <div class={shared.root}>
       <div ref={scroll} class={shared.main}>
         <SelectArea class={shared.content} order={order}>
-          <FilterChips c={c} shown={items().length} total={props.all.length} />
+          <FilterChips c={c} shown={count()} total={props.all.length} />
           <Show
             when={props.all.length || folders().length}
             fallback={<EmptyState class={shared.empty} icon="box" text="項目はまだありません" />}
           >
-            <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>
+            <Show when={folders().length || count()} fallback={<NoMatch c={c} />}>
               <Show when={folders().length}>
                 <FolderSection label="フォルダ" count={folders().length}>
                   <For each={folders()}>
@@ -79,11 +77,11 @@ export function ScreenList(props: { show: ItemListShow; all: Item[]; c: ScreenCo
                   </For>
                 </FolderSection>
               </Show>
-              <Show when={items().length}>
+              <Show when={count()}>
                 <PinnedGrids
                   c={c}
-                  pinned={split().pinned}
-                  rest={split().rest}
+                  pinned={rows().pinned}
+                  rest={rows().rest}
                   titled={folders().length > 0}
                   scroll={() => scroll}
                   onOpen={open}

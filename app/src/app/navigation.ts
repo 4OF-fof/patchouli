@@ -8,7 +8,7 @@ import { type Item, type Library, samePlace } from '../model/library'
 import { later } from '../model/persist'
 import { screenStart } from '../model/prefs'
 import type { ScreenInfo } from '../plugins/types'
-import { assetIndex } from '../pages/asset/position'
+import { assetId, assetListOf, entryIndex } from '../pages/asset/position'
 import { screenOfView } from '../pages/screen'
 import { type AppScreen, type Tab, type View, sameView } from './view'
 
@@ -79,24 +79,33 @@ export function createNavigation(d: NavigationDeps) {
       () => openOutside(v),
     )
   }
-  const itemView = (id: string, list?: string[], at?: number): View | undefined => {
+  const assetsIn = (ids: string[]) => ids.filter((x) => lib().byId.get(x)?.note === false)
+  /** list は前後に並べる項目。live を渡すと、前後の並びをライブラリが変わるたびに live で作り直す */
+  const itemView = (id: string, list?: string[], o?: { at?: number; live?: () => string[] }): View | undefined => {
     const it = lib().byId.get(id)
     if (!it) return undefined
     if (it.note) return { s: 'note', id }
     if (lib().formats.get(it.ext)?.archive) return { s: 'archive', id, name: it.name, path: '' }
-    const l = (list ?? [id]).filter((x) => lib().byId.get(x)?.note === false)
-    return { s: 'asset', list: l, index: Math.max(0, l.indexOf(id)), at }
+    const l = assetsIn(list ?? [id])
+    const live = o?.live
+    return {
+      s: 'asset',
+      list: l,
+      index: Math.max(0, l.indexOf(id)),
+      at: o?.at,
+      ...(live && { live: () => assetsIn(live()) }),
+    }
   }
   const openFolder = (id: string, o?: OpenIn) => go({ s: 'folder', id }, o)
   /** at は、内容での検索で当たった区間の始まり（秒） */
   const openItem = (id: string, o?: OpenIn & { at?: number }) => {
-    const v = itemView(id, undefined, o?.at)
+    const v = itemView(id, undefined, { at: o?.at })
     if (v) go(v, o)
   }
   /** パンくずの段から切り替えられる、同じ種類の仲間。来た道によらず、その段の画面だけで決める */
   const siblingItems = (v: View): Item[] | undefined => {
     if (v.s === 'asset') {
-      const list = v.list.flatMap((id) => lib().byId.get(id) ?? [])
+      const list = assetListOf(v)[0]().flatMap((id) => lib().byId.get(id) ?? [])
       return list.length > 1 ? list : undefined
     }
     if (v.s === 'entry') return v.items.length > 1 ? v.items : undefined
@@ -119,10 +128,10 @@ export function createNavigation(d: NavigationDeps) {
     if (v.s === 'folder') return lib().folderPath(v.id).slice(0, -1).map(folderView)
     if (v.s === 'archive') return archiveViews(v.id, v.path).slice(0, -1)
     if (v.s === 'entry') {
-      const it = v.items[assetIndex(v)]
+      const it = v.items[entryIndex(v)]
       return it ? archiveViews(it.archive, dirOf(it.path)) : []
     }
-    const id = v.s === 'note' ? v.id : v.s === 'asset' ? v.list[assetIndex(v)] : undefined
+    const id = v.s === 'note' ? v.id : v.s === 'asset' ? assetId(v) : undefined
     const it = id ? lib().byId.get(id) : undefined
     return it ? placeViews(it) : []
   }
@@ -140,13 +149,7 @@ export function createNavigation(d: NavigationDeps) {
     const v = t.stack()[i]
     if (!v) return undefined
     const here =
-      v.s === 'note'
-        ? v.id
-        : v.s === 'asset'
-          ? v.list[assetIndex(v)]
-          : v.s === 'entry'
-            ? v.items[assetIndex(v)]?.id
-            : undefined
+      v.s === 'note' ? v.id : v.s === 'asset' ? assetId(v) : v.s === 'entry' ? v.items[entryIndex(v)]?.id : undefined
     const folder = v.s === 'folder' ? lib().folderBy.get(v.id) : undefined
     const kin = !folder
       ? undefined
@@ -189,6 +192,7 @@ export function createNavigation(d: NavigationDeps) {
           : itemView(
               id,
               siblingItems(v)?.map((it) => it.id),
+              v.s === 'asset' ? { live: v.live } : undefined,
             )
     if (to) t.setStack([...t.stack().slice(0, i), to])
   }
@@ -242,7 +246,7 @@ export function createNavigation(d: NavigationDeps) {
       return v?.s === 'note'
         ? v.id
         : v?.s === 'asset'
-          ? v.list[assetIndex(v)]
+          ? assetId(v)
           : v?.s === 'archive' && lib().byId.has(v.id)
             ? v.id
             : undefined

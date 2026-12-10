@@ -1,14 +1,11 @@
 import { Show, createEffect, createMemo } from 'solid-js'
-import { useEdits, useLibrary, useNav, usePins } from '../../app/services'
+import { useEdits, useLibrary, usePins } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { type Condition, type FolderName, narrowing, pruned } from '../../model/condition'
-import type { Item } from '../../model/library'
 import type { SmartFolder } from '../../model/smartFolder'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
-import { usePage } from '../../shell/page'
-import type { OpenIn } from '../../shell/tabs/newTab'
 import { Button, EmptyState, Icon, IconButton, useShown } from '@patchouli/ui'
 import {
   FilterSide,
@@ -17,6 +14,7 @@ import {
   PinnedGrids,
   ViewTools,
   createCollection,
+  createRows,
   splitPinned,
 } from '../collection/collection'
 import { ConditionChips } from '../collection/ConditionChips'
@@ -45,9 +43,7 @@ const labelsOf = (c: Condition, folderName: FolderName) =>
   )
 
 function Body(props: { folder: SmartFolder; editing: boolean }) {
-  const page = usePage()
   const { lib } = useLibrary()
-  const nav = useNav()
   const edits = useEdits()
   const overlay = useOverlay()
   const pins = usePins()
@@ -74,9 +70,12 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
   let scroll!: HTMLDivElement
   let title: HTMLInputElement | undefined
 
-  const items = createMemo(() => c.arrange(all()))
-  const split = createMemo(() => splitPinned(items(), lib().pins))
-  const order = createMemo(() => [...split().pinned, ...split().rest].map((it) => it.id))
+  const { rows, order, open } = createRows(
+    c,
+    () => undefined,
+    (a) => splitPinned(a.arrange(lib().items), lib().pins),
+  )
+  const count = () => rows().pinned.length + rows().rest.length
 
   const rename = () => {
     title?.focus()
@@ -94,10 +93,6 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
         { label: '削除', icon: 'trash', danger: true, onSelect: () => void remove(id()) },
       ],
     })
-  const open = (it: Item, o?: OpenIn) => {
-    const v = nav.itemView(it.id, order())
-    if (v) page.open(v, o)
-  }
   useActions(() => [{ id: 'rename', label: '名前を変更', keys: 'F2', run: rename }])
   // 作ったばかりのスマートフォルダは、名前を入力できるようにし、絞り込みの列を開く。新しいタブは少し遅れて見えるようになり、見えるまではフォーカスできない
   let fresh = true
@@ -113,7 +108,7 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
 
   return (
     <div class={shared.root}>
-      <PageBar meta={`${items().length} 件`}>
+      <PageBar meta={`${count()} 件`}>
         <ViewTools c={c} />
         <ItemSort c={c} />
         <FilterToggle c={c} />
@@ -143,10 +138,10 @@ function Body(props: { folder: SmartFolder; editing: boolean }) {
             fallback={<EmptyState class={shared.empty} icon="grid" text="項目はまだありません" />}
           >
             <Show
-              when={items().length}
+              when={count()}
               fallback={<EmptyState class={shared.empty} icon="filter" text="一致する項目がありません" />}
             >
-              <PinnedGrids c={c} pinned={split().pinned} rest={split().rest} scroll={() => scroll} onOpen={open} />
+              <PinnedGrids c={c} pinned={rows().pinned} rest={rows().rest} scroll={() => scroll} onOpen={open} />
             </Show>
           </Show>
         </SelectArea>

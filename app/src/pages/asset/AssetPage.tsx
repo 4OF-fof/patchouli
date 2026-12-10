@@ -1,20 +1,56 @@
-import { Show, createEffect, createMemo, createSignal, onFlush } from 'solid-js'
+import { type Accessor, Show, createEffect, createMemo, createSignal, onFlush } from 'solid-js'
 import { useBackground, useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
-import type { Item } from '../../model/library'
+import type { Item, Library } from '../../model/library'
 import { prefs, setPrefs } from '../../model/prefs'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { IconButton, Slide } from '@patchouli/ui'
 import { SideColumn } from '../item/SideColumn'
 import { AssetInfo } from './AssetInfo'
-import { assetIndexOf } from './position'
+import { assetIdOf, assetListOf, entryIndexOf, keepShown, listNow } from './position'
 import { type PageSlots, Stage } from './Stage'
 import { AHEAD, BEHIND } from './views'
 import type { EntryView } from '../entry'
 import { createEntrySource } from '../entry/source'
 import type { AssetView } from '.'
 import styles from './AssetPage.module.css'
+
+/** 前後の並びと、出している位置 */
+interface Strip {
+  count: () => number
+  index: () => number
+  itemAt: (i: number) => Item | undefined
+  go: (i: number) => void
+}
+
+function entryStrip(v: EntryView): Strip {
+  const [index, setIndex] = entryIndexOf(v)
+  return { count: () => v.items.length, index, itemAt: (i) => v.items[i], go: setIndex }
+}
+
+/** 素材の並びは、ライブラリが変わるたびに開いた一覧の条件で作り直す */
+function assetStrip(v: AssetView, lib: Accessor<Library>): Strip {
+  const [id, setId] = assetIdOf(v)
+  const [list, setList] = assetListOf(v)
+  createEffect(
+    () => listNow(v, lib()),
+    (ids) => {
+      // 出している素材が消えたときは、keep が隣の素材の画面に替える
+      if (!lib().byId.has(id())) return
+      const prev = list()
+      const next = keepShown(ids, prev, id())
+      if (next.length !== prev.length || next.some((x, i) => x !== prev[i])) setList(next)
+    },
+  )
+  const index = createMemo(() => list().indexOf(id()))
+  return {
+    count: () => list().length,
+    index,
+    itemAt: (i) => lib().byId.get(list()[i] ?? ''),
+    go: (i) => setId(list()[i] ?? id()),
+  }
+}
 
 /**
  * 素材の詳細。中央に素材を表示し、右の列で前後の項目へ移動しながら情報を編集する。
@@ -30,9 +66,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   const infoShown = () => !bare && prefs().assetInfo
   const entries = v.s === 'entry' ? v.items : undefined
   const outside = entries && createEntrySource(entries)
-  const [index, setIndex] = assetIndexOf(v)
-  const count = () => (v.s === 'entry' ? v.items.length : v.list.length)
-  const itemAt = (i: number) => (v.s === 'entry' ? v.items[i] : lib().byId.get(v.list[i] ?? ''))
+  const { count, index, itemAt, go } = v.s === 'entry' ? entryStrip(v) : assetStrip(v, lib)
   const it = () => itemAt(index())
   const pinned = () => {
     const a = it()
@@ -43,7 +77,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   const step = (d: -1 | 1) => {
     if (!canStep(d)) return
     heading = d
-    setIndex((index() + d + count()) % count())
+    go((index() + d + count()) % count())
   }
   /** 進んでいる向きの先と、反対の向きの手前の素材。Stage が先に読んでおく */
   const near = createMemo(() => {
@@ -61,7 +95,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   })
   const [slots, setSlots] = createSignal<PageSlots>()
   // 開いたときの素材だけ、指定の秒から再生する
-  const start = () => (v.s === 'asset' && index() === v.index ? v.at : undefined)
+  const start = () => (v.s === 'asset' && it()?.id === v.list[v.index] ? v.at : undefined)
 
   // 右の列は情報とスクリプトのペインで場所を分け合い、どれか 1 つを出す。出しているもののボタンを押すと列を閉じる
   const side = () => slots()?.side
