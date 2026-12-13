@@ -1,32 +1,26 @@
-//! 削除済み。削除した項目を 1 件ずつ `.patchouli/trash/<名前>/` に移しておき、元のフォルダに戻すか、
-//! 完全に削除するときにフォルダごと OS のごみ箱へ移す。OS のごみ箱から戻せば、削除済みにも戻る。
-//! 秘匿ライブラリでは OS のごみ箱へ移さず、直接消す（store::trash）。
+//! 削除済み。削除した項目とフォルダは、その場所のまま .meta に削除の印（patchouli-deleted）と日時を書き、OS の隠す属性を付ける。
+//! 印の付いたフォルダの中は読まない。完全に削除するときに OS のごみ箱へ移し、秘匿ライブラリでは直接消す（store::trash）。
+//! 削除済みと同じ名前に置くときは、口の操作ごとに purgeTrashed で受けた扱い（asking）に従う。
 
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use super::{
-    Library, Place, STATE_DIR, StoredItem, check_name, folder, free_path, logged, meta_path,
-    numbered, read_json, write_file,
+    ID_KEY, Library, NOTE_EXT, folder, logged, meta_path, name_of, new_id, read_json, write_json,
 };
 use crate::background::{Kind, Policy, Scene};
 use crate::store;
 use crate::thumb::custom;
 
-const DIR: &str = "trash";
-/// 削除したときの情報。
-const RECORD: &str = ".trash.json";
-/// 利用者が設定したサムネイルを移しておく場所。
-const CUSTOM: &str = ".thumbnails";
-/// 一覧に出すために写した、削除したときのサムネイル。
-const THUMB: &str = ".thumb.png";
+/// 削除の印。値は削除した日時（RFC 3339）。
+pub const DELETED_KEY: &str = "patchouli-deleted";
 /// OS のごみ箱へ一度に移す数。アプリを終えるときは、この区切りで止める。
 const PURGE_STEP: usize = 10;
 
@@ -48,268 +42,269 @@ fn purging() -> MutexGuard<'static, BTreeSet<PathBuf>> {
     PURGING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Record {
-    /// file は中のファイルの名前
-    item: StoredItem,
-    /// 元のフォルダ。ライブラリからの場所を「/」でつなぐ。直下なら空
-    place: String,
-    /// 削除した日時（ミリ秒）
-    at: f64,
+thread_local! {
+    static PURGE: Cell<bool> = const { Cell::new(false) };
+    static ASKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-/// 削除した 1 件の結果。key は戻すときの key。
+/// 口の 1 つの操作を f で行う。purge なら、削除済みと同じ名前に置くときに削除済みのほうを完全に削除する。
+/// そうでなければ置かずに失敗にし、確かめが要った名前を返す。
+pub fn asking<T>(purge: bool, f: impl FnOnce() -> T) -> (T, Vec<String>) {
+    PURGE.set(purge);
+    ASKED.take();
+    let r = f();
+    PURGE.set(false);
+    (r, ASKED.take())
+}
+
+/// 削除した 1 件の結果。
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Deleted {
-    Moved { id: String, key: String },
+    Done { id: String },
     Failed { id: String, error: String },
 }
 
-/// 削除済みの 1 件。key は削除済みの中のフォルダの名前。
-#[derive(Serialize)]
+/// 削除済みの 1 件。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trashed {
-    pub key: String,
-    /// file は削除済みの中の場所、thumb は削除したときのサムネイルの写し
-    pub item: StoredItem,
-    pub place: String,
-    pub at: f64,
+    pub id: String,
+    /// 名前（拡張子を除く）
+    pub name: String,
+    /// 拡張子（小文字）。フォルダの素材は種類、ふつうのフォルダは空
+    pub ext: String,
+    pub note: bool,
+    /// ふつうのフォルダ。中身ごと削除済みになっている
+    pub folder: bool,
+    /// 入っていたフォルダの ID。ライブラリの直下なら None
+    pub parent: Option<String>,
+    pub file: PathBuf,
+    /// 削除した日時（RFC 3339）
+    pub at: String,
 }
 
-fn dir_of(root: &Path) -> PathBuf {
-    root.join(STATE_DIR).join(DIR)
+pub fn deleted_at(m: &Map<String, Value>) -> Option<&str> {
+    m.get(DELETED_KEY).and_then(Value::as_str)
 }
 
-/// 削除済みの 1 件のフォルダそのものか。完全に削除している途中のものは除く。
-pub fn is_entry(root: &Path, path: &Path) -> bool {
-    path.parent() == Some(dir_of(root).as_path()) && !purging().contains(path)
+fn trashed_meta(path: &Path) -> Option<Map<String, Value>> {
+    read_json(&meta_path(path))
+        .ok()
+        .flatten()
+        .filter(|m| deleted_at(m).is_some())
 }
 
-fn place_of(root: &Path, path: &Path) -> String {
-    let rel = path
-        .parent()
-        .and_then(|p| p.strip_prefix(root).ok())
-        .unwrap_or(Path::new(""));
-    rel.components()
-        .filter_map(|c| match c {
-            Component::Normal(s) => Some(s.to_string_lossy()),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-        .join("/")
-}
-
-fn read_record(dir: &Path) -> Result<Record, String> {
-    let path = dir.join(RECORD);
-    let m = read_json(&path)?.ok_or_else(|| format!("{} が見つかりません", path.display()))?;
-    serde_json::from_value(Value::Object(m)).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// 順に移す。途中で失敗したら、移したものを戻す。
-fn move_all(moves: &[(PathBuf, PathBuf)]) -> Result<(), String> {
-    for (i, (from, to)) in moves.iter().enumerate() {
-        if let Err(e) = store::rename(from, to) {
-            for (f, t) in moves[..i].iter().rev() {
-                let _ = store::rename(t, f);
-            }
-            return Err(format!("{}: {e}", from.display()));
+/// 読んだ .meta に削除の印があれば、削除済みの 1 件にする。ID がなければ書く。
+pub fn entry(path: &Path, m: &Map<String, Value>, parent: Option<&str>) -> Option<Trashed> {
+    let at = deleted_at(m)?.to_owned();
+    let id = match m.get(ID_KEY).and_then(Value::as_str) {
+        Some(id) => id.to_owned(),
+        None => {
+            let id = new_id();
+            let mut m = m.clone();
+            m.insert(ID_KEY.into(), json!(id));
+            logged(write_json(&meta_path(path), &m));
+            id
         }
+    };
+    let is_dir = store::is_dir(path);
+    let kind = folder::kind_of(m);
+    let (name, ext) = if is_dir {
+        (name_of(path), kind.unwrap_or_default().to_owned())
+    } else {
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let ext = path.extension().unwrap_or_default().to_string_lossy();
+        (stem.into_owned(), ext.to_lowercase())
+    };
+    Some(Trashed {
+        id,
+        note: !is_dir && ext == NOTE_EXT,
+        folder: is_dir && kind.is_none(),
+        name,
+        ext,
+        parent: parent.map(str::to_owned),
+        file: path.to_owned(),
+        at,
+    })
+}
+
+/// 削除の印を書き、隠す。書いた日時を返す。
+fn mark(path: &Path) -> Result<String, String> {
+    let meta = meta_path(path);
+    let mut m = read_json(&meta)?.unwrap_or_default();
+    let at = patchouli_proto::time::rfc3339(SystemTime::now());
+    m.insert(DELETED_KEY.into(), json!(at));
+    write_json(&meta, &m)?;
+    if let Err(e) = store::set_hidden(path, true) {
+        log::warn!("{}: {e}", path.display());
+    }
+    Ok(at)
+}
+
+fn unmark(path: &Path) -> Result<(), String> {
+    let meta = meta_path(path);
+    let mut m = read_json(&meta)?.unwrap_or_default();
+    m.remove(DELETED_KEY);
+    write_json(&meta, &m)?;
+    if let Err(e) = store::set_hidden(path, false) {
+        log::warn!("{}: {e}", path.display());
     }
     Ok(())
 }
 
-fn err(path: &Path) -> impl Fn(std::io::Error) -> String + '_ {
-    move |e| format!("{}: {e}", path.display())
+/// 完全に削除するときに移すもの。本体と .meta と、利用者が設定したサムネイル。
+fn purged_paths(root: &Path, t: &Trashed) -> Vec<PathBuf> {
+    let meta = meta_path(&t.file);
+    let mut out = vec![t.file.clone()];
+    if store::exists(&meta) {
+        out.push(meta);
+    }
+    out.extend(custom::files_of(root, &t.id));
+    out
 }
 
-/// root のライブラリの削除済みを、削除した日時の新しい順に返す。読めないものは除く。
-/// 読んでいるあいだほかの操作を止めないよう、開いている Library を借りずに読む。
-pub fn list(root: &Path) -> Result<Vec<Trashed>, String> {
-    let base = dir_of(root);
-    let mut rd = match store::read_dir(&base) {
-        Ok(rd) => rd,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", base.display())),
-    };
-    {
-        let gone = purging();
-        rd.retain(|e| !gone.contains(&e.path));
-    }
-    let mut list: Vec<Trashed> = rd
+/// 削除済みを、削除した日時の新しい順に返す。完全に削除している途中のものは除く。
+pub fn list(cache: &super::cache::Cache) -> Result<Vec<Trashed>, String> {
+    let gone = purging();
+    let mut list: Vec<Trashed> = cache
+        .trashed()?
         .into_iter()
-        .filter(|e| e.is_dir())
-        .filter_map(|e| {
-            let key = e.name.to_str()?.to_owned();
-            let mut r = read_record(&e.path)
-                .inspect_err(|e| log::warn!("{e}"))
-                .ok()?;
-            r.item.file = e.path.join(&r.item.file);
-            let thumb = e.path.join(THUMB);
-            r.item.thumb = store::exists(&thumb).then_some(thumb);
-            Some(Trashed {
-                key,
-                item: r.item,
-                place: r.place,
-                at: r.at,
-            })
-        })
+        .filter(|t| !gone.contains(&t.file))
         .collect();
-    list.sort_by(|a, b| b.at.total_cmp(&a.at));
+    list.sort_by(|a, b| b.at.cmp(&a.at));
     Ok(list)
 }
 
 impl Library {
-    /// ファイルとメタ情報と利用者のサムネイルを削除済みに移し、ライブラリから外す。ids の順に結果を返す。
-    /// キャッシュはまとめて書く。
+    fn edit_trashed(&self, f: impl FnOnce(&mut Vec<Trashed>)) {
+        match self.cache.trashed() {
+            Ok(mut list) => {
+                f(&mut list);
+                logged(self.cache.put_trashed(&list));
+            }
+            Err(e) => log::warn!("{e}"),
+        }
+    }
+
+    /// 項目を削除済みにし、ライブラリから外す。ids の順に結果を返す。キャッシュはまとめて書く。
     pub fn delete_items(&mut self, ids: &[String]) -> Vec<Deleted> {
         let mut gone = Vec::new();
+        let mut found = Vec::new();
         let mut out = Vec::with_capacity(ids.len());
         for id in ids {
             let id = id.clone();
-            out.push(match self.move_to_trash(&id) {
-                Ok((key, path)) => {
-                    gone.push(path);
-                    Deleted::Moved { id, key }
+            out.push(match self.trash_item(&id) {
+                Ok(t) => {
+                    gone.push(t.file.clone());
+                    found.push(t);
+                    Deleted::Done { id }
                 }
                 Err(error) => Deleted::Failed { id, error },
             });
         }
         self.reprint(gone.iter().filter_map(|p| p.parent().map(Path::to_owned)));
         logged(self.cache.update(&[], &gone));
+        self.edit_trashed(|l| l.extend(found));
         out
     }
 
-    /// 削除済みに移し、戻すときの key と元の場所を返す。キャッシュは書かない。
-    /// 戻したときに同じ ID で読めるよう、ID をメタ情報に書いてから移す。
-    fn move_to_trash(&mut self, id: &str) -> Result<(String, PathBuf), String> {
+    /// 戻したときに同じ ID で読めるよう、ID をメタ情報に書いてから印を付ける。キャッシュは書かない。
+    fn trash_item(&mut self, id: &str) -> Result<Trashed, String> {
         self.ensure_saved(id)?;
         let e = self.entry(id)?;
-        let path = e.path.clone();
-        let row = self.row_of(&path)?;
-        let name = path
-            .file_name()
-            .ok_or_else(|| format!("{} の名前を取得できません", path.display()))?
-            .to_owned();
-        let base = dir_of(&self.root);
-        let key = numbered(&name.to_string_lossy(), |n| {
-            let p = base.join(n);
-            store::exists(&p) || purging().contains(&p)
-        });
-        let dir = base.join(&key);
-        store::create_dir_all(&dir).map_err(err(&dir))?;
-        let r = self.fill_trash(&dir, &path, &name, row.item);
-        if let Err(e) = r {
-            logged(store::remove_dir_all(&dir).map_err(err(&dir)));
-            return Err(e);
-        }
+        let (path, note) = (e.path.clone(), e.note);
+        let item = self.row_of(&path)?.item;
+        let at = mark(&path)?;
+        self.mark(&path);
+        self.mark(&meta_path(&path));
         self.entries.remove(id);
         if self.owners.get(id) == Some(&path) {
             self.owners.remove(id);
         }
-        Ok((key, path))
+        Ok(Trashed {
+            id: id.to_owned(),
+            name: item.name,
+            ext: item.ext,
+            note,
+            folder: false,
+            parent: item.folder,
+            file: path,
+            at,
+        })
     }
 
-    fn fill_trash(
-        &mut self,
-        dir: &Path,
-        path: &Path,
-        name: &OsStr,
-        mut item: StoredItem,
-    ) -> Result<(), String> {
-        if let Some(t) = &item.thumb
-            && let Err(e) = store::copy(t, &dir.join(THUMB))
-        {
-            log::warn!("{}: {e}", t.display());
+    /// フォルダに削除の印を付け、中身ごとライブラリから外す。外した項目の ID を返す。
+    pub fn trash_folder(&mut self, id: &str) -> Result<Vec<String>, String> {
+        let (f, dir) = self.folder(id)?;
+        let at = mark(&dir)?;
+        self.mark(&dir);
+        self.mark(&meta_path(&dir));
+        let inside = |p: &Path| p.starts_with(&dir);
+        let rows = self.cache.rows()?;
+        let gone: Vec<PathBuf> = rows.keys().filter(|p| inside(p)).cloned().collect();
+        let removed: Vec<String> = gone
+            .iter()
+            .filter_map(|p| rows.get(p).map(|r| r.item.id.clone()))
+            .collect();
+        self.entries.retain(|_, e| !inside(&e.path));
+        self.owners.retain(|_, p| !inside(p));
+        logged(self.cache.update(&[], &gone));
+        let folders: Vec<_> = self
+            .cache
+            .folders()?
+            .into_iter()
+            .filter(|x| !inside(&x.dir))
+            .collect();
+        logged(self.cache.replace_folders(&folders));
+        self.edit_trashed(|l| {
+            l.retain(|t| !inside(&t.file));
+            l.push(Trashed {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                ext: String::new(),
+                note: false,
+                folder: true,
+                parent: f.parent.clone(),
+                file: dir.clone(),
+                at,
+            });
+        });
+        if let Some(parent) = dir.parent() {
+            self.reprint([parent.to_owned()]);
         }
-        let inner = dir.join(name);
-        let mut moves = vec![(path.to_owned(), inner.clone())];
-        let meta = meta_path(path);
-        if store::exists(&meta) {
-            moves.push((meta, meta_path(&inner)));
-        }
-        let customs = custom::files_of(&self.root, &item.id);
-        if !customs.is_empty() {
-            let to = dir.join(CUSTOM);
-            store::create_dir_all(&to).map_err(err(&to))?;
-            for f in customs {
-                let named = to.join(f.file_name().unwrap_or_default());
-                moves.push((f, named));
-            }
-        }
-        item.file = PathBuf::from(name);
-        (item.thumb, item.custom_thumb, item.standard_thumb) = (None, None, None);
-        let record = Record {
-            item,
-            place: place_of(&self.root, path),
-            at: folder::millis(SystemTime::now()),
-        };
-        let text = serde_json::to_string_pretty(&record).map_err(|e| e.to_string())? + "\n";
-        write_file(&dir.join(RECORD), text)?;
-        move_all(&moves)?;
-        for (from, _) in &moves {
-            self.mark(from);
-        }
-        Ok(())
+        Ok(removed)
     }
 
-    /// 削除済みから元のフォルダに戻す。元のフォルダがなければライブラリの直下に戻し、同じ名前があれば番号を付ける。
-    pub fn restore(&mut self, key: &str) -> Result<StoredItem, String> {
-        check_name(key)?;
-        let dir = dir_of(&self.root).join(key);
-        if purging().contains(&dir) {
-            return Err(format!("{} が見つかりません", dir.display()));
+    /// 削除済みから戻す。項目なら読み直して返し、フォルダなら None を返す（中は突き合わせで読む）。
+    pub fn restore(&mut self, id: &str) -> Result<Option<super::StoredItem>, String> {
+        let t = self
+            .cache
+            .trashed()?
+            .into_iter()
+            .find(|t| t.id == id && !purging().contains(&t.file))
+            .ok_or_else(|| format!("ID「{id}」の削除済みの項目が見つかりません"))?;
+        if !store::exists(&t.file) {
+            self.edit_trashed(|l| l.retain(|x| x.id != id));
+            return Err(format!("{} が見つかりません", t.file.display()));
         }
-        let r = read_record(&dir)?;
-        let name = r
-            .item
-            .file
-            .file_name()
-            .ok_or_else(|| format!("{} の名前を取得できません", dir.display()))?;
-        let src = dir.join(name);
-        if !store::exists(&src) {
-            return Err(format!("{} が見つかりません", src.display()));
+        unmark(&t.file)?;
+        self.mark(&t.file);
+        self.mark(&meta_path(&t.file));
+        self.edit_trashed(|l| l.retain(|x| x.id != id));
+        let parent = t.file.parent().map(Path::to_owned);
+        if t.folder {
+            return Ok(None);
         }
-        let is_dir = store::is_dir(&src);
-        let at = Place {
-            folder: r.item.folder.clone(),
-        };
-        let (parent, folder_id) = self
-            .place_dir(&at)
-            .unwrap_or_else(|_| (self.root.clone(), None));
-        let to = free_path(&parent, name, is_dir);
-        let mut moves = vec![(src.clone(), to.clone())];
-        let meta = meta_path(&src);
-        if store::exists(&meta) {
-            moves.push((meta, meta_path(&to)));
-        }
-        for p in custom::places(&self.root, &r.item.id)? {
-            let from = dir.join(CUSTOM).join(p.file_name().unwrap_or_default());
-            if store::exists(&from) {
-                if let Some(d) = p.parent() {
-                    store::create_dir_all(d).map_err(err(d))?;
-                }
-                moves.push((from, p));
-            }
-        }
-        move_all(&moves)?;
-        for (_, to) in &moves {
-            self.mark(to);
-        }
-        let kind = if is_dir {
-            read_json(&meta_path(&to))?
-                .as_ref()
-                .and_then(folder::kind_of)
-                .map(str::to_owned)
-        } else {
-            None
-        };
+        let kind = store::is_dir(&t.file)
+            .then(|| read_json(&meta_path(&t.file)).ok().flatten())
+            .flatten()
+            .and_then(|m| folder::kind_of(&m).map(str::to_owned));
         let mut problems = Vec::new();
         let row = self
             .read_item(
-                &to,
-                folder_id.as_deref(),
+                &t.file,
+                t.parent.as_deref(),
                 None,
                 None,
                 kind.as_deref(),
@@ -317,61 +312,75 @@ impl Library {
             )
             .ok_or_else(|| problems.join("\n"))?;
         logged(self.cache.update(std::slice::from_ref(&row), &[]));
-        self.reprint([parent]);
-        logged(store::remove_dir_all(&dir).map_err(err(&dir)));
-        Ok(row.item)
+        self.reprint(parent);
+        Ok(Some(row.item))
     }
 
-    /// 完全に削除するものを削除済みの一覧から外す。keys が None ならすべて外す。OS のごみ箱へは、返したものの run で移す。
-    pub fn start_purge(&self, keys: Option<&[String]>) -> Result<Purge, String> {
-        let base = dir_of(&self.root);
-        let mut paths: Vec<PathBuf> = match keys {
-            Some(keys) => {
-                for k in keys {
-                    check_name(k)?;
-                }
-                let all = keys.iter().map(|k| base.join(k));
-                all.filter(|p| store::exists(p)).collect()
-            }
-            None => match store::read_dir(&base) {
-                Ok(rd) => rd.into_iter().map(|e| e.path).collect(),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-                Err(e) => return Err(format!("{}: {e}", base.display())),
-            },
-        };
+    /// 完全に削除するものを削除済みの一覧から外す。ids が None ならすべて外す。OS のごみ箱へは、返したものの run で移す。
+    pub fn start_purge(&self, ids: Option<&[String]>) -> Result<Purge, String> {
+        let list = self.cache.trashed()?;
+        let picked = |t: &Trashed| ids.is_none_or(|ids| ids.contains(&t.id));
         let mut gone = purging();
-        paths.retain(|p| gone.insert(p.clone()));
-        Ok(Purge { base, paths })
+        let files: Vec<PathBuf> = list
+            .iter()
+            .filter(|t| picked(t) && gone.insert(t.file.clone()))
+            .map(|t| t.file.clone())
+            .collect();
+        drop(gone);
+        let paths = list
+            .iter()
+            .filter(|t| files.contains(&t.file))
+            .flat_map(|t| purged_paths(&self.root, t))
+            .collect();
+        self.edit_trashed(|l| l.retain(|t| !files.contains(&t.file)));
+        Ok(Purge { files, paths })
+    }
+
+    /// path に削除済みがあれば、purgeTrashed で頼まれていれば完全に削除し、そうでなければ確かめを求めて失敗にする。
+    pub fn clear_trashed(&mut self, path: &Path) -> Result<(), String> {
+        let Some(m) = trashed_meta(path) else {
+            return Ok(());
+        };
+        let name = name_of(path);
+        if !PURGE.get() {
+            ASKED.with_borrow_mut(|a| a.push(name.clone()));
+            return Err(format!("削除済みに同じ名前の「{name}」があります"));
+        }
+        let t = entry(path, &m, None).ok_or_else(|| format!("{name} を読めません"))?;
+        store::trash(&purged_paths(&self.root, &t)).map_err(|e| format!("{name}: {e}"))?;
+        self.mark(path);
+        self.edit_trashed(|l| l.retain(|x| x.file != t.file));
+        Ok(())
     }
 }
 
-/// 完全に削除するもの。手放すと、移せずに残ったものが削除済みの一覧に戻る。
+/// 完全に削除するもの。手放すと、移せずに残ったものは次に突き合わせたときに削除済みの一覧に戻る。
 pub struct Purge {
-    base: PathBuf,
+    files: Vec<PathBuf>,
     paths: Vec<PathBuf>,
 }
 
 impl Purge {
     /// OS のごみ箱へ移す。数が多いと長くかかるので、開いている Library を借りずに呼ぶ。
     /// 移せないものがあれば、ほかを移してから失敗にする。
-    pub fn run(self) -> Result<(), String> {
+    pub fn run(&self) -> Result<(), String> {
         let mut failed = None;
         for paths in self.paths.chunks(PURGE_STEP) {
             if QUIT.load(Ordering::Relaxed) {
                 break;
             }
             if let Err(e) = store::trash(paths) {
-                failed.get_or_insert(e);
+                failed.get_or_insert(e.to_string());
             }
         }
-        failed.map_or(Ok(()), |e| Err(err(&self.base)(e)))
+        failed.map_or(Ok(()), Err)
     }
 }
 
 impl Drop for Purge {
     fn drop(&mut self) {
         let mut gone = purging();
-        for p in &self.paths {
+        for p in &self.files {
             gone.remove(p);
         }
     }

@@ -10,7 +10,6 @@ use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde_json::Value;
 
 use super::cache::{Cache, Sig};
-use super::trash;
 use super::{
     Changes, ID_KEY, Library, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder, folder_mtime,
     logged, meta_path, read_json, read_state_at, read_tag_covers_at,
@@ -60,13 +59,6 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
                 Err(RecvTimeoutError::Timeout) => break,
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-        }
-        // OS のごみ箱から削除済みに戻したとき
-        if events
-            .iter()
-            .any(|e| e.paths.iter().any(|p| trash::is_entry(root, p)))
-        {
-            core.emit(patchouli_proto::event::TRASH_CHANGED, ());
         }
         let paths: Vec<PathBuf> = events
             .into_iter()

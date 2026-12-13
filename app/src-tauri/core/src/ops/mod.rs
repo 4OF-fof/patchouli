@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::ai::{embed, search};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
-use crate::library::trash::Deleted;
+use crate::library::trash::{self, Deleted};
 use crate::library::{
     Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
 };
@@ -193,7 +193,18 @@ pub fn run(
             crate::work::request(&at, conn, &texts(p, "ids"), high);
             Ok(Value::Null)
         }
-        _ => library_op(&at, method, p).map_err(failed),
+        _ => {
+            let purge = p.get("purgeTrashed").and_then(Value::as_bool) == Some(true);
+            let (r, names) = trash::asking(purge, || library_op(&at, method, p));
+            match r {
+                Err(e) if !names.is_empty() => Err(RpcError {
+                    code: code::CONFIRM,
+                    message: e,
+                    data: Some(json!({ "kind": "trashed", "names": names })),
+                }),
+                r => r.map_err(failed),
+            }
+        }
     }
 }
 
@@ -278,30 +289,6 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             with(At::of(core)?.as_ref(), |l| l.move_folder(&id, &to))?;
             lib::recheck(core)?;
             Ok(Value::Null)
-        }
-        "folders.delete" => {
-            let id = text(p, "id")?;
-            match text(p, "contents")?.as_str() {
-                "keep" => {}
-                "delete" => {
-                    let (items, folders) = all(At::of(core)?.as_ref())?;
-                    let within = Refs::new(&folders).within(&id);
-                    let ids: Vec<String> = items
-                        .iter()
-                        .filter(|it| it.folder.as_ref().is_some_and(|f| within.contains(f)))
-                        .map(|it| it.id.clone())
-                        .collect();
-                    if !ids.is_empty() {
-                        lib::delete_items(core, ids)?;
-                    }
-                }
-                x => {
-                    return Err(format!(
-                        "contents は delete か keep を指定してください（指定：{x}）"
-                    ));
-                }
-            }
-            exec(core, method, p)
         }
         "tags.cover" => {
             let tag = text(p, "tag")?;
@@ -534,9 +521,30 @@ fn folders(core: &Core, cur: At, method: &str, p: &Value) -> Result<Value, Strin
             Ok(json!({ "name": name }))
         }
         "folders.delete" => {
-            let r = with(cur, |l| l.delete_folder(&id));
-            recheck(core)?;
-            r.map(|()| Value::Null)
+            let keep = match text(p, "contents")?.as_str() {
+                "keep" => true,
+                "delete" => false,
+                x => {
+                    return Err(format!(
+                        "contents は delete か keep を指定してください（指定：{x}）"
+                    ));
+                }
+            };
+            let removed = with(cur, |l| l.delete_folder(&id, keep))?;
+            let folders = with(cur, |l| l.cache().folders())?;
+            emit(
+                core,
+                Changes {
+                    removed,
+                    folders: Some(folders),
+                    ..Changes::default()
+                },
+            );
+            core.emit(patchouli_proto::event::TRASH_CHANGED, ());
+            if keep {
+                recheck(core)?;
+            }
+            Ok(Value::Null)
         }
         _ => Err(format!("操作「{method}」は存在しません")),
     }

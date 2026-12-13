@@ -426,6 +426,47 @@ fn remove_companions(physical: &Path) {
     }
 }
 
+/// OS の隠す属性を付けるか外す。秘匿ライブラリの中と、属性のない OS では何もしない。
+pub fn set_hidden(path: &Path, on: bool) -> io::Result<()> {
+    if place(path)?.is_some() {
+        return Ok(());
+    }
+    set_hidden_attr(path, on)
+}
+
+#[cfg(windows)]
+fn set_hidden_attr(path: &Path, on: bool) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, GetFileAttributesW, INVALID_FILE_ATTRIBUTES,
+        SetFileAttributesW,
+    };
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let now = unsafe { GetFileAttributesW(wide.as_ptr()) };
+    if now == INVALID_FILE_ATTRIBUTES {
+        return Err(io::Error::last_os_error());
+    }
+    let next = if on {
+        now | FILE_ATTRIBUTE_HIDDEN
+    } else {
+        now & !FILE_ATTRIBUTE_HIDDEN
+    };
+    let next = if next == 0 {
+        FILE_ATTRIBUTE_NORMAL
+    } else {
+        next
+    };
+    if next != now && unsafe { SetFileAttributesW(wide.as_ptr(), next) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn set_hidden_attr(_: &Path, _: bool) -> io::Result<()> {
+    Ok(())
+}
+
 pub fn remove_file(path: &Path) -> io::Result<()> {
     let Some((_, p)) = place(path)? else {
         return fs::remove_file(path);

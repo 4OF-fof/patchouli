@@ -192,6 +192,7 @@ pub struct Scan {
     pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
     pub orphans: Vec<Orphan>,
+    pub trashed: Vec<trash::Trashed>,
     pub problems: Vec<String>,
 }
 
@@ -215,6 +216,9 @@ pub struct Changes {
     /// アプリの外で中身が変わっていたものの ID。ノートは本文、素材は print で比べる。
     #[serde(skip)]
     pub changed_files: Vec<String>,
+    /// 削除済みの一覧が変わった。
+    #[serde(skip)]
+    pub trash: bool,
 }
 
 impl Changes {
@@ -289,6 +293,8 @@ pub struct Library {
     plugin_writes: HashMap<String, merge::PluginWrite>,
     /// ノートの値のうち、前置きに書くもの。ほかは .meta に書く。
     front: Vec<String>,
+    /// 突き合わせで見つけた削除済み。
+    found: Vec<trash::Trashed>,
 }
 
 fn new_id() -> String {
@@ -411,6 +417,7 @@ impl Library {
     fn new(root: PathBuf, plugins: Arc<Registry>, cache: Arc<Cache>) -> Library {
         Library {
             front: front_keys_at(&root),
+            found: Vec::new(),
             root,
             entries: HashMap::new(),
             plugins,
@@ -533,6 +540,7 @@ impl Library {
 
         let state = lib.read_state(&mut problems);
         let tag_covers = lib.read_tag_covers(&mut problems);
+        let trashed = std::mem::take(&mut lib.found);
         orphan::sweep(root, &mut problems);
         let orphans = tend.orphans;
         lib.orphans = orphans.clone();
@@ -544,6 +552,7 @@ impl Library {
                 state,
                 tag_covers,
                 orphans,
+                trashed,
                 problems,
             },
         ))
@@ -554,6 +563,7 @@ impl Library {
             self.cache
                 .replace(&scan.items, &scan.folders, &scan.state, &scan.tag_covers),
         );
+        logged(self.cache.put_trashed(&scan.trashed));
         Opened {
             root: self.root.clone(),
             items: scan.items.into_iter().map(|r| r.item).collect(),
@@ -668,6 +678,26 @@ impl Library {
             logged(self.cache.put_tag_covers(&scan.tag_covers));
             changes.tag_covers = Some(scan.tag_covers);
         }
+
+        let was_trashed = self.cache.trashed()?;
+        let mut trashed: Vec<trash::Trashed> = scan
+            .trashed
+            .into_iter()
+            .filter(|t| !touched.contains(&t.file))
+            .chain(
+                was_trashed
+                    .iter()
+                    .filter(|t| touched.contains(&t.file))
+                    .cloned(),
+            )
+            .collect();
+        trashed.sort_by(|a, b| a.file.cmp(&b.file));
+        let mut was = was_trashed;
+        was.sort_by(|a, b| a.file.cmp(&b.file));
+        if trashed != was {
+            logged(self.cache.put_trashed(&trashed));
+            changes.trash = true;
+        }
         Ok(changes)
     }
 
@@ -689,8 +719,15 @@ impl Library {
             path,
             is_dir,
             times,
+            hidden,
         } in list_dir(dir, f)
         {
+            if hidden {
+                if let Some(m) = read_json(&meta_path(&path)).ok().flatten() {
+                    self.found.extend(trash::entry(&path, &m, folder));
+                }
+                continue;
+            }
             if is_dir {
                 let meta = meta_path(&path);
                 let m = match read_json(&meta) {
@@ -701,6 +738,10 @@ impl Library {
                         continue;
                     }
                 };
+                if let Some(t) = m.as_ref().and_then(|m| trash::entry(&path, m, folder)) {
+                    self.found.push(t);
+                    continue;
+                }
                 if let Some(kind) = m.as_ref().and_then(folder::kind_of) {
                     let row = self.read_item(
                         &path,
@@ -833,6 +874,14 @@ impl Library {
                 return None;
             }
         };
+        if r.deleted {
+            let m = read_json(&meta_path(path))
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            self.found.extend(trash::entry(path, &m, folder));
+            return None;
+        }
         // コピーしたファイルは ID が重なる。元のほう（写しでその ID だったもの）に残し、ほかには新しい ID を書く
         let owned = |id: &str| {
             !self.entries.contains_key(id)
@@ -1274,6 +1323,7 @@ impl Library {
         change: impl FnOnce(&mut StoredItem),
     ) -> Result<StoredItem, String> {
         let from = row.item.file.clone();
+        self.clear_trashed(to)?;
         let (meta_from, meta_to) = (meta_path(&from), meta_path(to));
         let has_meta = store::exists(&meta_from);
         if taken_by_other(&from, to) || (has_meta && taken_by_other(&meta_from, &meta_to)) {
@@ -1551,16 +1601,22 @@ impl Library {
         Ok(())
     }
 
-    /// フォルダの中のファイルとフォルダをひとつ上のフォルダに移してから、フォルダを .meta と一緒にごみ箱に移す。
-    /// 中の項目は、次に突き合わせたときに読み直す。
-    pub fn delete_folder(&mut self, id: &str) -> Result<(), String> {
-        let (_, dir) = self.folder(id)?;
-        self.empty_folder(&dir)
+    /// フォルダを削除済みにする。keep なら中のファイルとフォルダをひとつ上のフォルダに移してから、空のフォルダを削除済みにする。
+    /// keep でなければ中身ごと削除済みにし、外した項目の ID を返す。移した項目は、次に突き合わせたときに読み直す。
+    pub fn delete_folder(&mut self, id: &str, keep: bool) -> Result<Vec<String>, String> {
+        if keep {
+            let (_, dir) = self.folder(id)?;
+            self.lift_contents(&dir)?;
+            self.trash_folder(id)?;
+            return Ok(Vec::new());
+        }
+        self.trash_folder(id)
     }
 
     pub fn create_note(&mut self, name: &str, place: &Place) -> Result<StoredItem, String> {
         check_name(name)?;
         let (dir, folder) = self.place_dir(place)?;
+        self.clear_trashed(&dir.join(format!("{name}.{NOTE_EXT}")))?;
         // 画面の知らないファイルがあっても作れるよう、かぶったら番号を付ける
         let name = numbered(name, |n| {
             let p = dir.join(format!("{n}.{NOTE_EXT}"));
@@ -1786,9 +1842,9 @@ impl Library {
         );
     }
 
-    /// 中のファイルとフォルダをひとつ上のフォルダに移し、残ったフォルダと .meta、概要のカードをごみ箱に移す。
-    /// 移し先に同じ名前があれば、番号を付けて移す。
-    fn empty_folder(&mut self, dir: &Path) -> Result<(), String> {
+    /// 中のファイルとフォルダをひとつ上のフォルダに移す。移し先に同じ名前があれば、番号を付けて移す。
+    /// 途中で失敗したら、移したものを戻す。
+    fn lift_contents(&mut self, dir: &Path) -> Result<(), String> {
         let dir = dir.to_owned();
         let rd = store::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
         let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
@@ -1816,25 +1872,13 @@ impl Library {
                 break;
             }
         }
-        let r = match failed {
-            Some(e) => Err(e),
-            None => self.trash_folder(&dir),
+        let Some(e) = failed else {
+            return Ok(());
         };
-        if r.is_err() {
-            for (from, to) in moved.into_iter().rev() {
-                let _ = store::rename(&to, &from);
-            }
+        for (from, to) in moved.into_iter().rev() {
+            let _ = store::rename(&to, &from);
         }
-        r
-    }
-
-    fn trash_folder(&self, dir: &Path) -> Result<(), String> {
-        let meta = meta_path(dir);
-        let mut gone = vec![dir.to_owned()];
-        if store::exists(&meta) {
-            gone.push(meta);
-        }
-        store::trash(&gone).map_err(|e| format!("{}: {e}", dir.display()))
+        Err(e)
     }
 
     fn orphan(&self, meta: &Path) -> Result<Orphan, String> {
@@ -1987,6 +2031,8 @@ struct Listed {
     is_dir: bool,
     /// ファイルと .meta の更新日時。リンクで取れないときは None
     times: Option<(f64, f64)>,
+    /// OS の隠す属性が付いている。削除済みでなければ読まない
+    hidden: bool,
 }
 
 fn entry_mtime(e: &DirItem) -> Option<f64> {
@@ -2021,19 +2067,29 @@ fn list_dir(dir: &Path, f: &mut Found) -> Vec<Listed> {
         .collect();
     let mut out: Vec<Listed> = entries
         .iter()
-        .filter(|e| listed_entry(e))
-        .map(|e| {
+        .filter_map(|e| {
+            let n = e.name.to_string_lossy();
+            if n.starts_with('.') || n.ends_with(".meta") {
+                return None;
+            }
             let mut meta = e.name.clone();
             meta.push(".meta");
-            let meta = match times.get(&meta) {
-                Some(t) => *t,
-                None => Some(0.0),
-            };
-            Listed {
+            let meta = times.get(&meta).copied();
+            // 隠したものは、.meta があれば削除済みかを確かめる
+            let hidden = hidden_entry(e);
+            if hidden && meta.is_none() {
+                return None;
+            }
+            Some(Listed {
                 path: e.path.clone(),
                 is_dir: e.is_dir(),
-                times: times.get(&e.name).copied().flatten().zip(meta),
-            }
+                times: times
+                    .get(&e.name)
+                    .copied()
+                    .flatten()
+                    .zip(meta.unwrap_or(Some(0.0))),
+                hidden,
+            })
         })
         .collect();
     out.sort_by(|a, b| a.path.cmp(&b.path));
@@ -2047,6 +2103,8 @@ struct Read {
     url: Option<String>,
     aliases: Option<Vec<String>>,
     body: Option<String>,
+    /// 削除の印があるか
+    deleted: bool,
 }
 
 const URL_KEY: &str = "url";
@@ -2111,6 +2169,7 @@ fn read_note(path: &Path) -> Result<Read, String> {
         url: agreed(URL_KEY, front_url(&v), meta_url(&m))?,
         aliases: Some(list("aliases")?.unwrap_or_default()),
         body: Some(parts.body.trim_start_matches(['\r', '\n']).to_owned()),
+        deleted: trash::deleted_at(&m).is_some(),
     })
 }
 
@@ -2139,6 +2198,7 @@ fn read_asset(path: &Path) -> Result<Read, String> {
         url,
         aliases: None,
         body: None,
+        deleted: trash::deleted_at(&m).is_some(),
     })
 }
 

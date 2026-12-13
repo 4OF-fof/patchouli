@@ -622,10 +622,11 @@ impl HostState {
     }
 
     fn write_handle(&mut self, handle: u32, path: &Path, data: &[u8]) -> Result<(), String> {
-        if !self.writers.contains_key(&handle) && self.writers.len() >= OPEN_FILES_MAX {
-            if let Some(old) = self.writer_order.first().copied() {
-                self.close_writer(old)?;
-            }
+        if !self.writers.contains_key(&handle)
+            && self.writers.len() >= OPEN_FILES_MAX
+            && let Some(old) = self.writer_order.first().copied()
+        {
+            self.close_writer(old)?;
         }
         let w = match self.writers.entry(handle) {
             Entry::Occupied(e) => e.into_mut(),
@@ -919,10 +920,11 @@ impl patchouli::plugin::host::Host for HostState {
         {
             self.bases.insert(i, library::merge::file_body(&path)?);
         }
-        if !self.readers.contains_key(&f.handle) && self.readers.len() >= OPEN_FILES_MAX {
-            if let Some(old) = self.reader_order.first().copied() {
-                self.close_reader(old);
-            }
+        if !self.readers.contains_key(&f.handle)
+            && self.readers.len() >= OPEN_FILES_MAX
+            && let Some(old) = self.reader_order.first().copied()
+        {
+            self.close_reader(old);
         }
         let file = match self.readers.entry(f.handle) {
             Entry::Occupied(e) => e.into_mut(),

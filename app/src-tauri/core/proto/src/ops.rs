@@ -332,7 +332,7 @@ pub const OPS: &[Op] = &[
         cli: &["import"],
         permission: "asset.create",
         reach: Reach::Library,
-        summary: "ファイルかフォルダを取り込み。フォルダは、中身ごとフォルダとして取り込みます。.meta に中を素材として扱わない種類があるフォルダは、1 つの素材として取り込みます",
+        summary: "ファイルかフォルダを取り込み。フォルダは、中身ごとフォルダとして取り込みます。.meta に種類（patchouli-folder-type）のあるフォルダは、1 つの素材として取り込みます",
         params: &[
             arg("paths", Kind::List, "ファイルかフォルダのパス"),
             PLACE,
@@ -661,7 +661,7 @@ pub const OPS: &[Op] = &[
         cli: &["folder", "delete"],
         permission: "item.delete",
         reach: Reach::Library,
-        summary: "フォルダを削除。contents が delete なら中身ごと削除済みにし、keep なら中身を 1 つ上のフォルダに移してから削除します",
+        summary: "フォルダを削除。contents が delete なら中身ごと削除済みにし、keep なら中身を 1 つ上のフォルダに移してから、空のフォルダを削除済みにします",
         params: &[
             FOLDER,
             need(

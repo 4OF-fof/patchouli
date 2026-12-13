@@ -9,6 +9,7 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::library::folder::{self, StoredFolder};
+use crate::library::trash::Trashed;
 use crate::library::{LibraryState, StoredItem, meta_path, mtime_of};
 use crate::news;
 use crate::plugin::Reads;
@@ -16,7 +17,7 @@ use crate::store;
 use crate::thumb::Info;
 
 /// 中身の形を変えたら上げる。違う版の写しは捨てて作り直す。
-const VERSION: i32 = 21;
+const VERSION: i32 = 22;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Sig {
@@ -255,7 +256,7 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
         c.execute_batch(
             "DROP TABLE IF EXISTS items; DROP TABLE IF EXISTS projects; DROP TABLE IF EXISTS folders; DROP TABLE IF EXISTS groups; DROP TABLE IF EXISTS state;
             DROP TABLE IF EXISTS tag_covers; DROP TABLE IF EXISTS thumb_reads; DROP TABLE IF EXISTS thumb_info;
-            DROP TABLE IF EXISTS inspections; DROP TABLE IF EXISTS results;",
+            DROP TABLE IF EXISTS inspections; DROP TABLE IF EXISTS results; DROP TABLE IF EXISTS trashed;",
         )?;
         c.pragma_update(None, "user_version", VERSION)?;
     }
@@ -276,6 +277,7 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
         CREATE INDEX IF NOT EXISTS folders_dir ON folders(dir);
         CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 0), state TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS tag_covers (id INTEGER PRIMARY KEY CHECK (id = 0), covers TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS trashed (id INTEGER PRIMARY KEY CHECK (id = 0), list TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS thumb_reads (id TEXT PRIMARY KEY, reads TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS thumb_info (id TEXT PRIMARY KEY, info TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS results (
@@ -936,6 +938,30 @@ impl Cache {
 
     pub fn put_tag_covers(&self, covers: &Map<String, Value>) -> Result<(), String> {
         self.with("書けない", |c| put_tag_covers(c, covers))
+    }
+
+    /// 削除済みの一覧。突き合わせるたびに書き直す。
+    pub fn trashed(&self) -> Result<Vec<Trashed>, String> {
+        self.with("読めない", |c| {
+            let s: Option<String> = c
+                .query_row("SELECT list FROM trashed WHERE id = 0", [], |r| r.get(0))
+                .optional()
+                .map_err(|e| e.to_string())?;
+            Ok(s.and_then(|s| serde_json::from_str(&s).ok())
+                .unwrap_or_default())
+        })
+    }
+
+    pub fn put_trashed(&self, list: &[Trashed]) -> Result<(), String> {
+        let json = serde_json::to_string(list).map_err(|e| e.to_string())?;
+        self.with("書けない", |c| {
+            c.execute(
+                "INSERT OR REPLACE INTO trashed (id, list) VALUES (0, ?1)",
+                [json],
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        })
     }
 
     pub fn set_thumb(

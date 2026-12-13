@@ -389,6 +389,14 @@ impl Library {
             return Err("取り込み中にライブラリが切り替わりました".into());
         }
         let (dest, folder) = self.place_dir(place)?;
+        // 削除済みと同じ名前があれば、どれも取り込む前に確かめる
+        let tops = g.files.iter().chain(g.folders.iter().map(|f| &f.path));
+        let blocked: Vec<String> = tops
+            .filter_map(|src| self.clear_trashed(&dest.join(src.file_name()?)).err())
+            .collect();
+        if !blocked.is_empty() {
+            return Err(blocked.join("\n"));
+        }
         let at = Place { folder };
         let mut p = Planned {
             root: g.root,
@@ -497,12 +505,14 @@ impl Library {
         meta: Option<Map<String, Value>>,
         write: impl FnOnce(&Path) -> std::io::Result<()>,
     ) -> Result<(Option<Row>, Vec<String>), String> {
+        self.clear_trashed(&dir.join(file_name))?;
         let to = free_file(dir, file_name);
         write(&to).map_err(|e| e.to_string())?;
         let kind = match meta {
             Some(mut m) => {
                 m.remove(ID_KEY);
                 m.remove(PRINT_KEY);
+                m.remove(super::trash::DELETED_KEY);
                 let at = meta_path(&to);
                 write_json(&at, &m)?;
                 self.mark(&at);

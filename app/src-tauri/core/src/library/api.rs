@@ -271,6 +271,9 @@ pub(crate) fn check(
     if !changes.is_empty() {
         core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
+    if changes.trash {
+        core.emit(patchouli_proto::event::TRASH_CHANGED, ());
+    }
     hooks::queue(core, HookEvent::Changed, &changes.changed_files);
     crate::notes::refresh(core, &changes.changed_files);
     let items = settings::auto_tag(core)
@@ -799,39 +802,45 @@ pub fn close_notes(core: &Core) {
     hooks::queue(core, HookEvent::Changed, &ids);
 }
 
-/// まとめて削除済みに移し、ids の順に結果を返す。
+/// まとめて削除済みにし、ids の順に結果を返す。
 pub fn delete_items(core: &Core, ids: Vec<String>) -> Result<Vec<Deleted>, String> {
     let cur = core.current();
     let done = with(cur, |l| Ok(l.delete_items(&ids)))?;
-    if done.iter().any(|d| matches!(d, Deleted::Moved { .. })) {
+    if done.iter().any(|d| matches!(d, Deleted::Done { .. })) {
         core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     }
     Ok(done)
 }
 
 pub fn trash_list(core: &Core) -> Result<Vec<Trashed>, String> {
-    trash::list(&root_of(core.current())?)
+    trash::list(&*with(core.current(), |l| Ok(l.cache()))?)
 }
 
 /// 削除済みから戻し、画面に知らせる。戻せなかったものがあれば、ほかを戻してから失敗にする。
-pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>, String> {
+/// フォルダを戻したときは、中を突き合わせで読む。
+pub fn restore_trashed(core: &Core, ids: Vec<String>) -> Result<Vec<StoredItem>, String> {
     let cur = core.current();
-    let (mut items, problems, thumbs, plugins, cache) = with_session(cur, |s| {
-        let (mut items, mut problems) = (Vec::new(), Vec::new());
-        for k in &keys {
-            match s.lib.restore(k) {
-                Ok(it) => items.push(it),
+    let (mut items, folders, problems, thumbs, plugins, cache) = with_session(cur, |s| {
+        let (mut items, mut folders, mut problems) = (Vec::new(), false, Vec::new());
+        for id in &ids {
+            match s.lib.restore(id) {
+                Ok(Some(it)) => items.push(it),
+                Ok(None) => folders = true,
                 Err(e) => problems.push(e),
             }
         }
         Ok((
             items,
+            folders,
             problems,
             s.thumbs.clone(),
             Arc::clone(&s.plugins),
             s.lib.cache(),
         ))
     })?;
+    if folders {
+        recheck(core)?;
+    }
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     for it in &items {
         if let Err(e) = cache.set_shown_thumb(it) {
@@ -856,12 +865,15 @@ pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>
     }
 }
 
-/// 削除済みのものを OS のごみ箱へ移す。keys が None ならすべて移す。
-pub fn purge_trashed(core: &Core, keys: Option<Vec<String>>) -> Result<(), String> {
-    let purge = with(core.current(), |l| l.start_purge(keys.as_deref()))?;
+/// 削除済みのものを OS のごみ箱へ移す。ids が None ならすべて移す。移せなかったものは突き合わせで一覧に戻す。
+pub fn purge_trashed(core: &Core, ids: Option<Vec<String>>) -> Result<(), String> {
+    let purge = with(core.current(), |l| l.start_purge(ids.as_deref()))?;
     core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     let r = background::run(core, &trash::WORK, || purge.run());
-    core.emit(patchouli_proto::event::TRASH_CHANGED, ());
+    drop(purge);
+    if r.is_err() {
+        recheck(core)?;
+    }
     r
 }
 
@@ -936,13 +948,6 @@ pub fn rename_folder(core: &Core, id: String, to: String) -> Result<(), String> 
     let cur = core.current();
     with(cur, |l| l.rename_folder(&id, &to))?;
     recheck(core)
-}
-
-pub fn delete_folder(core: &Core, id: String) -> Result<(), String> {
-    let cur = core.current();
-    let r = with(cur, |l| l.delete_folder(&id));
-    recheck(core)?;
-    r
 }
 
 pub fn relink_meta(core: &Core, meta: PathBuf, to: String) -> Result<(), String> {
