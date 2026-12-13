@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js'
-import type { InspectApi } from '../../../plugins/sdk'
+import type { InspectApi } from '../../plugins/sdk'
 import { useBackend, useEdits, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { InspectSection } from '../../backend'
 import { PluginView } from '../../media/PluginView/PluginView'

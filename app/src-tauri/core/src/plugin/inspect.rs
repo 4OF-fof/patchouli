@@ -1,6 +1,6 @@
 //! details と inspect。素材をプラグインに渡し、結果をライブラリの写しに残す。
 //! 写しにないものと、ファイルかプラグインの版が変わったものを、裏で 1 つずつ作り直す。
-//! inspect は applies で素材に節を足すかを決め、read.metadata を持つプラグインは名前・タグ・メモ・置き場が変わったときにも決め直す。
+//! inspect は applies で素材に節を足すかを決める。
 //! URL の details は、詳細を開くたびに裏で取り直す。
 //! 待ち行列はライブラリごとに持ち、1 つの共有の係が順に作る。
 
@@ -14,16 +14,13 @@ use serde::Serialize;
 
 use crate::Core;
 use crate::background::{self, Policy, Scene};
+use crate::library::StoredItem;
 use crate::library::cache::{Cache, Saved, Sig};
-use crate::library::{Library, StoredItem};
 use crate::link;
-use crate::ops::Refs;
-use crate::plugin::api::{info_in, info_of};
-use crate::plugin::{Detailed, Inspected, ItemInfo, Part, Registry, Row, Runner, Runners, runtime};
+use crate::plugin::{Detailed, Inspected, Part, Registry, Row, Runner, Runners, runtime};
 use crate::pool::{self, Pool};
 use crate::priority::{self, Priority, Shown};
 use crate::session::with_session;
-use crate::thumb::fnv;
 
 /// 結果の種類。写しの kind に入れる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -52,43 +49,16 @@ pub struct Subject {
     ext: String,
     /// ショートカットのリンク先。
     url: Option<String>,
-    info: ItemInfo,
 }
 
 impl Subject {
-    pub fn of(l: &Library, it: StoredItem) -> Subject {
-        Subject::with(it, |it| info_of(l, it))
-    }
-
-    fn with(it: StoredItem, info: impl FnOnce(StoredItem) -> ItemInfo) -> Subject {
+    pub fn of(it: StoredItem) -> Subject {
         Subject {
-            id: it.id.clone(),
-            path: it.file.clone(),
-            ext: it.ext.clone(),
-            url: it.url.clone(),
-            info: info(it),
+            id: it.id,
+            path: it.file,
+            ext: it.ext,
+            url: it.url,
         }
-    }
-
-    /// items の get で読める名前・タグ・メモ・URL・置き場の印。
-    fn meta(&self) -> u64 {
-        let i = &self.info;
-        let tags = i.tags.join("\u{1f}");
-        let folder = i
-            .folder
-            .as_ref()
-            .map(|(id, _, path)| format!("{id}\u{1f}{path}"));
-        fnv(&[
-            i.name.as_bytes(),
-            &[0],
-            tags.as_bytes(),
-            &[0],
-            i.memo.as_bytes(),
-            &[0],
-            i.url.as_deref().unwrap_or_default().as_bytes(),
-            &[0],
-            folder.as_deref().unwrap_or_default().as_bytes(),
-        ])
     }
 }
 
@@ -103,7 +73,7 @@ struct Want {
     url: Option<String>,
     /// ファイルとプラグインの版の印。
     sig: String,
-    /// applies を呼び直すかを決める印。sig に、read.metadata を持つ inspect は名前などの印を足す。
+    /// applies を呼び直すかを決める印。
     cond: String,
 }
 
@@ -157,18 +127,13 @@ fn wants(reg: &Registry, s: &Subject, file: f64) -> Vec<Want> {
     }
     for i in reg.inspectors(&s.ext) {
         let sig = format!("{}|{file}", reg.result_sig(i));
-        let cond = if reg.reads_metadata(i) {
-            format!("{sig}|{:016x}", s.meta())
-        } else {
-            sig.clone()
-        };
         out.push(Want {
             kind: Kind::Inspect,
             plugin: reg.plugin_id(i).to_owned(),
             index: Some(i),
             url: None,
+            cond: sig.clone(),
             sig,
-            cond,
         });
     }
     out
@@ -281,28 +246,23 @@ fn plan_rows(core: &Core, ids: Option<&[String]>) {
     let found = match ids {
         Some(ids) => cache
             .rows_by_id(ids)
-            .and_then(|rows| Ok((rows, cache.result_marks_for(ids)?, cache.folders()?))),
-        None => cache.rows().and_then(|rows| {
-            Ok((
-                rows.into_values().collect(),
-                cache.result_marks()?,
-                cache.folders()?,
-            ))
-        }),
+            .and_then(|rows| Ok((rows, cache.result_marks_for(ids)?))),
+        None => cache
+            .rows()
+            .and_then(|rows| Ok((rows.into_values().collect(), cache.result_marks()?))),
     };
-    let (rows, mut marks, folders) = match found {
+    let (rows, mut marks): (Vec<_>, _) = match found {
         Ok(x) => x,
         Err(e) => {
             log::warn!("details と inspect に渡すものを決められない: {e}");
             return;
         }
     };
-    let refs = Refs::new(&folders);
     let mut tasks = Vec::new();
     let mut stale = Vec::new();
     for r in rows.into_iter().filter(|r| !r.item.note) {
         let file = r.sig.file();
-        let item = Subject::with(r.item, |it| info_in(&refs, it));
+        let item = Subject::of(r.item);
         let ws = wants(&reg, &item, file);
         let saved = marks.remove(&item.id).unwrap_or_default();
         for m in saved
@@ -476,7 +436,7 @@ fn make(
             let prev = prev.filter(|p| p.sig == w.sig);
             out.applies = match &prev {
                 Some(p) if p.cond == w.cond => p.applies,
-                _ => r.applies(i, &s.ext, &s.path, Some(s.info.clone()))?,
+                _ => r.applies(i, &s.ext, &s.path)?,
             };
             if out.applies {
                 match prev.filter(|p| p.applies && p.json.is_some()) {
@@ -600,8 +560,6 @@ pub struct Section {
     pub plugin: String,
     pub name: String,
     pub rows: Vec<Row>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<String>,
 }
 
 /// 素材の詳細欄に出す inspect の節。写しにあればそれを使い、なければその場で作って残す。
@@ -644,7 +602,6 @@ pub fn sections(r: &mut Runner, cache: &Cache, s: &Subject) -> Result<Vec<Sectio
                 plugin: w.plugin.clone(),
                 name: reg.plugin_name(i).to_owned(),
                 rows: x.rows,
-                data: x.data,
             });
         }
     }

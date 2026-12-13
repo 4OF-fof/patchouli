@@ -1,6 +1,6 @@
 import { type JSX, Portal } from '@solidjs/web'
 import { Show, createEffect, createMemo, createSignal } from 'solid-js'
-import type { Entry, ItemList, ItemListShow, Json, OpFolder, OpenOptions, ScreenApi } from '../../../plugins/sdk'
+import type { Entry, ItemList, ItemListShow, Json, OpFolder, OpenOptions, ScreenApi } from '../../plugins/sdk'
 import { useBackend, useLibrary, useNav, usePlugins } from '../../app/services'
 import type { View } from '../../app/view'
 import type { Library } from '../../model/library'

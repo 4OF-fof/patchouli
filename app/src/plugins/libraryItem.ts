@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createProjection, mapArray, untrack } from 'solid-js'
-import type { LibraryItem, OpRef } from '../../plugins/sdk'
+import type { LibraryItem, OpRef } from './sdk'
 import type { Item, Library } from '../model/library'
 
 /** フォルダの ID を { id, name, path } にする。 */

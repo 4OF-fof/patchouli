@@ -52,9 +52,6 @@ impl Core {
     /// コアを終える前に呼ぶ。開いているノートを書き出し、裏の処理を止めて limit まで待ち、モデルとストアを閉じる。
     pub fn shutdown(&self, limit: Duration) {
         crate::notes::flush(&self.whole());
-        for at in self.libraries() {
-            crate::library::api::close_notes(&at);
-        }
         crate::background::halt(self, Scene::Exit, limit);
         crate::ai::embed::shutdown();
         crate::store::shutdown();
@@ -64,7 +61,6 @@ impl Core {
         plugin::set_compiled_dir(paths.cache.join("wasm"));
         crate::store::init_temp(paths.cache.join("open"));
         crate::ai::embed::init(&paths.data);
-        plugin::models::init(&paths.data);
         plugin::commands::init_work(&paths.data);
         let core = Core {
             inner: Arc::new(Inner {

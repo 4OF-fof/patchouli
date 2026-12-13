@@ -1,8 +1,5 @@
 /*
- * プラグイン作成用の型定義とヘルパー。plugin.json の型とスクリプトに渡される API を定義する。
- * 元ファイルは app/plugins/sdk/ にあり、テンプレートとプラグインの patchouli/ は scripts/plugin-sdk.ts でコピーされる。
- * プラグインは patchouli/ を @patchouli/plugin パッケージとして依存し、スクリプトから `@patchouli/plugin` として import する（ビルド時は cli.ts が解決する）。
- * solid-js・@solidjs/web など shared.ts に挙げたモジュールはビルド時にアプリ本体の読み込んだものへの参照に書き換わる。
+ * 旧画面が使う、プラグインのスクリプトに渡していた API の型。SDK から外したスクリプトの仕組みの型で、旧画面と一緒に消す。
  *
  * スクリプトはアプリ本体と同じドキュメント上で描画されるため、Token に挙げた本体の CSS 変数を使用できる。ほかの変数は予告なく変わる。
  * button・input・select・textarea は周りの文字の書体と色を引き継ぐ。アプリ本体と同じ見た目の欄やボタンは `@patchouli/ui` の部品を使う。

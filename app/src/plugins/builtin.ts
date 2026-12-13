@@ -5,7 +5,6 @@
 import archive from '../../plugins/archive/plugin.json'
 import audio from '../../plugins/audio/plugin.json'
 import image from '../../plugins/image/plugin.json'
-import mermaid from '../../plugins/mermaid/plugin.json'
 import rules from '../../plugins/sdk/rules.json'
 import video from '../../plugins/video/plugin.json'
 import youtube from '../../plugins/youtube/plugin.json'
@@ -26,9 +25,9 @@ import type {
   Type,
 } from './types'
 
-export const BUILTIN_MANIFESTS: Manifest[] = [image, video, audio, archive, youtube, mermaid]
+export const BUILTIN_MANIFESTS: Manifest[] = [image, video, audio, archive, youtube]
 /** BUILTIN_MANIFESTS のそれぞれのフォルダ。 */
-const DIRS = ['image', 'video', 'audio', 'archive', 'youtube', 'mermaid']
+const DIRS = ['image', 'video', 'audio', 'archive', 'youtube']
 
 /** コア機能の WASM が受け持つもの。デスクトップでは Rust 側が WASM の書き出しから決める。 */
 const WASM_PARTS: Record<string, CapPart[]> = {
@@ -39,8 +38,8 @@ const WASM_PARTS: Record<string, CapPart[]> = {
   'patchouli.youtube': ['link-thumbnail', 'link-details'],
 }
 
-/** コア機能のスクリプト。src-tauri/core/build.rs の UI_PLUGINS と合わせる。 */
-const SCRIPTS = new Set(['patchouli.youtube', 'patchouli.mermaid'])
+/** コア機能のスクリプト。コア機能はスクリプトを持たない。 */
+const SCRIPTS = new Set<string>()
 
 const SCRIPT = 'script.js'
 

@@ -1,6 +1,6 @@
 import type { JSX } from '@solidjs/web'
 import { Show } from 'solid-js'
-import type { Json } from '../../../plugins/sdk'
+import type { Json } from '../../plugins/sdk'
 import { useBackend } from '../../app/services'
 import { PluginView } from '../../media/PluginView/PluginView'
 import type { Folder } from '../../model/folder'

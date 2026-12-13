@@ -2,14 +2,10 @@ pub mod api;
 mod builtin;
 pub mod commands;
 pub mod files;
-pub mod github;
-pub mod hooks;
 mod icons;
 pub mod inspect;
 pub mod install;
-pub mod jobs;
 pub mod logs;
-pub mod models;
 pub mod record;
 mod runtime;
 
@@ -25,9 +21,8 @@ use serde_json::Value;
 use crate::library::shortcut;
 use record::{Record, Source, Stored};
 pub use runtime::{
-    Action, ArchiveOut, CodeOut, Detailed, Env, ExcerptBudget, ExcerptMedia, ExcerptPart,
-    HookEvent, Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner, Runners,
-    TargetFile, ViewOut, read, set_compiled_dir,
+    ArchiveOut, Detailed, ExcerptBudget, ExcerptMedia, ExcerptPart, Inspected, Row, Runner,
+    Runners, ViewOut, read, set_compiled_dir,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -54,10 +49,7 @@ pub type Reads = BTreeMap<String, Value>;
 pub enum Part {
     Thumbnail,
     View,
-    Hover,
     Details,
-    Embed,
-    Menu,
     Excerpt,
     Archive,
     Waveform,
@@ -68,15 +60,12 @@ pub enum Part {
     #[serde(rename = "link-excerpt")]
     LinkExcerpt,
     Inspect,
-    /// スクリプトから呼ぶ処理。
-    Call,
-    Job,
     #[serde(other)]
     Unknown,
 }
 
 impl Part {
-    /// WASM でも受け持てるもの。ほかはスクリプトだけが受け持つ。
+    /// 形式ごとに WASM が受け持つもの。
     fn wasm_role(self) -> Option<runtime::Role> {
         match self {
             Part::Thumbnail => Some(runtime::Role::Thumbnail),
@@ -97,7 +86,7 @@ impl Part {
 const LINK_PARTS: [Part; 3] = [Part::LinkThumbnail, Part::LinkDetails, Part::LinkExcerpt];
 
 /// 本体が読むショートカットで、URL ごとに links のプラグインか本体が受け持つもの。
-const SHORTCUT_PARTS: [Part; 4] = [Part::Thumbnail, Part::View, Part::Embed, Part::Details];
+const SHORTCUT_PARTS: [Part; 3] = [Part::Thumbnail, Part::View, Part::Details];
 
 /// 本体がそのまま出す種類。詳細の表示と、カーソルを合わせたとき・埋め込みの出し方を決める。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,8 +112,10 @@ pub enum Fit {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum By {
+    /// 形式を受け持つプラグインの WASM。
     Wasm,
-    Script,
+    /// URL ごとに受け持つもの（links のプラグインか本体）。
+    Link,
 }
 
 /// プラグインが持つ機能の種類。plugin.json の types のキー。
@@ -133,23 +124,14 @@ pub enum By {
 pub enum Type {
     /// 項目の表示と情報。ファイルの形式・URL・フォルダの素材・inspect。
     Item,
-    /// ノートのコードブロック。
-    Note,
-    /// 右クリックメニュー。
-    Menu,
-    /// フック。
-    Hook,
 }
 
-pub const TYPES: [Type; 4] = [Type::Item, Type::Note, Type::Menu, Type::Hook];
+pub const TYPES: [Type; 1] = [Type::Item];
 
 impl Type {
     pub fn name(self) -> &'static str {
         match self {
             Type::Item => "item",
-            Type::Note => "note",
-            Type::Menu => "menu",
-            Type::Hook => "hook",
         }
     }
 }
@@ -166,17 +148,9 @@ pub enum Slot {
     Kinds,
     /// item の inspect（拡張子）。
     Inspect,
-    /// note の handles（コードブロックの言語名）。
-    Note,
 }
 
-pub const SLOTS: [Slot; 5] = [
-    Slot::Files,
-    Slot::Links,
-    Slot::Kinds,
-    Slot::Inspect,
-    Slot::Note,
-];
+pub const SLOTS: [Slot; 4] = [Slot::Files, Slot::Links, Slot::Kinds, Slot::Inspect];
 
 impl Slot {
     /// 選んだプラグインを記録するときの名前。
@@ -186,7 +160,6 @@ impl Slot {
             Slot::Links => "links",
             Slot::Kinds => "kinds",
             Slot::Inspect => "inspect",
-            Slot::Note => "note",
         }
     }
 
@@ -196,120 +169,35 @@ impl Slot {
             Slot::Links => "item の links",
             Slot::Kinds => "item の kinds",
             Slot::Inspect => "item の inspect",
-            Slot::Note => "note の handles",
         }
     }
 
     /// 同じ値を書いたプラグインから 1 つを選ぶもの。
     fn exclusive(self) -> bool {
-        matches!(self, Slot::Files | Slot::Links | Slot::Note)
+        matches!(self, Slot::Files | Slot::Links)
     }
 
     /// 問題の文に出す、値。
     fn subject(self, v: &str) -> String {
         match self {
             Slot::Files | Slot::Inspect => format!("「.{v}」"),
-            Slot::Note => format!("コードブロックの「{v}」"),
             _ => format!("「{v}」"),
         }
     }
 }
 
-/// プラグインの関数を呼ぶ場面。使える権限と、通信できるかが決まる。
+/// プラグインの関数を呼ぶ場面。通信できるかが決まる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Scene {
-    /// 表示の処理（サムネイル・詳細・inspect など）。読み取るだけ。
+    /// 形式ごとの処理（サムネイル・詳細・inspect など）。読み取るだけ。
     Show,
-    /// URL の表示の処理（link-thumbnail・link-details・link-excerpt）。読み取りと通信。
+    /// URL ごとの処理（link-thumbnail・link-details・link-excerpt）。読み取りと通信。
     Url,
-    /// スクリプトから呼ぶ call と job。作るまで。
-    Call,
-    /// 右クリックメニューとフック。すべて。
-    Act,
 }
 
 impl Scene {
-    fn allows(self, permission: &str) -> bool {
-        match self {
-            Scene::Show | Scene::Url => !changes(permission),
-            Scene::Call => !changes(permission) || permission.starts_with("create."),
-            Scene::Act => true,
-        }
-    }
-
     pub fn connects(self) -> bool {
-        self != Scene::Show
-    }
-}
-
-/// 作る・書き換える・外に出す権限か。
-fn changes(permission: &str) -> bool {
-    ["create.", "write.", "export."]
-        .iter()
-        .any(|x| permission.starts_with(x))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Every {
-    /// ノートも含めたすべて。
-    All,
-    /// ノートを除いたすべてのファイル。
-    Files,
-    #[serde(other)]
-    Unknown,
-}
-
-/// menu と hook の扱う対象。拡張子か all・files。
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(untagged)]
-pub enum Handles {
-    List(Vec<String>),
-    Every(Every),
-}
-
-impl Default for Handles {
-    fn default() -> Handles {
-        Handles::List(Vec::new())
-    }
-}
-
-impl Handles {
-    pub fn list(&self) -> &[String] {
-        match self {
-            Handles::List(l) => l,
-            Handles::Every(_) => &[],
-        }
-    }
-
-    fn covers(&self, ext: &str, note: bool) -> bool {
-        match self {
-            Handles::List(l) => l.iter().any(|f| f.eq_ignore_ascii_case(ext)),
-            Handles::Every(Every::All) => true,
-            Handles::Every(Every::Files) => !note,
-            Handles::Every(Every::Unknown) => false,
-        }
-    }
-}
-
-/// フックが動くとき。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum On {
-    Added,
-    Changed,
-    Edited,
-    #[serde(other)]
-    Unknown,
-}
-
-impl On {
-    fn of(event: HookEvent) -> On {
-        match event {
-            HookEvent::Added => On::Added,
-            HookEvent::Changed => On::Changed,
-            HookEvent::Edited => On::Edited,
-        }
+        self == Scene::Url
     }
 }
 
@@ -325,9 +213,6 @@ pub enum FetchTo {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct Types {
     pub item: Option<ItemCap>,
-    pub note: Option<Listed>,
-    pub menu: Option<MenuCap>,
-    pub hook: Option<HookCap>,
     /// 知らない type。問題に出す。
     #[serde(flatten)]
     pub unknown: BTreeMap<String, Value>,
@@ -348,27 +233,6 @@ pub struct ItemCap {
     /// 詳細欄に節を足す拡張子。
     #[serde(default)]
     pub inspect: Vec<String>,
-}
-
-/// note・folder。handles に値を並べるもの。
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct Listed {
-    #[serde(default)]
-    pub handles: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct MenuCap {
-    #[serde(default)]
-    pub handles: Handles,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct HookCap {
-    #[serde(default)]
-    pub handles: Handles,
-    #[serde(default)]
-    pub on: Vec<On>,
 }
 
 /// 設定の値（URL かホスト名）が指すホスト。
@@ -392,13 +256,9 @@ pub fn host_key(h: &str) -> String {
 pub struct Rules {
     id: regex::Regex,
     fetch_host: regex::Regex,
-    code_lang: regex::Regex,
     folder_kind: regex::Regex,
-    model_name: regex::Regex,
     /// 欄ごとの、本体が使うので書けない値。
     reserved: HashMap<Slot, Vec<String>>,
-    /// permissions に書けるもの。コアの操作の一覧の権限の名前。
-    pub permissions: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -406,11 +266,8 @@ pub struct Rules {
 struct RulesJson {
     id: String,
     fetch_host: String,
-    code_lang: String,
     folder_kind: String,
-    model_name: String,
     reserved: HashMap<Slot, Vec<String>>,
-    permissions: Vec<String>,
 }
 
 pub fn rules() -> &'static Rules {
@@ -422,11 +279,8 @@ pub fn rules() -> &'static Rules {
         Rules {
             id: re(&j.id),
             fetch_host: re(&j.fetch_host),
-            code_lang: re(&j.code_lang),
             folder_kind: re(&j.folder_kind),
-            model_name: re(&j.model_name),
             reserved: j.reserved,
-            permissions: j.permissions,
         }
     })
 }
@@ -440,14 +294,6 @@ impl Rules {
 
     pub fn id_ok(&self, id: &str) -> bool {
         self.id.is_match(id)
-    }
-
-    pub fn model_name_ok(&self, name: &str) -> bool {
-        self.model_name.is_match(name)
-    }
-
-    pub fn permitted(&self, x: &str) -> bool {
-        self.permissions.iter().any(|p| p == x)
     }
 }
 
@@ -472,9 +318,6 @@ pub struct Manifest {
     pub version: String,
     #[serde(default)]
     pub description: String,
-    /// コアの操作の権限。何に使えるかは、呼ぶ場面（Scene）で決まる。
-    #[serde(default)]
-    pub permissions: Vec<String>,
     /// 通信を許す先。
     #[serde(default)]
     pub fetch: Vec<FetchTo>,
@@ -490,15 +333,10 @@ pub struct Manifest {
     /// プラグイン自体のアイコン。icons の名前か、本体のアイコン名。
     #[serde(default)]
     pub icon: Option<String>,
-    /// プラグインが使うモデル。本体がダウンロードし、WASM は models::path で場所を受け取る。
-    #[serde(default)]
-    pub models: Vec<models::ModelDecl>,
 }
 
 pub const MANIFEST: &str = "plugin.json";
 pub const WASM: &str = "plugin.wasm";
-/// 本体の画面と同じ WebView で動くスクリプト。
-pub const SCRIPT: &str = "script.js";
 
 impl Manifest {
     pub fn read(dir: &Path) -> Result<Manifest, String> {
@@ -507,7 +345,7 @@ impl Manifest {
         Manifest::parse(&text).map_err(|e| format!("{}: {e}", p.display()))
     }
 
-    /// 拡張子・言語名・種類は小文字で、ホスト名は host_key で探すので、読むときにそろえる。
+    /// 拡張子・種類は小文字で、ホスト名は host_key で探すので、読むときにそろえる。
     pub fn parse(text: &str) -> Result<Manifest, String> {
         let mut m: Manifest = serde_json::from_str(text).map_err(|e| e.to_string())?;
         let lower = |l: &mut Vec<String>| l.iter_mut().for_each(|v| v.make_ascii_lowercase());
@@ -519,23 +357,13 @@ impl Manifest {
                 *v = host_key(v);
             }
         }
-        if let Some(c) = &mut m.types.note {
-            lower(&mut c.handles);
-        }
-        for d in &mut m.models {
-            d.sha256.make_ascii_lowercase();
-        }
         Ok(m)
     }
 
     /// t を書いたか。
     pub fn has(&self, t: Type) -> bool {
-        let x = &self.types;
         match t {
-            Type::Item => x.item.is_some(),
-            Type::Note => x.note.is_some(),
-            Type::Menu => x.menu.is_some(),
-            Type::Hook => x.hook.is_some(),
+            Type::Item => self.types.item.is_some(),
         }
     }
 
@@ -552,7 +380,6 @@ impl Manifest {
             Slot::Links => item(|c| &c.links),
             Slot::Kinds => item(|c| &c.kinds),
             Slot::Inspect => item(|c| &c.inspect),
-            Slot::Note => x.note.as_ref().map_or(&[], |c| &c.handles),
         }
     }
 
@@ -562,30 +389,6 @@ impl Manifest {
 
     pub fn declares(&self, command: &str) -> Option<&commands::CommandDep> {
         self.dependencies.commands.get(command)
-    }
-
-    /// 書いた権限のうち使えるもの。item は渡されたファイルを読むので read.asset を足す。
-    /// 導入時の表示と、WASM に渡す interface を決めるときに使う。
-    pub fn permissions(&self) -> Vec<String> {
-        let reads = self.has(Type::Item);
-        let mut out: Vec<String> = self
-            .permissions
-            .iter()
-            .filter(|x| rules().permitted(x))
-            .cloned()
-            .chain(reads.then(|| "read.asset".to_owned()))
-            .collect();
-        out.sort();
-        out.dedup();
-        out
-    }
-
-    /// scene で使える権限。
-    pub fn permissions_in(&self, scene: Scene) -> Vec<String> {
-        self.permissions()
-            .into_iter()
-            .filter(|x| scene.allows(x))
-            .collect()
     }
 
     /// 接続先のホスト名。
@@ -629,22 +432,6 @@ impl Manifest {
                 .map(|d| format!("設定：{}", d.label)),
         );
         out
-    }
-
-    /// 右クリックメニューで、ext のものを扱うか。
-    fn menu_covers(&self, ext: &str, note: bool) -> bool {
-        self.types
-            .menu
-            .as_ref()
-            .is_some_and(|c| c.handles.covers(ext, note))
-    }
-
-    /// on のときに、ext のもののフックを呼ぶか。
-    fn hooks_on(&self, on: On, ext: &str, note: bool) -> bool {
-        self.types
-            .hook
-            .as_ref()
-            .is_some_and(|c| c.on.contains(&on) && c.handles.covers(ext, note))
     }
 }
 
@@ -757,9 +544,7 @@ pub struct SettingStatus {
 struct Loaded {
     manifest: Manifest,
     builtin: bool,
-    dir: Option<PathBuf>,
     wasm: Option<Arc<runtime::Prepared>>,
-    script: Option<String>,
     settings: Vec<SettingDecl>,
     problems: Vec<Problem>,
     source: Option<Source>,
@@ -770,8 +555,6 @@ struct Loaded {
     installed: u64,
     /// icons のうち使えるもの。名前 → data URL。
     icons: BTreeMap<String, String>,
-    /// models のうち使えるもの。
-    models: Vec<models::ModelDecl>,
 }
 
 impl Loaded {
@@ -828,45 +611,6 @@ fn block_unmet(plugins: &mut [Loaded]) {
     }
 }
 
-/// URL のホスト名ごとに受け持つプラグイン。画面に渡す。
-#[derive(Debug, Clone, Serialize)]
-pub struct LinkInfo {
-    pub host: String,
-    #[serde(flatten)]
-    pub ui: UiRef,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct UiRef {
-    pub plugin: String,
-    pub module: String,
-}
-
-/// スクリプトを持つプラグイン。画面はスクリプトを読み、画面・/ メニューの項目を書き出しから取る。types は使っている type。
-#[derive(Debug, Clone, Serialize)]
-pub struct ScriptInfo {
-    #[serde(flatten)]
-    pub ui: UiRef,
-    pub name: String,
-    pub types: Vec<Type>,
-    /// plugin.json の item の kinds（フォルダの素材として読む種類）
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub items: Vec<String>,
-    /// スクリプトを書き換えると変わる印（更新時刻）。画面は、印が変わったプラグインのスクリプトだけを読み直す。コア機能は空
-    pub stamp: String,
-}
-
-/// コードブロックの言語ごとに描くもの。画面に渡す。
-/// スクリプトがその言語の code を書き出していればスクリプトが、なければ WASM が描く。
-#[derive(Debug, Clone, Serialize)]
-pub struct CodeInfo {
-    pub lang: String,
-    pub plugin: String,
-    pub wasm: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub module: Option<String>,
-}
-
 /// プラグインのアイコン。画面に渡す。icon はプラグイン自体のアイコンの名前で、icons は名前 → data URL。
 #[derive(Debug, Clone, Serialize)]
 pub struct IconSet {
@@ -874,12 +618,6 @@ pub struct IconSet {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     pub icons: BTreeMap<String, String>,
-}
-
-/// ノートに足すもの。画面に渡す。
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct NotesInfo {
-    pub code: Vec<CodeInfo>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -901,9 +639,6 @@ pub struct FormatInfo {
     /// WASM の view が、詳細に出す画像を作る。
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub decoded: bool,
-    /// 受け持つプラグインのスクリプト。mount・thumb・hover・embed を書き出していれば使う。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub module: Option<String>,
     /// 本体が読むショートカット。URL ごとに受け持つものが描く。
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub link: bool,
@@ -949,46 +684,17 @@ pub struct PluginStatus {
     pub types: Vec<Type>,
     /// plugin.json の dependencies。
     pub dependencies: Deps,
-    pub via: Vec<Via>,
     /// WASM が受け持つもの。
     pub caps: Vec<Cap>,
     pub formats: Vec<String>,
     pub links: Vec<String>,
-    /// 描くコードブロックの言語。
-    pub code: Vec<String>,
     /// 詳細欄に節を足す拡張子。
     pub inspects: Vec<String>,
     /// フォルダの素材として読む種類。
     pub kinds: Vec<String>,
-    /// 右クリックメニューの対象。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub menu: Option<Handles>,
-    /// フックの対象。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub hook: Option<Handles>,
-    /// フックが動くとき。
-    pub on: Vec<On>,
-    /// 書いた権限。item・folder が前提とする権限も含む。
-    pub permissions: Vec<String>,
-    /// スクリプトを持つか。持つものは本体と同じ権限で動く。
-    pub script: bool,
     pub fetch: Vec<String>,
     pub settings: Vec<SettingStatus>,
     pub problems: Vec<Problem>,
-    #[serde(flatten)]
-    pub follow: Follow,
-}
-
-/// GitHub から入れたものの、追っているリリースと更新の仕方。
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Follow {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tag: Option<String>,
-    /// 調べて分かった、最新のリリースのタグ。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub latest: Option<String>,
-    pub prerelease: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -998,13 +704,6 @@ pub struct CommandStatus {
     pub path: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Via {
-    pub name: String,
-    pub plugin: String,
-    pub required: bool,
 }
 
 /// 複数のプラグインが扱う handles の値。plugins はプラグインの ID で、選んでいなければ先頭のもの（後から入れたもの）を使う。
@@ -1177,18 +876,11 @@ impl Registry {
                     },
                     types: Vec::new(),
                     dependencies: Deps::default(),
-                    via: Vec::new(),
                     caps: Vec::new(),
                     formats: Vec::new(),
                     links: Vec::new(),
-                    code: Vec::new(),
                     inspects: Vec::new(),
                     kinds: Vec::new(),
-                    menu: None,
-                    hook: None,
-                    on: Vec::new(),
-                    permissions: Vec::new(),
-                    script: false,
                     fetch: Vec::new(),
                     settings: Vec::new(),
                     problems: vec![error(if at.exists() {
@@ -1196,7 +888,6 @@ impl Registry {
                     } else {
                         "この端末にインストールされていません".into()
                     })],
-                    follow: Follow::default(),
                 }),
             }
         }
@@ -1251,10 +942,6 @@ impl Registry {
                         found.push(warning(format!(
                             "{}は予約されているため使用できません",
                             t.subject(v)
-                        )));
-                    } else if t == Slot::Note && !rules().code_lang.is_match(v) {
-                        found.push(error(format!(
-                            "note の handles の「{v}」に空白や ` は使用できません"
                         )));
                     } else if !seen.insert(v) {
                         found.push(error(format!(
@@ -1347,28 +1034,6 @@ impl Registry {
             .map(|(v, &i)| (v, i))
     }
 
-    fn ui(&self, i: usize) -> Option<UiRef> {
-        let p = &self.plugins[i];
-        Some(UiRef {
-            plugin: p.manifest.id.clone(),
-            module: p.script.clone()?,
-        })
-    }
-
-    pub fn links(&self) -> Vec<LinkInfo> {
-        let mut out: Vec<LinkInfo> = self
-            .owned(Slot::Links)
-            .filter_map(|(host, i)| {
-                Some(LinkInfo {
-                    host: host.clone(),
-                    ui: self.ui(i)?,
-                })
-            })
-            .collect();
-        out.sort_by(|a, b| a.host.cmp(&b.host));
-        out
-    }
-
     /// url に当てはまる link のプラグイン。いちばん長いホスト名のものを使う。
     fn link_for(&self, url: &str) -> Option<usize> {
         let u = url::Url::parse(url).ok()?;
@@ -1398,35 +1063,6 @@ impl Registry {
         Some(format!("{}@{}", m.id, m.version))
     }
 
-    /// スクリプトを持つプラグイン。画面は書き出しから画面・/ メニューの項目を取る。
-    pub fn scripts(&self) -> Vec<ScriptInfo> {
-        (0..self.plugins.len())
-            .filter_map(|i| {
-                let p = &self.plugins[i];
-                if p.blocked {
-                    return None;
-                }
-                let types = p.manifest.kinds();
-                let items = p.manifest.handles(Slot::Kinds).to_vec();
-                let ui = self.ui(i)?;
-                let stamp = p
-                    .dir
-                    .as_ref()
-                    .and_then(|d| fs::metadata(d.join(&ui.module)).ok()?.modified().ok())
-                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map(|d| d.as_nanos().to_string())
-                    .unwrap_or_default();
-                Some(ScriptInfo {
-                    ui,
-                    name: p.manifest.name.clone(),
-                    items,
-                    types,
-                    stamp,
-                })
-            })
-            .collect()
-    }
-
     pub fn icons(&self) -> Vec<IconSet> {
         self.plugins
             .iter()
@@ -1437,66 +1073,6 @@ impl Registry {
                 icons: p.icons.clone(),
             })
             .collect()
-    }
-
-    pub fn notes(&self) -> NotesInfo {
-        let mut code: Vec<CodeInfo> = self
-            .owned(Slot::Note)
-            .map(|(lang, i)| {
-                let p = &self.plugins[i];
-                let wasm = p.wasm.as_ref().is_some_and(|w| w.has(runtime::Role::Code));
-                CodeInfo {
-                    lang: lang.clone(),
-                    plugin: p.manifest.id.clone(),
-                    wasm,
-                    module: p.script.clone(),
-                }
-            })
-            .collect();
-        code.sort_by(|a, b| a.lang.cmp(&b.lang));
-        NotesInfo { code }
-    }
-
-    /// 右クリックメニューに項目を足すプラグイン。targets（拡張子とノートか）のすべてを対象にするものだけを、並び順に返す。
-    pub fn menus(&self, targets: &[(&str, bool)]) -> Vec<String> {
-        if targets.is_empty() {
-            return Vec::new();
-        }
-        (0..self.plugins.len())
-            .filter(|&i| {
-                let p = &self.plugins[i];
-                p.uses(Type::Menu)
-                    && p.exports(runtime::Role::Menu)
-                    && targets
-                        .iter()
-                        .all(|&(ext, note)| p.manifest.menu_covers(ext, note))
-            })
-            .map(|i| self.plugins[i].manifest.id.clone())
-            .collect()
-    }
-
-    /// i 番目のプラグインの右クリックメニューが、ext のものを対象にするか。
-    fn menu_covers(&self, i: usize, ext: &str, note: bool) -> bool {
-        let p = &self.plugins[i];
-        p.uses(Type::Menu) && p.manifest.menu_covers(ext, note)
-    }
-
-    /// ext のものに event のときに呼ぶフック。プラグインの一覧の順。
-    pub fn hooks_for(&self, event: HookEvent, ext: &str, note: bool) -> Vec<usize> {
-        self.plugins
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| {
-                p.uses(Type::Hook)
-                    && p.exports(runtime::Role::Hook)
-                    && p.manifest.hooks_on(On::of(event), ext, note)
-            })
-            .map(|(i, _)| i)
-            .collect()
-    }
-
-    pub fn has_hooks(&self) -> bool {
-        self.plugins.iter().any(|p| p.uses(Type::Hook))
     }
 
     /// ext の素材の詳細欄に節を足すプラグイン。プラグインの一覧の順。
@@ -1541,47 +1117,8 @@ impl Registry {
         &self.plugins[i].manifest.id
     }
 
-    /// WASM の call（job なら job）を呼べるプラグインの番号。
-    pub fn call_wasm(&self, plugin: &str, job: bool) -> Result<usize, String> {
-        let i = self.index_of(plugin)?;
-        let p = &self.plugins[i];
-        if p.blocked {
-            return Err(format!("プラグイン「{plugin}」は有効ではありません"));
-        }
-        let (role, name) = if job {
-            (runtime::Role::Job, "job")
-        } else {
-            (runtime::Role::Call, "call")
-        };
-        if !p.exports(role) {
-            return Err(format!(
-                "プラグイン「{plugin}」の WASM は {name} を export していません"
-            ));
-        }
-        Ok(i)
-    }
-
     pub fn plugin_name(&self, i: usize) -> &str {
         self.name(i)
-    }
-
-    /// i 番目のプラグインが scene で使える権限。
-    pub fn permissions_at(&self, i: usize, scene: Scene) -> Vec<String> {
-        self.plugins[i].manifest.permissions_in(scene)
-    }
-
-    /// i 番目のプラグインが items::get などでメタデータを読めるか。読めないものの判定はファイルだけで決まる。
-    pub fn reads_metadata(&self, i: usize) -> bool {
-        self.plugins[i]
-            .manifest
-            .permissions_in(Scene::Show)
-            .iter()
-            .any(|p| p == "read.metadata")
-    }
-
-    /// plugin が host へ取りに行けるか。plugin が None のときは本体（どのホストにも行ける）。
-    pub fn may_fetch(&self, plugin: &str, host: &str) -> Result<(), String> {
-        self.may_fetch_at(self.index_of(plugin)?, host)
     }
 
     /// plugins の i 番目が host へ取りに行けるか。設定から決まる接続先は、そのときの値のホストだけを許す。
@@ -1611,10 +1148,10 @@ impl Registry {
         &self.plugins[i].manifest.name
     }
 
-    /// ext の part を WASM が受け持つか。ショートカットは、形式でなく URL ごとに受け持つもの（link のプラグインか本体）が作るので Script にする。
+    /// ext の part を受け持つもの。ショートカットは、形式でなく URL ごとに受け持つもの（link のプラグインか本体）が作る。
     pub fn handles(&self, ext: &str, part: Part) -> Option<By> {
         if ext == shortcut::EXT {
-            return SHORTCUT_PARTS.contains(&part).then_some(By::Script);
+            return SHORTCUT_PARTS.contains(&part).then_some(By::Link);
         }
         self.slot(ext, part).map(|_| By::Wasm)
     }
@@ -1672,24 +1209,16 @@ impl Registry {
         Some((self.plugins[i].manifest.id.as_str(), format))
     }
 
-    /// 詳細に出すもの。スクリプトの mount を先に使い、書き出していなければ WASM の view、なければ media の標準のプレーヤー。
+    /// 詳細に出すもの。WASM の view があればそれを、なければ media の標準のプレーヤー。
     pub fn view(&self, ext: &str, media: Option<Media>) -> Option<ViewOut> {
-        let then = if self.slot(ext, Part::View).is_some() {
-            Some(ViewOut::Decoded)
-        } else {
-            match media {
-                Some(Media::Image) => Some(ViewOut::Image),
-                Some(Media::Video) => Some(ViewOut::Video),
-                Some(Media::Audio) => Some(ViewOut::Audio),
-                Some(Media::Unknown) | None => None,
-            }
-        };
-        match self.format_owner(ext).and_then(|(i, _)| self.ui(i)) {
-            Some(ui) => Some(ViewOut::Ui {
-                ui,
-                then: then.map(Box::new),
-            }),
-            None => then,
+        if self.slot(ext, Part::View).is_some() {
+            return Some(ViewOut::Decoded);
+        }
+        match media {
+            Some(Media::Image) => Some(ViewOut::Image),
+            Some(Media::Video) => Some(ViewOut::Video),
+            Some(Media::Audio) => Some(ViewOut::Audio),
+            Some(Media::Unknown) | None => None,
         }
     }
 
@@ -1697,15 +1226,6 @@ impl Registry {
     pub fn excerpt_owner(&self, ext: &str) -> Option<String> {
         let m = &self.plugins[self.slot(ext, Part::Excerpt)?.0].manifest;
         Some(format!("{}@{}", m.id, m.version))
-    }
-
-    pub fn file(&self, id: &str, rel: &str) -> Option<Vec<u8>> {
-        let p = self.plugins.iter().find(|p| p.manifest.id == id)?;
-        match &p.dir {
-            Some(dir) => files::read(dir, rel),
-            None if p.builtin => builtin::file(id, rel).map(<[u8]>::to_vec),
-            None => None,
-        }
     }
 
     fn setting(&self, i: usize, key: &str) -> Option<Value> {
@@ -1757,36 +1277,11 @@ impl Registry {
         Ok(())
     }
 
-    /// models のうち使えるもの。
-    pub fn models_of(&self, id: &str) -> Option<Vec<models::ModelDecl>> {
-        let p = self.plugins.iter().find(|p| p.manifest.id == id)?;
-        Some(p.models.clone())
-    }
-
-    pub fn settings_of(&self, id: &str) -> Option<serde_json::Map<String, Value>> {
-        let i = self.plugins.iter().position(|p| p.manifest.id == id)?;
-        Some(
-            self.plugins[i]
-                .settings
-                .iter()
-                .filter_map(|d| Some((d.key.clone(), self.setting(i, &d.key)?)))
-                .collect(),
-        )
-    }
-
     fn index_of(&self, id: &str) -> Result<usize, String> {
         self.plugins
             .iter()
             .position(|p| p.manifest.id == id)
             .ok_or_else(|| format!("プラグイン「{id}」は有効ではありません"))
-    }
-
-    pub fn data_of(&self, id: &str, key: &str) -> Result<Option<String>, String> {
-        Ok(self.data(self.index_of(id)?, key))
-    }
-
-    pub fn set_data_of(&self, id: &str, key: &str, value: Option<String>) -> Result<(), String> {
-        self.set_data(self.index_of(id)?, key, value)
     }
 
     pub fn set_setting(&self, id: &str, key: &str, value: &Value) -> Result<(), String> {
@@ -1822,7 +1317,6 @@ impl Registry {
                     name: p.manifest.name.clone(),
                     thumbnail: self.slot(ext, Part::Thumbnail).is_some(),
                     decoded: self.slot(ext, Part::View).is_some(),
-                    module: p.script.clone(),
                     link: false,
                     archive: self.slot(ext, Part::Archive).is_some(),
                 }
@@ -1834,28 +1328,11 @@ impl Registry {
             name: shortcut::LABEL.into(),
             thumbnail: true,
             decoded: false,
-            module: None,
             link: true,
             archive: false,
         });
         out.sort_by(|a, b| a.ext.cmp(&b.ext));
         out
-    }
-
-    fn reachable(&self, i: usize) -> Vec<(usize, bool)> {
-        self.plugins[i]
-            .manifest
-            .dependencies
-            .plugins
-            .iter()
-            .filter_map(|(id, d)| {
-                let q = self
-                    .plugins
-                    .iter()
-                    .position(|q| q.manifest.id == *id && !q.blocked)?;
-                plugin_met(Some(&self.plugins[q].manifest.version), d).then_some((q, !d.optional))
-            })
-            .collect()
     }
 
     /// 利用者が選んだ、t の v を扱うプラグイン。
@@ -1913,12 +1390,6 @@ impl Registry {
         let mut plugins: Vec<PluginStatus> =
             (0..self.plugins.len()).map(|i| self.status(i)).collect();
         plugins.extend(self.others.iter().cloned());
-        for p in plugins.iter_mut().filter(|p| !p.builtin && !p.dev) {
-            if let Some(e) = self.record.plugins.get(&p.id) {
-                p.follow.tag = e.tag.clone();
-                p.follow.prerelease = e.prerelease;
-            }
-        }
         PluginReport {
             plugins,
             commands,
@@ -1932,22 +1403,6 @@ impl Registry {
         let mut problems = p.problems.clone();
         let deps = m.dependencies.clone();
         problems.extend(self.unmet(&deps));
-        // スクリプトは依存先の関数を呼べるので、依存先が動かせるコマンドも見せる
-        let via = if p.script.is_some() {
-            self.reachable(i)
-                .into_iter()
-                .flat_map(|(q, required)| {
-                    let qm = &self.plugins[q].manifest;
-                    qm.dependencies.commands.keys().cloned().map(move |c| Via {
-                        name: c,
-                        plugin: qm.name.clone(),
-                        required,
-                    })
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
         if let Some(r) = p.recorded.as_ref().filter(|r| **r != m.version) {
             problems.push(warning(format!(
                 "インストール済みのバージョン（{}）がライブラリの記録（{r}）と異なります",
@@ -1975,7 +1430,7 @@ impl Registry {
                 value: self.setting(i, &d.key).unwrap_or(Value::Null),
             })
             .collect();
-        let mut s = summary(m, p.script.is_some(), p.wasm.as_deref());
+        let mut s = summary(m, p.wasm.as_deref());
         s.recorded.clone_from(&p.recorded);
         s.source.clone_from(&p.source);
         s.builtin = p.builtin;
@@ -1988,10 +1443,8 @@ impl Registry {
             State::Active
         };
         s.dependencies = deps;
-        s.via = via;
         s.formats = used(Slot::Files);
         s.links = used(Slot::Links);
-        s.code = used(Slot::Note);
         s.settings = settings;
         s.problems = problems;
         s
@@ -2078,16 +1531,12 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
     } else {
         None
     };
-    let script = dir.join(SCRIPT).is_file().then(|| SCRIPT.to_owned());
     let settings = settings_of(&manifest, &mut problems);
-    let models = models_of(&manifest, &mut problems);
     let icons = icons::load(&manifest, |rel| files::read(&dir, rel));
     Loaded {
         manifest,
         builtin: false,
-        dir: Some(dir),
         wasm,
-        script,
         settings,
         problems,
         source: entry.source.clone(),
@@ -2096,7 +1545,6 @@ fn load_external(manifest: Manifest, dir: PathBuf, entry: &record::Entry) -> Loa
         dev: false,
         installed: entry.installed,
         icons,
-        models,
     }
 }
 
@@ -2161,7 +1609,7 @@ impl Dev {
 }
 
 /// plugin.json から分かること。読み込みや依存の状態は呼ぶ側で入れる。
-fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> PluginStatus {
+fn summary(m: &Manifest, wasm: Option<&runtime::Prepared>) -> PluginStatus {
     let mut caps: Vec<Cap> = wasm
         .map(|w| {
             [
@@ -2175,23 +1623,12 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
             .into_iter()
             .chain(LINK_PARTS)
             .filter(|p| p.wasm_role().is_some_and(|r| w.has(r)))
-            .chain(
-                [
-                    (runtime::Role::Menu, Part::Menu),
-                    (runtime::Role::Inspect, Part::Inspect),
-                    (runtime::Role::Call, Part::Call),
-                    (runtime::Role::Job, Part::Job),
-                ]
-                .into_iter()
-                .filter(|&(r, _)| w.has(r))
-                .map(|(_, p)| p),
-            )
+            .chain(w.has(runtime::Role::Inspect).then_some(Part::Inspect))
             .map(|part| Cap { part, by: By::Wasm })
             .collect()
         })
         .unwrap_or_default();
     caps.sort();
-    let hook = m.types.hook.as_ref();
     PluginStatus {
         id: m.id.clone(),
         name: m.name.clone(),
@@ -2207,24 +1644,14 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
         state: State::Disabled,
         types: m.kinds(),
         dependencies: m.dependencies.clone(),
-        via: Vec::new(),
         caps,
         formats: m.handles(Slot::Files).to_vec(),
         links: m.handles(Slot::Links).to_vec(),
-        code: m.handles(Slot::Note).to_vec(),
         inspects: m.handles(Slot::Inspect).to_vec(),
         kinds: m.handles(Slot::Kinds).to_vec(),
-        menu: m.types.menu.as_ref().map(|c| c.handles.clone()),
-        hook: hook.map(|c| c.handles.clone()),
-        on: hook
-            .map(|c| c.on.iter().copied().filter(|&o| o != On::Unknown).collect())
-            .unwrap_or_default(),
-        permissions: m.permissions(),
-        script,
         fetch: m.fetch_labels(),
         settings: Vec::new(),
         problems: Vec::new(),
-        follow: Follow::default(),
     }
 }
 
@@ -2235,7 +1662,7 @@ fn idle(
     entry: Option<&record::Entry>,
     problems: Vec<Problem>,
 ) -> PluginStatus {
-    let mut s = summary(m, false, None);
+    let mut s = summary(m, None);
     s.recorded = entry.and_then(|e| e.version.clone());
     s.source = entry.and_then(|e| e.source.clone());
     s.dev = dev;
@@ -2246,19 +1673,13 @@ fn idle(
 
 /// p が欄 t の値を受け持てるか。
 fn serves(p: &Loaded, t: Slot) -> bool {
-    let script = p.script.is_some();
     match t {
-        Slot::Files => p.wasm.is_some() || script,
-        Slot::Links => {
-            script
-                || LINK_PARTS
-                    .iter()
-                    .filter_map(|x| x.wasm_role())
-                    .any(|r| p.exports(r))
-        }
-        Slot::Kinds => script,
+        Slot::Files | Slot::Kinds => p.wasm.is_some(),
+        Slot::Links => LINK_PARTS
+            .iter()
+            .filter_map(|x| x.wasm_role())
+            .any(|r| p.exports(r)),
         Slot::Inspect => p.exports(runtime::Role::Inspect),
-        Slot::Note => p.exports(runtime::Role::Code) || script || p.builtin,
     }
 }
 
@@ -2281,9 +1702,6 @@ fn check(p: &Loaded) -> Vec<Problem> {
             "item に files・links・kinds・inspect のいずれかを指定してください".into(),
         ));
     }
-    if m.types.note.is_some() && m.handles(Slot::Note).is_empty() {
-        out.push(error(format!("{}が空です", Slot::Note.name())));
-    }
     let mut kinds = HashSet::new();
     for v in m.handles(Slot::Kinds) {
         if !rules().folder_kind.is_match(v) {
@@ -2297,34 +1715,6 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 Slot::Kinds.name()
             )));
         }
-    }
-    let targets = [
-        ("menu", m.types.menu.as_ref().map(|c| &c.handles)),
-        ("hook", m.types.hook.as_ref().map(|c| &c.handles)),
-    ];
-    for (n, h) in targets {
-        match h {
-            Some(Handles::Every(Every::Unknown)) => out.push(error(format!(
-                "{n} の handles には、拡張子の配列または all・files を指定してください"
-            ))),
-            Some(Handles::List(l)) if l.is_empty() => {
-                out.push(error(format!("{n} の handles が空です")));
-            }
-            _ => {}
-        }
-    }
-    if let Some(c) = &m.types.hook
-        && (c.on.is_empty() || c.on.contains(&On::Unknown))
-    {
-        out.push(error(
-            "hook の on には added・changed・edited のいずれかを指定してください".into(),
-        ));
-    }
-    for x in m.permissions.iter().filter(|x| !rules().permitted(x)) {
-        out.push(error(format!(
-            "permissions の「{x}」は無効です（{} のいずれかを指定してください）",
-            rules().permissions.join("・")
-        )));
     }
     for f in &m.fetch {
         match f {
@@ -2353,47 +1743,17 @@ fn check(p: &Loaded) -> Vec<Problem> {
         }
         out.push(error(
             match t {
-                Slot::Files => "item の files を使うには plugin.wasm か script.js が必要です",
+                Slot::Files => "item の files を使うには plugin.wasm が必要です",
                 Slot::Links => {
-                    "item の links を使うには、link-thumbnail・link-details・link-excerpt のいずれかを export した plugin.wasm か script.js が必要です"
+                    "item の links を使うには、link-thumbnail・link-details・link-excerpt のいずれかを export した plugin.wasm が必要です"
                 }
-                Slot::Kinds => "item の kinds を使うには script.js が必要です",
+                Slot::Kinds => "item の kinds を使うには plugin.wasm が必要です",
                 Slot::Inspect => {
                     "item の inspect を使うには、inspect を export した plugin.wasm が必要です"
-                }
-                Slot::Note => {
-                    "note を使うには、code の render を export した plugin.wasm か script.js が必要です"
                 }
             }
             .into(),
         ));
-    }
-    if m.has(Type::Menu) && !p.exports(runtime::Role::Menu) {
-        out.push(error(
-            "menu を使うには、menu と run-menu を export した plugin.wasm が必要です".into(),
-        ));
-    }
-    if m.has(Type::Hook) && !p.exports(runtime::Role::Hook) {
-        out.push(error(
-            "hook を使うには、hook を export した plugin.wasm が必要です".into(),
-        ));
-    }
-    out
-}
-
-/// plugin.json の models。書き方の誤りは問題に足し、そのファイルは使わない。
-fn models_of(m: &Manifest, problems: &mut Vec<Problem>) -> Vec<models::ModelDecl> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    for d in &m.models {
-        let bad = d.problem().or_else(|| {
-            (!seen.insert(d.name.as_str()))
-                .then(|| format!("models の「{}」が重複しています", d.name))
-        });
-        match bad {
-            Some(text) => problems.push(error(text)),
-            None => out.push(d.clone()),
-        }
     }
     out
 }

@@ -1,4 +1,4 @@
-//! ライブラリを操作する口。権限を確かめてから、画面から操作したときと同じようにサムネイルとフックを用意し、画面に変わったものを知らせる。
+//! ライブラリを操作する口。画面から操作したときと同じようにサムネイルを用意し、画面に変わったものを知らせる。
 
 pub mod list;
 
@@ -16,108 +16,17 @@ use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
 use crate::library::trash::{self, Deleted};
 use crate::library::{
-    Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
+    Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, shortcut,
 };
 use crate::net::{self, Url};
 use crate::plugin::api::call;
-use crate::plugin::{HookEvent, hooks};
 use crate::session::{self, Current, Session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
 use crate::{Core, settings};
-use list::{Op, Reach, permission_label};
 use patchouli_proto::{RpcError, code};
 
 const DOWNLOAD_LIMIT: u64 = 2 << 30;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
-
-/// 操作を頼んできたもの。届く範囲と使える権限が決まる。
-pub enum Caller<'a> {
-    /// CLI・拡張機能・ほかのアプリ。許した権限で、ライブラリ全体に届く。
-    Remote(&'a [String]),
-    /// プラグインの WASM。届くのは渡された項目だけで、作る・書き換える・外に出すのは右クリックメニュー・フック・call・job の中だけ。
-    Plugin {
-        permissions: &'a [String],
-        scope: &'a [String],
-        action: bool,
-    },
-    /// スクリプト。本体と同じ環境で動くので、すべての操作を使える。
-    Script,
-}
-
-pub enum Refused {
-    NotFound(String),
-    Denied(String),
-}
-
-impl From<Refused> for String {
-    fn from(r: Refused) -> String {
-        match r {
-            Refused::NotFound(s) | Refused::Denied(s) => s,
-        }
-    }
-}
-
-/// caller が method を p で呼べるか確かめる。
-pub fn check(caller: &Caller, method: &str, p: &Value) -> Result<&'static Op, Refused> {
-    let op = list::op(method)
-        .ok_or_else(|| Refused::NotFound(format!("操作「{method}」は存在しません")))?;
-    let label = permission_label(op.permission);
-    if op.reach == Reach::Script && !matches!(caller, Caller::Script) {
-        return Err(Refused::Denied(format!(
-            "操作「{method}」はスクリプトからのみ利用できます"
-        )));
-    }
-    match caller {
-        Caller::Script => {}
-        Caller::Remote(granted) => {
-            if !granted.iter().any(|g| g == op.permission) {
-                return Err(Refused::Denied(format!(
-                    "権限「{label}」が許可されていません"
-                )));
-            }
-        }
-        Caller::Plugin {
-            permissions,
-            scope,
-            action,
-        } => {
-            if !permissions.iter().any(|g| g == op.permission) {
-                return Err(Refused::Denied(format!(
-                    "plugin.json の permissions に「{}」が記載されていないため、「{label}」は利用できません",
-                    op.permission
-                )));
-            }
-            let changes = ["create.", "write.", "export."]
-                .iter()
-                .any(|x| op.permission.starts_with(x));
-            if changes && !action {
-                return Err(Refused::Denied(format!(
-                    "「{label}」は右クリックメニュー・フック・call・job 内でのみ利用できます"
-                )));
-            }
-            match op.reach {
-                Reach::Item => {
-                    let id = p.get("id").and_then(Value::as_str).unwrap_or_default();
-                    if !scope.iter().any(|s| s == id) {
-                        return Err(Refused::Denied("プラグインに渡されていない項目です".into()));
-                    }
-                }
-                Reach::Library if op.permission != "search.similar" => {
-                    return Err(Refused::Denied(format!(
-                        "操作「{method}」はライブラリ全体を対象とするため、プラグインからは利用できません"
-                    )));
-                }
-                Reach::Outside if op.permission == "app.window" => {
-                    return Err(Refused::Denied(format!(
-                        "操作「{method}」はプラグインからは利用できません"
-                    )));
-                }
-                _ => {}
-            }
-        }
-    }
-    Ok(op)
-}
 
 /// 操作するライブラリ。途中でほかのライブラリに切り替わったら、そちらには触らずに失敗する。
 #[derive(Clone, Copy)]
@@ -479,7 +388,6 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             let to = place(p);
             let it = with(cur, |l| l.move_item(&id, &to))?;
             if before.folder != it.folder {
-                hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
                 changed(core, vec![it.clone()], vec![]);
             }
             Ok(out(&it, &refs(cur)?))
@@ -494,46 +402,6 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             changed(core, vec![], vec![id]);
             core.emit(patchouli_proto::event::TRASH_CHANGED, ());
             Ok(Value::Null)
-        }
-        "items.create" => {
-            let at = place(p);
-            let it = with(cur, |l| {
-                l.create_item(&text(p, "name")?, &at, &text(p, "kind")?)
-            })?;
-            let items = added(core, cur, vec![it], &texts(p, "tags"), None)?;
-            let refs = refs(cur)?;
-            items
-                .first()
-                .map(|it| out(it, &refs))
-                .ok_or_else(|| "作成に失敗しました".into())
-        }
-        "items.files" => {
-            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
-            Ok(json!({ "files": folder::files(&dir) }))
-        }
-        "items.readFile" => {
-            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
-            let data = folder::read_file(&dir, &text(p, "path")?)?;
-            Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(data) }))
-        }
-        "items.readText" => {
-            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
-            let path = text(p, "path")?;
-            let text = String::from_utf8(folder::read_file(&dir, &path)?)
-                .map_err(|_| format!("{path}: UTF-8 テキストとして読み込めません"))?;
-            Ok(json!({ "text": text }))
-        }
-        "items.writeFile" => {
-            let path = text(p, "path")?;
-            let data = match opt_text(p, "text") {
-                Some(t) => t.into_bytes(),
-                None => base64_of(p)?,
-            };
-            write_inside(core, cur, p, |dir| folder::write_file(dir, &path, &data))
-        }
-        "items.removeFile" => {
-            let path = text(p, "path")?;
-            write_inside(core, cur, p, |dir| folder::remove_file(dir, &path))
         }
         m if m.starts_with("folders.") => folders(core, cur, m, p),
         _ => Err(format!("操作「{method}」は存在しません")),
@@ -642,33 +510,8 @@ fn set_tags(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         l.stored(&id)
     })?
     .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
-    hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
     changed(core, vec![it.clone()], vec![]);
     Ok(out(&it, &refs(cur)?))
-}
-
-/// フォルダの素材の中を書き換え、サムネイルを作り直す。
-fn write_inside(
-    core: &Core,
-    cur: At,
-    p: &Value,
-    write: impl FnOnce(&std::path::Path) -> Result<(), String>,
-) -> Result<Value, String> {
-    let id = text(p, "id")?;
-    let mut items = vec![with(cur, |l| l.write_inside(&id, write))?];
-    let (thumbs, plugins, cache) = with_session(cur, |s| {
-        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
-    })?;
-    let (mut jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
-    if !jobs.is_empty() {
-        for j in &mut jobs {
-            j.quiet = true;
-        }
-        make_thumbs(core, &plugins, &cache, jobs);
-    }
-    hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
-    changed(core, items, vec![]);
-    Ok(Value::Null)
 }
 
 fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
@@ -701,7 +544,6 @@ fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     if !jobs.is_empty() {
         make_thumbs(core, &plugins, &cache, jobs);
     }
-    hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
     changed(core, items.clone(), vec![]);
     Ok(out(&items[0], &refs(cur)?))
 }
@@ -1085,7 +927,6 @@ fn added(
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
-    hooks::queue_items(core, HookEvent::Added, &items);
     if !jobs.is_empty() {
         make_thumbs(core, &plugins, &cache, jobs);
     }
@@ -1311,7 +1152,6 @@ fn write_note(core: &Core, cur: At, id: &str, body: &str) -> Result<Value, Strin
     })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
-    hooks::queue(core, HookEvent::Changed, &[id.to_owned()]);
     crate::notes::refresh(core, &[id.to_owned()]);
     Ok(out(&it, &refs(cur)?))
 }
@@ -1330,16 +1170,12 @@ fn update(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         url: opt_text(p, "url"),
         body: None,
     };
-    let retag = patch.tags.is_some();
     let (conflict, it) = with(cur, |l| {
         let conflict = l.save_item(&id, &patch)?;
         Ok((conflict, l.stored(&id)?))
     })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
-    if retag {
-        hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
-    }
     if patch.url.is_some() {
         relinked(core, cur.cur, &id)?;
     }
@@ -1355,15 +1191,12 @@ fn update(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
 fn rename(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let id = text(p, "id")?;
     let name = text(p, "name")?;
-    let (it, old, mut renamed) = with(cur, |l| {
+    let (it, mut renamed) = with(cur, |l| {
         let old = l.stored(&id)?.map(|it| it.name).unwrap_or_default();
         let it = l.rename_item(&id, &name)?;
-        let renamed = l.sync_link_names(&HashMap::from([(id.clone(), old.clone())]));
-        Ok((it, old, renamed))
+        let renamed = l.sync_link_names(&HashMap::from([(id.clone(), old)]));
+        Ok((it, renamed))
     })?;
-    if old != it.name {
-        hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
-    }
     renamed.retain(|x| x.id != it.id);
     renamed.push(it.clone());
     changed(core, renamed, vec![]);
@@ -1390,7 +1223,6 @@ fn rename_tag(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         .map(|r| r.item)
         .collect();
     let covers = cache.tag_covers()?;
-    hooks::queue(core, HookEvent::Edited, &ids);
     emit(
         core,
         Changes {

@@ -24,7 +24,7 @@ import type {
   OpFolderFile,
   OwnApi,
   PageApi,
-} from '../../plugins/sdk'
+} from '../plugins/sdk'
 import type { OpCall } from '../plugins/ops'
 import type { SearchFn } from '../model/search'
 import type { Page } from '../plugins/links'

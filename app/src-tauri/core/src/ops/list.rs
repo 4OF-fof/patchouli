@@ -1,4 +1,4 @@
-//! ライブラリを操作する口の一覧。WASM のホスト関数・スクリプトの API・CLI の JSON-RPC が同じ名前で呼ぶ。
+//! ライブラリを操作する口の一覧。外部の口と CLI の JSON-RPC が同じ名前で呼ぶ。
 //! CLI もこのファイルを読むので、std のほかは使わない。
 
 /// CLI・拡張機能・ほかのアプリに許せる権限。並びは画面に出す順。
@@ -53,7 +53,7 @@ pub enum Kind {
     List,
 }
 
-/// 操作が届く範囲。プラグインに許すかどうかを決める。
+/// 操作が届く範囲。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Reach {
     /// id で指定した項目だけ
@@ -62,8 +62,6 @@ pub enum Reach {
     New,
     /// ライブラリ全体
     Library,
-    /// スクリプトからだけ使う（フォルダの素材の中）
-    Script,
     /// ライブラリの外（ウィンドウ・クリップボード・ファイル・計算）
     Outside,
 }
@@ -84,7 +82,6 @@ pub struct Op {
     pub method: &'static str,
     /// CLI のコマンド。空なら CLI からは使わない
     pub cli: &'static [&'static str],
-    /// スクリプトからだけ使う操作（Reach::Script）は空
     pub permission: &'static str,
     pub reach: Reach,
     pub summary: &'static str,
@@ -140,12 +137,6 @@ const FOLDER_TYPE: Param = opt(
     "type",
     Kind::Str,
     "フォルダの種類。拡張フォルダの <プラグイン ID>/<名前>。指定しなければ、印のないフォルダ",
-);
-const INNER: Param = need(
-    "path",
-    "path",
-    Kind::Str,
-    "フォルダの素材の中のパス。/ で区切る",
 );
 const TAGS: Param = opt("tags", "tag", Kind::List, "付けるタグ");
 const URL: Param = opt(
@@ -451,64 +442,6 @@ pub const OPS: &[Op] = &[
         reach: Reach::Library,
         summary: "フォルダの名前を変更",
         params: &[FOLDER, arg("name", Kind::Str, "新しい名前")],
-    },
-    Op {
-        method: "items.create",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "フォルダの素材を空で作成。名前が重なったら番号を付けます",
-        params: &[
-            need("type", "type", Kind::Str, "種類（<プラグイン ID>/<名前>）"),
-            arg("name", Kind::Str, "名前"),
-            PLACE,
-            TAGS,
-        ],
-    },
-    Op {
-        method: "items.files",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "フォルダの素材の中のファイルの一覧（サブフォルダの中を含む）",
-        params: &[ID],
-    },
-    Op {
-        method: "items.readFile",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "フォルダの素材の中のファイルを Base64 で読み取り",
-        params: &[ID, INNER],
-    },
-    Op {
-        method: "items.readText",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "フォルダの素材の中のファイルを文字列で読み取り",
-        params: &[ID, INNER],
-    },
-    Op {
-        method: "items.writeFile",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "フォルダの素材の中にファイルを書き込み。途中のフォルダは作成します",
-        params: &[
-            ID,
-            INNER,
-            opt("data", "data", Kind::Text, "ファイルの中身（Base64）"),
-            opt("text", "text", Kind::Text, "ファイルの中身（文字列）"),
-        ],
-    },
-    Op {
-        method: "items.removeFile",
-        cli: &[],
-        permission: "",
-        reach: Reach::Script,
-        summary: "フォルダの素材の中のファイルかフォルダを削除",
-        params: &[ID, INNER],
     },
     Op {
         method: "tags.rename",

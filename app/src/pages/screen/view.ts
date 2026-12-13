@@ -1,4 +1,4 @@
-import type { Json } from '../../../plugins/sdk'
+import type { Json } from '../../plugins/sdk'
 import type { ScreenInfo } from '../../plugins/types'
 
 export interface ScreenView {

@@ -4,64 +4,6 @@ use std::{env, fs};
 
 const WASM_PLUGINS: [&str; 5] = ["image", "video", "audio", "archive", "youtube"];
 
-const UI_PLUGINS: [&str; 2] = ["youtube", "mermaid"];
-
-fn build_ui() {
-    let here = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let plugins = here.join("../../plugins");
-    let cli = plugins.join("sdk/cli.ts");
-    println!("cargo:rerun-if-changed={}", plugins.join("sdk").display());
-    let out = PathBuf::from(env::var("OUT_DIR").unwrap()).join("ui");
-    let mut items = String::new();
-    for p in UI_PLUGINS {
-        let dir = plugins.join(p);
-        println!("cargo:rerun-if-changed={}", dir.join("script.ts").display());
-        println!(
-            "cargo:rerun-if-changed={}",
-            dir.join("plugin.json").display()
-        );
-        let dest = out.join(p);
-        let status = Command::new("node")
-            .arg(&cli)
-            .args(["build", "--no-wasm", "--out"])
-            .arg(&dest)
-            .arg(&dir)
-            .status()
-            .expect("組み込み UI のビルドを始められない（Node が要る）");
-        assert!(
-            status.success(),
-            "組み込み UI をビルドできない（app で pnpm install が要る）"
-        );
-        let mut stack = vec![dest.clone()];
-        while let Some(d) = stack.pop() {
-            for e in fs::read_dir(&d).unwrap().flatten() {
-                let path = e.path();
-                if path.is_dir() {
-                    stack.push(path);
-                    continue;
-                }
-                let rel = path
-                    .strip_prefix(&dest)
-                    .unwrap()
-                    .to_string_lossy()
-                    .replace('\\', "/");
-                if rel == "plugin.json" {
-                    continue;
-                }
-                items.push_str(&format!(
-                    "    ({p:?}, {rel:?}, include_bytes!({:?})),\n",
-                    path.to_string_lossy()
-                ));
-            }
-        }
-    }
-    fs::write(
-        PathBuf::from(env::var("OUT_DIR").unwrap()).join("ui_files.rs"),
-        format!("&[\n{items}]\n"),
-    )
-    .unwrap();
-}
-
 fn build_plugins() {
     let here = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let plugins = here.join("../../plugins");
@@ -179,6 +121,5 @@ fn copy_llama() {
 
 fn main() {
     build_plugins();
-    build_ui();
     copy_llama();
 }

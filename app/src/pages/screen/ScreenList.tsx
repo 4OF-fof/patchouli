@@ -1,5 +1,5 @@
 import { For, Show, createMemo } from 'solid-js'
-import type { ItemListShow } from '../../../plugins/sdk'
+import type { ItemListShow } from '../../plugins/sdk'
 import { useLibrary } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
 import { folderIcon } from '../../model/folder'

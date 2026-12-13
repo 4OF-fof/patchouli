@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
-use super::{ID_KEY, PRINT_KEY, check_name};
+use super::check_name;
 use crate::store::{self, Meta};
 
 /// 拡張フォルダの種類の印。
@@ -123,15 +123,6 @@ pub fn print(files: &[FolderFile]) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// 新しく作った空の 1 つの素材の形のフォルダの .meta。
-pub fn new_meta(id: &str, kind: &str) -> Map<String, Value> {
-    let mut m = Map::new();
-    m.insert(ID_KEY.into(), json!(id));
-    m.insert(TYPE_KEY.into(), json!(kind));
-    m.insert(PRINT_KEY.into(), json!(print(&[])));
-    m
-}
-
 /// 中のパス（/ 区切り）を、フォルダの中のパスにする。
 pub fn inner(dir: &Path, path: &str) -> Result<PathBuf, String> {
     let mut p = dir.to_owned();
@@ -140,28 +131,4 @@ pub fn inner(dir: &Path, path: &str) -> Result<PathBuf, String> {
         p.push(part);
     }
     Ok(p)
-}
-
-pub fn read_file(dir: &Path, path: &str) -> Result<Vec<u8>, String> {
-    let p = inner(dir, path)?;
-    store::read(&p).map_err(|e| format!("{path}: {e}"))
-}
-
-/// 一時ファイルに書いてから置き換える。途中のフォルダはなければ作る。
-pub fn write_file(dir: &Path, path: &str, data: &[u8]) -> Result<(), String> {
-    let p = inner(dir, path)?;
-    if let Some(parent) = p.parent() {
-        store::create_dir_all(parent).map_err(|e| format!("{path}: {e}"))?;
-    }
-    store::replace(&p, data).map_err(|e| format!("{path}: {e}"))
-}
-
-pub fn remove_file(dir: &Path, path: &str) -> Result<(), String> {
-    let p = inner(dir, path)?;
-    let r = if store::is_dir(&p) {
-        store::remove_dir_all(&p)
-    } else {
-        store::remove_file(&p)
-    };
-    r.map_err(|e| format!("{path}: {e}"))
 }

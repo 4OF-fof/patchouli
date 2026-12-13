@@ -4,7 +4,7 @@
  * 描く場所の中では、ボタンや入力欄などの素の要素に本体と同じ見た目が付き、select は本体の一覧で開く（PluginView）。
  */
 import { createSignal } from 'solid-js'
-import type { Api, Item, PluginModule } from '../../plugins/sdk'
+import type { Api, Item, PluginModule } from './sdk'
 import wit from '../../plugins/sdk/wit/plugin.wit?raw'
 import type { Item as LibItem } from '../model/library'
 import { onFailureElsewhere, shareModules } from './shared'

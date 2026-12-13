@@ -1,5 +1,5 @@
 import { type Accessor, createEffect, createMemo, createSignal, getOwner, runWithOwner } from 'solid-js'
-import type { Band, FolderItemPage, Json, OpenOptions, PageApi, PickOptions, Side } from '../../plugins/sdk'
+import type { Band, FolderItemPage, Json, OpenOptions, PageApi, PickOptions, Side } from '../plugins/sdk'
 import type { Backend, PluginWork } from '../backend'
 import type { UrlPreview } from '../editor/NoteEditor'
 import type { Selection } from './selection'

@@ -12,7 +12,7 @@ use crate::ai::content;
 use crate::background::{self, Scene};
 use crate::library::{self, StoredItem};
 use crate::plugin::record::{self, Source};
-use crate::plugin::{self, Part, Registry, Runner, hooks, install};
+use crate::plugin::{self, Part, Registry, Runner, install};
 use crate::store::vault;
 use crate::{settings, thumb};
 
@@ -88,8 +88,6 @@ pub struct Work {
     quiet_thumbnails: Vec<String>,
     waveforms: Vec<String>,
     inspections: Vec<String>,
-    /// フックを待っているものと、いま渡しているもの。
-    hooks: Vec<String>,
     checking: bool,
 }
 
@@ -100,7 +98,6 @@ pub fn plugin_work(core: &Core) -> Work {
         quiet_thumbnails: thumb::pending_quiet(core),
         waveforms: thumb::pending_waves(core),
         inspections: plugin::inspect::pending(core),
-        hooks: hooks::pending(core),
         checking: library::api::checking(core),
     }
 }
@@ -120,10 +117,6 @@ pub fn stop_plugin_work(core: &Core, part: Option<Part>) {
     }
 }
 
-pub fn stop_hooks(core: &Core) {
-    hooks::stop(core);
-}
-
 pub fn plugins(core: &Core) -> Result<plugin::PluginReport, String> {
     let at = core.libraries().into_iter().next();
     let plugins = match &at {
@@ -137,21 +130,13 @@ pub fn plugins(core: &Core) -> Result<plugin::PluginReport, String> {
 pub fn install_zip(core: &Core, zip: &Path) -> Result<plugin::PluginStatus, String> {
     let dir = installed_dir(core);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let staged = install::stage(
-        &Source::Local(zip.to_owned()),
-        &install::Want::Latest { prerelease: false },
-        &dir,
-        &plugin::builtin_ids(),
-        None,
-        None,
-    )?;
+    let staged = install::stage(zip, &dir, &plugin::builtin_ids())?;
     let shown = staged.preview();
     install::place(&staged, &dir)?;
     record::update(&plugin_home(core), |r| {
         let e = r.plugins.entry(staged.manifest.id.clone()).or_default();
         e.version = Some(staged.manifest.version.clone());
-        e.source = Some(staged.source.clone());
-        e.tag = staged.tag.clone();
+        e.source = Some(Source::Local(zip.to_owned()));
         e.hash = Some(staged.hash.clone());
         if e.installed == 0 {
             e.installed = record::now_ms();

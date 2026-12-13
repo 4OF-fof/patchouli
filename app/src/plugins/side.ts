@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js'
 import type { IconRef } from '@patchouli/ui'
-import type { Pane, Side } from '../../plugins/sdk'
+import type { Pane, Side } from './sdk'
 import styles from './side.module.css'
 
 /** スクリプトが足した右の列のペイン。 */

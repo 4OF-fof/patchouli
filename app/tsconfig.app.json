@@ -18,7 +18,6 @@
     "jsx": "preserve",
     "jsxImportSource": "@solidjs/web",
     "paths": {
-      "@patchouli/plugin": ["./plugins/sdk/index.ts"],
       "@patchouli/motion": ["./packages/motion/index.ts"],
       "@patchouli/ui": ["./packages/ui/index.ts"],
       "@patchouli/frame": ["./packages/frame/index.ts"]
@@ -31,5 +30,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src", "packages", "plugins", ".storybook/*.ts", ".storybook/*.tsx"],
-  "exclude": ["plugins/sdk/cli.ts", "plugins/sdk/css.d.ts"]
+  "exclude": ["plugins/sdk/cli.ts"]
 }

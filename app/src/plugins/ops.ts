@@ -1,5 +1,5 @@
 /* スクリプトの API の、ライブラリを操作する口。名前は src-tauri/core/src/ops/list.rs の method を . で分けた階層にする。 */
-import type { Ops, OwnApi, PageApi } from '../../plugins/sdk'
+import type { Ops, OwnApi, PageApi } from './sdk'
 
 /** コアの操作を呼ぶ。戻り値の形は呼ぶ側が決める。 */
 export type OpCall = <T>(method: string, params: object) => Promise<T>

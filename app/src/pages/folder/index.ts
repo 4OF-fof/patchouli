@@ -1,4 +1,4 @@
-import type { Json } from '../../../plugins/sdk'
+import type { Json } from '../../plugins/sdk'
 import { extensionOf, folderKind } from '../../model/folder'
 import { isJson } from '../../plugins/json'
 import { type Page, definePage, str } from '../../shell/page'

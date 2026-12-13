@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -17,7 +17,7 @@ use crate::library::merge::{Synced, Writer};
 use crate::library::trash::{self, Deleted, Trashed};
 use crate::library::{self, ItemPatch, Library, Place, StoredFolder, StoredItem, import};
 use crate::plugin::api::{dev_places, installed_dir, plugin_home};
-use crate::plugin::{HookEvent, Registry, Runner, hooks};
+use crate::plugin::{Registry, Runner};
 use crate::search;
 use crate::session::{Current, Session, cache_dir, next_session, root_of, with, with_session};
 use crate::settings;
@@ -143,7 +143,6 @@ fn open_at(core: &Core, root: &Path, full: bool) -> Result<(), String> {
         latest: HashMap::new(),
         problems: opened.problems.clone(),
         search: search::Shared::default(),
-        edited: HashSet::new(),
         // 秘匿ライブラリは、置き場所の名前が暗号化してあるので見張らない
         watch: if secret || !full {
             None
@@ -308,7 +307,6 @@ pub(crate) fn check(
     if changes.trash {
         core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     }
-    hooks::queue(core, HookEvent::Changed, &changes.changed_files);
     crate::notes::refresh(core, &changes.changed_files);
     let items = settings::auto_tag(core)
         .unwrap_or(false)
@@ -390,7 +388,6 @@ pub fn import_files(
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut out.items);
-    hooks::queue_items(core, HookEvent::Added, &out.items);
     if !jobs.is_empty() {
         make_thumbs(core, &plugins, &cache, jobs);
     }
@@ -415,7 +412,6 @@ pub fn import_data(core: &Core, raw: Raw) -> Result<StoredItem, String> {
     })?;
     let mut items = vec![item];
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
-    hooks::queue_items(core, HookEvent::Added, &items);
     if !jobs.is_empty() {
         make_thumbs(core, &plugins, &cache, jobs);
     }
@@ -639,7 +635,6 @@ impl Drop for Hold {
         };
         let root = root_of(at.current());
         crate::notes::flush(&at);
-        close_notes(&at);
         if !crate::session::close(&at, CLOSE_WAIT) {
             log::warn!("裏で開いたライブラリの処理が終わらないまま閉じた");
         }
@@ -722,7 +717,6 @@ pub fn close_library(core: &Core, id: &str) -> Result<(), String> {
     };
     let root = root_of(at.current())?;
     crate::notes::flush(&at);
-    close_notes(&at);
     if !crate::session::close(&at, CLOSE_WAIT) {
         return Err("実行中の処理が完了しないため、ライブラリを閉じられませんでした".into());
     }
@@ -822,13 +816,6 @@ pub fn save_item(core: &Core, id: String, patch: ItemPatch) -> Result<Saved, Str
             },
         })
     })?;
-    if patch
-        .tags
-        .as_ref()
-        .is_some_and(|d| !d.add.is_empty() || !d.remove.is_empty())
-    {
-        hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
-    }
     if patch.url.is_some() {
         relinked(core, cur, &id)?;
     }
@@ -863,25 +850,16 @@ pub fn relinked(core: &Core, cur: &Current, id: &str) -> Result<(), String> {
 
 pub fn move_item(core: &Core, id: String, place: Place) -> Result<StoredItem, String> {
     let cur = core.current();
-    let (it, moved) = with(cur, |l| {
-        let was = l.stored(&id)?.map(|it| it.folder);
-        let it = l.move_item(&id, &place)?;
-        let moved = was.is_none_or(|f| f != it.folder);
-        Ok((it, moved))
-    })?;
-    if moved {
-        hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
-    }
-    Ok(it)
+    with(cur, |l| l.move_item(&id, &place))
 }
 
 pub fn rename_item(core: &Core, id: String, name: String) -> Result<StoredItem, String> {
     let cur = core.current();
-    let (it, old, renamed) = with(cur, |l| {
+    let (it, renamed) = with(cur, |l| {
         let old = l.stored(&id)?.map(|it| it.name).unwrap_or_default();
         let it = l.rename_item(&id, &name)?;
-        let renamed = l.sync_link_names(&HashMap::from([(id.clone(), old.clone())]));
-        Ok((it, old, renamed))
+        let renamed = l.sync_link_names(&HashMap::from([(id.clone(), old)]));
+        Ok((it, renamed))
     })?;
     if !renamed.is_empty() {
         let changes = library::Changes {
@@ -889,9 +867,6 @@ pub fn rename_item(core: &Core, id: String, name: String) -> Result<StoredItem, 
             ..library::Changes::default()
         };
         core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
-    }
-    if old != it.name {
-        hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
     }
     Ok(it)
 }
@@ -906,11 +881,7 @@ pub fn note_body(core: &Core, id: String) -> Result<String, String> {
 pub fn sync_note(core: &Core, id: String, base: String, body: String) -> Result<Synced, String> {
     let cur = core.current();
     let synced = with_session(cur, |s| {
-        let r = s.lib.sync_note(&id, Some(&base), &body, Writer::Screen)?;
-        if r.written {
-            s.edited.insert(id.clone());
-        }
-        Ok(r)
+        s.lib.sync_note(&id, Some(&base), &body, Writer::Screen)
     })?;
     if let Some(copy) = &synced.copy {
         let changes = library::Changes {
@@ -933,19 +904,6 @@ pub fn search_items(
         Ok((Arc::clone(&s.search), s.lib.cache(), Arc::clone(&s.plugins)))
     })?;
     search::search(&index, &cache, &plugins, &query, &chips)
-}
-
-/// 本文を書き換えたノートから画面が離れたとき。中身が変わったときのフックを呼ぶ。
-pub fn note_left(core: &Core, id: String) {
-    let _ = with_session(core.current(), |s| Ok(s.edited.remove(&id)));
-    hooks::queue(core, HookEvent::Changed, &[id]);
-}
-
-/// 画面を閉じたときとアプリを終えるとき。本文を書き換えたまま離れていないノートの、中身が変わったときのフックを呼ぶ。
-pub fn close_notes(core: &Core) {
-    let ids: Vec<String> =
-        with_session(core.current(), |s| Ok(s.edited.drain().collect())).unwrap_or_default();
-    hooks::queue(core, HookEvent::Changed, &ids);
 }
 
 /// まとめて削除済みにし、ids の順に結果を返す。

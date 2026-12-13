@@ -1,22 +1,11 @@
 /* プラグインの形。plugin.json と、Rust 側（src-tauri/core/src/plugin/）から届くもの。Rust 側と合わせる。 */
 
-import type { Deps, Detail, Json, LinkApi, On, Permission, SettingValue, Targets, Type } from '../../plugins/sdk'
+import type { Deps, Detail, Json, LinkApi, On, Permission, SettingValue, Targets, Type } from './sdk'
 import type { Item } from '../model/library'
 import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { UiApi } from './ui'
 
-export type {
-  ItemCap,
-  CommandDep,
-  Deps,
-  Manifest,
-  On,
-  Permission,
-  PluginDep,
-  Probe,
-  SettingValue,
-  Type,
-} from '../../plugins/sdk'
+export type { ItemCap, CommandDep, Deps, Manifest, On, Permission, PluginDep, Probe, SettingValue, Type } from './sdk'
 
 /** サムネイルの表示方法。WASM の thumbnail が返す。 */
 export type Fit = 'center' | 'top' | 'contain'

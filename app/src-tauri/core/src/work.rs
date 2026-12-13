@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::Core;
 use crate::plugin::Part;
-use crate::plugin::api::manage::{plugin_work, stop_hooks, stop_plugin_work};
+use crate::plugin::api::manage::{plugin_work, stop_plugin_work};
 
 /// conn が core のライブラリで ids を先に処理するよう頼む。high は開いている素材として、そのほかは見えている素材として扱う。
 /// 同じ接続の前の頼みは置き換える。core は 1 つのライブラリに絞ったもの。
@@ -33,7 +33,6 @@ pub enum Kind {
     Thumbnail,
     Waveform,
     Inspect,
-    Hook,
     Vector,
     Suggest,
     Import,
@@ -46,7 +45,6 @@ impl Kind {
             Kind::Thumbnail => "thumbnail",
             Kind::Waveform => "waveform",
             Kind::Inspect => "inspect",
-            Kind::Hook => "hook",
             Kind::Vector => "vector",
             Kind::Suggest => "suggest",
             Kind::Import => "import",
@@ -63,11 +61,10 @@ impl Kind {
 }
 
 /// 待ち行列を持つ処理：種類と、snapshot の欄。
-const QUEUED: [(Kind, &str); 4] = [
+const QUEUED: [(Kind, &str); 3] = [
     (Kind::Thumbnail, "thumbnails"),
     (Kind::Waveform, "waveforms"),
     (Kind::Inspect, "inspections"),
-    (Kind::Hook, "hooks"),
 ];
 /// 履歴に残す数。
 const HISTORY: usize = 30;
@@ -363,7 +360,7 @@ pub fn cancel(core: &Core, id: &str) -> Result<(), String> {
                 Kind::Thumbnail => stop_plugin_work(&at, Some(Part::Thumbnail)),
                 Kind::Waveform => stop_plugin_work(&at, Some(Part::Waveform)),
                 Kind::Inspect => stop_plugin_work(&at, Some(Part::Inspect)),
-                _ => stop_hooks(&at),
+                _ => {}
             }
         }
         with_track(|t| {

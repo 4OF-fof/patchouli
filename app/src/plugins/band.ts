@@ -1,4 +1,4 @@
-import type { Band } from '../../plugins/sdk'
+import type { Band } from './sdk'
 import styles from './band.module.css'
 
 /** スクリプトが帯に置く要素の入れ物。入れ物は帯に並ばず、中身だけが並ぶ。 */

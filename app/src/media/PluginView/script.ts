@@ -1,5 +1,5 @@
 import { createEffect, createSignal, getOwner, onCleanup, onSettled, runWithOwner } from 'solid-js'
-import type { Mounted } from '../../../plugins/sdk'
+import type { Mounted } from '../../plugins/sdk'
 import { onFailureIn } from '../../plugins/shared'
 import { type UiModule, holdStyle, loadUi, scriptFailed, scriptVersion } from '../../plugins/ui'
 import { usePlaced } from './placed'

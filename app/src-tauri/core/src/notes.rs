@@ -14,7 +14,7 @@ use yrs::updates::decoder::Decode;
 use yrs::{Doc, GetString, OffsetKind, Options, ReadTxn, StateVector, Text, Transact, Update};
 
 use crate::Core;
-use crate::library::api::{note_body, note_left, sync_note};
+use crate::library::api::{note_body, sync_note};
 
 /// Y.Text の名前。アプリも同じ名前で持つ。
 const TEXT: &str = "body";
@@ -314,7 +314,6 @@ fn leave(conn: u64, key: &(String, String)) {
         if let Some(all) = notes().as_mut() {
             all.remove(key);
         }
-        note_left(&core, key.1.clone());
     }
 }
 

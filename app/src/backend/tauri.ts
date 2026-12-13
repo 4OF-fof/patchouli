@@ -45,7 +45,7 @@ import type {
   ModelsState,
   OwnApi,
   PageApi,
-} from '../../plugins/sdk'
+} from '../plugins/sdk'
 import { type OpCall, opsOf, ownedOps } from '../plugins/ops'
 import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
 import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, setScriptStamps } from '../plugins/ui'

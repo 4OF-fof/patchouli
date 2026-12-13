@@ -1,5 +1,5 @@
 import { Show, createEffect, createSignal, onSettled } from 'solid-js'
-import type { CodeApi, CodeModule, InspectApi, LinkApi, ScreenApi } from '../../../plugins/sdk'
+import type { CodeApi, CodeModule, InspectApi, LinkApi, ScreenApi } from '../../plugins/sdk'
 import type { UiApi, UiModule } from '../../plugins/ui'
 import { Menu, isElement } from '@patchouli/ui'
 import { failureText } from '../../plugins/shared'

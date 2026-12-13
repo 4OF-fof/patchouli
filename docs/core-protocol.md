@@ -97,11 +97,11 @@
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
 | `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, path, file, width, height, wave, fit, media } }` |
-| `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, hooks, checking }`。それぞれ待っているか動いている項目の ID。ライブラリごとに、そのライブラリの分を送る |
+| `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, checking }`。それぞれ待っているか動いている項目の ID。ライブラリごとに、そのライブラリの分を送る |
 | `notice` | `{ id, level, text, count, section }` |
 | `note.update` | `{ id, from, update }`。`update` は Yjs の更新（Base64）。`from` は送った接続で、コアがアプリの外の書き換えを混ぜたときは `null` |
 | `note.awareness` | `{ id, from, name, color, state }`。`name` は送ったアプリの名前、`color` はその名前から決まる色（`#rrggbb`）、`state` は `notes.awareness` で送ったもの。抜けたときは `null` |
-| `plugins.changed` | `{ logs, settings, data }`。変わったプラグインの ID。プラグインのモデルのダウンロードは `{ model: { plugin, ... } }` |
+| `plugins.changed` | `{ logs, settings, data }`。変わったプラグインの ID |
 | `core.stopping` | なし |
 
 `notice` を購読したアプリがあればアプリが出す。なければコアの窓に `popup` で送る。
@@ -131,7 +131,7 @@
 | `core.client.audit` | `{ key }` | `[{ at, library, method, ids }]` |
 | `core.asks` | | 確かめを待っているもの |
 | `core.ask.answer` | `{ id, allow, secret?, password?, remember? }` | |
-| `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`hook`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない |
+| `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない |
 | `core.work.cancel` | `{ id }` | 実行中で `cancelable` のものを止める |
 | `core.work.retry` | `{ id }` | 履歴で `retry` のものを、失敗した項目についてやり直す |
 | `core.plugins` | | `[{ id, name, version, enabled, settings, conflicts }]`。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |

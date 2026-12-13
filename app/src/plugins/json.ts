@@ -1,4 +1,4 @@
-import type { Json } from '../../plugins/sdk'
+import type { Json } from './sdk'
 
 export const isJson = (v: unknown): v is Json =>
   v === null ||

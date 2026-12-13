@@ -13,7 +13,7 @@ import {
 } from '@solidjs/signals'
 import * as motion from '@patchouli/motion'
 import * as ui from '@patchouli/ui'
-import { SHARED_KEY, type SharedName } from '../../plugins/sdk/shared'
+import { SHARED_KEY, type SharedName } from './sdk/shared'
 import { message } from '../model/busy'
 
 // Solid のリリース版はこれらを文のない例外で投げ、クラスの名前も縮められるので、クラスで見分けて名前を添える

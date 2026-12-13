@@ -8,7 +8,7 @@ import { setPluginIcons } from '../plugins/icons'
 import { NO_OPS } from '../plugins/ops'
 import type { Media } from '../plugins/types'
 import { sampleSpec } from './samples/spec'
-import type { SettingValue } from '../../plugins/sdk'
+import type { SettingValue } from '../plugins/sdk'
 import type { Backend, Deleted, ListDiff, Trashed } from '../backend/types'
 
 const MEDIA: readonly Media[] = ['image', 'video', 'audio']

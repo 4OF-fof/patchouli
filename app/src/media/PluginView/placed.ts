@@ -1,6 +1,6 @@
 import { createEffect, onCleanup } from 'solid-js'
 import { useShown } from '@patchouli/ui'
-import type { OwnApi } from '../../../plugins/sdk'
+import type { OwnApi } from '../../plugins/sdk'
 import { useSound } from '../../shell/sound'
 
 type Placed = Pick<OwnApi, 'setPlaying' | 'shown' | 'onShownChange'>

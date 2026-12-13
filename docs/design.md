@@ -194,7 +194,7 @@
 
 ## プラグインに公開するトークン
 
-プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。値は `app/packages/ui/tokens.css` と `app/packages/motion/tokens.css` の「公開」の節にある。同じ一覧をドキュメントサイト（patchouli-docs）の `docs/plugins/reference/script.md` と SDK の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
+プラグインのスクリプトと、WASM が返す SVG は次のトークンを使える。値は `app/packages/ui/tokens.css` と `app/packages/motion/tokens.css` の「公開」の節にある。同じ一覧をドキュメントサイト（patchouli-docs）の `docs/plugins/reference/script.md` と `app/src/plugins/sdk/index.ts` の `Token` 型にも載せ、変えるときは 3 か所をそろえる。ほかのトークンは予告なく変わる。
 
 | 種類 | トークン |
 | --- | --- |
