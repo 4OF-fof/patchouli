@@ -49,28 +49,6 @@ pub enum Msg {
 
 pub type Sender = UnboundedSender<Msg>;
 
-/// 本体の窓を閉じたときの扱い。隠すと次に出すのが速いが、描画の資源（GPU のデバイスと垂直同期を待つスレッド）を持ち続ける。
-/// 手放すと資源を返して描画なしに戻るが、次に出すときに作り直す。
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Close {
-    Hide,
-    Release,
-}
-
-const CLOSE: Close = Close::Hide;
-
-/// 測るために、開発版では `PATCHOULI_WINDOW_CLOSE=release` で手放す動きに切り替えられる。
-fn close_mode() -> Close {
-    if !cfg!(debug_assertions) {
-        return CLOSE;
-    }
-    match std::env::var("PATCHOULI_WINDOW_CLOSE").as_deref() {
-        Ok("release") => Close::Release,
-        Ok("hide") => Close::Hide,
-        _ => CLOSE,
-    }
-}
-
 pub struct Shell {
     pub core: Entity<Core>,
     main: Option<WindowHandle<MainView>>,
@@ -305,17 +283,11 @@ fn open_main(core: Entity<Core>, target: Option<String>, cx: &mut App) {
     .detach();
 }
 
-fn should_close_main(window: &mut Window, cx: &mut App) -> bool {
+fn should_close_main(_: &mut Window, cx: &mut App) -> bool {
     let core = cx.global::<Shell>().core.clone();
     core.update(cx, |c, cx| c.set_visible(false, cx));
     cx.global_mut::<Shell>().main_shown = false;
-    match close_mode() {
-        Close::Hide => {
-            os::hide(window);
-            false
-        }
-        Close::Release => true,
-    }
+    true
 }
 
 /// 確かめの窓を、確かめの列に合わせて出す・閉じる。
