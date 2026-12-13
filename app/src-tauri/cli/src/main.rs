@@ -589,6 +589,15 @@ fn show(op: &Op, v: &Value) {
             }
         }
         (_, Value::Object(o)) if o.contains_key("id") && o.contains_key("type") => show_item(v),
+        (_, Value::Array(a))
+            if !a.is_empty()
+                && a.iter()
+                    .all(|it| it.get("id").is_some() && it.get("type").is_some()) =>
+        {
+            for it in a {
+                println!("{}", item_line(it));
+            }
+        }
         _ => println!("{}", serde_json::to_string_pretty(v).unwrap_or_default()),
     }
 }
