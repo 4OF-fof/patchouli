@@ -1,0 +1,20 @@
+[package]
+name = "patchouli-rules"
+version = "0.1.0"
+description = "Patchouli のライブラリの規則（検索・絞り込み・並べ替え・タグ・ノートのリンク）"
+license = "MIT"
+edition = "2024"
+rust-version = "1.90"
+
+[lib]
+name = "patchouli_rules"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+indexmap = { version = "2.14.2", features = ["serde"] }
+regex = { version = "1.13.1", default-features = false, features = ["std", "unicode-perl"] }
+icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+icu_properties = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+icu_collator = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
+icu_locale_core = { version = "2.4.0", default-features = false }
