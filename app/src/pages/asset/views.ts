@@ -1,5 +1,5 @@
 import type { Item } from '../../model/library'
-import type { ItemView } from '../../plugins/types'
+import type { ItemView } from '../../model/format'
 
 /** 進んでいる向きに先に読んでおく数と、反対の向きに読んでおく数。押し続けて送っても、普通の画像なら待たずに出せるだけ読む。 */
 export const AHEAD = 3

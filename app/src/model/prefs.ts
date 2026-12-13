@@ -6,10 +6,8 @@ export type Sort = 'moved' | 'name' | 'kind'
 /** カードの段の高さ（px）。帯のスライダーでこの段階から選ぶ */
 export const CARD_SIZES: readonly number[] = [80, 110, 140, 180, 240]
 const CARD_DEFAULT = 140
-/** 右の列の幅（px）の範囲と既定。情報の列とプラグインのペインで共通にする */
+/** 右の列の幅（px）の範囲と既定。 */
 export const SIDE_WIDTH = { min: 240, max: 640, initial: 350 } as const
-/** プラグインが足す画面。プラグインの id と画面の id を / でつなぐ。 */
-export type ScreenStart = `screen:${string}`
 
 /** この端末の画面まわりの設定。 */
 export interface Prefs {
@@ -73,8 +71,6 @@ const CHOICES: { [K in Picked]: readonly Prefs[K][] } = {
   noteInfo: [true, false],
   assetInfo: [true, false],
 }
-
-export const screenStart = (plugin: string, id: string): ScreenStart => `screen:${plugin}/${id}`
 
 /** 保存してあったものから、いまの選択肢にある値だけを拾う。 */
 const pick = <K extends Picked>(saved: Record<string, unknown>, key: K): Prefs[K] =>

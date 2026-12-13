@@ -8,7 +8,6 @@ import { bytes } from '../../model/units'
 import { EmptyState, IconButton } from '@patchouli/ui'
 import { FolderSection, ItemSort, PinnedGrids, ViewTools, createCollection } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
-import { MissingNotice } from '../folder/MissingNotice'
 import collection from '../collection/Collection.module.css'
 import styles from './FolderFiles.module.css'
 
@@ -25,9 +24,8 @@ const facesOf = (f: ArchiveFolder) => {
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
 
-/** フォルダの素材の中のファイル。種類のプラグインが表示しないときに、アーカイブの中と同じ形で並べ、画像だけを大きく見られる。
- * missing は種類のプラグインがないとき。 */
-export function FolderFiles(props: { item: Item; missing: boolean }) {
+/** フォルダの素材の中のファイル。アーカイブの中と同じ形で並べ、画像だけを大きく見られる。 */
+export function FolderFiles(props: { item: Item }) {
   const backend = useBackend()
   const { lib } = useLibrary()
   // 別の素材に移ったら、中の最初のフォルダに戻す
@@ -92,9 +90,6 @@ export function FolderFiles(props: { item: Item; missing: boolean }) {
         class={collection.main}
       >
         <div class={collection.content}>
-          <Show when={props.missing}>
-            <MissingNotice type={props.item.ext} detail="中のファイルの閲覧のみ可能です" />
-          </Show>
           <div class={styles.bar}>
             <Show when={path()}>
               <IconButton icon="back" label="上のフォルダへ" onClick={() => setPath(parentOf(path()))} />

@@ -1,5 +1,4 @@
-import { Loading, Show, createEffect, createMemo, createSignal, createUniqueId } from 'solid-js'
-import { Button } from '@patchouli/ui'
+import { Loading, createEffect, createMemo, createSignal, createUniqueId } from 'solid-js'
 import { type Item, type Library, type Place, newerFirst, samePlace } from '../../model/library'
 import type { Chip, SearchFn } from '../../model/search'
 import { type Hint, Palette, type PaletteChip } from './Palette'
@@ -11,11 +10,6 @@ export interface PickerProps {
   search: SearchFn
   /** 埋め込む素材を選ぶとき。サムネイルを大きく並べ、ノートは出さない */
   embed?: boolean
-  /**
-   * プラグインに素材を選ばせるとき。埋め込みと同じく並べ、title は入力欄に出す。exts があれば、その拡張子の素材だけを出す。
-   * multiple なら、クリックと Enter で選択を切り替え、Ctrl Enter か下の帯のボタンで onPickMany に渡す
-   */
-  pick?: { title?: string; exts?: string[]; multiple?: boolean }
   /** このフォルダの項目を先に出す */
   place?: Place
   /** 出さない項目（リンク元のノート） */
@@ -23,7 +17,6 @@ export interface PickerProps {
   /** 開いたときの入力 */
   query?: string
   onPick: (it: Item) => void
-  onPickMany?: (items: Item[]) => void
   onCreate?: (name: string) => void
   onClose: () => void
 }
@@ -50,22 +43,8 @@ export function Picker(props: PickerProps) {
       setShown(PAGE)
     },
   )
-  const tiles = () => !!props.embed || !!props.pick
-  const many = () => !!props.pick?.multiple
-  const [chosen, setChosen] = createSignal<Item[]>([])
-  const isChosen = (it: Item) => chosen().some((x) => x.id === it.id)
-  const toggle = (it: Item) =>
-    setChosen((xs) => (xs.some((x) => x.id === it.id) ? xs.filter((x) => x.id !== it.id) : [...xs, it]))
-  // 何も選んでいなければ、いまの素材を選んだことにする
-  const confirm = () => {
-    const current = peek(items)?.[idx()]?.it
-    const list = chosen().length ? chosen() : current ? [current] : []
-    if (list.length) props.onPickMany?.(list)
-  }
-  const pick = (it: Item) => (many() ? toggle(it) : props.onPick(it))
-  const exts = () => props.pick?.exts?.map((e) => e.toLowerCase())
-  const ok = (it: Item) =>
-    it.id !== props.exclude && (!tiles() || !it.note) && (!exts() || !!exts()?.includes(it.ext.toLowerCase()))
+  const tiles = () => !!props.embed
+  const ok = (it: Item) => it.id !== props.exclude && (!tiles() || !it.note)
   const near = (it: Item) => (props.place && samePlace(it, props.place) ? 0 : 1)
   const found = createMemo(() => {
     const asked = q.query().trim() || q.chips().length
@@ -123,46 +102,32 @@ export function Picker(props: PickerProps) {
       e.preventDefault()
       const text = q.query().trim()
       if ((e.ctrlKey || e.metaKey) && text && props.onCreate && !tiles()) props.onCreate(text)
-      else if ((e.ctrlKey || e.metaKey) && many()) confirm()
       else if (tiles()) {
         const it = peek(items)?.[idx()]?.it
-        if (it) pick(it)
+        if (it) props.onPick(it)
       } else run(peek(rows)?.[idx()])
     }
   }
 
   const hints = (): Hint[] =>
-    many()
+    tiles()
       ? [
-          ['↑ ↓ ← →', '移動'],
-          ['Enter', '選択を切り替え'],
-          ['Ctrl Enter', '決定'],
+          ['↑ ↓ ← →', '選択'],
+          ['Enter', '埋め込み'],
           ['Esc', '閉じる'],
         ]
-      : tiles()
-        ? [
-            ['↑ ↓ ← →', '選択'],
-            ['Enter', props.pick ? '決定' : '埋め込み'],
-            ['Esc', '閉じる'],
-          ]
-        : [
-            ['Enter', 'リンク'],
-            ...(props.onCreate ? [['Ctrl Enter', 'ノートを作成'] satisfies Hint] : []),
-            ['Esc', '閉じる'],
-          ]
+      : [
+          ['Enter', 'リンク'],
+          ...(props.onCreate ? [['Ctrl Enter', 'ノートを作成'] satisfies Hint] : []),
+          ['Esc', '閉じる'],
+        ]
 
   return (
     <Loading>
       <Palette
-        label={props.pick ? (props.pick.title ?? '素材を選択') : props.embed ? '埋め込む素材を選択' : 'リンク先を選択'}
-        badge={props.pick ? undefined : props.embed ? '埋め込み' : 'リンク'}
-        placeholder={
-          props.pick
-            ? (props.pick.title ?? '素材を検索')
-            : props.embed
-              ? '埋め込む素材を検索'
-              : 'リンクするノートや素材を検索'
-        }
+        label={props.embed ? '埋め込む素材を選択' : 'リンク先を選択'}
+        badge={props.embed ? '埋め込み' : 'リンク'}
+        placeholder={props.embed ? '埋め込む素材を検索' : 'リンクするノートや素材を検索'}
         chips={q.chips().map((c) => ({ label: c.label, kind: chipKind(c) }))}
         onRemoveChip={q.removeChip}
         query={q.query()}
@@ -171,13 +136,6 @@ export function Picker(props: PickerProps) {
         wide={tiles()}
         hints={hints()}
         syntax="# タグ　@ 場所　. 種類　- 除外"
-        action={
-          <Show when={many()}>
-            <Button variant="primary" size="sm" disabled={!chosen().length} onClick={confirm}>
-              {chosen().length} 件を選択
-            </Button>
-          </Show>
-        }
         results={
           tiles() ? (
             <Tiles
@@ -187,8 +145,7 @@ export function Picker(props: PickerProps) {
               total={found().length}
               filters={q.typed()}
               selected={idx()}
-              checked={many() ? isChosen : undefined}
-              onPick={pick}
+              onPick={props.onPick}
               onFilter={q.commit}
             />
           ) : (

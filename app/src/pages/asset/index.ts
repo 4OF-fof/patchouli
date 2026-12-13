@@ -39,7 +39,7 @@ function assetList(lib: Library, from: View | undefined, it: Item) {
 export const assetPage: Page<AssetView> = definePage({
   kind: 'asset',
   label: (v, { lib }) => lib().byId.get(assetId(v))?.name ?? '素材',
-  icon: (v, { lib, linkPlugin }) => assetIcon(lib().byId.get(assetId(v)), lib(), linkPlugin),
+  icon: (v, { lib }) => assetIcon(lib().byId.get(assetId(v)), lib()),
   // 前後の並びは数千件になることがあるので書かず、開き直すときに来た画面から作り直す
   save: (v) => ({ s: 'asset', id: assetId(v) }),
   restore: (x, { lib, from }) => {

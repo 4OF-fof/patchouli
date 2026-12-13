@@ -2,12 +2,9 @@ import { Show, createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import type { Item } from '../../model/library'
 import { prefs } from '../../model/prefs'
-import { useFormats } from '../../plugins/formats'
-import { useItemUi } from '../../plugins/itemUi'
-import type { Fit } from '../../plugins/types'
+import type { Fit } from '../../model/format'
 import { clock } from '../PlayerBar/clock'
 import { createMediaState } from '../PlayerBar/media'
-import { type ScriptOptions, useScript } from '../PluginView/script'
 import styles from './HoverPreview.module.css'
 
 export interface HoverOptions {
@@ -15,40 +12,14 @@ export interface HoverOptions {
 }
 
 export function useHoverPreview() {
-  const formats = useFormats()
-  const host = useItemUi()
   return (it: Item, opts?: HoverOptions): (() => JSX.Element) | undefined => {
     if (!prefs().hoverPreview) return undefined
-    const f = it.note ? undefined : formats().get(it.ext)
     const src = it.src
-    const media =
-      it.media === 'video' && src
-        ? () => <VideoHover src={src} fit={it.fit} clock={opts?.clock} />
-        : it.media === 'audio' && src
-          ? () => <AudioHover src={src} wave={it.waveThumb ? it.thumb : undefined} fit={it.fit} clock={opts?.clock} />
-          : undefined
-    const make = host.ui
-    const ui = f?.module && f.plugin ? { plugin: f.plugin, module: f.module } : undefined
-    if (ui && make)
-      return () => {
-        const p = make(it, ui)
-        return (
-          <PluginHover
-            source={() => p}
-            pick={(mod, _, place) => mod.hover && ((el) => mod.hover?.(el, place(p.api)))}
-            fallback={media}
-          />
-        )
-      }
-    const link = host.link
-    if (f?.link && link)
-      return () => (
-        <PluginHover
-          source={() => link(it)}
-          pick={({ links }, p, place) => links?.hover && ((el) => links.hover?.(el, place(p.api)))}
-        />
-      )
-    return media
+    return it.media === 'video' && src
+      ? () => <VideoHover src={src} fit={it.fit} clock={opts?.clock} />
+      : it.media === 'audio' && src
+        ? () => <AudioHover src={src} wave={it.waveThumb ? it.thumb : undefined} fit={it.fit} clock={opts?.clock} />
+        : undefined
   }
 }
 
@@ -132,25 +103,5 @@ export function VideoHover(props: { src: string; fit?: Fit; clock?: boolean }) {
         <Progress at={at()} length={length()} clock={props.clock} />
       </Show>
     </span>
-  )
-}
-
-/** スクリプトが hover を書き出していないか、描くのに失敗したら fallback を出す。 */
-function PluginHover<S extends { url: string }>(
-  props: Pick<ScriptOptions<S>, 'source' | 'pick'> & { fallback?: () => JSX.Element },
-) {
-  let el!: HTMLSpanElement
-  const [fallen, setFallen] = createSignal(false)
-  useScript({
-    el: () => el,
-    source: () => props.source(),
-    pick: (mod, s, place) => props.pick(mod, s, place),
-    onDecline: () => setFallen(true),
-    onError: () => setFallen(true),
-  })
-  return (
-    <Show when={!fallen()} fallback={props.fallback?.()}>
-      <span ref={el} class={styles.root} data-ready="true" />
-    </Show>
   )
 }

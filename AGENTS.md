@@ -25,7 +25,6 @@
 - npm には公開しない。外部のプラグイン作成者は SDK を同梱した [patchouli-plugin-template](https://github.com/4OF-fof/patchouli-plugin-template) をコピーして使用する。
 - プラグインのドキュメントは別リポジトリのドキュメントサイト（`../patchouli-app/patchouli-docs/`）の `docs/plugins/` にある。
 - プラグインはライブラリの解釈だけを行う。`plugin.json` の `types` の `item`（`files`・`links`・`kinds`・`inspect`）に書いた形式のサムネイル・詳細・区間データなどを、権限を制限した WASM（`plugin.wasm`）が作る。
-- 旧画面（`app/src/`）は、SDK から外したスクリプトの仕組みの型を `app/src/plugins/sdk/` に持つ。旧画面と一緒に消す。
 
 ## ブランチとバージョン
 
@@ -45,8 +44,7 @@
 ## コードの規約
 
 - CSS は CSS Modules（`Name.module.css`）で記述する。グローバル CSS にしてよいのは `src/index.css`・`src/styles/tokens.css` と、ライブラリのトークンの初期値（`app/packages/*/tokens.css`）のみ。
-- 色・文字サイズ・間隔・角丸・影・重なりはトークンを使い、[docs/design.md](docs/design.md) の規則に従う。部品が使うものとプラグインに公開するものは `app/packages/ui/tokens.css`、動きは `app/packages/motion/tokens.css`、外郭が使うものは `app/packages/frame/tokens.css` が初期値を持つ。本体だけが使うものと、ライブラリの値の上書きは `src/styles/tokens.css` に書く。CSS を変えたら `node scripts/check-css.ts` で確かめる。
-- トークンのうちプラグインに公開する分を変えたら、`docs/design.md`・ドキュメントサイトのスクリプトのページ（`../patchouli-app/patchouli-docs/docs/plugins/reference/script.md`）・`app/src/plugins/sdk/index.ts` の `Token` 型をそろえる。
+- 色・文字サイズ・間隔・角丸・影・重なりはトークンを使い、[docs/design.md](docs/design.md) の規則に従う。部品が使うものは `app/packages/ui/tokens.css`、動きは `app/packages/motion/tokens.css`、外郭が使うものは `app/packages/frame/tokens.css` が初期値を持つ。本体だけが使うものと、ライブラリの値の上書きは `src/styles/tokens.css` に書く。CSS を変えたら `node scripts/check-css.ts` で確かめる。
 - `app/packages/` のライブラリ（外郭の `frame`、部品の `ui`、動きの `motion` など）は、あとで切り出せるように `@patchouli/<名前>` の別名で読み込む。別名は `tsconfig.app.json` の `paths` と `vite.config.ts` の `resolve.alias` にそろえて書く。ライブラリから本体のコード（`app/src/`）は参照しない。ライブラリどうしは `frame` → `ui` → `motion` の向きにだけ参照する。`frame` は Tauri を参照してよい。
 - 外郭（`frame`）は窓の骨組み・窓のボタン・サイドバー・帯・タブ・ペイン分割・別ウィンドウを持つ。中身は props や slot で本体から渡す。
 - 部品に窓（`HostProvider`）を渡す処理は `frame` にまとめ、窓ごとの `HostProvider` は `frame` が置く。部品と外郭への外のページの受け渡しは、本体の `src/index.tsx` が最初の描画より前に `frame` の `connect` を 1 回呼んで行う。

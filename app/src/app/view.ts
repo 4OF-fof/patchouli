@@ -1,17 +1,8 @@
 import type { Accessor } from 'solid-js'
-import type { IconRef } from '@patchouli/ui'
-import type { ScreenStart } from '../model/prefs'
 import { PAGES, type View, pageOf } from '../pages'
 import type { PageEnv } from '../shell/page'
 
 export type { View } from '../pages'
-
-/** プラグインが足す画面。 */
-export interface AppScreen {
-  key: ScreenStart
-  label: string
-  icon: IconRef
-}
 
 export interface Tab {
   id: number
@@ -45,18 +36,14 @@ const FAMILY: Record<View['s'], string> = {
   entry: 'asset',
   note: 'note',
   web: 'web',
-  screen: 'screen',
   tidy: 'tidy',
   trash: 'trash',
   settings: 'manage',
-  plugins: 'manage',
-  plugin: 'manage',
-  tool: 'manage',
   blank: 'blank',
 }
 
-/** 画面の系統。プラグインの画面は、プラグインごとに分ける */
-const familyOf = (v: View) => (v.s === 'screen' ? `screen:${v.plugin}` : FAMILY[v.s])
+/** 画面の系統。 */
+const familyOf = (v: View) => FAMILY[v.s]
 
 /** from の画面の中で to を開いたとき、その場で進むか。違う系統なら重ねて表示（Peek）で開く。空のタブからはいつも進む */
 export const sameFamily = (from: View | undefined, to: View) =>

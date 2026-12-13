@@ -1,10 +1,9 @@
 /*
  * 部品のトークンの初期値。決まりと使い分けは docs/design.md。
  * 使う側が :root で書けば上書きできるよう、:where で詳細度を 0 にする。ライトの値を変えるときは :root[data-theme='light'] に書く。
- * 「公開」の節はプラグインのスクリプトからも使えるため、名前を変えるときはドキュメントサイト（patchouli-docs）の docs/plugins/reference/script.md と SDK の Token も変える。
  */
 
-/* 公開：配色で変えられる色 */
+/* 配色で変えられる色 */
 :where(:root) {
   --stage: oklch(0.191 0 0);
   --side: oklch(0.218 0 0);
@@ -52,7 +51,7 @@
   color-scheme: light;
 }
 
-/* 公開：上の色から作る色。文字は ink（濃い側）と muted、線と札は面（paper）へ寄せて作るので、ライトでも同じ式で向きが合う */
+/* 上の色から作る色。文字は ink（濃い側）と muted、線と札は面（paper）へ寄せて作るので、ライトでも同じ式で向きが合う */
 :where(:root) {
   --ink-2: color-mix(in oklch, var(--ink) 72%, var(--muted));
   --ink-3: color-mix(in oklch, var(--ink) 30%, var(--muted));
@@ -78,7 +77,7 @@
   --base07: color-mix(in oklch, var(--ink) 65%, black);
 }
 
-/* 内部：部品だけが使う色 */
+/* 部品だけが使う色 */
 :where(:root) {
   --raised: var(--card);
   --accent-strong: color-mix(in oklch, var(--accent) 57%, var(--paper));
@@ -105,7 +104,7 @@
   --danger-line: color-mix(in oklch, var(--danger) 35%, transparent);
 }
 
-/* 公開：影と暗幕 */
+/* 影と暗幕 */
 :where(:root) {
   --scrim: rgb(10 10 10 / 0.62);
   --shadow-popover: 0 12px 32px rgb(0 0 0 / 0.5);
@@ -117,7 +116,7 @@
   --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.16);
 }
 
-/* 公開：文字・間隔・高さ・角丸 */
+/* 文字・間隔・高さ・角丸 */
 :where(:root) {
   --f-sans: 'Noto Sans JP Variable', 'Hiragino Sans', 'Yu Gothic', system-ui, sans-serif;
   --f-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
@@ -145,7 +144,7 @@
   --radius-full: 999px;
 }
 
-/* 内部：文字の太さと行の高さ・大きさ・待ち時間 */
+/* 文字の太さと行の高さ・大きさ・待ち時間 */
 :where(:root) {
   --fw-regular: 400;
   --fw-medium: 500;

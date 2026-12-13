@@ -1,5 +1,5 @@
 import type { ArchiveEntry, ArchiveThumb } from '../backend/types'
-import type { FormatInfo } from '../plugins/types'
+import type { FormatInfo } from './format'
 import { ICON_RATIO, type Item, NOTE_EXT, frameRatio } from './library'
 
 /** アーカイブの中のファイル。ライブラリの項目ではないので、編集はできない。 */

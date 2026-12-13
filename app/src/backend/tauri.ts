@@ -15,43 +15,9 @@ import {
 } from './stored'
 import type { TextChange, Thumbnail } from '../model/library'
 import type { Hit } from '../model/search'
-import type {
-  CodeInfo,
-  Fit,
-  FormatInfo,
-  ItemDetails,
-  ItemView,
-  LinkInfo,
-  Media,
-  MenuGroup,
-  MenuOutput,
-  NotesInfo,
-  Part,
-  PluginReport,
-  PluginSource,
-  ScreenInfo,
-  ScriptInfo,
-  SettingValue,
-  SlashInfo,
-  UiRef,
-} from '../plugins/types'
-import type {
-  CallOptions,
-  Caller,
-  Detail,
-  FetchInit,
-  Fetched,
-  LinkApi,
-  ModelsState,
-  OwnApi,
-  PageApi,
-} from '../plugins/sdk'
-import { type OpCall, opsOf, ownedOps } from '../plugins/ops'
-import { type Page, handlerOf, isSiteIcon } from '../plugins/links'
-import { type UiApi, type UiItem, type UiModule, loadUi, onScriptError, setScriptStamps } from '../plugins/ui'
-import { type IconSet, onMissingIcon, pluginIcon, setPluginIcons } from '../plugins/icons'
-import { isFolderItem, splitType } from '../model/folder'
-import type { IconRef } from '@patchouli/ui'
+import type { Fit, FormatInfo, ItemDetails, ItemView, Media } from '../model/format'
+import { type Page, isSiteIcon } from '../model/link'
+import { isFolderItem } from '../model/folder'
 import type {
   ArchiveActions,
   ArchiveEntry,
@@ -64,18 +30,13 @@ import type {
   ContentHit,
   AppSettings,
   Deleted,
-  Developer,
+  Detail,
   Dropped,
   FileDrag,
-  HookFailed,
+  FolderFile,
   InspectSection,
   ItemFilters,
-  JobActions,
-  JobFailed,
-  JobStatus,
   KnownLibrary,
-  PluginLogActions,
-  MenuResult,
   PluginWork,
   ThumbApplied,
   PageAt,
@@ -83,7 +44,6 @@ import type {
   RemoteStatus,
   Suggestions,
   Trashed,
-  UnusedPlugin,
 } from './types'
 
 type TauriItem = StoredItem & { file: string; thumb?: string; standardThumb?: string }
@@ -106,30 +66,9 @@ const urlsOf = (it: TauriItem): ItemUrls => {
   }
 }
 
-/** then は、スクリプトが mount を書き出していないときに出すもの。 */
-type TauriView =
-  | { kind: 'image' | 'video' | 'audio' | 'decoded' }
-  | { kind: 'ui'; plugin: string; module: string; then?: TauriView }
-  | { kind: 'link'; url: string }
+type TauriView = { kind: 'image' | 'video' | 'audio' | 'decoded' } | { kind: 'link'; url: string }
 
-/** コードブロックの言語ごとに描くもの。src-tauri/core/src/plugin/mod.rs の CodeInfo と合わせる。 */
-interface TauriCode {
-  lang: string
-  plugin: string
-  wasm: boolean
-  module?: string
-}
-
-type TauriLibrary = StoredLibrary<TauriItem> & {
-  secret: boolean
-  links: LinkInfo[]
-  scripts: ScriptInfo[]
-  icons: IconSet[]
-  notes: { code: TauriCode[] }
-}
-
-const pluginUrl = (plugin: string, path: string) =>
-  convertFileSrc('', 'plugin') + [plugin, ...path.split('/')].map(encodeURIComponent).join('/')
+type TauriLibrary = StoredLibrary<TauriItem> & { secret: boolean }
 
 /**
  * 起動の途中から届く知らせ。受け取る画面ができるまで溜めておき、できたら溜めた分から順に渡す。
@@ -162,166 +101,16 @@ function heldStream<T>() {
 const asciiJson = (v: unknown) =>
   JSON.stringify(v).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
-/** フォルダの種類の表示。スクリプトの kinds から読む。assets は拡張フォルダの種類。 */
-interface Kind extends UiRef {
-  label: string
-  icon: IconRef
-  assets: boolean
-}
-
-/** スクリプトの書き出しから読む、画面・カード・/ メニューの項目。読めないスクリプトは飛ばす。 */
-async function fromScripts(scripts: ScriptInfo[]) {
-  const mods = new Map<string, UiModule>()
-  await Promise.all(
-    scripts.map(async (s) => {
-      try {
-        mods.set(s.plugin, await loadUi(pluginUrl(s.plugin, s.module)))
-      } catch (e) {
-        console.warn(`スクリプトを読めない: ${s.name}`, e)
-      }
-    }),
-  )
-  const modOf = (s: ScriptInfo, t: ScriptInfo['types'][number]) =>
-    s.types.includes(t) ? mods.get(s.plugin) : undefined
-  const screens = scripts.flatMap((s): ScreenInfo[] =>
-    Object.entries(mods.get(s.plugin)?.screens ?? {}).map(([id, d]): ScreenInfo => {
-      const base = { id, label: d.label, icon: pluginIcon(s.plugin, d.icon), plugin: s.plugin, module: s.module }
-      if (typeof d.folder === 'string' && d.folder)
-        return { ...base, app: false, tab: false, folder: `${s.plugin}/${d.folder}` }
-      return {
-        ...base,
-        app: d.app ?? true,
-        tab: d.tab ?? true,
-        ...(typeof d.folderMenu === 'string' && d.folderMenu && { folderMenu: d.folderMenu }),
-      }
-    }),
-  )
-  // フォルダの素材と拡張フォルダの種類の表示名とアイコン。kinds に書いた順で、書いていない種類は後ろに種類の名前で並べる
-  const kinds = new Map(
-    scripts.flatMap((s) => {
-      const mod = modOf(s, 'item')
-      if (!mod) return []
-      const folders = new Set(s.folders ?? [])
-      const handles = new Set([...(s.items ?? []), ...folders])
-      const named = Object.keys(mod.kinds ?? {}).filter((k) => handles.has(k))
-      return [...new Set([...named, ...handles])].map((k): [string, Kind] => {
-        const d = mod.kinds?.[k]
-        return [
-          `${s.plugin}/${k}`,
-          {
-            label: d?.label ?? k,
-            icon: pluginIcon(s.plugin, d?.icon),
-            assets: folders.has(k),
-            plugin: s.plugin,
-            module: s.module,
-          },
-        ]
-      })
-    }),
-  )
-  const slash = scripts.flatMap((s): SlashInfo[] =>
-    (modOf(s, 'note')?.slash ?? []).map((i) => ({
-      plugin: s.plugin,
-      label: i.label,
-      icon: pluginIcon(s.plugin, i.icon),
-      keys: i.keys ?? '',
-      insert: i.insert,
-    })),
-  )
-  /** スクリプトがその言語の code を書き出していればスクリプトが、なければ WASM が描く。 */
-  const codeOf = (c: TauriCode): CodeInfo[] => {
-    if (c.module && mods.get(c.plugin)?.code?.[c.lang])
-      return [{ lang: c.lang, plugin: c.plugin, by: 'script', module: c.module }]
-    return c.wasm ? [{ lang: c.lang, plugin: c.plugin, by: 'wasm' }] : []
-  }
-  /** links のスクリプトが書き出しているもの。 */
-  const linkOf = (l: LinkInfo): ShownLink => {
-    const fns = mods.get(l.plugin)?.links ?? {}
-    return { ...l, parts: LINK_PARTS.flatMap(([p, fn]) => (typeof Reflect.get(fns, fn) === 'function' ? [p] : [])) }
-  }
-  const inspects = new Map(
-    scripts.flatMap((s): [string, ShownInspect][] => {
-      const i = modOf(s, 'item')?.inspect
-      return i ? [[s.plugin, { label: i.label, ui: { plugin: s.plugin, module: s.module } }]] : []
-    }),
-  )
-  /** 一覧のカードの画像を描く thumb を書き出しているプラグイン。ファイルとフォルダの素材で使う。 */
-  const thumbs = new Set(scripts.flatMap((s) => (typeof modOf(s, 'item')?.thumb === 'function' ? [s.plugin] : [])))
-  return { screens, kinds, slash, codeOf, linkOf, inspects, thumbs }
-}
-
-/** スクリプトが inspect を書き出しているプラグインの、節の見出しと描くもの。 */
-interface ShownInspect {
-  label?: string
-  ui: UiRef
-}
-
 /** src-tauri/core/src/plugin/inspect.rs の Section と合わせる。 */
 interface TauriInspection {
   plugin: string
   name: string
   rows: Detail[]
-  data?: string
 }
-
-/** 受け持つものと、links の書き出しの名前。 */
-const LINK_PARTS: readonly [Part, string][] = [
-  ['view', 'mount'],
-  ['hover', 'hover'],
-  ['embed', 'embed'],
-]
-
-/** URL のホスト名ごとに受け持つプラグインと、そのスクリプトが書き出しているもの。 */
-type ShownLink = LinkInfo & { parts: Part[] }
 
 const at = (p: { x: number; y: number }) => ({ x: p.x / devicePixelRatio, y: p.y / devicePixelRatio })
 
-/** 素材の画面のスクリプトから WASM の call を呼ぶ。plugin は依存先を呼ぶときのプラグイン。 */
-const callerOf = <M extends object>(item: UiItem, plugin?: string): Caller<M> => ({
-  call: async (method: string, ...args: unknown[]) => {
-    const r = await invoke<string>('plugin_call', {
-      id: item.id,
-      plugin,
-      method,
-      args: JSON.stringify(args[0] ?? null),
-    })
-    return r === '' ? undefined : JSON.parse(r)
-  },
-})
-
-/** 頭の 4 バイトが見出しの JSON の長さで、JSON、中身と続く形。src-tauri/core/src/framed.rs と合わせる。 */
-const framed = (head: unknown, body: Uint8Array) => {
-  const json = new TextEncoder().encode(JSON.stringify(head))
-  const out = new Uint8Array(4 + json.length + body.length)
-  new DataView(out.buffer).setUint32(0, json.length, true)
-  out.set(json, 4)
-  out.set(body, 4 + json.length)
-  return out
-}
-
-/** src-tauri/core/src/plugin/api/call.rs の plugin_fetch と合わせる。 */
-const fetchVia = async (plugin: string, url: string, init: FetchInit = {}): Promise<Fetched> => {
-  const sent = typeof init.body === 'string' ? new TextEncoder().encode(init.body) : (init.body ?? new Uint8Array())
-  const ask = {
-    plugin,
-    url,
-    method: init.method ?? 'GET',
-    headers: Object.entries(init.headers ?? {}),
-    timeout: init.timeout,
-  }
-  const b = new Uint8Array(await invoke<ArrayBuffer>('plugin_fetch', framed(ask, sent)))
-  const n = new DataView(b.buffer, b.byteOffset, 4).getUint32(0, true)
-  const head: { status: number; url: string; type?: string; headers: Record<string, string> } = JSON.parse(
-    new TextDecoder().decode(b.subarray(4, 4 + n)),
-  )
-  return { ...head, body: b.slice(4 + n) }
-}
-
-const op: OpCall = (method, params) => invoke('run_op', { method, params })
-const ops = opsOf(op)
-
-const setSetting = (plugin: string, key: string, value: SettingValue) =>
-  invoke<void>('set_plugin_setting', { id: plugin, key, value })
+const op = <T>(method: string, params: unknown) => invoke<T>('run_op', { method, params })
 
 /** event で届く値を渡す。返す関数を呼んだら、外し終える前に届いたものも渡さない。 */
 // T は event で届く値の型で、呼ぶ側が書く
@@ -397,73 +186,7 @@ const reread =
     }
   }
 
-const jobs: JobActions = {
-  list: () => invoke<JobStatus[]>('jobs'),
-  stop: (id) => invoke('stop_job', { id }),
-  onChange: (fn) => listenLive<JobStatus[]>('plugin-jobs', fn),
-  watch: watched<JobStatus[]>('jobs', 'plugin-jobs'),
-  onFailed: (fn) => listenLive<JobFailed>('job-failed', fn),
-}
-
-const pluginLogs: PluginLogActions = {
-  list: (plugin) => invoke('plugin_logs', { plugin }),
-  clear: (plugin) => invoke('clear_plugin_logs', { plugin }),
-  onAdded: (fn) => listenLive<string[]>('plugin-logs', fn),
-}
-
-/** pluginUrl で作った URL のプラグインの ID。 */
-const pluginOfUrl = (url: string) => {
-  const base = convertFileSrc('', 'plugin')
-  if (!url.startsWith(base)) return undefined
-  const id = url.slice(base.length).split(/[/?]/)[0]
-  return id ? decodeURIComponent(id) : undefined
-}
-
-const pageApi = (plugin: string): Pick<PageApi, 'call' | 'jobs' | 'models'> => {
-  const mine = (all: JobStatus[]) => all.filter((j) => j.plugin === plugin)
-  return {
-    call: async (method: string, args?: unknown, opts?: CallOptions) => {
-      const r = await invoke<string>('page_call', {
-        plugin,
-        method,
-        args: JSON.stringify(args ?? null),
-        items: opts?.items ?? [],
-        place: opts?.place ?? null,
-      })
-      return r === '' ? undefined : JSON.parse(r)
-    },
-    jobs: {
-      start: (name, args, place, opts) =>
-        invoke<number>('start_job', {
-          plugin,
-          name,
-          args: JSON.stringify(args ?? null),
-          place: place ?? {},
-          opts: { lane: opts?.lane ?? null, items: opts?.items ?? [], priority: opts?.priority ?? 'normal' },
-        }),
-      stop: (id) => jobs.stop(id),
-      list: async () => mine(await jobs.list()),
-      onChange: (fn) => jobs.onChange((all) => fn(mine(all))),
-    },
-    models: {
-      state: () => invoke<ModelsState>('plugin_models', { plugin }),
-      download: () => invoke<void>('download_plugin_models', { plugin }),
-      cancel: () => invoke<void>('cancel_plugin_models', { plugin }),
-      onChange: (fn) =>
-        listenLive<ModelsState & { plugin: string }>('plugin-models', (p) => {
-          if (p.plugin === plugin) fn(p)
-        }),
-    },
-  }
-}
-
 export function tauriBackend(): Backend {
-  onScriptError((url, e) => {
-    const plugin = pluginOfUrl(url)
-    const text = e instanceof Error ? (e.stack ?? e.message) : String(e)
-    if (plugin) invoke('plugin_log', { plugin, text: `スクリプト：${text}` }).catch(() => {})
-  })
-  onMissingIcon((plugin, text) => void invoke('plugin_log', { plugin, text }).catch(() => {}))
   const thumbs = heldStream<[string, Thumbnail]>()
   const sendThumb = (id: string, t: Thumbnail) => thumbs.send([id, t])
   let listening: Promise<unknown> | undefined
@@ -507,75 +230,14 @@ export function tauriBackend(): Backend {
   let listeningOpens: Promise<unknown> | undefined
   const listenOpens = () => (listeningOpens ??= listen<string>('remote-open', (e) => opens.send(e.payload)))
   let formats = new Map<string, FormatInfo>()
-  let links = new Map<string, ShownLink>()
-  let notes: NotesInfo = { code: [], slash: [] }
-  let inspects = new Map<string, ShownInspect>()
   // 前に開いていた画面が出した外のページは、読み直すと持ち主がいなくなる
   void invoke('browser_close_all').catch((e: unknown) => console.warn('外のページを閉じられない', e))
 
   // 落としたもののパスは画面に渡さず、取り込むときまでここで持つ
   let dropped: string[] = []
 
-  const ownApi = (plugin: string): OwnApi => {
-    const settings = () => invoke<Record<string, SettingValue>>('plugin_settings', { plugin })
-    const getData = async (key: string) => (await invoke<string | null>('plugin_data', { plugin, key })) ?? undefined
-    return {
-      ...ownedOps(ops, plugin),
-      settings,
-      watchSettings: reread(settings, (load) =>
-        listen<string[]>('plugin-settings', (e) => e.payload.includes(plugin) && load()),
-      ),
-      setSetting: (key, value) => setSetting(plugin, key, value),
-      getData,
-      watchData: (key, fn) =>
-        reread(
-          () => getData(key),
-          (load) => listen<Record<string, string[]>>('plugin-data', (e) => e.payload[plugin]?.includes(key) && load()),
-        )(fn),
-      setData: (key, value) => invoke('set_plugin_data', { plugin, key, value: value ?? null }),
-      // 描いた画面の音と見えているかは、置いたタブのものに PluginView が差し替える
-      setPlaying: () => {},
-      shown: () => true,
-      onShownChange: () => () => {},
-    }
-  }
-
-  const uiApi = (item: UiItem, plugin: string): UiApi => ({
-    item,
-    read: async (offset, length) =>
-      new Uint8Array(await invoke<ArrayBuffer>('plugin_read', { id: item.id, offset, length })),
-    ...callerOf(item),
-    plugin: (dep) => callerOf(item, dep),
-    ...ownApi(plugin),
-  })
-
-  const linkApi = (url: string, plugin: string): LinkApi => ({
-    url,
-    fetch: (u, init) => fetchVia(plugin, u, init),
-    ...ownApi(plugin),
-  })
-
   const LINK_THUMB_MAX = 64
   const linkThumbs = new Map<string, Promise<Blob | undefined>>()
-
-  interface MenuDone {
-    output: MenuOutput | null
-    copy: string | null
-    items: TauriItem[]
-    saved?: string
-    failed: string[]
-  }
-
-  const menuResultOf = (d: MenuDone): MenuResult => {
-    const now = new Date()
-    return {
-      output: d.output ?? undefined,
-      copy: d.copy ?? undefined,
-      items: d.items.map((it) => toItem(it, now, formats, urlsOf(it))),
-      saved: d.saved,
-      failed: d.failed,
-    }
-  }
 
   let suggestions: Suggestions | undefined
   const suggestionSubs = new Set<(s: Suggestions) => void>()
@@ -589,43 +251,8 @@ export function tauriBackend(): Backend {
   const openedOf = async (s: TauriLibrary) => {
     sealed = s.secret
     root = s.root
-    setPluginIcons(s.icons)
-    setScriptStamps(new Map(s.scripts.map((x) => [pluginUrl(x.plugin, x.module), x.stamp])))
-    const from = await fromScripts(s.scripts)
-    // フォルダの種類は kinds に書いた順に並べ、拡張フォルダの種類も種類の表示と詳細表示のために入れる
-    const rank = new Map([...from.kinds.keys()].map((k, i) => [k, i]))
-    const rankOf = (ext: string) => rank.get(ext) ?? rank.size
-    const folders = [...from.kinds].flatMap(([ext, k]): FormatInfo[] =>
-      k.assets
-        ? [
-            {
-              ext,
-              plugin: k.plugin,
-              name: k.label,
-              icon: k.icon,
-              thumbnail: false,
-              module: k.module,
-              assets: true,
-            },
-          ]
-        : [],
-    )
-    formats = new Map(
-      [...s.formats, ...folders]
-        .toSorted((a, b) => rankOf(a.ext) - rankOf(b.ext))
-        .map((f) => {
-          if (f.assets) return [f.ext, f]
-          const drawn = !!f.plugin && !!f.module && from.thumbs.has(f.plugin)
-          const g = drawn ? { ...f, scriptThumb: true } : f
-          if (!isFolderItem(f.ext)) return [f.ext, g]
-          const k = from.kinds.get(f.ext)
-          return [f.ext, { ...g, name: k?.label ?? splitType(f.ext).kind, ...(k && { icon: k.icon }) }]
-        }),
-    )
-    links = new Map(s.links.map((l) => [l.host, from.linkOf(l)]))
-    notes = { code: s.notes.code.flatMap(from.codeOf), slash: from.slash }
-    inspects = from.inspects
-    return { ...toOpened({ ...s, formats: [...formats.values()] }, new Date(), urlsOf), screens: from.screens }
+    formats = new Map(s.formats.map((f) => [f.ext, f]))
+    return toOpened(s, new Date(), urlsOf)
   }
   let archiveJob = 0
   const archiveThumbs = new Map<number, (t: ArchiveThumb) => void>()
@@ -700,18 +327,9 @@ export function tauriBackend(): Backend {
     },
     pluginWork: () => invoke<PluginWork>('plugin_work'),
     watchWork: watched<PluginWork>('plugin_work', 'work'),
-    onHookFailed: (fn) => listenLive<HookFailed>('hook-failed', fn),
-    jobs,
-    pluginLogs,
-    async stopPluginWork(part) {
-      if (part === 'hook') return invoke('stop_hooks')
-      await invoke('stop_plugin_work', { part: part ?? null })
-    },
+    stopPluginWork: (part) => invoke('stop_plugin_work', { part: part ?? null }),
     openedItems: (ids) => void invoke('opened_items', { ids }),
     seenItems: (ids) => void invoke('seen_items', { ids }),
-    async reloadPlugins(wait) {
-      return openedOf(await invoke<TauriLibrary>('reload_plugins', { wait }))
-    },
     async saveItem(id, patch) {
       const r = await invoke<{ item: TauriItem | null; external: boolean }>('save_item', { id, patch })
       if (r.external && r.item) return { external: true, item: toItem(r.item, new Date(), formats, urlsOf(r.item)) }
@@ -723,7 +341,6 @@ export function tauriBackend(): Backend {
         body: string
         changes: TextChange[]
         copy: TauriItem | null
-        dropped: string | null
         item: TauriItem | null
       }>('sync_note', { id, base, body })
       const item = (it: TauriItem | null) => (it ? toItem(it, new Date(), formats, urlsOf(it)) : undefined)
@@ -731,7 +348,6 @@ export function tauriBackend(): Backend {
         body: r.body,
         changes: r.changes,
         copy: item(r.copy),
-        dropped: r.dropped ?? undefined,
         item: item(r.item),
       }
     },
@@ -744,7 +360,6 @@ export function tauriBackend(): Backend {
       const it = await invoke<TauriItem>('rename_item', { id, name })
       return toItem(it, new Date(), formats, urlsOf(it))
     },
-    noteLeft: (id) => invoke('note_left', { id }),
     deleteItems: (ids) => invoke<Deleted[]>('delete_items', { ids }),
     pickThumb: (id) => invoke<ThumbApplied | null>('pick_custom_thumb', { id }),
     pasteThumb: (id) => invoke<ThumbApplied>('paste_custom_thumb', { id }),
@@ -801,13 +416,6 @@ export function tauriBackend(): Backend {
     tidy: {
       usage: () => invoke<CacheUsage>('cache_usage'),
       clear: (kind) => invoke('clear_cache', { kind }),
-      unusedPlugins: () => invoke<UnusedPlugin[]>('unused_plugins'),
-      removeUnusedPlugins: () => invoke('remove_unused_plugins'),
-    },
-    developer: {
-      get: () => invoke<Developer>('developer'),
-      set: (developer) => invoke('set_developer', { developer }),
-      pick: async (kind) => (await invoke<string | null>('pick_dev_path', { repo: kind === 'repo' })) ?? undefined,
     },
     appSettings: {
       get: () => invoke<AppSettings>('app_settings'),
@@ -914,45 +522,20 @@ export function tauriBackend(): Backend {
     onThumbnail: (cb) => thumbs.on(([id, t]) => cb(id, t)),
     onChanged: changes.on,
     folders: {
-      create: (type, name, place) => ops.folders.create({ type, name, folder: place.folder ?? undefined }),
       createItem: async (type, name, place) =>
-        (await ops.items.create({ type, name, folder: place.folder ?? undefined })).id,
+        (await op<{ id: string }>('items.create', { type, name, folder: place.folder ?? undefined })).id,
     },
     async folderInside(id) {
-      const { files } = await ops.items.files({ id })
+      const { files } = await op<{ files: FolderFile[] }>('items.files', { id })
       // 秘匿ライブラリのファイルのパスは取れないので、画像は出さない
       const dir = sealed ? undefined : await invoke<string>('item_path', { id })
       if (!dir) return { files }
       const sep = root.includes('\\') ? '\\' : '/'
       return { files, url: (path, stamp) => `${fileSrc([dir, ...path.split('/')].join(sep))}?v=${stamp}` }
     },
-    plugins: async () => {
-      const r = await invoke<PluginReport>('plugins')
-      return r
-    },
-    pluginActions: {
-      pickZip: async () => (await invoke<string | null>('pick_plugin')) ?? undefined,
-      prepare: (source: PluginSource) => invoke('prepare_plugin', { source }),
-      prepareUpdate: (id, tag) => invoke('prepare_update', { id, tag: tag ?? null }),
-      commit: (token) => invoke('commit_plugin', { token }),
-      cancel: (token) => invoke('cancel_plugin', { token }),
-      latest: (id) => invoke('plugin_latest', { id }),
-      setPrerelease: (id, prerelease) => invoke('set_plugin_prerelease', { id, prerelease }),
-      remove: (id) => invoke('remove_plugin', { id }),
-      setEnabled: (id, dev, enabled) => invoke('set_plugin_enabled', { id, dev, enabled }),
-      setSetting,
-      setChoice: (kind, value, plugin) => invoke('set_plugin_choice', { kind, value, plugin: plugin ?? null }),
-    },
     async itemView(id) {
       const viewOf = async (v: TauriView | null): Promise<ItemView | null> => {
         if (!v) return null
-        if (v.kind === 'ui') {
-          const url = pluginUrl(v.plugin, v.module)
-          const mod = await loadUi(url).catch((e: unknown) => console.warn('スクリプトを読めない', e))
-          const then = v.then
-          if (!then) return { kind: 'ui', plugin: v.plugin, url }
-          return mod && !mod.mount ? viewOf(then) : { kind: 'ui', plugin: v.plugin, url, fallback: () => viewOf(then) }
-        }
         if (v.kind === 'link') return { kind: 'link', url: v.url }
         if (v.kind !== 'decoded') return { kind: v.kind }
         const png = await invoke<ArrayBuffer>('item_decoded', { id })
@@ -964,10 +547,7 @@ export function tauriBackend(): Backend {
     onDetails: (fn) => listenLive<{ id: string; rows: ItemDetails['rows'] }>('item-details', (p) => fn(p.id, p.rows)),
     async itemInspections(id) {
       const got = await invoke<TauriInspection[]>('item_inspections', { id })
-      return got.map(({ name, ...s }): InspectSection => {
-        const i = inspects.get(s.plugin)
-        return { ...s, label: i?.label ?? name, ...(i && { ui: i.ui }) }
-      })
+      return got.map(({ name, ...s }): InspectSection => ({ ...s, label: name }))
     },
     // すべての値を読み終えるまでに届いた知らせは、読んだ値に重ねるために取っておく
     watchFilters(fn) {
@@ -1011,34 +591,11 @@ export function tauriBackend(): Backend {
     get itemPath() {
       return sealed ? undefined : (id: string) => invoke<string>('item_path', { id })
     },
-    itemMenu: (ids) => invoke<MenuGroup[]>('item_menu', { ids }),
-    runItemMenu: async (ids, plugin, entry) =>
-      menuResultOf(await invoke<MenuDone>('run_item_menu', { ids, plugin, entry })),
     async waveform(id) {
       const wave = new Uint8Array(await invoke<ArrayBuffer>('waveform', { id }))
       return wave.length > 0 ? wave : null
     },
-    uiApi,
-    ownApi,
-    pageApi,
-    op,
-    notes: () => notes,
-    async renderCode(plugin, lang, source) {
-      const b = new Uint8Array(await invoke<ArrayBuffer>('render_code', { plugin, lang, source }))
-      // Rust は PNG をそのまま、SVG を UTF-8 で返す。PNG の先頭の 0x89 は UTF-8 の文字の先頭にならない
-      return b[0] === 0x89 ? { png: b } : { svg: new TextDecoder().decode(b) }
-    },
-    pluginFetch: fetchVia,
-    uiUrl: (ui) => pluginUrl(ui.plugin, ui.module),
-    linkPlugin: (url) => handlerOf(links, url)?.plugin,
-    linkOf(url, part) {
-      const h = handlerOf(links, url)
-      return {
-        url,
-        ui: h?.parts.includes(part) ? { url: pluginUrl(h.plugin, h.module), api: linkApi(url, h.plugin) } : undefined,
-        page: () => invoke<Page>('link_page', { url }),
-      }
-    },
+    linkPage: (url) => invoke<Page>('link_page', { url }),
     linkThumb(url) {
       let t = linkThumbs.get(url)
       if (t) {

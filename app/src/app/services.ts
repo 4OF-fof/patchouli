@@ -4,7 +4,7 @@ import type { createBackground } from './background'
 import type { createEdits } from './edits'
 import type { createNavigation } from './navigation'
 import type { createNotice } from './notice'
-import type { createPlugins } from './plugins'
+import type { createItemActions } from './itemActions'
 import type { LibraryRead } from './state'
 import type { View, createViews } from './view'
 
@@ -42,8 +42,6 @@ export type PageBackend = Pick<
   | 'itemInspections'
   | 'folderInside'
   | 'archive'
-  | 'uiUrl'
-  | 'ownApi'
   | 'sealed'
   | 'openItemDefault'
   | 'revealItem'
@@ -53,13 +51,9 @@ export type PageBackend = Pick<
   | 'exportItems'
   | 'appSettings'
   | 'autoTag'
-  | 'developer'
   | 'remote'
   | 'startup'
   | 'tidy'
-  | 'plugins'
-  | 'pluginActions'
-  | 'pluginLogs'
 > & { tagDecisions?: Pick<TagDecisions, 'suggestTags'> }
 
 export interface Services {
@@ -70,7 +64,7 @@ export interface Services {
   nav: ReturnType<typeof createNavigation>
   edits: ReturnType<typeof createEdits>
   notice: ReturnType<typeof createNotice>
-  plugins: ReturnType<typeof createPlugins>
+  items: ReturnType<typeof createItemActions>
   background: ReturnType<typeof createBackground>
   pins: Pins
 }
@@ -93,6 +87,6 @@ export const useViews = () => need('views')
 export const useNav = () => need('nav')
 export const useEdits = () => need('edits')
 export const useNotify = () => need('notice')
-export const usePlugins = () => need('plugins')
+export const useItemActions = () => need('items')
 export const useBackground = () => need('background')
 export const usePins = () => need('pins')

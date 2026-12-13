@@ -2,13 +2,8 @@ import { entryId } from '../model/archive'
 import { type Item, type Library, buildLibrary, emptyFolder, emptyNote } from '../model/library'
 import { searchSample, withBody } from './notes'
 import { SIDEBAR_PINS, SMART_FOLDERS, sampleBodies, sampleLibrary } from './samples/library'
-import { BUILTIN_ICONS, BUILTIN_LINKS, BUILTIN_NOTES, builtinReport } from '../plugins/builtin'
-import { handlerOf } from '../plugins/links'
-import { setPluginIcons } from '../plugins/icons'
-import { NO_OPS } from '../plugins/ops'
-import type { Media } from '../plugins/types'
+import type { Media } from '../model/format'
 import { sampleSpec } from './samples/spec'
-import type { SettingValue } from '../plugins/sdk'
 import type { Backend, Deleted, ListDiff, Trashed } from '../backend/types'
 
 const MEDIA: readonly Media[] = ['image', 'video', 'audio']
@@ -20,7 +15,6 @@ const applied = (list: string[], d: ListDiff) => [
 
 /** 開発時に Tauri の外で開く見本。書き換えは覚えておくだけで、ファイルには書かない。 */
 export function sampleBackend(): Backend {
-  setPluginIcons(BUILTIN_ICONS)
   let n = 0
   const lib = sampleLibrary()
   const bodies = sampleBodies()
@@ -45,19 +39,6 @@ export function sampleBackend(): Backend {
     for (const fn of trashWatchers) fn(trashList())
   }
   const imported = new Map<string, Media | undefined>()
-  const data = new Map<string, string>()
-  const settings = new Map<string, Record<string, SettingValue>>()
-  /** 設定（key なし）とデータを見ているもの。 */
-  const watching = new Set<{ plugin: string; key?: string; load: () => void }>()
-  const stored = (plugin: string, key?: string) => {
-    for (const w of watching) if (w.plugin === plugin && w.key === key) w.load()
-  }
-  const watch = (plugin: string, key: string | undefined, load: () => void) => {
-    const w = { plugin, key, load }
-    watching.add(w)
-    queueMicrotask(() => watching.has(w) && load())
-    return () => void watching.delete(w)
-  }
   const spec = sampleSpec()
   const specs = new Map(spec.items.map((i) => [i.id, i]))
   const byName = new Map(lib.items.map((i) => [i.name, i]))
@@ -67,16 +48,6 @@ export function sampleBackend(): Backend {
     return typeof f === 'object' ? byName.get(f.item) : undefined
   }
   return {
-    folders: {
-      create: async (type, name, place) => ({
-        id: `folder-${++n}`,
-        name,
-        type,
-        parent: place.folder,
-        path: [...(place.folder ? lib.folderPath(place.folder).map((f) => f.name) : []), name],
-        count: 0,
-      }),
-    },
     folderInside: async (id) => {
       const mtime = lib.byId.get(id)?.mtime ?? 0
       const files = spec.folderItems.find((x) => x.id === id)?.files ?? {}
@@ -225,31 +196,6 @@ export function sampleBackend(): Backend {
     async renameTag() {},
     async deleteTagCover() {},
     onThumbnail: () => () => {},
-    plugins: async () => builtinReport(),
-    notes: () => BUILTIN_NOTES,
-    linkPlugin: (url) => handlerOf(BUILTIN_LINKS, url)?.plugin,
-    ownApi: (plugin) => {
-      const keyOf = (key: string) => `${plugin}\n${key}`
-      return {
-        ...NO_OPS,
-        settings: async () => ({ ...settings.get(plugin) }),
-        watchSettings: (fn) => watch(plugin, undefined, () => fn({ ...settings.get(plugin) })),
-        setSetting: async (key, value) => {
-          settings.set(plugin, { ...settings.get(plugin), [key]: value })
-          stored(plugin)
-        },
-        getData: async (key) => data.get(keyOf(key)),
-        watchData: (key, fn) => watch(plugin, key, () => fn(data.get(keyOf(key)))),
-        setData: async (key, value) => {
-          if (value === undefined) data.delete(keyOf(key))
-          else data.set(keyOf(key), value)
-          stored(plugin, key)
-        },
-        setPlaying: () => {},
-        shown: () => true,
-        onShownChange: () => () => {},
-      }
-    },
     async itemView(id) {
       const media = lib.byId.get(id)?.media ?? imported.get(id)
       return media ? { kind: media } : null

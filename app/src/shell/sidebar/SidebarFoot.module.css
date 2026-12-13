@@ -71,8 +71,7 @@
   color: var(--ink);
   font-size: var(--fs-control);
 }
-.detail,
-.waiting {
+.detail {
   padding: 0 var(--space-24) 0 calc(var(--space-16) + var(--space-4));
   color: var(--muted);
   font-size: var(--fs-meta);
@@ -82,9 +81,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.waiting {
-  color: var(--faint);
 }
 .bar {
   display: block;

@@ -11,4 +11,4 @@ export function timeOf(today: Date, at: number) {
 }
 
 /** 提案元の表示名 */
-export const byLabel = (by: string) => (by === 'ai' ? 'AI' : `プラグイン「${by}」`)
+export const byLabel = (by: string) => (by === 'ai' ? 'AI' : by)

@@ -1,12 +1,12 @@
 import { For, Show, createMemo, createSignal, isPending, latest, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { useBackend, useEdits, useLibrary, usePlugins } from '../../app/services'
+import { useBackend, useEdits, useLibrary } from '../../app/services'
 import { isFolderItem } from '../../model/folder'
 import { type Item, NOTE_LABEL, type Library, placeOf, relDay, touchedLabel } from '../../model/library'
 import { onFlush } from '../../model/persist'
 import { fold } from '../../model/search'
 import { bytes } from '../../model/units'
-import type { ItemDetails } from '../../plugins/types'
+import type { ItemDetails } from '../../model/format'
 import { usePage } from '../../shell/page'
 import { PlacePicker } from '../../shell/places/PlacePicker'
 import { type OpenIn, middleClick } from '../../shell/tabs/newTab'
@@ -26,15 +26,13 @@ export const kindOf = (lib: Library, it: Item) =>
 const KEEP_MS = 200
 
 /**
- * 項目ごとにプラグインが足す値（詳細欄の行など）。プラグインを読み直したら読み直す。
+ * 項目ごとにプラグインが足す値（詳細欄の行など）。
  * 読み終えるまでは前の値を残し、続けて KEEP_MS 待っても読み終えなければ空にする
  */
 export function useLoaded<T>(id: () => string | undefined, load: (id: string) => Promise<T> | undefined) {
-  const plugins = usePlugins()
   const value = createMemo<T | undefined>(
     () => {
       const i = id()
-      plugins.plugged()
       return i === undefined ? undefined : untrack(() => load(i))?.catch(() => undefined)
     },
     { loadingValue: undefined },

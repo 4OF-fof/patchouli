@@ -1,27 +1,9 @@
-/*
- * URL ごとに受け持つもの。plugin.json の links で受け持つプラグインを探す。
- * ホスト名の決まりは src-tauri/core/src/plugin/mod.rs の host_matches と合わせる。
- */
-import type { LinkInfo } from './types'
-
 export const hostOf = (url: string) => {
   try {
     return new URL(url).hostname.toLowerCase().replace(/\.$/, '')
   } catch {
     return undefined
   }
-}
-
-/** url に当てはまる links。いちばん長いホスト名のものを使う。 */
-export function handlerOf<L extends LinkInfo>(links: ReadonlyMap<string, L>, url: string): L | undefined {
-  let h = hostOf(url)
-  while (h) {
-    const l = links.get(h)
-    if (l) return l
-    const i = h.indexOf('.')
-    h = i < 0 ? undefined : h.slice(i + 1)
-  }
-  return undefined
 }
 
 /** ページの OGP。src-tauri/core/src/link.rs の Page と合わせる。 */

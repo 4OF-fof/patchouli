@@ -38,11 +38,11 @@ const REFS: SlashItem[] = [
 ]
 
 /**
- * / のメニューの項目。plugins は、プラグイン（コア機能を含む）が足す項目で、ブロックとリンクのあいだに並べる。
+ * / のメニューの項目。extra は、本体が足す項目で、ブロックとリンクのあいだに並べる。
  * 検索と同じように表記をそろえて比べるので、変換中の読みがなやカタカナでも一致する。
  */
-export const slashMatches = (q: string, plugins: SlashItem[] = []) => {
-  const all = [...BLOCKS, ...plugins, ...REFS]
+export const slashMatches = (q: string, extra: SlashItem[] = []) => {
+  const all = [...BLOCKS, ...extra, ...REFS]
   const t = fold(q.trim())
   return t ? all.filter((i) => fold(i.label).includes(t) || fold(i.keys).includes(t)) : all
 }

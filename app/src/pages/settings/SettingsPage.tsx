@@ -1,23 +1,21 @@
 import { type Component, For, Show, createEffect, createMemo, createSignal, onSettled } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 import { version } from '../../../package.json'
-import { reload } from '../../app/plugins'
-import { useBackend, useLibrary, usePins, usePlugins, useShell } from '../../app/services'
+import { reload } from '../../app/itemActions'
+import { useBackend, usePins, useShell } from '../../app/services'
 import type {
   AppSettings,
   AutoTag,
   AutoTagProgress,
   CacheKind,
   CacheUsage,
-  Developer,
   RemoteActions,
   RemoteStatus,
   TagSuggest,
-  UnusedPlugin,
 } from '../../backend/types'
 import { createBusy, message } from '../../model/busy'
 import { schemes, setSchemes } from '../../model/colorScheme'
-import { prefs, screenStart, setPrefs, themeOf } from '../../model/prefs'
+import { prefs, setPrefs, themeOf } from '../../model/prefs'
 import { PageBar } from '@patchouli/frame'
 import { viewState } from '../../shell/page'
 import { Button, type ChoiceOption, Input, Segmented, Select, Switch } from '@patchouli/ui'
@@ -37,7 +35,7 @@ import { Heading, Row } from './Row'
 import { SchemeEditor } from './SchemeEditor'
 import styles from './SettingsPage.module.css'
 
-type Tab = 'general' | 'view' | 'colors' | 'note' | 'library' | 'ai' | 'connectors' | 'developer' | 'about'
+type Tab = 'general' | 'view' | 'colors' | 'note' | 'library' | 'ai' | 'connectors' | 'about'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'general', label: '一般' },
@@ -47,7 +45,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'library', label: 'ライブラリ' },
   { key: 'ai', label: 'AI 機能' },
   { key: 'connectors', label: 'コネクタ' },
-  { key: 'developer', label: '開発者モード' },
   { key: 'about', label: '情報' },
 ]
 
@@ -88,12 +85,10 @@ const SUGGEST: { value: TagSuggest; label: string; help: string }[] = [
   { value: 'off', label: '無効', help: 'タグの候補を作成しません' },
 ]
 
-const PLACES = {
-  dir: { key: 'pluginDirs', label: '開発用プラグインフォルダ', noun: 'フォルダ' },
-  repo: { key: 'repos', label: 'プラグインリポジトリ', noun: 'リポジトリ' },
-} as const
-
 const LAST = 'last'
+
+const sizeOf = (u: CacheUsage, kind: CacheKind) =>
+  kind === 'library' ? u.library : kind === 'thumbs' ? u.thumbs : u.library + u.thumbs
 
 /** 画面まわりの設定 1 つ。どれも 2〜4 個なので並べて出す */
 const choice = <T extends string>(label: string, value: T, set: (v: T) => void, options: ChoiceOption<T>[]) => (
@@ -159,9 +154,7 @@ const queryOf = viewState<SettingsView, string>(() => '')
 export function SettingsPage(props: { view: SettingsView }) {
   const backend = useBackend()
   const shell = useShell()
-  const { screens } = useLibrary()
   const pins = usePins()
-  const plugins = usePlugins()
   const { busy, error, setError, run } = createBusy()
   const [done, setDone] = createSignal<string>()
   let panel: HTMLDivElement | undefined
@@ -173,8 +166,6 @@ export function SettingsPage(props: { view: SettingsView }) {
   const [autoTag, setAutoTag] = createSignal<AutoTag>()
   const [progress, setProgress] = createSignal<AutoTagProgress>()
   const [usage, setUsage] = createSignal<CacheUsage>()
-  const [unused, setUnused] = createSignal<UnusedPlugin[]>()
-  const [developer, setDeveloper] = createSignal<Developer>()
   const [remote, setRemote] = createSignal<RemoteStatus>()
   const [notices, setNotices] = createSignal<Notices>()
 
@@ -183,12 +174,9 @@ export function SettingsPage(props: { view: SettingsView }) {
   const loadStartup = async () => backend.startup && setStartup(await backend.startup.get())
   const loadAutoTag = async () => backend.autoTag && setAutoTag(await backend.autoTag.get())
   const loadUsage = async () => backend.tidy && setUsage(await backend.tidy.usage())
-  const loadUnused = async () => backend.tidy && setUnused(await backend.tidy.unusedPlugins())
-  const loadDeveloper = async () => backend.developer && setDeveloper(await backend.developer.get())
   const loadRemote = async () => backend.remote && setRemote(await backend.remote.status())
   onSettled(() => {
-    for (const load of [loadApp, loadStartup, loadAutoTag, loadUsage, loadUnused, loadDeveloper, loadRemote])
-      load().catch(fail)
+    for (const load of [loadApp, loadStartup, loadAutoTag, loadUsage, loadRemote]) load().catch(fail)
   })
   onSettled(() => backend.autoTag?.onProgress(setProgress))
   onSettled(() => backend.remote?.onAskClosed(() => void loadRemote().catch(fail)))
@@ -210,9 +198,6 @@ export function SettingsPage(props: { view: SettingsView }) {
     { value: 'all', label: 'すべて（既定）' },
     { value: 'collections', label: 'フォルダ' },
     { value: 'tags', label: 'タグ一覧' },
-    ...screens()
-      .filter((s) => s.app)
-      .map((s) => ({ value: screenStart(s.plugin, s.id), label: s.label })),
     ...pins.list().map((p) => ({ value: p.key, label: p.label })),
   ]
   const startKey = () => {
@@ -267,9 +252,6 @@ export function SettingsPage(props: { view: SettingsView }) {
     ]),
   ]
 
-  const unusedBytes = () => (unused() ?? []).reduce((n, p) => n + p.bytes, 0)
-  const sizeOf = (u: CacheUsage, kind: CacheKind) =>
-    kind === 'library' ? u.library : kind === 'thumbs' ? u.thumbs : u.library + u.thumbs + unusedBytes()
   const cache = (c: (typeof CACHES)[number]) => (
     <Row
       name={`${c.label}のキャッシュ`}
@@ -364,89 +346,6 @@ export function SettingsPage(props: { view: SettingsView }) {
               />
             </Row>
           </Show>
-        </>
-      )}
-    </Show>
-  )
-
-  const addPath = async (d: Developer, kind: 'dir' | 'repo') => {
-    const { key, noun } = PLACES[kind]
-    setError(undefined)
-    try {
-      const p = await backend.developer!.pick(kind)
-      if (p && !d[key].includes(p))
-        await run(`${noun}を追加しています`, () => changeDeveloper({ ...d, [key]: [...d[key], p] }))
-    } catch (e) {
-      fail(e)
-    }
-  }
-  const changeDeveloper = async (d: Developer) => {
-    await backend.developer!.set(d)
-    setDeveloper(d)
-    await plugins.reloadPlugins()
-  }
-  const developerSettings = () => (
-    <Show when={developer()} fallback={<p class={styles.loading}>読み込み中…</p>}>
-      {(d) => (
-        <>
-          <Row name="開発者モードを有効化">
-            <Switch
-              label="開発者モードを有効化"
-              checked={d().enabled}
-              disabled={busy() !== undefined}
-              onChange={(on) =>
-                void run(on ? '開発者モードを有効にしています' : '開発者モードを無効にしています', () =>
-                  changeDeveloper({ ...d(), enabled: on }),
-                )
-              }
-            />
-          </Row>
-          <Show when={d().enabled}>
-            <Row name="プラグインを再読み込み">
-              <Button size="sm" disabled={busy() !== undefined} onClick={() => void plugins.reloadPlugins()}>
-                再読み込み
-              </Button>
-            </Row>
-          </Show>
-          <For each={['dir', 'repo'] as const}>
-            {(kind) => (
-              <>
-                <Heading>{PLACES[kind].label}</Heading>
-                <For each={d()[PLACES[kind].key]} fallback={<Row name={`${PLACES[kind].noun}が登録されていません`} />}>
-                  {(p) => (
-                    <Row name={<span class={styles.path}>{p}</span>}>
-                      <Button
-                        size="sm"
-                        variant="quiet"
-                        disabled={busy() !== undefined}
-                        onClick={() =>
-                          void run(`${PLACES[kind].noun}を削除しています`, () =>
-                            changeDeveloper({
-                              ...d(),
-                              [PLACES[kind].key]: d()[PLACES[kind].key].filter((x) => x !== p),
-                            }),
-                          )
-                        }
-                      >
-                        削除
-                      </Button>
-                    </Row>
-                  )}
-                </For>
-                <div class={styles.add}>
-                  <Button
-                    size="sm"
-                    variant="quiet"
-                    icon="plus"
-                    disabled={busy() !== undefined}
-                    onClick={() => void addPath(d(), kind)}
-                  >
-                    {PLACES[kind].noun}を追加
-                  </Button>
-                </div>
-              </>
-            )}
-          </For>
         </>
       )}
     </Show>
@@ -734,37 +633,6 @@ export function SettingsPage(props: { view: SettingsView }) {
             },
             {
               tab: 'library' as const,
-              words: () => `ストレージ 未使用のプラグイン 削除 ${(unused() ?? []).map((p) => p.name).join(' ')}`,
-              body: () => (
-                <Row
-                  name="未使用のプラグイン"
-                  help={
-                    unused()
-                      ? unused()!.length
-                        ? `${unused()!
-                            .map((p) => p.name)
-                            .join('、')}・${bytesLabel(unusedBytes())}`
-                        : 'なし'
-                      : '…'
-                  }
-                >
-                  <Button
-                    size="sm"
-                    disabled={busy() !== undefined || !unused()?.length}
-                    onClick={() =>
-                      void run('未使用のプラグインを削除しています', async () => {
-                        await backend.tidy!.removeUnusedPlugins()
-                        await Promise.all([loadUnused(), loadUsage()])
-                      })
-                    }
-                  >
-                    削除
-                  </Button>
-                </Row>
-              ),
-            },
-            {
-              tab: 'library' as const,
               words: 'ストレージ キャッシュ すべて 削除',
               body: () => <For each={CACHES.filter((c) => c.kind === 'all')}>{cache}</For>,
             },
@@ -878,16 +746,6 @@ export function SettingsPage(props: { view: SettingsView }) {
         ]
       : []),
     ...(backend.remote ? connectors(backend.remote) : []),
-    ...(backend.developer
-      ? [
-          {
-            tab: 'developer' as const,
-            words:
-              '開発者モードを有効化 開発用プラグインフォルダ 開発用プラグインのフォルダ プラグインリポジトリ プラグインのリポジトリ 再読み込み',
-            body: developerSettings,
-          },
-        ]
-      : []),
     ...grouped('Patchouli', [
       {
         tab: 'about',

@@ -1,5 +1,5 @@
 import type { IconRef } from '@patchouli/ui'
-import type { FormatInfo, PluginStatus } from '../plugins/types'
+import type { FormatInfo } from './format'
 /** ライブラリのフォルダ。印のないフォルダと拡張フォルダをまとめて扱う。 */
 export interface Folder {
   id: string
@@ -31,14 +31,5 @@ export function splitType(type: string): { plugin: string; kind: string } {
   return at < 0 ? { plugin: '', kind: type } : { plugin: type.slice(0, at), kind: type.slice(at + 1) }
 }
 
-/** 拡張フォルダの種類の表示名・アイコン・詳細表示。プラグインがないか有効でなければ undefined */
-export function folderKind(formats: ReadonlyMap<string, FormatInfo>, type: string) {
-  const f = formats.get(type)
-  return f?.assets ? f : undefined
-}
-
-/** 画面がないときに出す文。plugin はその種類のプラグインの状態 */
-export function missingText(type: string, plugin: Pick<PluginStatus, 'name' | 'state'> | undefined) {
-  if (!plugin) return `「${splitType(type).plugin}」のプラグインがありません`
-  return plugin.state === 'disabled' ? `「${plugin.name}」が無効です` : `「${plugin.name}」を読み込めません`
-}
+/** 拡張フォルダの種類の表示名とアイコン。 */
+export const folderKind = (formats: ReadonlyMap<string, FormatInfo>, type: string) => formats.get(type)

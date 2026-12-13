@@ -10,10 +10,8 @@ const meta = {
     name: 'ロゴ原図',
     ext: 'ai',
     label: 'AI',
-    onOpenPlugins: () => {},
     onReveal: done,
     onOpenDefault: done,
-    onEnable: done,
   },
   decorators: [
     (Story) => (
@@ -27,14 +25,6 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Unknown: Story = { name: '対応するプラグインなし' }
-export const Disabled: Story = {
-  name: 'プラグインが無効',
-  args: { blocker: { id: 'example_ai', name: 'example_ai', dev: false, state: 'disabled' } },
-}
-export const Blocked: Story = {
-  name: 'プラグインを使用できない',
-  args: { blocker: { id: 'example_ai', name: 'example_ai', dev: false, state: 'blocked' } },
-}
 export const Decoder: Story = {
   name: 'デコーダーが対応していない',
   args: { name: '撮影素材', ext: 'mov', label: '動画', unreadable: 'decoder' },

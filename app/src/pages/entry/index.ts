@@ -13,7 +13,7 @@ export interface EntryView {
 export const entryPage: Page<EntryView> = definePage({
   kind: 'entry',
   label: (v) => v.items[entryIndex(v)]?.name ?? '素材',
-  icon: (v, { lib, linkPlugin }) => assetIcon(v.items[entryIndex(v)], lib(), linkPlugin),
+  icon: (v, { lib }) => assetIcon(v.items[entryIndex(v)], lib()),
   save: () => ({ s: 'entry' }),
   restore: () => undefined,
   keep: (v, { lib }) => (v.items.every((it) => lib().byId.has(outerItem(it.archive))) ? v : undefined),

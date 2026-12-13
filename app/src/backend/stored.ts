@@ -11,8 +11,8 @@ import {
 } from '../model/library'
 import { type Folder, isFolderItem } from '../model/folder'
 import { smartFoldersOf } from '../model/smartFolder'
-import { isSiteIcon } from '../plugins/links'
-import type { Fit, FormatInfo, Media } from '../plugins/types'
+import { isSiteIcon } from '../model/link'
+import type { Fit, FormatInfo, Media } from '../model/format'
 import type { Changed, LibraryState, Opened, Orphan, SavedTabs } from './types'
 
 export interface StoredItem {

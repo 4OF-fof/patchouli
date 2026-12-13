@@ -1,9 +1,9 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
-import { useEdits, useLibrary, useNav, usePins, usePlugins } from '../../app/services'
+import { useEdits, useLibrary, useNav, usePins } from '../../app/services'
 import { FolderItemCard } from '../../media/FolderItemCard/FolderItemCard'
 import { Thumb } from '../../media/Thumb/Thumb'
 import { NO_CONDITION, describe, matcher } from '../../model/condition'
-import { type Folder, extensionOf, folderKind, isFolderItem, missingText, splitType } from '../../model/folder'
+import { type Folder, extensionOf, folderKind, isFolderItem } from '../../model/folder'
 import {
   FOLDER_ITEM_RATIO,
   type Item,
@@ -15,7 +15,7 @@ import {
   newestMoved,
   thumbOf,
 } from '../../model/library'
-import { folderKinds } from '../../plugins/formats'
+import { folderKinds } from '../../model/format'
 import type { SmartFolder } from '../../model/smartFolder'
 import { PageBar } from '@patchouli/frame'
 import { useOverlay } from '../../shell/overlay'
@@ -300,20 +300,14 @@ function SmartRow(props: { entry: SmartEntry; onOpen: (o?: OpenIn) => void; onMe
   )
 }
 
-/** フォルダのカード。中の素材と件数を並べ、拡張フォルダの種類のプラグインがなければそのわけを出す。 */
+/** フォルダのカード。中の素材と件数を並べる。 */
 function TypedCard(props: { folder: Folder; onOpen: (o?: OpenIn) => void; onMenu: (e: MouseEvent) => void }) {
   const { lib } = useLibrary()
-  const plugins = usePlugins()
   const type = () => extensionOf(props.folder)
-  const kind = () => {
+  const icon = () => {
     const t = type()
-    return t === undefined ? undefined : folderKind(lib().formats, t)
+    return t === undefined ? 'folder' : (folderKind(lib().formats, t)?.icon ?? 'project')
   }
-  const missing = () => {
-    const t = type()
-    return t !== undefined && !kind() ? t : undefined
-  }
-  const icon = () => (type() === undefined ? 'folder' : (kind()?.icon ?? 'warning'))
   const faces = createMemo(() => coverOf(lib(), props.folder, 5).map(coverTile))
   return (
     <button
@@ -339,14 +333,6 @@ function TypedCard(props: { folder: Folder; onOpen: (o?: OpenIn) => void; onMenu
         <span class={styles.faint}>{props.folder.touched}</span>
       </span>
       <span class={styles.desc}>{lib().inFolder(props.folder.id).length} 件</span>
-      <Show when={missing()}>
-        {(t) => (
-          <span class={[styles.row, styles.missing]}>
-            <Icon name="warning" size={14} />
-            <span class={styles.ell}>{missingText(t(), plugins.pluginOf(splitType(t()).plugin))}</span>
-          </span>
-        )}
-      </Show>
     </button>
   )
 }

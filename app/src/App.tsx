@@ -1,10 +1,8 @@
-import { For, Loading, Show, createEffect, createMemo, createSignal, onSettled, untrack } from 'solid-js'
+import { For, Show, createEffect, createMemo, createSignal, onSettled, untrack } from 'solid-js'
 import type { Backend, Orphan, SavedTabs, ThumbApplied } from './backend'
 import type { RemoteAsk, RemotePermission } from './backend/types'
 import { RemoteAskDialog } from './shell/dialogs/RemoteAskDialog'
 import { DropZone } from './shell/overlays/DropZone'
-import { ReloadDialog } from './shell/dialogs/ReloadDialog'
-import { MenuResultDialog } from './shell/dialogs/MenuResultDialog'
 import { OrphanDialog } from './shell/dialogs/OrphanDialog'
 import { TagGoneDialog, TagMergeDialog } from './shell/dialogs/TagDialogs'
 import { Presence } from '@patchouli/motion'
@@ -25,9 +23,7 @@ import { Peek } from './shell/overlays/Peek'
 import { ItemMenu } from './shell/overlays/ItemMenu'
 import { type Item, type Library, hasTag, tagClash } from './model/library'
 import type { SmartFolder } from './model/smartFolder'
-import { FormatsProvider } from './plugins/formats'
-import type { ScreenInfo } from './plugins/types'
-import { ItemUiProvider } from './plugins/itemUi'
+import { FormatsProvider } from './model/format'
 import { type Into, openIn } from './shell/tabs/newTab'
 import { Search, type SearchMode } from './shell/search/Search'
 import { PopoutWindow } from './shell/frame/PopoutWindow'
@@ -48,7 +44,7 @@ import { createNotice, messageOf } from './app/notice'
 import { type Services, ServicesProvider } from './app/services'
 import { ActionsProvider, createActions } from './shell/actions'
 import { OverlayHost, OverlayProvider, confirmOn, createOverlay } from './shell/overlay'
-import { createPlugins, reload } from './app/plugins'
+import { createItemActions, reload } from './app/itemActions'
 import { createLibraryState } from './app/state'
 import { type Tab, type View, createViews, savedView } from './app/view'
 import { pageOf } from './pages'
@@ -65,7 +61,6 @@ export interface AppProps {
   location?: string
   libraryName?: string
   notice?: string
-  screens?: ScreenInfo[]
 }
 
 const REVEAL_LABEL = /Mac/.test(navigator.userAgent)
@@ -89,6 +84,10 @@ const setSidebarOpen = (open: boolean) => setPrefs({ sidebarPinned: open })
 const unpeeked = (v: View): View =>
   v.s === 'asset' && v.info === false ? { s: 'asset', list: v.list, index: v.index } : v
 const peekUrl = (v: View) => (v.s === 'web' ? v.url : undefined)
+const startAt = (key: string) => {
+  const view = destViewOf(key)
+  return view && { key, view }
+}
 
 export function App(props: AppProps) {
   const backend = props.backend
@@ -126,21 +125,16 @@ export function App(props: AppProps) {
   }
   const library = createLibraryState({
     lib: props.lib,
-    screens: props.screens,
     smartFolders: props.smartFolders,
     backend,
     persist,
   })
-  const { value, setLib, setScreens, setSmartFolders, saveState } = library
-  const { lib, screens, smartFolders, trashed } = library.read
-  const views = createViews({ lib, screens, smartFolders, linkPlugin: (url) => backend.linkPlugin?.(url) })
+  const { value, setLib, setSmartFolders, saveState } = library
+  const { lib, smartFolders, trashed } = library.read
+  const views = createViews({ lib, smartFolders })
   const { labelOf, iconOf, keepOf, viewOf } = views
   // 起動時に出す行き先。前回の状態とピンなら、タブとピンを読んでから決める
   const startKey = untrack(prefs).start
-  const startAt = (key: string) => {
-    const view = untrack(() => destViewOf(key, screens()))
-    return view && { key, view }
-  }
   const workspace = createWorkspace({
     start: startKey === 'last' || startKey.startsWith(PIN_KEY) ? undefined : (startAt(startKey) ?? startAt('all')),
     home: () => startAt('all'),
@@ -218,7 +212,6 @@ export function App(props: AppProps) {
   const nav = createNavigation({
     backend,
     lib,
-    screens,
     selection,
     stack,
     winNow: () => winOf(spaceOf(currentTab())),
@@ -229,23 +222,7 @@ export function App(props: AppProps) {
     persist,
     failLoad,
   })
-  const {
-    view,
-    go,
-    openFolder,
-    openItem,
-    peek,
-    peekWin,
-    peekOpen,
-    peekPush,
-    peekBack,
-    closePeek,
-    peekItem,
-    opened,
-    appScreens,
-    destView,
-    goDest,
-  } = nav
+  const { view, go, openFolder, openItem, peek, peekWin, peekPush, peekBack, closePeek, opened, destView, goDest } = nav
   const edits = createEdits({
     backend,
     lib,
@@ -297,42 +274,10 @@ export function App(props: AppProps) {
     approveTagsMany,
     notify,
   })
-  const { suggestions, drag, isMaking, seenItems, activities, flatSub, intoNote } = background
+  const { drag, isMaking, seenItems, activities, flatSub, intoNote } = background
   const [choosing, setChoosing] = createSignal(false)
-  const plugins = createPlugins({
-    backend,
-    lib,
-    value,
-    setLib,
-    screens,
-    setScreens,
-    setSmartFolders,
-    selection,
-    go,
-    itemView: (id) => nav.itemView(id),
-    peekItem,
-    peekOpen,
-    suggestions,
-    notify,
-    failOpen,
-    hostNow: () => untrack(() => hostOfTab(currentTab())),
-  })
-  const {
-    copy,
-    menu,
-    setMenu,
-    menuPlugins,
-    openMenu,
-    menuResult,
-    setMenuResult,
-    runPlugin,
-    reloadNotice,
-    itemPicker,
-    reloading,
-    answerReload,
-    itemUi,
-    clashNotice,
-  } = plugins
+  const items = createItemActions({ backend, lib, selection, go, notify, failOpen })
+  const { copy, menu, setMenu, openMenu } = items
 
   const chooseLibrary =
     backend.chooseLibrary &&
@@ -362,7 +307,7 @@ export function App(props: AppProps) {
     nav,
     edits,
     notice,
-    plugins,
+    items,
     background,
     shell,
     pins: pinService,
@@ -376,7 +321,6 @@ export function App(props: AppProps) {
         { id: 'all', label: 'すべて', icon: 'grid' },
         { id: 'collections', label: 'フォルダ', icon: 'collection' },
         { id: 'tags', label: 'タグ', icon: 'hash' },
-        ...appScreens().map((s) => ({ id: s.key, label: s.label, icon: s.icon })),
       ]
       return all.map((p) => ({ ...p, current: dest() === p.id, onSelect: () => goDest(p.id, true) }))
     }
@@ -445,7 +389,6 @@ export function App(props: AppProps) {
             onLibrary={switchLibrary}
             activities={activities()}
             onSettings={() => go({ s: 'settings' })}
-            onPlugins={() => go({ s: 'plugins' })}
           />
         }
       />
@@ -505,12 +448,6 @@ export function App(props: AppProps) {
         { id: 'all', label: 'すべての項目を開く', icon: 'grid', run: () => goDest('all') },
         { id: 'collections', label: 'フォルダを開く', icon: 'collection', run: () => goDest('collections') },
         { id: 'tags', label: 'タグ一覧を開く', icon: 'hash', run: () => goDest('tags') },
-        ...appScreens().map((s) => ({
-          id: `screen:${s.key}`,
-          label: `${s.label}を開く`,
-          icon: s.icon,
-          run: () => goDest(s.key),
-        })),
         {
           id: 'newNote',
           label: '新しいノートを作成',
@@ -536,7 +473,6 @@ export function App(props: AppProps) {
           ? [{ id: 'library', label: 'ライブラリを切り替え', icon: 'library' as const, run: switchLibrary }]
           : []),
         { id: 'newWindow', label: '新しいウィンドウを開く', icon: 'external', run: openNewWindow },
-        { id: 'plugins', label: 'プラグインを開く', icon: 'plugin', run: (o) => go({ s: 'plugins' }, o) },
         { id: 'settings', label: '設定を開く', icon: 'settings', run: (o) => go({ s: 'settings' }, o) },
         { id: 'theme', label: 'テーマを切り替え', icon: 'theme', run: toggleTheme },
       ],
@@ -619,7 +555,7 @@ export function App(props: AppProps) {
   )
 
   /** 引数のない種類は、同じ種類の段を重ねても page を作り直さない */
-  const NO_ARGS = new Set<string>(['all', 'blank', 'clist', 'tlist', 'settings', 'plugins'])
+  const NO_ARGS = new Set<string>(['all', 'blank', 'clist', 'tlist', 'settings'])
   const screenOf = (tab: Tab) => {
     const top = createMemo((): View => tab.stack().at(-1) ?? { s: 'all' }, {
       equals: (a, b) => a === b || (a.s === b.s && NO_ARGS.has(a.s)),
@@ -694,266 +630,227 @@ export function App(props: AppProps) {
               <ThumbSeenProvider value={seenItems ?? (() => () => {})}>
                 <ItemMenuProvider value={{ open: openMenu, anchor: () => menu()?.anchor }}>
                   <SelectionProvider value={selection}>
-                    <ItemUiProvider value={itemUi}>
-                      <Frame
-                        sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
-                        sidebarOpen={sidebarOpen()}
-                        onSidebar={setSidebarOpen}
-                      >
-                        <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
-                        <For each={viewTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
-                        <For each={[...popped().keys()]}>
-                          {(k) => (
-                            <PopoutWindow win={k} ws={workspace}>
-                              {peekLayer(k)}
-                            </PopoutWindow>
-                          )}
-                        </For>
-                        <Show when={paneMenu()} keyed>
-                          {(m) => (
-                            <HostProvider value={() => hostOfTab(m.tab)}>
-                              <PaneMenu
-                                x={m.x}
-                                y={m.y}
-                                moves={m.moves}
-                                onPreview={(to) => setPaneHint(to === undefined ? undefined : hintOfPane(m.space, to))}
-                                onMove={(to) => setSpaces(swappedIn(spaces(), m.pane, to))}
-                                onClose={() => {
-                                  setPaneMenu(undefined)
-                                  setPaneHint(undefined)
-                                }}
-                              />
-                            </HostProvider>
-                          )}
-                        </Show>
-                        {peekLayer(MAIN_WIN)}
-                        <Presence when={renamingPin()} keyed>
-                          {(id) => (
-                            <NameDialog
-                              open
-                              name={pinLabel(id)}
-                              onConfirm={(to) => renamePin(id, to === pinAuto(id) ? '' : to)}
-                              onClose={() => setRenamingPin(undefined)}
-                            />
-                          )}
-                        </Presence>
-                        <Presence when={reloading()}>
-                          {(r) => (
-                            <ReloadDialog
-                              step={r().step}
-                              work={r().work}
-                              onWait={() => answerReload('wait')}
-                              onStop={() =>
-                                r().step === 'ask' ? answerReload('stop') : void backend.stopPluginWork?.()
-                              }
-                            />
-                          )}
-                        </Presence>
-                        <Show when={!intoNote() && drag()}>
-                          {(d) => (
-                            <DropZone
-                              title={
-                                d().files ? `${d().files} 件のファイルを取り込む` : '取り込めるファイルがありません'
-                              }
-                              sub={
-                                !d().files
-                                  ? 'ライブラリ内のファイルと空のフォルダは取り込めません'
-                                  : d().folders.length
-                                    ? 'フォルダは中身ごと取り込みます'
-                                    : flatSub()
-                              }
-                            />
-                          )}
-                        </Show>
-                        <Presence when={merging()}>
-                          {(m) => (
-                            <TagMergeDialog
-                              from={m().from}
-                              to={m().to}
-                              count={lib().items.filter((i) => hasTag(i, m().from)).length}
-                              covers={tagClash(lib(), m().from, m().to).covers}
-                              sealed={backend.sealed}
-                              onMerge={(keepFrom) => {
-                                renameTag(m().from, m().to, keepFrom)
-                                setMerging(undefined)
+                    <Frame
+                      sidebar={(slot) => sidebarFor(MAIN_WIN, slot)}
+                      sidebarOpen={sidebarOpen()}
+                      onSidebar={setSidebarOpen}
+                    >
+                      <Stage ref={setMainStage}>{paneLayers(mainSpace)}</Stage>
+                      <For each={viewTabs()}>{(t) => <TabView tab={t} ws={workspace} page={screenOf} />}</For>
+                      <For each={[...popped().keys()]}>
+                        {(k) => (
+                          <PopoutWindow win={k} ws={workspace}>
+                            {peekLayer(k)}
+                          </PopoutWindow>
+                        )}
+                      </For>
+                      <Show when={paneMenu()} keyed>
+                        {(m) => (
+                          <HostProvider value={() => hostOfTab(m.tab)}>
+                            <PaneMenu
+                              x={m.x}
+                              y={m.y}
+                              moves={m.moves}
+                              onPreview={(to) => setPaneHint(to === undefined ? undefined : hintOfPane(m.space, to))}
+                              onMove={(to) => setSpaces(swappedIn(spaces(), m.pane, to))}
+                              onClose={() => {
+                                setPaneMenu(undefined)
+                                setPaneHint(undefined)
                               }}
-                              onRename={(to) => requestRenameTag(m().from, to)}
-                              onClose={() => setMerging(undefined)}
                             />
-                          )}
-                        </Presence>
-                        <Presence when={goneTags()[0]} keyed>
-                          {(t) => (
-                            <TagGoneDialog
-                              tag={t}
-                              sealed={backend.sealed}
-                              onDelete={() => deleteTagCover(t)}
-                              onClose={nextGoneTag}
+                          </HostProvider>
+                        )}
+                      </Show>
+                      {peekLayer(MAIN_WIN)}
+                      <Presence when={renamingPin()} keyed>
+                        {(id) => (
+                          <NameDialog
+                            open
+                            name={pinLabel(id)}
+                            onConfirm={(to) => renamePin(id, to === pinAuto(id) ? '' : to)}
+                            onClose={() => setRenamingPin(undefined)}
+                          />
+                        )}
+                      </Presence>
+                      <Show when={!intoNote() && drag()}>
+                        {(d) => (
+                          <DropZone
+                            title={d().files ? `${d().files} 件のファイルを取り込む` : '取り込めるファイルがありません'}
+                            sub={
+                              !d().files
+                                ? 'ライブラリ内のファイルと空のフォルダは取り込めません'
+                                : d().folders.length
+                                  ? 'フォルダは中身ごと取り込みます'
+                                  : flatSub()
+                            }
+                          />
+                        )}
+                      </Show>
+                      <Presence when={merging()}>
+                        {(m) => (
+                          <TagMergeDialog
+                            from={m().from}
+                            to={m().to}
+                            count={lib().items.filter((i) => hasTag(i, m().from)).length}
+                            covers={tagClash(lib(), m().from, m().to).covers}
+                            sealed={backend.sealed}
+                            onMerge={(keepFrom) => {
+                              renameTag(m().from, m().to, keepFrom)
+                              setMerging(undefined)
+                            }}
+                            onRename={(to) => requestRenameTag(m().from, to)}
+                            onClose={() => setMerging(undefined)}
+                          />
+                        )}
+                      </Presence>
+                      <Presence when={goneTags()[0]} keyed>
+                        {(t) => (
+                          <TagGoneDialog
+                            tag={t}
+                            sealed={backend.sealed}
+                            onDelete={() => deleteTagCover(t)}
+                            onClose={nextGoneTag}
+                          />
+                        )}
+                      </Presence>
+                      <Presence when={!orphansHeld() && orphans().length > 0}>
+                        {() => (
+                          <OrphanDialog
+                            orphans={orphans()}
+                            sealed={backend.sealed}
+                            onRelink={(meta, to) =>
+                              settleOrphan(meta, backend.relinkMeta && (() => backend.relinkMeta!(meta, to)))
+                            }
+                            onDiscard={(meta) =>
+                              settleOrphan(meta, backend.discardMeta && (() => backend.discardMeta!(meta)))
+                            }
+                            onClose={() => setOrphansHeld(true)}
+                          />
+                        )}
+                      </Presence>
+                      <Presence when={asks()[0]} keyed>
+                        {(a) => <RemoteAskDialog ask={a} onAnswer={(p) => answerAsk(a, p)} />}
+                      </Presence>
+                      <Presence when={menu()} keyed>
+                        {(m) => {
+                          const its = () => m.ids.flatMap((id) => lib().byId.get(id) ?? [])
+                          const ids = () => its().map((it) => it.id)
+                          const one = () => (its().length === 1 ? its()[0]?.id : undefined)
+                          const { revealItem: reveal, openItemDefault: openDefault, itemPath } = backend
+                          // 右クリックしたタブの窓に出す
+                          const host = untrack(() => hostOfTab(currentTab()))
+                          return (
+                            <Show when={its().length}>
+                              <HostProvider value={() => host}>
+                                <ItemMenu
+                                  items={its()}
+                                  x={m.x}
+                                  y={m.y}
+                                  anchor={m.anchor}
+                                  onScreen={!!m.anchor}
+                                  keys={m.list}
+                                  rename={m.rename}
+                                  pinned={ids().filter((id) => lib().pins.includes(id)).length}
+                                  tags={allTags()}
+                                  recentTags={recentTags()}
+                                  revealLabel={REVEAL_LABEL}
+                                  onOpen={() => one() && openItem(one()!)}
+                                  onOpenInTab={() => one() && openItem(one()!, { newTab: true })}
+                                  onRename={(name) => one() && renameItem(one()!, name)}
+                                  onOpenDefault={
+                                    openDefault && (() => one() && void openDefault(one()!).catch(failOpen))
+                                  }
+                                  openDefaultDisabled={backend.sealed}
+                                  onReveal={reveal && (() => one() && void reveal(one()!).catch(failOpen))}
+                                  onMove={(to) => moveItems(ids(), to)}
+                                  onTag={(tag, on) => tagItems(ids(), tag, on)}
+                                  onPin={(on) => pinItems(ids(), on)}
+                                  onCopyPath={
+                                    itemPath &&
+                                    (() =>
+                                      void Promise.all(ids().map(itemPath)).then(
+                                        (ps) =>
+                                          copy(
+                                            ps.join('\n'),
+                                            ps.length > 1
+                                              ? `${ps.length} 件のパスをコピーしました`
+                                              : 'パスをコピーしました',
+                                          ),
+                                        (e: unknown) => notify(`コピーに失敗しました：${messageOf(e)}`, 'error'),
+                                      ))
+                                  }
+                                  onCopyName={() =>
+                                    void copy(
+                                      its()
+                                        .map((it) => it.name)
+                                        .join('\n'),
+                                      its().length > 1
+                                        ? `${its().length} 件の名前をコピーしました`
+                                        : '名前をコピーしました',
+                                    )
+                                  }
+                                  onThumbPick={
+                                    backend.pickThumb && (() => one() && changeThumb(backend.pickThumb!(one()!)))
+                                  }
+                                  onThumbPaste={
+                                    backend.pasteThumb && (() => one() && changeThumb(backend.pasteThumb!(one()!)))
+                                  }
+                                  onThumbClear={
+                                    backend.clearThumb &&
+                                    (() =>
+                                      one() &&
+                                      void backend.clearThumb!(one()!).catch((e: unknown) =>
+                                        notify(`サムネイルの変更に失敗しました：${messageOf(e)}`, 'error'),
+                                      ))
+                                  }
+                                  onExport={backend.exportItems && (() => void exportItems(ids(), host))}
+                                  onDelete={deleteItems && (() => deleteItems(ids()))}
+                                  onClose={() => menu() === m && setMenu(undefined)}
+                                />
+                              </HostProvider>
+                            </Show>
+                          )
+                        }}
+                      </Presence>
+                      {/* 検索から「新しいタブを開く」などで開き直したときは、入力を残さず作り直す */}
+                      <Presence when={searching()} keyed>
+                        {(s) => (
+                          <HostProvider value={() => s.host}>
+                            <Search
+                              mode={s.mode}
+                              lib={lib()}
+                              search={backend.search}
+                              actions={actions.actions}
+                              recent={opened()}
+                              contentSearch={backend.contentSearch}
+                              autoTag={backend.autoTag}
+                              onOpenFolder={openFolder}
+                              onOpenTag={(tag, o) => go({ s: 'tag', tag }, o)}
+                              onOpenItem={openItem}
+                              onCreate={(name, o) => void createNote(name, o)}
+                              into={s.into}
+                              onClose={() => setSearching(undefined)}
                             />
-                          )}
-                        </Presence>
-                        <Presence when={!orphansHeld() && orphans().length > 0}>
-                          {() => (
-                            <OrphanDialog
-                              orphans={orphans()}
-                              sealed={backend.sealed}
-                              onRelink={(meta, to) =>
-                                settleOrphan(meta, backend.relinkMeta && (() => backend.relinkMeta!(meta, to)))
-                              }
-                              onDiscard={(meta) =>
-                                settleOrphan(meta, backend.discardMeta && (() => backend.discardMeta!(meta)))
-                              }
-                              onClose={() => setOrphansHeld(true)}
-                            />
-                          )}
-                        </Presence>
-                        <Presence when={asks()[0]} keyed>
-                          {(a) => <RemoteAskDialog ask={a} onAnswer={(p) => answerAsk(a, p)} />}
-                        </Presence>
-                        <Presence when={menuResult()} keyed>
-                          {(r) => (
-                            <MenuResultDialog
-                              title={r.title}
-                              rows={r.rows}
-                              onCopy={(v) => void copy(v, 'コピーしました')}
-                              onClose={() => setMenuResult(undefined)}
-                            />
-                          )}
-                        </Presence>
-                        <Presence when={menu()} keyed>
-                          {(m) => {
-                            const its = () => m.ids.flatMap((id) => lib().byId.get(id) ?? [])
-                            const ids = () => its().map((it) => it.id)
-                            const one = () => (its().length === 1 ? its()[0]?.id : undefined)
-                            const { revealItem: reveal, openItemDefault: openDefault, itemPath } = backend
-                            // 右クリックしたタブの窓に出す
-                            const host = untrack(() => hostOfTab(currentTab()))
-                            return (
-                              <Show when={its().length}>
-                                <HostProvider value={() => host}>
-                                  <ItemMenu
-                                    items={its()}
-                                    x={m.x}
-                                    y={m.y}
-                                    anchor={m.anchor}
-                                    onScreen={!!m.anchor}
-                                    keys={m.list}
-                                    rename={m.rename}
-                                    pinned={ids().filter((id) => lib().pins.includes(id)).length}
-                                    tags={allTags()}
-                                    recentTags={recentTags()}
-                                    plugins={menuPlugins()}
-                                    revealLabel={REVEAL_LABEL}
-                                    onOpen={() => one() && openItem(one()!)}
-                                    onOpenInTab={() => one() && openItem(one()!, { newTab: true })}
-                                    onRename={(name) => one() && renameItem(one()!, name)}
-                                    onOpenDefault={
-                                      openDefault && (() => one() && void openDefault(one()!).catch(failOpen))
-                                    }
-                                    openDefaultDisabled={backend.sealed}
-                                    onReveal={reveal && (() => one() && void reveal(one()!).catch(failOpen))}
-                                    onMove={(to) => moveItems(ids(), to)}
-                                    onTag={(tag, on) => tagItems(ids(), tag, on)}
-                                    onPin={(on) => pinItems(ids(), on)}
-                                    onCopyPath={
-                                      itemPath &&
-                                      (() =>
-                                        void Promise.all(ids().map(itemPath)).then(
-                                          (ps) =>
-                                            copy(
-                                              ps.join('\n'),
-                                              ps.length > 1
-                                                ? `${ps.length} 件のパスをコピーしました`
-                                                : 'パスをコピーしました',
-                                            ),
-                                          (e: unknown) => notify(`コピーに失敗しました：${messageOf(e)}`, 'error'),
-                                        ))
-                                    }
-                                    onCopyName={() =>
-                                      void copy(
-                                        its()
-                                          .map((it) => it.name)
-                                          .join('\n'),
-                                        its().length > 1
-                                          ? `${its().length} 件の名前をコピーしました`
-                                          : '名前をコピーしました',
-                                      )
-                                    }
-                                    onThumbPick={
-                                      backend.pickThumb && (() => one() && changeThumb(backend.pickThumb!(one()!)))
-                                    }
-                                    onThumbPaste={
-                                      backend.pasteThumb && (() => one() && changeThumb(backend.pasteThumb!(one()!)))
-                                    }
-                                    onThumbClear={
-                                      backend.clearThumb &&
-                                      (() =>
-                                        one() &&
-                                        void backend.clearThumb!(one()!).catch((e: unknown) =>
-                                          notify(`サムネイルの変更に失敗しました：${messageOf(e)}`, 'error'),
-                                        ))
-                                    }
-                                    onExport={backend.exportItems && (() => void exportItems(ids(), host))}
-                                    onPlugin={(plugin, entry) => void runPlugin(ids(), plugin, entry)}
-                                    onDelete={deleteItems && (() => deleteItems(ids()))}
-                                    onClose={() => menu() === m && setMenu(undefined)}
-                                  />
-                                </HostProvider>
-                              </Show>
-                            )
-                          }}
-                        </Presence>
-                        {/* 検索から「新しいタブを開く」などで開き直したときは、入力を残さず作り直す */}
-                        <Presence when={searching()} keyed>
-                          {(s) => (
-                            <HostProvider value={() => s.host}>
-                              <Search
-                                mode={s.mode}
-                                lib={lib()}
-                                search={backend.search}
-                                actions={actions.actions}
-                                recent={opened()}
-                                contentSearch={backend.contentSearch}
-                                autoTag={backend.autoTag}
-                                onOpenFolder={openFolder}
-                                onOpenTag={(tag, o) => go({ s: 'tag', tag }, o)}
-                                onOpenItem={openItem}
-                                onCreate={(name, o) => void createNote(name, o)}
-                                into={s.into}
-                                onClose={() => setSearching(undefined)}
-                              />
-                            </HostProvider>
-                          )}
-                        </Presence>
-                        {itemPicker()}
-                        <Presence when={choosing() && backend.libraries}>
-                          {(l) => (
-                            <LibrariesDialog
-                              libraries={l()}
-                              onChoose={chooseLibrary}
-                              onReopen={reload}
-                              onClose={() => setChoosing(false)}
-                            />
-                          )}
-                        </Presence>
-                      </Frame>
-                    </ItemUiProvider>
+                          </HostProvider>
+                        )}
+                      </Presence>
+                      <Presence when={choosing() && backend.libraries}>
+                        {(l) => (
+                          <LibrariesDialog
+                            libraries={l()}
+                            onChoose={chooseLibrary}
+                            onReopen={reload}
+                            onClose={() => setChoosing(false)}
+                          />
+                        )}
+                      </Presence>
+                    </Frame>
                   </SelectionProvider>
                 </ItemMenuProvider>
               </ThumbSeenProvider>
             </ThumbMakingProvider>
           </FormatsProvider>
-          <OverlayHost
-            state={overlay}
-            toastAnchor={tabBody(workspace.currentTab())}
-            notices={
-              <>
-                {reloadNotice()}
-                {brokenNotice()}
-                <Loading>{clashNotice()}</Loading>
-              </>
-            }
-          />
+          <OverlayHost state={overlay} toastAnchor={tabBody(workspace.currentTab())} notices={<>{brokenNotice()}</>} />
         </ActionsProvider>
       </OverlayProvider>
     </ServicesProvider>

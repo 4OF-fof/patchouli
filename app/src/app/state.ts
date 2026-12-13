@@ -4,11 +4,9 @@ import { type PluginField, pluginField } from '../model/condition'
 import type { Library } from '../model/library'
 import { createLibraryView } from '../model/libraryView'
 import type { SmartFolder } from '../model/smartFolder'
-import type { ScreenInfo } from '../plugins/types'
 
 export interface StateDeps {
   lib: Library
-  screens?: ScreenInfo[]
   smartFolders?: SmartFolder[]
   backend: Backend
   persist: (job: () => Promise<void>) => void
@@ -18,12 +16,11 @@ export interface StateDeps {
 export type PluginValues = ReadonlyMap<string, ReadonlyMap<PluginField, readonly string[]>>
 
 /**
- * 画面が読むライブラリ・プラグインが足す画面・スマートフォルダ・削除済み。書き換えは edits を通す。
+ * 画面が読むライブラリ・スマートフォルダ・削除済み。書き換えは edits を通す。
  * lib はいつも同じオブジェクトを返し、項目とフォルダは変わっても同じオブジェクトのまま中身が変わる。あとで比べる値は写して持つ。
  */
 export interface LibraryRead {
   lib: Accessor<Library>
-  screens: Accessor<ScreenInfo[]>
   smartFolders: Accessor<SmartFolder[]>
   /** 削除済み。削除した日時の新しい順 */
   trashed: Accessor<Trashed[]>
@@ -51,14 +48,13 @@ function putFilters(values: Map<string, ReadonlyMap<PluginField, string[]>>, got
 }
 
 /**
- * 開いているライブラリ、プラグインが足す画面、スマートフォルダ。read は画面に渡す読み取りの口。
- * value は書き込みの元にする値で、setLib で作り直したものに置き換える。どちらも書き込む所（edits・background・plugins）にだけ渡す。
+ * 開いているライブラリとスマートフォルダ。read は画面に渡す読み取りの口。
+ * value は書き込みの元にする値で、setLib で作り直したものに置き換える。どちらも書き込む所（edits・background）にだけ渡す。
  */
 export function createLibraryState(d: StateDeps) {
   const { backend, persist } = d
   const [value, setLib] = createSignal(d.lib)
   const view = createLibraryView(value)
-  const [screens, setScreens] = createSignal(d.screens ?? [])
   const [smartFolders, setSmartFolders] = createSignal(d.smartFolders ?? [])
   const [trashed, setTrashed] = createSignal<Trashed[]>([])
   const unwatch = backend.trash?.watch(setTrashed)
@@ -76,10 +72,10 @@ export function createLibraryState(d: StateDeps) {
     for (const m of filters().values()) for (const f of m.keys()) out.add(f)
     return [...out]
   })
-  const read: LibraryRead = { lib: () => view, screens, smartFolders, trashed, filters, filterFields }
+  const read: LibraryRead = { lib: () => view, smartFolders, trashed, filters, filterFields }
 
   const state = (): LibraryState => ({ pins: value().pins, smartFolders: smartFolders() })
   // 書いた値は次の更新まで読めないので、書き込みの順番が来てから読む
   const saveState = () => persist(() => backend.saveState(state()))
-  return { read, value, setLib, setScreens, setSmartFolders, saveState }
+  return { read, value, setLib, setSmartFolders, saveState }
 }

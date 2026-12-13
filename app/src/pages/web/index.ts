@@ -1,4 +1,4 @@
-import { hostOf } from '../../plugins/links'
+import { hostOf } from '../../model/link'
 import { type Page, definePage, str } from '../../shell/page'
 import { WebPage } from './WebPage'
 

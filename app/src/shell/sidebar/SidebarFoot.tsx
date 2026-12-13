@@ -9,7 +9,6 @@ export interface SidebarFootProps {
   onLibrary?: () => void
   activities: Activity[]
   onSettings: () => void
-  onPlugins: () => void
 }
 
 /** 0〜1。件数も割合もない処理は undefined */
@@ -62,7 +61,6 @@ function ActivityRow(props: { activity: Activity }) {
       </div>
       <Show when={a().detail}>{(d) => <Detail text={d()} />}</Show>
       <Bar value={progressOf(a())} />
-      <Show when={a().waiting}>{(n) => <span class={styles.waiting}>ほか {n()} 件が待機中</span>}</Show>
     </div>
   )
 }
@@ -112,7 +110,7 @@ function Activities(props: { activities: Activity[] }) {
   )
 }
 
-/** サイドバーの下端。実行中の処理と、ライブラリの切り替え・プラグイン・設定を開くライブラリ名のボタンを置く。 */
+/** サイドバーの下端。実行中の処理と、ライブラリの切り替え・設定を開くライブラリ名のボタンを置く。 */
 export function SidebarFoot(props: SidebarFootProps) {
   const overlay = useOverlay()
   const openMenu = (e: MouseEvent & { currentTarget: HTMLElement }) =>
@@ -127,7 +125,6 @@ export function SidebarFoot(props: SidebarFootProps) {
           onSelect: () => props.onLibrary?.(),
         },
         'separator',
-        { label: 'プラグイン', icon: 'plugin', onSelect: () => props.onPlugins() },
         { label: '設定', icon: 'settings', onSelect: () => props.onSettings() },
       ],
     })

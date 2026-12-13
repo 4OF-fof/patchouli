@@ -1,14 +1,14 @@
 import { onCleanup } from 'solid-js'
 import { messageOf } from '../../app/notice'
-import { useBackend, useNotify, usePlugins } from '../../app/services'
+import { useBackend, useNotify, useItemActions } from '../../app/services'
 import { type EntryItem, isNoteEntry } from '../../model/archive'
-import type { ItemView } from '../../plugins/types'
+import type { ItemView } from '../../model/format'
 import type { ViewHost } from '../asset/Stage'
 
 /** アーカイブの中のファイルを、開いたものから取り出して素材と同じように表示する。 */
 export function createEntrySource(items: EntryItem[]) {
   const backend = useBackend()
-  const plugins = usePlugins()
+  const itemActions = useItemActions()
   const { notify } = useNotify()
   const actions = backend.archive
   const byId = new Map(items.map((it) => [it.id, it]))
@@ -42,7 +42,7 @@ export function createEntrySource(items: EntryItem[]) {
       return run(id)
     }
 
-  const h = plugins.viewHost
+  const h = itemActions.viewHost
   const host: ViewHost | undefined = h
     ? {
         ...h,

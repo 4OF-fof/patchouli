@@ -15,9 +15,7 @@ import {
   onFlush as afterFlush,
   onSettled,
 } from 'solid-js'
-import { BUILTIN_NOTES } from '../plugins/builtin'
-import { hostOf } from '../plugins/links'
-import type { CodeInfo, NotesInfo } from '../plugins/types'
+import { hostOf } from '../model/link'
 import { EMBED_SCALES, type Item, type Library, type Place, type TextChange, hrefOf, thumbOf } from '../model/library'
 import { later } from '../model/persist'
 import type { SearchFn } from '../model/search'
@@ -62,7 +60,7 @@ import { dispatchSoon } from './soon'
 export type { Embed, EmbedDraw } from './live'
 export type { CodeBlock, CodeMounted, CodeView } from './code'
 
-/** ノートの書き方のうち、プラグイン（コア機能を含む）が足すもの。 */
+/** ノートの書き方のうち、本体が足すもの。 */
 export interface NoteSyntax {
   /** コードブロックの言語（小文字）ごとの描き方。 */
   codeOf: (lang: string) => CodeView | undefined
@@ -84,29 +82,7 @@ const MATH_CODE = mathView({
   error: styles.mathError ?? '',
 })
 
-/** ノートに足すものから、書き方を作る。codeOf は、プラグインのコードブロックの描き方。 */
-export function syntaxOf(info: NotesInfo, codeOf?: (c: CodeInfo) => CodeView | undefined): NoteSyntax {
-  const views = new Map<string, CodeView>()
-  for (const c of info.code) {
-    const v = codeOf?.(c)
-    if (v) views.set(c.lang, v)
-  }
-  views.set('math', MATH_CODE)
-  return {
-    codeOf: (lang) => views.get(lang),
-    slash: [
-      MATH_SLASH,
-      ...info.slash.map((s): SlashItem => ({
-        label: s.label,
-        icon: s.icon,
-        keys: s.keys.toLowerCase(),
-        action: { type: 'insert', text: s.insert },
-      })),
-    ],
-  }
-}
-
-const CORE_SYNTAX = syntaxOf(BUILTIN_NOTES)
+const CORE_SYNTAX: NoteSyntax = { codeOf: (lang) => (lang === 'math' ? MATH_CODE : undefined), slash: [MATH_SLASH] }
 
 const MARKDOWN = markdown({ base: commonmarkLanguage, extensions: [GFM, MathSyntax], codeLanguages: languages })
 

@@ -1,5 +1,5 @@
 import { Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
-import { useBackend, useBackground, useEdits, useLibrary, useNav, useNotify, usePlugins } from '../../app/services'
+import { useBackend, useBackground, useEdits, useLibrary, useNav, useNotify, useItemActions } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import { NoteEditor, type NoteEditorApi } from '../../editor/NoteEditor'
 import { fileSafe, headingsOf, placeOf } from '../../model/library'
@@ -10,7 +10,7 @@ import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { usePage } from '../../shell/page'
 import type { OpenIn } from '../../shell/tabs/newTab'
-import { IconButton, Slide, requestFrame, useHost, useShown } from '@patchouli/ui'
+import { IconButton, Slide, requestFrame, useHost } from '@patchouli/ui'
 import { NameField } from '../item/fields'
 import { NoteInfo } from './NoteInfo'
 import { Related } from './Related'
@@ -41,7 +41,7 @@ export function NotePage(props: { view: NoteView }) {
   const { lib } = useLibrary()
   const nav = useNav()
   const edits = useEdits()
-  const plugins = usePlugins()
+  const items = useItemActions()
   const background = useBackground()
   const { importFiles } = background
   const notice = useNotify()
@@ -111,23 +111,6 @@ export function NotePage(props: { view: NoteView }) {
   const body = () => (current() ? text() : '')
   const headings = createMemo(() => headingsOf(body()))
   const status = () => (saving() ? '保存中…' : failed() ? '保存に失敗しました' : '保存済み')
-
-  // 本文を書き換えたノートから離れたら（ほかのノートに移ったときや、タブが見えなくなったとき）知らせる
-  let edited: string | undefined
-  const leave = () => {
-    const i = edited
-    edited = undefined
-    if (i) edits.noteLeft?.(i)
-  }
-  createEffect(id, leave, { defer: true })
-  createEffect(
-    useShown(),
-    (s) => {
-      if (!s) leave()
-    },
-    { defer: true },
-  )
-  onCleanup(leave)
 
   const [editor, setEditor] = createSignal<NoteEditorApi>()
   createEffect(
@@ -211,17 +194,15 @@ export function NotePage(props: { view: NoteView }) {
                           value={d.base}
                           search={backend.search}
                           onChange={(md) => {
-                            edited = d.id
                             d.text = md
                             if (doc() === d) setText(md)
                             sync(d)
                           }}
                           onOpenRef={openRef}
                           onCreateNote={(name) => edits.addNote(name, placeOf(n()))}
-                          embedOf={plugins.embedOf}
-                          urlEmbedOf={(url, image) => urlEmbedOf(url, plugins.embedHost(), image)}
-                          urlPreviewOf={plugins.urlPreviewOf}
-                          syntax={plugins.noteSyntax()}
+                          embedOf={items.embedOf}
+                          urlEmbedOf={(url, image) => urlEmbedOf(url, items.embedHost(), image)}
+                          urlPreviewOf={items.urlPreviewOf}
                           onOpenPage={(url, o) => page.open({ s: 'web', url }, o)}
                           onImport={importFiles && ((files) => importFiles(files, placeOf(n())))}
                           ref={(api) => {

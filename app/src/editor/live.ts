@@ -405,7 +405,6 @@ class EmbedView extends WidgetType {
     )
   }
 
-  /** URL の埋め込み。画像として読む前に links のプラグインが受け持つか確かめ、読めなかったらカードにする。 */
   private loadUrl(dom: HTMLElement, view: EditorView, image: boolean) {
     const of = this.hooks.urlEmbedOf
     if (!of) return

@@ -4,16 +4,12 @@ import type { Tab } from '../app/view'
 import type { Library } from '../model/library'
 import type { SmartFolder } from '../model/smartFolder'
 import type { View } from '../pages'
-import type { ScreenInfo } from '../plugins/types'
 import type { OpenIn } from './tabs/newTab'
 import type { IconRef } from '@patchouli/ui'
 
 export interface PageEnv {
   lib: Accessor<Library>
-  screens: Accessor<ScreenInfo[]>
   smartFolders: Accessor<SmartFolder[]>
-  /** URL を受け持つプラグインの ID。 */
-  linkPlugin: (url: string) => string | undefined
 }
 
 export interface PageDef<V extends { s: string }> {

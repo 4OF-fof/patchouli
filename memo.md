@@ -231,10 +231,11 @@ Artifact「リモートのコアを決める」（https://claude.ai/artifact/EW2
 WIT のプラグインはライブラリの解釈だけにする。今の解釈のプラグイン（image・video・audio・archive・youtube・unitypackage）が使う import は `host` だけ。
 
 - 残す export：`thumbnail`・`view`・`details`・`excerpt`・`waveform`・`archive`・`link-thumbnail`・`link-details`・`link-excerpt`・`inspect`
-- 外す export：`menu`・`call`・`job`・`code`
+- 外す export：`menu`・`call`・`job`・`code`・`hook`
 - 外す import：`models`・`items`・`notes`・`search`・`export`・`files`・`task`・`socket`
+- `commands`（外部コマンド）は終わるまで待つ `run` と `available`・`work-dir` を残し、常駐用の口（`spawn` など）と `temp-dir` は外した。
 - `plugin.json` の `types` は `item`（`files`・`links`・`kinds`・`inspect`）を中心にし、`note`・`folder`・`menu` をなくす。
-- スクリプトの仕組み（`script.ts`・`definePlugin`・`screens` など）をなくす。`core/build.rs` の `UI_PLUGINS`、`app/src/plugins/`、`PluginView` も外す。
+- スクリプトの仕組み（`script.ts`・`definePlugin`・`screens` など）をなくす。`core/build.rs` の `UI_PLUGINS`、`app/src/plugins/`、`PluginView` も外した。旧画面（`app/src`）からはプラグインの画面・管理・右クリックの項目・job・ログ・開発者モードも外した。
 - SDK（`@patchouli/plugin`）は WIT とビルドの CLI だけにする。`scripts/plugin-sdk.ts` の ui・motion の型の書き出しと `solid-js` の版合わせをやめる。
 - テンプレート（`patchouli-plugin-template`）とドキュメントサイトの `docs/plugins/` を書き直す。
 
@@ -269,7 +270,6 @@ ComfyUI・sorter・convert のソースは、`node_modules` と `target` を除�
 - コアの最低限の画面。Tauri を残して設定の窓だけ WebView にするか、tray-icon などで作るか。接続の許可の確認・トースト・設定をどう出すか。
 - 別アプリへの受け渡し。素材管理の右クリックから ComfyUI の欄へ渡すような連携を、コアの仲立ちで作るか。
 - 別アプリのデータの置き場。ComfyUI のプリセット・辞書・学習セットは、今はライブラリの拡張フォルダ（`comfyui/preset` など）とプラグインのデータ（`get-data`・`set-data`）にある。
-- 解釈のプラグインに `hook` を残すか。いまは外してある。`commands`（外部コマンド）は終わるまで待つ `run` と `available`・`work-dir` を残し、常駐用の口（`spawn` など）と `temp-dir` は外した。
 - リポジトリの分け方と版。版は今 `app/package.json` の 1 か所で、`scripts/check-version.sh` と CI もそこを見ている。コアとアプリのあいだの口の版も決める。
 - 大きな一覧を渡す形式（JSON のままか、ほかの形式や分割か）と、読み取りが書き込みを待たないロックの作り。
 - Windows のサービスをどのアカウントで動かすか。keyring とファイルの持ち主が変わるので、サービスを作るときに試して決める。

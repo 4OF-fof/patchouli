@@ -1,7 +1,6 @@
 import { untrack } from 'solid-js'
-import { BUILTIN_FORMATS } from '../plugins/builtin'
-import { hostOf } from '../plugins/links'
-import type { Fit, FormatInfo, Media } from '../plugins/types'
+import { BUILTIN_FORMATS, type Fit, type FormatInfo, type Media } from './format'
+import { hostOf } from './link'
 import { type Folder, isFolderItem, splitType } from './folder'
 
 export interface TagCandidate {
@@ -87,8 +86,6 @@ export interface Synced {
   changes: TextChange[]
   /** 重なったアプリの外の本文を残したノート。 */
   copy?: Item
-  /** 書き換えを取り消したプラグインの名前。 */
-  dropped?: string
   item?: Item
 }
 

@@ -2,7 +2,6 @@ import { type Accessor, type Setter, createEffect, createSignal, onSettled } fro
 import type { Backend, ItemPatch, ListDiff, Orphan } from '../backend'
 import type { Selection } from './selection'
 import type { ToastInit, ToastLevel } from '@patchouli/ui'
-import { flush } from '../model/persist'
 import {
   type Item,
   type Library,
@@ -10,7 +9,6 @@ import {
   ROOT,
   type Synced,
   type TagCoverPart,
-  emptyFolder,
   hasTag,
   newNoteName,
   placeOf,
@@ -589,29 +587,7 @@ export function createEdits(d: EditsDeps) {
         notify(`「${f.name}」を削除し、中の項目を${dest ? `「${dest}」` : 'ライブラリ直下'}に移動しました`, 'success')
       })
     })
-  /** 拡張フォルダを作り、その ID を返す。一覧は後から届くので、届く前に開いても見つかるように先に足す */
-  const createExt = backend.folders?.create
-  const createExtensionFolder =
-    createExt &&
-    (async (type: string, name: string, place: ItemPlace) => {
-      try {
-        const f = await createExt(type, name, place)
-        if (!value().folderBy.has(f.id)) {
-          const now = new Date()
-          setLib(
-            withFolder(value(), {
-              ...emptyFolder(f.id, f.name, place, now),
-              type,
-            }),
-          )
-        }
-        return f.id
-      } catch (e) {
-        fail(e)
-        return undefined
-      }
-    })
-  /** 作ったフォルダの素材を詳細表示で開く。中の用意は、開いた種類のプラグインが行う */
+  /** 作ったフォルダの素材を詳細表示で開く */
   const createItemIn = backend.folders?.createItem
   const createFolderItem =
     createItemIn &&
@@ -669,7 +645,7 @@ export function createEdits(d: EditsDeps) {
     persist(job)
   }
 
-  /** ノートの本文を合わせて書き、結果を一覧に入れる。外部やプラグインの変更と重なったときは知らせる */
+  /** ノートの本文を合わせて書き、結果を一覧に入れる。外部の変更と重なったときは知らせる */
   const syncNote = async (id: string, base: string, body: string): Promise<Synced> => {
     const r = await backend.syncNote(id, base, body)
     const done = [r.item, r.copy].filter((it) => it !== undefined)
@@ -677,14 +653,8 @@ export function createEdits(d: EditsDeps) {
     const name = r.item?.name ?? ''
     if (r.copy)
       notify(`「${name}」が外部の変更と競合したため、外部の内容を「${r.copy.name}」として保存しました`, 'info')
-    if (r.dropped)
-      notify(`「${name}」が編集中の内容と競合したため、プラグイン「${r.dropped}」による変更を破棄しました`, 'info')
     return r
   }
-
-  /** 本文を書き換えたノートから離れたことを、書き込みが終わってから知らせる */
-  const left = backend.noteLeft
-  const noteLeft = left && ((id: string) => void flush().then(() => left(id)))
 
   const togglePin = (id: string) => {
     setLib(withToggledPin(value(), id))
@@ -726,7 +696,6 @@ export function createEdits(d: EditsDeps) {
     nextGoneTag,
     renameFolder,
     deleteFolder,
-    createExtensionFolder,
     createFolderItem,
     createSmartFolder,
     newSmartFolder,
@@ -739,7 +708,6 @@ export function createEdits(d: EditsDeps) {
     setOrphansHeld,
     settleOrphan,
     syncNote,
-    noteLeft,
     togglePin,
     pinItems,
   }

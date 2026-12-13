@@ -8,7 +8,7 @@ import styles from './SideColumn.module.css'
 const [dragged, setDragged] = createSignal<number>()
 
 /**
- * page の右に置く列。情報の列とプラグインのペインはどれもこの列に出し、幅を共通にする。
+ * page の右に置く情報の列。
  * 左の境目をドラッグして幅を変え、離したら設定に保存する。Esc でやめると元に戻す
  */
 export function SideColumn(props: { label: string; class?: string; children: JSX.Element }) {

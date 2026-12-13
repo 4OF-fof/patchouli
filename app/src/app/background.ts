@@ -1,8 +1,7 @@
 import { type Accessor, createSignal, onCleanup } from 'solid-js'
-import type { Backend, Dropped, Imported, JobStatus, Orphan } from '../backend'
+import type { Backend, Dropped, Imported, Orphan } from '../backend'
 import type { IconRef, ToastLevel } from '@patchouli/ui'
 import type { NoteEditorApi } from '../editor/NoteEditor'
-import { ownIcon } from '../plugins/icons'
 import { watchOpened, watchSeen } from './seen'
 import {
   type Library,
@@ -17,7 +16,6 @@ import {
   withSuggestions,
   withThumbs,
 } from '../model/library'
-import { extensionOf } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 import type { TidyDecision } from './edits'
 import type { View } from './view'
@@ -57,8 +55,6 @@ export interface Activity {
   total?: number
   /** 進み具合（0〜1）。件数で数えられないもの */
   rate?: number
-  /** 同じプラグインの同じ列で順番を待っている job の数 */
-  waiting?: number
   onStop?: () => void
 }
 
@@ -147,7 +143,7 @@ export function createBackground(d: BackgroundDeps) {
     const v = view()
     if (v.s !== 'folder') return ROOT
     const f = value().folderBy.get(v.id)
-    return f && (!extensionOf(f) || v.list) ? { folder: f.id } : ROOT
+    return f ? { folder: f.id } : ROOT
   }
   const [importing, setImporting] = createSignal(0)
   const importDropped = async (place = dropPlace()) => {
@@ -211,43 +207,7 @@ export function createBackground(d: BackgroundDeps) {
   const making = progress()
   const remaking = progress()
   const waves = progress()
-  const hooking = progress()
   const inspecting = progress()
-  const stopHookFailed =
-    backend.onHookFailed?.((f) =>
-      notify(`プラグイン「${f.plugin}」が「${f.item}」を処理できませんでした：${f.message}`, 'error'),
-    ) ?? (() => {})
-  onCleanup(stopHookFailed)
-  const [jobs, setJobs] = createSignal<JobStatus[]>([])
-  if (backend.jobs) {
-    const j = backend.jobs
-    onCleanup(j.watch(setJobs))
-    onCleanup(j.onFailed((f) => notify(`プラグイン「${f.plugin}」の処理に失敗しました：${f.message}`, 'error')))
-  }
-  const stopJob = (id: number) =>
-    void backend.jobs?.stop(id).catch((e: unknown) => console.warn('job を止められない', e))
-  // job はプラグインの列ごとに 1 つずつ動くので、列ごとに 1 行にまとめ、待っている数を添える
-  const jobActivities = (): Activity[] => {
-    const byLane = new Map<string, JobStatus[]>()
-    for (const x of jobs())
-      if (x.state === 'waiting' || x.state === 'running') {
-        const key = `${x.plugin}/${x.lane ?? ''}`
-        byLane.set(key, [...(byLane.get(key) ?? []), x])
-      }
-    return [...byLane.entries()].map(([key, xs]) => {
-      const run = xs.find((x) => x.state === 'running')
-      const head = run ?? xs[0]
-      return {
-        key: `job-${key}`,
-        icon: ownIcon(head.plugin),
-        label: head.label,
-        detail: run ? run.text || undefined : '待機中',
-        rate: run?.value,
-        waiting: xs.length - 1,
-        onStop: () => stopJob(head.id),
-      }
-    })
-  }
   const seenItems = backend.seenItems && watchSeen((ids) => backend.seenItems?.(ids))
   const openItem = backend.openedItems && watchOpened((ids) => backend.openedItems?.(ids))
   const [checking, setChecking] = createSignal(false)
@@ -256,7 +216,6 @@ export function createBackground(d: BackgroundDeps) {
       making.update(w.thumbnails)
       remaking.update(w.quietThumbnails)
       waves.update(w.waveforms)
-      hooking.update(w.hooks)
       inspecting.update(w.inspections)
       setChecking(w.checking)
     }) ?? (() => {})
@@ -266,7 +225,7 @@ export function createBackground(d: BackgroundDeps) {
     icon: IconRef,
     label: string,
     p: Progress,
-    part: 'thumbnail' | 'waveform' | 'hook' | 'inspect',
+    part: 'thumbnail' | 'waveform' | 'inspect',
   ) =>
     p.ids().size
       ? [{ key, icon, label, done: p.done(), total: p.total(), onStop: () => void backend.stopPluginWork?.(part) }]
@@ -275,9 +234,7 @@ export function createBackground(d: BackgroundDeps) {
     ...(checking() ? [{ key: 'check', icon: 'sync' as const, label: 'ライブラリの整合性を確認中' }] : []),
     ...working('thumbs', 'image', 'サムネイルを作成中', making, 'thumbnail'),
     ...working('waves', 'audio', '音声を解析中', waves, 'waveform'),
-    ...working('hooks', 'plugin', 'プラグインで処理中', hooking, 'hook'),
     ...working('inspect', 'plugin', 'プラグインで解析中', inspecting, 'inspect'),
-    ...jobActivities(),
     ...(importing() ? [{ key: 'import', icon: 'import' as const, label: 'ファイルを取り込み中' }] : []),
   ]
   const flatSub = () => {

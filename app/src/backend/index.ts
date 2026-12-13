@@ -12,7 +12,6 @@ export type {
   ItemFilter,
   ItemFilters,
   ItemPatch,
-  JobStatus,
   LibraryState,
   ListDiff,
   Opened,

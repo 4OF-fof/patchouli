@@ -1,7 +1,6 @@
 import { For, Match, Show, Switch, createSignal, untrack } from 'solid-js'
 import type { Item, Place } from '../../model/library'
 import { fold } from '../../model/search'
-import { pluginIcon } from '../../plugins/icons'
 import {
   Chip,
   Icon,
@@ -16,12 +15,6 @@ import {
 import { PlaceChoice } from '../places/PlacePicker'
 import { placesOf } from '../places/places'
 import styles from './ItemMenu.module.css'
-
-/** プラグイン 1 つが追加する項目。 */
-export interface ItemMenuGroup {
-  plugin: string
-  items: { id: string; label: string; icon?: string }[]
-}
 
 export interface ItemMenuProps {
   /** 選択中の項目。2 つ以上なら、操作をすべてにかける */
@@ -39,7 +32,6 @@ export interface ItemMenuProps {
   pinned: number
   tags: string[]
   recentTags: string[]
-  plugins?: ItemMenuGroup[]
   revealLabel?: string
   onOpen: () => void
   onOpenInTab: () => void
@@ -57,7 +49,6 @@ export interface ItemMenuProps {
   onThumbPaste?: () => void
   onThumbClear?: () => void
   onExport?: () => void
-  onPlugin?: (plugin: string, entry: string) => void
   onDelete?: () => void
   onClose: () => void
 }
@@ -157,21 +148,11 @@ export function ItemMenu(props: ItemMenuProps) {
         onSelect: props.onExport,
       },
     ])
-    const plugins = (props.plugins ?? []).flatMap((g) =>
-      section(
-        g.items.map((e): MenuEntry => ({
-          label: e.label,
-          icon: pluginIcon(g.plugin, e.icon),
-          onSelect: () => props.onPlugin?.(g.plugin, e.id),
-        })),
-      ),
-    )
     const del = props.onDelete
     return [
       ...opens,
       ...section(edits),
       ...section(copies),
-      ...plugins,
       ...(del
         ? section([
             { label: it ? '削除' : `${n()} 件を削除`, icon: 'trash', keys: key('Delete'), danger: true, onSelect: del },

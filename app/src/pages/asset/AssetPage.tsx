@@ -1,4 +1,4 @@
-import { type Accessor, Show, createEffect, createMemo, createSignal, onFlush } from 'solid-js'
+import { type Accessor, Show, createEffect, createMemo, onFlush } from 'solid-js'
 import { useBackground, useEdits, useLibrary } from '../../app/services'
 import { menuBelow, useItemMenu } from '../../media/Thumb/Thumb'
 import type { Item, Library } from '../../model/library'
@@ -6,10 +6,9 @@ import { prefs, setPrefs } from '../../model/prefs'
 import { useActions } from '../../shell/actions'
 import { PageBar } from '@patchouli/frame'
 import { IconButton, Slide } from '@patchouli/ui'
-import { SideColumn } from '../item/SideColumn'
 import { AssetInfo } from './AssetInfo'
 import { assetIdOf, assetListOf, entryIndexOf, keepShown, listNow } from './position'
-import { type PageSlots, Stage } from './Stage'
+import { Stage } from './Stage'
 import { AHEAD, BEHIND } from './views'
 import type { EntryView } from '../entry'
 import { createEntrySource } from '../entry/source'
@@ -93,35 +92,16 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
     for (let k = 1; k <= BEHIND; k++) add(-heading * k)
     return out
   })
-  const [slots, setSlots] = createSignal<PageSlots>()
   // 開いたときの素材だけ、指定の秒から再生する
   const start = () => (v.s === 'asset' && it()?.id === v.list[v.index] ? v.at : undefined)
 
-  // 右の列は情報とスクリプトのペインで場所を分け合い、どれか 1 つを出す。出しているもののボタンを押すと列を閉じる
-  const side = () => slots()?.side
-  const pane = () => {
-    const s = side()
-    const id = s?.current()
-    return id === undefined ? undefined : s?.panes().find((p) => p.id === id)
-  }
   const openInfo = () => {
     if (!bare && !prefs().assetInfo) setPrefs({ assetInfo: true })
   }
-  const toggle = (id: number | undefined) => {
-    if (infoShown() && side()?.current() === id) {
-      setPrefs({ assetInfo: false })
-      return
-    }
-    side()?.pick(id)
-    openInfo()
-  }
-  createEffect(side, (s) => {
-    s?.onOpen(openInfo)
-  })
+  const toggle = () => (infoShown() ? setPrefs({ assetInfo: false }) : openInfo())
 
   let name: HTMLInputElement | undefined
   const rename = () => {
-    side()?.pick(undefined)
     openInfo()
     // 情報を出してから名前の欄を選ぶ
     onFlush(() => {
@@ -132,7 +112,7 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
   useActions(() => [
     { id: 'prev', label: '前の項目', keys: '←', enabled: () => canStep(-1), run: () => step(-1) },
     { id: 'next', label: '次の項目', keys: '→', enabled: () => canStep(1), run: () => step(1) },
-    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', enabled: () => !bare, run: () => toggle(undefined) },
+    { id: 'info', label: '情報を表示 / 非表示', keys: 'I', enabled: () => !bare, run: toggle },
     { id: 'rename', label: '名前を変更', keys: 'F2', enabled: () => !bare && !!it() && !outside, run: rename },
   ])
   createEffect(
@@ -156,24 +136,9 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
                 />
               )}
             </Show>
-            {slots()?.band.meta}
           </>
         }
-        info={bare ? undefined : { shown: infoShown() && !pane(), onToggle: () => toggle(undefined) }}
-        panes={
-          bare
-            ? undefined
-            : side()
-                ?.panes()
-                .map((p) => ({
-                  key: String(p.id),
-                  icon: p.icon,
-                  label: p.label,
-                  shown: infoShown() && pane() === p,
-                  onToggle: () => toggle(p.id),
-                }))
-        }
-        lead={slots()?.band.tools}
+        info={bare ? undefined : { shown: infoShown(), onToggle: toggle }}
       >
         <Show when={!outside && it()}>
           {(a) => (
@@ -194,27 +159,18 @@ export function AssetPage(props: { view: AssetView | EntryView }) {
               start={start()}
               near={near()}
               heading={() => heading}
-              onSlots={setSlots}
               outside={outside && { host: outside.host, openDefault: outside.openDefault(a().id) }}
             />
             <Slide open={infoShown()} from="right">
-              <Show
-                when={pane()}
-                keyed
-                fallback={
-                  <AssetInfo
-                    item={a()}
-                    index={index()}
-                    count={count()}
-                    canStep={canStep}
-                    onStep={step}
-                    nameRef={(el) => (name = el)}
-                    onOpenDefault={outside?.openDefault(a().id)}
-                  />
-                }
-              >
-                {(p) => <SideColumn label={p.label}>{p.body}</SideColumn>}
-              </Show>
+              <AssetInfo
+                item={a()}
+                index={index()}
+                count={count()}
+                canStep={canStep}
+                onStep={step}
+                nameRef={(el) => (name = el)}
+                onOpenDefault={outside?.openDefault(a().id)}
+              />
             </Slide>
           </>
         )}

@@ -296,7 +296,3 @@
   flex: none;
   color: var(--muted);
 }
-
-.missing {
-  color: var(--warn);
-}

@@ -1,7 +1,7 @@
 import { For, Show, createMemo, createSignal } from 'solid-js'
 import { useLibrary } from '../../app/services'
 import { SelectArea } from '../../media/Selection/Selection'
-import { type Folder, extensionOf, folderIcon, folderKind } from '../../model/folder'
+import { type Folder, folderIcon } from '../../model/folder'
 import { facesOf, thumbOf } from '../../model/library'
 import { PageBar } from '@patchouli/frame'
 import { usePlaceDrop } from '../../shell/carry'
@@ -21,25 +21,16 @@ import {
 } from '../collection/collection'
 import { FolderCard } from '../collection/FolderCard'
 import { useFolderActions } from './actions'
-import { MissingNotice } from './MissingNotice'
 import styles from '../collection/Collection.module.css'
 
-/**
- * フォルダの中の項目とフォルダのカードを並べる。拡張フォルダは、種類を処理するプラグインがないことを知らせる帯も出す。
- * list は、詳細表示のある拡張フォルダで素材の一覧を選んだとき。詳細表示に戻るボタンを出す。
- */
-export function PlainFolder(props: { folder: Folder; list?: boolean }) {
+/** フォルダの中の項目とフォルダのカードを並べる。 */
+export function PlainFolder(props: { folder: Folder }) {
   const page = usePage()
   const { lib } = useLibrary()
   const id = () => props.folder.id
   const here = () => ({ folder: id() })
   const actions = useFolderActions({ notes: here })
   const placeDrop = usePlaceDrop()
-  const type = () => extensionOf(props.folder)
-  const kind = () => {
-    const t = type()
-    return t === undefined ? undefined : folderKind(lib().formats, t)
-  }
   const all = () => lib().inFolder(id())
   const c = createCollection({ kind: 'folder', items: all, facets: ['kind', 'tag', 'age', 'state'] })
   const [flat, setFlat] = createSignal(false)
@@ -69,13 +60,6 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
   return (
     <div class={styles.root}>
       <PageBar meta={meta()}>
-        <Show when={props.list && kind()}>
-          {(k) => (
-            <Button variant="quiet" icon="plugin" onClick={() => page.open({ s: 'folder', id: id() })}>
-              {k().name}を開く
-            </Button>
-          )}
-        </Show>
         <Button
           variant="quiet"
           icon="plus"
@@ -96,14 +80,15 @@ export function PlainFolder(props: { folder: Folder; list?: boolean }) {
       </PageBar>
       <div ref={scroll} class={styles.main}>
         <SelectArea class={styles.content} order={order}>
-          <Show when={!kind() && type()}>
-            {(t) => <MissingNotice type={t()} detail="中の素材の操作のみ可能です" />}
-          </Show>
           <FilterChips c={c} shown={items().length} total={all().length} />
           <Show
             when={all().length || folders().length}
             fallback={
-              <EmptyState class={styles.empty} icon={type() ? 'project' : 'group'} text="項目はまだありません" />
+              <EmptyState
+                class={styles.empty}
+                icon={props.folder.type === null ? 'group' : 'project'}
+                text="項目はまだありません"
+              />
             }
           >
             <Show when={folders().length || items().length} fallback={<NoMatch c={c} />}>

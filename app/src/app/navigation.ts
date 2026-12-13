@@ -6,16 +6,12 @@ import { type OpenIn, openIn } from '../shell/tabs/newTab'
 import { type Folder, extensionOf } from '../model/folder'
 import { type Item, type Library, samePlace } from '../model/library'
 import { later } from '../model/persist'
-import { screenStart } from '../model/prefs'
-import type { ScreenInfo } from '../plugins/types'
 import { assetId, assetListOf, entryIndex } from '../pages/asset/position'
-import { screenOfView } from '../pages/screen'
-import { type AppScreen, type Tab, type View, sameView } from './view'
+import { type Tab, type View, sameView } from './view'
 
 export interface NavigationDeps {
   backend: Backend
   lib: Accessor<Library>
-  screens: Accessor<ScreenInfo[]>
   selection: Selection
   stack: () => View[]
   /** 操作しているタブのある窓の番号。Peek はこの窓に出す */
@@ -44,34 +40,20 @@ const FIXED_DESTS: Partial<Record<string, View>> = {
   trash: { s: 'trash' },
 }
 
-/** 行き先の名前の画面。プラグインの行き先は、なくなっていたら undefined。 */
-export function destViewOf(key: string, screens: ScreenInfo[]): View | undefined {
-  const fixed = FIXED_DESTS[key]
-  if (fixed) return fixed
-  const screen = screens.find((s) => screenStart(s.plugin, s.id) === key)
-  return screen && { s: 'screen', plugin: screen.plugin, id: screen.id }
-}
+/** 行き先の名前の画面。 */
+export const destViewOf = (key: string): View | undefined => FIXED_DESTS[key]
 
-/** 設定とプラグインは、どこから開いても自身だけをパンくずに出す。プラグインと外部ツールの詳細は、プラグインの一覧の下に置く */
-const ownRoute = (v: View): View[] | undefined => {
-  if (v.s === 'settings' || v.s === 'plugins') return [v]
-  if (v.s === 'plugin' || v.s === 'tool') return [{ s: 'plugins' }, v]
-  return undefined
-}
+/** 設定は、どこから開いても自身だけをパンくずに出す */
+const ownRoute = (v: View): View[] | undefined => (v.s === 'settings' ? [v] : undefined)
 
 /** フォルダの画面。拡張フォルダは中の素材の一覧にする */
-const folderView = (f: Folder): View => ({ s: 'folder', id: f.id, ...(extensionOf(f) && { list: true }) })
+const folderView = (f: Folder): View => ({ s: 'folder', id: f.id })
 
 /** 画面を開く・戻る・横から覗く（Peek）と、最近開いたもの。 */
 export function createNavigation(d: NavigationDeps) {
-  const { backend, lib, screens, selection, stack, winNow, openOutside, keep, openTab, showDest, persist, failLoad } = d
+  const { backend, lib, selection, stack, winNow, openOutside, keep, openTab, showDest, persist, failLoad } = d
 
   const go = (v: View, o?: OpenIn) => {
-    // タブで開けない画面は、アプリと同じく 1 つだけ持つ画面を作り直して出す
-    if (v.s === 'screen' && screenOfView(screens(), v)?.tab === false) {
-      showDest(screenStart(v.plugin, v.id), v, true)
-      return
-    }
     openIn(
       o,
       v,
@@ -157,7 +139,7 @@ export function createNavigation(d: NavigationDeps) {
         ? lib()
             .foldersIn({ folder: folder.parent })
             .filter((f) => f.type === null)
-        : extensionOf(folder) && v.s === 'folder' && v.list
+        : extensionOf(folder)
           ? lib().extensions
           : undefined
     const list: BandSibling[] | undefined = kin
@@ -282,13 +264,8 @@ export function createNavigation(d: NavigationDeps) {
     },
   )
 
-  const appScreens = (): AppScreen[] =>
-    screens()
-      .filter((s) => s.app)
-      .map((s) => ({ key: screenStart(s.plugin, s.id), label: s.label, icon: s.icon }))
-
-  const destView = (key: string) => destViewOf(key, screens())
-  /** パンくずの先頭に出す、タブを開いた元の行き先の画面。設定とプラグインの画面と、なくなった行き先では出さない。 */
+  const destView = destViewOf
+  /** パンくずの先頭に出す、タブを開いた元の行き先の画面。設定と、なくなった行き先では出さない。 */
   const originOf = (views: View[], key: string | undefined) =>
     key === undefined || ownRoute(views.at(-1) ?? { s: 'all' }) ? undefined : destView(key)
   /** again なら、出している行き先を最初の画面に戻す。サイドバーで押し直したときに使う */
@@ -315,7 +292,6 @@ export function createNavigation(d: NavigationDeps) {
     peekItem,
     destView,
     opened,
-    appScreens,
     goDest,
   }
 }

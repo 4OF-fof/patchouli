@@ -69,9 +69,7 @@ export function Tile(props: TileProps) {
       >
         <Show
           when={isFolderItem(props.item.ext)}
-          fallback={
-            <Thumb {...thumbOf(props.item, excerptSize(props.size))} title={props.item.name} card={props.item} />
-          }
+          fallback={<Thumb {...thumbOf(props.item, excerptSize(props.size))} title={props.item.name} />}
         >
           <FolderItemCard item={props.item} />
         </Show>

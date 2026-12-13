@@ -1,5 +1,4 @@
 import { Show } from 'solid-js'
-import type { Blocker } from '../../plugins/types'
 import { Button, Icon } from '@patchouli/ui'
 import { createBusy } from '../../model/busy'
 import styles from './Unsupported.module.css'
@@ -8,11 +7,8 @@ export interface UnsupportedProps {
   name: string
   ext: string
   label: string
-  blocker?: Blocker
   /** プラグインはあるが、中身を読めなかった。decoder はこの環境のデコーダー、file はサムネイルを作るときのプラグイン */
   unreadable?: 'decoder' | 'file'
-  onEnable?: (p: Blocker) => Promise<void>
-  onOpenPlugins?: (p?: Blocker) => void
   onReveal?: () => Promise<void>
   onOpenDefault?: () => Promise<void>
   /** 既定のアプリで開くボタンを無効にして表示する */
@@ -28,16 +24,7 @@ export function Unsupported(props: UnsupportedProps) {
     if (props.unreadable === 'decoder')
       return 'この環境では、このファイル形式（コーデック）に対応していないため表示できません'
     if (props.unreadable === 'file') return 'ファイルの読み込みに失敗したため表示できません'
-    const b = props.blocker
-    if (!b) return `${props.label ? `${props.label} ` : 'このファイル'}に対応したプラグインがありません`
-    return b.state === 'disabled'
-      ? `プラグイン「${b.name}」が無効のため、表示できません`
-      : `プラグイン「${b.name}」を使用できないため、表示できません`
-  }
-  const enable = () => {
-    const b = props.blocker
-    const on = props.onEnable
-    return b?.state === 'disabled' && on ? () => run(() => on(b)) : undefined
+    return `${props.label ? `${props.label} ` : 'このファイル'}に対応したプラグインがありません`
   }
   return (
     <div class={`${styles.root} ${props.class ?? ''}`} role="status">
@@ -48,25 +35,7 @@ export function Unsupported(props: UnsupportedProps) {
       </b>
       <p class={styles.text}>{text()}</p>
       <div class={styles.actions}>
-        <Show when={enable()}>
-          {(go) => (
-            <Button variant="primary" disabled={busy()} onClick={() => void go()()}>
-              有効化
-            </Button>
-          )}
-        </Show>
-        <Show when={!props.unreadable && props.onOpenPlugins}>
-          {(open) => (
-            <Button
-              variant={props.blocker && !enable() ? 'primary' : 'outline'}
-              disabled={busy()}
-              onClick={() => open()(props.blocker)}
-            >
-              {props.blocker ? 'プラグインを開く' : 'プラグインを探す'}
-            </Button>
-          )}
-        </Show>
-        <Show when={!props.blocker && props.onReveal}>
+        <Show when={props.onReveal}>
           {(reveal) => (
             <Button disabled={busy()} onClick={() => void run(reveal())}>
               フォルダを開く

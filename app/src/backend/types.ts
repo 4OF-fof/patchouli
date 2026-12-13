@@ -1,34 +1,7 @@
 import type { Item, Library, Place, Suggestion, Synced, TagCoverPart, Thumbnail } from '../model/library'
-import type {
-  Fit,
-  ItemDetails,
-  ItemView,
-  Media,
-  MenuGroup,
-  MenuOutput,
-  NotesInfo,
-  Part,
-  PluginActions,
-  PluginReport,
-  ScreenInfo,
-  UiRef,
-} from '../plugins/types'
-import type {
-  CodeImage,
-  Detail,
-  FetchInit,
-  Fetched,
-  Job,
-  LinkApi,
-  OpFolder,
-  OpFolderFile,
-  OwnApi,
-  PageApi,
-} from '../plugins/sdk'
-import type { OpCall } from '../plugins/ops'
+import type { Fit, ItemDetails, ItemView, Media } from '../model/format'
 import type { SearchFn } from '../model/search'
-import type { Page } from '../plugins/links'
-import type { UiApi, UiItem } from '../plugins/ui'
+import type { Page } from '../model/link'
 import type { Folder } from '../model/folder'
 import type { SmartFolder } from '../model/smartFolder'
 
@@ -95,8 +68,6 @@ export interface Opened {
   /** 前に開いていたタブとピン。最初の描画の前に並べる。 */
   tabs?: SavedTabs
   orphans?: Orphan[]
-  /** プラグインが足す画面。 */
-  screens?: ScreenInfo[]
   problems: string[]
 }
 
@@ -134,62 +105,6 @@ export interface Imported {
   failed: string[]
 }
 
-/** 右クリックメニューの項目を実行したあと。copy は写すもの、items はプラグインが作ったノートと登録した素材。 */
-export interface MenuResult {
-  output?: MenuOutput
-  copy?: string
-  items: Item[]
-  /** 書き出した先。 */
-  saved?: string
-  failed: string[]
-}
-
-/** フックが失敗したこと。 */
-export interface HookFailed {
-  plugin: string
-  item: string
-  message: string
-}
-
-/** job 1 件。label はプラグインの名前。 */
-export interface JobStatus extends Job {
-  plugin: string
-  label: string
-}
-
-/** job が失敗したこと。plugin はプラグインの名前。 */
-export interface JobFailed {
-  plugin: string
-  name: string
-  message: string
-}
-
-/** すべてのプラグインの job。 */
-export interface JobActions {
-  list(): Promise<JobStatus[]>
-  stop(id: number): Promise<void>
-  onChange(fn: (jobs: JobStatus[]) => void): () => void
-  /** いまの job を 1 回渡し、以降は変わるたびに渡す。 */
-  watch(fn: (jobs: JobStatus[]) => void): () => void
-  onFailed(fn: (f: JobFailed) => void): () => void
-}
-
-/** プラグインのログ 1 行。 */
-export interface PluginLog {
-  /** UNIX 時間（ミリ秒）。 */
-  time: number
-  level: 'info' | 'warn'
-  text: string
-}
-
-/** プラグインごとの直近のログ。開発者モードのとき、プラグインの詳細画面に出す。 */
-export interface PluginLogActions {
-  list(plugin: string): Promise<PluginLog[]>
-  clear(plugin: string): Promise<void>
-  /** ログに行が増えるたびに、増えたプラグインの ID を渡す。 */
-  onAdded(fn: (plugins: string[]) => void): () => void
-}
-
 /** プラグインの details か inspect が詳細欄の行に付けた、絞り込みの値 1 つ。label は行の見出しで、絞り込みの段の名前 */
 export interface ItemFilter {
   plugin: string
@@ -200,14 +115,18 @@ export interface ItemFilter {
 /** 素材の ID ごとの絞り込みの値 */
 export type ItemFilters = Record<string, ItemFilter[]>
 
-/** 素材の詳細欄に足す、プラグインの inspect の節。label はスクリプトの inspect.label か、プラグインの名前。 */
+/** 素材の詳細欄に足す、プラグインの inspect の節。label はプラグインの名前。 */
 export interface InspectSection {
   plugin: string
   label: string
   rows: Detail[]
-  data?: string
-  /** スクリプトの inspect.mount で描くとき。 */
-  ui?: UiRef
+}
+
+/** 詳細欄の 1 行。filter は素材の一覧の絞り込みに使う値で、label が段の名前。 */
+export interface Detail {
+  label: string
+  value: string
+  filter?: string
 }
 
 export interface KnownLibrary {
@@ -246,24 +165,21 @@ export interface CacheUsage {
   thumbs: number
 }
 
-export interface UnusedPlugin {
-  id: string
-  name: string
-  version?: string
-  bytes: number
-}
-
-/** 拡張フォルダの操作。一覧は onChanged で届く。 */
 export interface FolderActions {
-  /** place の中に作る。名前が重なったら番号を付ける。 */
-  create: (type: string, name: string, place: Place) => Promise<OpFolder>
   /** フォルダの素材を空で作り、ID を返す。名前が重なったら番号を付ける。 */
   createItem?: (type: string, name: string, place: Place) => Promise<string>
 }
 
+/** フォルダの素材の中のファイル。path はフォルダからのパスで、/ で区切る。mtime はミリ秒。 */
+export interface FolderFile {
+  path: string
+  size: number
+  mtime: number
+}
+
 /** フォルダの素材の中。サブフォルダの中を含む。url は中のファイルを画面に出す URL で、stamp（更新日時）が変わると画像を読み直す */
 export interface FolderInside {
-  files: OpFolderFile[]
+  files: FolderFile[]
   url?: (path: string, stamp: number) => string
 }
 
@@ -291,20 +207,6 @@ export interface TrashActions {
 export interface TidyActions {
   usage(): Promise<CacheUsage>
   clear(kind: CacheKind): Promise<void>
-  unusedPlugins(): Promise<UnusedPlugin[]>
-  removeUnusedPlugins(): Promise<void>
-}
-
-export interface Developer {
-  enabled: boolean
-  pluginDirs: string[]
-  repos: string[]
-}
-
-export interface DeveloperActions {
-  get(): Promise<Developer>
-  set(d: Developer): Promise<void>
-  pick(kind: 'dir' | 'repo'): Promise<string | undefined>
 }
 
 /** 本体の設定。 */
@@ -493,8 +395,6 @@ export interface PluginWork {
   /** 編集のたびに作り直しているサムネイル。thumbnails には入らず、実行中の処理には出さない。 */
   quietThumbnails: string[]
   waveforms: string[]
-  /** フックを待っているもの。 */
-  hooks: string[]
   /** inspect を待っているもの。 */
   inspections: string[]
   /** ライブラリを確かめ直している。 */
@@ -547,8 +447,6 @@ export interface Backend {
   search: SearchFn
   moveItem(id: string, place: Place): Promise<Item | undefined>
   renameItem(id: string, name: string): Promise<Item | undefined>
-  /** 本文を書き換えたノートから離れた。中身が変わったときのフックを呼ぶ。 */
-  noteLeft?: (id: string) => Promise<void>
   /** ファイルとメタ情報をまとめて削除済みに移し、ids の順に結果を返す。 */
   deleteItems?: (ids: string[]) => Promise<Deleted[]>
   /** キャンセルしたときは null を返す。 */
@@ -586,7 +484,6 @@ export interface Backend {
   libraries?: LibraryActions
   tidy?: TidyActions
   trash?: TrashActions
-  developer?: DeveloperActions
   appSettings?: AppSettingsActions
   startup?: StartupActions
   remote?: RemoteActions
@@ -601,20 +498,14 @@ export interface Backend {
   onChanged?(cb: (c: Changed) => void): () => void
   folders?: FolderActions
   folderInside?(id: string): Promise<FolderInside>
-  plugins(): Promise<PluginReport>
-  pluginActions?: PluginActions
   pluginWork?(): Promise<PluginWork>
   /** いまの PluginWork を 1 回渡し、以降は変わるたびに渡す。 */
   watchWork?(fn: (w: PluginWork) => void): () => void
-  stopPluginWork?(part?: 'thumbnail' | 'waveform' | 'hook' | 'inspect'): Promise<void>
-  onHookFailed?(fn: (f: HookFailed) => void): () => void
-  jobs?: JobActions
-  pluginLogs?: PluginLogActions
-  /** 開いている項目。裏の処理（サムネイル・AI の区間・フック・details と inspect）でいちばん先にする。 */
+  stopPluginWork?(part?: 'thumbnail' | 'waveform' | 'inspect'): Promise<void>
+  /** 開いている項目。裏の処理（サムネイル・AI の区間・details と inspect）でいちばん先にする。 */
   openedItems?(ids: string[]): void
   /** 一覧に見えている項目。裏の処理で、開いている項目の次にする。 */
   seenItems?(ids: string[]): void
-  reloadPlugins?(wait: boolean): Promise<Opened>
   /** image の url が blob のときは、使い終わったら呼び出し元で revoke する。 */
   itemView?: (id: string) => Promise<ItemView | null>
   /** ショートカットは前に読んだ行を返し、裏で取り直す。取り直した行は onDetails で届く。 */
@@ -635,29 +526,9 @@ export interface Backend {
   /** 保存先を選んでもらって項目を書き出し、書き出した場所を返す。2 件以上は ZIP にまとめる。選ぶのをやめたら undefined。 */
   exportItems?: (ids: string[]) => Promise<string | undefined>
   itemPath?: (id: string) => Promise<string>
-  /** プラグインが右クリックメニューに足す項目。ids は選んでいるものすべて。項目のないプラグインは含めない。 */
-  itemMenu?: (ids: string[]) => Promise<MenuGroup[]>
-  /** プラグインの項目を選んだとき。 */
-  runItemMenu?: (ids: string[], plugin: string, entry: string) => Promise<MenuResult>
   waveform?: (id: string) => Promise<Uint8Array | null>
-  uiApi?: (item: UiItem, plugin: string) => UiApi
-  /** プラグインの、ライブラリの操作と、自分の設定と残した値の窓口。 */
-  ownApi?: (plugin: string) => OwnApi
-  /** プラグインの page の WASM の窓口。openScreen・inspection・toast は画面の側で足す。 */
-  pageApi?: (plugin: string) => Pick<PageApi, 'call' | 'jobs' | 'models'>
-  /** コアの操作の一覧（src-tauri/core/src/ops/list.rs）にある操作を、スクリプトとして呼ぶ。 */
-  op?: OpCall
-  /** ノートに足すもの（コードブロックを描くものと / の項目）。プラグインを読み直すと変わる。 */
-  notes?: () => NotesInfo
-  /** plugin の WASM でコードブロックを描く。 */
-  renderCode?: (plugin: string, lang: string, source: string) => Promise<CodeImage>
-  /** plugin の fetch に書いたホストへ取りに行く。 */
-  pluginFetch?: (plugin: string, url: string, init?: FetchInit) => Promise<Fetched>
-  uiUrl?: (ui: UiRef) => string
-  /** url の part を受け持つもの。 */
-  linkOf?: (url: string, part: Part) => LinkShown
-  /** url を受け持つプラグインの ID。 */
-  linkPlugin?: (url: string) => string | undefined
+  /** url のページの OGP。 */
+  linkPage?: (url: string) => Promise<Page>
   /** URL の素材と同じ作り方のサムネイル（blob の URL）。作れなければ undefined。使い終わったら呼び出し元で revoke する。 */
   linkThumb?: (url: string) => Promise<string | undefined>
   /** URL を既定のアプリで開く。 */
@@ -665,13 +536,6 @@ export interface Backend {
   /** タブの中に出す外のページ。ないときは iframe で出す。 */
   browser?: BrowserActions
   archive?: ArchiveActions
-}
-
-/** URL の表示。ui があれば links のプラグインが描き、なければ本体が page（OGP）から作る。 */
-export interface LinkShown {
-  url: string
-  ui?: { url: string; api: LinkApi }
-  page: () => Promise<Page>
 }
 
 /** 外のページの位置と大きさ（CSS の px）。 */

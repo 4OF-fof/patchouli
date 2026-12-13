@@ -1,6 +1,5 @@
 import { type Item, type Library, buildLibrary } from '../../model/library'
-import { BUILTIN_FORMATS } from '../../plugins/builtin'
-import type { Media } from '../../plugins/types'
+import { BUILTIN_FORMATS, type Media } from '../../model/format'
 import { withBody } from '../notes'
 import { type SpecFolderItem, TODAY, sampleSpec } from './spec'
 

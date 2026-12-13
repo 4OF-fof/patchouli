@@ -122,8 +122,6 @@ interface OptionProps {
   class: string
   /** 中クリックで新しいタブに開けるもの */
   page?: boolean
-  /** 複数を選ぶときの、選んだかどうか */
-  checked?: boolean
   onRun: (o?: OpenIn) => void
   children: JSX.Element
 }
@@ -145,7 +143,6 @@ function Option(props: OptionProps) {
       tabindex="-1"
       id={props.id}
       aria-selected={props.selected ? 'true' : 'false'}
-      aria-checked={props.checked === undefined ? undefined : props.checked ? 'true' : 'false'}
       class={props.class}
       onPointerDown={(e) => e.preventDefault()}
       onClick={() => props.onRun()}
@@ -302,8 +299,6 @@ export interface TilesProps {
   /** 絞り込みの候補。格子の上に札で並べる */
   filters: Candidate[]
   selected: number
-  /** 複数を選ぶときの、選んだかどうか */
-  checked?: (it: Item) => boolean
   onPick: (it: Item) => void
   onFilter: (c: Candidate) => void
 }
@@ -340,18 +335,12 @@ export function Tiles(props: TilesProps) {
             <Option
               id={optionId(props.id, i())}
               selected={i() === props.selected}
-              checked={props.checked?.(it)}
               class={styles.tile}
               onRun={() => props.onPick(it)}
             >
               <span class={styles.tileThumb}>
-                <Show when={isFolderItem(it.ext)} fallback={<Thumb {...thumbOf(it, 'M')} menu={false} card={it} />}>
+                <Show when={isFolderItem(it.ext)} fallback={<Thumb {...thumbOf(it, 'M')} menu={false} />}>
                   <FolderItemCard item={it} menu={false} />
-                </Show>
-                <Show when={props.checked?.(it)}>
-                  <span class={styles.tileCheck}>
-                    <Icon name="check" size={12} />
-                  </span>
                 </Show>
               </span>
               <span class={styles.tileName}>{it.name}</span>
