@@ -63,7 +63,6 @@ impl Core {
     pub fn new(paths: Paths, host: impl Host) -> Core {
         plugin::set_compiled_dir(paths.cache.join("wasm"));
         crate::store::init_temp(paths.cache.join("open"));
-        plugin::commands::init_temp(paths.cache.join("commands"));
         crate::ai::embed::init(&paths.data);
         plugin::models::init(&paths.data);
         plugin::commands::init_work(&paths.data);

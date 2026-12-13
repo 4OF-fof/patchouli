@@ -34,12 +34,12 @@ wasmtime::component::bindgen!({
 });
 
 pub use exports::patchouli::plugin::hook::HookEvent;
-use patchouli::plugin::commands::{CommandArg, CommandOutput, SpawnOptions, Spawned};
+use patchouli::plugin::commands::{CommandArg, CommandOutput};
 use patchouli::plugin::types::{self, File, MenuOutput};
 pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
 
 /// plugin.wit の package の版と合わせる。
-const WIT_VERSION: (u64, u64, u64) = (0, 21, 0);
+const WIT_VERSION: (u64, u64, u64) = (0, 22, 0);
 
 pub const READ_MAX: u32 = 16 << 20;
 
@@ -854,75 +854,6 @@ impl patchouli::plugin::commands::Host for HostState {
             stdout: out.stdout,
             stderr: out.stderr,
         })
-    }
-
-    fn spawn(
-        &mut self,
-        key: String,
-        name: String,
-        args: Vec<String>,
-        opts: SpawnOptions,
-    ) -> Result<(), String> {
-        let path = self.command(&name)?;
-        let owner = self.owner()?;
-        let args: Vec<_> = args.into_iter().map(std::ffi::OsString::from).collect();
-        let opts = commands::SpawnOpts {
-            env: opts.env,
-            cwd: opts.cwd.map(PathBuf::from),
-            stdin: opts.stdin,
-        };
-        let reg = self.reg.clone();
-        commands::spawn(&owner, &key, &name, &path, &args, opts, || {
-            reg.as_ref().is_none_or(|r| r.stopped())
-        })
-    }
-
-    fn status(&mut self, key: String) -> Spawned {
-        let Ok(owner) = self.owner() else {
-            return Spawned::None;
-        };
-        match commands::status(&owner, &key) {
-            commands::Spawned::None => Spawned::None,
-            commands::Spawned::Running => Spawned::Running,
-            commands::Spawned::Exited(out) => Spawned::Exited(CommandOutput {
-                code: out.code,
-                stdout: out.stdout,
-                stderr: out.stderr,
-            }),
-        }
-    }
-
-    fn output(&mut self, key: String) -> Option<CommandOutput> {
-        let out = commands::output(&self.owner().ok()?, &key)?;
-        Some(CommandOutput {
-            code: out.code,
-            stdout: out.stdout,
-            stderr: out.stderr,
-        })
-    }
-
-    fn write(&mut self, key: String, data: Vec<u8>) -> Result<(), String> {
-        commands::write(&self.owner()?, &key, data)
-    }
-
-    fn close_stdin(&mut self, key: String) -> Result<(), String> {
-        commands::close_stdin(&self.owner()?, &key)
-    }
-
-    fn stop(&mut self, key: String) {
-        if let Ok(owner) = self.owner() {
-            commands::stop(&owner, &key);
-        }
-    }
-
-    fn running(&mut self) -> Vec<String> {
-        self.owner()
-            .map(|owner| commands::running(&owner))
-            .unwrap_or_default()
-    }
-
-    fn temp_dir(&mut self, key: String) -> Result<String, String> {
-        path_string(commands::temp_dir(&self.owner()?, &key)?)
     }
 
     fn work_dir(&mut self) -> Result<String, String> {

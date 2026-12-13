@@ -1,6 +1,6 @@
 /// 版は semver で上げる。足すだけの変更はパッチ版、壊す変更は 0.x のマイナー版を上げる。
 /// アプリは、同じマイナー版で、アプリの版以下のものを読む。版を上げたら src-tauri/core/src/plugin/runtime.rs の WIT_VERSION も合わせる。
-package patchouli:plugin@0.21.0;
+package patchouli:plugin@0.22.0;
 
 interface types {
   /// アプリが渡すファイル。中身はホストの関数を通して読む。
@@ -348,52 +348,6 @@ interface commands {
 
   /// 標準入力は空にし、timeout-ms（none なら 30 秒、10 分まで）で終わらなければ止める。出力はすべて返す。
   run: func(name: string, args: list<command-arg>, timeout-ms: option<u32>) -> result<command-output, string>;
-
-  /// spawn で起動したコマンドの状態。
-  variant spawned {
-    /// 起動していない。stop で止めたときもこれになる。
-    none,
-    running,
-    /// 終了した。stdout と stderr は末尾の 64 KB まで。
-    exited(command-output),
-  }
-
-  /// spawn の起動のしかた。
-  record spawn-options {
-    /// アプリの環境変数に足す環境変数。
-    env: list<tuple<string, string>>,
-    /// 作業フォルダの絶対パス。none なら、その起動の temp-dir で動かす。
-    cwd: option<string>,
-    /// true なら標準入力を開き、write で書けるようにする。false なら空にする。
-    stdin: bool,
-  }
-
-  /// コマンドを常駐させ、終わるのを待たずに返る。key はその起動を見分ける名前で、英小文字・数字・_・- で 64 文字まで（先頭は英小文字か数字）。
-  /// 同じ key のコマンドが動いていれば何もしない。プラグインの再読み込み・ライブラリの切り替え・アプリの終了のときに、
-  /// コマンドが起動したプロセスごと止める。
-  spawn: func(key: string, name: string, args: list<string>, opts: spawn-options) -> result<_, string>;
-
-  status: func(key: string) -> spawned;
-
-  /// spawn で起動したコマンドのここまでの出力。stdout と stderr は末尾の 64 KB まで。動いているあいだは code が none。
-  /// 起動していないか、stop で止めたときは none。
-  output: func(key: string) -> option<command-output>;
-
-  /// spawn の opts の stdin を true にして起動したコマンドの標準入力に書く。書き終えるのを待たずに返る。
-  write: func(key: string, data: list<u8>) -> result<_, string>;
-
-  /// 標準入力を閉じる。それまでに write で渡したものは書き終えてから閉じる。
-  close-stdin: func(key: string) -> result<_, string>;
-
-  /// spawn で起動したコマンドを、起動したプロセスごと止め、その起動の temp-dir を中身ごと削除する。
-  stop: func(key: string);
-
-  /// 動いているコマンドの key。
-  running: func() -> list<string>;
-
-  /// key の起動に一時ファイルを置かせるフォルダの絶対パス。なければ作る。
-  /// その起動を stop で止めたとき・プラグインの再読み込み・ライブラリの切り替え・アプリの終了と、アプリの起動時に中身ごと削除する。
-  temp-dir: func(key: string) -> result<string, string>;
 
   /// プラグインが残しておくファイルを置くフォルダの絶対パス。なければ作る。
   /// 端末にプラグインごとに 1 つで、ライブラリをまたいで同じもの。同じプラグインを入れたライブラリがなくなったら削除する。
