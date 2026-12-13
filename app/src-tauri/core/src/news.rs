@@ -94,6 +94,7 @@ pub(crate) fn start(core: Core) {
                 }
             };
             if p.work {
+                crate::work::track();
                 core.emit(patchouli_proto::event::WORK, crate::work::snapshot());
             }
             // 値は載せない。設定には secret の値も含むため、受け取ったものが読み直す

@@ -87,15 +87,15 @@
 
 | 名前 | data |
 | --- | --- |
-| `library.changed` | `{ items, removed, folders?, state?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }` |
+| `library.changed` | `{ items, removed, folders?, state?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { apply, items } }`、素材の詳細は `{ details: { id, rows } }` |
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
-| `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }` |
+| `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, path, file, width, height, wave, fit, media } }` |
 | `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, hooks, checking }`。それぞれ待っているか動いている項目の ID |
 | `notice` | `{ id, level, text, count, section }` |
 | `note.update` | `{ id, from, update }`。`update` は Yjs の更新（Base64）。`from` は送った接続で、コアがアプリの外の書き換えを混ぜたときは `null` |
 | `note.awareness` | `{ id, from, state }`。`state` は `notes.awareness` で送ったもの。抜けたときは `null` |
-| `plugins.changed` | `{ logs, settings, data }`。変わったプラグインの ID |
+| `plugins.changed` | `{ logs, settings, data }`。変わったプラグインの ID。プラグインのモデルのダウンロードは `{ model: { plugin, ... } }` |
 | `core.stopping` | なし |
 
 `notice` を購読したアプリがあればアプリが出す。なければコアの窓に `popup` で送る。
@@ -125,10 +125,10 @@
 | `core.client.audit` | `{ key }` | `[{ at, library, method, ids }]` |
 | `core.asks` | | 確かめを待っているもの |
 | `core.ask.answer` | `{ id, allow, secret?, password?, remember? }` | |
-| `core.work` | | `{ running, history }` |
+| `core.work` | | `{ running, history }`。どちらも `[{ id, kind, done, total, state, at }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`hook`・`check` |
 | `core.work.cancel` | `{ id }` | |
 | `core.work.retry` | `{ id }` | |
-| `core.plugins` | | `[{ id, name, version, enabled, settings, conflicts }]` |
+| `core.plugins` | | `[{ id, name, version, enabled, settings, conflicts }]`。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |
 | `core.plugin.install` | `{ zip }` | プラグイン |
 | `core.plugin.enable` | `{ id, on }` | |
 | `core.plugin.remove` | `{ id }` | |
@@ -136,12 +136,12 @@
 | `core.plugin.logs` | `{ id }` | `[{ at, level, text }]` |
 | `core.plugin.clearLogs` | `{ id }` | |
 | `core.plugin.choose` | `{ key, plugin }` | 重なったときに使うプラグイン |
-| `core.ai` | | `{ enabled, model, downloading, gpus, gpu, suggest, content }` |
-| `core.ai.set` | `{ enabled?, gpu?, suggest?, content? }` | |
+| `core.ai` | | `{ enabled, installed, downloading, need, gpus, suggest, search }`。`suggest` は `auto`・`confirm`・`off` |
+| `core.ai.set` | `{ enabled?, suggest?, search? }` | |
 | `core.ai.download` | | |
 | `core.ai.cancelDownload` | | |
 | `core.ai.rebuild` | `{ library }` | |
-| `core.settings` | | 設定 |
+| `core.settings` | | `{ startup, keepLogs, logLevel, popup, thumbThreads, noteDelay, ... }`。`logLevel` は `info`・`debug`、`popup` は `auto`・`always`・`off` |
 | `core.settings.set` | `{ patch }` | |
 | `core.notices` | | `[{ id, level, text, count, section, at }]` |
 | `core.notice.dismiss` | `{ id }` | |

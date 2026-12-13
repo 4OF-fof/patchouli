@@ -164,8 +164,8 @@ fn tell(core: &Core, job: u32, path: &str, shown: Option<&Shown>) {
     let (width, height) = shown.map_or((0, 0), |s| s.size);
     let info = shown.and_then(|s| s.info);
     core.emit(
-        "archive-thumbnail",
-        ThumbNews {
+        patchouli_proto::event::THUMBNAIL,
+        serde_json::json!({ "archive": ThumbNews {
             job,
             path,
             file: shown.map(|s| s.file.as_path()),
@@ -174,7 +174,7 @@ fn tell(core: &Core, job: u32, path: &str, shown: Option<&Shown>) {
             wave: shown.is_some_and(|s| s.wave),
             fit: info.map(|i| i.fit),
             media: info.and_then(|i| i.media),
-        },
+        } }),
     );
 }
 

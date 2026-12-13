@@ -214,6 +214,15 @@ pub enum ThumbSize {
     Large,
 }
 
+/// ログのレベル。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LogLevel {
+    #[default]
+    Info,
+    Debug,
+}
+
 /// エラーの知らせ（Popup）の出し方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -235,8 +244,7 @@ pub struct CoreSettings {
     pub startup: bool,
     /// 前に起動したときのログを残す
     pub keep_logs: bool,
-    /// debug のログも出す
-    pub log_debug: bool,
+    pub log_level: LogLevel,
     pub popup: Popup,
     /// サムネイルを作るスレッドの数。0 は CPU の半分
     pub thumb_threads: u32,
@@ -256,7 +264,7 @@ impl Default for CoreSettings {
         Self {
             startup: true,
             keep_logs: true,
-            log_debug: false,
+            log_level: LogLevel::default(),
             popup: Popup::default(),
             thumb_threads: 0,
             note_delay: 3,
@@ -394,7 +402,7 @@ pub fn startup(_core: &Core) -> bool {
 /// 設定を、動いている処理に効かせる。
 pub fn apply(s: &CoreSettings) {
     KEEP_LOGS.store(s.keep_logs, Ordering::Relaxed);
-    LOG_DEBUG.store(s.log_debug, Ordering::Relaxed);
+    LOG_DEBUG.store(s.log_level == LogLevel::Debug, Ordering::Relaxed);
     STARTUP.store(s.startup, Ordering::Relaxed);
     crate::thumb::set_large(s.thumb_size == ThumbSize::Large);
     crate::thumb::set_threads(s.thumb_threads);

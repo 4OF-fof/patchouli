@@ -112,13 +112,6 @@ static BOARD: Mutex<Board> = Mutex::new(Board {
 });
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
-#[derive(Serialize)]
-struct JobFailed<'a> {
-    plugin: &'a str,
-    name: &'a str,
-    message: &'a str,
-}
-
 fn board() -> std::sync::MutexGuard<'static, Board> {
     BOARD
         .lock()
@@ -386,12 +379,12 @@ fn work(core: &Core, key: &LaneKey) {
         if let Some((label, name, message)) = failed {
             log::warn!("job に失敗した（{label}・{name}）: {message}");
             core.emit(
-                "job-failed",
-                JobFailed {
-                    plugin: &label,
-                    name: &name,
-                    message: &message,
-                },
+                patchouli_proto::event::NOTICE,
+                serde_json::json!({
+                    "level": "error",
+                    "text": format!("プラグイン「{label}」の「{name}」に失敗しました（{message}）"),
+                    "section": "plugins",
+                }),
             );
         }
     }

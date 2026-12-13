@@ -285,10 +285,10 @@ pub fn call(
             asks::answer(a.id, a.answer).map_err(fail)?;
             Ok(Value::Null)
         }
-        "core.work" => Ok(patchouli_core::work::snapshot()),
+        "core.work" => Ok(patchouli_core::work::track()),
         "core.work.cancel" => ok(patchouli_core::work::cancel(core, &text(p, "id")?)),
         "core.work.retry" => ok(patchouli_core::work::retry(core, &text(p, "id")?)),
-        "core.plugins" => ok(plugin::api::manage::plugins(core)),
+        "core.plugins" => plugins(core),
         "core.plugin.install" => {
             let r = plugin::api::manage::install_zip(core, &PathBuf::from(text(p, "zip")?));
             hub.to_windows(event::PLUGINS_CHANGED, Value::Null);
@@ -373,6 +373,32 @@ pub fn call(
             format!("操作「{method}」は存在しません"),
         )),
     }
+}
+
+/// プラグインの一覧。競合は、関わるプラグインのそれぞれに `{ key: "種類:値", plugins, chosen }` で持たせる。
+fn plugins(core: &Core) -> Result<Value, RpcError> {
+    let r = plugin::api::manage::plugins(core).map_err(fail)?;
+    let list: Vec<Value> = r
+        .plugins
+        .iter()
+        .map(|p| {
+            let mut v = json!(p);
+            v["conflicts"] = r
+                .conflicts
+                .iter()
+                .filter(|c| c.plugins.contains(&p.id))
+                .map(|c| {
+                    json!({
+                        "key": format!("{}:{}", c.kind.key(), c.value),
+                        "plugins": c.plugins,
+                        "chosen": c.chosen,
+                    })
+                })
+                .collect();
+            v
+        })
+        .collect();
+    Ok(json!(list))
 }
 
 /// 口を切る。以後の要求は断り、知らせも送らない。つなぎ直したときは、もう一度名乗りから始める。

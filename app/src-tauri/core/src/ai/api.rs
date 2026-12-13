@@ -225,11 +225,11 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
     }
     let off = |core: &Core| {
         core.emit(
-            "suggestions-changed",
-            Suggestions {
+            patchouli_proto::event::LIBRARY_CHANGED,
+            serde_json::json!({ "suggestions": Suggestions {
                 apply: false,
                 items: HashMap::new(),
-            },
+            } }),
         );
     };
     if settings::tag_suggest(core).unwrap_or_default() == settings::TagSuggest::Off {
@@ -283,11 +283,11 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
             settings::TagSuggest::Off => off(&core),
             mode => {
                 core.emit(
-                    "suggestions-changed",
-                    Suggestions {
+                    patchouli_proto::event::LIBRARY_CHANGED,
+                    serde_json::json!({ "suggestions": Suggestions {
                         apply: mode == settings::TagSuggest::Auto,
                         items: s,
-                    },
+                    } }),
                 );
             }
         },

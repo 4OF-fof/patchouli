@@ -160,11 +160,11 @@ struct Event<'a> {
 
 fn tell(core: &Core, id: &str, decls: &[ModelDecl]) {
     core.emit(
-        "plugin-models",
-        Event {
+        patchouli_proto::event::PLUGINS_CHANGED,
+        serde_json::json!({ "model": Event {
             plugin: id,
             state: state(id, decls),
-        },
+        } }),
     );
 }
 

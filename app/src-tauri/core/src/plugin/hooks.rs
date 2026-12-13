@@ -5,8 +5,6 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
-use serde::Serialize;
-
 use crate::Core;
 use crate::background::{self, Kind, Policy, Scene};
 use crate::library::StoredItem;
@@ -49,14 +47,6 @@ static QUEUE: LazyLock<Mutex<Queue>> = LazyLock::new(|| Mutex::new(Queue::new())
 /// いまフックに渡しているものの ID。
 static RUNNING: Mutex<Option<String>> = Mutex::new(None);
 static WORKING: AtomicBool = AtomicBool::new(false);
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HookFailed<'a> {
-    plugin: &'a str,
-    item: &'a str,
-    message: &'a str,
-}
 
 pub fn queue_items(core: &Core, event: HookEvent, items: &[StoredItem]) {
     let ids: Vec<String> = items.iter().map(|it| it.id.clone()).collect();
@@ -231,11 +221,11 @@ fn tell_failed(core: &Core, reg: &Registry, i: usize, item: &str, message: &str)
         reg.plugin_name(i)
     );
     core.emit(
-        "hook-failed",
-        HookFailed {
-            plugin: reg.plugin_name(i),
-            item,
-            message,
-        },
+        patchouli_proto::event::NOTICE,
+        serde_json::json!({
+            "level": "error",
+            "text": format!("プラグイン「{}」の処理に失敗しました（{message}）", reg.plugin_name(i)),
+            "section": "plugins",
+        }),
     );
 }

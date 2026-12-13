@@ -429,11 +429,11 @@ fn run(core: &Core, runner: &mut Option<Runner>, task: &Task, stop: &Arc<AtomicB
                 && let Some(d) = detailed(&saved)
             {
                 core.emit(
-                    "item-details",
-                    News {
+                    patchouli_proto::event::LIBRARY_CHANGED,
+                    serde_json::json!({ "details": News {
                         id: &task.item.id,
                         rows: &d.rows,
-                    },
+                    } }),
                 );
             }
         }
