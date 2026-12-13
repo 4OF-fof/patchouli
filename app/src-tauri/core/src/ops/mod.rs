@@ -144,7 +144,10 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "items.snapshot" => snapshot(core),
         "items.search" | "items.candidates" | "items.match" => crate::rules::call(core, method, p),
         "trash.list" => Ok(json!(lib::trash_list(core)?)),
-        "trash.restore" => Ok(json!(lib::restore_trashed(core, texts(p, "ids"))?)),
+        "trash.restore" => {
+            let items = lib::restore_trashed(core, texts(p, "ids"))?;
+            outs(At::of(core)?.as_ref(), &items)
+        }
         "trash.purge" => {
             let ids = p.get("ids").map(|_| texts(p, "ids"));
             lib::purge_trashed(core, ids).map(|()| Value::Null)

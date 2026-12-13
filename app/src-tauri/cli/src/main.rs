@@ -528,11 +528,7 @@ fn show(op: &Op, p: &Value, v: &Value) {
         ("tags.rename", _) => {
             let n = v.get("items").and_then(Value::as_u64).unwrap_or(0);
             let (from, to) = (str_of(p, "from"), str_of(p, "to"));
-            if is_true(p, "keepFrom") {
-                println!("タグ「{from}」が付いている {n} 件に「{to}」を付けました");
-            } else {
-                println!("タグ「{from}」を「{to}」に変更しました（{n} 件）");
-            }
+            println!("タグ「{from}」を「{to}」に変更しました（{n} 件）");
         }
         ("items.export", _) => println!("{ids} 件を書き出しました：{}", str_of(p, "to")),
         (_, Value::Null) => {}

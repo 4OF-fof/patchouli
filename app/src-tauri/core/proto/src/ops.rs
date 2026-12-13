@@ -857,7 +857,12 @@ pub const OPS: &[Op] = &[
         params: &[
             arg("from", Kind::Str, "現在の名前"),
             arg("to", Kind::Str, "新しい名前"),
-            opt("keepFrom", "keep-from", Kind::Bool, "元の名前も残す"),
+            opt(
+                "keepFrom",
+                "keep-from",
+                Kind::Bool,
+                "変更先のタグがすでにあるとき、変更先ではなく元のタグの概要を残す",
+            ),
         ],
     },
     Op {
