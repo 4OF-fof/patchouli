@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::library::cache::Row;
+use crate::library::folder;
 use crate::library::{
     ID_KEY, NOTE_EXT, PRINT_KEY, STATE_DIR, TAG_INDEX, TAGS_DIR, check_name, listed_entry,
     meta_path, name_of, read_json, write_json,
 };
-use crate::library::{folder, note};
 use crate::store::{self, DirItem};
 
 const EDGE: u64 = 8 * 1024;
@@ -54,15 +54,7 @@ fn child_ids(dir: &Path) -> Vec<String> {
     let l = listing(&store::read_dir(dir).unwrap_or_default());
     l.files
         .iter()
-        .filter_map(|f| {
-            if is_note(f) {
-                let text = store::read_to_string(f).ok()?;
-                let v = note::front_values(note::split(&text).front).ok()?;
-                note::str_of(&v, ID_KEY)
-            } else {
-                id_of(&meta_path(f))
-            }
-        })
+        .filter_map(|f| id_of(&meta_path(f)))
         .chain(l.dirs.iter().filter_map(|d| id_of(&meta_path(d))))
         .collect()
 }
@@ -351,7 +343,7 @@ impl<'a> Tend<'a> {
         let bare_files = LazyCell::new(|| -> Vec<String> {
             l.files
                 .iter()
-                .filter(|f| !is_note(f) && bare(&meta_path(f), &[ID_KEY]))
+                .filter(|f| bare(&meta_path(f), &[ID_KEY]))
                 .map(|f| name_of(f))
                 .collect()
         });

@@ -12,8 +12,8 @@ use serde_json::Value;
 use super::cache::{Cache, Sig};
 use super::trash;
 use super::{
-    Changes, ID_KEY, Library, NOTE_EXT, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder,
-    folder_mtime, logged, meta_path, read_json, read_state_at, read_tag_covers_at,
+    Changes, ID_KEY, Library, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder, folder_mtime,
+    logged, meta_path, read_json, read_state_at, read_tag_covers_at,
 };
 use crate::Core;
 use crate::library::api::check;
@@ -172,11 +172,8 @@ fn agrees_at(root: &Path, cache: &Cache, path: &Path) -> bool {
         return problems.is_empty() && cache.tag_covers().is_ok_and(|was| was == now);
     }
     let file = owner_of(path);
-    let note = file
-        .extension()
-        .is_some_and(|x| x.eq_ignore_ascii_case(NOTE_EXT));
     match (cache.row(&file), cache.folder_at(&file)) {
-        (Ok(Some(r)), _) => r.sig == Sig::of(&file, note),
+        (Ok(Some(r)), _) => r.sig == Sig::of(&file),
         (Ok(None), Ok(Some(f))) => folder_agrees(&f),
         (Ok(None), Ok(None)) => !store::exists(path) && !store::exists(&file),
         _ => false,

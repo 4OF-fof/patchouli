@@ -26,27 +26,20 @@ pub struct Sig {
 
 impl Sig {
     /// 1 つの素材の形のフォルダは、中のものの最新の更新日時を使う。
-    pub fn of(path: &Path, note: bool) -> Sig {
+    pub fn of(path: &Path) -> Sig {
         Sig {
             file: match store::metadata(path) {
                 Ok(m) if m.is_dir() => folder::millis(folder::stamp(path).0),
                 Ok(m) => m.modified().map_or(0.0, folder::millis),
                 Err(_) => 0.0,
             },
-            meta: if note {
-                0.0
-            } else {
-                mtime_of(&meta_path(path))
-            },
+            meta: mtime_of(&meta_path(path)),
         }
     }
 
     /// フォルダを読んだときに取れた更新日時から作る。of と同じ値になる
-    pub fn from_times(file: f64, meta: f64, note: bool) -> Sig {
-        Sig {
-            file,
-            meta: if note { 0.0 } else { meta },
-        }
+    pub fn from_times(file: f64, meta: f64) -> Sig {
+        Sig { file, meta }
     }
 
     /// ファイルの更新日時。

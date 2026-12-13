@@ -287,6 +287,8 @@ pub struct Library {
     extracted: HashMap<String, (PathBuf, Option<crate::thumb::Info>)>,
     /// ノートの ID ごとの、プラグインが最後に書き換えた本文。
     plugin_writes: HashMap<String, merge::PluginWrite>,
+    /// ノートの値のうち、前置きに書くもの。ほかは .meta に書く。
+    front: Vec<String>,
 }
 
 fn new_id() -> String {
@@ -408,6 +410,7 @@ impl Library {
 
     fn new(root: PathBuf, plugins: Arc<Registry>, cache: Arc<Cache>) -> Library {
         Library {
+            front: front_keys_at(&root),
             root,
             entries: HashMap::new(),
             plugins,
@@ -577,6 +580,7 @@ impl Library {
         let was_state = self.cache.state()?;
         let was_covers = self.cache.tag_covers()?;
         let touched = self.touched.take().unwrap_or_default();
+        self.front = fresh.front;
         let mut changes = Changes {
             problems: scan.problems,
             ..Changes::default()
@@ -789,8 +793,8 @@ impl Library {
         };
         let note = kind.is_none() && ext == NOTE_EXT;
         let sig = match times {
-            Some((file, meta)) => Sig::from_times(file, meta, note),
-            None => Sig::of(path, note),
+            Some((file, meta)) => Sig::from_times(file, meta),
+            None => Sig::of(path),
         };
         let kind = kind.map(str::to_owned);
         // 写しの ID を使えるのは、ほかのファイルがまだ使っていないときだけ
@@ -847,10 +851,10 @@ impl Library {
         };
         let mut sig = sig;
         if !saved {
-            match write_id(path, note, &id) {
+            match write_id(path, &id) {
                 Ok(()) => {
                     saved = true;
-                    sig = Sig::of(path, note);
+                    sig = Sig::of(path);
                 }
                 Err(e) => log::warn!("ID を書けない: {e}"),
             }
@@ -858,7 +862,7 @@ impl Library {
         let print = if kind.is_some() {
             let p = folder::print(&folder::files(path));
             match put_print_key(&meta_path(path), &p) {
-                Ok(true) => sig = Sig::of(path, note),
+                Ok(true) => sig = Sig::of(path),
                 Ok(false) => {}
                 Err(e) => log::warn!("照合用の値を書けない: {e}"),
             }
@@ -926,7 +930,7 @@ impl Library {
         (it.tags, it.memo, it.url, it.aliases) = (r.tags, r.memo, r.url, r.aliases);
         it.set_body(r.body);
         row.saved = true;
-        row.sig = Sig::of(&path, note);
+        row.sig = Sig::of(&path);
         row.item.mtime = row.sig.file();
         Some(row)
     }
@@ -1041,7 +1045,7 @@ impl Library {
         let e = self.entry(id)?;
         let (path, note) = (e.path.clone(), e.note);
         if note {
-            save_note(&path, id, patch)?
+            save_note(&path, id, patch, &self.front)?
         } else {
             save_asset(&path, id, patch)?
         }
@@ -1058,7 +1062,7 @@ impl Library {
             && self
                 .cache
                 .row(&path)?
-                .is_some_and(|r| r.sig != Sig::of(&path, note));
+                .is_some_and(|r| r.sig != Sig::of(&path));
         let stripped;
         let patch = if changed {
             stripped = ItemPatch {
@@ -1073,7 +1077,7 @@ impl Library {
             patch
         };
         if note {
-            save_note(&path, id, patch)?
+            save_note(&path, id, patch, &self.front)?
         } else {
             save_asset(&path, id, patch)?
         }
@@ -1271,7 +1275,7 @@ impl Library {
     ) -> Result<StoredItem, String> {
         let from = row.item.file.clone();
         let (meta_from, meta_to) = (meta_path(&from), meta_path(to));
-        let has_meta = !row.item.note && store::exists(&meta_from);
+        let has_meta = store::exists(&meta_from);
         if taken_by_other(&from, to) || (has_meta && taken_by_other(&meta_from, &meta_to)) {
             return Err(taken);
         }
@@ -1321,7 +1325,7 @@ impl Library {
             .filter_map(|r| {
                 let body = r.item.body.as_deref()?;
                 let new = note::rename_links(body, |id| names.get(id).copied())?;
-                (r.sig == Sig::of(&r.item.file, true)).then(|| (r.item.id.clone(), new))
+                (r.sig == Sig::of(&r.item.file)).then(|| (r.item.id.clone(), new))
             })
             .collect();
         stale
@@ -1559,19 +1563,31 @@ impl Library {
         let (dir, folder) = self.place_dir(place)?;
         // 画面の知らないファイルがあっても作れるよう、かぶったら番号を付ける
         let name = numbered(name, |n| {
-            store::exists(&dir.join(format!("{n}.{NOTE_EXT}")))
+            let p = dir.join(format!("{n}.{NOTE_EXT}"));
+            store::exists(&p) || store::exists(&meta_path(&p))
         });
         let path = dir.join(format!("{name}.{NOTE_EXT}"));
         let id = new_id();
         let mut front = String::new();
-        for (k, v) in [
-            (ID_KEY, json!(id)),
-            ("tags", json!([])),
-            ("aliases", json!([])),
-        ] {
-            front = note::set_key(&front, k, &v);
+        for k in ["tags", "aliases"]
+            .into_iter()
+            .filter(|k| self.front.iter().any(|x| x == k))
+        {
+            front = note::set_key(&front, k, &json!([]));
         }
-        write_file(&path, note::join(&front, "\n"))?;
+        let mut m = Map::new();
+        m.insert(ID_KEY.into(), json!(id));
+        write_json(&meta_path(&path), &m)?;
+        let text = if front.is_empty() {
+            String::new()
+        } else {
+            note::join(&front, "\n")
+        };
+        if let Err(e) = write_file(&path, text) {
+            let _ = store::remove_file(&meta_path(&path));
+            return Err(e);
+        }
+        self.mark(&meta_path(&path));
         self.entries.insert(
             id.clone(),
             Entry {
@@ -1609,7 +1625,7 @@ impl Library {
         self.remember(&Row {
             item: item.clone(),
             saved: true,
-            sig: Sig::of(&path, true),
+            sig: Sig::of(&path),
         });
         self.reprint([dir]);
         Ok(item)
@@ -1881,12 +1897,9 @@ pub fn canonical(root: &Path) -> Result<PathBuf, String> {
     Ok(dunce(p))
 }
 
-fn write_id(path: &Path, note: bool, id: &str) -> Result<(), String> {
-    if note {
-        save_note(path, id, &ItemPatch::default())
-    } else {
-        save_asset(path, id, &ItemPatch::default())
-    }
+/// ID は、ノートも素材も .meta に書く。
+fn write_id(path: &Path, id: &str) -> Result<(), String> {
+    save_asset(path, id, &ItemPatch::default())
 }
 
 /// Windows の canonicalize が付ける `\\?\` を外す。
@@ -2037,17 +2050,66 @@ struct Read {
 }
 
 const URL_KEY: &str = "url";
+/// ノートの値のうち、前置きにも .meta にも書けるもの。
+const NOTE_KEYS: [&str; 3] = ["tags", "aliases", URL_KEY];
+/// library.json の、ノートの前置きに書く値の一覧。書いていなければ NOTE_KEYS をすべて前置きに書く。
+const FRONT_SETTING: &str = "frontmatter";
+
+fn front_keys_at(root: &Path) -> Vec<String> {
+    let set = read_json(&root.join(STATE_DIR).join(STATE_FILE))
+        .ok()
+        .flatten()
+        .and_then(|m| m.get(FRONT_SETTING).map(|v| strings(Some(v))));
+    NOTE_KEYS
+        .into_iter()
+        .filter(|k| set.as_ref().is_none_or(|s| s.iter().any(|x| x == k)))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// 前置きと .meta の両方に書いた値は、同じでなければ読まない。
+fn agreed<T: PartialEq>(key: &str, front: Option<T>, meta: Option<T>) -> Result<Option<T>, String> {
+    match (front, meta) {
+        (Some(a), Some(b)) if a != b => {
+            Err(format!("「{key}」の値が前置きと .meta で食い違っています"))
+        }
+        (a, b) => Ok(a.or(b)),
+    }
+}
+
+fn front_list(v: &serde_yaml_ng::Value, key: &str) -> Option<Vec<String>> {
+    v.get(key).map(|_| note::list_of(v, key))
+}
+
+fn front_url(v: &serde_yaml_ng::Value) -> Option<String> {
+    note::str_of(v, URL_KEY).filter(|s| !s.is_empty())
+}
+
+fn meta_url(m: &Map<String, Value>) -> Option<String> {
+    m.get(URL_KEY)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+}
 
 fn read_note(path: &Path) -> Result<Read, String> {
     let text = store::read_to_string(path).map_err(|e| e.to_string())?;
     let parts = note::split(&text);
     let v = note::front_values(parts.front)?;
+    let m = read_json(&meta_path(path))?.unwrap_or_default();
+    let list = |key| {
+        agreed(
+            key,
+            front_list(&v, key),
+            m.get(key).map(|x| strings(Some(x))),
+        )
+    };
     Ok(Read {
-        id: note::str_of(&v, ID_KEY),
-        tags: note::list_of(&v, "tags"),
+        id: m.get(ID_KEY).and_then(Value::as_str).map(str::to_owned),
+        tags: list("tags")?.unwrap_or_default(),
         memo: String::new(),
-        url: note::str_of(&v, URL_KEY).filter(|s| !s.is_empty()),
-        aliases: Some(note::list_of(&v, "aliases")),
+        url: agreed(URL_KEY, front_url(&v), meta_url(&m))?,
+        aliases: Some(list("aliases")?.unwrap_or_default()),
         body: Some(parts.body.trim_start_matches(['\r', '\n']).to_owned()),
     })
 }
@@ -2080,30 +2142,62 @@ fn read_asset(path: &Path) -> Result<Read, String> {
     })
 }
 
-fn save_note(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {
+/// ノートの値を書く。ID は .meta に、ほかの値は front にあるものを前置きに、ないものを .meta に書き、もう一方からは消す。
+fn save_note(path: &Path, id: &str, patch: &ItemPatch, front: &[String]) -> Result<(), String> {
     let text = store::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let parts = note::split(&text);
-    let mut front = note::set_key(parts.front.unwrap_or_default(), ID_KEY, &json!(id));
+    let v = note::front_values(parts.front)?;
+    let meta = meta_path(path);
+    let old = read_json(&meta)?;
+    let mut m = old.clone().unwrap_or_default();
+    m.insert(ID_KEY.into(), json!(id));
+    let mut head = parts.front.unwrap_or_default().to_owned();
+    let mut put = |key: &str, value: Option<Value>| {
+        head = note::remove_key(&head, key);
+        m.remove(key);
+        match value {
+            Some(x) if front.iter().any(|k| k == key) => head = note::set_key(&head, key, &x),
+            Some(x) => {
+                m.insert(key.into(), x);
+            }
+            None => {}
+        }
+    };
     match patch.url.as_deref().map(str::trim) {
-        Some("") => front = note::remove_key(&front, URL_KEY),
-        Some(url) => front = note::set_key(&front, URL_KEY, &json!(url)),
+        Some("") => put(URL_KEY, None),
+        Some(url) => put(URL_KEY, Some(json!(url))),
         None => {}
     }
-    let lists = [("tags", &patch.tags), ("aliases", &patch.aliases)];
-    if lists.iter().any(|(_, d)| d.is_some()) {
-        let v = note::front_values(parts.front)?;
-        for (key, diff) in lists {
-            if let Some(d) = diff {
-                front = note::set_key(&front, key, &json!(d.apply(note::list_of(&v, key))));
-            }
+    for (key, diff) in [("tags", &patch.tags), ("aliases", &patch.aliases)] {
+        if let Some(d) = diff {
+            let now = front_list(&v, key)
+                .or_else(|| old.as_ref()?.get(key).map(|x| strings(Some(x))))
+                .unwrap_or_default();
+            put(key, Some(json!(d.apply(now))));
         }
     }
-    let body = match &patch.body {
-        Some(b) => format!("\n{}", b.trim_start_matches(['\r', '\n'])),
-        None if parts.front.is_none() => format!("\n{}", parts.body),
-        None => parts.body.to_owned(),
+    if old.as_ref() != Some(&m) {
+        write_json(&meta, &m)?;
+    }
+    let lead = |s: &str| s.trim_start_matches(['\r', '\n']).to_owned();
+    let new = if head.is_empty() {
+        match &patch.body {
+            Some(b) => lead(b),
+            None if parts.front.is_none() => parts.body.to_owned(),
+            None => lead(parts.body),
+        }
+    } else {
+        let body = match &patch.body {
+            Some(b) => format!("\n{}", lead(b)),
+            None if parts.front.is_none() => format!("\n{}", parts.body),
+            None => parts.body.to_owned(),
+        };
+        note::join(&head, &body)
     };
-    write_file(path, note::join(&front, &body))
+    if new != text {
+        write_file(path, new)?;
+    }
+    Ok(())
 }
 
 fn save_asset(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {

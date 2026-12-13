@@ -110,7 +110,7 @@ impl Library {
                 body: Some(merged.clone()),
                 ..ItemPatch::default()
             };
-            save_note(&path, id, &patch)?;
+            save_note(&path, id, &patch, &self.front)?;
             if let Some(e) = self.entries.get_mut(id) {
                 e.saved = true;
             }
@@ -156,7 +156,7 @@ impl Library {
             body: Some(body),
             ..ItemPatch::default()
         };
-        save_note(&copy.file, &copy.id, &patch)?;
+        save_note(&copy.file, &copy.id, &patch, &self.front)?;
         Ok(self.refresh(&copy.id).unwrap_or(copy))
     }
 }

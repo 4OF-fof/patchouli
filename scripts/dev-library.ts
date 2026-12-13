@@ -145,7 +145,6 @@ function run(args: string[], cmd = 'ffmpeg', cwd = tmp) {
 function markdown(it: SpecItem) {
   const front = [
     '---',
-    `${ID_KEY}: ${JSON.stringify(it.id)}`,
     `tags: ${JSON.stringify(it.tags)}`,
     `aliases: ${JSON.stringify(it.aliases ?? [])}`,
     ...(it.url ? [`url: ${JSON.stringify(it.url)}`] : []),
@@ -230,7 +229,8 @@ for (const it of spec.items) {
   if (it.media === 'note') {
     const file = path.join(dir, `${it.name}.md`)
     fs.writeFileSync(file, markdown(it))
-    touched.push({ file, moved: it.moved })
+    fs.writeFileSync(`${file}.meta`, json({ [ID_KEY]: it.id }))
+    touched.push({ file, moved: it.moved }, { file: `${file}.meta`, moved: it.moved })
     continue
   }
   const file = path.join(dir, `${it.name}.${it.ext}`)

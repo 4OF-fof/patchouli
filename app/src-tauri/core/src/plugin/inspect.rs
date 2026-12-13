@@ -400,7 +400,7 @@ fn run(core: &Core, hand: &mut Runners, task: &Task, stop: &Arc<AtomicBool>) {
     }) else {
         return;
     };
-    let file = Sig::of(&task.item.path, false).file();
+    let file = Sig::of(&task.item.path).file();
     let Some(w) = wants(&reg, &task.item, file)
         .into_iter()
         .find(|w| w.kind == task.kind && w.plugin == task.plugin)
@@ -546,7 +546,7 @@ pub fn details_rows(
     s: &Subject,
 ) -> Result<Vec<Row>, String> {
     let reg = Arc::clone(r.registry());
-    let file = Sig::of(&s.path, false).file();
+    let file = Sig::of(&s.path).file();
     let Some(w) = wants(&reg, s, file)
         .into_iter()
         .find(|w| w.kind == Kind::Details)
@@ -603,7 +603,7 @@ pub struct Section {
 pub fn sections(r: &mut Runner, cache: &Cache, s: &Subject) -> Result<Vec<Section>, String> {
     let reg = Arc::clone(r.registry());
     let mut saved = cache.results(&s.id)?;
-    let file = Sig::of(&s.path, false).file();
+    let file = Sig::of(&s.path).file();
     let mut out = Vec::new();
     for w in wants(&reg, s, file)
         .into_iter()

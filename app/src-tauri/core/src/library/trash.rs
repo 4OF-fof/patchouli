@@ -186,7 +186,7 @@ impl Library {
     fn move_to_trash(&mut self, id: &str) -> Result<(String, PathBuf), String> {
         self.ensure_saved(id)?;
         let e = self.entry(id)?;
-        let (path, note) = (e.path.clone(), e.note);
+        let path = e.path.clone();
         let row = self.row_of(&path)?;
         let name = path
             .file_name()
@@ -199,7 +199,7 @@ impl Library {
         });
         let dir = base.join(&key);
         store::create_dir_all(&dir).map_err(err(&dir))?;
-        let r = self.fill_trash(&dir, &path, note, &name, row.item);
+        let r = self.fill_trash(&dir, &path, &name, row.item);
         if let Err(e) = r {
             logged(store::remove_dir_all(&dir).map_err(err(&dir)));
             return Err(e);
@@ -215,7 +215,6 @@ impl Library {
         &mut self,
         dir: &Path,
         path: &Path,
-        note: bool,
         name: &OsStr,
         mut item: StoredItem,
     ) -> Result<(), String> {
@@ -227,7 +226,7 @@ impl Library {
         let inner = dir.join(name);
         let mut moves = vec![(path.to_owned(), inner.clone())];
         let meta = meta_path(path);
-        if !note && store::exists(&meta) {
+        if store::exists(&meta) {
             moves.push((meta, meta_path(&inner)));
         }
         let customs = custom::files_of(&self.root, &item.id);
