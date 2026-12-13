@@ -1,0 +1,146 @@
+# コアの口
+
+アプリ・CLI・拡張機能・コアの窓は、名前付きパイプでコアにつなぐ。決まりの元は `app/src-tauri/core/proto`（`patchouli-proto`）にあり、操作の一覧は `ops.rs`、知らせの名前は `lib.rs` の `event` に書く。
+
+| 項目 | 値 |
+| --- | --- |
+| パイプ | `patchouli-core`（開発版は `patchouli-core-debug`） |
+| 形 | 1 行に 1 つの JSON で JSON-RPC 2.0 |
+| 口の版 | `1.0`。メジャーが違えば hello で断る |
+| 知らせ | id のない `{"method":"event","params":{"event","library","data"}}` |
+
+## hello
+
+最初の要求。`window.show` だけは hello の前でも受け付ける。
+
+```json
+{
+  "client": "app",
+  "name": "素材管理",
+  "protocol": "1.0",
+  "permissions": ["item.read", "item.write"],
+  "libraries": ["<ID>"]
+}
+```
+
+| 欄 | 中身 |
+| --- | --- |
+| `client` | `app`・`cli`・`extension`・`window` |
+| `name` | `app` では必須。コアの窓に出す |
+| `extension` | `extension` のときの拡張機能の ID |
+| `permissions` | 求める権限。省くとすべて |
+| `libraries` | 求めるライブラリの ID。`"*"` ならすべて。省くと許可済みのものだけ |
+
+初めての口と、まだ許していないライブラリを求めた口には、コアの窓で確かめてから答える（答えるまで待つ）。`window` はコアがつないできたプロセスの実行ファイルを調べ、インストールした窓（`patchouli.exe`）でなければ断る。
+
+返すもの：
+
+```json
+{
+  "protocol": "1.0",
+  "version": "0.3.0",
+  "permissions": ["item.read", "item.write"],
+  "libraries": [{ "id": "<ID>", "name": "素材", "secret": false, "open": true, "locked": false }],
+  "methods": ["items.list", "..."]
+}
+```
+
+`libraries` には許可したライブラリだけを返す。秘匿ライブラリは、見せると決めた口にだけ返す。
+
+## エラー
+
+| 番号 | 意味 |
+| --- | --- |
+| -32700 | JSON を読めない |
+| -32600 | 要求の形が違う |
+| -32601 | 操作がない |
+| -32000 | 失敗 |
+| -32001 | 権限がない |
+| -32002 | 口のメジャーの版が違う |
+| -32003 | 確かめが要る。`data` に中身が入る |
+| -32004 | ライブラリが開いていない・秘匿ライブラリが閉じている |
+
+-32003 の例：削除済みに同じ名前があるときは `{"kind":"trashed","names":[...]}` を返す。利用者に確かめ、`purgeTrashed: true` を付けて送り直す。
+
+## アプリの操作
+
+一覧と引数は `ops.rs` の `OPS`。ライブラリを扱う操作は、どれも params の `library` で対象を決める。
+
+項目は `items.snapshot` でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は `items.path` が返すパスから直接読む。秘匿ライブラリでは `items.path` が `http://127.0.0.1:<port>/<token>/...` の URL を返す。
+
+## 知らせ
+
+`subscribe` で購読する。コアの窓にはすべて届く。
+
+| 名前 | data |
+| --- | --- |
+| `library.changed` | `{ revision, items, removed, folders? }` |
+| `libraries.changed` | なし。ライブラリの一覧を読み直す |
+| `trash.changed` | なし |
+| `thumbnail` | `{ id, thumb }` |
+| `work` | `{ id, kind, library, done, total, state }`。`state` は `running`・`done`・`failed`・`canceled` |
+| `notice` | `{ id, level, text, count, section }` |
+| `note.update` | `{ id, update }` |
+| `note.awareness` | `{ id, client, name, color, state }` |
+| `core.stopping` | なし |
+
+`notice` を購読したアプリがあればアプリが出す。なければコアの窓に `popup` で送る。
+
+## コアの窓の操作
+
+窓（`client: "window"`）だけが使える。権限は見ない。
+
+| 操作 | params | 返すもの |
+| --- | --- | --- |
+| `core.status` | | `{ version, debug, startup, pending }` |
+| `core.quit` | `{ mode }`（`ask`・`wait`・`stop`） | `ask` で処理が残っていれば `{ pending }` を返して終えない |
+| `core.libraries` | | `[{ id, name, path, secret, open, locked, count, size, lastOpened }]` |
+| `core.library.open` | `{ id }` | |
+| `core.library.close` | `{ id }` | 秘匿ライブラリは鍵も手放す |
+| `core.library.add` | `{ path }` | ライブラリ |
+| `core.library.create` | `{ path, name }` | ライブラリ |
+| `core.library.createSecret` | `{ path, name, password, remember }` | ライブラリ |
+| `core.library.rename` | `{ id, name }` | |
+| `core.library.forget` | `{ id }` | 一覧から外す |
+| `core.library.reveal` | `{ id }` | エクスプローラーで開く |
+| `core.library.unlock` | `{ id, password, remember }` | |
+| `core.clients` | | `[{ key, name, kind, allowed, permissions, libraries, secret, connected, last }]` |
+| `core.client.set` | `{ key, allowed?, permissions?, libraries?, secret? }` | |
+| `core.client.cut` | `{ key }` | 今の接続を切る |
+| `core.client.forget` | `{ key }` | 許可を忘れる |
+| `core.client.audit` | `{ key }` | `[{ at, library, method, ids }]` |
+| `core.asks` | | 確かめを待っているもの |
+| `core.ask.answer` | `{ id, allow, secret?, password?, remember? }` | |
+| `core.work` | | `{ running, history }` |
+| `core.work.cancel` | `{ id }` | |
+| `core.work.retry` | `{ id }` | |
+| `core.plugins` | | `[{ id, name, version, enabled, settings, conflicts }]` |
+| `core.plugin.install` | `{ zip }` | プラグイン |
+| `core.plugin.enable` | `{ id, on }` | |
+| `core.plugin.remove` | `{ id }` | |
+| `core.plugin.setSetting` | `{ id, key, value }` | |
+| `core.plugin.logs` | `{ id }` | `[{ at, level, text }]` |
+| `core.plugin.clearLogs` | `{ id }` | |
+| `core.plugin.choose` | `{ key, plugin }` | 重なったときに使うプラグイン |
+| `core.ai` | | `{ enabled, model, downloading, gpus, gpu, suggest, content }` |
+| `core.ai.set` | `{ enabled?, gpu?, suggest?, content? }` | |
+| `core.ai.download` | | |
+| `core.ai.cancelDownload` | | |
+| `core.ai.rebuild` | `{ library }` | |
+| `core.settings` | | 設定 |
+| `core.settings.set` | `{ patch }` | |
+| `core.notices` | | `[{ id, level, text, count, section, at }]` |
+| `core.notice.dismiss` | `{ id }` | |
+| `core.setup` | | `{ cli, command, path, skills, extensions }` |
+| `core.setup.path` | `{ on }` | |
+| `core.setup.skill` | `{ dir, on }` | |
+| `core.setup.extension` | `{ id, on }` | |
+
+確かめ（`ask`）の形：
+
+```json
+{ "id": 3, "kind": "connect", "key": "app:素材管理", "name": "素材管理", "permissions": ["item.read"], "libraries": [{ "id": "<ID>", "name": "素材", "secret": false }] }
+{ "id": 4, "kind": "unlock", "library": { "id": "<ID>", "name": "秘密" }, "by": "素材管理" }
+```
+
+`connect` はまとめて許すか断るかを答え、`secret` に見せる秘匿ライブラリの ID を入れる。`unlock` は `password` と `remember` を付けて答える。窓に届く知らせは、上の表に加えて `ask`・`ask.closed`・`window.open`（`{ section, target? }`）・`popup`・`clients.changed`・`plugins.changed`・`ai.changed`・`settings.changed`。
