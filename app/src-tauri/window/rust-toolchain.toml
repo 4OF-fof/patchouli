@@ -1,5 +1,0 @@
-# GPUI 0.3.0 は 1.97 で安定していない標準ライブラリの機能（drop_guard など）を使う
-[toolchain]
-channel = "1.100.1"
-profile = "minimal"
-components = ["clippy"]

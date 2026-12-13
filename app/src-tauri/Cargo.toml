@@ -5,7 +5,7 @@ description = "Patchouli のコア"
 license = "MIT"
 repository = ""
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.100"
 default-run = "patchouli-core"
 
 [workspace]

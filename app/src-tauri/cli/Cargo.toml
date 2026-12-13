@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "動いている Patchouli のコアを操作する CLI と、拡張機能の Native Messaging のホスト"
 license = "MIT"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.100"
 
 [[bin]]
 name = "patchouli-cli"

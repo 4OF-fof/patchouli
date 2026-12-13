@@ -198,11 +198,7 @@ fn rotate(f: Frame, degrees: u32) -> Frame {
         }
         180 => {
             let mut rgba = f.rgba;
-            let px: Vec<[u8; 4]> = rgba
-                .chunks_exact(4)
-                .rev()
-                .map(|p| [p[0], p[1], p[2], p[3]])
-                .collect();
+            let px: Vec<[u8; 4]> = rgba.as_chunks::<4>().0.iter().rev().copied().collect();
             rgba = px.concat();
             Frame { rgba, ..f }
         }

@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Patchouli の画像と動画のフレームと音声のデコード。OS のメディア機能を使う"
 license = "MIT"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.100"
 
 [lib]
 name = "patchouli_media"

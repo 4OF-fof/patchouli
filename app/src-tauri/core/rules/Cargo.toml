@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Patchouli のライブラリの規則（検索・絞り込み・並べ替え・タグ・ノートのリンク）"
 license = "MIT"
 edition = "2024"
-rust-version = "1.90"
+rust-version = "1.100"
 
 [lib]
 name = "patchouli_rules"

@@ -324,7 +324,7 @@ fn bgrx_to_rgba(s: &IMFSample, w: usize, h: usize, stride: i32) -> Result<Vec<u8
         let mut put = |top: *const u8, pitch: isize| {
             for y in 0..h {
                 let row = std::slice::from_raw_parts(top.offset(y as isize * pitch), w * 4);
-                for px in row.chunks_exact(4) {
+                for px in row.as_chunks::<4>().0 {
                     out.extend_from_slice(&[px[2], px[1], px[0], 255]);
                 }
             }
@@ -388,8 +388,10 @@ pub fn decode_audio(
             break;
         }
         let floats = bytes(&s, |b| {
-            b.chunks_exact(4)
-                .map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]]))
+            b.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|x| f32::from_le_bytes(*x))
                 .collect::<Vec<f32>>()
         })?;
         let frames = floats.len() / channels;
