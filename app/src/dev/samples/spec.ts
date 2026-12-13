@@ -1070,7 +1070,7 @@ function projectCards(
 }
 
 /** 負荷を調べるためのライブラリの項目の数 */
-export const STRESS_ITEMS = 30000
+export const STRESS_ITEMS = 100000
 
 const STRESS_TOPICS = [
   '写真',
