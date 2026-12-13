@@ -1,0 +1,225 @@
+//! AI：有効化とモデルのダウンロード、タグの候補・内容の検索の切り替え、ベクトルの作り直し。
+
+use gpui::{AnyElement, Context, FontWeight, SharedString, div, prelude::*};
+use serde_json::{Value, json};
+
+use crate::core::{Core, Section};
+use crate::i18n::{t, tf};
+use crate::theme::{self, Colors};
+use crate::ui::{self, Mark, badge, button, segmented, switch};
+
+use super::main::MainView;
+
+const SECTION: Section = Section::Ai;
+const SET: &str = "ai:set";
+
+fn set(this: &mut MainView, patch: Value, cx: &mut Context<MainView>) {
+    this.core
+        .update(cx, |core, cx| {
+            core.act(SECTION, SET, "core.ai.set", patch, cx)
+        })
+        .detach();
+}
+
+const SUGGEST_MODES: [(&str, &str); 3] = [
+    ("auto", "ai.suggest_auto"),
+    ("confirm", "ai.suggest_confirm"),
+    ("off", "ai.suggest_off"),
+];
+
+fn suggest_control(ai: &crate::model::Ai, busy: bool, cx: &Context<MainView>) -> impl IntoElement {
+    let labels = SUGGEST_MODES.iter().map(|(_, label)| t(label)).collect();
+    let selected = SUGGEST_MODES.iter().position(|(v, _)| *v == ai.suggest);
+    segmented("ai-suggest", labels, selected)
+        .disabled(busy)
+        .on_select(cx.listener(|this, i: &usize, _, cx| {
+            if let Some((v, _)) = SUGGEST_MODES.get(*i) {
+                set(this, json!({ "suggest": v }), cx);
+            }
+        }))
+}
+
+/// GPU の名前。モデルを入れる前は分からない。
+fn gpu_text(ai: &crate::model::Ai) -> Option<SharedString> {
+    let gpus = ai.gpus.as_ref()?;
+    Some(if gpus.is_empty() {
+        t("ai.gpu_empty")
+    } else {
+        SharedString::from(gpus.join("、"))
+    })
+}
+
+pub fn render(
+    _: &mut MainView,
+    core: &Core,
+    c: &'static Colors,
+    cx: &Context<MainView>,
+) -> AnyElement {
+    let error = core.errors.get(&SECTION).cloned().or(core.ai.error.clone());
+    let banner = error.map(|e| div().mt(theme::SPACE_12).child(ui::error_banner(e, c)));
+    let Some(ai) = &core.ai.data else {
+        return div()
+            .flex()
+            .flex_col()
+            .children(banner)
+            .when(core.ai.loading, |d| {
+                d.child(ui::empty(t("common.loading"), c))
+            })
+            .into_any_element();
+    };
+    let busy = core.is_busy(SET);
+    let enabled = ai.enabled;
+    let model_state = match (ai.downloading, ai.installed) {
+        (true, _) => badge(t("ai.downloading"), Mark::Accent, c),
+        (false, true) => badge(t("ai.model_ready"), Mark::Ok, c),
+        (false, false) => badge(t("ai.model_missing"), Mark::Neutral, c),
+    };
+    let model_text = if ai.installed || ai.need <= 0.0 {
+        t("ai.model_name")
+    } else {
+        let mb = format!("{:.0}", ai.need / 1_000_000.0);
+        tf("ai.model_size", &[("size", &mb)])
+    };
+    let model_action: AnyElement = match ai.downloading {
+        true => button("ai-cancel-download", t("ai.cancel_download"))
+            .small()
+            .disabled(core.is_busy("ai:cancel"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.core
+                    .update(cx, |core, cx| {
+                        core.act(
+                            SECTION,
+                            "ai:cancel",
+                            "core.ai.cancelDownload",
+                            json!({}),
+                            cx,
+                        )
+                    })
+                    .detach();
+            }))
+            .into_any_element(),
+        false if !ai.installed => button("ai-download", t("ai.download"))
+            .small()
+            .primary()
+            .disabled(core.is_busy("ai:download"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.core
+                    .update(cx, |core, cx| {
+                        core.act(SECTION, "ai:download", "core.ai.download", json!({}), cx)
+                    })
+                    .detach();
+            }))
+            .into_any_element(),
+        false => div().into_any_element(),
+    };
+    let libraries = core.libraries.data.clone().unwrap_or_default();
+    div()
+        .flex()
+        .flex_col()
+        .children(banner)
+        .child(ui::heading(t("ai.features"), c))
+        .child(ui::field(
+            t("ai.enabled"),
+            Some(t("ai.enabled_desc")),
+            switch("ai-enabled", enabled).disabled(busy).on_toggle(
+                cx.listener(|this, on: &bool, _, cx| set(this, json!({ "enabled": *on }), cx)),
+            ),
+            c,
+        ))
+        .child(ui::field(
+            t("ai.suggest"),
+            Some(t("ai.suggest_desc")),
+            suggest_control(ai, busy || !enabled, cx),
+            c,
+        ))
+        .child(ui::field(
+            t("ai.content"),
+            Some(t("ai.content_desc")),
+            switch("ai-content", ai.search)
+                .disabled(busy || !enabled)
+                .on_toggle(
+                    cx.listener(|this, on: &bool, _, cx| set(this, json!({ "search": *on }), cx)),
+                ),
+            c,
+        ))
+        .child(ui::heading(t("ai.model"), c))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(theme::SPACE_8)
+                .py(theme::SPACE_8)
+                .border_b_1()
+                .border_color(c.line)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::SPACE_8)
+                        .min_h(theme::H_MD)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(theme::FS_CONTROL)
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(model_text),
+                        )
+                        .child(model_state)
+                        .child(model_action),
+                )
+                .when(ai.downloading, |d| d.child(ui::progress(None, c))),
+        )
+        .when_some(gpu_text(ai), |d, g| {
+            d.child(ui::field(t("ai.gpu"), None, ui::note(g, c), c))
+        })
+        .child(ui::heading(t("ai.vectors"), c))
+        .child(ui::note(t("ai.rebuild_desc"), c))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .mt(theme::SPACE_8)
+                .border_t_1()
+                .border_color(c.line)
+                .children(libraries.into_iter().map(|lib| {
+                    let id = lib.id.clone();
+                    let key = format!("ai:rebuild:{id}");
+                    ui::row(c)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(theme::FS_CONTROL)
+                                .child(lib.name.clone()),
+                        )
+                        .child(
+                            button(
+                                SharedString::from(format!("ai-rebuild-{id}")),
+                                t("ai.rebuild_submit"),
+                            )
+                            .small()
+                            .disabled(!enabled || core.is_busy(&key))
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    let id = id.clone();
+                                    this.core
+                                        .update(cx, |core, cx| {
+                                            core.act(
+                                                SECTION,
+                                                format!("ai:rebuild:{id}"),
+                                                "core.ai.rebuild",
+                                                json!({ "library": id }),
+                                                cx,
+                                            )
+                                        })
+                                        .detach();
+                                },
+                            )),
+                        )
+                })),
+        )
+        .into_any_element()
+}

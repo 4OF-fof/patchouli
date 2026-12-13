@@ -1,0 +1,47 @@
+[package]
+name = "patchouli-window"
+version = "0.1.0"
+description = "Patchouli のトレイとコアの窓"
+license = "MIT"
+edition = "2024"
+rust-version = "1.100"
+
+# GPUI は重いので、コアのワークスペースから外して自分の Cargo.lock と target を持つ
+[workspace]
+
+[[bin]]
+name = "patchouli"
+path = "src/main.rs"
+
+[dependencies]
+patchouli-proto = { path = "../core/proto" }
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+tray-icon = { version = "0.28.0", default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+futures = "0.3"
+interprocess = "2.4.7"
+unicode-segmentation = "1.12"
+jiff = "0.2"
+
+[target."cfg(windows)".dependencies]
+raw-window-handle = "0.6"
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
+[target."cfg(not(windows))".dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target."cfg(target_os = \"linux\")".dependencies]
+gpui_platform = { version = "0.3.0", features = ["wayland"] }
+tray-icon = { version = "0.28.0", default-features = false, features = ["ksni"] }
+
+[target."cfg(windows)".build-dependencies]
+embed-resource = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
