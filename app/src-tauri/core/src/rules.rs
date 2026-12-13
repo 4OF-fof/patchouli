@@ -212,13 +212,7 @@ fn today_of(p: &Value) -> Today {
 
 /// 1970-01-01 から days 日目の、月の何日か。
 fn day_of_month(days: i64) -> u32 {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    (doy - (153 * mp + 2) / 5 + 1) as u32
+    patchouli_proto::time::civil(days).2
 }
 
 /// core は 1 つのライブラリに絞ったもの。

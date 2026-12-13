@@ -7,6 +7,7 @@
 pub mod client;
 pub mod locate;
 pub mod ops;
+pub mod time;
 
 use std::io;
 use std::path::PathBuf;
