@@ -21,6 +21,9 @@ const VERSION: u32 = 1;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Header {
     version: u32,
+    /// ライブラリの形式の版（library::identity::FORMAT）。書いていないものは古い形式として扱う
+    #[serde(default)]
+    pub format: u64,
     pub id: String,
     pub name: String,
     recipient: String,
@@ -125,6 +128,7 @@ pub fn create(root: &Path, name: &str, password: &str, keep: bool) -> Result<Hea
     .map_err(|e| format!("鍵の暗号化に失敗しました：{e}"))?;
     let h = Header {
         version: VERSION,
+        format: crate::library::identity::FORMAT,
         id: uuid::Uuid::new_v4().simple().to_string(),
         name: name.to_owned(),
         recipient: key.to_public().to_string(),

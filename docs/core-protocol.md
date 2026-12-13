@@ -91,7 +91,7 @@
 
 | 名前 | data |
 | --- | --- |
-| `library.changed` | `{ items, removed, folders?, state?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { apply, items } }`、素材の詳細は `{ details: { id, rows } }` |
+| `library.changed` | `{ items, removed, folders?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { apply, items } }`、素材の詳細は `{ details: { id, rows } }` |
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
 | `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, path, file, width, height, wave, fit, media } }` |

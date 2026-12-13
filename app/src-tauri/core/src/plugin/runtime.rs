@@ -5,7 +5,7 @@ use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -121,6 +121,31 @@ const OUTPUT_MAX: usize = 256 << 20;
 
 const TICK: Duration = Duration::from_millis(100);
 
+/// WASM を動かしている数。0 の間は epoch を進めず、係を寝かせておく。
+static RUNNING: Mutex<usize> = Mutex::new(0);
+static RUN_WAKE: Condvar = Condvar::new();
+
+fn running() -> MutexGuard<'static, usize> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// 持っている間だけ epoch を進める。
+struct Ticking;
+
+impl Ticking {
+    fn new() -> Self {
+        *running() += 1;
+        RUN_WAKE.notify_one();
+        Ticking
+    }
+}
+
+impl Drop for Ticking {
+    fn drop(&mut self) {
+        *running() -= 1;
+    }
+}
+
 fn engine() -> &'static Engine {
     static E: OnceLock<Engine> = OnceLock::new();
     E.get_or_init(|| {
@@ -130,6 +155,11 @@ fn engine() -> &'static Engine {
         let ticker = engine.clone();
         std::thread::spawn(move || {
             loop {
+                let mut n = running();
+                while *n == 0 {
+                    n = RUN_WAKE.wait(n).unwrap_or_else(PoisonError::into_inner);
+                }
+                drop(n);
                 std::thread::sleep(TICK);
                 ticker.increment_epoch();
             }
@@ -191,13 +221,14 @@ fn limits(memory: usize) -> StoreLimits {
         .build()
 }
 
-fn start(store: &mut Store<HostState>, budget: Budget) {
+fn start(store: &mut Store<HostState>, budget: Budget) -> Ticking {
     let st = store.data_mut();
     st.limit = budget.time;
     st.limits = limits(budget.memory);
     st.started = Instant::now();
     st.outside = Duration::ZERO;
     store.set_epoch_deadline(1);
+    Ticking::new()
 }
 
 fn failed(id: &str, e: &wasmtime::Error) -> String {
@@ -2256,7 +2287,7 @@ impl Runner {
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<R>,
     ) -> Result<R, String> {
         let id = self.reg.plugins[i].manifest.id.clone();
-        start(&mut self.store, limit);
+        let _ticking = start(&mut self.store, limit);
         // 初期化の中からホストの関数を呼ぶものもあるので、どのプラグインかは起動する前に決める
         let st = self.store.data_mut();
         st.files = files.iter().map(|(_, p, _)| p.to_path_buf()).collect();

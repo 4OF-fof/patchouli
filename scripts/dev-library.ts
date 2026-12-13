@@ -186,13 +186,6 @@ while (pending.length) {
   fs.writeFileSync(`${dir}.meta`, json({ [ID_KEY]: f.id }))
 }
 
-// プロジェクトの概要のカードは、プロジェクトのプラグインのデータに書く
-if (spec.projectCards.size) {
-  const data = Object.fromEntries([...spec.projectCards].map(([id, cards]) => [`cards:${id}`, JSON.stringify(cards)]))
-  fs.mkdirSync(path.join(state, 'plugins'), { recursive: true })
-  fs.writeFileSync(path.join(state, 'plugins', `${PROJECT_KIND.split('/')[0]}.json`), json({ data }))
-}
-
 const tagIds = Object.fromEntries([...spec.tagCovers.keys()].map((t, i) => [t, `t${i + 1}`]))
 for (const [t, cover] of spec.tagCovers) writeCards(path.join(state, 'tags', tagIds[t] ?? t), cover)
 fs.mkdirSync(path.join(state, 'tags'), { recursive: true })
@@ -203,8 +196,7 @@ fs.writeFileSync(
   json({
     id: spec.library.id,
     name: spec.library.name,
-    pins: spec.pins,
-    smartFolders: spec.smartFolders,
+    format: 1,
   }),
 )
 // タブとサイドバーのピンは、アプリ側の SQLite にライブラリの ID ごとに持つ（core/src/workspace.rs）
@@ -216,6 +208,12 @@ db.prepare('INSERT OR REPLACE INTO tabs (library, tabs) VALUES (?, ?)').run(
 )
 db.close()
 for (const d of [pluginDir, zipDir]) fs.rmSync(d, { recursive: true, force: true })
+// プロジェクトの概要のカードは、プロジェクトのプラグインのデータ（プラグインの保存先の data/<ID>.json）に書く
+if (spec.projectCards.size) {
+  const data = Object.fromEntries([...spec.projectCards].map(([id, cards]) => [`cards:${id}`, JSON.stringify(cards)]))
+  fs.mkdirSync(path.join(pluginDir, 'data'), { recursive: true })
+  fs.writeFileSync(path.join(pluginDir, 'data', `${PROJECT_KIND.split('/')[0]}.json`), json({ data }))
+}
 
 const jobs: (() => Promise<void>)[] = []
 const touched: { file: string; moved: number }[] = []

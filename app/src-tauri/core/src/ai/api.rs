@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use crate::Core;
-use crate::ai::{content, decisions, embed, search, suggest};
+use crate::ai::{content, embed, search, suggest};
 use crate::library::StoredItem;
 use crate::session::{root_of, with_session};
 use crate::settings;
@@ -287,34 +287,6 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
             }
         }
     });
-}
-
-/// 分類の確認で承認した item の判断を残す。chosen は付けたタグ、rejected は外した候補。
-pub fn record_tags(
-    core: &Core,
-    item: String,
-    chosen: Vec<String>,
-    rejected: Vec<String>,
-) -> Result<(), String> {
-    {
-        decisions::record(
-            &root_of(core.current())?,
-            &settings::device(core)?,
-            &item,
-            &chosen,
-            &rejected,
-        )?;
-        refresh_suggestions(core, false);
-        Ok(())
-    }
-}
-
-pub fn undo_tags(core: &Core, item: String) -> Result<(), String> {
-    {
-        decisions::undo(&root_of(core.current())?, &settings::device(core)?, &item)?;
-        refresh_suggestions(core, false);
-        Ok(())
-    }
 }
 
 /// core のライブラリで、id のタグを付ける欄に出す候補。

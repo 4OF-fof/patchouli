@@ -12,7 +12,7 @@ use serde_json::Value;
 use super::cache::{Cache, Sig};
 use super::{
     Changes, ID_KEY, Library, STATE_DIR, STATE_FILE, StoredFolder, TAGS_DIR, folder, folder_mtime,
-    logged, meta_path, read_json, read_state_at, read_tag_covers_at,
+    front_keys_at, logged, meta_path, read_json, read_tag_covers_at,
 };
 use crate::Core;
 use crate::library::api::check;
@@ -115,7 +115,7 @@ fn owner_of(path: &Path) -> PathBuf {
         .map_or_else(|| path.to_owned(), PathBuf::from)
 }
 
-/// 突き合わせるもの。「.」で始まるもの（書きかけの一時ファイルなど）は除き、アプリの記録はライブラリの状態とタグの概要だけを見る。
+/// 突き合わせるもの。「.」で始まるもの（書きかけの一時ファイルなど）は除き、.patchouli の中は library.json とタグの概要だけを見る。
 fn watched(root: &Path, path: &Path) -> bool {
     let Ok(rel) = path.strip_prefix(root) else {
         return false;
@@ -138,25 +138,21 @@ fn watched(root: &Path, path: &Path) -> bool {
 /// ロックの外でディスクと写しを突き合わせる。
 fn outside(core: &Core, id: u64, paths: &[PathBuf]) -> bool {
     let target = with_session(core.current(), |s| {
-        Ok((s.id == id).then(|| (s.lib.root().to_owned(), s.lib.cache())))
+        Ok((s.id == id).then(|| (s.lib.root().to_owned(), s.lib.cache(), s.lib.front.clone())))
     })
     .ok()
     .flatten();
-    let Some((root, cache)) = target else {
+    let Some((root, cache, front)) = target else {
         return false;
     };
-    paths.iter().any(|p| !agrees_at(&root, &cache, p))
+    paths.iter().any(|p| !agrees_at(&root, &cache, &front, p))
 }
 
 /// path のいまの中身が写しと合っているか。写しにもディスクにもないもの（アプリが消したもの）は合っている。
-fn agrees_at(root: &Path, cache: &Cache, path: &Path) -> bool {
+/// library.json は、ノートの前置きに書く値の設定が変わったときに突き合わせ直す。
+fn agrees_at(root: &Path, cache: &Cache, front: &[String], path: &Path) -> bool {
     if path == root.join(STATE_DIR).join(STATE_FILE) {
-        let mut problems = Vec::new();
-        let now = serde_json::to_value(read_state_at(root, &mut problems)).ok();
-        return problems.is_empty()
-            && cache
-                .state()
-                .is_ok_and(|was| serde_json::to_value(was).ok() == now);
+        return front_keys_at(root) == front;
     }
     if path.starts_with(root.join(STATE_DIR).join(TAGS_DIR)) {
         let mut problems = Vec::new();

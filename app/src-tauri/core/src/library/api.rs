@@ -14,9 +14,7 @@ use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
 use crate::library::trash::{self, Deleted, Trashed};
-use crate::library::{
-    self, ItemPatch, Library, LibraryState, Place, StoredFolder, StoredItem, import,
-};
+use crate::library::{self, ItemPatch, Library, Place, StoredFolder, StoredItem, import};
 use crate::plugin::api::{dev_places, installed_dir, plugin_home};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
 use crate::search;
@@ -75,6 +73,7 @@ fn open_at(core: &Core, root: &Path) -> Result<(), String> {
         let name = library::identity::read(root).map_or_else(|| library::name_of(root), |i| i.name);
         return Err(format!("秘匿ライブラリ「{name}」はロックされています"));
     }
+    library::identity::check_format(root)?;
     let identity = library::identity::ensure(root)?;
     if Some(identity.id.as_str()) != core.library_id() {
         return Err(format!(
@@ -496,8 +495,7 @@ pub fn create_library(core: &Core, dir: &Path, name: &str) -> Result<KnownLibrar
     if std::fs::read_dir(&root).map_or(true, |mut rd| rd.next().is_some()) {
         return Err(format!("{} は空のフォルダではありません", root.display()));
     }
-    library::identity::ensure(&root)?;
-    library::identity::rename(&root, name)?;
+    library::identity::create(&root, name)?;
     remember(core, &root)
 }
 
@@ -875,31 +873,6 @@ pub fn purge_trashed(core: &Core, ids: Option<Vec<String>>) -> Result<(), String
         recheck(core)?;
     }
     r
-}
-
-pub fn save_state(core: &Core, state: LibraryState) -> Result<(), String> {
-    let cur = core.current();
-    with(cur, |l| l.save_state(&state))
-}
-
-pub fn tag_history(core: &Core) -> Result<Vec<String>, String> {
-    let cur = core.current();
-    with(cur, |l| l.tag_history())
-}
-
-pub fn save_tag_history(core: &Core, tags: Vec<String>) -> Result<(), String> {
-    let cur = core.current();
-    with(cur, |l| l.save_tag_history(&tags))
-}
-
-pub fn open_history(core: &Core) -> Result<Vec<String>, String> {
-    let cur = core.current();
-    with(cur, |l| l.open_history())
-}
-
-pub fn save_open_history(core: &Core, ids: Vec<String>) -> Result<(), String> {
-    let cur = core.current();
-    with(cur, |l| l.save_open_history(&ids))
 }
 
 pub fn create_note(core: &Core, name: String, place: Place) -> Result<StoredItem, String> {

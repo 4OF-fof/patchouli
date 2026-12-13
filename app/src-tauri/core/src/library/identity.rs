@@ -11,6 +11,44 @@ use crate::store::seal;
 
 const ID: &str = "id";
 const NAME: &str = "name";
+const FORMAT_KEY: &str = "format";
+
+/// ライブラリの形式の版。中の形を変えたら上げる。古い形のライブラリは移行ツールが変換する。
+pub const FORMAT: u64 = 1;
+
+/// 形式の版が違えば開かない。
+pub fn check_format(root: &Path) -> Result<(), String> {
+    let format = if seal::is_secret(root) {
+        seal::header(root)?.map(|h| h.format)
+    } else {
+        read_json(&path(root))?.and_then(|m| m.get(FORMAT_KEY).and_then(Value::as_u64))
+    };
+    match format {
+        Some(FORMAT) => Ok(()),
+        Some(f) if f > FORMAT => Err(format!(
+            "{}: 新しい版のアプリで作られたライブラリのため開けません",
+            root.display()
+        )),
+        _ => Err(format!(
+            "{}: 古い形式のライブラリのため開けません。移行ツール（patchouli-migrate）で変換してください",
+            root.display()
+        )),
+    }
+}
+
+/// 空のフォルダにライブラリを作る。
+pub fn create(root: &Path, name: &str) -> Result<Identity, String> {
+    let made = Identity {
+        id: new_id(),
+        name: name.to_owned(),
+    };
+    update(root, |m| {
+        m.insert(ID.into(), json!(made.id));
+        m.insert(NAME.into(), json!(made.name));
+        m.insert(FORMAT_KEY.into(), json!(FORMAT));
+    })?;
+    Ok(made)
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Identity {

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Mutex, OnceLock, TryLockError};
+use std::sync::{Condvar, Mutex, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -78,18 +78,30 @@ fn worker() -> &'static Mutex<Option<Worker>> {
     W.get_or_init(|| Mutex::new(None))
 }
 
+/// 子プロセスを起こしたときに、止める係を起こす。
+static IDLE_WAKE: Condvar = Condvar::new();
+
+/// 使わないまま IDLE たったら止める。子プロセスがない間は寝ている。
 fn watch_idle() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
         std::thread::spawn(|| {
+            let mut g = worker().lock().unwrap_or_else(PoisonError::into_inner);
             loop {
-                std::thread::sleep(Duration::from_secs(30));
-                if let Ok(mut g) = worker().lock()
-                    && g.as_ref().is_some_and(|w| w.used.elapsed() > IDLE)
-                {
-                    log::info!("AI の子プロセスを止めた");
-                    *g = None;
-                }
+                g = match g.as_ref().map(|w| w.used.elapsed()) {
+                    Some(t) if t >= IDLE => {
+                        log::info!("AI の子プロセスを止めた");
+                        *g = None;
+                        continue;
+                    }
+                    Some(t) => {
+                        IDLE_WAKE
+                            .wait_timeout(g, IDLE - t)
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .0
+                    }
+                    None => IDLE_WAKE.wait(g).unwrap_or_else(PoisonError::into_inner),
+                };
             }
         });
     });
@@ -241,6 +253,7 @@ fn running(g: &mut Option<Worker>) -> Result<&mut Worker, String> {
             return Err("AI 処理を中止しました".into());
         }
         *g = Some(start()?);
+        IDLE_WAKE.notify_one();
     }
     let w = g.as_mut().ok_or("AI エンジンが見つかりません")?;
     w.used = Instant::now();

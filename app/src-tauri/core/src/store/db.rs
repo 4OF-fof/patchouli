@@ -1,11 +1,11 @@
 //! SQLite のファイル。秘匿ライブラリの中のものは、メモリに読み込んで使い、暗号化して書き戻す。
 //!
 //! 同じファイルを開いた接続どうしが同じ中身を見るよう、メモリの中のデータベースは名前を付けて共有する（memdb）。
-//! 持ち主の接続を 1 つ残しておき、変わっていれば一定の間隔と閉じるときに書き戻す。
+//! 持ち主の接続を 1 つ残しておき、書き換えたら少し待ってから書き戻す。閉じるときにも書き戻す。
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use rusqlite::backup::Backup;
@@ -14,7 +14,17 @@ use sha2::{Digest, Sha256};
 
 use super::vault;
 
-const SAVE_EVERY: Duration = Duration::from_secs(10);
+/// 書き換えてから書き戻すまで。続けて書き換えたものをまとめる。
+const SAVE_AFTER: Duration = Duration::from_secs(10);
+
+/// 書き戻していない書き換えがある。
+static CHANGED: Mutex<bool> = Mutex::new(false);
+static SAVE_WAKE: Condvar = Condvar::new();
+
+fn changed() {
+    *CHANGED.lock().unwrap_or_else(PoisonError::into_inner) = true;
+    SAVE_WAKE.notify_one();
+}
 
 struct Held {
     path: PathBuf,
@@ -90,7 +100,12 @@ pub fn open(path: &Path) -> rusqlite::Result<Connection> {
         start_saving();
     }
     drop(g);
-    Connection::open(&name)
+    let mut c = Connection::open(&name)?;
+    c.commit_hook(Some(|| {
+        changed();
+        false
+    }))?;
+    Ok(c)
 }
 
 /// 前に書き戻したときから変わっていれば、いまの中身と番号。
@@ -148,7 +163,14 @@ fn start_saving() {
     }
     std::thread::spawn(|| {
         loop {
-            std::thread::sleep(SAVE_EVERY);
+            {
+                let mut c = CHANGED.lock().unwrap_or_else(PoisonError::into_inner);
+                while !*c {
+                    c = SAVE_WAKE.wait(c).unwrap_or_else(PoisonError::into_inner);
+                }
+                *c = false;
+            }
+            std::thread::sleep(SAVE_AFTER);
             let _saving = saving();
             let paths: Vec<PathBuf> = held().iter().map(|h| h.path.clone()).collect();
             for path in paths {

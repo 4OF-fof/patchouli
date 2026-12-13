@@ -9,10 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
 use regex::Regex;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::Core;
-use crate::ai::decisions::{self, Decision};
 use crate::ai::{embed, vectors};
 use crate::background::{self, Kind, Policy, Scene};
 use crate::library::StoredItem;
@@ -25,8 +24,6 @@ const STOP: &[&str] = &[
 ];
 const WEIGHTS: [f32; 6] = [1.5, 2.0, 3.0, 1.5, 0.6, 1.5];
 const BIAS: f32 = -3.0;
-/// これより判断が少ないうちは、手で決めた重みを使う。
-const LEARN_MIN: usize = 100;
 const NEIGHBORS: usize = 5;
 /// 近傍に数える近さの下限（中身・文章）。動作確認用ライブラリで、ほかと関係のない素材を外せる値として測った
 const NEAR_MIN: [f32; 2] = [0.85, 0.80];
@@ -56,14 +53,6 @@ pub struct Suggestion {
     by: &'static str,
     /// 初めて提案した時刻（ミリ秒）
     at: u64,
-}
-
-type Weights = ([f32; 6], f32);
-
-#[derive(Serialize, Deserialize)]
-struct SavedWeights {
-    weights: [f32; 6],
-    bias: f32,
 }
 
 #[derive(Clone, PartialEq)]
@@ -130,12 +119,9 @@ struct Model {
     best: HashMap<String, f32>,
     /// 語ごとの、その語が出る項目の数
     df: HashMap<String, usize>,
-    /// 候補を出す項目と判断のある項目の特徴。次に作るときに、変わっていなければ持ち越す
+    /// 候補を出す項目の特徴。次に作るときに、変わっていなければ持ち越す
     feats: HashMap<String, Arc<Feat>>,
     places_cache: HashMap<String, Arc<PlaceFeat>>,
-    weights: Weights,
-    /// 分類の確認で判断した項目。タグを付けずに却下したものも含む
-    reviewed: HashSet<String>,
 }
 
 fn dot(a: &[f32], b: &[f32]) -> f32 {
@@ -391,7 +377,7 @@ impl Model {
     }
 
     fn scores(&self, f: &Feat) -> Vec<(String, f32)> {
-        let (w, b) = self.weights;
+        let (w, b) = (WEIGHTS, BIAS);
         let mut out: Vec<(String, f32)> = self
             .tags
             .iter()
@@ -561,11 +547,7 @@ impl Model {
             .entries
             .iter()
             .enumerate()
-            .filter(|(_, e)| {
-                e.tags.is_empty()
-                    && (e.content.is_some() || e.text.is_some())
-                    && !self.reviewed.contains(&e.id)
-            })
+            .filter(|(_, e)| e.tags.is_empty() && (e.content.is_some() || e.text.is_some()))
             .take_while(|_| !stale())
             .filter_map(|(i, e)| {
                 let places = self.places(i);
@@ -598,70 +580,6 @@ impl Model {
             })
             .collect()
     }
-
-    fn log_loss(&self, w: &Weights, rows: &[([f32; 6], bool)]) -> f32 {
-        let sum: f32 = rows
-            .iter()
-            .map(|(f, ok)| {
-                let p = sigmoid(w.1 + dot(&w.0, f)).clamp(1e-4, 1.0 - 1e-4);
-                if *ok { -p.ln() } else { -(1.0 - p).ln() }
-            })
-            .sum();
-        sum / rows.len().max(1) as f32
-    }
-
-    /// 判断が LEARN_MIN 件あれば学習し、5 件に 1 件の取り分けで手の重みより当たるときだけ使う。
-    fn learn(&self, ds: &[Decision]) -> Option<Weights> {
-        let mut rows: Vec<([f32; 6], bool, bool)> = Vec::new();
-        for d in ds {
-            let (Some(f), Some(k)) = (
-                self.feats.get(&d.item),
-                self.tags.iter().position(|t| *t == d.tag),
-            ) else {
-                continue;
-            };
-            let held = crate::thumb::fnv(&[d.item.as_bytes()]).is_multiple_of(5);
-            rows.push((f.rows[k], d.ok, held));
-        }
-        if rows.len() < LEARN_MIN {
-            return None;
-        }
-        let split = |held: bool| -> Vec<([f32; 6], bool)> {
-            rows.iter()
-                .filter(|r| r.2 == held)
-                .map(|r| (r.0, r.1))
-                .collect()
-        };
-        let (train, test) = (split(false), split(true));
-        let learned = fit(&train);
-        let hand = self.log_loss(&(WEIGHTS, BIAS), &test);
-        let mine = self.log_loss(&learned, &test);
-        log::info!(
-            "重みを学習した: {} 件（取り分け {} 件）、手の重み {hand:.3} / 学習 {mine:.3}",
-            rows.len(),
-            test.len()
-        );
-        (mine < hand).then_some(learned)
-    }
-}
-
-/// 手の重みから始めるロジスティック回帰。
-fn fit(rows: &[([f32; 6], bool)]) -> Weights {
-    let (mut w, mut b) = (WEIGHTS, BIAS);
-    let n = rows.len().max(1) as f32;
-    for _ in 0..2000 {
-        let (mut gw, mut gb) = ([0.0f32; 6], 0.0f32);
-        for (f, ok) in rows {
-            let e = sigmoid(b + dot(&w, f)) - if *ok { 1.0 } else { 0.0 };
-            gw.iter_mut().zip(f).for_each(|(g, x)| *g += e * x);
-            gb += e;
-        }
-        w.iter_mut()
-            .zip(gw)
-            .for_each(|(w, g)| *w -= 0.3 * (g / n + 0.01 * *w));
-        b -= 0.3 * gb / n;
-    }
-    (w, b)
 }
 
 /// 候補を作るもとにする項目。
@@ -810,8 +728,6 @@ fn build(
         df,
         feats: HashMap::new(),
         places_cache: HashMap::new(),
-        weights: (WEIGHTS, BIAS),
-        reviewed: HashSet::new(),
     };
     m.best = m
         .words
@@ -823,9 +739,6 @@ fn build(
             (w.clone(), best)
         })
         .collect();
-    let (ds, reviewed) = decisions::load(root);
-    m.reviewed = reviewed;
-    let decided: HashSet<&str> = ds.iter().map(|d| d.item.as_str()).collect();
     let changed = same.map(|p| m.changed(p)).unwrap_or_default();
     let changed_any = prev.as_deref().map(|p| m.changed(p));
     let mut feats = HashMap::new();
@@ -833,7 +746,7 @@ fn build(
     let mut made = 0;
     for (i, e) in m.entries.iter().enumerate() {
         let open = e.tags.is_empty() && (e.content.is_some() || e.text.is_some());
-        if !open && !decided.contains(e.id.as_str()) {
+        if !open {
             continue;
         }
         if old() {
@@ -850,7 +763,7 @@ fn build(
             }
         };
         feats.insert(e.id.clone(), f);
-        if open && e.folder.is_none() && !m.reviewed.contains(&e.id) {
+        if e.folder.is_none() {
             let kept = prev
                 .as_deref()
                 .and_then(|p| p.places_cache.get(&e.id))
@@ -869,16 +782,6 @@ fn build(
     log::info!("候補の特徴を作り直した: {made} / {} 件", feats.len());
     m.feats = feats;
     m.places_cache = places_cache;
-    if let Some(w) = m.learn(&ds) {
-        m.weights = w;
-    }
-    let saved = SavedWeights {
-        weights: m.weights.0,
-        bias: m.weights.1,
-    };
-    if let Ok(s) = serde_json::to_string(&saved) {
-        let _ = store::write(&path.with_file_name("weights.json"), s);
-    }
     Ok(Some(m))
 }
 

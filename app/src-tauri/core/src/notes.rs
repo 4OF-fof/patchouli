@@ -3,7 +3,7 @@
 //! そのあいだにアプリの外で書き換えた分は差分として Y.Text に当てる。
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Mutex, MutexGuard, Once, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, Once, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -18,8 +18,8 @@ use crate::library::api::{note_body, note_left, sync_note};
 
 /// Y.Text の名前。アプリも同じ名前で持つ。
 const TEXT: &str = "body";
-/// 書くのを見張る間隔。
-const TICK: Duration = Duration::from_millis(500);
+/// 書き換えたノートができたときに、書く係を起こす。
+static WRITE_WAKE: Condvar = Condvar::new();
 
 struct Note {
     core: Core,
@@ -145,7 +145,10 @@ pub fn call(core: &Core, conn: u64, method: &str, p: &Value) -> Result<Value, Rp
                     .transact_mut()
                     .apply_update(update)
                     .map_err(|e| failed(format!("更新を当てられません：{e}")))?;
-                n.dirty.get_or_insert_with(Instant::now);
+                if n.dirty.is_none() {
+                    n.dirty = Some(Instant::now());
+                    WRITE_WAKE.notify_one();
+                }
             }
             core.emit(
                 event::NOTE_UPDATE,
@@ -216,25 +219,44 @@ fn write(key: &(String, String)) {
     }
 }
 
-/// 手が止まったノートを書く係を始める。
+/// 手が止まったノートを書く係を始める。書き換えたノートがない間は寝ている。
 fn start_writer() {
     static STARTED: Once = Once::new();
     STARTED.call_once(|| {
         std::thread::spawn(|| {
             loop {
-                std::thread::sleep(TICK);
                 let ready: Vec<(String, String)> = {
-                    let g = notes();
-                    let Some(all) = g.as_ref() else { continue };
-                    all.iter()
-                        .filter(|(_, n)| {
-                            let delay =
-                                crate::settings::core_settings(&n.core).map_or(3, |s| s.note_delay);
-                            n.dirty
-                                .is_some_and(|t| t.elapsed() >= Duration::from_secs(delay.into()))
-                        })
-                        .map(|(k, _)| k.clone())
-                        .collect()
+                    let mut g = notes();
+                    loop {
+                        let due: Vec<(&(String, String), Instant)> = g
+                            .iter()
+                            .flatten()
+                            .filter_map(|(k, n)| {
+                                let delay = crate::settings::core_settings(&n.core)
+                                    .map_or(3, |s| s.note_delay);
+                                Some((k, n.dirty? + Duration::from_secs(delay.into())))
+                            })
+                            .collect();
+                        let now = Instant::now();
+                        let ready: Vec<(String, String)> = due
+                            .iter()
+                            .filter(|(_, at)| *at <= now)
+                            .map(|(k, _)| (*k).clone())
+                            .collect();
+                        if !ready.is_empty() {
+                            break ready;
+                        }
+                        let next = due.iter().map(|(_, at)| *at).min();
+                        g = match next {
+                            Some(at) => {
+                                WRITE_WAKE
+                                    .wait_timeout(g, at - now)
+                                    .unwrap_or_else(PoisonError::into_inner)
+                                    .0
+                            }
+                            None => WRITE_WAKE.wait(g).unwrap_or_else(PoisonError::into_inner),
+                        };
+                    }
                 };
                 for key in ready {
                     write(&key);

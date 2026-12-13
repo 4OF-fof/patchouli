@@ -34,7 +34,6 @@ pub const ID_KEY: &str = "patchouli-id";
 pub const PRINT_KEY: &str = "patchouli-print";
 pub const STATE_DIR: &str = ".patchouli";
 const STATE_FILE: &str = "library.json";
-const HISTORY: &str = "history.json";
 pub const TAGS_DIR: &str = "tags";
 pub const TAG_INDEX: &str = "index.json";
 
@@ -154,21 +153,12 @@ pub struct Place {
     pub folder: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct LibraryState {
-    pub pins: Vec<String>,
-    /// スマートフォルダ。条件の形は本体が決め、コアは中身を見ずに保存する
-    pub smart_folders: Vec<Value>,
-}
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Opened {
     pub root: PathBuf,
     pub items: Vec<StoredItem>,
     pub folders: Vec<StoredFolder>,
-    pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
     pub orphans: Vec<Orphan>,
     pub formats: Vec<FormatInfo>,
@@ -181,15 +171,11 @@ pub struct Opened {
     pub library: Option<identity::Identity>,
     /// 秘匿ライブラリか。画面は、ファイルを専用の読み込み口から読む
     pub secret: bool,
-    /// 開いていたタブとピン。最初の描画の前に並べられるよう、開くときに一緒に渡す
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tabs: Option<Map<String, Value>>,
 }
 
 pub struct Scan {
     pub items: Vec<Row>,
     pub folders: Vec<StoredFolder>,
-    pub state: LibraryState,
     pub tag_covers: Map<String, Value>,
     pub orphans: Vec<Orphan>,
     pub trashed: Vec<trash::Trashed>,
@@ -203,8 +189,6 @@ pub struct Changes {
     pub removed: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub folders: Option<Vec<StoredFolder>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub state: Option<LibraryState>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag_covers: Option<Map<String, Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -226,7 +210,6 @@ impl Changes {
         self.items.is_empty()
             && self.removed.is_empty()
             && self.folders.is_none()
-            && self.state.is_none()
             && self.tag_covers.is_none()
             && self.orphans.is_none()
             && self.problems.is_empty()
@@ -392,14 +375,12 @@ impl Library {
             .unwrap_or_else(|| crate::library::cache::Snapshot {
                 rows: Vec::new(),
                 folders: Vec::new(),
-                state: LibraryState::default(),
                 tag_covers: Map::new(),
             });
         Ok(Opened {
             root: self.root.clone(),
             items: snap.rows.into_iter().map(|r| r.item).collect(),
             folders: snap.folders,
-            state: snap.state,
             tag_covers: snap.tag_covers,
             orphans: self.orphans.clone(),
             formats: self.plugins.formats(),
@@ -410,7 +391,6 @@ impl Library {
             problems: vec![],
             library: None,
             secret: false,
-            tabs: None,
         })
     }
 
@@ -434,16 +414,8 @@ impl Library {
         Arc::clone(&self.cache)
     }
 
-    fn state_path(&self) -> PathBuf {
-        self.root.join(STATE_DIR).join(STATE_FILE)
-    }
-
     fn tags_dir(&self) -> PathBuf {
         self.root.join(STATE_DIR).join(TAGS_DIR)
-    }
-
-    fn read_state(&self, problems: &mut Vec<String>) -> LibraryState {
-        read_state_at(&self.root, problems)
     }
 
     fn read_tag_covers(&self, problems: &mut Vec<String>) -> Map<String, Value> {
@@ -490,7 +462,6 @@ impl Library {
                 root: root.to_owned(),
                 items,
                 folders: snap.folders,
-                state: snap.state,
                 tag_covers: snap.tag_covers,
                 orphans: vec![],
                 formats,
@@ -501,7 +472,6 @@ impl Library {
                 problems: vec![],
                 library: None,
                 secret: false,
-                tabs: None,
             },
         ))
     }
@@ -538,7 +508,6 @@ impl Library {
         } = f;
         folders.sort_by(|a, b| a.dir.cmp(&b.dir));
 
-        let state = lib.read_state(&mut problems);
         let tag_covers = lib.read_tag_covers(&mut problems);
         let trashed = std::mem::take(&mut lib.found);
         orphan::sweep(root, &mut problems);
@@ -549,7 +518,6 @@ impl Library {
             Scan {
                 items,
                 folders,
-                state,
                 tag_covers,
                 orphans,
                 trashed,
@@ -561,14 +529,13 @@ impl Library {
     pub fn opened(&self, scan: Scan) -> Opened {
         logged(
             self.cache
-                .replace(&scan.items, &scan.folders, &scan.state, &scan.tag_covers),
+                .replace(&scan.items, &scan.folders, &scan.tag_covers),
         );
         logged(self.cache.put_trashed(&scan.trashed));
         Opened {
             root: self.root.clone(),
             items: scan.items.into_iter().map(|r| r.item).collect(),
             folders: scan.folders,
-            state: scan.state,
             tag_covers: scan.tag_covers,
             orphans: scan.orphans,
             formats: self.plugins.formats(),
@@ -579,7 +546,6 @@ impl Library {
             problems: scan.problems,
             library: None,
             secret: false,
-            tabs: None,
         }
     }
 
@@ -587,7 +553,6 @@ impl Library {
     pub fn apply(&mut self, fresh: Library, scan: Scan) -> Result<Changes, String> {
         let before = self.cache.rows()?;
         let was_folders = self.cache.folders()?;
-        let was_state = self.cache.state()?;
         let was_covers = self.cache.tag_covers()?;
         let touched = self.touched.take().unwrap_or_default();
         self.front = fresh.front;
@@ -665,13 +630,6 @@ impl Library {
         if serde_json::to_value(&folders).ok() != serde_json::to_value(&was).ok() {
             logged(self.cache.replace_folders(&folders));
             changes.folders = Some(folders);
-        }
-
-        if !touched.contains(&self.state_path())
-            && serde_json::to_value(&scan.state).ok() != serde_json::to_value(was_state).ok()
-        {
-            logged(self.cache.put_state(&scan.state));
-            changes.state = Some(scan.state);
         }
 
         if !touched.contains(&self.tags_dir()) && scan.tag_covers != was_covers {
@@ -1407,58 +1365,6 @@ impl Library {
         }
     }
 
-    pub fn save_state(&mut self, state: &LibraryState) -> Result<(), String> {
-        for id in &state.pins {
-            self.ensure_saved(id)?;
-        }
-        let dir = self.root.join(STATE_DIR);
-        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let Value::Object(s) = serde_json::to_value(state).map_err(|e| e.to_string())? else {
-            unreachable!()
-        };
-        // 同じファイルにあるプラグインの記録（plugin/record.rs）は残す
-        let path = self.state_path();
-        let mut m = read_json(&path)?.unwrap_or_default();
-        m.extend(s);
-        write_json(&path, &m)?;
-        self.mark(&path);
-        logged(self.cache.put_state(state));
-        Ok(())
-    }
-
-    fn history(&self, key: &str) -> Result<Vec<String>, String> {
-        let m = read_json(&self.root.join(STATE_DIR).join(HISTORY))?;
-        Ok(strings(m.as_ref().and_then(|m| m.get(key))))
-    }
-
-    fn save_history(&mut self, key: &str, list: &[String]) -> Result<(), String> {
-        let dir = self.root.join(STATE_DIR);
-        store::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-        let path = dir.join(HISTORY);
-        let mut m = read_json(&path)?.unwrap_or_default();
-        m.insert(key.to_owned(), json!(list));
-        write_json(&path, &m)?;
-        self.mark(&path);
-        Ok(())
-    }
-
-    pub fn tag_history(&self) -> Result<Vec<String>, String> {
-        self.history("tags")
-    }
-
-    pub fn save_tag_history(&mut self, tags: &[String]) -> Result<(), String> {
-        self.save_history("tags", tags)
-    }
-
-    pub fn open_history(&self) -> Result<Vec<String>, String> {
-        self.history("items")
-    }
-
-    pub fn save_open_history(&mut self, ids: &[String]) -> Result<(), String> {
-        self.save_history("items", ids)
-    }
-
-    /// ID のフォルダと、その場所。
     pub fn folder(&self, id: &str) -> Result<(StoredFolder, PathBuf), String> {
         let f = self
             .cache
@@ -2289,21 +2195,6 @@ fn save_asset(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {
         None => {}
     }
     write_json(&meta, &m)
-}
-
-fn read_state_at(root: &Path, problems: &mut Vec<String>) -> LibraryState {
-    let path = root.join(STATE_DIR).join(STATE_FILE);
-    match read_json(&path) {
-        Ok(Some(m)) => serde_json::from_value(Value::Object(m)).unwrap_or_else(|e| {
-            problems.push(format!("{}: {e}", path.display()));
-            LibraryState::default()
-        }),
-        Ok(None) => LibraryState::default(),
-        Err(e) => {
-            problems.push(format!("{}: {e}", path.display()));
-            LibraryState::default()
-        }
-    }
 }
 
 fn read_tag_covers_at(root: &Path, problems: &mut Vec<String>) -> Map<String, Value> {
