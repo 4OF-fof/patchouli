@@ -12,8 +12,8 @@ use sha2::{Digest, Sha256};
 
 use crate::library::cache::Row;
 use crate::library::{
-    ID_KEY, NOTE_EXT, PRINT_KEY, STATE_DIR, TAG_INDEX, TAGS_DIR, TYPE_KEY, check_name,
-    listed_entry, meta_path, name_of, read_json, write_json,
+    ID_KEY, NOTE_EXT, PRINT_KEY, STATE_DIR, TAG_INDEX, TAGS_DIR, check_name, listed_entry,
+    meta_path, name_of, read_json, write_json,
 };
 use crate::library::{folder, note};
 use crate::store::{self, DirItem};
@@ -127,8 +127,6 @@ pub enum OrphanKind {
     Asset,
     /// フォルダの素材
     FolderItem,
-    /// 拡張フォルダ
-    Folder,
     Group,
 }
 
@@ -307,7 +305,7 @@ impl<'a> Tend<'a> {
             if p == self.empty {
                 continue;
             }
-            match folder::closed_kind(&map) {
+            match folder::kind_of(&map) {
                 Some(_) => lost_folders.push((m, p.to_owned())),
                 None => lost_dirs.push((m, p.to_owned())),
             }
@@ -366,12 +364,10 @@ impl<'a> Tend<'a> {
         });
         for m in l.metas.iter().filter(|m| !owned(l, m)) {
             let map = read_json(m).ok().flatten().unwrap_or_default();
-            let kind = if !map.contains_key(PRINT_KEY) && !map.contains_key(TYPE_KEY) {
+            let kind = if !map.contains_key(PRINT_KEY) && !map.contains_key(folder::TYPE_KEY) {
                 OrphanKind::Asset
-            } else if folder::closed_kind(&map).is_some() {
-                OrphanKind::FolderItem
             } else if folder::kind_of(&map).is_some() {
-                OrphanKind::Folder
+                OrphanKind::FolderItem
             } else {
                 OrphanKind::Group
             };

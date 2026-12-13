@@ -135,22 +135,19 @@ pub enum Type {
     Item,
     /// ノートのコードブロック。
     Note,
-    /// 中に素材を置く拡張フォルダの種類。
-    Folder,
     /// 右クリックメニュー。
     Menu,
     /// フック。
     Hook,
 }
 
-pub const TYPES: [Type; 5] = [Type::Item, Type::Note, Type::Folder, Type::Menu, Type::Hook];
+pub const TYPES: [Type; 4] = [Type::Item, Type::Note, Type::Menu, Type::Hook];
 
 impl Type {
     pub fn name(self) -> &'static str {
         match self {
             Type::Item => "item",
             Type::Note => "note",
-            Type::Folder => "folder",
             Type::Menu => "menu",
             Type::Hook => "hook",
         }
@@ -171,17 +168,14 @@ pub enum Slot {
     Inspect,
     /// note の handles（コードブロックの言語名）。
     Note,
-    /// folder の handles（拡張フォルダの種類）。
-    Folder,
 }
 
-pub const SLOTS: [Slot; 6] = [
+pub const SLOTS: [Slot; 5] = [
     Slot::Files,
     Slot::Links,
     Slot::Kinds,
     Slot::Inspect,
     Slot::Note,
-    Slot::Folder,
 ];
 
 impl Slot {
@@ -193,7 +187,6 @@ impl Slot {
             Slot::Kinds => "kinds",
             Slot::Inspect => "inspect",
             Slot::Note => "note",
-            Slot::Folder => "folder",
         }
     }
 
@@ -204,7 +197,6 @@ impl Slot {
             Slot::Kinds => "item の kinds",
             Slot::Inspect => "item の inspect",
             Slot::Note => "note の handles",
-            Slot::Folder => "folder の handles",
         }
     }
 
@@ -334,7 +326,6 @@ pub enum FetchTo {
 pub struct Types {
     pub item: Option<ItemCap>,
     pub note: Option<Listed>,
-    pub folder: Option<Listed>,
     pub menu: Option<MenuCap>,
     pub hook: Option<HookCap>,
     /// 知らない type。問題に出す。
@@ -531,9 +522,6 @@ impl Manifest {
         if let Some(c) = &mut m.types.note {
             lower(&mut c.handles);
         }
-        if let Some(c) = &mut m.types.folder {
-            lower(&mut c.handles);
-        }
         for d in &mut m.models {
             d.sha256.make_ascii_lowercase();
         }
@@ -546,7 +534,6 @@ impl Manifest {
         match t {
             Type::Item => x.item.is_some(),
             Type::Note => x.note.is_some(),
-            Type::Folder => x.folder.is_some(),
             Type::Menu => x.menu.is_some(),
             Type::Hook => x.hook.is_some(),
         }
@@ -566,7 +553,6 @@ impl Manifest {
             Slot::Kinds => item(|c| &c.kinds),
             Slot::Inspect => item(|c| &c.inspect),
             Slot::Note => x.note.as_ref().map_or(&[], |c| &c.handles),
-            Slot::Folder => x.folder.as_ref().map_or(&[], |c| &c.handles),
         }
     }
 
@@ -578,10 +564,10 @@ impl Manifest {
         self.dependencies.commands.get(command)
     }
 
-    /// 書いた権限のうち使えるもの。item と folder は渡されたファイルを読むので read.asset を足す。
+    /// 書いた権限のうち使えるもの。item は渡されたファイルを読むので read.asset を足す。
     /// 導入時の表示と、WASM に渡す interface を決めるときに使う。
     pub fn permissions(&self) -> Vec<String> {
-        let reads = self.has(Type::Item) || self.has(Type::Folder);
+        let reads = self.has(Type::Item);
         let mut out: Vec<String> = self
             .permissions
             .iter()
@@ -863,9 +849,6 @@ pub struct ScriptInfo {
     pub ui: UiRef,
     pub name: String,
     pub types: Vec<Type>,
-    /// plugin.json の folder の handles（中に素材を置く拡張フォルダの種類）
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub folders: Vec<String>,
     /// plugin.json の item の kinds（フォルダの素材として読む種類）
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
@@ -977,8 +960,6 @@ pub struct PluginStatus {
     pub inspects: Vec<String>,
     /// フォルダの素材として読む種類。
     pub kinds: Vec<String>,
-    /// 中に素材を置く拡張フォルダの種類。
-    pub folders: Vec<String>,
     /// 右クリックメニューの対象。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub menu: Option<Handles>,
@@ -1203,7 +1184,6 @@ impl Registry {
                     code: Vec::new(),
                     inspects: Vec::new(),
                     kinds: Vec::new(),
-                    folders: Vec::new(),
                     menu: None,
                     hook: None,
                     on: Vec::new(),
@@ -1427,7 +1407,6 @@ impl Registry {
                     return None;
                 }
                 let types = p.manifest.kinds();
-                let folders = p.manifest.handles(Slot::Folder).to_vec();
                 let items = p.manifest.handles(Slot::Kinds).to_vec();
                 let ui = self.ui(i)?;
                 let stamp = p
@@ -1440,23 +1419,12 @@ impl Registry {
                 Some(ScriptInfo {
                     ui,
                     name: p.manifest.name.clone(),
-                    folders,
                     items,
                     types,
                     stamp,
                 })
             })
             .collect()
-    }
-
-    /// 種類（<プラグイン ID>/<名前>）の拡張フォルダを、中のファイルを素材として扱う形で作るか。
-    pub fn folder_assets(&self, kind: &str) -> bool {
-        let Some((id, name)) = kind.split_once('/') else {
-            return false;
-        };
-        self.plugins.iter().any(|p| {
-            p.manifest.id == id && p.manifest.handles(Slot::Folder).iter().any(|a| a == name)
-        })
     }
 
     pub fn icons(&self) -> Vec<IconSet> {
@@ -2246,7 +2214,6 @@ fn summary(m: &Manifest, script: bool, wasm: Option<&runtime::Prepared>) -> Plug
         code: m.handles(Slot::Note).to_vec(),
         inspects: m.handles(Slot::Inspect).to_vec(),
         kinds: m.handles(Slot::Kinds).to_vec(),
-        folders: m.handles(Slot::Folder).to_vec(),
         menu: m.types.menu.as_ref().map(|c| c.handles.clone()),
         hook: hook.map(|c| c.handles.clone()),
         on: hook
@@ -2289,7 +2256,7 @@ fn serves(p: &Loaded, t: Slot) -> bool {
                     .filter_map(|x| x.wasm_role())
                     .any(|r| p.exports(r))
         }
-        Slot::Kinds | Slot::Folder => script,
+        Slot::Kinds => script,
         Slot::Inspect => p.exports(runtime::Role::Inspect),
         Slot::Note => p.exports(runtime::Role::Code) || script || p.builtin,
     }
@@ -2314,27 +2281,21 @@ fn check(p: &Loaded) -> Vec<Problem> {
             "item に files・links・kinds・inspect のいずれかを指定してください".into(),
         ));
     }
-    for (t, written) in [
-        (Slot::Note, m.types.note.is_some()),
-        (Slot::Folder, m.types.folder.is_some()),
-    ] {
-        if written && m.handles(t).is_empty() {
-            out.push(error(format!("{}が空です", t.name())));
-        }
+    if m.types.note.is_some() && m.handles(Slot::Note).is_empty() {
+        out.push(error(format!("{}が空です", Slot::Note.name())));
     }
     let mut kinds = HashSet::new();
-    for t in [Slot::Kinds, Slot::Folder] {
-        for v in m.handles(t) {
-            if !rules().folder_kind.is_match(v) {
-                out.push(error(format!(
-                    "{} の「{v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）",
-                    t.name()
-                )));
-            } else if !kinds.insert(v) {
-                out.push(error(format!(
-                    "拡張フォルダの種類「{v}」が item の kinds と folder の handles に重複して指定されています"
-                )));
-            }
+    for v in m.handles(Slot::Kinds) {
+        if !rules().folder_kind.is_match(v) {
+            out.push(error(format!(
+                "{} の「{v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）",
+                Slot::Kinds.name()
+            )));
+        } else if !kinds.insert(v) {
+            out.push(error(format!(
+                "「{v}」が {} に重複して指定されています",
+                Slot::Kinds.name()
+            )));
         }
     }
     let targets = [
@@ -2403,7 +2364,6 @@ fn check(p: &Loaded) -> Vec<Problem> {
                 Slot::Note => {
                     "note を使うには、code の render を export した plugin.wasm か script.js が必要です"
                 }
-                Slot::Folder => "folder を使うには script.js が必要です",
             }
             .into(),
         ));

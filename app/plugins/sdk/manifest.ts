@@ -5,11 +5,10 @@ import rules from './rules.json' with { type: 'json' }
  * プラグインが持つ機能の種類。plugin.json の types のキー。
  * - item: 項目の表示と情報。ファイルの形式（files）・URL のホスト名（links）・フォルダの素材の種類（kinds）を受け持ち、素材の詳細欄に節（inspect）を足す
  * - note: ノートのコードブロック（言語名）。WASM の code の render かスクリプトが描画する
- * - folder: 中に素材を置く拡張フォルダの種類。画面はスクリプトの screens に folder を書いて描画する
  * - menu: 右クリックメニュー。WASM の menu・run-menu が処理する
  * - hook: 取り込みや変更のときに呼ぶフック。WASM の hook が処理する
  */
-export type Type = 'item' | 'note' | 'folder' | 'menu' | 'hook'
+export type Type = 'item' | 'note' | 'menu' | 'hook'
 
 /**
  * フックが動くとき。
@@ -119,7 +118,6 @@ export interface HookCap {
 export interface Types {
   item?: ItemCap
   note?: Listed
-  folder?: Listed
   menu?: MenuCap
   hook?: HookCap
 }
@@ -211,14 +209,13 @@ const SLOTS = [
   ['kinds', 'item の kinds'],
   ['inspect', 'item の inspect'],
   ['note', 'note の handles'],
-  ['folder', 'folder の handles'],
 ] as const
 
 type Slot = (typeof SLOTS)[number][0]
 
 const slotValues = (m: Manifest, s: Slot): string[] => {
   const t = m.types ?? {}
-  const v = s === 'note' ? t.note?.handles : s === 'folder' ? t.folder?.handles : t.item?.[s]
+  const v = s === 'note' ? t.note?.handles : t.item?.[s]
   return Array.isArray(v) ? v : []
 }
 
@@ -232,13 +229,11 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
   for (const t of Object.keys(m.types ?? {}))
     if (!TYPES.includes(t))
       errors.push(`types の「${t}」は無効です（${TYPES.join('・')} のいずれかを指定してください）`)
-  const { item, note, folder, menu, hook } = m.types ?? {}
+  const { item, note, menu, hook } = m.types ?? {}
   if (item && !(['files', 'links', 'kinds', 'inspect'] as const).some((s) => slotValues(m, s).length))
     errors.push('item に files・links・kinds・inspect のいずれかを指定してください')
   if (note && !slotValues(m, 'note').length) errors.push('note の handles が空です')
-  if (folder && !slotValues(m, 'folder').length) errors.push('folder の handles が空です')
   const reserved = rules.reserved as Record<string, string[]>
-  const kinds = new Set<string>()
   for (const [s, name] of SLOTS) {
     const seen = new Set<string>()
     for (const v of slotValues(m, s)) {
@@ -247,13 +242,9 @@ export function checkManifest(m: Manifest): { errors: string[]; warnings: string
       if (s !== 'links' && v !== key) warnings.push(`${name} の「${v}」は小文字として扱われます`)
       if (s === 'note' && !new RegExp(rules.codeLang).test(v))
         errors.push(`note の handles の「${v}」に空白や \` は使用できません`)
-      if (s === 'kinds' || s === 'folder') {
-        if (!new RegExp(rules.folderKind).test(v))
-          errors.push(`${name} の「${v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）`)
-        else if (kinds.has(key))
-          errors.push(`拡張フォルダの種類「${v}」が item の kinds と folder の handles に重複して指定されています`)
-        kinds.add(key)
-      } else if (seen.has(key)) errors.push(`「${v}」が ${name} に重複して指定されています`)
+      if (s === 'kinds' && !new RegExp(rules.folderKind).test(v))
+        errors.push(`${name} の「${v}」は無効です（英小文字・数字・_・- で、先頭は英小文字か数字）`)
+      else if (seen.has(key)) errors.push(`「${v}」が ${name} に重複して指定されています`)
       seen.add(key)
     }
   }

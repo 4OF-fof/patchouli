@@ -199,7 +199,7 @@ async function fromScripts(scripts: ScriptInfo[]) {
   // フォルダの素材と拡張フォルダの種類の表示名とアイコン。kinds に書いた順で、書いていない種類は後ろに種類の名前で並べる
   const kinds = new Map(
     scripts.flatMap((s) => {
-      const mod = modOf(s, 'item') ?? modOf(s, 'folder')
+      const mod = modOf(s, 'item')
       if (!mod) return []
       const folders = new Set(s.folders ?? [])
       const handles = new Set([...(s.items ?? []), ...folders])

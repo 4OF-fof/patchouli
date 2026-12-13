@@ -44,7 +44,7 @@ const SCRIPTS = new Set(['patchouli.youtube', 'patchouli.mermaid'])
 
 const SCRIPT = 'script.js'
 
-const TYPES: readonly Type[] = ['item', 'note', 'folder', 'menu', 'hook']
+const TYPES: readonly Type[] = ['item', 'note', 'menu', 'hook']
 const EXCLUSIVE: readonly ConflictType[] = ['files', 'links', 'note']
 
 /** 本体が読むショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
@@ -112,9 +112,7 @@ const fetchOf = (m: Manifest) => [
 ]
 
 const permissionsOf = (m: Manifest): Permission[] =>
-  [
-    ...new Set([...(m.types.item || m.types.folder ? (['read.asset'] as const) : []), ...(m.permissions ?? [])]),
-  ].toSorted()
+  [...new Set([...(m.types.item ? (['read.asset'] as const) : []), ...(m.permissions ?? [])])].toSorted()
 
 export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
   id: m.id,
@@ -135,7 +133,7 @@ export const statusOf = (m: Manifest, builtin: boolean): PluginStatus => ({
   inspects: lower(m.types.item?.inspect),
   code: owned('note', m),
   kinds: lower(m.types.item?.kinds),
-  folders: lower(m.types.folder?.handles),
+  folders: [],
   ...(m.types.menu && { menu: m.types.menu.handles }),
   ...(m.types.hook && { hook: m.types.hook.handles }),
   on: m.types.hook?.on ?? [],

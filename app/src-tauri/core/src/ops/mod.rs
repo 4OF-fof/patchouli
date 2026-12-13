@@ -504,7 +504,6 @@ fn folders(core: &Core, cur: At, method: &str, p: &Value) -> Result<Value, Strin
         Ok(())
     };
     if method == "folders.list" {
-        let kind = opt_text(p, "type");
         let (items, all) = all(cur)?;
         let mut counts: HashMap<&str, usize> = HashMap::new();
         for f in items.iter().filter_map(|i| i.folder.as_deref()) {
@@ -513,16 +512,14 @@ fn folders(core: &Core, cur: At, method: &str, p: &Value) -> Result<Value, Strin
         let by = folders_by(&all);
         let folders: Vec<Value> = all
             .iter()
-            .filter(|f| kind.is_none() || f.kind == kind)
             .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
             .collect();
         return Ok(json!({ "folders": folders }));
     }
     if method == "folders.create" {
-        let kind = opt_text(p, "type").filter(|k| !k.is_empty());
         let at = place(p);
         let (f, all) = with(cur, |l| {
-            let f = l.create_folder(&text(p, "name")?, &at, kind.as_deref())?;
+            let f = l.create_folder(&text(p, "name")?, &at)?;
             Ok((f, l.cache().folders()?))
         })?;
         emit_folders(core)?;
@@ -537,12 +534,7 @@ fn folders(core: &Core, cur: At, method: &str, p: &Value) -> Result<Value, Strin
             Ok(json!({ "name": name }))
         }
         "folders.delete" => {
-            let r = with(cur, |l| match l.folder(&id)? {
-                (f, _) if f.kind.is_none() => {
-                    Err(format!("フォルダ「{}」は削除できません", f.name))
-                }
-                _ => l.delete_folder(&id),
-            });
+            let r = with(cur, |l| l.delete_folder(&id));
             recheck(core)?;
             r.map(|()| Value::Null)
         }
@@ -781,7 +773,6 @@ fn folder_out(by: &HashMap<&str, &StoredFolder>, f: &StoredFolder, count: usize)
     json!({
         "id": f.id,
         "name": f.name,
-        "type": f.kind,
         "parent": f.parent,
         "path": path,
         "count": count,

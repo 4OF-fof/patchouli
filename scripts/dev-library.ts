@@ -7,8 +7,7 @@ import { zipDir as zipFiles } from '../app/plugins/sdk/cli.ts'
 import { PROJECT_KIND, type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/samples/spec.ts'
 
 const ID_KEY = 'patchouli-id'
-const TYPE_KEY = 'patchouli-type'
-const ASSETS_KEY = 'patchouli-assets'
+const TYPE_KEY = 'patchouli-folder-type'
 const DAY = 864e5
 
 // --stress を付けると、負荷を調べるための大きなライブラリを作る
@@ -185,8 +184,7 @@ while (pending.length) {
   const dir = path.join(dirOf(f.parent), f.name)
   folderDir.set(f.id, dir)
   fs.mkdirSync(dir)
-  const type = f.type === null ? {} : { [TYPE_KEY]: f.type, [ASSETS_KEY]: true }
-  fs.writeFileSync(`${dir}.meta`, json({ [ID_KEY]: f.id, ...type }))
+  fs.writeFileSync(`${dir}.meta`, json({ [ID_KEY]: f.id }))
 }
 
 // プロジェクトの概要のカードは、プロジェクトのプラグインのデータに書く
@@ -318,10 +316,8 @@ for (const { file, moved } of touched) {
 fs.rmSync(tmp, { recursive: true, force: true })
 
 const count = (k: string) => spec.items.filter((i) => i.media === k).length
-const folders = (type: (t: string | null) => boolean) => spec.folders.filter((f) => type(f.type)).length
-const extensions = folders((t) => t !== null && t !== PROJECT_KIND)
 console.log(
   `${path.relative(process.cwd(), root) || root} を作った（見本の今日 ${TODAY.toLocaleDateString('ja-JP')}）: ` +
-    `プロジェクト ${folders((t) => t === PROJECT_KIND)}、フォルダ ${folders((t) => t === null)}、拡張フォルダ ${extensions}、フォルダの素材 ${spec.folderItems.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
+    `フォルダ ${spec.folders.length}、フォルダの素材 ${spec.folderItems.length}、ノート ${count('note')}、画像 ${count('image')}、動画 ${count('video')}、音声 ${count('audio')}、ショートカット ${count('link')}、zip ${count('archive')}、` +
     `未対応 ${count('other')}`,
 )

@@ -649,7 +649,7 @@ export interface PluginModule<T extends PluginTypes = PluginTypes> {
   slash?: SlashItem[]
   /** item の inspect の節の実装。省略時は WASM の inspect が返した rows を表で表示する。 */
   inspect?: InspectModule<T>
-  /** 種類の名前（plugin.json の item の kinds と folder の handles） → 表示名とアイコン。書いた順に作成メニューとフォルダの画面に並ぶ。省略時は種類の名前を出す。 */
+  /** 種類の名前（plugin.json の item の kinds） → 表示名とアイコン。書いた順に作成メニューとフォルダの画面に並ぶ。省略時は種類の名前を出す。 */
   kinds?: Record<string, KindInfo>
 }
 

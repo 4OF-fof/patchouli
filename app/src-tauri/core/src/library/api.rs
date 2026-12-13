@@ -895,10 +895,10 @@ pub fn create_note(core: &Core, name: String, place: Place) -> Result<StoredItem
     with(cur, |l| l.create_note(&name, &place))
 }
 
-/// 画面から作る印のないフォルダ。拡張フォルダはプラグインのスクリプトが作る。
+/// 画面から作るフォルダ。
 pub fn create_folder(core: &Core, name: String, place: Place) -> Result<StoredFolder, String> {
     let cur = core.current();
-    with(cur, |l| l.create_folder(&name, &place, None))
+    with(cur, |l| l.create_folder(&name, &place))
 }
 
 pub fn save_tag_cover(core: &Core, tag: String, cover: serde_json::Value) -> Result<(), String> {

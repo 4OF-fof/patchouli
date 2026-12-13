@@ -216,7 +216,7 @@ impl Library {
     }
 }
 
-/// フォルダがあり、.meta の ID と種類が写しと同じか。照合用の値と更新日時はアプリが裏で書き直すため、ID と種類だけを比べる。
+/// フォルダがあり、.meta の ID が写しと同じで、拡張フォルダの印がないか。照合用の値と更新日時はアプリが裏で書き直すため比べない。
 fn folder_agrees(f: &StoredFolder) -> bool {
     store::is_dir(&f.dir)
         && read_json(&meta_path(&f.dir))
@@ -224,8 +224,7 @@ fn folder_agrees(f: &StoredFolder) -> bool {
             .flatten()
             .is_some_and(|m| {
                 m.get(ID_KEY).and_then(Value::as_str) == Some(f.id.as_str())
-                    && folder::kind_of(&m) == f.kind.as_deref()
-                    && folder::closed_kind(&m).is_none()
+                    && folder::kind_of(&m).is_none()
             })
 }
 

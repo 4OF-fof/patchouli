@@ -301,7 +301,7 @@ impl Library {
         let kind = if is_dir {
             read_json(&meta_path(&to))?
                 .as_ref()
-                .and_then(folder::closed_kind)
+                .and_then(folder::kind_of)
                 .map(str::to_owned)
         } else {
             None

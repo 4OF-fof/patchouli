@@ -172,7 +172,7 @@ fn entries(dir: &Path) -> Vec<(PathBuf, bool)> {
 fn unit_meta(p: &Path) -> Option<Map<String, Value>> {
     read_json(&meta_path(p))
         .ok()?
-        .filter(|m| kinds::closed_kind(m).is_some())
+        .filter(|m| kinds::kind_of(m).is_some())
 }
 
 fn files_in(dir: &Path, out: &mut Vec<PathBuf>) -> usize {
@@ -416,7 +416,7 @@ impl Library {
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("取り込んだフォルダ");
-        let g = match self.create_folder(base, place, None) {
+        let g = match self.create_folder(base, place) {
             Ok(g) => g,
             Err(e) => {
                 p.out.failed.push(format!("{}: {e}", f.path.display()));
@@ -506,7 +506,7 @@ impl Library {
                 let at = meta_path(&to);
                 write_json(&at, &m)?;
                 self.mark(&at);
-                kinds::closed_kind(&m).map(str::to_owned)
+                kinds::kind_of(&m).map(str::to_owned)
             }
             None => None,
         };

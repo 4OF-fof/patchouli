@@ -31,7 +31,6 @@ use crate::plugin::{Fit, FormatInfo, IconSet, LinkInfo, Media, NotesInfo, Regist
 use crate::store::{self, DirItem};
 
 pub const ID_KEY: &str = "patchouli-id";
-pub const TYPE_KEY: &str = "patchouli-type";
 pub const PRINT_KEY: &str = "patchouli-print";
 pub const STATE_DIR: &str = ".patchouli";
 const STATE_FILE: &str = "library.json";
@@ -698,7 +697,7 @@ impl Library {
                         continue;
                     }
                 };
-                if let Some(kind) = m.as_ref().and_then(folder::closed_kind) {
+                if let Some(kind) = m.as_ref().and_then(folder::kind_of) {
                     let row = self.read_item(
                         &path,
                         folder,
@@ -713,8 +712,7 @@ impl Library {
                     }
                     continue;
                 }
-                let kind = m.as_ref().and_then(folder::kind_of).map(str::to_owned);
-                kids.extend(self.read_folder(&path, folder, kind, m, f));
+                kids.extend(self.read_folder(&path, folder, m, f));
             } else {
                 let row = self.read_item(
                     &path,
@@ -733,13 +731,12 @@ impl Library {
         kids
     }
 
-    /// 中を素材として扱うフォルダを読む。kind はフォルダの種類。.meta がなければ ID を書く。
+    /// フォルダを読む。.meta がなければ ID を書く。
     /// コピーで ID が重なったら、あとのほうに新しい ID を書き、照合用の値を消して put_print に書かせる。
     fn read_folder(
         &mut self,
         dir: &Path,
         parent: Option<&str>,
-        kind: Option<String>,
         meta: Option<Map<String, Value>>,
         f: &mut Found,
     ) -> Option<String> {
@@ -760,7 +757,6 @@ impl Library {
         f.folders.push(StoredFolder {
             id: id.clone(),
             name: name_of(dir),
-            kind,
             parent: parent.map(str::to_owned),
             dir: dir.to_owned(),
             mtime: 0.0,
@@ -1421,29 +1417,9 @@ impl Library {
         Ok((f, dir))
     }
 
-    /// place の中にフォルダを作る。同じ名前があれば番号を付ける。kind は種類で、None なら印のないフォルダ。
-    /// 拡張フォルダは中を素材として扱う種類だけを作れる。
-    pub fn create_folder(
-        &mut self,
-        base: &str,
-        place: &Place,
-        kind: Option<&str>,
-    ) -> Result<StoredFolder, String> {
+    /// place の中にフォルダを作る。同じ名前があれば番号を付ける。
+    pub fn create_folder(&mut self, base: &str, place: &Place) -> Result<StoredFolder, String> {
         check_name(base)?;
-        if let Some(k) = kind
-            && !folder::is_kind(k)
-        {
-            return Err(format!(
-                "種類「{k}」は <プラグイン ID>/<名前> の形ではありません"
-            ));
-        }
-        if let Some(k) = kind
-            && !self.plugins.folder_assets(k)
-        {
-            return Err(format!(
-                "「{k}」はフォルダとして作成できない種類です（items.create を使用してください）"
-            ));
-        }
         let (parent, parent_id) = self.place_dir(place)?;
         let (name, dir) = self.free_dir(&parent, base);
         let meta = meta_path(&dir);
@@ -1451,18 +1427,11 @@ impl Library {
         let id = new_id();
         let mut m = Map::new();
         m.insert(ID_KEY.into(), json!(id));
-        if let Some(k) = kind {
-            m.insert(TYPE_KEY.into(), json!(k));
-        }
-        if kind.is_some() {
-            m.insert(folder::ASSETS_KEY.into(), json!(true));
-        }
         m.insert(PRINT_KEY.into(), json!(orphan::group_print(vec![])));
         write_json(&meta, &m)?;
         let f = StoredFolder {
             id,
             name,
-            kind: kind.map(str::to_owned),
             parent: parent_id,
             dir: dir.clone(),
             mtime: mtime_of(&meta),
@@ -1491,9 +1460,9 @@ impl Library {
         kind: &str,
     ) -> Result<StoredItem, String> {
         check_name(base)?;
-        if !folder::is_kind(kind) || self.plugins.folder_assets(kind) {
+        if !folder::is_kind(kind) {
             return Err(format!(
-                "「{kind}」は単一の素材として作成できる種類ではありません"
+                "種類「{kind}」は <プラグイン ID>/<名前> の形ではありません"
             ));
         }
         let (parent, folder_id) = self.place_dir(place)?;

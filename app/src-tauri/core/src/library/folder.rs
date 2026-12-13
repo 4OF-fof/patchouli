@@ -1,6 +1,6 @@
-//! ライブラリのフォルダ。印のないフォルダと拡張フォルダをまとめて扱う。
-//! .meta に種類（<プラグイン ID>/<名前>）のあるフォルダのうち、中を素材として扱う種類は拡張フォルダとして読み、
-//! ほかは 1 つの素材として読む。どちらも、中を素材として扱うフォルダの中ならどこにでも置ける。
+//! ライブラリのフォルダと、フォルダごと 1 つの素材として読む拡張フォルダ。
+//! .meta に種類（<プラグイン ID>/<名前>）の印（patchouli-folder-type）があるフォルダは、プラグインがなくても 1 つの素材として読む。
+//! 印は任意で、印や .meta のないフォルダはふつうのフォルダとして扱う。
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -9,20 +9,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{ID_KEY, PRINT_KEY, TYPE_KEY, check_name};
+use super::{ID_KEY, PRINT_KEY, check_name};
 use crate::store::{self, Meta};
 
-/// 中のファイルを素材として扱う印。作るときにプラグインの宣言を見て書く。
-pub const ASSETS_KEY: &str = "patchouli-assets";
+/// 拡張フォルダの種類の印。
+pub const TYPE_KEY: &str = "patchouli-folder-type";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredFolder {
     pub id: String,
     pub name: String,
-    /// 印のないフォルダは None、拡張フォルダは <プラグイン ID>/<名前>
-    #[serde(rename = "type")]
-    pub kind: Option<String>,
     pub parent: Option<String>,
     pub dir: PathBuf,
     pub mtime: f64,
@@ -48,17 +45,9 @@ pub fn is_item(ext: &str) -> bool {
     ext.contains('/')
 }
 
+/// 1 つの素材として読む拡張フォルダの種類。印がないか、形が違えば None（ふつうのフォルダ）。
 pub fn kind_of(m: &Map<String, Value>) -> Option<&str> {
     m.get(TYPE_KEY)?.as_str().filter(|t| is_kind(t))
-}
-
-pub fn holds_assets(m: &Map<String, Value>) -> bool {
-    m.get(ASSETS_KEY) == Some(&Value::Bool(true))
-}
-
-/// 1 つの素材として読む拡張フォルダの種類。
-pub fn closed_kind(m: &Map<String, Value>) -> Option<&str> {
-    kind_of(m).filter(|_| !holds_assets(m))
 }
 
 pub fn millis(t: SystemTime) -> f64 {
