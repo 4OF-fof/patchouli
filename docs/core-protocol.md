@@ -70,7 +70,9 @@
 
 `trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, file, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。`trash.restore` と `trash.purge` はこの `id` で受ける。
 
-項目は `items.snapshot` でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は `items.path` が返すパスから直接読む。秘匿ライブラリでは `items.path` が `http://127.0.0.1:<port>/<token>/...` の URL を返す。
+項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は `items.path` が返すパスから直接読む。秘匿ライブラリでは `items.path` が `http://127.0.0.1:<port>/<token>/...` の URL を返す。
+
+ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
 ノートの同時編集は Yjs で行う。本文（前置きを除く）は Y.Text `body` で、位置は UTF-16 で数える。
 

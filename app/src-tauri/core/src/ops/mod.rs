@@ -11,6 +11,7 @@ use base64::Engine;
 use serde_json::{Value, json};
 
 use crate::ai::{embed, search};
+use crate::archive::api as archive;
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
 use crate::library::trash::{self, Deleted};
@@ -18,6 +19,7 @@ use crate::library::{
     Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
 };
 use crate::net::{self, Url};
+use crate::plugin::api::call;
 use crate::plugin::{HookEvent, hooks};
 use crate::session::{self, Current, Session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
@@ -283,6 +285,64 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                 }
             }
         }
+        "items.view" => Ok(json!(call::item_view(core, text(p, "id")?)?)),
+        "items.details" => Ok(json!(call::item_details(core, text(p, "id")?)?)),
+        "items.inspections" => Ok(json!(call::item_inspections(core, text(p, "id")?)?)),
+        "items.filters" => Ok(json!(call::item_filters(core)?)),
+        "items.decoded" => Ok(data(call::item_decoded(core, text(p, "id")?)?)),
+        "items.waveform" => Ok(data(crate::thumb::api::waveform(core, text(p, "id")?)?)),
+        "items.export" => {
+            let linked = crate::library::export::Linked {
+                assets: p.get("noteAssets").and_then(Value::as_bool).unwrap_or(true),
+                notes: p.get("linkedNotes").and_then(Value::as_bool) == Some(true),
+            };
+            let to = PathBuf::from(text(p, "to")?);
+            crate::library::export::export_items(core, &texts(p, "ids"), &to, linked)?;
+            Ok(Value::Null)
+        }
+        "links.page" => Ok(json!(crate::thumb::api::link_page(text(p, "url")?)?)),
+        "links.thumbnail" => Ok(data(crate::thumb::api::link_thumbnail(
+            core,
+            text(p, "url")?,
+        )?)),
+        "archive.entries" => Ok(json!(archive::archive_entries(
+            core,
+            text(p, "id")?,
+            job(p)?
+        )?)),
+        "archive.extract" => Ok(json!(archive::archive_extract(
+            core,
+            text(p, "id")?,
+            text(p, "path")?,
+            job(p)?
+        )?)),
+        "archive.text" => Ok(json!(archive::archive_text(
+            core,
+            text(p, "id")?,
+            text(p, "path")?
+        )?)),
+        "archive.waveform" => Ok(data(archive::archive_waveform(
+            core,
+            text(p, "id")?,
+            text(p, "path")?,
+        )?)),
+        "archive.thumbnails" => {
+            archive::archive_thumbs(core, text(p, "id")?, texts(p, "paths"), job(p)?)?;
+            Ok(Value::Null)
+        }
+        "archive.stop" => {
+            archive::archive_stop(job(p)?);
+            Ok(Value::Null)
+        }
+        "orphans.relink" => {
+            let meta = PathBuf::from(text(p, "meta")?);
+            lib::relink_meta(core, meta, text(p, "to")?)?;
+            Ok(Value::Null)
+        }
+        "orphans.discard" => {
+            lib::discard_meta(core, PathBuf::from(text(p, "meta")?))?;
+            Ok(Value::Null)
+        }
         "items.update" | "items.move" | "items.delete" => each(p, |one| exec(core, method, one)),
         "folders.move" => {
             let id = text(p, "id")?;
@@ -327,7 +387,7 @@ fn snapshot(core: &Core) -> Result<Value, String> {
     for f in items.iter().filter_map(|i| i.folder.as_deref()) {
         *counts.entry(f).or_default() += 1;
     }
-    let covers = with(cur, |l| l.cache().tag_covers())?;
+    let (covers, orphans) = with(cur, |l| Ok((l.cache().tag_covers()?, l.orphans().to_vec())))?;
     Ok(json!({
         "items": items.iter().map(|it| out(it, &refs)).collect::<Vec<_>>(),
         "folders": folders
@@ -335,6 +395,7 @@ fn snapshot(core: &Core) -> Result<Value, String> {
             .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
             .collect::<Vec<_>>(),
         "tagCovers": covers,
+        "orphans": orphans,
     }))
 }
 
@@ -663,6 +724,18 @@ fn texts(p: &Value, key: &str) -> Vec<String> {
         Some(Value::String(s)) => vec![s.clone()],
         _ => Vec::new(),
     }
+}
+
+fn job(p: &Value) -> Result<u32, String> {
+    p.get("job")
+        .and_then(Value::as_u64)
+        .and_then(|n| u32::try_from(n).ok())
+        .ok_or_else(|| "「job」を指定してください".to_owned())
+}
+
+/// バイト列を { data }（Base64）で返す。
+fn data(bytes: Vec<u8>) -> Value {
+    json!({ "data": base64::engine::general_purpose::STANDARD.encode(bytes) })
 }
 
 fn number(p: &Value, key: &str) -> Option<usize> {

@@ -1,6 +1,7 @@
 pub mod api;
 pub mod cache;
 pub mod cover;
+pub mod export;
 pub mod folder;
 pub mod identity;
 pub mod import;
@@ -1785,6 +1786,11 @@ impl Library {
             let _ = store::rename(&to, &from);
         }
         Err(e)
+    }
+
+    /// 持ち主のいない .meta。
+    pub fn orphans(&self) -> &[Orphan] {
+        &self.orphans
     }
 
     fn orphan(&self, meta: &Path) -> Result<Orphan, String> {
