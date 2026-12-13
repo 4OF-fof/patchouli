@@ -86,20 +86,22 @@ fn running_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>
                         }),
                 ),
         )
-        .child(
-            button(ui::id("work-cancel", &key), t("work.cancel"))
-                .small()
-                .disabled(busy)
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    let id = id.clone();
-                    let key = format!("work:{}:cancel", id_key(&id));
-                    this.core
-                        .update(cx, |core, cx| {
-                            core.act(SECTION, key, "core.work.cancel", json!({ "id": id }), cx)
-                        })
-                        .detach();
-                })),
-        )
+        .when(w.cancelable, |d| {
+            d.child(
+                button(ui::id("work-cancel", &key), t("work.cancel"))
+                    .small()
+                    .disabled(busy)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let id = id.clone();
+                        let key = format!("work:{}:cancel", id_key(&id));
+                        this.core
+                            .update(cx, |core, cx| {
+                                core.act(SECTION, key, "core.work.cancel", json!({ "id": id }), cx)
+                            })
+                            .detach();
+                    })),
+            )
+        })
         .into_any_element()
 }
 
@@ -111,7 +113,7 @@ fn history_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>
         "canceled" | "cancelled" => (t("work.state_canceled"), Mark::Neutral),
         other => (SharedString::from(other.to_owned()), Mark::Neutral),
     };
-    let failed = w.state == "failed";
+    let retry = w.state == "failed" && w.retry;
     let busy = core.is_busy(&format!("work:{key}:retry"));
     let id = w.id.clone();
     ui::row(c)
@@ -148,7 +150,7 @@ fn history_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>
                     )
                 }),
         )
-        .when(failed, |d| {
+        .when(retry, |d| {
             d.child(
                 button(ui::id("work-retry", &key), t("work.retry"))
                     .small()

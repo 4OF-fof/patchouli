@@ -1036,7 +1036,7 @@ fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         Some(m) => m,
         None => settings::core_settings(core)?.import_mode == settings::ImportMode::Move,
     };
-    let r = import_paths(cur.cur, cur.root, &paths, &place(p), mv)?;
+    let r = import_paths(core, cur.cur, cur.root, &paths, &place(p), mv)?;
     if !r.folders.is_empty() {
         let folders = with(cur, |l| l.cache().folders())?;
         emit(

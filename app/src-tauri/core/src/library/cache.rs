@@ -439,6 +439,15 @@ impl Cache {
         }))
     }
 
+    /// 項目の数。
+    pub fn count(&self) -> Result<usize, String> {
+        self.with("読めない", |c| {
+            c.query_row("SELECT count(*) FROM items", [], |r| r.get::<_, i64>(0))
+                .map(|n| n as usize)
+                .map_err(|e| e.to_string())
+        })
+    }
+
     pub fn rows(&self) -> Result<HashMap<PathBuf, Row>, String> {
         self.query_rows("", [])
     }

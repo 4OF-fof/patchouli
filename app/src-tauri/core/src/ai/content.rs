@@ -17,6 +17,7 @@ use crate::library::{StoredItem, shortcut};
 use crate::plugin::{By, ExcerptBudget, ExcerptMedia, ExcerptPart, Part, Registry, Runner};
 use crate::store;
 use crate::thumb;
+use crate::work;
 
 fn budget() -> ExcerptBudget {
     ExcerptBudget {
@@ -203,8 +204,11 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     {
         let stop = Arc::clone(&stop);
         let at = core.clone();
+        let total = texts.len() + wasm.len() + by_thumb.len();
+        let task = (total > 0)
+            .then(|| work::begin(core, work::Kind::Vector, total, Some(Arc::clone(&stop))));
         background::spawn(core, &WORK, move || {
-            if embed_all(&mut store, texts, by_thumb, &rx, &stop) {
+            if embed_all(&mut store, texts, by_thumb, &rx, &stop, task.as_ref()) {
                 crate::ai::api::refresh_suggestions(&at, true);
             }
         });
@@ -268,10 +272,23 @@ fn embed_all(
     by_thumb: Vec<Work>,
     rx: &Receiver<Work>,
     stop: &AtomicBool,
+    task: Option<&work::Task>,
 ) -> bool {
     let started = Instant::now();
     let n = texts.len();
     let mut engine = 0;
+    let fail = |e: String| {
+        log::warn!("{e}");
+        if let Some(t) = task {
+            t.fail(None, &e);
+        }
+        false
+    };
+    let step = || {
+        if let Some(t) = task {
+            t.advance(1);
+        }
+    };
     for (id, sig, text) in texts {
         if stop.load(Ordering::Relaxed) {
             return false;
@@ -280,20 +297,19 @@ fn embed_all(
             Ok(v) => {
                 engine = 0;
                 if let Err(e) = store.put_text(&id, &sig, &v) {
-                    log::warn!("ベクトルを保存できない: {e}");
-                    return false;
+                    return fail(format!("ベクトルを保存できません：{e}"));
                 }
             }
             Err(e) if skip(&id, &e, &mut engine) => {
                 if matches!(e, Fault::Input(_))
                     && let Err(e) = store.put_text_skip(&id, &sig)
                 {
-                    log::warn!("ベクトルを保存できない: {e}");
-                    return false;
+                    return fail(format!("ベクトルを保存できません：{e}"));
                 }
             }
-            Err(_) => return false,
+            Err(e) => return fail(format!("AI の処理が続けて失敗しました：{e}")),
         }
+        step();
     }
     if n > 0 {
         log::info!(
@@ -309,20 +325,20 @@ fn embed_all(
             Ok(Some((whole, parts))) => {
                 engine = 0;
                 if let Err(e) = store.put_content(&w.id, &w.sig, whole.as_deref(), &parts) {
-                    log::warn!("ベクトルを保存できない: {e}");
-                    return false;
+                    return fail(format!("ベクトルを保存できません：{e}"));
                 }
             }
             Err(e) if skip(&w.name, &e, &mut engine) => {
                 if matches!(e, Fault::Input(_))
                     && let Err(e) = store.put_content(&w.id, &w.sig, None, &[])
                 {
-                    log::warn!("ベクトルを保存できない: {e}");
-                    return false;
+                    return fail(format!("ベクトルを保存できません：{e}"));
                 }
             }
-            Ok(None) | Err(_) => return false,
+            Ok(None) => return false,
+            Err(e) => return fail(format!("AI の処理が続けて失敗しました：{e}")),
         }
+        step();
     }
     !stop.load(Ordering::Relaxed)
 }

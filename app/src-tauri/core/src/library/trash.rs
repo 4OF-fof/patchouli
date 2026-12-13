@@ -327,13 +327,13 @@ impl Library {
             .map(|t| t.file.clone())
             .collect();
         drop(gone);
-        let paths = list
+        let entries = list
             .iter()
             .filter(|t| files.contains(&t.file))
-            .flat_map(|t| purged_paths(&self.root, t))
+            .map(|t| (t.id.clone(), purged_paths(&self.root, t)))
             .collect();
         self.edit_trashed(|l| l.retain(|t| !files.contains(&t.file)));
-        Ok(Purge { files, paths })
+        Ok(Purge { files, entries })
     }
 
     /// path に削除済みがあれば、purgeTrashed で頼まれていれば完全に削除し、そうでなければ確かめを求めて失敗にする。
@@ -357,20 +357,34 @@ impl Library {
 /// 完全に削除するもの。手放すと、移せずに残ったものは次に突き合わせたときに削除済みの一覧に戻る。
 pub struct Purge {
     files: Vec<PathBuf>,
-    paths: Vec<PathBuf>,
+    /// 削除済みの ID と、OS のごみ箱へ移すパス
+    entries: Vec<(String, Vec<PathBuf>)>,
 }
 
 impl Purge {
+    /// 移すものの数。
+    pub fn count(&self) -> usize {
+        self.entries.len()
+    }
+
     /// OS のごみ箱へ移す。数が多いと長くかかるので、開いている Library を借りずに呼ぶ。
-    /// 移せないものがあれば、ほかを移してから失敗にする。
-    pub fn run(&self) -> Result<(), String> {
+    /// 移せないものがあれば、ほかを移してから失敗にする。stop が立ったら、区切りで止める。
+    pub fn run(&self, task: &crate::work::Task, stop: &AtomicBool) -> Result<(), String> {
         let mut failed = None;
-        for paths in self.paths.chunks(PURGE_STEP) {
-            if QUIT.load(Ordering::Relaxed) {
+        for chunk in self.entries.chunks(PURGE_STEP) {
+            if QUIT.load(Ordering::Relaxed) || stop.load(Ordering::Relaxed) {
                 break;
             }
-            if let Err(e) = store::trash(paths) {
-                failed.get_or_insert(e.to_string());
+            let paths: Vec<PathBuf> = chunk.iter().flat_map(|(_, p)| p.iter().cloned()).collect();
+            match store::trash(&paths) {
+                Ok(()) => task.advance(chunk.len()),
+                Err(e) => {
+                    let e = e.to_string();
+                    for (id, _) in chunk {
+                        task.fail(Some(id), &e);
+                    }
+                    failed.get_or_insert(e);
+                }
             }
         }
         failed.map_or(Ok(()), Err)

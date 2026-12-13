@@ -98,6 +98,11 @@ pub struct KnownEntry {
     /// 開いている。コアを起動したときに開き直す
     #[serde(default)]
     pub open: bool,
+    /// 最後に数えた項目の数と、フォルダの大きさ（バイト）。閉じているライブラリにも見せる
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
 }
 
 fn libraries_of(m: &Map<String, Value>) -> Vec<KnownEntry> {

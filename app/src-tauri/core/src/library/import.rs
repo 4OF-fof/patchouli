@@ -269,6 +269,13 @@ impl Drop for Staged {
 
 /// 取り込みは gather・plan_import・stage・finish_import の順に行う。
 /// ファイルを読む・動かす gather と stage はライブラリのロックの外で呼べる。
+impl Gathered {
+    /// 取り込むファイルの数。
+    pub fn count(&self) -> usize {
+        self.files.len()
+    }
+}
+
 pub fn gather(paths: &[PathBuf], root: &Path) -> Gathered {
     let mut g = Gathered {
         root: root.to_owned(),

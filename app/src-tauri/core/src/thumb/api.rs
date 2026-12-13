@@ -204,7 +204,16 @@ pub(super) fn made(
     p: Result<Option<thumb::Placed>, String>,
 ) {
     let p = p.unwrap_or_else(|e| {
-        log::warn!("サムネイルを作れない: {e}");
+        let kind = if j.work == thumb::Work::Wave {
+            log::warn!("波形を作れない: {e}");
+            crate::work::Kind::Waveform
+        } else {
+            log::warn!("サムネイルを作れない: {e}");
+            crate::work::Kind::Thumbnail
+        };
+        if !j.quiet {
+            crate::work::failed(core, kind, &j.id, &e);
+        }
         if j.work == thumb::Work::Thumbnail {
             core.emit(
                 patchouli_proto::event::THUMBNAIL,
@@ -359,6 +368,17 @@ pub fn tell_thumb(
         },
     };
     core.emit(patchouli_proto::event::THUMBNAIL, ready);
+}
+
+/// ids の素材のサムネイルと波形のうち、ないものを作り直す。core は 1 つのライブラリに絞ったもの。
+pub fn remake(core: &Core, ids: &[String]) -> Result<(), String> {
+    let (thumbs, plugins, cache) = with_session(core.current(), |s| {
+        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
+    })?;
+    let mut items: Vec<StoredItem> = cache.rows_by_id(ids)?.into_iter().map(|r| r.item).collect();
+    let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
+    make_thumbs(core, &plugins, &cache, jobs);
+    Ok(())
 }
 
 pub fn spawn_thumbs(

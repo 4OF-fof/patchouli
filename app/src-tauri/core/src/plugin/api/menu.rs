@@ -152,7 +152,7 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
     }
     let mut changed: Vec<StoredItem> = Vec::new();
     let place = place_of(cur, ids)?;
-    add_made(cur, &place, notes, &assets, &mut out)?;
+    add_made(core, cur, &place, notes, &assets, &mut out)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         let mut renamed: HashMap<String, String> = HashMap::new();
         let mut edited: Vec<String> = Vec::new();
@@ -226,6 +226,7 @@ fn place_of(cur: &Current, ids: &[String]) -> Result<Place, String> {
 
 /// 作ったノートと素材を place に置く。
 fn add_made(
+    core: &Core,
     cur: &Current,
     place: &Place,
     notes: Vec<(String, String)>,
@@ -244,7 +245,7 @@ fn add_made(
         })?;
     }
     if !assets.is_empty() {
-        let r = import_paths(cur, &root_of(cur)?, assets, place, true)?;
+        let r = import_paths(core, cur, &root_of(cur)?, assets, place, true)?;
         out.added.extend(r.items);
         out.failed.extend(r.failed);
     }
@@ -273,7 +274,7 @@ pub fn add_created(
 ) -> Result<Vec<StoredItem>, String> {
     let cur = core.current();
     let mut out = Applied::default();
-    add_made(cur, place, notes, &assets, &mut out)?;
+    add_made(core, cur, place, notes, &assets, &mut out)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;

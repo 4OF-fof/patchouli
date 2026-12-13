@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -164,11 +165,11 @@ fn open_at(core: &Core, root: &Path, full: bool) -> Result<(), String> {
     if !checking && settings::auto_tag(core).unwrap_or(false) {
         content::collect(core, &plugins, &opened.items, &thumbs);
     }
-    if !checking {
-        crate::plugin::inspect::plan(core);
-    }
     if checking {
         start_check(core, id, root, plugins, cache, thumbs);
+    } else {
+        crate::plugin::inspect::plan(core);
+        measure(core);
     }
     Ok(())
 }
@@ -189,6 +190,33 @@ pub fn checking(core: &Core) -> bool {
         .any(|l| core.library_id().is_none_or(|id| id == l))
 }
 
+/// 項目の数とフォルダの大きさを裏で数え、覚えているライブラリの一覧に書く。core は 1 つのライブラリに絞ったもの。
+fn measure(core: &Core) {
+    let Some(id) = core.library_id().map(str::to_owned) else {
+        return;
+    };
+    let Ok((root, cache)) = with_session(core.current(), |s| {
+        Ok((s.lib.root().to_owned(), s.lib.cache()))
+    }) else {
+        return;
+    };
+    let whole = core.whole();
+    background::spawn(core, &library::WORK, move || {
+        let count = cache.count().inspect_err(|e| log::warn!("{e}")).ok();
+        let size = library::folder::stamp(&root).1;
+        let r = settings::update_libraries(&whole, |list| {
+            if let Some(k) = list.iter_mut().find(|k| k.id == id) {
+                k.count = count;
+                k.size = Some(size);
+            }
+        });
+        match r {
+            Ok(()) => whole.emit(patchouli_proto::event::LIBRARIES_CHANGED, ()),
+            Err(e) => log::warn!("{e}"),
+        }
+    });
+}
+
 /// 裏でライブラリを確かめ直す。確かめているあいだは checking が true になる。
 fn start_check(
     core: &Core,
@@ -204,6 +232,7 @@ fn start_check(
     let at = core.clone();
     background::spawn(core, &library::WORK, move || {
         check(&at, id, &root, &plugins, &cache, &thumbs);
+        measure(&at);
         let mut c = checks();
         if let Some(i) = c.iter().position(|l| *l == library) {
             c.remove(i);
@@ -307,6 +336,7 @@ pub fn inspect_drop(core: &Core, paths: Vec<PathBuf>) -> Result<import::DropInfo
 
 /// root のライブラリに取り込む。ファイルのコピーはロックの外で行い、ロックは置き場所を決めるときと、項目を覚えるときだけ取る。
 pub fn import_paths(
+    core: &Core,
     cur: &Current,
     root: &Path,
     paths: &[PathBuf],
@@ -314,6 +344,28 @@ pub fn import_paths(
     mv: bool,
 ) -> Result<import::Imported, String> {
     let found = import::gather(paths, root);
+    let total = found.count();
+    let task = crate::work::begin(core, crate::work::Kind::Import, total, None);
+    let r = import_found(cur, root, found, place, mv);
+    match &r {
+        Ok(out) => {
+            task.advance(total);
+            for e in &out.failed {
+                task.fail(None, e);
+            }
+        }
+        Err(e) => task.fail(None, e),
+    }
+    r
+}
+
+fn import_found(
+    cur: &Current,
+    root: &Path,
+    found: import::Gathered,
+    place: &Place,
+    mv: bool,
+) -> Result<import::Imported, String> {
     let mut plan = with_session(cur, |s| {
         if s.lib.root() != root {
             return Err("取り込み中にライブラリが切り替わりました".into());
@@ -333,7 +385,7 @@ pub fn import_files(
 ) -> Result<import::Imported, String> {
     let cur = core.current();
     let mv = settings::core_settings(core)?.import_mode == settings::ImportMode::Move;
-    let mut out = import_paths(cur, &root_of(cur)?, &paths, &place, mv)?;
+    let mut out = import_paths(core, cur, &root_of(cur)?, &paths, &place, mv)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;
@@ -384,8 +436,9 @@ pub struct KnownLibrary {
     /// 秘匿ライブラリで、鍵を開いていない
     pub locked: bool,
     pub last_opened: f64,
-    /// 開いているときの項目の数
+    /// 最後に数えた項目の数と、フォルダの大きさ（バイト）。まだ数えていなければ None
     pub count: Option<usize>,
+    pub size: Option<u64>,
 }
 
 /// 秘匿ライブラリの ID。口の許可を調べるときにコアを通さずに引けるよう、一覧を作るたびに書き直す。
@@ -408,10 +461,6 @@ fn known_of(core: &Core, k: &settings::KnownEntry) -> KnownLibrary {
     let name = open_name.unwrap_or_else(|| {
         library::identity::read(&k.path).map_or_else(|| library::name_of(&k.path), |i| i.name)
     });
-    let count = at.as_ref().and_then(|at| {
-        let cache = with_session(at.current(), |s| Ok(s.lib.cache())).ok()?;
-        cache.load().ok().flatten().map(|s| s.rows.len())
-    });
     KnownLibrary {
         id: k.id.clone(),
         name,
@@ -420,7 +469,8 @@ fn known_of(core: &Core, k: &settings::KnownEntry) -> KnownLibrary {
         open: at.is_some() && !background_held().iter().any(|(l, _)| *l == k.id),
         locked: secret && !vault::mounted(&k.path),
         last_opened: k.opened,
-        count,
+        count: k.count,
+        size: k.size,
         path: k.path.clone(),
     }
 }
@@ -466,6 +516,8 @@ fn remember(core: &Core, root: &Path) -> Result<KnownLibrary, String> {
                 path: root.to_owned(),
                 opened: 0.0,
                 open: false,
+                count: None,
+                size: None,
             }),
         }
     })?;
@@ -963,9 +1015,17 @@ pub fn restore_trashed(core: &Core, ids: Vec<String>) -> Result<Vec<StoredItem>,
 pub fn purge_trashed(core: &Core, ids: Option<Vec<String>>) -> Result<(), String> {
     let purge = with(core.current(), |l| l.start_purge(ids.as_deref()))?;
     core.emit(patchouli_proto::event::TRASH_CHANGED, ());
-    let r = background::run(core, &trash::WORK, || purge.run());
+    let stop = Arc::new(AtomicBool::new(false));
+    let task = crate::work::begin(
+        core,
+        crate::work::Kind::Trash,
+        purge.count(),
+        Some(Arc::clone(&stop)),
+    );
+    let r = background::run(core, &trash::WORK, || purge.run(&task, &stop));
     drop(purge);
-    if r.is_err() {
+    drop(task);
+    if r.is_err() || stop.load(Ordering::Relaxed) {
         recheck(core)?;
     }
     r

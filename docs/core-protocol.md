@@ -111,7 +111,7 @@
 | 操作 | params | 返すもの |
 | --- | --- | --- |
 | `core.status` | | `{ version, debug, startup, pending }` |
-| `core.quit` | `{ mode }`（`ask`・`wait`・`stop`） | `ask` で処理が残っていれば `{ pending }` を返して終えない |
+| `core.quit` | `{ mode }`（`ask`・`wait`・`stop`） | `ask` で処理が残っていれば `{ pending }`（実行中の処理の数）を返して終えない |
 | `core.libraries` | | `[{ id, name, path, secret, open, locked, count, size, lastOpened }]` |
 | `core.library.open` | `{ id }` | |
 | `core.library.close` | `{ id }` | 秘匿ライブラリは鍵も手放す |
@@ -129,9 +129,9 @@
 | `core.client.audit` | `{ key }` | `[{ at, library, method, ids }]` |
 | `core.asks` | | 確かめを待っているもの |
 | `core.ask.answer` | `{ id, allow, secret?, password?, remember? }` | |
-| `core.work` | | `{ running, history }`。どちらも `[{ id, kind, done, total, state, at }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`hook`・`check` |
-| `core.work.cancel` | `{ id }` | |
-| `core.work.retry` | `{ id }` | |
+| `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`hook`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない |
+| `core.work.cancel` | `{ id }` | 実行中で `cancelable` のものを止める |
+| `core.work.retry` | `{ id }` | 履歴で `retry` のものを、失敗した項目についてやり直す |
 | `core.plugins` | | `[{ id, name, version, enabled, settings, conflicts }]`。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |
 | `core.plugin.install` | `{ zip }` | プラグイン |
 | `core.plugin.enable` | `{ id, on }` | |

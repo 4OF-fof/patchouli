@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
@@ -870,12 +870,18 @@ pub fn refresh(
     let run = RUN.fetch_add(1, Ordering::Relaxed) + 1;
     runs().insert(root.to_owned(), run);
     let (root, thumbs) = (root.to_owned(), thumbs.to_owned());
+    let at = core.clone();
     background::spawn(core, &WORK, move || {
         let started = Instant::now();
+        // 新しく始めたものに置き換わったら、止めたものとして一覧から外す
+        let stop = Arc::new(AtomicBool::new(false));
+        let task = crate::work::begin(&at, crate::work::Kind::Suggest, 0, Some(Arc::clone(&stop)));
+        let gone = || stale(&root, run) || stop.load(Ordering::Relaxed);
         match build(&root, &thumbs, &source, &tops, generation, run) {
             Ok(Some(m)) => {
-                let mut s = m.suggest(|| stale(&root, run));
-                if stale(&root, run) {
+                let mut s = m.suggest(gone);
+                if gone() {
+                    stop.store(true, Ordering::Relaxed);
                     return;
                 }
                 stamp(&thumbs, &mut s);
@@ -887,8 +893,11 @@ pub fn refresh(
                 last().insert(root, Arc::new(m));
                 send(s);
             }
-            Ok(None) => {}
-            Err(e) => log::warn!("候補を作れない: {e}"),
+            Ok(None) => stop.store(true, Ordering::Relaxed),
+            Err(e) => {
+                log::warn!("候補を作れない: {e}");
+                task.fail(None, &e);
+            }
         }
     });
 }

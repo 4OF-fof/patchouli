@@ -196,6 +196,12 @@ fn run(core: &Core, hand: &mut Runners, job: &Job, stop: &Arc<AtomicBool>) {
             Err(e) => vec![e],
         };
         for e in failed {
+            crate::work::failed(
+                core,
+                crate::work::Kind::Hook,
+                &job.id,
+                &format!("{}：{e}", reg.plugin_name(i)),
+            );
             tell_failed(core, &reg, i, &core.label(&job.id, &name), &e);
         }
     }

@@ -428,11 +428,17 @@ fn run(core: &Core, hand: &mut Runners, task: &Task, stop: &Arc<AtomicBool>) {
             }
         }
         Err(e) if !stop.load(Ordering::Acquire) => {
+            let by = w.index.map_or("本体", |i| reg.plugin_name(i));
             log::warn!(
-                "{} に失敗した（{}・{}）: {e}",
+                "{} に失敗した（{by}・{}）: {e}",
                 w.kind.key(),
-                w.index.map_or("本体", |i| reg.plugin_name(i)),
                 task.item.path.display()
+            );
+            crate::work::failed(
+                core,
+                crate::work::Kind::Inspect,
+                &task.item.id,
+                &format!("{by}：{e}"),
             );
         }
         Err(_) => {}

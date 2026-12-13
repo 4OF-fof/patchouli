@@ -131,10 +131,7 @@ impl pool::Work for Thumbs {
         let placed = match t.job.work {
             Work::Thumbnail => make(runner, &t.job),
             Work::Link => make_link(runner, &t.job),
-            Work::Wave => {
-                make_wave_job(runner, &t.job, t.wave_limit);
-                Ok(None)
-            }
+            Work::Wave => make_wave_job(runner, &t.job, t.wave_limit).map(|()| None),
         };
         super::api::made(at, &t.plugins, &t.cache, &t.job, placed);
         POOL.edit(at, |q| {

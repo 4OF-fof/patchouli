@@ -536,17 +536,20 @@ fn make_link(runner: &mut Runner, job: &Job) -> Result<Option<Placed>, String> {
     }))
 }
 
-fn make_wave_job(runner: &mut Runner, job: &Job, limit: u32) {
+fn make_wave_job(runner: &mut Runner, job: &Job, limit: u32) -> Result<(), String> {
     let Some(out) = wave_path(&job.dir, &job.id, &job.src) else {
-        return;
+        return Ok(());
     };
     if store::exists(&out) {
-        return;
+        return Ok(());
     }
     match make_wave(runner, &job.ext, &job.src, limit) {
-        Some(Ok(wave)) => keep(&out, &wave),
-        Some(Err(e)) => log::warn!("波形を作れない: {}: {e}", job.src.display()),
-        None => {}
+        Some(Ok(wave)) => {
+            keep(&out, &wave);
+            Ok(())
+        }
+        Some(Err(e)) => Err(format!("{}: {e}", job.src.display())),
+        None => Ok(()),
     }
 }
 

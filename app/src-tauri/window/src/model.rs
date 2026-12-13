@@ -38,6 +38,10 @@ pub struct Work {
     pub state: String,
     pub error: Option<String>,
     pub at: Value,
+    /// 実行中のものを中止できる
+    pub cancelable: bool,
+    /// 失敗したものをやり直せる
+    pub retry: bool,
 }
 
 #[derive(Clone, Default, Deserialize)]
