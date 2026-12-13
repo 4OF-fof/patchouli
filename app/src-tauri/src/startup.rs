@@ -3,6 +3,11 @@
 
 use patchouli_core::settings;
 
+/// アンインストールの前に、自動起動とコアの場所の登録を外す。設定は書き換えない。
+pub fn unregister() -> Result<(), String> {
+    platform::unregister()
+}
+
 /// 設定に合わせて登録し直す。コアの場所も書いておく。
 pub fn sync() {
     platform::register_path();
@@ -51,6 +56,16 @@ mod platform {
         }
     }
 
+    pub fn unregister() -> Result<(), String> {
+        set(false)?;
+        match RegKey::predef(HKEY_CURRENT_USER).delete_subkey_all(format!(r"Software\{IDENT}")) {
+            Err(e) if e.kind() != ErrorKind::NotFound => {
+                Err(format!("コアの場所の登録を外せませんでした：{e}"))
+            }
+            _ => Ok(()),
+        }
+    }
+
     pub fn enabled() -> Option<bool> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let command = command().ok();
@@ -90,6 +105,10 @@ mod platform {
 #[cfg(not(windows))]
 mod platform {
     pub fn register_path() {}
+
+    pub fn unregister() -> Result<(), String> {
+        Ok(())
+    }
 
     pub fn enabled() -> Option<bool> {
         None

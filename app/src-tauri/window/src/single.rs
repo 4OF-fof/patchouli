@@ -17,6 +17,8 @@ const PIPE: &str = if cfg!(debug_assertions) {
 };
 
 const SHOW: &str = "show";
+/// インストーラーが入れ替える前に送る。コアを止めたあとで、窓のプロセスも終える。
+const EXIT: &str = "exit";
 
 fn name() -> io::Result<Name<'static>> {
     if cfg!(windows) {
@@ -91,14 +93,15 @@ pub fn serve(listener: Listener, tx: Sender) {
                 if BufReader::new(conn).read_line(&mut line).is_err() {
                     continue;
                 }
-                if line.trim() == SHOW
-                    && tx
-                        .unbounded_send(Msg::Show {
-                            section: None,
-                            target: None,
-                        })
-                        .is_err()
-                {
+                let msg = match line.trim() {
+                    SHOW => Msg::Show {
+                        section: None,
+                        target: None,
+                    },
+                    EXIT => Msg::Exit,
+                    _ => continue,
+                };
+                if tx.unbounded_send(msg).is_err() {
                     return;
                 }
             }

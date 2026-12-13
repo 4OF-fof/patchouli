@@ -55,6 +55,14 @@ pub fn window_exe() -> Option<PathBuf> {
     exe.is_file().then_some(exe)
 }
 
+/// pid のプロセスが、このコアと同じ実行ファイルか。
+pub fn is_self(pid: Option<u32>) -> bool {
+    let (Some(pid), Ok(me)) = (pid, std::env::current_exe()) else {
+        return false;
+    };
+    exe_of(pid).is_some_and(|exe| same(&exe, &me))
+}
+
 pub fn is_window(pid: Option<u32>) -> bool {
     let (Some(pid), Some(want)) = (pid, window_exe()) else {
         return false;

@@ -1,0 +1,53 @@
+// コア・CLI・コアの窓を本番の設定でビルドし、cargo-packager で Windows のインストーラーを作る。
+// 版は app/package.json から入れる。cargo-packager は `cargo install cargo-packager --locked` で入れておく。
+import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const app = path.resolve(import.meta.dirname, '..', 'app')
+const tauri = path.join(app, 'src-tauri')
+const windowCrate = path.join(tauri, 'window')
+const release = path.join(tauri, 'target', 'release')
+const out = path.join(tauri, 'target', 'package')
+
+const IDENTIFIER = 'dev.4of.patchouli.core'
+
+const run = (cmd: string, args: string[], cwd: string) => execFileSync(cmd, args, { cwd, stdio: 'inherit' })
+
+run('cargo', ['build', '--release'], tauri)
+run('cargo', ['build', '--release'], windowCrate)
+
+const version: string = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')).version
+// 配布物に入れる llama.cpp の共有ライブラリ。core の build.rs が本番のビルドのときに置く
+const llama = path.join(tauri, 'target', 'llama')
+const dlls = fs.readdirSync(llama).filter((f) => f.endsWith('.dll'))
+if (dlls.length === 0) throw new Error(`${llama} に llama.cpp の共有ライブラリがない`)
+
+const config = {
+  // 書かないと cargo-packager が設定のファイルをフォルダとして開こうとして失敗する
+  name: 'patchouli-core',
+  productName: 'Patchouli Core',
+  version,
+  identifier: IDENTIFIER,
+  publisher: '4OF',
+  description: 'Patchouli のコア',
+  outDir: out,
+  binariesDir: release,
+  binaries: [
+    { path: path.join(windowCrate, 'target', 'release', 'patchouli'), main: true },
+    { path: 'patchouli-core' },
+    { path: 'patchouli-cli' },
+  ],
+  resources: dlls.map((f) => ({ src: path.join(llama, f), target: f })),
+  formats: ['nsis'],
+  nsis: {
+    template: path.join(tauri, 'installer', 'installer.nsi'),
+    installerIcon: path.join(tauri, 'icons', 'icon.ico'),
+    languages: ['Japanese'],
+    appdataPaths: [`$APPDATA/${IDENTIFIER}`, `$LOCALAPPDATA/${IDENTIFIER}`],
+  },
+}
+fs.mkdirSync(out, { recursive: true })
+const file = path.join(out, 'packager.json')
+fs.writeFileSync(file, JSON.stringify(config, null, 2))
+run('cargo', ['packager', '--config', file], tauri)

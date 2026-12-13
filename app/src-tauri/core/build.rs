@@ -83,7 +83,7 @@ fn copy_changed(from: &Path, to: &Path) {
 }
 
 /// llama.cpp の共有ライブラリと ggml のバックエンドを、実行ファイルとテストの隣に置く。
-/// 配布物に入れる分は target/llama に置く（tauri.*.conf.json の resources）。
+/// 配布物に入れる分は target/llama に置く（scripts/package.ts がインストーラーに入れる）。
 fn copy_llama() {
     let Ok(backends) = env::var("DEP_LLAMA_BACKENDS_DIR") else {
         return;

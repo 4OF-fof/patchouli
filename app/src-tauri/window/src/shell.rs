@@ -25,6 +25,8 @@ pub enum Msg {
         target: Option<String>,
     },
     Quit,
+    /// コアに頼まず、窓のプロセスだけをすぐ終える。インストーラーがコアを止めたあとで送る。
+    Exit,
     Connected {
         generation: u64,
         client: Client,
@@ -89,6 +91,7 @@ pub fn handle(msg: Msg, cx: &mut App) {
     match msg {
         Msg::Show { section, target } => show(section, target, cx),
         Msg::Quit => core.update(cx, |c, cx| c.quit("ask", cx)),
+        Msg::Exit => cx.quit(),
         Msg::Connected {
             generation,
             client,

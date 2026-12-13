@@ -29,8 +29,8 @@ pub fn ensure_running(show: bool) {
     }
 }
 
-/// 窓のプロセスは、自分の二重起動を防ぐパイプを持つ。それがあれば動いている。
-fn window_running() -> bool {
+/// 窓のプロセスが二重起動を防ぐために持つパイプ。
+fn window_pipe() -> std::io::Result<interprocess::local_socket::Stream> {
     use interprocess::local_socket::{GenericNamespaced, Stream, prelude::*};
     let name = if cfg!(debug_assertions) {
         "patchouli-window-debug"
@@ -39,7 +39,22 @@ fn window_running() -> bool {
     };
     name.to_ns_name::<GenericNamespaced>()
         .and_then(Stream::connect)
-        .is_ok()
+}
+
+/// 窓のプロセスは、自分の二重起動を防ぐパイプを持つ。それがあれば動いている。
+pub fn window_running() -> bool {
+    window_pipe().is_ok()
+}
+
+/// 窓のプロセスを、コアに頼まずに終えさせる。動いていなければ false。
+pub fn exit_window() -> bool {
+    use std::io::Write;
+    let Ok(mut s) = window_pipe() else {
+        return false;
+    };
+    let _ = s.write_all(b"exit\n");
+    let _ = s.flush();
+    true
 }
 
 /// 窓を出して、section の所を開かせる。窓がつないでいなければ起こす。

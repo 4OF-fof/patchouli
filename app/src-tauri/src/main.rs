@@ -7,6 +7,7 @@ mod asks;
 mod audit;
 mod grants;
 mod hub;
+mod install;
 mod logger;
 mod notices;
 mod os;
@@ -34,6 +35,9 @@ const QUIT_WAIT: Duration = Duration::from_secs(10);
 
 fn main() {
     if let Some(code) = patchouli_core::ai::embed::worker::from_args() {
+        std::process::exit(code);
+    }
+    if let Some(code) = install::from_args() {
         std::process::exit(code);
     }
     // 二重に起動したときは、動いているコアの窓を開いて終える

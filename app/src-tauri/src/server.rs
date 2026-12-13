@@ -9,7 +9,7 @@ use patchouli_core::Core;
 use patchouli_core::library::api as libraries;
 use patchouli_proto::ops::{self, Reach};
 use patchouli_proto::{
-    ClientKind, HELLO, PERMISSIONS, PROTOCOL, RpcError, WINDOW_METHODS, WINDOW_SHOW, code,
+    ClientKind, HELLO, PERMISSIONS, PROTOCOL, RpcError, STOP, WINDOW_METHODS, WINDOW_SHOW, code,
     major_of, pipe_name, protocol_text,
 };
 use serde::Deserialize;
@@ -274,6 +274,17 @@ fn dispatch(
     if method == WINDOW_SHOW {
         window::show(hub, p.get("section").and_then(Value::as_str), None);
         return Ok(Value::Null);
+    }
+    if method == STOP {
+        if !peer::is_self(conn.pid) {
+            return Err(RpcError::new(
+                code::DENIED,
+                "コアを止められるのは、コアと同じ実行ファイルだけです",
+            ));
+        }
+        let windows: Vec<u32> = hub.windows().iter().filter_map(|c| c.pid).collect();
+        hub.quit(crate::hub::Quit::Stop);
+        return Ok(json!({ "pid": std::process::id(), "windows": windows }));
     }
     if method == HELLO {
         conn.state().cut = false;

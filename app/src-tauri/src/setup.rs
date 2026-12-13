@@ -52,10 +52,16 @@ fn home(_core: &Core) -> Result<PathBuf, String> {
 
 /// PATH に足すフォルダ。Windows はアプリのフォルダごと PATH に入れずに済むよう、CLI だけを写す。
 pub fn path_dir(core: &Core) -> Result<PathBuf, String> {
+    path_dir_in(&core.paths().data)
+}
+
+fn path_dir_in(data: &Path) -> Result<PathBuf, String> {
     if cfg!(windows) {
-        Ok(core.paths().data.join("bin"))
+        Ok(data.join("bin"))
     } else {
-        Ok(home(core)?.join(".local").join("bin"))
+        dirs::home_dir()
+            .map(|h| h.join(".local").join("bin"))
+            .ok_or_else(|| "ホームフォルダが見つかりません".to_owned())
     }
 }
 
@@ -116,7 +122,10 @@ fn place_command(core: &Core, cli: &Path) -> Result<(), String> {
 }
 
 fn remove_command(core: &Core) -> Result<(), String> {
-    let dir = path_dir(core)?;
+    remove_command_in(&path_dir(core)?)
+}
+
+fn remove_command_in(dir: &Path) -> Result<(), String> {
     let to = dir.join(COMMAND);
     if cfg!(windows) {
         for p in [to, dir.join(APP_PATH)] {
@@ -124,7 +133,7 @@ fn remove_command(core: &Core) -> Result<(), String> {
                 fs::remove_file(&p).map_err(err(&p))?;
             }
         }
-        let _ = fs::remove_dir(&dir);
+        let _ = fs::remove_dir(dir);
     } else if fs::read_link(&to).is_ok() {
         fs::remove_file(&to).map_err(err(&to))?;
     }
@@ -473,6 +482,36 @@ fn refresh_skills(core: &Core) -> Result<(), String> {
     Ok(())
 }
 
+/// アンインストールの前に、PATH と Native Messaging の登録を外す。設定は書き換えないので、入れ直すと refresh で戻る。
+/// skill は利用者が選んだフォルダに書いたものなので残す。
+pub fn unregister(data: &Path) -> Result<(), String> {
+    let dir = path_dir_in(data)?;
+    #[cfg(windows)]
+    windows::remove_path(&dir)?;
+    remove_command_in(&dir)?;
+    for family in [Family::Chromium, Family::Firefox] {
+        unregister_host(family)?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn unregister_host(family: Family) -> Result<(), String> {
+    windows::set_host(family.keys(), HOST, None)
+}
+
+#[cfg(not(windows))]
+fn unregister_host(family: Family) -> Result<(), String> {
+    let home = dirs::home_dir().ok_or("ホームフォルダが見つかりません")?;
+    for d in family.dirs(&home) {
+        let to = d.join(format!("{HOST}.json"));
+        if to.exists() {
+            fs::remove_file(&to).map_err(err(&to))?;
+        }
+    }
+    Ok(())
+}
+
 /// 起動したとき。アプリを更新したあとも、写した CLI・ホストの記述・skill が新しいものになるよう書き直す。
 pub fn refresh(core: &Core) {
     let Ok(r) = settings::remote(core) else {
@@ -481,9 +520,14 @@ pub fn refresh(core: &Core) {
     if r.path
         && cfg!(windows)
         && let Some(cli) = cli()
-        && let Err(e) = place_command(core, &cli)
     {
-        log::warn!("PATH に置いた CLI を新しくできない: {e}");
+        let placed = place_command(core, &cli);
+        // アンインストールで外した PATH を、入れ直したら戻す
+        #[cfg(windows)]
+        let placed = placed.and_then(|()| windows::add_path(&path_dir(core)?));
+        if let Err(e) = placed {
+            log::warn!("PATH に置いた CLI を新しくできない: {e}");
+        }
     }
     if let Err(e) = write_hosts(core) {
         log::warn!("Native Messaging のホストを登録し直せない: {e}");
