@@ -43,22 +43,16 @@ fn same(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// コアの窓の実行ファイル。コアの隣に置く。開発中は窓のクレートのビルドも使う。
+/// コアの窓の実行ファイル。コアの隣に置く。開発版は窓のクレートのビルドを使う（コアの隣には Tauri 版の古いビルドが残っていることがある）。
 pub fn window_exe() -> Option<PathBuf> {
-    let beside = std::env::current_exe().ok()?.parent()?.join(WINDOW_EXE);
-    if beside.is_file() {
-        return Some(beside);
-    }
-    #[cfg(debug_assertions)]
-    {
-        let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let exe = if cfg!(debug_assertions) {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("window/target/debug")
-            .join(WINDOW_EXE);
-        if dev.is_file() {
-            return Some(dev);
-        }
-    }
-    None
+            .join(WINDOW_EXE)
+    } else {
+        std::env::current_exe().ok()?.parent()?.join(WINDOW_EXE)
+    };
+    exe.is_file().then_some(exe)
 }
 
 pub fn is_window(pid: Option<u32>) -> bool {
