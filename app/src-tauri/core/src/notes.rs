@@ -172,6 +172,7 @@ pub fn call(core: &Core, conn: u64, method: &str, p: &Value) -> Result<Value, Rp
 }
 
 /// .md に書く。書いたあとのファイルの本文が doc と違えば（アプリの外の書き換えを混ぜたとき）、その差分を doc に当てて参加者に回す。
+/// doc が変わっていなければ書かずにファイルを読み、ほかが書いた分を取り込む。
 fn write(key: &(String, String)) {
     let (core, written, body) = {
         let mut g = notes();
@@ -181,20 +182,23 @@ fn write(key: &(String, String)) {
         n.dirty = None;
         (n.core.clone(), n.written.clone(), body_of(&n.doc))
     };
-    if body == written {
-        return;
-    }
-    let file = match sync_note(&core, key.1.clone(), written, body) {
-        Ok(s) => serde_json::to_value(&s)
-            .ok()
-            .and_then(|v| v.get("body").and_then(Value::as_str).map(str::to_owned)),
+    let file = if body == written {
+        note_body(&core, key.1.clone())
+    } else {
+        sync_note(&core, key.1.clone(), written.clone(), body.clone()).and_then(|s| {
+            serde_json::to_value(&s)
+                .ok()
+                .and_then(|v| v.get("body").and_then(Value::as_str).map(str::to_owned))
+                .ok_or_else(|| "書いた本文を読めません".to_owned())
+        })
+    };
+    let file = match file {
+        Ok(f) if f == written && f == body => return,
+        Ok(f) => f,
         Err(e) => {
             log::warn!("ノートを書けない: {e}");
             return;
         }
-    };
-    let Some(file) = file else {
-        return;
     };
     let update = {
         let mut g = notes();
@@ -275,6 +279,26 @@ pub fn leave_all(_core: &Core, conn: u64) {
         .unwrap_or_default();
     for key in keys {
         leave(conn, &key);
+    }
+}
+
+/// ids のノートのうち同時編集中のものに、ファイルの本文を取り込む。notes.write とアプリの外の書き換えのあとに呼ぶ。
+/// core は 1 つのライブラリに絞ったもの。
+pub fn refresh(core: &Core, ids: &[String]) {
+    let Some(lib) = core.library_id() else {
+        return;
+    };
+    let keys: Vec<(String, String)> = notes()
+        .as_ref()
+        .map(|all| {
+            all.keys()
+                .filter(|k| k.0 == lib && ids.contains(&k.1))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    for key in keys {
+        write(&key);
     }
 }
 

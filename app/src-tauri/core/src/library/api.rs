@@ -258,6 +258,7 @@ pub(crate) fn check(
         core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
     hooks::queue(core, HookEvent::Changed, &changes.changed_files);
+    crate::notes::refresh(core, &changes.changed_files);
     let items = settings::auto_tag(core)
         .unwrap_or(false)
         .then(|| {

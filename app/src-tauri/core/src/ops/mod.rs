@@ -1298,6 +1298,7 @@ fn write_note(core: &Core, cur: At, id: &str, body: &str) -> Result<Value, Strin
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
     hooks::queue(core, HookEvent::Changed, &[id.to_owned()]);
+    crate::notes::refresh(core, &[id.to_owned()]);
     Ok(out(&it, &refs(cur)?))
 }
 
