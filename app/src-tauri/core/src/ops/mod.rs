@@ -1,7 +1,5 @@
 //! ライブラリを操作する口。画面から操作したときと同じようにサムネイルを用意し、画面に変わったものを知らせる。
 
-pub mod list;
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +14,7 @@ use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::merge::Writer;
 use crate::library::trash::{self, Deleted};
 use crate::library::{
-    Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, shortcut,
+    Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
 };
 use crate::net::{self, Url};
 use crate::plugin::api::call;
@@ -403,6 +401,39 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             core.emit(patchouli_proto::event::TRASH_CHANGED, ());
             Ok(Value::Null)
         }
+        "items.create" => {
+            let at = place(p);
+            let it = with(cur, |l| {
+                l.create_item(&text(p, "name")?, &at, &text(p, "kind")?)
+            })?;
+            let items = added(core, cur, vec![it], &texts(p, "tags"), None)?;
+            let refs = refs(cur)?;
+            items
+                .first()
+                .map(|it| out(it, &refs))
+                .ok_or_else(|| "作成に失敗しました".into())
+        }
+        "items.files" => {
+            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
+            Ok(json!({ "files": folder::files(&dir) }))
+        }
+        "items.readFile" => {
+            let dir = with(cur, |l| l.unit_dir(&text(p, "id")?))?;
+            let data = folder::read_file(&dir, &text(p, "path")?)?;
+            Ok(json!({ "data": base64::engine::general_purpose::STANDARD.encode(data) }))
+        }
+        "items.writeFile" => {
+            let path = text(p, "path")?;
+            let data = match opt_text(p, "text") {
+                Some(t) => t.into_bytes(),
+                None => base64_of(p)?,
+            };
+            write_inside(core, cur, p, |dir| folder::write_file(dir, &path, &data))
+        }
+        "items.removeFile" => {
+            let path = text(p, "path")?;
+            write_inside(core, cur, p, |dir| folder::remove_file(dir, &path))
+        }
         m if m.starts_with("folders.") => folders(core, cur, m, p),
         _ => Err(format!("操作「{method}」は存在しません")),
     }
@@ -512,6 +543,29 @@ fn set_tags(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
     Ok(out(&it, &refs(cur)?))
+}
+
+/// フォルダの素材の中を書き換え、サムネイルを作り直す。
+fn write_inside(
+    core: &Core,
+    cur: At,
+    p: &Value,
+    write: impl FnOnce(&std::path::Path) -> Result<(), String>,
+) -> Result<Value, String> {
+    let id = text(p, "id")?;
+    let mut items = vec![with(cur, |l| l.write_inside(&id, write))?];
+    let (thumbs, plugins, cache) = with_session(cur, |s| {
+        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
+    })?;
+    let (mut jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
+    if !jobs.is_empty() {
+        for j in &mut jobs {
+            j.quiet = true;
+        }
+        make_thumbs(core, &plugins, &cache, jobs);
+    }
+    changed(core, items, vec![]);
+    Ok(Value::Null)
 }
 
 fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {

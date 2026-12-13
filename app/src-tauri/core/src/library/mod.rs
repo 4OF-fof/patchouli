@@ -1222,6 +1222,35 @@ impl Library {
             .ok_or_else(|| format!("{} の再読み込みに失敗しました", path.display()))
     }
 
+    /// 1 つの素材の形のフォルダの場所。
+    pub fn unit_dir(&self, id: &str) -> Result<PathBuf, String> {
+        let e = self.entry(id)?;
+        if e.kind.is_none() {
+            return Err(format!("ID「{id}」はフォルダの素材ではありません"));
+        }
+        Ok(e.path.clone())
+    }
+
+    /// 1 つの素材の形のフォルダの中を書き換え、読み直す。
+    pub fn write_inside(
+        &mut self,
+        id: &str,
+        write: impl FnOnce(&Path) -> Result<(), String>,
+    ) -> Result<StoredItem, String> {
+        self.ensure_saved(id)?;
+        let dir = self.unit_dir(id)?;
+        let mut row = self.row_of(&dir)?;
+        self.mark(&dir);
+        write(&dir)?;
+        let print = folder::print(&folder::files(&dir));
+        logged(put_print_key(&meta_path(&dir), &print).map(drop));
+        row.item.print = Some(print);
+        (row.item.thumb, row.item.width, row.item.height) = (None, None, None);
+        logged(self.cache.update(std::slice::from_ref(&row), &[]));
+        self.refresh(id)
+            .ok_or_else(|| format!("{} の再読み込みに失敗しました", dir.display()))
+    }
+
     fn row_of(&self, path: &Path) -> Result<Row, String> {
         self.cache
             .row(path)?
@@ -1367,6 +1396,46 @@ impl Library {
         });
         let dir = parent.join(&name);
         (name, dir)
+    }
+
+    /// 1 つの素材の形のフォルダを、空で作る。同じ名前があれば番号を付ける。
+    pub fn create_item(
+        &mut self,
+        base: &str,
+        place: &Place,
+        kind: &str,
+    ) -> Result<StoredItem, String> {
+        check_name(base)?;
+        if !folder::is_kind(kind) {
+            return Err(format!(
+                "種類「{kind}」は <プラグイン ID>/<名前> の形ではありません"
+            ));
+        }
+        let (parent, folder_id) = self.place_dir(place)?;
+        let (_, dir) = self.free_dir(&parent, base);
+        let meta = meta_path(&dir);
+        store::create_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let id = new_id();
+        if let Err(e) = write_json(&meta, &folder::new_meta(&id, kind)) {
+            let _ = store::remove_dir_all(&dir);
+            return Err(e);
+        }
+        self.mark(&dir);
+        self.mark(&meta);
+        let mut problems = Vec::new();
+        let row = self
+            .read_item(
+                &dir,
+                folder_id.as_deref(),
+                None,
+                None,
+                Some(kind),
+                &mut problems,
+            )
+            .ok_or_else(|| problems.join("\n"))?;
+        logged(self.cache.update(std::slice::from_ref(&row), &[]));
+        self.reprint([parent]);
+        Ok(row.item)
     }
 
     /// フォルダを .meta と一緒に place へ移す。中の項目は、次に突き合わせたときに読み直す。
