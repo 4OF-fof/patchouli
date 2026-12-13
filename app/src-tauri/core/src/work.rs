@@ -11,24 +11,17 @@ use crate::Core;
 use crate::plugin::Part;
 use crate::plugin::api::manage::{plugin_work, stop_hooks, stop_plugin_work};
 
-/// 頼まれた項目。high は開いている素材として、そのほかは見えている素材として扱う。
-static ASKED: Mutex<(Vec<String>, Vec<String>)> = Mutex::new((Vec::new(), Vec::new()));
-
-/// ids を先に処理するよう頼む。前の頼みは置き換える。
-pub fn request(_core: &Core, ids: &[String], high: bool) {
-    let mut a = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
-    if high {
-        a.0 = ids.to_vec();
-        crate::priority::set_opened(a.0.clone());
-    } else {
-        a.1 = ids.to_vec();
-        crate::priority::set_seen(a.1.clone());
+/// conn が core のライブラリで ids を先に処理するよう頼む。high は開いている素材として、そのほかは見えている素材として扱う。
+/// 同じ接続の前の頼みは置き換える。core は 1 つのライブラリに絞ったもの。
+pub fn request(core: &Core, conn: u64, ids: &[String], high: bool) {
+    if let Some(library) = core.library_id() {
+        crate::priority::request(library, conn, ids, high);
     }
 }
 
-/// 待っているか動いている処理の数。
-pub fn pending() -> usize {
-    let v = snapshot();
+/// すべてのライブラリで、待っているか動いている処理の数。
+pub fn pending(core: &Core) -> usize {
+    let v = snapshot(&core.whole());
     ["thumbnails", "waveforms", "inspections", "hooks"]
         .iter()
         .map(|k| v[k].as_array().map_or(0, Vec::len))
@@ -36,9 +29,9 @@ pub fn pending() -> usize {
         + usize::from(v["checking"].as_bool() == Some(true))
 }
 
-/// 処理の種類ごとの、待っているか動いている項目の ID。
-pub fn snapshot() -> Value {
-    serde_json::to_value(plugin_work()).unwrap_or_else(|_| json!({}))
+/// core のライブラリの、処理の種類ごとの待っているか動いている項目の ID。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn snapshot(core: &Core) -> Value {
+    serde_json::to_value(plugin_work(core)).unwrap_or_else(|_| json!({}))
 }
 
 /// 処理の種類：一覧の ID と kind。
@@ -78,8 +71,8 @@ fn item(id: &str, seq: u64, kind: &str, r: &Run, state: &str) -> Value {
 
 /// 待ち行列の長さから、種類ごとの進み具合を数え直す。空になったものは履歴に移す。
 /// 待っている数が減った分を済んだ数、増えた分を総数に足す。
-pub fn track() -> Value {
-    let v = snapshot();
+pub fn track(core: &Core) -> Value {
+    let v = snapshot(&core.whole());
     let mut g = TRACK.lock().unwrap_or_else(PoisonError::into_inner);
     let t = g.get_or_insert_with(Track::default);
     let mut running = Vec::new();
@@ -125,14 +118,14 @@ fn canceled(id: &str) {
 }
 
 /// 種類 id の処理を止める。id は thumbnails・waveforms・inspections・hooks か、`core.work` の一覧の ID。
-pub fn cancel(_core: &Core, id: &str) -> Result<(), String> {
+pub fn cancel(core: &Core, id: &str) -> Result<(), String> {
     let id = id.split('@').next().unwrap_or(id);
     canceled(id);
     match id {
-        "thumbnails" => stop_plugin_work(Some(Part::Thumbnail)),
-        "waveforms" => stop_plugin_work(Some(Part::Waveform)),
-        "inspections" => stop_plugin_work(Some(Part::Inspect)),
-        "hooks" => stop_hooks(),
+        "thumbnails" => stop_plugin_work(core, Some(Part::Thumbnail)),
+        "waveforms" => stop_plugin_work(core, Some(Part::Waveform)),
+        "inspections" => stop_plugin_work(core, Some(Part::Inspect)),
+        "hooks" => stop_hooks(core),
         _ => return Err(format!("処理「{id}」はありません")),
     }
     crate::news::work_changed();

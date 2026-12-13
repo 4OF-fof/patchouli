@@ -21,7 +21,7 @@ use crate::net::{self, Url};
 use crate::plugin::{HookEvent, hooks};
 use crate::session::{self, Current, Session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
-use crate::{Core, background, settings};
+use crate::{Core, settings};
 use list::{Op, Reach, permission_label};
 use patchouli_proto::{RpcError, code};
 
@@ -188,6 +188,11 @@ pub fn run(
         "notes.join" | "notes.update" | "notes.awareness" | "notes.leave" => {
             crate::notes::call(&at, conn, method, p)
         }
+        "work.request" => {
+            let high = opt_text(p, "priority").is_none_or(|x| x == "high");
+            crate::work::request(&at, conn, &texts(p, "ids"), high);
+            Ok(Value::Null)
+        }
         _ => library_op(&at, method, p).map_err(failed),
     }
 }
@@ -232,7 +237,7 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             let out: serde_json::Map<String, Value> = texts(p, "ids")
                 .into_iter()
                 .map(|id| {
-                    let tags = crate::ai::api::suggest_tags(id.clone());
+                    let tags = crate::ai::api::suggest_tags(core, &id);
                     (id, json!(tags))
                 })
                 .collect();
@@ -265,11 +270,6 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                     crate::thumb::api::clear_custom_thumb(core, id).map(|()| Value::Null)
                 }
             }
-        }
-        "work.request" => {
-            let high = opt_text(p, "priority").is_none_or(|x| x == "high");
-            crate::work::request(core, &texts(p, "ids"), high);
-            Ok(Value::Null)
         }
         "items.update" | "items.move" | "items.delete" => each(p, |one| exec(core, method, one)),
         "folders.move" => {
@@ -602,10 +602,7 @@ fn write_inside(
         for j in &mut jobs {
             j.quiet = true;
         }
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
     changed(core, items, vec![]);
@@ -634,10 +631,7 @@ fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     })?;
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
     changed(core, items.clone(), vec![]);
@@ -1059,10 +1053,7 @@ fn added(
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     hooks::queue_items(core, HookEvent::Added, &items);
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     changed(core, items.clone(), vec![]);
     Ok(items)

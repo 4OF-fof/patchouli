@@ -98,7 +98,7 @@ type LaneKey = (String, Option<String>);
 struct Board {
     entries: Vec<Entry>,
     /// job を動かしているスレッドがある列。
-    working: Vec<LaneKey>,
+    working: Vec<(u64, LaneKey)>,
     emitted: Option<Instant>,
     /// 間引いた進み具合を、あとで知らせる予定があるか。
     deferred: bool,
@@ -243,16 +243,16 @@ pub fn start(
             stop: Arc::new(AtomicBool::new(false)),
         });
         trim(&mut b);
-        let spawn = !b.working.contains(&key);
+        let spawn = !b.working.contains(&(session, key.clone()));
         if spawn {
-            b.working.push(key.clone());
+            b.working.push((session, key.clone()));
         }
         spawn
     };
     emit(core);
     if spawn {
-        let core = core.clone();
-        background::spawn(&WORK, move || work(&core, &key));
+        let at = core.clone();
+        background::spawn(core, &WORK, move || work(&at, session, &key));
     }
     Ok(id)
 }
@@ -278,16 +278,27 @@ pub fn stop(core: &Core, id: u64) -> Result<(), String> {
 
 /// job を動かす裏の処理。止める場面ではいつも止める。
 pub static WORK: Kind = Kind {
-    stop: stop_all,
+    stop: |core, _| stop_all(core),
     policy: |_| Policy::Stop,
 };
 
-/// すべての job を止める。
+/// core のライブラリの job を止める。ライブラリに絞っていなければ、すべての job を止める。
 pub fn stop_all(core: &Core) {
+    let session = match core.library_id() {
+        Some(_) => match with_session(core.current(), |s| Ok(s.id)) {
+            Ok(s) => Some(s),
+            Err(_) => return,
+        },
+        None => None,
+    };
     let any = {
         let mut b = board();
         let mut any = false;
-        for e in &mut b.entries {
+        for e in b
+            .entries
+            .iter_mut()
+            .filter(|e| session.is_none_or(|s| e.session == s))
+        {
             match e.status.state {
                 State::Waiting => e.status.state = State::Stopped,
                 State::Running => e.stop.store(true, Ordering::Relaxed),
@@ -313,7 +324,7 @@ struct Next {
     stop: Arc<AtomicBool>,
 }
 
-fn work(core: &Core, key: &LaneKey) {
+fn work(core: &Core, session: u64, key: &LaneKey) {
     let (plugin, lane) = key;
     loop {
         let next = {
@@ -325,6 +336,7 @@ fn work(core: &Core, key: &LaneKey) {
                 .filter(|(_, e)| {
                     e.status.plugin == *plugin
                         && e.status.lane == *lane
+                        && e.session == session
                         && e.status.state == State::Waiting
                 })
                 .min_by_key(|(i, e)| (e.priority, *i))
@@ -343,7 +355,7 @@ fn work(core: &Core, key: &LaneKey) {
                     }
                 }
                 None => {
-                    b.working.retain(|k| k != key);
+                    b.working.retain(|(s, k)| *s != session || k != key);
                     return;
                 }
             }

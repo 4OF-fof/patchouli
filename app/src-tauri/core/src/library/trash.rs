@@ -32,7 +32,7 @@ const PURGE_STEP: usize = 10;
 
 /// 完全に削除する処理。
 pub static WORK: Kind = Kind {
-    stop: |_| QUIT.store(true, Ordering::Relaxed),
+    stop: |_, _| QUIT.store(true, Ordering::Relaxed),
     policy: |s| match s {
         Scene::Plugins { .. } => Policy::Keep,
         Scene::Library => Policy::Wait,

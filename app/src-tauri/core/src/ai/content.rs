@@ -2,11 +2,11 @@
 //! 形式の excerpt と、ショートカットの URL を受け持つ link の link-excerpt を裏で呼ぶ。
 //! ベクトルにするのは 1 つのスレッドで、区間を作る側はそこへ 1 件ずつ渡す。
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::Core;
@@ -59,10 +59,12 @@ enum Source {
     Url(String),
 }
 
-/// いま動いている集めの中止の印。新しく始めると、前のものを止める。
-fn current() -> &'static Mutex<Arc<AtomicBool>> {
-    static C: OnceLock<Mutex<Arc<AtomicBool>>> = OnceLock::new();
-    C.get_or_init(|| Mutex::new(Arc::new(AtomicBool::new(false))))
+/// ライブラリごとの、いま動いている集めの中止の印。同じライブラリで新しく始めると、前のものを止める。
+fn current() -> MutexGuard<'static, HashMap<String, Arc<AtomicBool>>> {
+    static C: OnceLock<Mutex<HashMap<String, Arc<AtomicBool>>>> = OnceLock::new();
+    C.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 fn counts(parts: &[ExcerptPart]) -> String {
@@ -93,28 +95,35 @@ fn hash(s: &str) -> String {
     format!("{:016x}", thumb::fnv(&[s.as_bytes()]))
 }
 
-/// 作りかけを止める。
-pub fn stop() {
-    if let Ok(c) = current().lock() {
-        c.store(true, Ordering::Relaxed);
-    }
+/// core のライブラリの作りかけを止める。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn stop(core: &Core) {
+    let mut c = current();
+    c.retain(|library, stop| {
+        let hit = core.library_id().is_none_or(|id| id == library);
+        if hit {
+            stop.store(true, Ordering::Relaxed);
+        }
+        !hit
+    });
 }
 
 /// ベクトルを作る裏の処理。区間をプラグインに作らせるので、プラグインを読み直すときも止める。
 pub static WORK: Kind = Kind {
-    stop: |_| stop(),
+    stop: |core, _| stop(core),
     policy: |s| match s {
         Scene::Plugins { .. } | Scene::Library => Policy::Stop,
         Scene::Exit => Policy::Keep,
     },
 };
 
-/// items のベクトルを、変わったものだけ作り直す。新しく始めると、前のものは止める。
+/// core のライブラリの items のベクトルを、変わったものだけ作り直す。同じライブラリで新しく始めると、前のものは止める。
 pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumbs: &Path) {
+    let Some(library) = core.library_id() else {
+        return;
+    };
     let stop = Arc::new(AtomicBool::new(false));
-    if let Ok(mut c) = current().lock() {
-        c.store(true, Ordering::Relaxed);
-        *c = Arc::clone(&stop);
+    if let Some(prev) = current().insert(library.to_owned(), Arc::clone(&stop)) {
+        prev.store(true, Ordering::Relaxed);
     }
     if !embed::installed() {
         log::info!("モデルがないので、ベクトルを作らない");
@@ -193,19 +202,23 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
     );
     {
         let stop = Arc::clone(&stop);
-        let core = core.clone();
-        background::spawn(&WORK, move || {
+        let at = core.clone();
+        background::spawn(core, &WORK, move || {
             if embed_all(&mut store, texts, by_thumb, &rx, &stop) {
-                crate::ai::api::refresh_suggestions(&core, true);
+                crate::ai::api::refresh_suggestions(&at, true);
             }
         });
     }
     let plugins = Arc::clone(plugins);
-    background::spawn(&WORK, move || {
+    let library = library.to_owned();
+    background::spawn(core, &WORK, move || {
         let mut runner = Runner::new(plugins);
         runner.set_stop(Arc::clone(&stop));
-        while let Some((source, mut work)) = crate::priority::take_first(&mut wasm, |(_, w)| &w.id)
-        {
+        while let Some((source, mut work)) = crate::priority::take_first(
+            &mut wasm,
+            &crate::priority::shown(Some(&library)),
+            |(_, w)| &w.id,
+        ) {
             if stop.load(Ordering::Relaxed) {
                 return;
             }

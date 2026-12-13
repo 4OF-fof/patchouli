@@ -2,12 +2,13 @@
 //! 写しにないものと、ファイルかプラグインの版が変わったものを、裏で 1 つずつ作り直す。
 //! inspect は applies で素材に節を足すかを決め、read.metadata を持つプラグインは名前・タグ・メモ・置き場が変わったときにも決め直す。
 //! URL の details は、詳細を開くたびに裏で取り直す。
+//! 待ち行列はライブラリごとに持ち、1 つの共有の係が順に作る。
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
 
 use serde::Serialize;
 
@@ -18,8 +19,9 @@ use crate::library::{Library, StoredItem};
 use crate::link;
 use crate::ops::Refs;
 use crate::plugin::api::{info_in, info_of};
-use crate::plugin::{Detailed, Inspected, ItemInfo, Part, Registry, Row, Runner, runtime};
-use crate::priority::{self, Priority};
+use crate::plugin::{Detailed, Inspected, ItemInfo, Part, Registry, Row, Runner, Runners, runtime};
+use crate::pool::{self, Pool};
+use crate::priority::{self, Priority, Shown};
 use crate::session::with_session;
 use crate::thumb::fnv;
 
@@ -172,7 +174,7 @@ fn wants(reg: &Registry, s: &Subject, file: f64) -> Vec<Want> {
     out
 }
 
-struct Task {
+pub struct Task {
     session: u64,
     item: Subject,
     kind: Kind,
@@ -183,26 +185,80 @@ struct Task {
 
 type TaskKey = (String, String, Kind);
 
-struct Queue {
+#[derive(Default)]
+pub struct Queue {
     order: VecDeque<TaskKey>,
     tasks: HashMap<TaskKey, Task>,
-    stop: Arc<AtomicBool>,
+    /// いま渡しているものの ID。
+    running: Option<String>,
+    /// プラグインごとの、最後に渡した順番。
+    served: HashMap<String, u64>,
+    tick: u64,
 }
 
 impl Queue {
-    fn new() -> Queue {
-        Queue {
-            order: VecDeque::new(),
-            tasks: HashMap::new(),
-            stop: Arc::new(AtomicBool::new(false)),
-        }
+    /// 次に渡すものの位置の決め方。優先度の高い素材を先にする。同じ優先度なら、1 つのプラグインの重い処理がほかを待たせないよう、
+    /// いちばん前に渡したプラグインのものにする。開いた素材の URL の details はいちばん先にする。
+    fn key(&self, s: &Shown, k: &TaskKey) -> (Priority, u64) {
+        let t = &self.tasks[k];
+        let p = if t.tell {
+            Priority::High
+        } else {
+            s.of(&t.item.id)
+        };
+        (p, self.served.get(&t.plugin).copied().unwrap_or(0))
     }
 }
 
-static QUEUE: LazyLock<Mutex<Queue>> = LazyLock::new(|| Mutex::new(Queue::new()));
-/// いま渡しているものの ID。
-static RUNNING: Mutex<Option<String>> = Mutex::new(None);
-static WORKING: AtomicBool = AtomicBool::new(false);
+struct Inspections;
+
+static POOL: Pool<Inspections> = Pool::new(Inspections);
+
+impl pool::Work for Inspections {
+    type Queue = Queue;
+    type Job = Task;
+    type Hand = Runners;
+
+    fn kind(&self) -> &'static background::Kind {
+        &WORK
+    }
+
+    fn width(&self) -> usize {
+        1
+    }
+
+    fn len(&self, q: &Queue) -> usize {
+        q.order.len()
+    }
+
+    fn best(&self, q: &Queue, s: &Shown) -> Option<Priority> {
+        q.order.iter().map(|k| q.key(s, k).0).min()
+    }
+
+    fn take(&self, q: &mut Queue, s: &Shown) -> Option<Task> {
+        let mut order = std::mem::take(&mut q.order);
+        let key = priority::take(&mut order, s, |s, k| q.key(s, k));
+        q.order = order;
+        let task = q.tasks.remove(&key?)?;
+        q.tick += 1;
+        q.served.insert(task.plugin.clone(), q.tick);
+        q.running = Some(task.item.id.clone());
+        crate::news::work_changed();
+        Some(task)
+    }
+
+    fn clear(&self, q: &mut Queue) {
+        q.order.clear();
+        q.tasks.clear();
+        crate::news::work_changed();
+    }
+
+    fn run(&self, hand: &mut Runners, at: &Core, task: Task, stop: &Arc<AtomicBool>) {
+        run(at, hand, &task, stop);
+        POOL.edit(at, |q| q.running = None);
+        crate::news::work_changed();
+    }
+}
 
 /// 開いているライブラリのうち、結果がないか古いものを待ち行列に入れる。
 pub fn plan(core: &Core) {
@@ -277,15 +333,12 @@ fn plan_rows(core: &Core, ids: Option<&[String]>) {
     enqueue(core, tasks);
 }
 
-/// tasks を待ち行列に入れて、動かしていなければ動かす。
+/// tasks を core のライブラリの待ち行列に入れる。
 fn enqueue(core: &Core, tasks: Vec<Task>) {
     if tasks.is_empty() {
         return;
     }
-    if let Ok(mut q) = QUEUE.lock() {
-        if q.stop.load(Ordering::Acquire) {
-            q.stop = Arc::new(AtomicBool::new(false));
-        }
+    POOL.edit(core, |q| {
         for mut t in tasks {
             let key = (t.item.id.clone(), t.plugin.clone(), t.kind);
             // 待っている間に名前やタグが変わったものは、新しいほうで置き換える
@@ -300,99 +353,39 @@ fn enqueue(core: &Core, tasks: Vec<Task>) {
                 }
             }
         }
-    }
+    });
     crate::news::work_changed();
-    if !WORKING.swap(true, Ordering::AcqRel) {
-        let core = core.clone();
-        background::spawn(&WORK, move || work(&core));
-    }
 }
 
-/// 待っているものと、いま渡しているものの ID。
-pub fn pending() -> Vec<String> {
-    let mut seen = HashSet::new();
+/// core のライブラリで待っているものと、いま渡しているものの ID。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn pending(core: &Core) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(id) = RUNNING.lock().ok().and_then(|r| r.clone())
-        && seen.insert(id.clone())
-    {
-        out.push(id);
-    }
-    if let Ok(q) = QUEUE.lock() {
-        for k in &q.order {
-            if seen.insert(k.0.clone()) {
-                out.push(k.0.clone());
+    POOL.read(core, |q| {
+        let mut seen = HashSet::new();
+        for id in q.running.iter().chain(q.order.iter().map(|k| &k.0)) {
+            if seen.insert(id) {
+                out.push(id.clone());
             }
         }
-    }
+    });
     out
 }
 
-/// 待っているものを捨て、動いている details と inspect を止める。
-pub fn stop() {
-    if let Ok(mut q) = QUEUE.lock() {
-        q.order.clear();
-        q.tasks.clear();
-        q.stop.store(true, Ordering::Release);
-    }
+/// core のライブラリで待っているものを捨て、動いている details と inspect を止める。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn stop(core: &Core) {
+    POOL.stop(core);
     crate::news::work_changed();
 }
 
 /// details と inspect を作る裏の処理。プラグインを読み直すときは、頼まれたら作り終えるのを待つ。
 pub static WORK: background::Kind = background::Kind {
-    stop: |_| stop(),
+    stop: |core, _| stop(core),
     policy: |s| match s {
         Scene::Plugins { wait: true } => Policy::Wait,
         Scene::Plugins { wait: false } | Scene::Library => Policy::Stop,
         Scene::Exit => Policy::Keep,
     },
 };
-
-/// 優先度の高い素材を先にする。同じ優先度なら、1 つのプラグインの重い処理がほかを待たせないよう、
-/// いちばん前に渡したプラグインのものにする。開いた素材の URL の details はいちばん先にする。
-fn work(core: &Core) {
-    let mut runner: Option<Runner> = None;
-    let mut served: HashMap<String, u64> = HashMap::new();
-    let mut tick = 0;
-    loop {
-        let next = QUEUE.lock().ok().and_then(|mut q| {
-            let key = {
-                let Queue { order, tasks, .. } = &mut *q;
-                priority::take(order, |s, k| {
-                    let t = &tasks[k];
-                    let p = if t.tell {
-                        Priority::High
-                    } else {
-                        s.of(&t.item.id)
-                    };
-                    (p, served.get(&t.plugin).copied().unwrap_or(0))
-                })?
-            };
-            let task = q.tasks.remove(&key)?;
-            Some((task, Arc::clone(&q.stop)))
-        });
-        if let Some((t, _)) = &next {
-            tick += 1;
-            served.insert(t.plugin.clone(), tick);
-        }
-        let Some((task, stop)) = next else {
-            WORKING.store(false, Ordering::Release);
-            let more = QUEUE.lock().is_ok_and(|q| !q.order.is_empty());
-            if more && !WORKING.swap(true, Ordering::AcqRel) {
-                continue;
-            }
-            return;
-        };
-        if let Ok(mut r) = RUNNING.lock() {
-            *r = Some(task.item.id.clone());
-        }
-        crate::news::work_changed();
-        run(core, &mut runner, &task, &stop);
-        if let Ok(mut r) = RUNNING.lock() {
-            *r = None;
-        }
-        crate::news::work_changed();
-    }
-}
 
 /// 画面に知らせる、取り直した URL の details。
 #[derive(Serialize)]
@@ -401,7 +394,7 @@ struct News<'a> {
     rows: &'a [Row],
 }
 
-fn run(core: &Core, runner: &mut Option<Runner>, task: &Task, stop: &Arc<AtomicBool>) {
+fn run(core: &Core, hand: &mut Runners, task: &Task, stop: &Arc<AtomicBool>) {
     let Ok(Some((reg, cache))) = with_session(core.current(), |s| {
         Ok((s.id == task.session).then(|| (Arc::clone(&s.plugins), s.lib.cache())))
     }) else {
@@ -414,10 +407,7 @@ fn run(core: &Core, runner: &mut Option<Runner>, task: &Task, stop: &Arc<AtomicB
     else {
         return;
     };
-    let r = match runner {
-        Some(r) if Arc::ptr_eq(r.registry(), &reg) => r,
-        _ => runner.insert(Runner::new(Arc::clone(&reg))),
-    };
+    let r = hand.of(&reg);
     r.set_stop(Arc::clone(stop));
     let made = cache.results(&task.item.id).and_then(|saved| {
         let prev = saved.into_iter().find(|x| w.is(&x.plugin, &x.kind));

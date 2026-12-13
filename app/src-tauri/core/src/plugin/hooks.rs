@@ -1,19 +1,21 @@
 //! フック。取り込んだり変えたりしたものを 1 つずつ裏で、形式に合うプラグインのフックへ、プラグインの一覧の順に渡す。
-//! フックの中で書き換えたものは、ここへは入れない。
+//! 待ち行列はライブラリごとに持ち、1 つの共有の係が順に渡す。フックの中で書き換えたものは、ここへは入れない。
 
 use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, LazyLock, Mutex};
 
 use crate::Core;
-use crate::background::{self, Kind, Policy, Scene};
+use crate::background::{Kind, Policy, Scene};
 use crate::library::StoredItem;
 use crate::plugin::api::menu::apply_ran;
 use crate::plugin::api::{Target, env_of, info_of};
-use crate::plugin::{HookEvent, Registry, Runner, TargetFile};
+use crate::plugin::{HookEvent, Registry, Runners, TargetFile};
+use crate::pool::{self, Pool};
+use crate::priority::{self, Priority, Shown};
 use crate::session::with_session;
 
-struct Job {
+pub struct Job {
     session: u64,
     id: String,
     event: HookEvent,
@@ -27,33 +29,77 @@ fn event_key(e: HookEvent) -> u8 {
     }
 }
 
-struct Queue {
+#[derive(Default)]
+pub struct Queue {
     order: VecDeque<Job>,
     keys: HashSet<(String, u8)>,
-    stop: Arc<AtomicBool>,
+    /// いまフックに渡しているものの ID。
+    running: Option<String>,
 }
 
-impl Queue {
-    fn new() -> Queue {
-        Queue {
-            order: VecDeque::new(),
-            keys: HashSet::new(),
-            stop: Arc::new(AtomicBool::new(false)),
-        }
+struct Hooks;
+
+static POOL: Pool<Hooks> = Pool::new(Hooks);
+
+/// フックに渡す裏の処理。渡すたびにいまのプラグインを使うので、プラグインを読み直しても続ける。
+/// アプリを終えるときは、待っているものを渡し終えるのを待つ。
+pub static WORK: Kind = Kind {
+    stop: |core, _| stop(core),
+    policy: |s| match s {
+        Scene::Plugins { .. } => Policy::Keep,
+        Scene::Library => Policy::Stop,
+        Scene::Exit => Policy::Wait,
+    },
+};
+
+impl pool::Work for Hooks {
+    type Queue = Queue;
+    type Job = Job;
+    type Hand = Runners;
+
+    fn kind(&self) -> &'static Kind {
+        &WORK
+    }
+
+    fn width(&self) -> usize {
+        1
+    }
+
+    fn len(&self, q: &Queue) -> usize {
+        q.order.len()
+    }
+
+    fn best(&self, q: &Queue, s: &Shown) -> Option<Priority> {
+        priority::first(&q.order, s, |j| &j.id).map(|(_, p)| p)
+    }
+
+    fn take(&self, q: &mut Queue, s: &Shown) -> Option<Job> {
+        let job = priority::take_first(&mut q.order, s, |j| &j.id)?;
+        q.keys.remove(&(job.id.clone(), event_key(job.event)));
+        q.running = Some(job.id.clone());
+        crate::news::work_changed();
+        Some(job)
+    }
+
+    fn clear(&self, q: &mut Queue) {
+        q.order.clear();
+        q.keys.clear();
+        crate::news::work_changed();
+    }
+
+    fn run(&self, hand: &mut Runners, at: &Core, job: Job, stop: &Arc<AtomicBool>) {
+        run(at, hand, &job, stop);
+        POOL.edit(at, |q| q.running = None);
+        crate::news::work_changed();
     }
 }
-
-static QUEUE: LazyLock<Mutex<Queue>> = LazyLock::new(|| Mutex::new(Queue::new()));
-/// いまフックに渡しているものの ID。
-static RUNNING: Mutex<Option<String>> = Mutex::new(None);
-static WORKING: AtomicBool = AtomicBool::new(false);
 
 pub fn queue_items(core: &Core, event: HookEvent, items: &[StoredItem]) {
     let ids: Vec<String> = items.iter().map(|it| it.id.clone()).collect();
     queue(core, event, &ids);
 }
 
-/// ids のうち、event のフックのあるものを待ち行列に入れる。同じものを同じときで待っていれば、足さない。
+/// ids のうち、event のフックのあるものを core のライブラリの待ち行列に入れる。同じものを同じときで待っていれば、足さない。
 /// details と inspect にも渡す。ファイルかプラグインの版が変わったものと、read.metadata を持つ inspect は名前などが変わったものだけを作り直す。
 pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
     super::inspect::plan_ids(core, ids);
@@ -76,94 +122,38 @@ pub fn queue(core: &Core, event: HookEvent, ids: &[String]) {
     if jobs.is_empty() {
         return;
     }
-    if let Ok(mut q) = QUEUE.lock() {
-        if q.stop.load(Ordering::Acquire) {
-            q.stop = Arc::new(AtomicBool::new(false));
-        }
+    POOL.edit(core, |q| {
         let ek = event_key(event);
         for id in jobs {
             if q.keys.insert((id.clone(), ek)) {
                 q.order.push_back(Job { session, id, event });
             }
         }
-    }
+    });
     crate::news::work_changed();
-    if !WORKING.swap(true, Ordering::AcqRel) {
-        let core = core.clone();
-        background::spawn(&WORK, move || work(&core));
-    }
 }
 
-/// 待っているものと、いま渡しているものの ID。
-pub fn pending() -> Vec<String> {
-    let mut seen = HashSet::new();
+/// core のライブラリで待っているものと、いま渡しているものの ID。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn pending(core: &Core) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(id) = RUNNING.lock().ok().and_then(|r| r.clone())
-        && seen.insert(id.clone())
-    {
-        out.push(id);
-    }
-    if let Ok(q) = QUEUE.lock() {
-        for j in &q.order {
-            if seen.insert(j.id.clone()) {
-                out.push(j.id.clone());
+    POOL.read(core, |q| {
+        let mut seen = HashSet::new();
+        for id in q.running.iter().chain(q.order.iter().map(|j| &j.id)) {
+            if seen.insert(id) {
+                out.push(id.clone());
             }
         }
-    }
+    });
     out
 }
 
-/// 待っているものを捨て、動いているフックを止める。
-pub fn stop() {
-    if let Ok(mut q) = QUEUE.lock() {
-        q.order.clear();
-        q.keys.clear();
-        q.stop.store(true, Ordering::Release);
-    }
+/// core のライブラリで待っているものを捨て、動いているフックを止める。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn stop(core: &Core) {
+    POOL.stop(core);
     crate::news::work_changed();
 }
 
-/// フックに渡す裏の処理。渡すたびにいまのプラグインを使うので、プラグインを読み直しても続ける。
-/// アプリを終えるときは、待っているものを渡し終えるのを待つ。
-pub static WORK: Kind = Kind {
-    stop: |_| stop(),
-    policy: |s| match s {
-        Scene::Plugins { .. } => Policy::Keep,
-        Scene::Library => Policy::Stop,
-        Scene::Exit => Policy::Wait,
-    },
-};
-
-fn work(core: &Core) {
-    let mut runner: Option<Runner> = None;
-    loop {
-        let next = QUEUE.lock().ok().and_then(|mut q| {
-            let job = crate::priority::take_first(&mut q.order, |j| &j.id)?;
-            q.keys.remove(&(job.id.clone(), event_key(job.event)));
-            Some((job, Arc::clone(&q.stop)))
-        });
-        let Some((job, stop)) = next else {
-            WORKING.store(false, Ordering::Release);
-            // 止めたあとに入ったものは、ここで拾う
-            let more = QUEUE.lock().is_ok_and(|q| !q.order.is_empty());
-            if more && !WORKING.swap(true, Ordering::AcqRel) {
-                continue;
-            }
-            return;
-        };
-        if let Ok(mut r) = RUNNING.lock() {
-            *r = Some(job.id.clone());
-        }
-        crate::news::work_changed();
-        run(core, &mut runner, &job, &stop);
-        if let Ok(mut r) = RUNNING.lock() {
-            *r = None;
-        }
-        crate::news::work_changed();
-    }
-}
-
-fn run(core: &Core, runner: &mut Option<Runner>, job: &Job, stop: &Arc<AtomicBool>) {
+fn run(core: &Core, hand: &mut Runners, job: &Job, stop: &Arc<AtomicBool>) {
     let cur = core.current();
     let Ok(Some((reg, thumbs))) = with_session(cur, |s| {
         Ok((s.id == job.session).then(|| (Arc::clone(&s.plugins), s.thumbs.clone())))
@@ -175,10 +165,7 @@ fn run(core: &Core, runner: &mut Option<Runner>, job: &Job, stop: &Arc<AtomicBoo
         return;
     };
     let hooks = reg.hooks_for(job.event, &first.ext, first.note);
-    let r = match runner {
-        Some(r) if Arc::ptr_eq(r.registry(), &reg) => r,
-        _ => runner.insert(Runner::new(Arc::clone(&reg))),
-    };
+    let r = hand.of(&reg);
     r.set_stop(Arc::clone(stop));
     r.set_env(Some(env_of(core, &thumbs)));
     for i in hooks {

@@ -79,6 +79,8 @@
 
 コアは手が止まって設定の秒数（`noteDelay`、既定 3 秒）がたったら `.md` に書く。
 
+`work.request` で開いている素材（`priority` が `high`）と一覧に見えている素材を伝えると、コアはそれらのサムネイルなどを先に作る。頼みはライブラリと接続ごとに持つ。同じ接続の前の頼みは置き換え、切断したら捨てる。作る順は、開いている素材・見えている素材・アプリが見ているライブラリの残り・誰も見ていないライブラリ。同じ順位ならライブラリを順に回る。
+
 `items.search`・`items.candidates`・`items.match` は、日の区切りに `tzOffset`（UTC からのずれ、分）と `today`（`{ weekday, day }`）を受け取る。渡さなければ UTC で数える。
 
 ## 知らせ
@@ -91,7 +93,7 @@
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
 | `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, path, file, width, height, wave, fit, media } }` |
-| `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, hooks, checking }`。それぞれ待っているか動いている項目の ID |
+| `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, hooks, checking }`。それぞれ待っているか動いている項目の ID。ライブラリごとに、そのライブラリの分を送る |
 | `notice` | `{ id, level, text, count, section }` |
 | `note.update` | `{ id, from, update }`。`update` は Yjs の更新（Base64）。`from` は送った接続で、コアがアプリの外の書き換えを混ぜたときは `null` |
 | `note.awareness` | `{ id, from, state }`。`state` は `notes.awareness` で送ったもの。抜けたときは `null` |

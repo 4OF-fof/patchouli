@@ -1,22 +1,25 @@
 pub mod api;
 pub mod custom;
+mod queue;
+
+pub use queue::{
+    WORK, pending_items, pending_quiet, pending_waves, queue, stop_thumbs, stop_waves,
+};
 
 use crate::store;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use serde::{Deserialize, Serialize};
 
-use crate::background::{Kind, Policy, Scene};
 use crate::library::shortcut;
 use crate::link;
-use crate::plugin::{Fit, Media, Reads, Registry, Runner};
-use crate::priority;
+use crate::plugin::{Fit, Media, Reads, Runner};
 
 /// WASM の thumbnail が返した、項目の出し方。画像を返さなくても残す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -598,215 +601,4 @@ pub fn end_making(src: &Path) {
 
 pub fn is_making(src: &Path) -> bool {
     making().lock().is_ok_and(|m| m.contains(src))
-}
-
-/// 待っているものの分け方。サムネイルは形式とショートカットのもので、Quiet は画面の実行中の処理に出さないもの。
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Lane {
-    Thumbs,
-    Quiet,
-    Waves,
-}
-
-impl Lane {
-    fn of(job: &Job) -> Lane {
-        match job.work {
-            Work::Wave => Lane::Waves,
-            _ if job.quiet => Lane::Quiet,
-            _ => Lane::Thumbs,
-        }
-    }
-}
-
-/// 作っている途中か、作るのを待っている項目の ID。
-fn pending_ids(lane: Lane) -> &'static Mutex<HashSet<String>> {
-    static THUMBS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    static QUIET: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    static WAVES: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
-    match lane {
-        Lane::Thumbs => &THUMBS,
-        Lane::Quiet => &QUIET,
-        Lane::Waves => &WAVES,
-    }
-    .get_or_init(Default::default)
-}
-
-fn items_of(lane: Lane) -> Vec<String> {
-    pending_ids(lane)
-        .lock()
-        .map(|p| p.iter().cloned().collect())
-        .unwrap_or_default()
-}
-
-pub fn pending_items() -> Vec<String> {
-    items_of(Lane::Thumbs)
-}
-
-pub fn pending_quiet() -> Vec<String> {
-    items_of(Lane::Quiet)
-}
-
-pub fn pending_waves() -> Vec<String> {
-    items_of(Lane::Waves)
-}
-
-pub fn wave_pending(id: &str) -> bool {
-    pending_ids(Lane::Waves)
-        .lock()
-        .is_ok_and(|p| p.contains(id))
-}
-
-/// 止めた回数。make_all は、始めたときと違っていたらその種類の残りを捨てる。
-static STOPS: AtomicUsize = AtomicUsize::new(0);
-static WAVE_STOPS: AtomicUsize = AtomicUsize::new(0);
-
-pub fn stop() {
-    stop_thumbs();
-    stop_waves();
-}
-
-/// サムネイルと波形を作る裏の処理。プラグインを読み直すときは、頼まれたら作り終えるのを待つ。
-pub static WORK: Kind = Kind {
-    stop: |_| stop(),
-    policy: |s| match s {
-        Scene::Plugins { wait: true } => Policy::Wait,
-        Scene::Plugins { wait: false } | Scene::Library => Policy::Stop,
-        Scene::Exit => Policy::Keep,
-    },
-};
-
-pub fn stop_thumbs() {
-    STOPS.fetch_add(1, Ordering::Relaxed);
-}
-
-pub fn stop_waves() {
-    WAVE_STOPS.fetch_add(1, Ordering::Relaxed);
-}
-
-fn set_pending(job: &Job, on: bool) {
-    if let Ok(mut p) = pending_ids(Lane::of(job)).lock() {
-        let changed = if on {
-            p.insert(job.id.clone())
-        } else {
-            p.remove(&job.id)
-        };
-        if changed {
-            crate::news::work_changed();
-        }
-    }
-}
-
-fn set_pending_batch(jobs: &[Job], on: bool) {
-    if jobs.is_empty() {
-        return;
-    }
-    let mut changed = false;
-    for lane in [Lane::Thumbs, Lane::Quiet, Lane::Waves] {
-        if !jobs.iter().any(|j| Lane::of(j) == lane) {
-            continue;
-        }
-        if let Ok(mut p) = pending_ids(lane).lock() {
-            for j in jobs.iter().filter(|j| Lane::of(j) == lane) {
-                changed |= if on {
-                    p.insert(j.id.clone())
-                } else {
-                    p.remove(&j.id)
-                };
-            }
-        }
-    }
-    if changed {
-        crate::news::work_changed();
-    }
-}
-
-/// 作らずに終えたもの。
-fn drop_jobs(jobs: &[Job]) {
-    if jobs.is_empty() {
-        return;
-    }
-    if jobs.iter().any(|j| j.work == Work::Thumbnail)
-        && let Ok(mut m) = making().lock()
-    {
-        for j in jobs.iter().filter(|j| j.work == Work::Thumbnail) {
-            m.remove(&j.src);
-        }
-    }
-    set_pending_batch(jobs, false);
-}
-
-struct Queue {
-    jobs: VecDeque<Job>,
-    /// 止めたものを捨て終えた種類。サムネイル・波形の順。
-    stopped: [bool; 2],
-}
-
-/// 次に作るもの。優先度の高い項目を先に、同じ優先度なら波形より先にサムネイルを作る。止めた種類のものは捨てる。
-fn next_job(queue: &Mutex<Queue>, started: [usize; 2]) -> Option<Job> {
-    let mut q = queue.lock().ok()?;
-    let stopped = [
-        STOPS.load(Ordering::Relaxed) != started[0],
-        WAVE_STOPS.load(Ordering::Relaxed) != started[1],
-    ];
-    if stopped != q.stopped {
-        q.stopped = stopped;
-        let (gone, keep): (Vec<Job>, Vec<Job>) = q
-            .jobs
-            .drain(..)
-            .partition(|j| stopped[usize::from(j.work == Work::Wave)]);
-        q.jobs = keep.into();
-        drop_jobs(&gone);
-    }
-    priority::take_first(&mut q.jobs, |j| &j.id)
-}
-
-/// jobs を作る。wave_limit は波形 1 つにかける時間の上限（秒）で、0 なら上限なし。
-pub fn make_all(
-    reg: &Arc<Registry>,
-    mut jobs: Vec<Job>,
-    wave_limit: u32,
-    done: impl Fn(&Job, Result<Option<Placed>, String>) + Sync,
-) {
-    // 波形は時間がかかり、サムネイルがなければ波形から描くので、サムネイルのあとにする
-    jobs.sort_by(|a, b| {
-        (a.work == Work::Wave)
-            .cmp(&(b.work == Work::Wave))
-            .then(b.mtime.total_cmp(&a.mtime))
-    });
-    set_pending_batch(&jobs, true);
-    let started = [
-        STOPS.load(Ordering::Relaxed),
-        WAVE_STOPS.load(Ordering::Relaxed),
-    ];
-    let jobs = Mutex::new(Queue {
-        jobs: VecDeque::from(jobs),
-        stopped: [false; 2],
-    });
-    let width = match THREADS.load(Ordering::Relaxed) {
-        0 => std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1)),
-        n => n as usize,
-    };
-    std::thread::scope(|s| {
-        for _ in 0..width {
-            s.spawn(|| {
-                let mut runner = Runner::new(Arc::clone(reg));
-                while !reg.stopped()
-                    && let Some(job) = next_job(&jobs, started)
-                {
-                    let placed = match job.work {
-                        Work::Thumbnail => make(&mut runner, &job),
-                        Work::Link => make_link(&mut runner, &job),
-                        Work::Wave => {
-                            make_wave_job(&mut runner, &job, wave_limit);
-                            Ok(None)
-                        }
-                    };
-                    done(&job, placed);
-                    set_pending(&job, false);
-                }
-            });
-        }
-    });
-    let undone: Vec<Job> = jobs.into_inner().map(|q| q.jobs.into()).unwrap_or_default();
-    drop_jobs(&undone);
 }

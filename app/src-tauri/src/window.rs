@@ -123,11 +123,11 @@ pub fn call(
             "version": crate::VERSION,
             "debug": cfg!(debug_assertions),
             "startup": settings::startup(core),
-            "pending": patchouli_core::work::pending(),
+            "pending": patchouli_core::work::pending(core),
         })),
         "core.quit" => {
             let mode = p.get("mode").and_then(Value::as_str).unwrap_or("ask");
-            let pending = patchouli_core::work::pending();
+            let pending = patchouli_core::work::pending(core);
             if mode == "ask" && pending > 0 {
                 return Ok(json!({ "pending": pending }));
             }
@@ -285,7 +285,7 @@ pub fn call(
             asks::answer(a.id, a.answer).map_err(fail)?;
             Ok(Value::Null)
         }
-        "core.work" => Ok(patchouli_core::work::track()),
+        "core.work" => Ok(patchouli_core::work::track(core)),
         "core.work.cancel" => ok(patchouli_core::work::cancel(core, &text(p, "id")?)),
         "core.work.retry" => ok(patchouli_core::work::retry(core, &text(p, "id")?)),
         "core.plugins" => plugins(core),

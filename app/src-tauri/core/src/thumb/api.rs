@@ -1,7 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 
@@ -166,10 +165,7 @@ pub fn plan_thumbs<'a>(
             thumb::start_making(&it.file);
             jobs.push(job(thumb::Work::Thumbnail));
         }
-        if waves
-            && !thumb::wave_pending(&it.id)
-            && thumb::wave_path_of(thumbs, &it.id, &src).is_some_and(|p| !made.has(&p))
-        {
+        if waves && thumb::wave_path_of(thumbs, &it.id, &src).is_some_and(|p| !made.has(&p)) {
             jobs.push(job(thumb::Work::Wave));
         }
         if let Some(c) = chosen {
@@ -186,56 +182,63 @@ fn show_custom(it: &mut StoredItem, (path, custom): (PathBuf, CustomThumb)) {
     it.custom_thumb = Some(custom);
 }
 
-/// 裏でサムネイルと波形を作り、できたものから画面へ知らせる。サムネイルを作れなかったものも知らせる。
-/// プラグインが画像を作らなかったもので、波形がもうあれば、波形をサムネイルにする。
+/// 裏でサムネイルと波形を作るよう、core のライブラリの待ち行列に入れる。
 /// 自動分類はサムネイルから内容を読むので、作り終えたらベクトルを作り直す。
-pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Vec<thumb::Job>) {
+pub fn make_thumbs(
+    core: &Core,
+    plugins: &Arc<Registry>,
+    cache: &Arc<Cache>,
+    jobs: Vec<thumb::Job>,
+) {
     let wave_limit = settings::core_settings(core).map_or(0, |s| s.wave_limit);
-    let thumbed = AtomicBool::new(false);
-    thumb::make_all(plugins, jobs, wave_limit, |j, p| {
-        if j.work != thumb::Work::Wave {
-            thumbed.store(true, Ordering::Relaxed);
+    thumb::queue(core, plugins, cache, jobs, wave_limit);
+}
+
+/// 作ったものを画面へ知らせる。サムネイルを作れなかったものも知らせる。
+/// プラグインが画像を作らなかったもので、波形がもうあれば、波形をサムネイルにする。
+pub(super) fn made(
+    core: &Core,
+    plugins: &Arc<Registry>,
+    cache: &Cache,
+    j: &thumb::Job,
+    p: Result<Option<thumb::Placed>, String>,
+) {
+    let p = p.unwrap_or_else(|e| {
+        log::warn!("サムネイルを作れない: {e}");
+        if j.work == thumb::Work::Thumbnail {
+            core.emit(
+                patchouli_proto::event::THUMBNAIL,
+                serde_json::json!({ "id": j.id, "failed": true }),
+            );
         }
-        let p = p.unwrap_or_else(|e| {
-            log::warn!("サムネイルを作れない: {e}");
-            if j.work == thumb::Work::Thumbnail {
-                core.emit(
-                    patchouli_proto::event::THUMBNAIL,
-                    serde_json::json!({ "id": j.id, "failed": true }),
-                );
-            }
-            None
-        });
-        let made = match j.work {
-            thumb::Work::Thumbnail => {
-                thumb::end_making(&j.src);
-                let out = p.and_then(|p| {
-                    tell_info(core, cache, &j.id, &j.src, p.info, p.size);
-                    Some((p.out?, p.size?, p.reads))
-                });
-                match out {
-                    Some((out, size, reads)) => {
-                        tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
-                        Ok(())
-                    }
-                    None => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
-                }
-            }
-            thumb::Work::Link => {
-                if let Some((out, size, reads)) = p.and_then(|p| Some((p.out?, p.size?, p.reads))) {
-                    tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
-                }
-                Ok(())
-            }
-            thumb::Work::Wave if thumb::is_making(&j.src) => Ok(()),
-            thumb::Work::Wave => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
-        };
-        if let Err(e) = made {
-            log::warn!("波形をサムネイルにできない: {e}");
-        }
+        None
     });
-    if thumbed.into_inner() {
-        crate::ai::api::collect_current(core);
+    let made = match j.work {
+        thumb::Work::Thumbnail => {
+            thumb::end_making(&j.src);
+            let out = p.and_then(|p| {
+                tell_info(core, cache, &j.id, &j.src, p.info, p.size);
+                Some((p.out?, p.size?, p.reads))
+            });
+            match out {
+                Some((out, size, reads)) => {
+                    tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
+                    Ok(())
+                }
+                None => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
+            }
+        }
+        thumb::Work::Link => {
+            if let Some((out, size, reads)) = p.and_then(|p| Some((p.out?, p.size?, p.reads))) {
+                tell_thumb(core, cache, &j.id, &j.src, &out, size, &reads);
+            }
+            Ok(())
+        }
+        thumb::Work::Wave if thumb::is_making(&j.src) => Ok(()),
+        thumb::Work::Wave => wave_thumb(core, cache, plugins, &j.dir, &j.id, &j.src, &j.ext),
+    };
+    if let Err(e) = made {
+        log::warn!("波形をサムネイルにできない: {e}");
     }
 }
 
@@ -367,16 +370,11 @@ pub fn spawn_thumbs(
     all_found: bool,
     since: std::time::SystemTime,
 ) {
-    let (core, plugins, cache, dir) = (
-        core.clone(),
-        Arc::clone(plugins),
-        Arc::clone(cache),
-        thumbs.to_owned(),
-    );
-    background::spawn(&thumb::WORK, move || {
+    let dir = thumbs.to_owned();
+    background::spawn(core, &thumb::WORK, move || {
         thumb::prune(&dir, &current, all_found, since);
-        make_thumbs(&core, &plugins, &cache, jobs);
     });
+    make_thumbs(core, plugins, cache, jobs);
 }
 
 /// プラグインが返した出し方。音声なら、画面は波形を作る。
@@ -453,10 +451,7 @@ fn show_changed(core: &Core, cur: &Current, item: StoredItem) -> Result<(), Stri
     };
     core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     Ok(())
 }

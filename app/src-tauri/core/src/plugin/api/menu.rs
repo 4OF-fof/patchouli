@@ -4,7 +4,6 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use crate::background;
 use crate::library::merge::Writer;
 use crate::library::{self, ItemPatch, Library, ListDiff, Place, StoredItem};
 use crate::plugin::{
@@ -261,10 +260,7 @@ fn spawn_thumbs<'a>(
 ) {
     let (jobs, _, _) = plan_thumbs(&plugins, thumbs, &cache, items);
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
 }
 

@@ -93,9 +93,16 @@ pub(crate) fn start(core: Core) {
                     filters: std::mem::take(&mut p.filters),
                 }
             };
+            // ライブラリごとに、そのライブラリの分だけを知らせる。開いているライブラリがなければ、空のものを知らせる
             if p.work {
-                crate::work::track();
-                core.emit(patchouli_proto::event::WORK, crate::work::snapshot());
+                crate::work::track(&core);
+                let libraries = core.libraries();
+                if libraries.is_empty() {
+                    core.emit(patchouli_proto::event::WORK, crate::work::snapshot(&core));
+                }
+                for at in libraries {
+                    at.emit(patchouli_proto::event::WORK, crate::work::snapshot(&at));
+                }
             }
             // 値は載せない。設定には secret の値も含むため、受け取ったものが読み直す
             if !p.logs.is_empty() || !p.settings.is_empty() || !p.data.is_empty() {

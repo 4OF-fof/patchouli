@@ -93,32 +93,35 @@ pub struct Work {
     checking: bool,
 }
 
-pub fn plugin_work() -> Work {
+/// core のライブラリの裏の処理。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn plugin_work(core: &Core) -> Work {
     Work {
-        thumbnails: thumb::pending_items(),
-        quiet_thumbnails: thumb::pending_quiet(),
-        waveforms: thumb::pending_waves(),
-        inspections: plugin::inspect::pending(),
-        hooks: hooks::pending(),
-        checking: library::api::checking(),
+        thumbnails: thumb::pending_items(core),
+        quiet_thumbnails: thumb::pending_quiet(core),
+        waveforms: thumb::pending_waves(core),
+        inspections: plugin::inspect::pending(core),
+        hooks: hooks::pending(core),
+        checking: library::api::checking(core),
     }
 }
 
+/// core のライブラリの裏の処理を止める。ライブラリに絞っていなければ、すべてのライブラリのもの。
 /// part がなければ、サムネイル・波形・inspect のすべてを止める。
-pub fn stop_plugin_work(part: Option<Part>) {
+pub fn stop_plugin_work(core: &Core, part: Option<Part>) {
     match part {
-        Some(Part::Thumbnail) => thumb::stop_thumbs(),
-        Some(Part::Waveform) => thumb::stop_waves(),
-        Some(Part::Inspect) => plugin::inspect::stop(),
+        Some(Part::Thumbnail) => thumb::stop_thumbs(core),
+        Some(Part::Waveform) => thumb::stop_waves(core),
+        Some(Part::Inspect) => plugin::inspect::stop(core),
         _ => {
-            thumb::stop();
-            plugin::inspect::stop();
+            thumb::stop_thumbs(core);
+            thumb::stop_waves(core);
+            plugin::inspect::stop(core);
         }
     }
 }
 
-pub fn stop_hooks() {
-    hooks::stop();
+pub fn stop_hooks(core: &Core) {
+    hooks::stop(core);
 }
 
 pub fn plugins(core: &Core) -> Result<plugin::PluginReport, String> {
@@ -250,10 +253,7 @@ fn set_setting_at(core: &Core, id: &str, key: &str, value: &Value) -> Result<(),
         }
     }
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     Ok(())
 }

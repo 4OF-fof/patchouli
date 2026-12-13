@@ -26,7 +26,7 @@ use crate::library::shortcut;
 use record::{Record, Source, Stored};
 pub use runtime::{
     Action, ArchiveOut, CodeOut, Detailed, Env, ExcerptBudget, ExcerptMedia, ExcerptPart,
-    HookEvent, Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner,
+    HookEvent, Inspected, ItemInfo, JobCtx, JobSink, MenuRun, MenuShown, Ran, Row, Runner, Runners,
     TargetFile, ViewOut, read, set_compiled_dir,
 };
 

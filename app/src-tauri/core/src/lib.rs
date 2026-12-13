@@ -14,6 +14,7 @@ pub mod news;
 pub mod notes;
 pub mod ops;
 pub mod plugin;
+mod pool;
 pub mod priority;
 mod rules;
 pub mod search;

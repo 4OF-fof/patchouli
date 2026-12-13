@@ -2213,6 +2213,25 @@ pub struct Inspected {
     pub text: Option<String>,
 }
 
+/// 共有の係が持ち続ける Runner。ライブラリごとにプラグインの一覧が違うので、一覧ごとに 1 つ持つ。
+#[derive(Default)]
+pub struct Runners(Vec<Runner>);
+
+impl Runners {
+    /// reg の Runner。止めた一覧のものは捨てる。
+    pub fn of(&mut self, reg: &Arc<Registry>) -> &mut Runner {
+        self.0.retain(|r| !r.reg.stopped());
+        let i = match self.0.iter().position(|r| Arc::ptr_eq(&r.reg, reg)) {
+            Some(i) => i,
+            None => {
+                self.0.push(Runner::new(Arc::clone(reg)));
+                self.0.len() - 1
+            }
+        };
+        &mut self.0[i]
+    }
+}
+
 pub struct Runner {
     reg: Arc<Registry>,
     store: Store<HostState>,

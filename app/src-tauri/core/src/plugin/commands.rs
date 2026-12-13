@@ -759,7 +759,7 @@ pub fn stop_resident() {
 
 /// 常駐させたコマンド。止める場面ではいつも止める。
 static RESIDENT: Kind = Kind {
-    stop: |_| stop_resident(),
+    stop: |_, _| stop_resident(),
     policy: |_| Policy::Stop,
 };
 

@@ -5,16 +5,18 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Instant;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::Core;
 use crate::ai::decisions::{self, Decision};
 use crate::ai::{embed, vectors};
 use crate::background::{self, Kind, Policy, Scene};
 use crate::library::StoredItem;
+use crate::session::root_of;
 use crate::store;
 
 const STOP: &[&str] = &[
@@ -110,7 +112,6 @@ struct PlaceFeat {
 }
 
 struct Model {
-    root: PathBuf,
     /// 作るときに読んだ、写しの番号
     generation: u64,
     entries: Vec<Entry>,
@@ -684,12 +685,8 @@ fn build(
     let path = vectors::path_for(thumbs);
     let ix = vectors::index(&path)?;
     let store = vectors::Store::open(&path)?;
-    let stale = || RUN.load(Ordering::Relaxed) != run;
-    let prev = last()
-        .lock()
-        .ok()
-        .and_then(|g| g.clone())
-        .filter(|p| p.root == root);
+    let old = || stale(root, run);
+    let prev = last().get(root).cloned();
     let (items, mut entries) = match source {
         Source::All(items) => (items, Vec::new()),
         Source::Changed { items, removed } => {
@@ -717,7 +714,7 @@ fn build(
         }
     }
     for it in items {
-        if stale() {
+        if old() {
             return Ok(None);
         }
         let v = ix.get(&it.id);
@@ -757,7 +754,7 @@ fn build(
             let mut tag_sim = Vec::with_capacity(tags.len());
             let mut tag_cls = Vec::with_capacity(tags.len());
             for t in &tags {
-                if stale() {
+                if old() {
                     return Ok(None);
                 }
                 tag_sim.push(store.word(&format!("ts:{t}"), || {
@@ -797,7 +794,6 @@ fn build(
         }
     }
     let mut m = Model {
-        root: root.to_owned(),
         generation,
         peers: peers_of(&entries),
         tagged_content,
@@ -840,7 +836,7 @@ fn build(
         if !open && !decided.contains(e.id.as_str()) {
             continue;
         }
-        if stale() {
+        if old() {
             return Ok(None);
         }
         let kept = same
@@ -886,11 +882,28 @@ fn build(
     Ok(Some(m))
 }
 
+/// 作り直すたびに増やす番号。
 static RUN: AtomicU64 = AtomicU64::new(0);
 
-fn last() -> &'static Mutex<Option<Arc<Model>>> {
-    static L: OnceLock<Mutex<Option<Arc<Model>>>> = OnceLock::new();
-    L.get_or_init(|| Mutex::new(None))
+/// ライブラリの場所ごとの、最後に始めた作り直しの番号。
+fn runs() -> MutexGuard<'static, HashMap<PathBuf, u64>> {
+    static R: OnceLock<Mutex<HashMap<PathBuf, u64>>> = OnceLock::new();
+    R.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+}
+
+/// root で run より新しい作り直しを始めたか、止めたか。
+fn stale(root: &Path, run: u64) -> bool {
+    runs().get(root) != Some(&run)
+}
+
+/// ライブラリの場所ごとの、最後に作った候補。
+fn last() -> MutexGuard<'static, HashMap<PathBuf, Arc<Model>>> {
+    static L: OnceLock<Mutex<HashMap<PathBuf, Arc<Model>>>> = OnceLock::new();
+    L.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 
 /// 初めて提案した時刻を付ける。キャッシュのフォルダに残し、前から出ている提案は前の時刻を引き継ぐ。
@@ -911,22 +924,39 @@ fn stamp(thumbs: &Path, s: &mut HashMap<String, Suggestion>) {
     }
 }
 
-/// 作りかけの候補を捨てる。
-pub fn stop() {
-    RUN.fetch_add(1, Ordering::Relaxed);
+/// core のライブラリの作りかけの候補を捨て、作った候補も手放す。ライブラリに絞っていなければ、すべてのライブラリのもの。
+pub fn stop(core: &Core) {
+    let root = match core.library_id() {
+        Some(_) => match root_of(core.current()) {
+            Ok(root) => Some(root),
+            Err(_) => return,
+        },
+        None => None,
+    };
+    match root {
+        Some(root) => {
+            runs().remove(&root);
+            last().remove(&root);
+        }
+        None => {
+            runs().clear();
+            last().clear();
+        }
+    }
 }
 
 /// 候補を作る裏の処理。ライブラリを閉じるときに止める。
 pub static WORK: Kind = Kind {
-    stop: |_| stop(),
+    stop: |core, _| stop(core),
     policy: |s| match s {
         Scene::Library => Policy::Stop,
         Scene::Plugins { .. } | Scene::Exit => Policy::Keep,
     },
 };
 
-/// 候補を作り直し、できたら send で渡す。新しく始めると、前のものは捨てる。
+/// core のライブラリ（root）の候補を作り直し、できたら send で渡す。同じライブラリで新しく始めると、前のものは捨てる。
 pub fn refresh(
+    core: &Core,
     root: &Path,
     thumbs: &Path,
     source: Source,
@@ -935,14 +965,14 @@ pub fn refresh(
     send: impl FnOnce(HashMap<String, Suggestion>) + Send + 'static,
 ) {
     let run = RUN.fetch_add(1, Ordering::Relaxed) + 1;
+    runs().insert(root.to_owned(), run);
     let (root, thumbs) = (root.to_owned(), thumbs.to_owned());
-    background::spawn(&WORK, move || {
+    background::spawn(core, &WORK, move || {
         let started = Instant::now();
         match build(&root, &thumbs, &source, &tops, generation, run) {
             Ok(Some(m)) => {
-                let stale = || RUN.load(Ordering::Relaxed) != run;
-                let mut s = m.suggest(stale);
-                if stale() {
+                let mut s = m.suggest(|| stale(&root, run));
+                if stale(&root, run) {
                     return;
                 }
                 stamp(&thumbs, &mut s);
@@ -951,9 +981,7 @@ pub fn refresh(
                     s.len(),
                     started.elapsed().as_secs_f32()
                 );
-                if let Ok(mut g) = last().lock() {
-                    *g = Some(Arc::new(m));
-                }
+                last().insert(root, Arc::new(m));
                 send(s);
             }
             Ok(None) => {}
@@ -964,13 +992,12 @@ pub fn refresh(
 
 /// root で最後に作った候補が、写しのどの番号まで読んだものか。
 pub fn built(root: &Path) -> Option<u64> {
-    let g = last().lock().ok()?;
-    g.as_ref().filter(|m| m.root == root).map(|m| m.generation)
+    last().get(root).map(|m| m.generation)
 }
 
-/// タグを付ける欄に出す候補。最後に作ったものから、id にまだ付いていないタグを選ぶ。
-pub fn suggest_tags(id: &str) -> Vec<String> {
-    let Some(m) = last().lock().ok().and_then(|g| g.clone()) else {
+/// タグを付ける欄に出す候補。root で最後に作ったものから、id にまだ付いていないタグを選ぶ。
+pub fn suggest_tags(root: &Path, id: &str) -> Vec<String> {
+    let Some(m) = last().get(root).cloned() else {
         return Vec::new();
     };
     let Some(i) = m.entries.iter().position(|e| e.id == id) else {

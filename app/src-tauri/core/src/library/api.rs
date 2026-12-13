@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
@@ -97,7 +96,7 @@ fn open_at(core: &Core, root: &Path) -> Result<(), String> {
     let cache = Arc::new(Cache::open(&cache_path, &root));
     if !secret {
         let (dir, root) = (cache_dir.clone(), root.clone());
-        background::spawn(&library::WORK, move || cache::sweep(&dir, &root));
+        background::spawn(core, &library::WORK, move || cache::sweep(&dir, &root));
     }
     let thumbs = thumb::dir_for(&cache_dir, &root);
     store::create_dir_all(&thumbs).map_err(|e| format!("{}: {e}", thumbs.display()))?;
@@ -169,10 +168,20 @@ fn open_at(core: &Core, root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-static CHECKING: AtomicUsize = AtomicUsize::new(0);
+/// 確かめ直しているライブラリの ID。同じライブラリを重ねて確かめていれば、その数だけ入れる。
+static CHECKING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-pub fn checking() -> bool {
-    CHECKING.load(Ordering::Relaxed) > 0
+fn checks() -> std::sync::MutexGuard<'static, Vec<String>> {
+    CHECKING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// core のライブラリを確かめ直しているか。ライブラリに絞っていなければ、いずれかのライブラリを。
+pub fn checking(core: &Core) -> bool {
+    checks()
+        .iter()
+        .any(|l| core.library_id().is_none_or(|id| id == l))
 }
 
 /// 裏でライブラリを確かめ直す。確かめているあいだは checking が true になる。
@@ -184,12 +193,17 @@ fn start_check(
     cache: Arc<Cache>,
     thumbs: PathBuf,
 ) {
-    CHECKING.fetch_add(1, Ordering::Relaxed);
+    let library = core.library_id().unwrap_or_default().to_owned();
+    checks().push(library.clone());
     crate::news::work_changed();
-    let core = core.clone();
-    background::spawn(&library::WORK, move || {
-        check(&core, id, &root, &plugins, &cache, &thumbs);
-        CHECKING.fetch_sub(1, Ordering::Relaxed);
+    let at = core.clone();
+    background::spawn(core, &library::WORK, move || {
+        check(&at, id, &root, &plugins, &cache, &thumbs);
+        let mut c = checks();
+        if let Some(i) = c.iter().position(|l| *l == library) {
+            c.remove(i);
+        }
+        drop(c);
         crate::news::work_changed();
     });
 }
@@ -318,10 +332,7 @@ pub fn import_files(
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut out.items);
     hooks::queue_items(core, HookEvent::Added, &out.items);
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     Ok(out)
 }
@@ -346,10 +357,7 @@ pub fn import_data(core: &Core, raw: Raw) -> Result<StoredItem, String> {
     let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     hooks::queue_items(core, HookEvent::Added, &items);
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     items.pop().ok_or_else(|| "取り込みに失敗しました".into())
 }
@@ -573,37 +581,12 @@ pub fn close_library(core: &Core, id: &str) -> Result<(), String> {
         seal::lock(&root);
     }
     unlock_root(&root);
-    // 裏の処理はライブラリを分けずに止めるので、ほかのライブラリの作りかけを頼み直す
-    for other in core.libraries() {
-        resume(&other);
-    }
+    crate::priority::close(id);
     settings::update_libraries(core, |list| {
         if let Some(k) = list.iter_mut().find(|k| k.id == id) {
             k.open = false;
         }
     })
-}
-
-/// 裏の処理を止めたあとで、まだ作っていないサムネイル・inspect・AI のベクトルを頼み直す。core は 1 つのライブラリに絞ったもの。
-fn resume(core: &Core) {
-    let Ok((plugins, cache, thumbs, mut items)) = with_session(core.current(), |s| {
-        Ok((
-            Arc::clone(&s.plugins),
-            s.lib.cache(),
-            s.thumbs.clone(),
-            s.lib.snapshot()?.items,
-        ))
-    }) else {
-        return;
-    };
-    let since = std::time::SystemTime::now();
-    let job = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
-    let all_found = job.2;
-    spawn_thumbs(core, &plugins, &cache, &thumbs, job, all_found, since);
-    crate::plugin::inspect::plan(core);
-    if settings::auto_tag(core).unwrap_or(false) {
-        content::collect(core, &plugins, &items, &thumbs);
-    }
 }
 
 /// 開いているライブラリの ID・名前・数。
@@ -724,11 +707,7 @@ pub fn relinked(core: &Core, cur: &Current, id: &str) -> Result<(), String> {
     };
     core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     if !jobs.is_empty() {
-        let core = core.clone();
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     Ok(())
 }
@@ -868,10 +847,7 @@ pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>
     }
     core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     if !jobs.is_empty() {
-        let core = core.clone();
-        background::spawn(&crate::thumb::WORK, move || {
-            make_thumbs(&core, &plugins, &cache, jobs)
-        });
+        make_thumbs(core, &plugins, &cache, jobs);
     }
     if problems.is_empty() {
         Ok(items)
@@ -884,7 +860,7 @@ pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>
 pub fn purge_trashed(core: &Core, keys: Option<Vec<String>>) -> Result<(), String> {
     let purge = with(core.current(), |l| l.start_purge(keys.as_deref()))?;
     core.emit(patchouli_proto::event::TRASH_CHANGED, ());
-    let r = background::run(&trash::WORK, || purge.run());
+    let r = background::run(core, &trash::WORK, || purge.run());
     core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     r
 }

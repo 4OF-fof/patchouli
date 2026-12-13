@@ -63,6 +63,7 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
                                         );
                                     }
                                     patchouli_core::notes::leave_all(&core, conn.id);
+                                    patchouli_core::priority::forget(conn.id);
                                 });
                     }
                     Err(e) => {

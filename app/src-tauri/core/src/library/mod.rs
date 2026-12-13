@@ -43,7 +43,7 @@ pub const NOTE_EXT: &str = "md";
 
 /// ライブラリを確かめ直す・キャッシュを片付けるなど、途中で止めない裏の処理。ライブラリを閉じるときは終わるのを待つ。
 pub static WORK: Kind = Kind {
-    stop: |_| {},
+    stop: |_, _| {},
     policy: |s| match s {
         Scene::Library => Policy::Wait,
         Scene::Plugins { .. } | Scene::Exit => Policy::Keep,

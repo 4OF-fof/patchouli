@@ -56,7 +56,7 @@ pub fn set_auto_tag(core: &Core, on: bool) -> Result<(), String> {
     {
         if !on {
             settings::set_auto_tag(core, false)?;
-            content::stop();
+            content::stop(core);
             embed::shutdown();
             return Ok(());
         }
@@ -271,18 +271,13 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
     let Ok((generation, source, tops)) = read() else {
         return;
     };
-    let core = core.clone();
+    let at = core.clone();
     // 作っている間に設定が変わることがあるので、渡すときに読み直す
-    suggest::refresh(
-        &root,
-        &thumbs,
-        source,
-        tops,
-        generation,
-        move |s| match settings::tag_suggest(&core).unwrap_or_default() {
-            settings::TagSuggest::Off => off(&core),
+    suggest::refresh(core, &root, &thumbs, source, tops, generation, move |s| {
+        match settings::tag_suggest(&at).unwrap_or_default() {
+            settings::TagSuggest::Off => off(&at),
             mode => {
-                core.emit(
+                at.emit(
                     patchouli_proto::event::LIBRARY_CHANGED,
                     serde_json::json!({ "suggestions": Suggestions {
                         apply: mode == settings::TagSuggest::Auto,
@@ -290,8 +285,8 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
                     } }),
                 );
             }
-        },
-    );
+        }
+    });
 }
 
 /// 分類の確認で承認した item の判断を残す。chosen は付けたタグ、rejected は外した候補。
@@ -322,6 +317,7 @@ pub fn undo_tags(core: &Core, item: String) -> Result<(), String> {
     }
 }
 
-pub fn suggest_tags(id: String) -> Vec<String> {
-    suggest::suggest_tags(&id)
+/// core のライブラリで、id のタグを付ける欄に出す候補。
+pub fn suggest_tags(core: &Core, id: &str) -> Vec<String> {
+    root_of(core.current()).map_or_else(|_| Vec::new(), |root| suggest::suggest_tags(&root, id))
 }
