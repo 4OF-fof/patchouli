@@ -523,7 +523,7 @@ export function tauriBackend(): Backend {
     onChanged: changes.on,
     folders: {
       createItem: async (type, name, place) =>
-        (await op<{ id: string }>('items.create', { type, name, folder: place.folder ?? undefined })).id,
+        (await op<{ id: string }>('items.create', { kind: type, name, folder: place.folder ?? undefined })).id,
     },
     async folderInside(id) {
       const { files } = await op<{ files: FolderFile[] }>('items.files', { id })
