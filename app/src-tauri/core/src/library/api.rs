@@ -63,7 +63,8 @@ fn unlock_root(root: &Path) {
 static OPENING: Mutex<()> = Mutex::new(());
 
 /// root のライブラリを開く。core は開くライブラリの ID に絞ったもの。もう開いていれば何もしない。
-fn open_at(core: &Core, root: &Path) -> Result<(), String> {
+/// full でなければ書き込みのためだけに開き、監視・サムネイル・AI・確かめ直しは始めない。
+fn open_at(core: &Core, root: &Path, full: bool) -> Result<(), String> {
     let _held = OPENING.lock().unwrap_or_else(|e| e.into_inner());
     if core.current().lock().is_some() {
         return Ok(());
@@ -93,7 +94,7 @@ fn open_at(core: &Core, root: &Path) -> Result<(), String> {
     let cache_path = cache::path_for(&cache_dir, &root);
     cache::touch(&cache_path);
     let cache = Arc::new(Cache::open(&cache_path, &root));
-    if !secret {
+    if full && !secret {
         let (dir, root) = (cache_dir.clone(), root.clone());
         background::spawn(core, &library::WORK, move || cache::sweep(&dir, &root));
     }
@@ -116,9 +117,11 @@ fn open_at(core: &Core, root: &Path) -> Result<(), String> {
                 );
                 let all_found = thumbs_job.2 && scan.problems.is_empty();
                 let opened = lib.opened(scan);
-                spawn_thumbs(
-                    core, &plugins, &cache, &thumbs, thumbs_job, all_found, since,
-                );
+                if full {
+                    spawn_thumbs(
+                        core, &plugins, &cache, &thumbs, thumbs_job, all_found, since,
+                    );
+                }
                 (lib, opened, false)
             }
         };
@@ -141,7 +144,7 @@ fn open_at(core: &Core, root: &Path) -> Result<(), String> {
         search: search::Shared::default(),
         edited: HashSet::new(),
         // 秘匿ライブラリは、置き場所の名前が暗号化してあるので見張らない
-        watch: if secret {
+        watch: if secret || !full {
             None
         } else {
             library::watch::start(core, id, &root)
@@ -153,6 +156,9 @@ fn open_at(core: &Core, root: &Path) -> Result<(), String> {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .push((root.clone(), file));
+    }
+    if !full {
+        return Ok(());
     }
     // キャッシュから開いたときは、確かめ終えてから作る
     if !checking && settings::auto_tag(core).unwrap_or(false) {
@@ -411,7 +417,7 @@ fn known_of(core: &Core, k: &settings::KnownEntry) -> KnownLibrary {
         name,
         exists: k.path.is_dir(),
         secret,
-        open: at.is_some(),
+        open: at.is_some() && !background_held().iter().any(|(l, _)| *l == k.id),
         locked: secret && !vault::mounted(&k.path),
         last_opened: k.opened,
         count,
@@ -548,10 +554,100 @@ pub fn unlock_library(core: &Core, id: &str, password: &str, keep: bool) -> Resu
     seal::unlock(&library_path(core, id)?, password, keep)
 }
 
+/// 書き込みのためだけに裏で開いているライブラリと、それを使っている操作の数。
+static BACKGROUND: Mutex<Vec<(String, usize)>> = Mutex::new(Vec::new());
+
+fn background_held() -> std::sync::MutexGuard<'static, Vec<(String, usize)>> {
+    BACKGROUND.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// 操作のあいだ、ライブラリを開いておく。手放したとき、裏で開いたものを使う操作がなくなれば閉じる。
+pub struct Hold {
+    core: Core,
+    id: Option<String>,
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let Some(id) = self.id.take() else {
+            return;
+        };
+        // 閉じ終えるまで持ち、そのあいだに来た操作が閉じかけのものを使わないようにする
+        let mut held = background_held();
+        let Some(i) = held.iter().position(|(l, _)| *l == id) else {
+            return;
+        };
+        held[i].1 -= 1;
+        if held[i].1 > 0 {
+            return;
+        }
+        held.remove(i);
+        let Some(at) = self.core.opened(&id) else {
+            return;
+        };
+        let root = root_of(at.current());
+        crate::notes::flush(&at);
+        close_notes(&at);
+        if !crate::session::close(&at, CLOSE_WAIT) {
+            log::warn!("裏で開いたライブラリの処理が終わらないまま閉じた");
+        }
+        if let Ok(root) = root {
+            unlock_root(&root);
+        }
+        crate::priority::close(&id);
+    }
+}
+
+/// 開いていなければ、書き込みのためだけに裏で開く。開いていたことは覚えない。
+pub fn hold(core: &Core, id: &str) -> Result<Hold, String> {
+    let mut held = background_held();
+    if let Some((_, n)) = held.iter_mut().find(|(l, _)| l == id) {
+        *n += 1;
+    } else if core.opened(id).is_some() {
+        return Ok(Hold {
+            core: core.clone(),
+            id: None,
+        });
+    } else {
+        let root = library::canonical(&library_path(core, id)?)?;
+        open_at(&core.at(id), &root, false)?;
+        held.push((id.to_owned(), 1));
+    }
+    Ok(Hold {
+        core: core.clone(),
+        id: Some(id.to_owned()),
+    })
+}
+
+/// 裏で開いていたライブラリで、監視と確かめ直しを始める。サムネイルなどは確かめ直したあとに作る。
+fn start_full(core: &Core) -> Result<(), String> {
+    let cur = core.current();
+    let (id, root) = with_session(cur, |s| Ok((s.id, s.lib.root().to_owned())))?;
+    if !seal::is_secret(&root) {
+        let (dir, r) = (cache_dir(core, &root), root.clone());
+        background::spawn(core, &library::WORK, move || cache::sweep(&dir, &r));
+        let watch = library::watch::start(core, id, &root);
+        with_session(cur, |s| {
+            s.watch = watch;
+            Ok(())
+        })?;
+    }
+    recheck(core)
+}
+
 /// 覚えているライブラリを開く。もう開いていれば何もしない。
 pub fn open_library(core: &Core, id: &str) -> Result<(), String> {
     let root = library::canonical(&library_path(core, id)?)?;
-    open_at(&core.at(id), &root)?;
+    let at = core.at(id);
+    let mut held = background_held();
+    match held.iter().position(|(l, _)| l == id) {
+        Some(i) => {
+            held.remove(i);
+            start_full(&at)?;
+        }
+        None => open_at(&at, &root, true)?,
+    }
+    drop(held);
     let opened = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_millis() as f64);

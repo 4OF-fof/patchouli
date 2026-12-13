@@ -19,6 +19,8 @@ pub struct AutoTag {
     need: u64,
     /// AI が使える GPU。空なら CPU で動かす。入れる前は None
     gpus: Option<Vec<String>>,
+    /// 選んでいる GPU。auto は AI エンジンに任せ、cpu は GPU を使わない。ほかは gpus の名前
+    gpu: String,
     suggest: settings::TagSuggest,
     search: bool,
 }
@@ -38,6 +40,7 @@ pub fn auto_tag(core: &Core) -> Result<AutoTag, String> {
             downloading: embed::install::downloading(),
             need: embed::install::need(),
             gpus,
+            gpu: settings::ai_gpu(core)?,
             suggest: settings::tag_suggest(core)?,
             search: settings::content_search(core)?,
         })
@@ -104,7 +107,7 @@ pub fn status(core: &Core) -> Result<AutoTag, String> {
     auto_tag(core)
 }
 
-/// p の enabled・suggest・search のうち、渡したものを変える。enabled を有効にするときは、モデルがあるときだけ。
+/// p の enabled・suggest・search・gpu のうち、渡したものを変える。enabled を有効にするときは、モデルがあるときだけ。
 pub fn set(core: &Core, p: &serde_json::Value) -> Result<(), String> {
     if let Some(on) = p.get("enabled").and_then(serde_json::Value::as_bool) {
         if on && !embed::installed() {
@@ -127,6 +130,15 @@ pub fn set(core: &Core, p: &serde_json::Value) -> Result<(), String> {
     }
     if let Some(on) = p.get("search").and_then(serde_json::Value::as_bool) {
         settings::set_content_search(core, on)?;
+    }
+    if let Some(gpu) = p.get("gpu").and_then(serde_json::Value::as_str) {
+        let known = gpu == embed::GPU_AUTO
+            || gpu == embed::GPU_CPU
+            || embed::gpus().is_ok_and(|g| g.iter().any(|n| n == gpu));
+        if !known {
+            return Err(format!("GPU「{gpu}」が見つかりません"));
+        }
+        settings::set_ai_gpu(core, gpu)?;
     }
     Ok(())
 }
@@ -212,8 +224,6 @@ pub fn near_items(core: &Core, id: String) -> Result<Vec<search::Hit>, String> {
 
 #[derive(Clone, Serialize)]
 struct Suggestions {
-    /// 画面で、選択済みの候補をそのまま付ける
-    apply: bool,
     items: HashMap<String, suggest::Suggestion>,
 }
 
@@ -226,10 +236,7 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
     let off = |core: &Core| {
         core.emit(
             patchouli_proto::event::LIBRARY_CHANGED,
-            serde_json::json!({ "suggestions": Suggestions {
-                apply: false,
-                items: HashMap::new(),
-            } }),
+            serde_json::json!({ "suggestions": Suggestions { items: HashMap::new() } }),
         );
     };
     if settings::tag_suggest(core).unwrap_or_default() == settings::TagSuggest::Off {
@@ -276,13 +283,10 @@ pub fn refresh_suggestions(core: &Core, all: bool) {
     suggest::refresh(core, &root, &thumbs, source, tops, generation, move |s| {
         match settings::tag_suggest(&at).unwrap_or_default() {
             settings::TagSuggest::Off => off(&at),
-            mode => {
+            settings::TagSuggest::Confirm => {
                 at.emit(
                     patchouli_proto::event::LIBRARY_CHANGED,
-                    serde_json::json!({ "suggestions": Suggestions {
-                        apply: mode == settings::TagSuggest::Auto,
-                        items: s,
-                    } }),
+                    serde_json::json!({ "suggestions": Suggestions { items: s } }),
                 );
             }
         }

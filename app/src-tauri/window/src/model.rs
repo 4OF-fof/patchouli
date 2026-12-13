@@ -224,7 +224,9 @@ pub struct Ai {
     pub need: f64,
     /// AI が使える GPU の名前。空なら CPU で動く。モデルを入れる前は null。
     pub gpus: Option<Vec<String>>,
-    /// タグの候補：auto・confirm・off。
+    /// 選んでいる GPU：auto・cpu か gpus の名前。
+    pub gpu: String,
+    /// タグの候補：confirm・off。
     pub suggest: String,
     /// 内容の検索。
     pub search: bool,

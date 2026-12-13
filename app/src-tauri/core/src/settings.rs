@@ -15,15 +15,15 @@ const DEVELOPER: &str = "developer";
 const AUTO_TAG: &str = "autoTag";
 const TAG_SUGGEST: &str = "tagSuggest";
 const CONTENT_SEARCH: &str = "contentSearch";
+const AI_GPU: &str = "aiGpu";
 const DEVICE: &str = "device";
 const CORE: &str = "core";
 const REMOTE: &str = "remote";
 
-/// タグの候補の扱い。auto は選択済みの候補をそのまま付け、confirm は分類の確認に出す。
+/// タグの候補の扱い。confirm は分類の確認に出し、off は作らない。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TagSuggest {
-    Auto,
     #[default]
     Confirm,
     Off,
@@ -184,6 +184,22 @@ pub fn content_search(core: &Core) -> Result<bool, String> {
 
 pub fn set_content_search(core: &Core, on: bool) -> Result<(), String> {
     set(core, CONTENT_SEARCH, on)
+}
+
+/// AI を動かす GPU。auto は AI エンジンに任せ、cpu は GPU を使わない。ほかは GPU の名前。
+pub fn ai_gpu(core: &Core) -> Result<String, String> {
+    Ok(read(core)?
+        .get(AI_GPU)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(crate::ai::embed::GPU_AUTO)
+        .to_owned())
+}
+
+pub fn set_ai_gpu(core: &Core, gpu: &str) -> Result<(), String> {
+    set(core, AI_GPU, gpu)?;
+    crate::ai::embed::set_gpu(gpu);
+    Ok(())
 }
 
 pub fn developer(core: &Core) -> Result<Developer, String> {
@@ -426,6 +442,9 @@ pub fn load(core: &Core) {
     match core_settings(core) {
         Ok(s) => apply(&s),
         Err(e) => log::warn!("設定を読めない: {e}"),
+    }
+    if let Ok(gpu) = ai_gpu(core) {
+        crate::ai::embed::set_gpu(&gpu);
     }
 }
 

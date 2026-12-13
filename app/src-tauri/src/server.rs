@@ -385,10 +385,11 @@ fn dispatch(
             open_for(core, hub, &who, lib)
         }
         _ => {
-            if let Some(lib) = library.as_deref() {
-                ensure_open(core, hub, &who, lib)?;
-            }
-            patchouli_core::ops::run(core, library.as_deref(), conn.id, method, p)
+            let _hold = match library.as_deref() {
+                Some(lib) => Some(hold(core, hub, &who, lib)?),
+                None => None,
+            };
+            patchouli_core::ops::run(core, library.as_deref(), conn.id, &who.name, method, p)
         }
     };
     if out.is_ok() && is_change(op) {
@@ -404,12 +405,12 @@ fn is_change(op: &ops::Op) -> bool {
         .any(|x| op.permission.ends_with(x))
 }
 
-/// 開いていなければ開く。閉じている秘匿ライブラリは、コアの窓で解除を頼む。
-fn ensure_open(core: &Core, hub: &Hub, who: &Who, lib: &str) -> Result<(), RpcError> {
-    if libraries::is_open(core, lib) {
-        return Ok(());
+/// 開いていなければ、操作のあいだだけ裏で開く。閉じている秘匿ライブラリは、コアの窓で解除を頼む。
+fn hold(core: &Core, hub: &Hub, who: &Who, lib: &str) -> Result<libraries::Hold, RpcError> {
+    if libraries::is_locked(core, lib) {
+        window::unlock_by(core, hub, lib, &who.name)?;
     }
-    open_for(core, hub, who, lib).map(drop)
+    libraries::hold(core, lib).map_err(|e| RpcError::new(code::CLOSED, e))
 }
 
 fn open_for(core: &Core, hub: &Hub, who: &Who, lib: &str) -> Result<Value, RpcError> {

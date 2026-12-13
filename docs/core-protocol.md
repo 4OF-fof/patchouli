@@ -66,7 +66,7 @@
 
 ## アプリの操作
 
-一覧と引数は `ops.rs` の `OPS`。ライブラリを扱う操作は、どれも params の `library` で対象を決める。
+一覧と引数は `ops.rs` の `OPS`。ライブラリを扱う操作は、どれも params の `library` で対象を決める。開いていないライブラリへの操作は、コアがその操作のあいだだけ裏で開いて行う。裏で開いたものは監視・サムネイル・AI を動かさず、次の起動で開き直すこともない。
 
 `trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, file, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。`trash.restore` と `trash.purge` はこの `id` で受ける。
 
@@ -76,7 +76,7 @@
 
 1. `notes.join` で `{ state, peers }` を受け取り、`state`（Base64）を自分の Y.Doc に当てる。
 2. 自分の更新は `notes.update` の `update`（Base64）で送る。ほかの参加者の更新は `note.update` で届く。
-3. カーソルなどは `notes.awareness` の `state` で送る。中身はアプリどうしで決める。
+3. カーソルなどは `notes.awareness` の `state` で送る。中身はアプリどうしで決める。コアは送ったアプリの名前と色を添えて回す。
 4. 閉じるときは `notes.leave`。切断したときも抜けたことになる。
 
 コアは手が止まって設定の秒数（`noteDelay`、既定 3 秒）がたったら `.md` に書く。
@@ -91,14 +91,14 @@
 
 | 名前 | data |
 | --- | --- |
-| `library.changed` | `{ items, removed, folders?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { apply, items } }`、素材の詳細は `{ details: { id, rows } }` |
+| `library.changed` | `{ items, removed, folders?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { items } }`、素材の詳細は `{ details: { id, rows } }` |
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
 | `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, path, file, width, height, wave, fit, media } }` |
 | `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, hooks, checking }`。それぞれ待っているか動いている項目の ID。ライブラリごとに、そのライブラリの分を送る |
 | `notice` | `{ id, level, text, count, section }` |
 | `note.update` | `{ id, from, update }`。`update` は Yjs の更新（Base64）。`from` は送った接続で、コアがアプリの外の書き換えを混ぜたときは `null` |
-| `note.awareness` | `{ id, from, state }`。`state` は `notes.awareness` で送ったもの。抜けたときは `null` |
+| `note.awareness` | `{ id, from, name, color, state }`。`name` は送ったアプリの名前、`color` はその名前から決まる色（`#rrggbb`）、`state` は `notes.awareness` で送ったもの。抜けたときは `null` |
 | `plugins.changed` | `{ logs, settings, data }`。変わったプラグインの ID。プラグインのモデルのダウンロードは `{ model: { plugin, ... } }` |
 | `core.stopping` | なし |
 
@@ -140,8 +140,8 @@
 | `core.plugin.logs` | `{ id }` | `[{ at, level, text }]` |
 | `core.plugin.clearLogs` | `{ id }` | |
 | `core.plugin.choose` | `{ key, plugin }` | 重なったときに使うプラグイン |
-| `core.ai` | | `{ enabled, installed, downloading, need, gpus, suggest, search }`。`suggest` は `auto`・`confirm`・`off` |
-| `core.ai.set` | `{ enabled?, suggest?, search? }` | |
+| `core.ai` | | `{ enabled, installed, downloading, need, gpus, gpu, suggest, search }`。`suggest` は `confirm`・`off`。`gpu` は `auto`（AI エンジンに任せる）・`cpu`（GPU を使わない）か `gpus` の名前 |
+| `core.ai.set` | `{ enabled?, suggest?, search?, gpu? }` | |
 | `core.ai.download` | | |
 | `core.ai.cancelDownload` | | |
 | `core.ai.rebuild` | `{ library }` | |

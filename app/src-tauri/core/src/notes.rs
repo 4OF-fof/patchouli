@@ -2,7 +2,7 @@
 //! 状態は保存せず、最初の参加者が来たときに .md から作る。手が止まって設定の秒数がたったら .md に書き、
 //! そのあいだにアプリの外で書き換えた分は差分として Y.Text に当てる。
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Condvar, Mutex, MutexGuard, Once, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -28,7 +28,8 @@ struct Note {
     written: String,
     /// 書いていない更新を最初に受けた時刻
     dirty: Option<Instant>,
-    peers: BTreeSet<u64>,
+    /// 参加している接続と、そのアプリの名前
+    peers: BTreeMap<u64, String>,
 }
 
 /// （ライブラリの ID, ノートの ID）→ 開いているノート。
@@ -95,7 +96,13 @@ fn apply_diff(doc: &Doc, to: &str) -> Option<Vec<u8>> {
 }
 
 /// core は 1 つのライブラリに絞ったもの。
-pub fn call(core: &Core, conn: u64, method: &str, p: &Value) -> Result<Value, RpcError> {
+pub fn call(
+    core: &Core,
+    conn: u64,
+    name: &str,
+    method: &str,
+    p: &Value,
+) -> Result<Value, RpcError> {
     start_writer();
     let lib = core.library_id().unwrap_or_default().to_owned();
     let id = text(p, "id")?;
@@ -113,12 +120,12 @@ pub fn call(core: &Core, conn: u64, method: &str, p: &Value) -> Result<Value, Rp
                         doc: new_doc(&body),
                         written: body,
                         dirty: None,
-                        peers: BTreeSet::new(),
+                        peers: BTreeMap::new(),
                     },
                 );
             }
             let n = all.get_mut(&key).expect("入れたばかり");
-            n.peers.insert(conn);
+            n.peers.insert(conn, name.to_owned());
             let state = n
                 .doc
                 .transact()
@@ -137,7 +144,7 @@ pub fn call(core: &Core, conn: u64, method: &str, p: &Value) -> Result<Value, Rp
                 let n = g
                     .as_mut()
                     .and_then(|all| all.get_mut(&key))
-                    .filter(|n| n.peers.contains(&conn))
+                    .filter(|n| n.peers.contains_key(&conn))
                     .ok_or_else(|| {
                         RpcError::new(code::INVALID, "notes.join で参加してから書き換えてください")
                     })?;
@@ -159,7 +166,7 @@ pub fn call(core: &Core, conn: u64, method: &str, p: &Value) -> Result<Value, Rp
         "notes.awareness" => {
             core.emit(
                 event::NOTE_AWARENESS,
-                json!({ "id": id, "from": conn, "state": p.get("state") }),
+                awareness(&id, conn, name, p.get("state").unwrap_or(&Value::Null)),
             );
             Ok(Value::Null)
         }
@@ -266,18 +273,41 @@ fn start_writer() {
     });
 }
 
+/// アプリの名前から決まる色（#rrggbb）。同じアプリはいつも同じ色になる。
+fn color_of(name: &str) -> String {
+    let hue = (crate::thumb::fnv(&[name.as_bytes()]) % 360) as f32 / 60.0;
+    let (c, l) = (0.65f32, 0.5f32);
+    let x = c * (1.0 - (hue % 2.0 - 1.0).abs());
+    let (r, g, b) = match hue as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = l - c / 2.0;
+    let byte = |v: f32| ((v + m) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", byte(r), byte(g), byte(b))
+}
+
+/// ほかのアプリに回すカーソルなど。アプリの名前と色はコアが添える。
+fn awareness(id: &str, conn: u64, name: &str, state: &Value) -> Value {
+    json!({ "id": id, "from": conn, "name": name, "color": color_of(name), "state": state })
+}
+
 fn leave(conn: u64, key: &(String, String)) {
-    let (core, last) = {
+    let (core, name, last) = {
         let mut g = notes();
         let Some(n) = g.as_mut().and_then(|all| all.get_mut(key)) else {
             return;
         };
-        n.peers.remove(&conn);
-        (n.core.clone(), n.peers.is_empty())
+        let name = n.peers.remove(&conn).unwrap_or_default();
+        (n.core.clone(), name, n.peers.is_empty())
     };
     core.emit(
         event::NOTE_AWARENESS,
-        json!({ "id": key.1, "from": conn, "state": Value::Null }),
+        awareness(&key.1, conn, &name, &Value::Null),
     );
     if last {
         write(key);
@@ -294,7 +324,7 @@ pub fn leave_all(_core: &Core, conn: u64) {
         .as_ref()
         .map(|all| {
             all.iter()
-                .filter(|(_, n)| n.peers.contains(&conn))
+                .filter(|(_, n)| n.peers.contains_key(&conn))
                 .map(|(k, _)| k.clone())
                 .collect()
         })

@@ -15,6 +15,10 @@ use serde::{Deserialize, Serialize};
 
 pub const ARG: &str = "--ai-worker";
 pub const DEVICES_ARG: &str = "--ai-devices";
+/// GPU の選び方。AI エンジンに任せる。
+pub const GPU_AUTO: &str = "auto";
+/// GPU の選び方。GPU を使わない。
+pub const GPU_CPU: &str = "cpu";
 
 /// 応答の行の頭。llama.cpp が標準出力に書いたものと分ける。
 pub(super) const MARK: &str = "\u{1e}patchouli:";
@@ -51,10 +55,15 @@ pub fn from_args() -> Option<i32> {
     let first = args.next()?;
     match first.to_str()? {
         ARG => {
-            let (Some(model), Some(mmproj)) = (args.next(), args.next()) else {
+            let (Some(model), Some(mmproj), Some(gpu)) = (args.next(), args.next(), args.next())
+            else {
                 return Some(2);
             };
-            Some(serve(Path::new(&model), Path::new(&mmproj)))
+            Some(serve(
+                Path::new(&model),
+                Path::new(&mmproj),
+                &gpu.to_string_lossy(),
+            ))
         }
         DEVICES_ARG => Some(devices()),
         _ => None,
@@ -128,9 +137,9 @@ fn c_path(p: &Path) -> Result<CString, String> {
     CString::new(s).map_err(|e| e.to_string())
 }
 
-fn devices() -> i32 {
-    load_backends();
-    let mut names = Vec::new();
+/// GPU の名前とデバイス。load_backends のあとに呼ぶ。
+fn gpu_devices() -> Vec<(String, sys::ggml_backend_dev_t)> {
+    let mut out = Vec::new();
     unsafe {
         for i in 0..sys::ggml_backend_dev_count() {
             let d = sys::ggml_backend_dev_get(i);
@@ -138,19 +147,26 @@ fn devices() -> i32 {
             if t == sys::GGML_BACKEND_DEVICE_TYPE_GPU || t == sys::GGML_BACKEND_DEVICE_TYPE_IGPU {
                 let desc = sys::ggml_backend_dev_description(d);
                 if !desc.is_null() {
-                    names.push(CStr::from_ptr(desc).to_string_lossy().into_owned());
+                    out.push((CStr::from_ptr(desc).to_string_lossy().into_owned(), d));
                 }
             }
         }
     }
-    reply(&Reply::Devices(names));
+    out
+}
+
+fn devices() -> i32 {
+    load_backends();
+    reply(&Reply::Devices(
+        gpu_devices().into_iter().map(|(n, _)| n).collect(),
+    ));
     0
 }
 
-fn serve(model: &Path, mmproj: &Path) -> i32 {
+fn serve(model: &Path, mmproj: &Path, gpu: &str) -> i32 {
     #[cfg(unix)]
     watch_parent();
-    let mut ai = match Ai::load(model, mmproj) {
+    let mut ai = match Ai::load(model, mmproj, gpu) {
         Ok(ai) => ai,
         Err(e) => {
             reply(&Reply::Error(e));
@@ -275,7 +291,7 @@ impl Drop for Chunks {
 }
 
 impl Ai {
-    fn load(model: &Path, mmproj: &Path) -> Result<Self, String> {
+    fn load(model: &Path, mmproj: &Path, gpu: &str) -> Result<Self, String> {
         load_backends();
         unsafe { sys::llama_backend_init() };
         let mut ai = Self {
@@ -284,9 +300,28 @@ impl Ai {
             mtmd: ptr::null_mut(),
         };
         let threads = threads();
+        let chosen = match gpu {
+            GPU_AUTO | GPU_CPU => None,
+            name => Some(
+                gpu_devices()
+                    .into_iter()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, d)| d)
+                    .ok_or_else(|| {
+                        format!(
+                            "GPU「{name}」が見つかりません。AI の設定で GPU を選び直してください"
+                        )
+                    })?,
+            ),
+        };
+        // 使うデバイスの一覧。null で終える。CPU だけのときは空にする
+        let mut devices = [chosen.unwrap_or(ptr::null_mut()), ptr::null_mut()];
         unsafe {
             let mut mp = sys::llama_model_default_params();
-            mp.n_gpu_layers = N_GPU_LAYERS;
+            mp.n_gpu_layers = if gpu == GPU_CPU { 0 } else { N_GPU_LAYERS };
+            if gpu != GPU_AUTO {
+                mp.devices = devices.as_mut_ptr();
+            }
             ai.model = sys::llama_model_load_from_file(c_path(model)?.as_ptr(), mp);
             if ai.model.is_null() {
                 return Err("モデルの読み込みに失敗しました".into());
@@ -305,7 +340,10 @@ impl Ai {
                 return Err("モデルの準備に失敗しました".into());
             }
             let mut tp = sys::mtmd_context_params_default();
-            tp.use_gpu = true;
+            tp.use_gpu = gpu != GPU_CPU;
+            if let Some(d) = chosen {
+                tp.device = d;
+            }
             tp.print_timings = false;
             tp.n_threads = threads;
             tp.image_max_tokens = IMAGE_MAX_TOKENS;

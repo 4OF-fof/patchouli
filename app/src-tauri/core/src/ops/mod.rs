@@ -150,11 +150,12 @@ fn failed(e: String) -> RpcError {
 }
 
 /// 口から受けた操作。権限とライブラリを見せてよいかは呼ぶ側が確かめる。
-/// library は操作するライブラリの ID で、開いていなければ CLOSED で断る。conn は頼んできた接続で、ノートの同時編集に使う。
+/// library は操作するライブラリの ID で、開いていなければ CLOSED で断る。conn は頼んできた接続、name はそのアプリの名前で、ノートの同時編集に使う。
 pub fn run(
     core: &Core,
     library: Option<&str>,
     conn: u64,
+    name: &str,
     method: &str,
     p: &Value,
 ) -> Result<Value, RpcError> {
@@ -186,7 +187,7 @@ pub fn run(
     })?;
     match method {
         "notes.join" | "notes.update" | "notes.awareness" | "notes.leave" => {
-            crate::notes::call(&at, conn, method, p)
+            crate::notes::call(&at, conn, name, method, p)
         }
         "work.request" => {
             let high = opt_text(p, "priority").is_none_or(|x| x == "high");

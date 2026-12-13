@@ -35,6 +35,37 @@ static DIR: OnceLock<PathBuf> = OnceLock::new();
 /// 処理中に止めるよう頼まれた。
 static STOP: AtomicBool = AtomicBool::new(false);
 
+/// GPU の選び方。AI エンジンに任せる。
+pub const GPU_AUTO: &str = worker::GPU_AUTO;
+/// GPU の選び方。GPU を使わない。
+pub const GPU_CPU: &str = worker::GPU_CPU;
+
+/// 子プロセスに渡す GPU の選び方。
+static GPU: Mutex<String> = Mutex::new(String::new());
+
+/// GPU の選び方を変える。変わったら、動いている子プロセスを止め、次に使うときに選び直して起こす。
+pub fn set_gpu(gpu: &str) {
+    let mut g = GPU.lock().unwrap_or_else(PoisonError::into_inner);
+    if *g == gpu {
+        return;
+    }
+    let first = g.is_empty();
+    gpu.clone_into(&mut g);
+    drop(g);
+    if !first {
+        shutdown();
+    }
+}
+
+fn gpu() -> String {
+    let g = GPU.lock().unwrap_or_else(PoisonError::into_inner);
+    if g.is_empty() {
+        GPU_AUTO.to_owned()
+    } else {
+        g.clone()
+    }
+}
+
 /// モデルの置き場。開発中は PATCHOULI_EMBED_DIR か example/dev-embed を使う。
 pub fn init(app_data: &Path) {
     #[cfg(debug_assertions)]
@@ -196,6 +227,7 @@ fn start() -> Result<Worker, String> {
     let mut child = command(worker::ARG)?
         .arg(models().join(MODEL_FILE))
         .arg(models().join(MMPROJ_FILE))
+        .arg(gpu())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()

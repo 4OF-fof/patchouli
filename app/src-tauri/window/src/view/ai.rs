@@ -21,32 +21,36 @@ fn set(this: &mut MainView, patch: Value, cx: &mut Context<MainView>) {
         .detach();
 }
 
-const SUGGEST_MODES: [(&str, &str); 3] = [
-    ("auto", "ai.suggest_auto"),
-    ("confirm", "ai.suggest_confirm"),
-    ("off", "ai.suggest_off"),
-];
-
-fn suggest_control(ai: &crate::model::Ai, busy: bool, cx: &Context<MainView>) -> impl IntoElement {
-    let labels = SUGGEST_MODES.iter().map(|(_, label)| t(label)).collect();
-    let selected = SUGGEST_MODES.iter().position(|(v, _)| *v == ai.suggest);
-    segmented("ai-suggest", labels, selected)
-        .disabled(busy)
-        .on_select(cx.listener(|this, i: &usize, _, cx| {
-            if let Some((v, _)) = SUGGEST_MODES.get(*i) {
-                set(this, json!({ "suggest": v }), cx);
-            }
-        }))
-}
-
-/// GPU の名前。モデルを入れる前は分からない。
-fn gpu_text(ai: &crate::model::Ai) -> Option<SharedString> {
+/// GPU の選び方。モデルを入れる前は、使える GPU が分からないので出さない。
+fn gpu_control(
+    ai: &crate::model::Ai,
+    busy: bool,
+    c: &'static Colors,
+    cx: &Context<MainView>,
+) -> Option<AnyElement> {
     let gpus = ai.gpus.as_ref()?;
-    Some(if gpus.is_empty() {
-        t("ai.gpu_empty")
-    } else {
-        SharedString::from(gpus.join("、"))
-    })
+    if gpus.is_empty() {
+        return Some(ui::note(t("ai.gpu_empty"), c).into_any_element());
+    }
+    let values: Vec<String> = ["auto".to_owned(), "cpu".to_owned()]
+        .into_iter()
+        .chain(gpus.iter().cloned())
+        .collect();
+    let labels = [t("ai.gpu_auto"), t("ai.gpu_cpu")]
+        .into_iter()
+        .chain(gpus.iter().map(|g| SharedString::from(g.clone())))
+        .collect();
+    let selected = values.iter().position(|v| *v == ai.gpu);
+    Some(
+        segmented("ai-gpu", labels, selected)
+            .disabled(busy)
+            .on_select(cx.listener(move |this, i: &usize, _, cx| {
+                if let Some(v) = values.get(*i) {
+                    set(this, json!({ "gpu": v }), cx);
+                }
+            }))
+            .into_any_element(),
+    )
 }
 
 pub fn render(
@@ -129,7 +133,12 @@ pub fn render(
         .child(ui::field(
             t("ai.suggest"),
             Some(t("ai.suggest_desc")),
-            suggest_control(ai, busy || !enabled, cx),
+            switch("ai-suggest", ai.suggest != "off")
+                .disabled(busy || !enabled)
+                .on_toggle(cx.listener(|this, on: &bool, _, cx| {
+                    let mode = if *on { "confirm" } else { "off" };
+                    set(this, json!({ "suggest": mode }), cx);
+                })),
             c,
         ))
         .child(ui::field(
@@ -171,8 +180,8 @@ pub fn render(
                 )
                 .when(ai.downloading, |d| d.child(ui::progress(None, c))),
         )
-        .when_some(gpu_text(ai), |d, g| {
-            d.child(ui::field(t("ai.gpu"), None, ui::note(g, c), c))
+        .when_some(gpu_control(ai, busy, c, cx), |d, g| {
+            d.child(ui::field(t("ai.gpu"), None, g, c))
         })
         .child(ui::heading(t("ai.vectors"), c))
         .child(ui::note(t("ai.rebuild_desc"), c))
