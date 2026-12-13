@@ -348,7 +348,14 @@ fn dispatch(
                 .unwrap_or_default();
             let c = grants::get(&who.key).unwrap_or_default();
             grants::grant(core, hub, &who, c.permissions, Some(wanted))
-                .map(|c| json!(c.libraries))
+                .map(|c| {
+                    let shown: Vec<&String> = c
+                        .libraries
+                        .iter()
+                        .filter(|l| grants::sees(&who.key, l))
+                        .collect();
+                    json!(shown)
+                })
                 .map_err(|e| RpcError::new(code::DENIED, e))
         }
         "subscribe" => {

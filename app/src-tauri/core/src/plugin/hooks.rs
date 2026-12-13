@@ -196,7 +196,7 @@ fn run(core: &Core, hand: &mut Runners, job: &Job, stop: &Arc<AtomicBool>) {
             Err(e) => vec![e],
         };
         for e in failed {
-            tell_failed(core, &reg, i, &name, &e);
+            tell_failed(core, &reg, i, &core.label(&job.id, &name), &e);
         }
     }
     r.set_env(None);

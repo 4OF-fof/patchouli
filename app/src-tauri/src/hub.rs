@@ -184,10 +184,11 @@ impl Hub {
     }
 
     /// name を購読しているアプリがあるか。
-    pub fn subscribed(&self, name: &str) -> bool {
+    /// library の知らせを受け取るアプリがあるか。窓は数えない。
+    pub fn subscribed(&self, name: &str, library: Option<&str>) -> bool {
         self.all().iter().any(|c| {
-            let st = c.state();
-            st.who.as_ref().is_some_and(|w| !w.window()) && st.subs.contains(name)
+            let app = c.state().who.as_ref().is_some_and(|w| !w.window());
+            app && c.wants(name, library)
         })
     }
 
@@ -217,8 +218,11 @@ pub struct PipeHost(pub Hub);
 impl patchouli_core::Host for PipeHost {
     fn emit(&self, name: &str, library: Option<&str>, payload: Value) {
         if name == event::NOTICE {
-            crate::notices::post(&self.0, payload);
+            crate::notices::post(&self.0, library, payload);
             return;
+        }
+        if name == event::SETTINGS_CHANGED {
+            crate::watch_settings::apply();
         }
         self.0.broadcast(name, library, payload);
     }

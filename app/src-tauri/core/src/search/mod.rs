@@ -1,9 +1,6 @@
 //! 項目の検索。名前・別名・タグ・メモ・場所・本文・形式と、プラグインの details と inspect が返した文を、表記をそろえて探す。
 //! 本文を平文にしてそろえたものを索引に持ち、写しの番号で変わった項目だけを作り直す。
 
-mod fold;
-mod query;
-
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -14,9 +11,10 @@ use crate::library::text;
 use crate::ops::Refs;
 use crate::plugin::Registry;
 
-pub use fold::fold;
-use fold::{marks, strength};
-use query::{Kind, Loose, Query};
+pub use patchouli_rules::search::fold;
+use patchouli_rules::search::{
+    FilterKind as Kind, Loose, Query, fold_map, marks, parse_query, strength,
+};
 
 const NOTE_LABEL: &str = "ノート";
 
@@ -257,7 +255,7 @@ fn snippet(text: &str, t: &str, folded: &str) -> String {
 
 /// text の at から始まる part で t を探し、そのまわりを text から切り出す。
 fn around(text: &str, at: usize, part: &str, t: &str) -> Option<String> {
-    let (f, spans) = fold::fold_map(part);
+    let (f, spans) = fold_map(part);
     let i = f.find(t)?;
     let p = at + spans[i].0;
     let end = at + spans[i + t.len() - 1].1;
@@ -302,7 +300,7 @@ pub fn search(
 ) -> Result<Vec<Hit>, String> {
     let mut index = index.lock().unwrap_or_else(PoisonError::into_inner);
     index.refresh(cache)?;
-    let q: Query = query::parse(q);
+    let q: Query = parse_query(q);
     let mark_terms = q.mark_terms();
     let folders = cache.folders()?;
     let refs = Refs::new(&folders);

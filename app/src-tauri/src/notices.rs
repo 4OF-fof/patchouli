@@ -4,6 +4,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use patchouli_core::settings::{self, Popup};
 use patchouli_proto::event;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -63,8 +64,8 @@ fn add(level: &str, text: &str, section: Option<&str>) -> Notice {
     n
 }
 
-/// コアの中から出た知らせ。payload は { level, text, section? }。
-pub fn post(hub: &Hub, payload: Value) {
+/// コアの中から出た知らせ。payload は { level, text, section? }。library の知らせは、そのライブラリを見てよいアプリにだけ送る。
+pub fn post(hub: &Hub, library: Option<&str>, payload: Value) {
     let level = payload
         .get("level")
         .and_then(Value::as_str)
@@ -79,9 +80,16 @@ pub fn post(hub: &Hub, payload: Value) {
     }
     let n = add(level, text, section);
     let data = json!(n);
-    if hub.subscribed(event::NOTICE) {
-        hub.broadcast(event::NOTICE, None, data);
-    } else {
+    let to_app = hub.subscribed(event::NOTICE, library);
+    if to_app {
+        hub.broadcast(event::NOTICE, library, data.clone());
+    }
+    let shown = match settings::popup() {
+        Popup::Auto => !to_app,
+        Popup::Always => true,
+        Popup::Off => false,
+    };
+    if shown {
         hub.to_windows(event::POPUP, data);
     }
 }
@@ -89,7 +97,9 @@ pub fn post(hub: &Hub, payload: Value) {
 /// アプリに頼まれた知らせ。コアの Popup で出す。
 pub fn popup(hub: &Hub, level: &str, text: &str, section: Option<&str>) {
     let n = add(level, text, section);
-    hub.to_windows(event::POPUP, json!(n));
+    if settings::popup() != Popup::Off {
+        hub.to_windows(event::POPUP, json!(n));
+    }
 }
 
 pub fn list() -> Vec<Notice> {

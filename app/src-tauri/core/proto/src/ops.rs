@@ -204,7 +204,7 @@ pub const OPS: &[Op] = &[
                 "sort",
                 "sort",
                 Kind::Str,
-                "並べ方。updated（更新順）・name（名前順）・kind（種類順）",
+                "並べ方。moved（更新が新しい順）・name（名前順）・kind（ノートを先にして種類順）",
             ),
             opt("limit", "limit", Kind::Int, "最大件数。既定は 50 件"),
             opt("offset", "offset", Kind::Int, "先頭から飛ばす件数"),

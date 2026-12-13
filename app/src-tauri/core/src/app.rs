@@ -129,6 +129,14 @@ impl Core {
         self.at.as_ref().map(|s| s.id.as_str())
     }
 
+    /// ログに書く項目の呼び名。秘匿ライブラリでは名前を伏せて ID にする。
+    pub fn label(&self, id: &str, name: &str) -> String {
+        match self.library_id() {
+            Some(l) if !crate::library::api::is_secret(l) => name.to_owned(),
+            _ => id.to_owned(),
+        }
+    }
+
     /// どのライブラリにも絞っていないもの。
     pub fn whole(&self) -> Core {
         Core {

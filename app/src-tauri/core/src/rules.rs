@@ -252,6 +252,47 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
     }
 }
 
+/// ほかの項目と重ならない新しいノートの名前。name を省くと「新しいノート」。
+pub fn note_name(core: &Core, p: &Value, name: Option<&str>) -> Result<String, String> {
+    let lib = load(core, p)?;
+    Ok(patchouli_rules::note::new_note_name(&lib, name))
+}
+
+/// items.list の項目の ID の並び。query があれば検索バーと同じ当たりと順位、なければ sort の順。condition があれば絞る。
+pub fn listed(core: &Core, p: &Value) -> Result<Vec<String>, String> {
+    let lib = load(core, p)?;
+    let query = p
+        .get("query")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .trim();
+    let mut ids: Vec<String> = if query.is_empty() {
+        let sort: Sort = p
+            .get("sort")
+            .and_then(|s| serde_json::from_value(s.clone()).ok())
+            .unwrap_or_default();
+        let by = sorter(sort, kind_label);
+        let mut all: Vec<&Item> = lib.items.iter().collect();
+        all.sort_by(|a, b| by(a, b));
+        all.into_iter().map(|it| it.id.clone()).collect()
+    } else {
+        let hits = crate::library::api::search_items(core, query.to_owned(), Vec::new())?;
+        let hits: Vec<rsearch::Hit> = serde_json::to_value(&hits)
+            .and_then(serde_json::from_value)
+            .map_err(|e| e.to_string())?;
+        rsearch::rank_hits(&lib, hits, &[])
+            .into_iter()
+            .map(|f| f.hit.id)
+            .collect()
+    };
+    if let Some(c) = p.get("condition").filter(|c| !c.is_null()) {
+        let c = condition::condition_of(c);
+        let ok = condition::matcher(&c, &lib, today_of(p));
+        ids.retain(|id| lib.item(id).is_some_and(&ok));
+    }
+    Ok(ids)
+}
+
 /// 検索バーの語で探し、点数の順に並べる。点数が同じなら opened（最近開いた順）を先にする。
 fn search(core: &Core, p: &Value) -> Result<Value, String> {
     let query = p

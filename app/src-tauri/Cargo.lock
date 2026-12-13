@@ -2981,7 +2981,6 @@ dependencies = [
  "base64 0.23.1",
  "encoding_rs",
  "fs4",
- "icu_normalizer",
  "image",
  "imagesize",
  "jpeg-decoder",

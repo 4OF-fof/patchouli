@@ -380,7 +380,7 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
     let cur = owned.as_ref();
     match method {
         "library.info" => info(cur),
-        "items.list" => list(cur, p),
+        "items.list" => list(core, cur, p),
         "items.get" => {
             let id = text(p, "id")?;
             let it = stored(cur, &id)?;
@@ -449,7 +449,7 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "items.create" => {
             let at = place(p);
             let it = with(cur, |l| {
-                l.create_item(&text(p, "name")?, &at, &text(p, "type")?)
+                l.create_item(&text(p, "name")?, &at, &text(p, "kind")?)
             })?;
             let items = added(core, cur, vec![it], &texts(p, "tags"), None)?;
             let refs = refs(cur)?;
@@ -615,16 +615,22 @@ fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     if it.note {
         return Err(format!("「{}」は素材ではありません", it.name));
     }
-    let dir = crate::store::work_dir(&format!("replace-{}", uuid::Uuid::new_v4().simple()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = match it.ext.as_str() {
-        "" => dir.join(&it.name),
-        ext => dir.join(format!("{}.{ext}", it.name)),
+    let r = match opt_text(p, "path") {
+        Some(from) => with(cur, |l| l.replace_file(&id, std::path::Path::new(&from))),
+        None => {
+            let dir = crate::store::work_dir(&format!("replace-{}", uuid::Uuid::new_v4().simple()));
+            std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+            let path = match it.ext.as_str() {
+                "" => dir.join(&it.name),
+                ext => dir.join(format!("{}.{ext}", it.name)),
+            };
+            let r = std::fs::write(&path, base64_of(p)?)
+                .map_err(|e| format!("{}: {e}", path.display()))
+                .and_then(|()| with(cur, |l| l.replace_file(&id, &path)));
+            let _ = std::fs::remove_dir_all(&dir);
+            r
+        }
     };
-    let r = std::fs::write(&path, base64_of(p)?)
-        .map_err(|e| format!("{}: {e}", path.display()))
-        .and_then(|()| with(cur, |l| l.replace_file(&id, &path)));
-    let _ = std::fs::remove_dir_all(&dir);
     let mut items = vec![r?];
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
@@ -854,35 +860,12 @@ fn info(cur: At) -> Result<Value, String> {
     }))
 }
 
-fn has_tag(it: &StoredItem, tag: &str) -> bool {
-    it.tags.iter().any(|t| {
-        t == tag
-            || t.strip_prefix(tag)
-                .is_some_and(|rest| rest.starts_with('/'))
-    })
-}
-
-fn list(cur: At, p: &Value) -> Result<Value, String> {
-    let (cache, plugins) = with_session(cur, |s| Ok((s.lib.cache(), Arc::clone(&s.plugins))))?;
+/// 検索の語・条件・並べ方は検索バーとスマートフォルダと同じ規則（crate::rules）で扱い、ほかの引数でさらに絞る。
+fn list(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
+    let order = crate::rules::listed(core, p)?;
     let (items, folders) = all(cur)?;
     let refs = Refs::new(&folders);
-    let words: Vec<String> = opt_text(p, "query")
-        .unwrap_or_default()
-        .to_lowercase()
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect();
-    // プラグインの details と inspect が返した文も照らし合わせる。いま使っているプラグインのものだけ
-    let inspected = if words.is_empty() {
-        HashMap::new()
-    } else {
-        let names = plugins.result_names();
-        let mut texts = cache.result_texts(None)?;
-        for v in texts.values_mut() {
-            v.retain(|(plugin, _)| names.contains_key(plugin));
-        }
-        texts
-    };
+    let by_id: HashMap<&str, &StoredItem> = items.iter().map(|it| (it.id.as_str(), it)).collect();
     let tags = texts(p, "tags");
     let exts: Vec<String> = texts(p, "exts")
         .into_iter()
@@ -912,8 +895,9 @@ fn list(cur: At, p: &Value) -> Result<Value, String> {
             "type は note か asset を指定してください（指定：{k}）"
         ));
     }
-    let mut hits: Vec<&StoredItem> = items
+    let hits: Vec<&StoredItem> = order
         .iter()
+        .filter_map(|id| by_id.get(id.as_str()).copied())
         .filter(|it| {
             if kind.as_deref().is_some_and(|k| (k == "note") != it.note) {
                 return false;
@@ -930,33 +914,10 @@ fn list(cur: At, p: &Value) -> Result<Value, String> {
                     return false;
                 }
             }
-            if !tags.iter().all(|t| has_tag(it, t)) {
-                return false;
-            }
-            if words.is_empty() {
-                return true;
-            }
-            let hay = [
-                it.name.as_str(),
-                it.memo.as_str(),
-                it.body.as_deref().unwrap_or(""),
-            ]
-            .into_iter()
-            .chain(it.aliases.iter().flatten().map(String::as_str))
-            .chain(
-                inspected
-                    .get(&it.id)
-                    .into_iter()
-                    .flatten()
-                    .map(|(_, t)| t.as_str()),
-            )
-            .collect::<Vec<_>>()
-            .join("\n")
-            .to_lowercase();
-            words.iter().all(|w| hay.contains(w))
+            tags.iter()
+                .all(|t| patchouli_rules::tag::has_tag(&it.tags, t))
         })
         .collect();
-    hits.sort_by(|a, b| b.mtime.total_cmp(&a.mtime));
     let total = hits.len();
     let offset = number(p, "offset").unwrap_or(0);
     let limit = number(p, "limit").unwrap_or(50);
@@ -1113,23 +1074,11 @@ fn import_bytes(
         .ok_or_else(|| "取り込みに失敗しました".into())
 }
 
-/// Windows でファイル名に使えない文字を「_」にする。
+/// URL などから作ったファイル名を、規則でファイル名に使える形にする。隠しファイルにならないよう先頭の . を外し、長さを 120 文字までにする。
 fn file_safe(name: &str) -> String {
-    let s: String = name
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"\/:*?"<>|"#.contains(c) {
-                '_'
-            } else {
-                c
-            }
-        })
-        .collect();
-    let s = s
-        .trim()
-        .trim_start_matches('.')
-        .trim_end_matches(['.', ' ']);
-    s.chars().take(120).collect()
+    let s = patchouli_rules::note::file_safe(name);
+    let s = s.trim_start_matches('.');
+    patchouli_rules::note::file_safe(&s.chars().take(120).collect::<String>())
 }
 
 fn ext_of_type(kind: &str) -> Option<&'static str> {
@@ -1255,7 +1204,8 @@ fn add_link(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
 
 fn create_note(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let at = place(p);
-    let it = with(cur, |l| l.create_note(&text(p, "name")?, &at))?;
+    let name = crate::rules::note_name(core, p, opt_text(p, "name").as_deref())?;
+    let it = with(cur, |l| l.create_note(&name, &at))?;
     let it = match opt_text(p, "body") {
         Some(body) => with(cur, |l| {
             l.save_item(
@@ -1355,10 +1305,11 @@ fn rename_tag(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let ids: Vec<String> = all(cur)?
         .0
         .into_iter()
-        .filter(|it| has_tag(it, &from))
+        .filter(|it| patchouli_rules::tag::has_tag(&it.tags, &from))
         .map(|it| it.id)
         .collect();
-    let r = with(cur, |l| l.rename_tag(&from, &to, false));
+    let keep = p.get("keepFrom").and_then(Value::as_bool).unwrap_or(false);
+    let r = with(cur, |l| l.rename_tag(&from, &to, keep));
     let cache = with(cur, |l| Ok(l.cache()))?;
     let items: Vec<StoredItem> = cache
         .rows_by_id(&ids)?

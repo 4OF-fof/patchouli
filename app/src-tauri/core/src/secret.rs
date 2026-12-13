@@ -2,7 +2,7 @@
 
 use keyring::{Entry, Error};
 
-const SERVICE: &str = "dev.4of.patchouli";
+const SERVICE: &str = patchouli_proto::IDENT;
 
 fn entry(user: &str) -> Result<Entry, String> {
     Entry::new(SERVICE, user).map_err(|e| e.to_string())

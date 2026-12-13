@@ -21,6 +21,8 @@ struct Logger {
 
 static LOGGER: OnceLock<Logger> = OnceLock::new();
 static DIR: OnceLock<PathBuf> = OnceLock::new();
+/// この起動のログのファイル。
+static CURRENT: OnceLock<PathBuf> = OnceLock::new();
 
 fn now_ms() -> u128 {
     SystemTime::now()
@@ -55,26 +57,35 @@ fn stamp(t: SystemTime) -> String {
     )
 }
 
+/// 設定を読む前に呼ぶ。前のログを片付けるのとレベルを決めるのは、設定を読んでから settle で行う。
 pub fn init(dir: &Path) {
     let _ = fs::create_dir_all(dir);
     let _ = DIR.set(dir.to_owned());
-    tidy(dir, patchouli_core::settings::keep_logs());
     let name = format!(
         "core-{}-{}.{EXT}",
         stamp(SystemTime::now()),
         std::process::id()
     );
+    let _ = CURRENT.set(dir.join(&name));
     let file = File::create(dir.join(name)).ok().map(BufWriter::new);
     let logger = LOGGER.get_or_init(|| Logger {
         out: Mutex::new(file),
     });
     if log::set_logger(logger).is_ok() {
-        set_level(patchouli_core::settings::log_debug());
+        set_level(false);
     }
     std::panic::set_hook(Box::new(|info| {
         log::error!("落ちた: {info}");
         flush();
     }));
+}
+
+/// 設定を読んだあとに呼ぶ。設定に合わせて前のログを片付け、レベルを決める。
+pub fn settle() {
+    if let Some(dir) = DIR.get() {
+        tidy(dir, patchouli_core::settings::keep_logs());
+    }
+    set_level(patchouli_core::settings::log_debug());
 }
 
 pub fn set_level(debug: bool) {
@@ -104,6 +115,7 @@ fn tidy(dir: &Path, keep: bool) {
     let mut old: Vec<(SystemTime, u64, PathBuf)> = rd
         .flatten()
         .filter(|e| e.path().extension().is_some_and(|x| x == EXT))
+        .filter(|e| CURRENT.get() != Some(&e.path()))
         .filter_map(|e| {
             let m = e.metadata().ok()?;
             Some((m.modified().ok()?, m.len(), e.path()))

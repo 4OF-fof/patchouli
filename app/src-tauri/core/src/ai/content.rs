@@ -184,7 +184,7 @@ pub fn collect(core: &Core, plugins: &Arc<Registry>, items: &[StoredItem], thumb
         }
         let work = Work {
             id: it.id.clone(),
-            name: format!("{}.{}", it.name, it.ext),
+            name: core.label(&it.id, &format!("{}.{}", it.name, it.ext)),
             sig,
             parts: Vec::new(),
             thumb,

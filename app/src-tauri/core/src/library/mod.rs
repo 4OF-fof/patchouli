@@ -1673,15 +1673,7 @@ impl Library {
     /// 下の階層のタグも合わせて、項目と概要を付け替える。変えた先の名前がすでにあれば、keep_from のときは元の概要を、
     /// そうでなければ変えた先の概要を残し、残さないほうのカードはごみ箱に移す。
     pub fn rename_tag(&mut self, from: &str, to: &str, keep_from: bool) -> Result<(), String> {
-        let re = |t: &str| {
-            if t == from {
-                Some(to.to_owned())
-            } else {
-                t.strip_prefix(from)
-                    .filter(|rest| rest.starts_with('/'))
-                    .map(|rest| format!("{to}{rest}"))
-            }
-        };
+        let re = |t: &str| patchouli_rules::tag::retag(from, to, t);
         let retagged: Vec<(String, ListDiff)> = self
             .cache
             .rows()?

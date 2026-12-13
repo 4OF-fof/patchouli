@@ -134,21 +134,22 @@ pub fn known_permissions(list: &[String]) -> Vec<String> {
 }
 
 /// コアからの知らせの名前。アプリは subscribe で購読し、コアの窓にはすべて届く。
+/// data の形は docs/core-protocol.md の「知らせ」に書く。
 pub mod event {
-    /// 項目とフォルダが変わった。{ library, revision, items, removed, folders? }
+    /// 項目とフォルダが変わった
     pub const LIBRARY_CHANGED: &str = "library.changed";
-    /// ライブラリを開いた・閉じた・名前が変わったなど。{ library }
+    /// ライブラリを開いた・閉じた・名前が変わったなど
     pub const LIBRARIES_CHANGED: &str = "libraries.changed";
     pub const TRASH_CHANGED: &str = "trash.changed";
-    /// サムネイルができた。{ library, id, thumb }
+    /// サムネイルができた・作れなかった
     pub const THUMBNAIL: &str = "thumbnail";
-    /// コアの処理の進み具合。{ id, kind, library, done, total, state }
+    /// 裏の処理の待ちと進み具合
     pub const WORK: &str = "work";
-    /// 知らせ。購読したアプリがなければコアの窓が Popup で出す。{ id, level, text, count, section }
+    /// 知らせ。購読したアプリがなければコアの窓が Popup で出す
     pub const NOTICE: &str = "notice";
-    /// ノートの同時編集。{ library, id, update }
+    /// ノートの同時編集
     pub const NOTE_UPDATE: &str = "note.update";
-    /// ほかのアプリのカーソル。{ library, id, client, name, color, state }
+    /// ほかのアプリのカーソル
     pub const NOTE_AWARENESS: &str = "note.awareness";
     /// コアが終わる
     pub const STOPPING: &str = "core.stopping";

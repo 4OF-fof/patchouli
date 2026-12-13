@@ -1,12 +1,12 @@
 //! ログイン時の自動起動と、アプリがコアを見つけるための場所の登録。
 //! 自動起動はインストールした直後から有効にし、設定の startup で切れる。
 
-use patchouli_core::{Core, settings};
+use patchouli_core::settings;
 
 /// 設定に合わせて登録し直す。コアの場所も書いておく。
-pub fn sync(core: &Core) {
+pub fn sync() {
     platform::register_path();
-    let on = settings::startup(core);
+    let on = settings::startup();
     if platform::enabled() != Some(on)
         && let Err(e) = platform::set(on)
     {
@@ -27,12 +27,8 @@ mod platform {
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED: &str =
         r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-    // 開発版の登録でインストール版の登録を上書きしない
-    const NAME: &str = if cfg!(debug_assertions) {
-        "Patchouli Dev"
-    } else {
-        "Patchouli"
-    };
+    // 0.2.0 と開発版の登録を上書きしない
+    const NAME: &str = IDENT;
 
     fn command() -> Result<String, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;

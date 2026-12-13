@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -373,6 +373,8 @@ pub fn set_core_settings(core: &Core, patch: &Value) -> Result<(), String> {
         serde_json::from_value(v).map_err(|e| format!("設定の値が正しくありません：{e}"))?;
     set(core, CORE, &next)?;
     apply(&next);
+    core.whole()
+        .emit(patchouli_proto::event::SETTINGS_CHANGED, Value::Null);
     if before.thumb_size != next.thumb_size {
         for at in core.libraries() {
             if let Err(e) = crate::tidy::clear_thumbs(&at) {
@@ -386,6 +388,7 @@ pub fn set_core_settings(core: &Core, patch: &Value) -> Result<(), String> {
 static KEEP_LOGS: AtomicBool = AtomicBool::new(true);
 static LOG_DEBUG: AtomicBool = AtomicBool::new(false);
 static STARTUP: AtomicBool = AtomicBool::new(true);
+static POPUP: AtomicU8 = AtomicU8::new(Popup::Auto as u8);
 
 pub fn keep_logs() -> bool {
     KEEP_LOGS.load(Ordering::Relaxed)
@@ -395,8 +398,16 @@ pub fn log_debug() -> bool {
     LOG_DEBUG.load(Ordering::Relaxed)
 }
 
-pub fn startup(_core: &Core) -> bool {
+pub fn startup() -> bool {
     STARTUP.load(Ordering::Relaxed)
+}
+
+pub fn popup() -> Popup {
+    match POPUP.load(Ordering::Relaxed) {
+        x if x == Popup::Always as u8 => Popup::Always,
+        x if x == Popup::Off as u8 => Popup::Off,
+        _ => Popup::Auto,
+    }
 }
 
 /// 設定を、動いている処理に効かせる。
@@ -404,6 +415,7 @@ pub fn apply(s: &CoreSettings) {
     KEEP_LOGS.store(s.keep_logs, Ordering::Relaxed);
     LOG_DEBUG.store(s.log_level == LogLevel::Debug, Ordering::Relaxed);
     STARTUP.store(s.startup, Ordering::Relaxed);
+    POPUP.store(s.popup as u8, Ordering::Relaxed);
     crate::thumb::set_large(s.thumb_size == ThumbSize::Large);
     crate::thumb::set_threads(s.thumb_threads);
     crate::plugin::commands::set_fixed(s.command_paths.clone());

@@ -45,6 +45,7 @@ fn main() {
     log::info!("コアを起動する（{VERSION}）");
     let hub = hub::Hub::new();
     let core = Core::new(paths.core(), hub::PipeHost(hub.clone()));
+    logger::settle();
     // 口の許可は秘匿ライブラリかを見て決めるので、つなぐのを受ける前に一覧を読む
     if let Err(e) = patchouli_core::library::api::known(&core) {
         log::warn!("覚えているライブラリを読めない: {e}");
@@ -54,8 +55,8 @@ fn main() {
         return;
     }
     secret_http::start(&core, &hub);
-    watch_settings::start(&core, &hub);
-    startup::sync(&core);
+    watch_settings::start(&core);
+    startup::sync();
     window::ensure_running(false);
     {
         let core = core.clone();

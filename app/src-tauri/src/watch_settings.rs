@@ -8,22 +8,25 @@ use patchouli_core::{Core, settings};
 use patchouli_proto::event;
 use serde_json::Value;
 
-use crate::hub::Hub;
 use crate::{grants, logger, startup};
 
 /// 書き込みが続くあいだは待つ長さ。
 const SETTLE: Duration = Duration::from_millis(300);
 
-/// 設定が変わったときにすること。コアの中から変えたときも呼ぶ。
-pub fn changed(core: &Core, hub: &Hub) {
+/// 外で書き換えた設定を読み直す。効かせることと知らせは、SETTINGS_CHANGED を受けた PipeHost が行う。
+fn changed(core: &Core) {
     settings::reload(core);
     grants::load(core);
-    logger::set_level(settings::log_debug());
-    startup::sync(core);
-    hub.broadcast(event::SETTINGS_CHANGED, None, Value::Null);
+    core.whole().emit(event::SETTINGS_CHANGED, Value::Null);
 }
 
-pub fn start(core: &Core, hub: &Hub) {
+/// 設定が変わったときに、コアの外側の処理に効かせる。
+pub fn apply() {
+    logger::set_level(settings::log_debug());
+    startup::sync();
+}
+
+pub fn start(core: &Core) {
     let file = settings::file(core);
     let Some(dir) = file.parent().map(|d| d.to_owned()) else {
         return;
@@ -45,7 +48,7 @@ pub fn start(core: &Core, hub: &Hub) {
         log::warn!("設定の監視を始められない: {e}");
         return;
     }
-    let (core, hub) = (core.clone(), hub.clone());
+    let core = core.clone();
     let _ = std::thread::Builder::new()
         .name("watch-settings".into())
         .spawn(move || {
@@ -59,7 +62,7 @@ pub fn start(core: &Core, hub: &Hub) {
                     continue;
                 }
                 log::info!("設定が外で書き換えられたので読み直す");
-                changed(&core, &hub);
+                changed(&core);
             }
         });
 }

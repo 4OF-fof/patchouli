@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::asks::{self, Answer};
 use crate::hub::{Conn, Hub, Quit};
-use crate::{audit, grants, notices, os, peer, setup, watch_settings};
+use crate::{audit, grants, notices, os, peer, setup};
 
 /// 窓のプロセスが動いていなければ起こす。show なら窓を出させる。
 pub fn ensure_running(show: bool) {
@@ -122,7 +122,7 @@ pub fn call(
         "core.status" => Ok(json!({
             "version": crate::VERSION,
             "debug": cfg!(debug_assertions),
-            "startup": settings::startup(core),
+            "startup": settings::startup(),
             "pending": patchouli_core::work::pending(core),
         })),
         "core.quit" => {
@@ -342,7 +342,6 @@ pub fn call(
         "core.settings.set" => {
             let patch = p.get("patch").cloned().unwrap_or(Value::Null);
             settings::set_core_settings(core, &patch).map_err(fail)?;
-            watch_settings::changed(core, hub);
             Ok(Value::Null)
         }
         "core.notices" => Ok(json!(notices::list())),
