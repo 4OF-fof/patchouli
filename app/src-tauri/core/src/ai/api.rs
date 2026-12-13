@@ -63,7 +63,7 @@ pub fn set_auto_tag(core: &Core, on: bool) -> Result<(), String> {
         if !embed::installed() {
             embed::install::install(&mut |p| {
                 core.emit(
-                    "auto-tag-progress",
+                    patchouli_proto::event::AI_CHANGED,
                     DownloadProgress {
                         file: p.file,
                         done: p.done,
@@ -97,6 +97,76 @@ pub fn collect_current(core: &Core) {
 
 pub fn cancel_auto_tag_download() {
     embed::install::cancel();
+}
+
+/// コアの窓に見せる AI の様子。
+pub fn status(core: &Core) -> Result<AutoTag, String> {
+    auto_tag(core)
+}
+
+/// p の enabled・suggest・search のうち、渡したものを変える。enabled を有効にするときは、モデルがあるときだけ。
+pub fn set(core: &Core, p: &serde_json::Value) -> Result<(), String> {
+    if let Some(on) = p.get("enabled").and_then(serde_json::Value::as_bool) {
+        if on && !embed::installed() {
+            return Err("先にモデルをダウンロードしてください".into());
+        }
+        let whole = core.whole();
+        set_auto_tag(&whole, on)?;
+        if on {
+            for at in core.libraries() {
+                collect_current(&at);
+            }
+        }
+    }
+    if let Some(v) = p.get("suggest") {
+        let mode = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
+        settings::set_tag_suggest(core, mode)?;
+        for at in core.libraries() {
+            refresh_suggestions(&at, false);
+        }
+    }
+    if let Some(on) = p.get("search").and_then(serde_json::Value::as_bool) {
+        settings::set_content_search(core, on)?;
+    }
+    Ok(())
+}
+
+/// モデルを裏でダウンロードする。進み具合は ai.changed で知らせる。
+pub fn download(core: &Core) -> Result<(), String> {
+    if embed::installed() || embed::install::downloading() {
+        return Ok(());
+    }
+    let core = core.whole();
+    std::thread::spawn(move || {
+        let r = embed::install::install(&mut |p| {
+            core.emit(
+                patchouli_proto::event::AI_CHANGED,
+                DownloadProgress {
+                    file: p.file,
+                    done: p.done,
+                    total: p.total,
+                },
+            );
+        });
+        if let Err(e) = r {
+            log::warn!("AI のモデルをダウンロードできない: {e}");
+        }
+        core.emit(patchouli_proto::event::AI_CHANGED, serde_json::Value::Null);
+    });
+    Ok(())
+}
+
+pub fn cancel_download() {
+    embed::install::cancel();
+}
+
+/// lib のライブラリのベクトルを作り直す。
+pub fn rebuild(core: &Core, lib: &str) -> Result<(), String> {
+    let at = core
+        .opened(lib)
+        .ok_or_else(|| format!("ID「{lib}」のライブラリは開かれていません"))?;
+    collect_current(&at);
+    Ok(())
 }
 
 pub fn set_tag_suggest(core: &Core, mode: settings::TagSuggest) -> Result<(), String> {

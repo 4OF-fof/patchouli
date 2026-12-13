@@ -219,7 +219,12 @@ pub const OPS: &[Op] = &[
         params: &[
             need("query", "query", Kind::Str, "検索する語"),
             opt("chips", "chip", Kind::Json, "確定した絞り込みの札"),
-            opt("opened", "opened", Kind::List, "最近開いた項目の ID。同じ強さなら先にする"),
+            opt(
+                "opened",
+                "opened",
+                Kind::List,
+                "最近開いた項目の ID。同じ強さなら先にする",
+            ),
         ],
     },
     Op {
@@ -545,7 +550,10 @@ pub const OPS: &[Op] = &[
         permission: "note.write",
         reach: Reach::Library,
         summary: "同時編集中のノートに、Yjs の更新（Base64）を送る",
-        params: &[ID, need("update", "update", Kind::Text, "Yjs の更新（Base64）")],
+        params: &[
+            ID,
+            need("update", "update", Kind::Text, "Yjs の更新（Base64）"),
+        ],
     },
     Op {
         method: "notes.awareness",

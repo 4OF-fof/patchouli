@@ -10,7 +10,6 @@ use crate::background::{self, Scene};
 use crate::library::Library;
 use crate::library::identity::Identity;
 use crate::plugin::{Registry, Runner};
-use crate::settings;
 
 #[derive(Default)]
 pub struct Current(pub Mutex<Option<Session>>);
@@ -71,20 +70,6 @@ pub fn cache_dir(core: &Core, root: &Path) -> PathBuf {
     }
 }
 
-pub fn library_root(core: &Core) -> Result<PathBuf, String> {
-    #[cfg(debug_assertions)]
-    if let Some(p) = std::env::var_os("PATCHOULI_LIBRARY") {
-        return Ok(PathBuf::from(p));
-    }
-    if let Some(p) = settings::library(core)? {
-        return Ok(p);
-    }
-    #[cfg(debug_assertions)]
-    return Ok(dev_path("PATCHOULI_LIBRARY", "dev-library"));
-    #[cfg(not(debug_assertions))]
-    Err("ライブラリが選択されていません".into())
-}
-
 pub fn with<T>(
     cur: &Current,
     f: impl FnOnce(&mut Library) -> Result<T, String>,
@@ -105,7 +90,7 @@ pub fn root_of(cur: &Current) -> Result<PathBuf, String> {
     with(cur, |l| Ok(l.root().to_owned()))
 }
 
-/// 開いているライブラリを閉じる。裏の処理を止めて終わるのを待ってから外し、プラグインを止める。
+/// core のライブラリを閉じる。core は 1 つのライブラリに絞ったもの。裏の処理を止めて終わるのを待ってから外し、プラグインを止める。
 /// limit までに終わらなければ、閉じずに false を返す。
 pub fn close(core: &Core, limit: Duration) -> bool {
     if !background::halt(core, Scene::Library, limit) {

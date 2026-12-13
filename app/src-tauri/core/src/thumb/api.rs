@@ -190,7 +190,7 @@ fn show_custom(it: &mut StoredItem, (path, custom): (PathBuf, CustomThumb)) {
 /// プラグインが画像を作らなかったもので、波形がもうあれば、波形をサムネイルにする。
 /// 自動分類はサムネイルから内容を読むので、作り終えたらベクトルを作り直す。
 pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Vec<thumb::Job>) {
-    let wave_limit = settings::app_settings(core).map_or(0, |s| s.wave_limit);
+    let wave_limit = settings::core_settings(core).map_or(0, |s| s.wave_limit);
     let thumbed = AtomicBool::new(false);
     thumb::make_all(plugins, jobs, wave_limit, |j, p| {
         if j.work != thumb::Work::Wave {
@@ -199,7 +199,10 @@ pub fn make_thumbs(core: &Core, plugins: &Arc<Registry>, cache: &Cache, jobs: Ve
         let p = p.unwrap_or_else(|e| {
             log::warn!("サムネイルを作れない: {e}");
             if j.work == thumb::Work::Thumbnail {
-                core.emit("thumbnail-failed", &j.id);
+                core.emit(
+                    patchouli_proto::event::THUMBNAIL,
+                    serde_json::json!({ "id": j.id, "failed": true }),
+                );
             }
             None
         });
@@ -255,7 +258,7 @@ fn tell_info(
     };
     if changed {
         core.emit(
-            "thumbnail-info",
+            patchouli_proto::event::THUMBNAIL,
             InfoReady {
                 id,
                 name: &it.name,
@@ -352,7 +355,7 @@ pub fn tell_thumb(
             standard: None,
         },
     };
-    core.emit("thumbnail", ready);
+    core.emit(patchouli_proto::event::THUMBNAIL, ready);
 }
 
 pub fn spawn_thumbs(
@@ -412,7 +415,7 @@ pub enum Applied {
 }
 
 fn apply_custom(core: &Core, cur: &Current, id: &str, png: &[u8]) -> Result<Applied, String> {
-    let as_jacket = settings::app_settings(core)?.thumb_as_jacket;
+    let as_jacket = settings::core_settings(core)?.thumb_as_jacket;
     let (item, applied) = with_session(cur, |s| {
         let (_, ext) = s.lib.asset(id)?;
         let audio = is_audio(&s.lib.cache(), id);
@@ -448,7 +451,7 @@ fn show_changed(core: &Core, cur: &Current, item: StoredItem) -> Result<(), Stri
         items,
         ..Changes::default()
     };
-    core.emit("library-changed", &changes);
+    core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     if !jobs.is_empty() {
         let core = core.clone();
         background::spawn(&crate::thumb::WORK, move || {

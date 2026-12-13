@@ -1,23 +1,19 @@
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::Value;
 
 use crate::background::Scene;
-use crate::plugin::api::manage::Staging;
 use crate::session::Current;
 use crate::{plugin, settings};
 
-/// コアから画面に知らせることと、画面に頼むこと。画面がないときは、知らせを捨て、頼みには None を返す。
+/// コアから外に知らせること。つないでいるアプリやコアの窓に届ける。
 pub trait Host: Send + Sync + 'static {
-    /// 画面に知らせる。
-    fn emit(&self, event: &str, payload: Value);
-    /// 画面から dir の中のファイルを読めるようにする。
-    fn allow_dir(&self, dir: &Path) -> Result<(), String>;
-    /// 書き出す先を聞く。name は既定の名前。やめたときと聞けないときは None。
-    fn save_file(&self, name: &str) -> Option<PathBuf>;
+    /// library は知らせが属するライブラリの ID。ライブラリに属さない知らせは None。
+    fn emit(&self, event: &str, library: Option<&str>, payload: Value);
 }
 
 /// アプリが使うフォルダ。
@@ -30,69 +26,131 @@ pub struct Paths {
     pub config: PathBuf,
 }
 
-/// 開いているライブラリと、アプリが使うフォルダ。複製しても同じものを指す。
+/// 開いたライブラリ 1 つ分の置き場。ID ごとに 1 つ作り、閉じても捨てずに使い回す。
+pub struct Slot {
+    pub id: String,
+    current: Current,
+}
+
+/// アプリが使うフォルダと、開いているライブラリ。複製しても同じものを指す。
+/// at で 1 つのライブラリに絞ったものは、current がそのライブラリを指し、知らせにそのライブラリの ID を付ける。
 #[derive(Clone)]
-pub struct Core(Arc<Inner>);
+pub struct Core {
+    inner: Arc<Inner>,
+    at: Option<Arc<Slot>>,
+}
 
 struct Inner {
-    current: Current,
-    staging: Staging,
+    slots: Mutex<HashMap<String, Arc<Slot>>>,
+    /// どのライブラリにも絞っていないときの current。いつも空
+    none: Current,
     paths: Paths,
     host: Box<dyn Host>,
 }
 
 impl Core {
-    /// アプリを終える前に呼ぶ。開いているノートを書き出し、裏の処理を止めて limit まで待ち、モデルとストアを閉じる。
+    /// コアを終える前に呼ぶ。開いているノートを書き出し、裏の処理を止めて limit まで待ち、モデルとストアを閉じる。
     pub fn shutdown(&self, limit: Duration) {
-        crate::library::api::close_notes(self);
+        crate::notes::flush(&self.whole());
+        for at in self.libraries() {
+            crate::library::api::close_notes(&at);
+        }
         crate::background::halt(self, Scene::Exit, limit);
         crate::ai::embed::shutdown();
         crate::store::shutdown();
     }
 
     pub fn new(paths: Paths, host: impl Host) -> Core {
-        // 前に起動したときに広げた開発版は、もう使っていない
-        let _ = std::fs::remove_dir_all(plugin::api::dev_unpack_dir(&paths.cache));
         plugin::set_compiled_dir(paths.cache.join("wasm"));
         crate::store::init_temp(paths.cache.join("open"));
         plugin::commands::init_temp(paths.cache.join("commands"));
         crate::ai::embed::init(&paths.data);
         plugin::models::init(&paths.data);
         plugin::commands::init_work(&paths.data);
-        let core = Core(Arc::new(Inner {
-            current: Current::default(),
-            staging: Staging::default(),
-            paths,
-            host: Box::new(host),
-        }));
-        if let Ok(s) = settings::app_settings(&core) {
-            settings::apply(&s);
-        }
+        let core = Core {
+            inner: Arc::new(Inner {
+                slots: Mutex::new(HashMap::new()),
+                none: Current::default(),
+                paths,
+                host: Box::new(host),
+            }),
+            at: None,
+        };
+        settings::load(&core);
         crate::news::start(core.clone());
         core
     }
 
-    pub fn current(&self) -> &Current {
-        &self.0.current
+    fn slots(&self) -> MutexGuard<'_, HashMap<String, Arc<Slot>>> {
+        self.inner
+            .slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn staging(&self) -> &Staging {
-        &self.0.staging
+    /// id のライブラリに絞ったもの。まだ開いていなくても返す。
+    pub fn at(&self, id: &str) -> Core {
+        let slot = Arc::clone(self.slots().entry(id.to_owned()).or_insert_with(|| {
+            Arc::new(Slot {
+                id: id.to_owned(),
+                current: Current::default(),
+            })
+        }));
+        Core {
+            inner: Arc::clone(&self.inner),
+            at: Some(slot),
+        }
+    }
+
+    /// 開いているライブラリに絞ったもの。開いていなければ None。
+    pub fn opened(&self, id: &str) -> Option<Core> {
+        let slot = Arc::clone(self.slots().get(id)?);
+        slot.current.lock().as_ref()?;
+        Some(Core {
+            inner: Arc::clone(&self.inner),
+            at: Some(slot),
+        })
+    }
+
+    /// 開いているライブラリのそれぞれに絞ったもの。
+    pub fn libraries(&self) -> Vec<Core> {
+        let slots: Vec<Arc<Slot>> = self.slots().values().cloned().collect();
+        slots
+            .into_iter()
+            .filter(|s| s.current.lock().is_some())
+            .map(|slot| Core {
+                inner: Arc::clone(&self.inner),
+                at: Some(slot),
+            })
+            .collect()
+    }
+
+    /// 絞ったライブラリの ID。
+    pub fn library_id(&self) -> Option<&str> {
+        self.at.as_ref().map(|s| s.id.as_str())
+    }
+
+    /// どのライブラリにも絞っていないもの。
+    pub fn whole(&self) -> Core {
+        Core {
+            inner: Arc::clone(&self.inner),
+            at: None,
+        }
+    }
+
+    pub fn current(&self) -> &Current {
+        self.at.as_ref().map_or(&self.inner.none, |s| &s.current)
     }
 
     pub fn paths(&self) -> &Paths {
-        &self.0.paths
+        &self.inner.paths
     }
 
-    pub fn host(&self) -> &dyn Host {
-        self.0.host.as_ref()
-    }
-
-    /// 画面に知らせる。
+    /// 知らせる。絞ったライブラリがあれば、そのライブラリの知らせにする。
     pub fn emit(&self, event: &str, payload: impl Serialize) {
         match serde_json::to_value(payload) {
-            Ok(v) => self.0.host.emit(event, v),
-            Err(e) => log::warn!("画面に知らせるものを作れない（{event}）: {e}"),
+            Ok(v) => self.inner.host.emit(event, self.library_id(), v),
+            Err(e) => log::warn!("知らせるものを作れない（{event}）: {e}"),
         }
     }
 }

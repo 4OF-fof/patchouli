@@ -1,0 +1,414 @@
+//! アプリ・CLI・拡張機能・コアの窓からの要求を受けるパイプ。
+
+use std::io::{BufRead, BufReader, Write};
+use std::sync::Arc;
+use std::time::Duration;
+
+use interprocess::local_socket::{ListenerOptions, Stream, prelude::*};
+use patchouli_core::Core;
+use patchouli_core::library::api as libraries;
+use patchouli_proto::ops::{self, Reach};
+use patchouli_proto::{
+    ClientKind, HELLO, PERMISSIONS, PROTOCOL, RpcError, WINDOW_METHODS, WINDOW_SHOW, code,
+    major_of, pipe_name, protocol_text,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::hub::{Conn, Hub, Who};
+use crate::{asks, audit, grants, peer, setup, window};
+
+const CLI: &str = "cli";
+/// 接続を受けられなかったときに、次に受けるまで待つ長さ。
+const ACCEPT_RETRY: Duration = Duration::from_millis(500);
+
+/// ほかに動いているコアがあれば、その窓を開いてもらって true を返す。
+pub fn forward_show() -> bool {
+    let Ok(conn) = pipe_name().and_then(Stream::connect) else {
+        return false;
+    };
+    let req = json!({ "jsonrpc": "2.0", "id": 1, "method": WINDOW_SHOW });
+    if (&conn).write_all(format!("{req}\n").as_bytes()).is_ok() {
+        let _ = BufReader::new(&conn).read_line(&mut String::new());
+    }
+    true
+}
+
+pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
+    let listener = ListenerOptions::new()
+        .name(pipe_name()?)
+        .try_overwrite(true)
+        .create_sync()?;
+    grants::load(core);
+    let (core, hub) = (core.clone(), hub.clone());
+    std::thread::Builder::new()
+        .name("pipe".into())
+        .spawn(move || {
+            loop {
+                match listener.accept() {
+                    Ok(stream) => {
+                        let pid = stream.peer_creds().ok().and_then(|c| c.pid());
+                        let conn = hub.add(stream, pid);
+                        let (core, hub) = (core.clone(), hub.clone());
+                        let _ =
+                            std::thread::Builder::new()
+                                .name("client".into())
+                                .spawn(move || {
+                                    serve(&core, &hub, &conn);
+                                    hub.remove(conn.id);
+                                    if conn.who().is_some_and(|w| !w.window()) {
+                                        hub.to_windows(
+                                            patchouli_proto::event::CLIENTS_CHANGED,
+                                            Value::Null,
+                                        );
+                                    }
+                                    patchouli_core::notes::leave_all(&core, conn.id);
+                                });
+                    }
+                    Err(e) => {
+                        log::warn!("接続を受けられない: {e}");
+                        std::thread::sleep(ACCEPT_RETRY);
+                    }
+                }
+            }
+        })?;
+    Ok(())
+}
+
+fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
+    for line in BufReader::new(conn.stream()).lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        if let Some(reply) = respond(core, hub, conn, &line)
+            && !conn.send(&reply)
+        {
+            break;
+        }
+    }
+}
+
+fn respond(core: &Core, hub: &Hub, conn: &Arc<Conn>, line: &str) -> Option<Value> {
+    let req: Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(e) => {
+            return Some(json!({
+                "jsonrpc": "2.0",
+                "id": null,
+                "error": RpcError::new(code::PARSE_ERROR, format!("JSON の読み込みに失敗しました：{e}")),
+            }));
+        }
+    };
+    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+    let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+    let result = dispatch(core, hub, conn, method, &params);
+    let id = req.get("id")?.clone();
+    Some(match result {
+        Ok(v) => json!({ "jsonrpc": "2.0", "id": id, "result": v }),
+        Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": e }),
+    })
+}
+
+fn fail(e: String) -> RpcError {
+    RpcError::new(code::FAILED, e)
+}
+
+#[derive(Deserialize)]
+struct Hello {
+    client: ClientKind,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    extension: Option<String>,
+    #[serde(default)]
+    protocol: Option<String>,
+    #[serde(default)]
+    permissions: Option<Vec<String>>,
+    /// ライブラリの ID の並びか "*"
+    #[serde(default)]
+    libraries: Option<Value>,
+    /// ライブラリを指定しない操作の既定のライブラリ
+    #[serde(default)]
+    library: Option<String>,
+}
+
+/// 名乗りから、口の key と、窓に出す名前を決める。
+fn identify(core: &Core, conn: &Conn, h: &Hello) -> Result<Who, RpcError> {
+    let name = h.name.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let invalid = |m: &str| RpcError::new(code::INVALID, m);
+    let (key, name) = match h.client {
+        ClientKind::Cli => (CLI.to_owned(), "CLI".to_owned()),
+        ClientKind::Extension => {
+            let id = h
+                .extension
+                .as_deref()
+                .ok_or_else(|| invalid("拡張機能の ID が指定されていません"))?;
+            if !setup::allowed_extensions(core)
+                .map_err(fail)?
+                .iter()
+                .any(|x| x == id)
+            {
+                return Err(invalid(&format!("拡張機能「{id}」は登録されていません")));
+            }
+            (
+                format!("extension:{id}"),
+                name.map_or_else(|| format!("拡張機能（{id}）"), str::to_owned),
+            )
+        }
+        ClientKind::App => {
+            let name = name.ok_or_else(|| invalid("アプリ名（name）を指定してください"))?;
+            (format!("app:{name}"), name.to_owned())
+        }
+        ClientKind::Window => {
+            if !peer::is_window(conn.pid) {
+                return Err(RpcError::new(
+                    code::DENIED,
+                    "コアの窓として接続できるのは、インストールした Patchouli の窓だけです",
+                ));
+            }
+            ("window".to_owned(), "Patchouli".to_owned())
+        }
+    };
+    Ok(Who {
+        key,
+        name,
+        kind: h.client,
+    })
+}
+
+fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcError> {
+    let h: Hello = serde_json::from_value(p.clone())
+        .map_err(|e| RpcError::new(code::INVALID, format!("hello の形が違います：{e}")))?;
+    let theirs = h.protocol.as_deref().unwrap_or("1.0");
+    if major_of(theirs) != Some(PROTOCOL.0) {
+        return Err(RpcError::new(
+            code::PROTOCOL,
+            format!(
+                "口の版が合いません（コア {}・接続元 {theirs}）。コアかアプリを更新してください",
+                protocol_text()
+            ),
+        ));
+    }
+    let who = identify(core, conn, &h)?;
+    let mut methods: Vec<&str> = ops::OPS.iter().map(|o| o.method).collect();
+    if who.window() {
+        methods.extend(WINDOW_METHODS);
+        conn.state().who = Some(who);
+        asks::resend(hub);
+        return Ok(json!({
+            "protocol": protocol_text(),
+            "version": crate::VERSION,
+            "permissions": PERMISSIONS,
+            "libraries": libraries::known(core).map_err(fail)?,
+            "methods": methods,
+        }));
+    }
+    let wanted = match &h.libraries {
+        None => None,
+        Some(Value::String(s)) if s == "*" => Some(Vec::new()),
+        Some(Value::Array(a)) => Some(
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect(),
+        ),
+        Some(_) => {
+            return Err(RpcError::new(
+                code::INVALID,
+                "libraries にはライブラリの ID の並びか \"*\" を指定してください",
+            ));
+        }
+    };
+    let permissions = h
+        .permissions
+        .clone()
+        .unwrap_or_else(|| PERMISSIONS.iter().map(|s| (*s).to_owned()).collect());
+    let mut default = h.library.clone();
+    // CLI は、指定がなければ設定の既定のライブラリを使う。使うので、許可も求める
+    if default.is_none() && who.key == CLI {
+        default = patchouli_core::settings::remote(core)
+            .map_err(fail)?
+            .library;
+    }
+    let wanted = match (wanted, &default) {
+        (Some(mut w), Some(d)) if !w.is_empty() && !w.contains(d) => {
+            w.push(d.clone());
+            Some(w)
+        }
+        (None, Some(d)) => Some(vec![d.clone()]),
+        (w, _) => w,
+    };
+    let granted = grants::grant(core, hub, &who, permissions, wanted)
+        .map_err(|e| RpcError::new(code::DENIED, e))?;
+    let shown: Vec<Value> = libraries::known(core)
+        .map_err(fail)?
+        .into_iter()
+        .filter(|l| grants::sees(&who.key, &l.id))
+        .map(|l| json!({ "id": l.id, "name": l.name, "secret": l.secret, "open": l.open, "locked": l.locked }))
+        .collect();
+    {
+        let mut st = conn.state();
+        st.who = Some(who);
+        st.library = default;
+    }
+    hub.to_windows(patchouli_proto::event::CLIENTS_CHANGED, Value::Null);
+    Ok(json!({
+        "protocol": protocol_text(),
+        "version": crate::VERSION,
+        "permissions": granted.permissions,
+        "libraries": shown,
+        "methods": methods,
+        "connection": conn.id,
+    }))
+}
+
+fn dispatch(
+    core: &Core,
+    hub: &Hub,
+    conn: &Arc<Conn>,
+    method: &str,
+    p: &Value,
+) -> Result<Value, RpcError> {
+    if method == WINDOW_SHOW {
+        window::show(hub, p.get("section").and_then(Value::as_str), None);
+        return Ok(Value::Null);
+    }
+    if method == HELLO {
+        conn.state().cut = false;
+        return hello(core, hub, conn, p);
+    }
+    if conn.state().cut {
+        return Err(RpcError::new(code::DENIED, "コアの窓で接続が切られました"));
+    }
+    let Some(who) = conn.who() else {
+        return Err(RpcError::new(
+            code::DENIED,
+            "最初に hello で接続を初期化してください",
+        ));
+    };
+    if who.window() && method.starts_with("core.") {
+        return window::call(core, hub, conn, method, p);
+    }
+    let op = ops::op(method)
+        .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("操作「{method}」は存在しません")))?;
+    if !who.window() {
+        let c = grants::get(&who.key)
+            .filter(|c| c.allowed)
+            .ok_or_else(|| RpcError::new(code::DENIED, "接続の許可が取り消されました"))?;
+        if !op.permission.is_empty() && !c.permissions.iter().any(|g| g == op.permission) {
+            return Err(RpcError::new(
+                code::DENIED,
+                format!(
+                    "権限「{}」が許可されていません",
+                    patchouli_proto::permission_label(op.permission)
+                ),
+            ));
+        }
+    }
+    let library = if op.reach == Reach::Library {
+        let id = p
+            .get("library")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| conn.state().library.clone())
+            .ok_or_else(|| {
+                let m = if who.key == CLI {
+                    "操作するライブラリが決まっていません。コアの窓の「アプリ」で CLI の既定のライブラリを選ぶか、--library で指定してください。"
+                } else {
+                    "params の library で、操作するライブラリを指定してください"
+                };
+                RpcError::new(code::INVALID, m)
+            })?;
+        if !who.window() && !grants::sees(&who.key, &id) {
+            return Err(RpcError::new(
+                code::DENIED,
+                "このライブラリへのアクセスは許可されていません",
+            ));
+        }
+        Some(id)
+    } else {
+        None
+    };
+    let out = match method {
+        "libraries.list" => Ok(json!(
+            libraries::known(core)
+                .map_err(fail)?
+                .into_iter()
+                .filter(|l| who.window() || grants::sees(&who.key, &l.id))
+                .map(|l| json!({ "id": l.id, "name": l.name, "secret": l.secret, "open": l.open, "locked": l.locked }))
+                .collect::<Vec<_>>()
+        )),
+        "libraries.request" => {
+            let wanted = p
+                .get("libraries")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .unwrap_or_default();
+            let c = grants::get(&who.key).unwrap_or_default();
+            grants::grant(core, hub, &who, c.permissions, Some(wanted))
+                .map(|c| json!(c.libraries))
+                .map_err(|e| RpcError::new(code::DENIED, e))
+        }
+        "subscribe" => {
+            let events: Vec<String> = p
+                .get("events")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .unwrap_or_default();
+            conn.state().subs.extend(events);
+            Ok(Value::Null)
+        }
+        "notice.show" => {
+            crate::notices::popup(
+                hub,
+                p.get("level").and_then(Value::as_str).unwrap_or("info"),
+                p.get("text").and_then(Value::as_str).unwrap_or_default(),
+                None,
+            );
+            Ok(Value::Null)
+        }
+        "items.path" => {
+            let lib = library.as_deref().unwrap_or_default();
+            crate::secret_http::paths(core, conn, lib, p)
+        }
+        "library.open" => {
+            let lib = library.as_deref().unwrap_or_default();
+            open_for(core, hub, &who, lib)
+        }
+        _ => {
+            if let Some(lib) = library.as_deref() {
+                ensure_open(core, hub, &who, lib)?;
+            }
+            patchouli_core::ops::run(core, library.as_deref(), conn.id, method, p)
+        }
+    };
+    if out.is_ok() && is_change(op) {
+        audit::record(core, &who.key, library.as_deref(), method, p);
+    }
+    out
+}
+
+/// 書き込みと削除。接続ごとの記録に残す。
+fn is_change(op: &ops::Op) -> bool {
+    [".write", ".create", ".delete"]
+        .iter()
+        .any(|x| op.permission.ends_with(x))
+}
+
+/// 開いていなければ開く。閉じている秘匿ライブラリは、コアの窓で解除を頼む。
+fn ensure_open(core: &Core, hub: &Hub, who: &Who, lib: &str) -> Result<(), RpcError> {
+    if libraries::is_open(core, lib) {
+        return Ok(());
+    }
+    open_for(core, hub, who, lib).map(drop)
+}
+
+fn open_for(core: &Core, hub: &Hub, who: &Who, lib: &str) -> Result<Value, RpcError> {
+    if libraries::is_locked(core, lib) {
+        window::unlock_by(core, hub, lib, &who.name)?;
+    }
+    libraries::open_library(core, lib).map_err(|e| RpcError::new(code::CLOSED, e))?;
+    hub.broadcast(patchouli_proto::event::LIBRARIES_CHANGED, None, Value::Null);
+    libraries::info(core, lib).map_err(fail)
+}

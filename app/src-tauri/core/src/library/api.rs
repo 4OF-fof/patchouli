@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -10,36 +10,30 @@ use serde_json::Value;
 use crate::Core;
 use crate::ai::content;
 use crate::archive;
-use crate::background::{self, Scene};
+use crate::background;
 use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
 use crate::library::trash::{self, Deleted, Trashed};
 use crate::library::{
-    self, ItemPatch, Library, LibraryState, Opened, Place, StoredFolder, StoredItem, import,
+    self, ItemPatch, Library, LibraryState, Place, StoredFolder, StoredItem, import,
 };
-use crate::plugin::api::{dev_places, plugin_dir, plugin_ids};
+use crate::plugin::api::{dev_places, installed_dir, plugin_home};
 use crate::plugin::{HookEvent, Registry, Runner, hooks};
 use crate::search;
-use crate::session::{
-    Current, Session, cache_dir, library_root, next_session, root_of, with, with_session,
-};
+use crate::session::{Current, Session, cache_dir, next_session, root_of, with, with_session};
 use crate::settings;
 use crate::store::{self, seal, vault};
 use crate::thumb;
 use crate::thumb::api::{make_thumbs, plan_thumbs, spawn_thumbs};
-use crate::workspace;
 
 /// 開いているライブラリのロック。ほかのアプリが同じライブラリを開いて、キャッシュやメタ情報を書き合わないようにする。
-static LOCKED: Mutex<Option<(PathBuf, std::fs::File)>> = Mutex::new(None);
+static LOCKED: Mutex<Vec<(PathBuf, std::fs::File)>> = Mutex::new(Vec::new());
 
-/// 切り替える前の秘匿ライブラリの裏の処理を待つ長さ。
-const SWITCH_WAIT: Duration = Duration::from_secs(10);
-
-/// root のロックを取る。もう取ってあれば None。切り替える前のライブラリのロックは、切り替え終えるまで放さない。
+/// root のロックを取る。もう取ってあれば None。
 fn lock_library(root: &Path) -> Result<Option<std::fs::File>, String> {
     let held = LOCKED.lock().unwrap_or_else(|e| e.into_inner());
-    if held.as_ref().is_some_and(|(r, _)| r == root) {
+    if held.iter().any(|(r, _)| r == root) {
         return Ok(None);
     }
     let dir = root.join(library::STATE_DIR);
@@ -54,52 +48,49 @@ fn lock_library(root: &Path) -> Result<Option<std::fs::File>, String> {
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Err(format!(
-            "このライブラリ（{}）は別のウィンドウで開いています",
+            "このライブラリ（{}）はほかのコアが開いています",
             root.display()
         )),
         Err(std::fs::TryLockError::Error(e)) => Err(format!("{}: {e}", path.display())),
     }
 }
 
-/// 起動時に裏で開くのと、画面が開くのが重なっても、1 つずつ開く。
+fn unlock_root(root: &Path) {
+    LOCKED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .retain(|(r, _)| r != root);
+}
+
+/// 起動時に裏で開くのと、アプリが開くのが重なっても、1 つずつ開く。
 static OPENING: Mutex<()> = Mutex::new(());
 
-/// 設定のライブラリを開く。同じライブラリをもう開いていれば、開き直さずにいまの中身を返す。
-pub fn open(core: &Core) -> Result<Opened, String> {
+/// root のライブラリを開く。core は開くライブラリの ID に絞ったもの。もう開いていれば何もしない。
+fn open_at(core: &Core, root: &Path) -> Result<(), String> {
     let _held = OPENING.lock().unwrap_or_else(|e| e.into_inner());
-    let root = library::canonical(&library_root(core)?)?;
-    if let Some(opened) = reopen(core, &root) {
-        return opened;
+    if core.current().lock().is_some() {
+        return Ok(());
     }
-    let secret = seal::is_secret(&root);
-    if secret && !vault::mounted(&root) && !seal::unlock_remembered(&root)? {
-        let name =
-            library::identity::read(&root).map_or_else(|| library::name_of(&root), |i| i.name);
+    let secret = seal::is_secret(root);
+    if secret && !vault::mounted(root) && !seal::unlock_remembered(root)? {
+        let name = library::identity::read(root).map_or_else(|| library::name_of(root), |i| i.name);
         return Err(format!("秘匿ライブラリ「{name}」はロックされています"));
     }
-    let lock = lock_library(&root)?;
-    // 切り替える前のライブラリの裏の処理を止める。ここより前に開いていれば、それは別のライブラリ
-    let stopping = {
-        let g = core.current().lock();
-        g.as_ref().map(|s| {
-            s.plugins.stop();
-            s.lib.root().to_owned()
-        })
-    };
-    if let Some(prev) = stopping {
-        background::stop(core, Scene::Library);
-        // 秘匿ライブラリは、このあと鍵を手放すと読み書きできなくなる。新しいライブラリの処理を始める前に待つ
-        if vault::mounted(&prev) && !background::wait(Scene::Library, SWITCH_WAIT) {
-            log::warn!("裏の処理が終わらないまま、秘匿ライブラリを閉じる");
-        }
+    let identity = library::identity::ensure(root)?;
+    if Some(identity.id.as_str()) != core.library_id() {
+        return Err(format!(
+            "{} の ID が覚えているものと違います",
+            root.display()
+        ));
     }
-    let identity = library::identity::ensure(&root)?;
-    let (plugins, plugin_problems) =
-        Registry::open(&root, &plugin_dir(core, &root)?, dev_places(core).as_ref());
+    let lock = lock_library(root)?;
+    let root = root.to_owned();
+    let (plugins, plugin_problems) = Registry::open(
+        &plugin_home(core),
+        &installed_dir(core),
+        dev_places(core).as_ref(),
+    );
     let plugins = Arc::new(plugins);
-    if let Err(e) = settings::remember(core, &root, plugin_ids(&root).unwrap_or_default()) {
-        log::warn!("開いたライブラリを覚えられない: {e}");
-    }
     let cache_dir = cache_dir(core, &root);
     let cache_path = cache::path_for(&cache_dir, &root);
     cache::touch(&cache_path);
@@ -112,12 +103,6 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     store::create_dir_all(&thumbs).map_err(|e| format!("{}: {e}", thumbs.display()))?;
     let archives = archive::dir_for(&cache_dir, &root);
     store::create_dir_all(&archives).map_err(|e| format!("{}: {e}", archives.display()))?;
-    // 秘匿ライブラリのファイルは、画面には専用の読み込み口から渡す
-    if !secret {
-        for dir in [&root, &thumbs, &archives] {
-            core.host().allow_dir(dir)?;
-        }
-    }
     let (lib, mut opened, checking) =
         match Library::cached(&root, Arc::clone(&plugins), Arc::clone(&cache)) {
             Some((lib, opened)) => (lib, opened, true),
@@ -140,12 +125,9 @@ pub fn open(core: &Core) -> Result<Opened, String> {
             }
         };
     opened.problems.extend(plugin_problems);
-    opened.library = Some(identity.clone());
-    opened.secret = secret;
-    opened.tabs = workspace::tabs(core, &root, &identity.id).unwrap_or_else(|e| {
-        opened.problems.push(e);
-        None
-    });
+    for p in &opened.problems {
+        log::warn!("{p}");
+    }
     let runner = Arc::new(Mutex::new(Runner::new(Arc::clone(&plugins))));
     let id = next_session();
     let session = Session {
@@ -167,16 +149,12 @@ pub fn open(core: &Core) -> Result<Opened, String> {
             library::watch::start(core, id, &root)
         },
     };
-    let prev = core.current().lock().replace(session).map(|s| {
-        s.plugins.stop();
-        s.lib.root().to_owned()
-    });
-    // 切り替える前の秘匿ライブラリは、鍵を手放して閉じる
-    if let Some(prev) = prev.filter(|p| *p != root && vault::mounted(p)) {
-        seal::lock(&prev);
-    }
+    *core.current().lock() = Some(session);
     if let Some(file) = lock {
-        *LOCKED.lock().unwrap_or_else(|e| e.into_inner()) = Some((root.clone(), file));
+        LOCKED
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((root.clone(), file));
     }
     // キャッシュから開いたときは、確かめ終えてから作る
     if !checking && settings::auto_tag(core).unwrap_or(false) {
@@ -188,37 +166,7 @@ pub fn open(core: &Core) -> Result<Opened, String> {
     if checking {
         start_check(core, id, root, plugins, cache, thumbs);
     }
-    Ok(opened)
-}
-
-/// 画面を作り直したとき。画面に頼む区間集めは、前の画面に頼んだまま終わっていないことがあるので、頼み直す。
-fn reopen(core: &Core, root: &Path) -> Option<Result<Opened, String>> {
-    let cur = core.current();
-    let (opened, library, plugins, thumbs) = {
-        let g = cur.lock();
-        let s = g.as_ref().filter(|s| s.lib.root() == root)?;
-        let opened = s.lib.snapshot().map(|mut o| {
-            o.problems = s.problems.clone();
-            o.library = Some(s.library.clone());
-            o.secret = vault::mounted(root);
-            o
-        });
-        let library = s.library.id.clone();
-        (opened, library, Arc::clone(&s.plugins), s.thumbs.clone())
-    };
-    let opened = opened.map(|mut o| {
-        o.tabs = workspace::tabs(core, root, &library).unwrap_or_else(|e| {
-            o.problems.push(e);
-            None
-        });
-        o
-    });
-    if let Ok(o) = &opened
-        && settings::auto_tag(core).unwrap_or(false)
-    {
-        content::collect(core, &plugins, &o.items, &thumbs);
-    }
-    Some(opened)
+    Ok(())
 }
 
 static CHECKING: AtomicUsize = AtomicUsize::new(0);
@@ -307,7 +255,7 @@ pub(crate) fn check(
     };
     // 何もないのに送ると、画面がライブラリを作り直してしまう
     if !changes.is_empty() {
-        core.emit("library-changed", &changes);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
     hooks::queue(core, HookEvent::Changed, &changes.changed_files);
     let items = settings::auto_tag(core)
@@ -361,7 +309,7 @@ pub fn import_files(
     place: Place,
 ) -> Result<import::Imported, String> {
     let cur = core.current();
-    let mv = settings::app_settings(core)?.import_mode == settings::ImportMode::Move;
+    let mv = settings::core_settings(core)?.import_mode == settings::ImportMode::Move;
     let mut out = import_paths(cur, &root_of(cur)?, &paths, &place, mv)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
@@ -405,137 +353,150 @@ pub fn import_data(core: &Core, raw: Raw) -> Result<StoredItem, String> {
     items.pop().ok_or_else(|| "取り込みに失敗しました".into())
 }
 
-/// 画面で選んだフォルダを、開くライブラリにする。
-pub fn choose_library(core: &Core, dir: &Path) -> Result<(), String> {
+/// コアが覚えているライブラリ。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KnownLibrary {
+    pub id: String,
+    pub name: String,
+    pub path: PathBuf,
+    /// 場所にフォルダがある
+    pub exists: bool,
+    pub secret: bool,
+    pub open: bool,
+    /// 秘匿ライブラリで、鍵を開いていない
+    pub locked: bool,
+    pub last_opened: f64,
+    /// 開いているときの項目の数
+    pub count: Option<usize>,
+}
+
+/// 秘匿ライブラリの ID。口の許可を調べるときにコアを通さずに引けるよう、一覧を作るたびに書き直す。
+static SECRET: RwLock<Vec<String>> = RwLock::new(Vec::new());
+
+pub fn is_secret(id: &str) -> bool {
+    SECRET
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .any(|s| s == id)
+}
+
+fn known_of(core: &Core, k: &settings::KnownEntry) -> KnownLibrary {
+    let at = core.opened(&k.id);
+    let secret = seal::is_secret(&k.path);
+    let open_name = at
+        .as_ref()
+        .and_then(|at| with_session(at.current(), |s| Ok(s.library.name.clone())).ok());
+    let name = open_name.unwrap_or_else(|| {
+        library::identity::read(&k.path).map_or_else(|| library::name_of(&k.path), |i| i.name)
+    });
+    let count = at.as_ref().and_then(|at| {
+        let cache = with_session(at.current(), |s| Ok(s.lib.cache())).ok()?;
+        cache.load().ok().flatten().map(|s| s.rows.len())
+    });
+    KnownLibrary {
+        id: k.id.clone(),
+        name,
+        exists: k.path.is_dir(),
+        secret,
+        open: at.is_some(),
+        locked: secret && !vault::mounted(&k.path),
+        last_opened: k.opened,
+        count,
+        path: k.path.clone(),
+    }
+}
+
+/// 覚えているライブラリ。最後に開いた順。
+pub fn known(core: &Core) -> Result<Vec<KnownLibrary>, String> {
+    let list: Vec<KnownLibrary> = settings::libraries(core)?
+        .iter()
+        .map(|k| known_of(core, k))
+        .collect();
+    *SECRET.write().unwrap_or_else(|e| e.into_inner()) = list
+        .iter()
+        .filter(|l| l.secret)
+        .map(|l| l.id.clone())
+        .collect();
+    Ok(list)
+}
+
+pub fn library_path(core: &Core, id: &str) -> Result<PathBuf, String> {
+    settings::libraries(core)?
+        .into_iter()
+        .find(|k| k.id == id)
+        .map(|k| k.path)
+        .ok_or_else(|| format!("ID「{id}」のライブラリが見つかりません"))
+}
+
+pub fn is_open(core: &Core, id: &str) -> bool {
+    core.opened(id).is_some()
+}
+
+pub fn is_locked(core: &Core, id: &str) -> bool {
+    library_path(core, id).is_ok_and(|p| seal::is_secret(&p) && !vault::mounted(&p))
+}
+
+/// 覚えているものに足す。同じ ID のものがあれば場所を書き換える。
+fn remember(core: &Core, root: &Path) -> Result<KnownLibrary, String> {
+    let ident = library::identity::ensure(root)?;
+    settings::update_libraries(core, |list| {
+        match list.iter_mut().find(|k| k.id == ident.id) {
+            Some(k) => k.path = root.to_owned(),
+            None => list.push(settings::KnownEntry {
+                id: ident.id.clone(),
+                path: root.to_owned(),
+                opened: 0.0,
+                open: false,
+            }),
+        }
+    })?;
+    let list = known(core)?;
+    list.into_iter()
+        .find(|l| l.id == ident.id)
+        .ok_or_else(|| "ライブラリを覚えられません".into())
+}
+
+/// ライブラリのフォルダを覚える。開くのは open_library。
+pub fn add_library(core: &Core, dir: &Path) -> Result<KnownLibrary, String> {
     if !dir.is_dir() {
         return Err(format!("{} はフォルダではありません", dir.display()));
     }
-    settings::set_library(core, dir)
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct KnownLibrary {
-    /// まだ開いていないなどで ID がないライブラリは None。ID がなければ外からは指定できない
-    pub id: Option<String>,
-    pub path: PathBuf,
-    pub name: String,
-    pub opened: f64,
-    pub exists: bool,
-    pub current: bool,
-    /// 秘匿ライブラリ。CLI からは指定できない
-    pub secret: bool,
-    /// 秘匿ライブラリで、鍵を開いていない
-    pub locked: bool,
-}
-
-pub fn libraries(core: &Core) -> Result<Vec<KnownLibrary>, String> {
-    let current = current_library(core);
-    Ok(settings::recent(core)?
-        .into_iter()
-        .map(|r| {
-            let is_current = current.as_ref().is_some_and(|(root, _)| *root == r.path);
-            let ident = match &current {
-                Some((_, ident)) if is_current => Some(ident.clone()),
-                _ => library::identity::read(&r.path),
-            };
-            let secret = seal::is_secret(&r.path);
-            KnownLibrary {
-                id: ident.as_ref().map(|i| i.id.clone()),
-                name: ident.map_or_else(|| library::name_of(&r.path), |i| i.name),
-                exists: r.path.is_dir(),
-                current: is_current,
-                opened: r.opened,
-                secret,
-                locked: secret && !vault::mounted(&r.path),
-                path: r.path,
-            }
-        })
-        .collect())
-}
-
-/// 開いているライブラリ。場所・ID と名前。
-pub fn current_library(core: &Core) -> Option<(PathBuf, library::identity::Identity)> {
-    let g = core.current().lock();
-    g.as_ref()
-        .map(|s| (s.lib.root().to_owned(), s.library.clone()))
-}
-
-/// 画面が読む、秘匿ライブラリの中のファイル。uri_path はパスを URL に入れたもの。開いていて解錠したライブラリの中だけを返す。
-pub fn sealed_file(core: &Core, uri_path: &str) -> Option<PathBuf> {
-    let path = PathBuf::from(crate::plugin::files::percent_decode(
-        uri_path.trim_start_matches('/'),
-    ));
-    if path
-        .components()
-        .any(|c| matches!(c, std::path::Component::ParentDir))
-    {
-        return None;
+    let root = library::canonical(dir)?;
+    if !seal::is_secret(&root) && !root.join(library::STATE_DIR).is_dir() {
+        return Err(format!(
+            "{} はライブラリではありません。新しく作るときは「作成」を使用してください",
+            root.display()
+        ));
     }
-    let root = current_library(core)?.0;
-    (path.starts_with(&root) && vault::mounted(&root)).then_some(path)
+    remember(core, &root)
 }
 
-/// CLI や外部アプリが指定したライブラリ。ID か名前で探す。secret でなければ、秘匿ライブラリはないものとして扱う。
-pub fn find_library(core: &Core, spec: &str, secret: bool) -> Result<KnownLibrary, String> {
-    let spec = spec.trim();
-    let all: Vec<KnownLibrary> = libraries(core)?
-        .into_iter()
-        .filter(|l| secret || !l.secret)
-        .collect();
-    let by_id: Vec<&KnownLibrary> = all
-        .iter()
-        .filter(|l| l.id.as_deref() == Some(spec))
-        .collect();
-    let hits = if by_id.is_empty() {
-        all.iter()
-            .filter(|l| l.id.is_some() && l.name == spec)
-            .collect()
-    } else {
-        by_id
-    };
-    match hits.as_slice() {
-        [one] => Ok((*one).clone()),
-        [] => Err(format!("ライブラリ「{spec}」が見つかりません")),
-        many => Err(format!(
-            "「{spec}」に該当するライブラリが複数あります。ID で指定するか、名前を変更してください（{}）。",
-            many.iter()
-                .map(|l| l.path.display().to_string())
-                .collect::<Vec<_>>()
-                .join("、")
-        )),
+/// 空のフォルダ dir にライブラリを作って覚える。
+pub fn create_library(core: &Core, dir: &Path, name: &str) -> Result<KnownLibrary, String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("名前を入力してください".into());
     }
-}
-
-/// 開いているライブラリの名前を変える。
-pub fn rename_library(core: &Core, name: &str) -> Result<library::identity::Identity, String> {
-    with_session(core.current(), |s| {
-        let ident = library::identity::rename(s.lib.root(), name)?;
-        s.library = ident.clone();
-        Ok(ident)
-    })
-}
-
-pub fn switch_library(core: &Core, path: PathBuf) -> Result<(), String> {
-    if !path.is_dir() {
-        return Err(format!("{} が見つかりません", path.display()));
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let root = library::canonical(dir)?;
+    if std::fs::read_dir(&root).map_or(true, |mut rd| rd.next().is_some()) {
+        return Err(format!("{} は空のフォルダではありません", root.display()));
     }
-    settings::set_library(core, &path)
+    library::identity::ensure(&root)?;
+    library::identity::rename(&root, name)?;
+    remember(core, &root)
 }
 
-/// 履歴から消す。秘匿ライブラリなら、この PC に保存した鍵も消す。
-pub fn forget_library(core: &Core, path: PathBuf) -> Result<(), String> {
-    seal::forget(&path)?;
-    settings::forget(core, &path)
-}
-
-/// 空のフォルダ dir に秘匿ライブラリを作り、開くライブラリにする。
+/// 空のフォルダ dir に秘匿ライブラリを作って覚える。
 pub fn create_secret_library(
     core: &Core,
     dir: &Path,
     name: &str,
     password: &str,
     keep: bool,
-) -> Result<(), String> {
+) -> Result<KnownLibrary, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("名前を入力してください".into());
@@ -543,24 +504,168 @@ pub fn create_secret_library(
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let root = library::canonical(dir)?;
     seal::create(&root, name, password, keep)?;
-    settings::set_library(core, &root)
+    remember(core, &root)
 }
 
-/// 開くライブラリが鍵のない秘匿ライブラリなら、その名前。
-pub fn locked_library(core: &Core) -> Result<Option<String>, String> {
-    let root = library::canonical(&library_root(core)?)?;
-    if !seal::is_secret(&root) || vault::mounted(&root) {
-        return Ok(None);
+pub fn rename_library(
+    core: &Core,
+    id: &str,
+    name: &str,
+) -> Result<library::identity::Identity, String> {
+    if let Some(at) = core.opened(id) {
+        return with_session(at.current(), |s| {
+            let ident = library::identity::rename(s.lib.root(), name)?;
+            s.library = ident.clone();
+            Ok(ident)
+        });
     }
-    Ok(Some(
-        seal::header(&root)?.map_or_else(|| library::name_of(&root), |h| h.name),
-    ))
+    library::identity::rename(&library_path(core, id)?, name)
 }
 
-/// 開くライブラリの鍵を、パスワードで開く。keep なら鍵をこの PC に保存する。
-pub fn unlock_library(core: &Core, password: &str, keep: bool) -> Result<(), String> {
-    let root = library::canonical(&library_root(core)?)?;
-    seal::unlock(&root, password, keep)
+/// 覚えているものから外す。秘匿ライブラリなら、この PC に保存した鍵も消す。
+pub fn forget_library(core: &Core, id: &str) -> Result<(), String> {
+    let path = library_path(core, id)?;
+    if is_open(core, id) {
+        close_library(core, id)?;
+    }
+    seal::forget(&path)?;
+    settings::update_libraries(core, |list| list.retain(|k| k.id != id))?;
+    known(core).map(drop)
+}
+
+/// 秘匿ライブラリの鍵を、パスワードで開く。keep なら鍵をこの PC に保存する。
+pub fn unlock_library(core: &Core, id: &str, password: &str, keep: bool) -> Result<(), String> {
+    seal::unlock(&library_path(core, id)?, password, keep)
+}
+
+/// 覚えているライブラリを開く。もう開いていれば何もしない。
+pub fn open_library(core: &Core, id: &str) -> Result<(), String> {
+    let root = library::canonical(&library_path(core, id)?)?;
+    open_at(&core.at(id), &root)?;
+    let opened = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_millis() as f64);
+    settings::update_libraries(core, |list| {
+        if let Some(k) = list.iter_mut().find(|k| k.id == id) {
+            k.open = true;
+            k.opened = opened;
+        }
+    })?;
+    known(core).map(drop)
+}
+
+/// 閉じるときに裏の処理を待つ長さ。
+const CLOSE_WAIT: Duration = Duration::from_secs(10);
+
+/// 開いているライブラリを閉じる。秘匿ライブラリは鍵も手放す。
+pub fn close_library(core: &Core, id: &str) -> Result<(), String> {
+    let Some(at) = core.opened(id) else {
+        return Ok(());
+    };
+    let root = root_of(at.current())?;
+    crate::notes::flush(&at);
+    close_notes(&at);
+    if !crate::session::close(&at, CLOSE_WAIT) {
+        return Err("実行中の処理が完了しないため、ライブラリを閉じられませんでした".into());
+    }
+    if vault::mounted(&root) {
+        seal::lock(&root);
+    }
+    unlock_root(&root);
+    // 裏の処理はライブラリを分けずに止めるので、ほかのライブラリの作りかけを頼み直す
+    for other in core.libraries() {
+        resume(&other);
+    }
+    settings::update_libraries(core, |list| {
+        if let Some(k) = list.iter_mut().find(|k| k.id == id) {
+            k.open = false;
+        }
+    })
+}
+
+/// 裏の処理を止めたあとで、まだ作っていないサムネイル・inspect・AI のベクトルを頼み直す。core は 1 つのライブラリに絞ったもの。
+fn resume(core: &Core) {
+    let Ok((plugins, cache, thumbs, mut items)) = with_session(core.current(), |s| {
+        Ok((
+            Arc::clone(&s.plugins),
+            s.lib.cache(),
+            s.thumbs.clone(),
+            s.lib.snapshot()?.items,
+        ))
+    }) else {
+        return;
+    };
+    let since = std::time::SystemTime::now();
+    let job = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
+    let all_found = job.2;
+    spawn_thumbs(core, &plugins, &cache, &thumbs, job, all_found, since);
+    crate::plugin::inspect::plan(core);
+    if settings::auto_tag(core).unwrap_or(false) {
+        content::collect(core, &plugins, &items, &thumbs);
+    }
+}
+
+/// 開いているライブラリの ID・名前・数。
+pub fn info(core: &Core, id: &str) -> Result<Value, String> {
+    let at = core
+        .opened(id)
+        .ok_or_else(|| format!("ID「{id}」のライブラリは開かれていません"))?;
+    crate::ops::library_info(&at)
+}
+
+/// 素材のファイルとサムネイルの場所。
+pub fn asset_paths(core: &Core, lib: &str, id: &str) -> Result<(PathBuf, Option<PathBuf>), String> {
+    let at = core
+        .opened(lib)
+        .ok_or_else(|| format!("ID「{lib}」のライブラリは開かれていません"))?;
+    with_session(at.current(), |s| {
+        let (path, _, _) = s.lib.file(id)?;
+        let path = path.to_owned();
+        let thumb = s.lib.stored(id)?.and_then(|it| it.thumb);
+        Ok((path, thumb))
+    })
+}
+
+/// 前に終えたときに開いていたライブラリを開き直す。鍵のない秘匿ライブラリは開かない。
+pub fn reopen_remembered(core: &Core) {
+    #[cfg(debug_assertions)]
+    if settings::libraries(core).is_ok_and(|l| l.is_empty())
+        || std::env::var_os("PATCHOULI_LIBRARY").is_some()
+    {
+        let dir = crate::session::dev_path("PATCHOULI_LIBRARY", "dev-library");
+        match add_library(core, &dir) {
+            Ok(l) => {
+                let _ = settings::update_libraries(core, |list| {
+                    if let Some(k) = list.iter_mut().find(|k| k.id == l.id) {
+                        k.open = true;
+                    }
+                });
+            }
+            Err(e) => log::warn!("開発用のライブラリを覚えられない: {e}"),
+        }
+    }
+    let list = match known(core) {
+        Ok(l) => l,
+        Err(e) => {
+            log::warn!("覚えているライブラリを読めない: {e}");
+            return;
+        }
+    };
+    let remembered: Vec<String> = settings::libraries(core)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|k| k.open)
+        .map(|k| k.id)
+        .collect();
+    for l in list.iter().filter(|l| remembered.contains(&l.id)) {
+        if !l.exists || (l.secret && l.locked && !seal::unlock_remembered(&l.path).unwrap_or(false))
+        {
+            continue;
+        }
+        if let Err(e) = open_library(core, &l.id) {
+            log::warn!("ライブラリ「{}」を開けない: {e}", l.name);
+        }
+    }
 }
 
 /// 書き終えた項目。external は、アプリの外で変わっていたため本文などを書かずに読み直したとき。
@@ -616,7 +721,7 @@ pub fn relinked(core: &Core, cur: &Current, id: &str) -> Result<(), String> {
         items,
         ..library::Changes::default()
     };
-    core.emit("library-changed", &changes);
+    core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     if !jobs.is_empty() {
         let core = core.clone();
         let core = core.clone();
@@ -654,7 +759,7 @@ pub fn rename_item(core: &Core, id: String, name: String) -> Result<StoredItem, 
             items: renamed,
             ..library::Changes::default()
         };
-        core.emit("library-changed", &changes);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
     if old != it.name {
         hooks::queue(core, HookEvent::Edited, std::slice::from_ref(&id));
@@ -683,7 +788,7 @@ pub fn sync_note(core: &Core, id: String, base: String, body: String) -> Result<
             items: vec![copy.clone()],
             ..library::Changes::default()
         };
-        core.emit("library-changed", &changes);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
     Ok(synced)
 }
@@ -719,7 +824,7 @@ pub fn delete_items(core: &Core, ids: Vec<String>) -> Result<Vec<Deleted>, Strin
     let cur = core.current();
     let done = with(cur, |l| Ok(l.delete_items(&ids)))?;
     if done.iter().any(|d| matches!(d, Deleted::Moved { .. })) {
-        core.emit("trash-changed", ());
+        core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     }
     Ok(done)
 }
@@ -758,9 +863,9 @@ pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>
             items: items.clone(),
             ..library::Changes::default()
         };
-        core.emit("library-changed", &changes);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
-    core.emit("trash-changed", ());
+    core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     if !jobs.is_empty() {
         let core = core.clone();
         background::spawn(&crate::thumb::WORK, move || {
@@ -777,9 +882,9 @@ pub fn restore_trashed(core: &Core, keys: Vec<String>) -> Result<Vec<StoredItem>
 /// 削除済みのものを OS のごみ箱へ移す。keys が None ならすべて移す。
 pub fn purge_trashed(core: &Core, keys: Option<Vec<String>>) -> Result<(), String> {
     let purge = with(core.current(), |l| l.start_purge(keys.as_deref()))?;
-    core.emit("trash-changed", ());
+    core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     let r = background::run(&trash::WORK, || purge.run());
-    core.emit("trash-changed", ());
+    core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     r
 }
 
@@ -806,13 +911,6 @@ pub fn open_history(core: &Core) -> Result<Vec<String>, String> {
 pub fn save_open_history(core: &Core, ids: Vec<String>) -> Result<(), String> {
     let cur = core.current();
     with(cur, |l| l.save_open_history(&ids))
-}
-
-pub fn save_tabs(core: &Core, tabs: serde_json::Map<String, Value>) -> Result<(), String> {
-    let (root, library) = with_session(core.current(), |s| {
-        Ok((s.lib.root().to_owned(), s.library.id.clone()))
-    })?;
-    workspace::save_tabs(core, &root, &library, &tabs)
 }
 
 pub fn create_note(core: &Core, name: String, place: Place) -> Result<StoredItem, String> {

@@ -207,7 +207,7 @@ pub fn apply_ran(core: &Core, cur: &Current, ids: &[String], ran: Ran) -> Result
             items: changed,
             ..library::Changes::default()
         };
-        core.emit("library-changed", &changes);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
     Ok(out)
 }
@@ -288,7 +288,7 @@ pub fn add_created(
             items: out.added.clone(),
             ..library::Changes::default()
         };
-        core.emit("library-changed", &changes);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
     if out.failed.is_empty() {
         Ok(out.added)
@@ -376,7 +376,8 @@ fn edit_item(lib: &mut Library, ids: &[String], plugin: &str, a: Action) -> Resu
 
 /// export で用意したファイルを、聞いた保存先へ写す。やめたときは None。
 fn export_file(core: &Core, from: &Path, name: &str) -> Result<Option<PathBuf>, String> {
-    let Some(to) = core.host().save_file(name) else {
+    let _ = (core, from, name);
+    let Some(to) = None::<PathBuf> else {
         return Ok(None);
     };
     std::fs::copy(from, &to)
@@ -435,7 +436,8 @@ pub fn export_data(core: &Core, raw: Raw) -> Result<Option<PathBuf>, String> {
         .ok_or("ファイル名が指定されていません")?
         .map_err(|e| format!("name の読み込みに失敗しました：{e}"))?;
     library::check_name(&name)?;
-    let Some(to) = core.host().save_file(&name) else {
+    let _ = core;
+    let Some(to) = None::<PathBuf> else {
         return Ok(None);
     };
     std::fs::write(&to, raw.body)

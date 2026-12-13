@@ -1,0 +1,225 @@
+//! つないでいる口の一覧と、コアからの知らせの配り先。
+
+use std::collections::HashSet;
+use std::io::Write;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+
+use interprocess::local_socket::Stream;
+use patchouli_proto::{ClientKind, EVENT_METHOD, Event, event};
+use serde_json::{Value, json};
+
+use crate::grants;
+
+/// 名乗った口。
+#[derive(Debug, Clone)]
+pub struct Who {
+    pub key: String,
+    pub name: String,
+    pub kind: ClientKind,
+}
+
+impl Who {
+    pub fn window(&self) -> bool {
+        self.kind == ClientKind::Window
+    }
+}
+
+#[derive(Default)]
+pub struct State {
+    pub who: Option<Who>,
+    pub subs: HashSet<String>,
+    /// 名乗りで指定した、ライブラリを指定しない操作の既定のライブラリ
+    pub library: Option<String>,
+    /// コアの窓で切った
+    pub cut: bool,
+}
+
+pub struct Conn {
+    pub id: u64,
+    stream: Stream,
+    write: Mutex<()>,
+    pub pid: Option<u32>,
+    /// 秘匿ライブラリの中身を 127.0.0.1 で渡すときの合言葉
+    pub token: String,
+    state: Mutex<State>,
+}
+
+impl Conn {
+    pub fn stream(&self) -> &Stream {
+        &self.stream
+    }
+
+    pub fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn who(&self) -> Option<Who> {
+        self.state().who.clone()
+    }
+
+    /// 1 行を送る。書き終えるまで、ほかの書き込みを待たせる。
+    pub fn send(&self, msg: &Value) -> bool {
+        let _w = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut s = &self.stream;
+        s.write_all(format!("{msg}\n").as_bytes()).is_ok()
+    }
+
+    pub fn event(&self, name: &str, library: Option<&str>, data: Value) -> bool {
+        let e = Event {
+            event: name.to_owned(),
+            library: library.map(str::to_owned),
+            data,
+        };
+        self.send(&json!({ "jsonrpc": "2.0", "method": EVENT_METHOD, "params": e }))
+    }
+
+    /// この口に届けてよい知らせか。
+    fn wants(&self, name: &str, library: Option<&str>) -> bool {
+        let st = self.state();
+        let Some(who) = &st.who else { return false };
+        if who.window() {
+            return true;
+        }
+        if !st.subs.contains(name) {
+            return false;
+        }
+        match library {
+            None => true,
+            Some(lib) => grants::sees(&who.key, lib),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Quit {
+    /// 裏の処理が終わるのを待つ
+    Wait,
+    /// 裏の処理を止めて終える
+    Stop,
+}
+
+pub struct Inner {
+    conns: Mutex<Vec<Arc<Conn>>>,
+    next: AtomicU64,
+    quit: Mutex<Option<Quit>>,
+    quitting: Condvar,
+}
+
+#[derive(Clone)]
+pub struct Hub(Arc<Inner>);
+
+impl Hub {
+    pub fn new() -> Hub {
+        Hub(Arc::new(Inner {
+            conns: Mutex::default(),
+            next: AtomicU64::new(1),
+            quit: Mutex::new(None),
+            quitting: Condvar::new(),
+        }))
+    }
+
+    fn conns(&self) -> MutexGuard<'_, Vec<Arc<Conn>>> {
+        self.0.conns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn add(&self, stream: Stream, pid: Option<u32>) -> Arc<Conn> {
+        let c = Arc::new(Conn {
+            id: self.0.next.fetch_add(1, Ordering::Relaxed),
+            stream,
+            write: Mutex::new(()),
+            pid,
+            token: uuid::Uuid::new_v4().simple().to_string(),
+            state: Mutex::default(),
+        });
+        self.conns().push(Arc::clone(&c));
+        c
+    }
+
+    pub fn remove(&self, id: u64) {
+        self.conns().retain(|c| c.id != id);
+    }
+
+    pub fn all(&self) -> Vec<Arc<Conn>> {
+        self.conns().clone()
+    }
+
+    pub fn by_token(&self, token: &str) -> Option<Arc<Conn>> {
+        self.conns().iter().find(|c| c.token == token).cloned()
+    }
+
+    /// 名乗った口のうち、key のもの。
+    pub fn of_key(&self, key: &str) -> Vec<Arc<Conn>> {
+        self.conns()
+            .iter()
+            .filter(|c| c.who().is_some_and(|w| w.key == key))
+            .cloned()
+            .collect()
+    }
+
+    pub fn windows(&self) -> Vec<Arc<Conn>> {
+        self.conns()
+            .iter()
+            .filter(|c| c.who().is_some_and(|w| w.window()))
+            .cloned()
+            .collect()
+    }
+
+    /// 知らせを、受け取れる口に配る。
+    pub fn broadcast(&self, name: &str, library: Option<&str>, data: Value) {
+        for c in self.all() {
+            if c.wants(name, library) {
+                c.event(name, library, data.clone());
+            }
+        }
+    }
+
+    /// コアの窓だけに送る。
+    pub fn to_windows(&self, name: &str, data: Value) -> bool {
+        let mut sent = false;
+        for c in self.windows() {
+            sent |= c.event(name, None, data.clone());
+        }
+        sent
+    }
+
+    /// name を購読しているアプリがあるか。
+    pub fn subscribed(&self, name: &str) -> bool {
+        self.all().iter().any(|c| {
+            let st = c.state();
+            st.who.as_ref().is_some_and(|w| !w.window()) && st.subs.contains(name)
+        })
+    }
+
+    pub fn quit(&self, mode: Quit) {
+        *self.0.quit.lock().unwrap_or_else(PoisonError::into_inner) = Some(mode);
+        self.0.quitting.notify_all();
+    }
+
+    pub fn wait_quit(&self) -> Quit {
+        let mut q = self.0.quit.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            if let Some(m) = *q {
+                return m;
+            }
+            q = self
+                .0
+                .quitting
+                .wait(q)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+}
+
+/// コアからの知らせを、つないでいる口に配る。
+pub struct PipeHost(pub Hub);
+
+impl patchouli_core::Host for PipeHost {
+    fn emit(&self, name: &str, library: Option<&str>, payload: Value) {
+        if name == event::NOTICE {
+            crate::notices::post(&self.0, payload);
+            return;
+        }
+        self.0.broadcast(name, library, payload);
+    }
+}

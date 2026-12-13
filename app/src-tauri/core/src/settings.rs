@@ -1,7 +1,7 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, PoisonError};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -10,16 +10,14 @@ use crate::Core;
 use crate::library::{read_json, write_json};
 
 const FILE: &str = "settings.json";
-const LIBRARY: &str = "library";
-const RECENT: &str = "recent";
+const LIBRARIES: &str = "libraries";
 const DEVELOPER: &str = "developer";
 const AUTO_TAG: &str = "autoTag";
 const TAG_SUGGEST: &str = "tagSuggest";
 const CONTENT_SEARCH: &str = "contentSearch";
 const DEVICE: &str = "device";
-const APP: &str = "app";
+const CORE: &str = "core";
 const REMOTE: &str = "remote";
-const WINDOW_BACKGROUND: &str = "windowBackground";
 
 /// タグの候補の扱い。auto は選択済みの候補をそのまま付け、confirm は分類の確認に出す。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -31,13 +29,27 @@ pub enum TagSuggest {
     Off,
 }
 
-fn path(core: &Core) -> Result<PathBuf, String> {
+/// 設定のファイル。
+pub fn file(core: &Core) -> PathBuf {
     if cfg!(debug_assertions) {
-        return Ok(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../example/dev-settings.json")
-        );
+        return PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../example/dev-settings.json");
     }
-    Ok(core.paths().config.join(FILE))
+    core.paths().config.join(FILE)
+}
+
+fn path(core: &Core) -> Result<PathBuf, String> {
+    Ok(file(core))
+}
+
+/// 最後にコアが書いた中身。外で書き換えたかを見分ける。
+static WRITTEN: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+
+/// いまのファイルの中身が、最後にコアが書いたものと同じか。
+pub fn written_by_core(core: &Core) -> bool {
+    let now = std::fs::read(file(core)).ok();
+    let w = WRITTEN.lock().unwrap_or_else(PoisonError::into_inner);
+    w.is_some() && *w == now
 }
 
 fn read(core: &Core) -> Result<Map<String, Value>, String> {
@@ -49,7 +61,9 @@ fn write(core: &Core, m: &Map<String, Value>) -> Result<(), String> {
     if let Some(d) = p.parent() {
         std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
     }
-    write_json(&p, m)
+    write_json(&p, m)?;
+    *WRITTEN.lock().unwrap_or_else(PoisonError::into_inner) = std::fs::read(&p).ok();
+    Ok(())
 }
 
 /// 読んでから書くまでのあいだに、ほかの書き換えが入らないようにする。
@@ -73,68 +87,43 @@ fn set(core: &Core, key: &str, value: impl Serialize) -> Result<(), String> {
     })
 }
 
-pub fn library(core: &Core) -> Result<Option<PathBuf>, String> {
-    Ok(read(core)?
-        .get(LIBRARY)
-        .and_then(Value::as_str)
-        .map(PathBuf::from))
-}
-
-pub fn set_library(core: &Core, dir: &Path) -> Result<(), String> {
-    set(core, LIBRARY, dir.to_string_lossy())
-}
-
+/// 覚えているライブラリ 1 つ。
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Recent {
+pub struct KnownEntry {
+    pub id: String,
     pub path: PathBuf,
-    pub opened: f64,
+    /// 最後に開いた時刻（ミリ秒）
     #[serde(default)]
-    pub plugins: Vec<String>,
+    pub opened: f64,
+    /// 開いている。コアを起動したときに開き直す
+    #[serde(default)]
+    pub open: bool,
 }
 
-pub fn recent(core: &Core) -> Result<Vec<Recent>, String> {
-    Ok(read(core)?
-        .get(RECENT)
+fn libraries_of(m: &Map<String, Value>) -> Vec<KnownEntry> {
+    m.get(LIBRARIES)
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default())
+        .unwrap_or_default()
 }
 
-fn update_recent(core: &Core, f: impl FnOnce(&mut Vec<Recent>)) -> Result<(), String> {
+/// 覚えているライブラリ。最後に開いた順。
+pub fn libraries(core: &Core) -> Result<Vec<KnownEntry>, String> {
+    let mut list = libraries_of(&read(core)?);
+    list.sort_by(|a, b| b.opened.total_cmp(&a.opened));
+    Ok(list)
+}
+
+pub fn update_libraries(core: &Core, f: impl FnOnce(&mut Vec<KnownEntry>)) -> Result<(), String> {
     update(core, |m| {
-        let mut list: Vec<Recent> = m
-            .get(RECENT)
-            .cloned()
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default();
+        let mut list = libraries_of(m);
         f(&mut list);
         m.insert(
-            RECENT.into(),
+            LIBRARIES.into(),
             serde_json::to_value(list).map_err(|e| e.to_string())?,
         );
         Ok(())
     })
-}
-
-pub fn remember(core: &Core, root: &Path, plugins: Vec<String>) -> Result<(), String> {
-    let opened = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |d| d.as_millis() as f64);
-    update_recent(core, |list| {
-        list.retain(|r| r.path != root);
-        list.insert(
-            0,
-            Recent {
-                path: root.to_owned(),
-                opened,
-                plugins,
-            },
-        );
-    })
-}
-
-pub fn forget(core: &Core, root: &Path) -> Result<(), String> {
-    update_recent(core, |list| list.retain(|r| r.path != root))
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -225,53 +214,63 @@ pub enum ThumbSize {
     Large,
 }
 
-/// URL の開き方。builtin は内蔵ブラウザ（タブ）、default は既定のアプリ。
+/// エラーの知らせ（Popup）の出し方。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum LinkOpen {
-    Builtin,
+pub enum Popup {
+    /// 知らせを受け取るアプリがつないでいないときだけ、コアの窓に出す
     #[default]
-    Default,
+    Auto,
+    /// いつもコアの窓に出す
+    Always,
+    /// 出さない。コアの窓の一覧にだけ残す
+    Off,
 }
 
-/// 本体の設定。書いていない項目は既定値になる。
+/// コアの設定。書いていない項目は既定値になる。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct AppSettings {
+pub struct CoreSettings {
+    /// ログインしたときに起動する
+    pub startup: bool,
+    /// 前に起動したときのログを残す
+    pub keep_logs: bool,
+    /// debug のログも出す
+    pub log_debug: bool,
+    pub popup: Popup,
+    /// サムネイルを作るスレッドの数。0 は CPU の半分
+    pub thumb_threads: u32,
+    /// ノートの手が止まってから .md に書くまでの秒数
+    pub note_delay: u32,
     pub import_mode: ImportMode,
     pub thumb_size: ThumbSize,
     /// 外部ツールの名前 → 指定した場所
     pub command_paths: HashMap<String, PathBuf>,
-    pub link_open: LinkOpen,
     /// 波形を作る時間の上限（秒）。0 は上限なし
     pub wave_limit: u32,
-    /// ウィンドウを閉じたとき、終了せずにタスクトレイに残る
-    pub close_to_tray: bool,
     pub thumb_as_jacket: bool,
-    /// ノートを書き出すとき、リンクしている素材を「名前_assets」に入れる
-    pub export_note_assets: bool,
-    /// ノートを書き出すとき、リンクしているノートを「名前_assets」に入れる
-    pub export_linked_notes: bool,
 }
 
-impl Default for AppSettings {
+impl Default for CoreSettings {
     fn default() -> Self {
         Self {
+            startup: true,
+            keep_logs: true,
+            log_debug: false,
+            popup: Popup::default(),
+            thumb_threads: 0,
+            note_delay: 3,
             import_mode: ImportMode::default(),
             thumb_size: ThumbSize::default(),
             command_paths: HashMap::new(),
-            link_open: LinkOpen::default(),
             wave_limit: 60,
-            close_to_tray: true,
             thumb_as_jacket: true,
-            export_note_assets: true,
-            export_linked_notes: false,
         }
     }
 }
 
 /// 外から操作してくる口。key は cli・extension:{ID}・app:{名前}。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteClient {
     pub key: String,
@@ -282,6 +281,12 @@ pub struct RemoteClient {
     /// 最後につないできた時刻（ミリ秒）
     #[serde(default)]
     pub last: f64,
+    /// 見せるライブラリの ID
+    #[serde(default)]
+    pub libraries: Vec<String>,
+    /// libraries のうち、見せる秘匿ライブラリの ID
+    #[serde(default)]
+    pub secret: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -311,7 +316,7 @@ fn remote_of(m: &Map<String, Value>) -> Remote {
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default();
     for c in &mut r.clients {
-        c.permissions = crate::ops::list::known_remote(&c.permissions);
+        c.permissions = patchouli_proto::known_permissions(&c.permissions);
     }
     r
 }
@@ -335,36 +340,76 @@ pub fn update_remote<T>(
     })
 }
 
-pub fn app_settings(core: &Core) -> Result<AppSettings, String> {
+pub fn core_settings(core: &Core) -> Result<CoreSettings, String> {
     Ok(read(core)?
-        .get(APP)
+        .get(CORE)
         .cloned()
         .and_then(|v| serde_json::from_value(v).ok())
         .unwrap_or_default())
 }
 
-pub fn set_app_settings(core: &Core, s: &AppSettings) -> Result<(), String> {
-    set(core, APP, s)
+/// patch に書いた項目だけを変える。サムネイルの大きさを変えたときは、開いているライブラリのサムネイルを作り直す。
+pub fn set_core_settings(core: &Core, patch: &Value) -> Result<(), String> {
+    let Value::Object(patch) = patch else {
+        return Err("patch はオブジェクトで指定してください".into());
+    };
+    let before = core_settings(core)?;
+    let mut v = serde_json::to_value(&before).map_err(|e| e.to_string())?;
+    for (k, x) in patch {
+        if v.get(k).is_none() {
+            return Err(format!("設定「{k}」はありません"));
+        }
+        v[k] = x.clone();
+    }
+    let next: CoreSettings =
+        serde_json::from_value(v).map_err(|e| format!("設定の値が正しくありません：{e}"))?;
+    set(core, CORE, &next)?;
+    apply(&next);
+    if before.thumb_size != next.thumb_size {
+        for at in core.libraries() {
+            if let Err(e) = crate::tidy::clear_thumbs(&at) {
+                log::warn!("サムネイルを作り直せない: {e}");
+            }
+        }
+    }
+    Ok(())
+}
+
+static KEEP_LOGS: AtomicBool = AtomicBool::new(true);
+static LOG_DEBUG: AtomicBool = AtomicBool::new(false);
+static STARTUP: AtomicBool = AtomicBool::new(true);
+
+pub fn keep_logs() -> bool {
+    KEEP_LOGS.load(Ordering::Relaxed)
+}
+
+pub fn log_debug() -> bool {
+    LOG_DEBUG.load(Ordering::Relaxed)
+}
+
+pub fn startup(_core: &Core) -> bool {
+    STARTUP.load(Ordering::Relaxed)
 }
 
 /// 設定を、動いている処理に効かせる。
-pub fn apply(s: &AppSettings) {
+pub fn apply(s: &CoreSettings) {
+    KEEP_LOGS.store(s.keep_logs, Ordering::Relaxed);
+    LOG_DEBUG.store(s.log_debug, Ordering::Relaxed);
+    STARTUP.store(s.startup, Ordering::Relaxed);
     crate::thumb::set_large(s.thumb_size == ThumbSize::Large);
+    crate::thumb::set_threads(s.thumb_threads);
     crate::plugin::commands::set_fixed(s.command_paths.clone());
 }
 
-/// ページが描かれるまでウィンドウに塗る色（CSS の色）。最後に使っていた背景色を覚えておく。
-pub fn window_background(core: &Core) -> Option<String> {
-    read(core)
-        .ok()?
-        .get(WINDOW_BACKGROUND)?
-        .as_str()
-        .map(str::to_owned)
+/// 設定のファイルを読んで効かせる。
+pub fn load(core: &Core) {
+    match core_settings(core) {
+        Ok(s) => apply(&s),
+        Err(e) => log::warn!("設定を読めない: {e}"),
+    }
 }
 
-pub fn set_window_background(core: &Core, color: &str) -> Result<(), String> {
-    if read(core)?.get(WINDOW_BACKGROUND).and_then(Value::as_str) == Some(color) {
-        return Ok(());
-    }
-    set(core, WINDOW_BACKGROUND, color)
+/// 外で書き換えた設定を読み直す。
+pub fn reload(core: &Core) {
+    load(core);
 }

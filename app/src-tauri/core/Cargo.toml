@@ -34,6 +34,8 @@ lofty = { version = "0.25.5" }
 arboard = "3.7.0"
 url = "2.5.8"
 patchouli-media = { version = "0.1.0", path = "media" }
+patchouli-proto = { version = "0.1.0", path = "proto" }
+patchouli-rules = { version = "0.1.0", path = "rules" }
 keyring = "4.2.0"
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 similar = "3.2.1"
@@ -44,6 +46,7 @@ llama-cpp-sys-2 = { git = "https://github.com/utilityai/llama-cpp-rs", rev = "fe
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 age = "0.12.1"
 aes-siv = "0.8.0"
+yrs = "0.28"
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61.2", features = [

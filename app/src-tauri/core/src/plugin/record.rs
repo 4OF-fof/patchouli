@@ -63,8 +63,9 @@ const KEY: &str = "plugins";
 const DEV_KEY: &str = "devPlugins";
 const CHOICES_KEY: &str = "pluginChoices";
 
-pub fn path(root: &Path) -> PathBuf {
-    root.join(".patchouli").join("library.json")
+/// home はプラグインの置き場（plugin::api::plugin_home）。
+pub fn path(home: &Path) -> PathBuf {
+    home.join("plugins.json")
 }
 
 impl Record {
@@ -89,7 +90,7 @@ impl Record {
         })
     }
 
-    /// library.json の plugins・devPlugins・pluginChoices だけを書き換える。ほかのもの（ピン留めなど）は残す。
+    /// plugins・devPlugins・pluginChoices だけを書き換える。
     pub fn write(&self, path: &Path) -> Result<(), String> {
         if let Some(d) = path.parent() {
             crate::store::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
@@ -136,10 +137,7 @@ pub struct Stored {
 
 pub fn stored_path(root: &Path, id: &str) -> Result<PathBuf, String> {
     super::install::check_id(id)?;
-    Ok(root
-        .join(".patchouli")
-        .join("plugins")
-        .join(format!("{id}.json")))
+    Ok(root.join("data").join(format!("{id}.json")))
 }
 
 impl Stored {

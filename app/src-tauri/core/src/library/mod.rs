@@ -1,7 +1,6 @@
 pub mod api;
 pub mod cache;
 pub mod cover;
-pub mod export;
 pub mod folder;
 pub mod identity;
 pub mod import;
@@ -1522,6 +1521,39 @@ impl Library {
         logged(self.cache.update(std::slice::from_ref(&row), &[]));
         self.reprint([parent]);
         Ok(row.item)
+    }
+
+    /// フォルダを .meta と一緒に place へ移す。中の項目は、次に突き合わせたときに読み直す。
+    pub fn move_folder(&mut self, id: &str, place: &Place) -> Result<(), String> {
+        let (f, from) = self.folder(id)?;
+        let (dir, _) = self.place_dir(place)?;
+        if dir.starts_with(&from) {
+            return Err(format!(
+                "フォルダ「{}」を自分の中には移動できません",
+                f.name
+            ));
+        }
+        let name = from.file_name().ok_or("フォルダ名がありません")?;
+        let to = dir.join(name);
+        if to == from {
+            return Ok(());
+        }
+        if store::exists(&to) {
+            return Err(format!(
+                "「{}」に同じ名前のフォルダ（{}）があるため、移動できません",
+                self.place_name(&dir),
+                f.name
+            ));
+        }
+        store::rename(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+        let meta = meta_path(&from);
+        if store::exists(&meta)
+            && let Err(e) = store::rename(&meta, &meta_path(&to))
+        {
+            let _ = store::rename(&to, &from);
+            return Err(format!("{}: {e}", meta.display()));
+        }
+        Ok(())
     }
 
     /// フォルダと .meta の名前を変える。中の項目は、次に突き合わせたときに読み直す。

@@ -1,24 +1,28 @@
-//! ログイン時の自動起動。状態は OS の登録をそのまま使う。
+//! ログイン時の自動起動と、アプリがコアを見つけるための場所の登録。
+//! 自動起動はインストールした直後から有効にし、設定の startup で切れる。
 
-/// 自動起動を扱えない OS では None を返す。
-#[tauri::command]
-pub(crate) async fn startup_enabled() -> Option<bool> {
-    platform::enabled()
-}
+use patchouli_core::{Core, settings};
 
-#[tauri::command]
-pub(crate) async fn set_startup(on: bool) -> Result<(), String> {
-    platform::set(on)
+/// 設定に合わせて登録し直す。コアの場所も書いておく。
+pub fn sync(core: &Core) {
+    platform::register_path();
+    let on = settings::startup(core);
+    if platform::enabled() != Some(on)
+        && let Err(e) = platform::set(on)
+    {
+        log::warn!("{e}");
+    }
 }
 
 #[cfg(windows)]
 mod platform {
     use std::io::ErrorKind;
 
+    use patchouli_proto::IDENT;
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_SET_VALUE};
 
-    use crate::shell::tray::BACKGROUND;
+    use crate::STARTUP_ARG;
 
     const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
     const APPROVED: &str =
@@ -32,7 +36,23 @@ mod platform {
 
     fn command() -> Result<String, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        Ok(format!("\"{}\" {BACKGROUND}", exe.display()))
+        Ok(format!("\"{}\" {STARTUP_ARG}", exe.display()))
+    }
+
+    /// アプリは HKCU\Software\<IDENT> の Path からコアを見つけて起こす。
+    pub fn register_path() {
+        let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|p| p.to_owned()))
+        else {
+            return;
+        };
+        let r = RegKey::predef(HKEY_CURRENT_USER)
+            .create_subkey(format!(r"Software\{IDENT}"))
+            .and_then(|(k, _)| k.set_value("Path", &dir.to_string_lossy().into_owned()));
+        if let Err(e) = r {
+            log::warn!("コアの場所を登録できない: {e}");
+        }
     }
 
     pub fn enabled() -> Option<bool> {
@@ -73,6 +93,8 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
+    pub fn register_path() {}
+
     pub fn enabled() -> Option<bool> {
         None
     }

@@ -74,9 +74,7 @@ pub fn ensure_core(limit: Duration) -> Result<(), String> {
 /// コアが待ち受けているか。
 pub fn running() -> bool {
     use interprocess::local_socket::{Stream, prelude::*};
-    crate::pipe_name()
-        .and_then(Stream::connect)
-        .is_ok()
+    crate::pipe_name().and_then(Stream::connect).is_ok()
 }
 
 /// 親から切り離して起こす。
@@ -91,7 +89,16 @@ pub fn spawn(exe: &Path, args: &[&str]) -> std::io::Result<()> {
         use std::os::windows::process::CommandExt;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        c.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+        // 呼んだものがジョブに入っていると（ブラウザが起こした Native Messaging のホストなど）、ジョブと一緒に終わらされる。
+        // 切り離しを許さないジョブでは失敗するので、そのときは切り離さずに起こす
+        c.creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB);
+        if let Ok(child) = c.spawn() {
+            drop(child);
+            return Ok(());
+        }
+        c.creation_flags(flags);
     }
     c.spawn().map(drop)
 }

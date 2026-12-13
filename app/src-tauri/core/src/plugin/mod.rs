@@ -175,7 +175,7 @@ pub enum Slot {
     Folder,
 }
 
-const SLOTS: [Slot; 6] = [
+pub const SLOTS: [Slot; 6] = [
     Slot::Files,
     Slot::Links,
     Slot::Kinds,

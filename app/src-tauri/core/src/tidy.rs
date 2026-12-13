@@ -1,89 +1,33 @@
-use std::collections::HashSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::plugin::Manifest;
-use crate::plugin::api::{plugin_ids, plugin_places, remove_plugins};
-use crate::session::{self, cache_dir, root_of};
+use crate::Core;
+use crate::session::{cache_dir, root_of};
 use crate::store;
-use crate::{Core, settings};
 
 pub fn cache_usage(core: &Core) -> Result<Usage, String> {
     let root = root_of(core.current())?;
     Ok(usage(&cache_dir(core, &root), &root))
 }
 
+/// core のライブラリのキャッシュを消す。消すあいだは閉じ、消し終えたら開き直す。core は 1 つのライブラリに絞ったもの。
 pub fn clear_cache(core: &Core, kind: Kind) -> Result<(), String> {
+    let id = core
+        .library_id()
+        .ok_or("ライブラリが指定されていません")?
+        .to_owned();
     let root = root_of(core.current())?;
-    let unused = match kind {
-        Kind::All => unused_plugins_of(core)?,
-        _ => Vec::new(),
-    };
-    close_for_clearing(core)?;
-    clear(&cache_dir(core, &root), &root, kind)?;
-    remove_plugins(core, unused)
+    let whole = core.whole();
+    crate::library::api::close_library(&whole, &id)?;
+    let cleared = clear(&cache_dir(core, &root), &root, kind);
+    crate::library::api::open_library(&whole, &id)?;
+    cleared
 }
 
-fn close_for_clearing(core: &Core) -> Result<(), String> {
-    if session::close(core, std::time::Duration::from_secs(60)) {
-        Ok(())
-    } else {
-        Err("実行中の処理が完了しないため、キャッシュを削除できませんでした".into())
-    }
-}
-
-/// サムネイルの大きさを変えたときは、作り直すためにサムネイルのキャッシュを消す。
-pub fn set_app_settings(core: &Core, s: settings::AppSettings) -> Result<(), String> {
-    let before = settings::app_settings(core)?;
-    let root = if before.thumb_size != s.thumb_size {
-        let root = root_of(core.current())?;
-        close_for_clearing(core)?;
-        Some(root)
-    } else {
-        None
-    };
-    settings::set_app_settings(core, &s)?;
-    settings::apply(&s);
-    if let Some(root) = root {
-        clear(&cache_dir(core, &root), &root, Kind::Thumbs)?;
-    }
-    Ok(())
-}
-
-pub fn unused_plugins_of(core: &Core) -> Result<Vec<(Unused, PathBuf)>, String> {
-    let current = root_of(core.current()).ok();
-    let recent = settings::recent(core)?;
-    let mut out = Vec::new();
-    for (dir, users) in plugin_places(core, current.as_deref(), &recent)? {
-        let used: HashSet<String> = users
-            .iter()
-            .flat_map(|u| {
-                plugin_ids(u).unwrap_or_else(|| {
-                    recent
-                        .iter()
-                        .find(|r| &r.path == u)
-                        .map(|r| r.plugins.clone())
-                        .unwrap_or_default()
-                })
-            })
-            .collect();
-        out.extend(unused(&dir, &used));
-    }
-    out.sort_by(|a, b| a.0.name.cmp(&b.0.name));
-    Ok(out)
-}
-
-pub fn unused_plugins(core: &Core) -> Result<Vec<Unused>, String> {
-    Ok(unused_plugins_of(core)?
-        .into_iter()
-        .map(|(u, _)| u)
-        .collect())
-}
-
-pub fn remove_unused_plugins(core: &Core) -> Result<(), String> {
-    remove_plugins(core, unused_plugins_of(core)?)
+/// サムネイルを消して作り直す。
+pub fn clear_thumbs(core: &Core) -> Result<(), String> {
+    clear_cache(core, Kind::Thumbs)
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -98,15 +42,6 @@ pub enum Kind {
 pub struct Usage {
     pub library: u64,
     pub thumbs: u64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Unused {
-    pub id: String,
-    pub name: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub version: Option<String>,
-    pub bytes: u64,
 }
 
 fn size_of(path: &Path) -> u64 {
@@ -167,33 +102,4 @@ pub fn clear(cache: &Path, root: &Path, kind: Kind) -> Result<(), String> {
         }
     }
     Ok(())
-}
-
-pub fn unused(dir: &Path, used: &HashSet<String>) -> Vec<(Unused, PathBuf)> {
-    let Ok(rd) = fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut out: Vec<(Unused, PathBuf)> = rd
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .filter_map(|e| {
-            let id = e.file_name().into_string().ok()?;
-            if id.starts_with('.') || used.contains(&id) {
-                return None;
-            }
-            let path = e.path();
-            let m = Manifest::read(&path).ok();
-            Some((
-                Unused {
-                    name: m.as_ref().map_or_else(|| id.clone(), |m| m.name.clone()),
-                    version: m.map(|m| m.version),
-                    bytes: size_of(&path),
-                    id,
-                },
-                path,
-            ))
-        })
-        .collect();
-    out.sort_by(|a, b| a.0.name.cmp(&b.0.name));
-    out
 }

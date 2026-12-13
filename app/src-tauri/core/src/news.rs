@@ -5,7 +5,7 @@ use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::Core;
-use crate::plugin::api::manage::plugin_work;
+
 use crate::session::with_session;
 
 /// 続けて変わったときに知らせる間隔。
@@ -94,27 +94,30 @@ pub(crate) fn start(core: Core) {
                 }
             };
             if p.work {
-                core.emit("work", plugin_work());
+                core.emit(patchouli_proto::event::WORK, crate::work::snapshot());
             }
-            if !p.logs.is_empty() {
-                core.emit("plugin-logs", p.logs);
+            // 値は載せない。設定には secret の値も含むため、受け取ったものが読み直す
+            if !p.logs.is_empty() || !p.settings.is_empty() || !p.data.is_empty() {
+                core.emit(
+                    patchouli_proto::event::PLUGINS_CHANGED,
+                    serde_json::json!({ "logs": p.logs, "settings": p.settings, "data": p.data }),
+                );
             }
-            // 値は載せない。設定には secret の値も含むため、受け取った画面が読み直す
-            if !p.settings.is_empty() {
-                core.emit("plugin-settings", p.settings);
-            }
-            if !p.data.is_empty() {
-                core.emit("plugin-data", p.data);
-            }
-            // 素材の ID ごとに、変わったあとの値をすべて載せる。ライブラリを切り替えたあとに届いた前のライブラリの素材は送らない
-            if !p.filters.is_empty()
-                && let Ok(cache) = with_session(core.current(), |s| Ok(s.lib.cache()))
-            {
+            // 素材の ID ごとに、変わったあとの値をすべて載せる
+            if !p.filters.is_empty() {
                 let ids: Vec<String> = p.filters.into_iter().collect();
-                match cache.item_filters(Some(&ids)) {
-                    Ok(f) if !f.is_empty() => core.emit("item-filters", f),
-                    Ok(_) => {}
-                    Err(e) => log::warn!("絞り込みの値を読めない: {e}"),
+                for at in core.libraries() {
+                    let Ok(cache) = with_session(at.current(), |s| Ok(s.lib.cache())) else {
+                        continue;
+                    };
+                    match cache.item_filters(Some(&ids)) {
+                        Ok(f) if !f.is_empty() => at.emit(
+                            patchouli_proto::event::LIBRARY_CHANGED,
+                            serde_json::json!({ "filters": f }),
+                        ),
+                        Ok(_) => {}
+                        Err(e) => log::warn!("絞り込みの値を読めない: {e}"),
+                    }
                 }
             }
             std::thread::sleep(GAP);

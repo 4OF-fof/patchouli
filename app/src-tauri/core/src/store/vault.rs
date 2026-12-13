@@ -224,6 +224,16 @@ static MOUNTED: RwLock<Vec<Arc<Vault>>> = RwLock::new(Vec::new());
 /// 一度開いてから閉じた秘匿ライブラリ。裏で動いている処理が、暗号化せずに書かないよう止める。
 static LOCKED: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
 
+/// 解錠している秘匿ライブラリの場所。
+pub fn roots() -> Vec<PathBuf> {
+    MOUNTED
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .map(|v| v.root.clone())
+        .collect()
+}
+
 /// 解錠した秘匿ライブラリ。閉じるまで、この下のパスを暗号化して読み書きする。
 pub fn mount(v: Vault) -> Arc<Vault> {
     let v = Arc::new(v);

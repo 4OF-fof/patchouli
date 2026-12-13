@@ -30,6 +30,7 @@
 | `extension` | `extension` のときの拡張機能の ID |
 | `permissions` | 求める権限。省くとすべて |
 | `libraries` | 求めるライブラリの ID。`"*"` ならすべて。省くと許可済みのものだけ |
+| `library` | params に `library` がないときに使うライブラリの ID。許可も求める。`cli` で省くと設定の既定のライブラリ |
 
 初めての口と、まだ許していないライブラリを求めた口には、コアの窓で確かめてから答える（答えるまで待つ）。`window` はコアがつないできたプロセスの実行ファイルを調べ、インストールした窓（`patchouli.exe`）でなければ断る。
 
@@ -41,11 +42,12 @@
   "version": "0.3.0",
   "permissions": ["item.read", "item.write"],
   "libraries": [{ "id": "<ID>", "name": "素材", "secret": false, "open": true, "locked": false }],
-  "methods": ["items.list", "..."]
+  "methods": ["items.list", "..."],
+  "connection": 3
 }
 ```
 
-`libraries` には許可したライブラリだけを返す。秘匿ライブラリは、見せると決めた口にだけ返す。
+`libraries` には許可したライブラリだけを返す。秘匿ライブラリは、見せると決めた口にだけ返す。`connection` はこの接続の番号で、`note.update` などの `from` と比べて自分の送ったものを見分ける。
 
 ## エラー
 
@@ -68,20 +70,32 @@
 
 項目は `items.snapshot` でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は `items.path` が返すパスから直接読む。秘匿ライブラリでは `items.path` が `http://127.0.0.1:<port>/<token>/...` の URL を返す。
 
+ノートの同時編集は Yjs で行う。本文（前置きを除く）は Y.Text `body` で、位置は UTF-16 で数える。
+
+1. `notes.join` で `{ state, peers }` を受け取り、`state`（Base64）を自分の Y.Doc に当てる。
+2. 自分の更新は `notes.update` の `update`（Base64）で送る。ほかの参加者の更新は `note.update` で届く。
+3. カーソルなどは `notes.awareness` の `state` で送る。中身はアプリどうしで決める。
+4. 閉じるときは `notes.leave`。切断したときも抜けたことになる。
+
+コアは手が止まって設定の秒数（`noteDelay`、既定 3 秒）がたったら `.md` に書く。
+
+`items.search`・`items.candidates`・`items.match` は、日の区切りに `tzOffset`（UTC からのずれ、分）と `today`（`{ weekday, day }`）を受け取る。渡さなければ UTC で数える。
+
 ## 知らせ
 
 `subscribe` で購読する。コアの窓にはすべて届く。
 
 | 名前 | data |
 | --- | --- |
-| `library.changed` | `{ revision, items, removed, folders? }` |
+| `library.changed` | `{ items, removed, folders?, state?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }` |
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
-| `thumbnail` | `{ id, thumb }` |
-| `work` | `{ id, kind, library, done, total, state }`。`state` は `running`・`done`・`failed`・`canceled` |
+| `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }` |
+| `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, hooks, checking }`。それぞれ待っているか動いている項目の ID |
 | `notice` | `{ id, level, text, count, section }` |
-| `note.update` | `{ id, update }` |
-| `note.awareness` | `{ id, client, name, color, state }` |
+| `note.update` | `{ id, from, update }`。`update` は Yjs の更新（Base64）。`from` は送った接続で、コアがアプリの外の書き換えを混ぜたときは `null` |
+| `note.awareness` | `{ id, from, state }`。`state` は `notes.awareness` で送ったもの。抜けたときは `null` |
+| `plugins.changed` | `{ logs, settings, data }`。変わったプラグインの ID |
 | `core.stopping` | なし |
 
 `notice` を購読したアプリがあればアプリが出す。なければコアの窓に `popup` で送る。

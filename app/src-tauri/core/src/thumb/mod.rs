@@ -29,6 +29,13 @@ pub struct Info {
 /// サムネイルの長いほうの辺。設定で変える。
 static EDGE: AtomicU32 = AtomicU32::new(512);
 
+static THREADS: AtomicU32 = AtomicU32::new(0);
+
+/// サムネイルを作るスレッドの数。0 は CPU の半分。
+pub fn set_threads(n: u32) {
+    THREADS.store(n, Ordering::Relaxed);
+}
+
 pub fn set_large(large: bool) {
     EDGE.store(if large { 1024 } else { 512 }, Ordering::Relaxed);
 }
@@ -775,7 +782,10 @@ pub fn make_all(
         jobs: VecDeque::from(jobs),
         stopped: [false; 2],
     });
-    let width = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1));
+    let width = match THREADS.load(Ordering::Relaxed) {
+        0 => std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1)),
+        n => n as usize,
+    };
     std::thread::scope(|s| {
         for _ in 0..width {
             s.spawn(|| {

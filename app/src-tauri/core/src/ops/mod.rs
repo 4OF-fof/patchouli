@@ -5,7 +5,7 @@ pub mod list;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::Engine;
 use serde_json::{Value, json};
@@ -23,9 +23,8 @@ use crate::session::{self, Current, Session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
 use crate::{Core, background, settings};
 use list::{Op, Reach, permission_label};
+use patchouli_proto::{RpcError, code};
 
-/// ライブラリを開き終えるのを待つ長さ。CLI がアプリを起動した直後は、まだ開いていない。
-const OPEN_WAIT: Duration = Duration::from_secs(60);
 const DOWNLOAD_LIMIT: u64 = 2 << 30;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
@@ -146,33 +145,239 @@ fn all(at: At) -> Result<(Vec<StoredItem>, Vec<StoredFolder>), String> {
     }))
 }
 
-/// 権限を確かめてから操作する。
-pub fn call(core: &Core, caller: &Caller, method: &str, p: &Value) -> Result<Value, String> {
-    check(caller, method, p)?;
-    run(core, None, method, p)
+fn failed(e: String) -> RpcError {
+    RpcError::new(code::FAILED, e)
 }
 
-/// 権限を確かめずに操作する。確かめるのは呼ぶ側。root は操作するライブラリで、None なら開いているもの。
-pub fn run(core: &Core, root: Option<&Path>, method: &str, p: &Value) -> Result<Value, String> {
-    match method {
-        "search.embed" => return embed_text(core, p),
-        "export.clipboard" => {
-            let s = text(p, "text")?;
-            return arboard::Clipboard::new()
-                .and_then(|mut c| c.set_text(s))
-                .map(|()| Value::Null)
-                .map_err(|e| format!("クリップボードにコピーできません：{e}"));
-        }
-        "export.file" => return export_file(core, p),
-        "libraries.list" => return known_libraries(core),
-        _ => {}
+/// 口から受けた操作。権限とライブラリを見せてよいかは呼ぶ側が確かめる。
+/// library は操作するライブラリの ID で、開いていなければ CLOSED で断る。conn は頼んできた接続で、ノートの同時編集に使う。
+pub fn run(
+    core: &Core,
+    library: Option<&str>,
+    conn: u64,
+    method: &str,
+    p: &Value,
+) -> Result<Value, RpcError> {
+    let op = patchouli_proto::ops::op(method)
+        .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("操作「{method}」は存在しません")))?;
+    if op.reach == patchouli_proto::ops::Reach::Outside {
+        return match method {
+            "libraries.list" => known_libraries(core).map_err(failed),
+            "settings.get" => settings::core_settings(core)
+                .and_then(|s| serde_json::to_value(s).map_err(|e| e.to_string()))
+                .map_err(failed),
+            "settings.set" => {
+                settings::set_core_settings(core, p.get("patch").unwrap_or(&Value::Null))
+                    .map(|()| Value::Null)
+                    .map_err(failed)
+            }
+            _ => Err(RpcError::new(
+                code::NOT_FOUND,
+                format!("操作「{method}」は存在しません"),
+            )),
+        };
     }
-    wait_open(core)?;
-    let root = root.map_or_else(|| session::root_of(core.current()), |r| Ok(r.to_owned()))?;
-    let cur = At {
-        cur: core.current(),
-        root: &root,
-    };
+    let id = library.ok_or_else(|| RpcError::new(code::INVALID, "ライブラリを指定してください"))?;
+    let at = core.opened(id).ok_or_else(|| {
+        RpcError::new(
+            code::CLOSED,
+            format!("ID「{id}」のライブラリは開かれていません"),
+        )
+    })?;
+    match method {
+        "notes.join" | "notes.update" | "notes.awareness" | "notes.leave" => {
+            crate::notes::call(&at, conn, method, p)
+        }
+        _ => library_op(&at, method, p).map_err(failed),
+    }
+}
+
+/// p の ids を 1 つずつ id にして f に渡し、結果を並べる。
+fn each(p: &Value, mut f: impl FnMut(&Value) -> Result<Value, String>) -> Result<Value, String> {
+    let ids = texts(p, "ids");
+    if ids.is_empty() {
+        return Err("「ids」を指定してください".into());
+    }
+    let mut out = Vec::new();
+    for id in ids {
+        let mut one = p.clone();
+        if let Some(m) = one.as_object_mut() {
+            m.remove("ids");
+            m.insert("id".into(), json!(id));
+        }
+        out.push(f(&one)?);
+    }
+    Ok(json!(out))
+}
+
+/// 1 つのライブラリの操作。core はそのライブラリに絞ったもの。
+fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
+    use crate::library::api as lib;
+    match method {
+        "library.open" | "library.info" => library_info(core),
+        "items.snapshot" => snapshot(core),
+        "items.search" | "items.candidates" | "items.match" => crate::rules::call(core, method, p),
+        "trash.list" => Ok(json!(lib::trash_list(core)?)),
+        "trash.restore" => Ok(json!(lib::restore_trashed(core, texts(p, "ids"))?)),
+        "trash.purge" => {
+            let ids = p.get("ids").map(|_| texts(p, "ids"));
+            lib::purge_trashed(core, ids).map(|()| Value::Null)
+        }
+        "search.near" => {
+            let hits = crate::ai::api::near_items(core, text(p, "id")?)?;
+            let limit = number(p, "limit").unwrap_or(20);
+            Ok(json!(hits.into_iter().take(limit).collect::<Vec<_>>()))
+        }
+        "tags.suggest" => {
+            let out: serde_json::Map<String, Value> = texts(p, "ids")
+                .into_iter()
+                .map(|id| {
+                    let tags = crate::ai::api::suggest_tags(id.clone());
+                    (id, json!(tags))
+                })
+                .collect();
+            Ok(Value::Object(out))
+        }
+        "items.inspectDrop" => {
+            let paths = texts(p, "paths").into_iter().map(PathBuf::from).collect();
+            Ok(json!(lib::inspect_drop(core, paths)?))
+        }
+        "thumbs.custom" => {
+            let id = text(p, "id")?;
+            match (opt_text(p, "path"), opt_text(p, "data")) {
+                (Some(path), _) => Ok(json!(crate::thumb::api::pick_custom_thumb(
+                    core,
+                    id,
+                    Path::new(&path)
+                )?)),
+                (None, Some(_)) => {
+                    let data = base64_of(p)?;
+                    let tmp =
+                        crate::store::work_dir(&format!("thumb-{}", uuid::Uuid::new_v4().simple()));
+                    std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
+                    let file = tmp.join("thumb.png");
+                    std::fs::write(&file, data).map_err(|e| e.to_string())?;
+                    let r = crate::thumb::api::pick_custom_thumb(core, id, &file);
+                    let _ = std::fs::remove_dir_all(&tmp);
+                    Ok(json!(r?))
+                }
+                (None, None) => {
+                    crate::thumb::api::clear_custom_thumb(core, id).map(|()| Value::Null)
+                }
+            }
+        }
+        "work.request" => {
+            let high = opt_text(p, "priority").is_none_or(|x| x == "high");
+            crate::work::request(core, &texts(p, "ids"), high);
+            Ok(Value::Null)
+        }
+        "items.update" | "items.move" | "items.delete" => each(p, |one| exec(core, method, one)),
+        "folders.move" => {
+            let id = text(p, "id")?;
+            let to = place(p);
+            with(At::of(core)?.as_ref(), |l| l.move_folder(&id, &to))?;
+            lib::recheck(core)?;
+            Ok(Value::Null)
+        }
+        "folders.delete" => {
+            let id = text(p, "id")?;
+            match text(p, "contents")?.as_str() {
+                "keep" => {}
+                "delete" => {
+                    let (items, folders) = all(At::of(core)?.as_ref())?;
+                    let within = Refs::new(&folders).within(&id);
+                    let ids: Vec<String> = items
+                        .iter()
+                        .filter(|it| it.folder.as_ref().is_some_and(|f| within.contains(f)))
+                        .map(|it| it.id.clone())
+                        .collect();
+                    if !ids.is_empty() {
+                        lib::delete_items(core, ids)?;
+                    }
+                }
+                x => {
+                    return Err(format!(
+                        "contents は delete か keep を指定してください（指定：{x}）"
+                    ));
+                }
+            }
+            exec(core, method, p)
+        }
+        "tags.cover" => {
+            let tag = text(p, "tag")?;
+            match p.get("cover").filter(|c| !c.is_null()) {
+                Some(c) => lib::save_tag_cover(core, tag, c.clone())?,
+                None => lib::delete_tag_cover(core, tag)?,
+            }
+            Ok(Value::Null)
+        }
+        _ => exec(core, method, p),
+    }
+}
+
+/// 開いているライブラリの ID・名前・数。core はそのライブラリに絞ったもの。
+pub fn library_info(core: &Core) -> Result<Value, String> {
+    let at = At::of(core)?;
+    let mut v = info(at.as_ref())?;
+    if crate::store::vault::mounted(&at.root) {
+        v["secret"] = json!(true);
+        if let Some(m) = v.as_object_mut() {
+            m.remove("root");
+        }
+    }
+    Ok(v)
+}
+
+/// すべての項目とフォルダとタグの説明。
+fn snapshot(core: &Core) -> Result<Value, String> {
+    let at = At::of(core)?;
+    let cur = at.as_ref();
+    let (items, folders) = all(cur)?;
+    let refs = Refs::new(&folders);
+    let by = folders_by(&folders);
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for f in items.iter().filter_map(|i| i.folder.as_deref()) {
+        *counts.entry(f).or_default() += 1;
+    }
+    let covers = with(cur, |l| l.cache().tag_covers())?;
+    Ok(json!({
+        "items": items.iter().map(|it| out(it, &refs)).collect::<Vec<_>>(),
+        "folders": folders
+            .iter()
+            .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
+            .collect::<Vec<_>>(),
+        "tagCovers": covers,
+    }))
+}
+
+/// 操作するライブラリの場所を持っておく At。
+struct Owned<'a> {
+    cur: &'a Current,
+    root: PathBuf,
+}
+
+impl<'a> Owned<'a> {
+    fn as_ref(&self) -> At<'_> {
+        At {
+            cur: self.cur,
+            root: &self.root,
+        }
+    }
+}
+
+impl At<'_> {
+    fn of(core: &Core) -> Result<Owned<'_>, String> {
+        Ok(Owned {
+            cur: core.current(),
+            root: session::root_of(core.current())?,
+        })
+    }
+}
+
+/// 操作する。core は 1 つのライブラリに絞ったもの。
+fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
+    let owned = At::of(core)?;
+    let cur = owned.as_ref();
     match method {
         "library.info" => info(cur),
         "items.list" => list(cur, p),
@@ -238,7 +443,7 @@ pub fn run(core: &Core, root: Option<&Path>, method: &str, p: &Value) -> Result<
                 return Err(error);
             }
             changed(core, vec![], vec![id]);
-            core.emit("trash-changed", ());
+            core.emit(patchouli_proto::event::TRASH_CHANGED, ());
             Ok(Value::Null)
         }
         "items.create" => {
@@ -351,29 +556,6 @@ fn base64_of(p: &Value) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("data を Base64 として読み込めませんでした：{e}"))
 }
 
-fn embed_text(core: &Core, p: &Value) -> Result<Value, String> {
-    if !settings::auto_tag(core)? {
-        return Err("AI 機能が無効になっています".into());
-    }
-    embed::warm()?;
-    Ok(json!(embed::text(
-        "sentence similarity",
-        &text(p, "text")?
-    )?))
-}
-
-fn export_file(core: &Core, p: &Value) -> Result<Value, String> {
-    let name = text(p, "name")?;
-    crate::library::check_name(&name)?;
-    let data = base64_of(p)?;
-    let Some(to) = core.host().save_file(&name) else {
-        return Ok(Value::Null);
-    };
-    std::fs::write(&to, data)
-        .map_err(|e| format!("「{}」への書き出しに失敗しました：{e}", to.display()))?;
-    Ok(json!(to))
-}
-
 fn set_tags(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let id = text(p, "id")?;
     let mut tags: Vec<String> = Vec::new();
@@ -460,22 +642,6 @@ fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     hooks::queue(core, HookEvent::Changed, std::slice::from_ref(&id));
     changed(core, items.clone(), vec![]);
     Ok(out(&items[0], &refs(cur)?))
-}
-
-pub fn wait_open(core: &Core) -> Result<(), String> {
-    let until = Instant::now() + OPEN_WAIT;
-    while core.current().lock().is_none() {
-        if Instant::now() >= until {
-            return Err("ライブラリが開かれていません".into());
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    Ok(())
-}
-
-/// 項目があるか確かめる。ライブラリを開き終えていなければ待つ。
-pub fn exists(core: &Core, root: Option<&Path>, id: &str) -> Result<(), String> {
-    run(core, root, "items.get", &json!({ "id": id })).map(drop)
 }
 
 pub fn opt_text(p: &Value, key: &str) -> Option<String> {
@@ -645,7 +811,7 @@ fn out(it: &StoredItem, refs: &Refs) -> Value {
 
 fn emit(core: &Core, c: Changes) {
     if !c.is_empty() {
-        core.emit("library-changed", &c);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &c);
     }
 }
 
@@ -660,21 +826,19 @@ fn changed(core: &Core, items: Vec<StoredItem>, removed: Vec<String>) {
     );
 }
 
-/// 外から指定できるライブラリ。ID のないものは指定できないので除く。
+/// 覚えているライブラリ。許可で見せる範囲を絞るのは呼ぶ側。
 fn known_libraries(core: &Core) -> Result<Value, String> {
     let default = settings::remote(core)?.library;
-    let list: Vec<Value> = crate::library::api::libraries(core)?
+    let list: Vec<Value> = crate::library::api::known(core)?
         .into_iter()
-        .filter_map(|l| {
-            let id = l.id?;
-            Some(json!({
-                "default": default.as_deref() == Some(id.as_str()),
-                "id": id,
+        .map(|l| {
+            json!({
+                "default": default.as_deref() == Some(l.id.as_str()),
+                "id": l.id,
                 "name": l.name,
-                "path": l.path,
-                "current": l.current,
+                "open": l.open,
                 "secret": l.secret,
-            }))
+            })
         })
         .collect();
     Ok(json!(list))
@@ -918,7 +1082,7 @@ fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     }
     let mv = match p.get("move").and_then(Value::as_bool) {
         Some(m) => m,
-        None => settings::app_settings(core)?.import_mode == settings::ImportMode::Move,
+        None => settings::core_settings(core)?.import_mode == settings::ImportMode::Move,
     };
     let r = import_paths(cur.cur, cur.root, &paths, &place(p), mv)?;
     if !r.folders.is_empty() {

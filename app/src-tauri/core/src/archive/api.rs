@@ -310,7 +310,7 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
             })
             .collect();
         let (finished, ready) = sync_channel::<usize>(THUMB_QUEUE);
-        let wave_limit = settings::app_settings(core).map_or(0, |s| s.wave_limit);
+        let wave_limit = settings::core_settings(core).map_or(0, |s| s.wave_limit);
         let maker = {
             let (core, plugins) = (core.clone(), Arc::clone(&o.plugins));
             let stop = Arc::clone(&stop);

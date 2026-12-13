@@ -66,7 +66,7 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
             .iter()
             .any(|e| e.paths.iter().any(|p| trash::is_entry(root, p)))
         {
-            core.emit("trash-changed", ());
+            core.emit(patchouli_proto::event::TRASH_CHANGED, ());
         }
         let paths: Vec<PathBuf> = events
             .into_iter()
@@ -112,7 +112,7 @@ fn restamp(core: &Core, id: u64, paths: &[PathBuf]) {
             folders: Some(folders),
             ..Changes::default()
         };
-        core.emit("library-changed", &changes);
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
     }
 }
 

@@ -9,51 +9,24 @@ use crate::Core;
 use crate::ai::embed;
 use crate::library::{Library, StoredItem};
 use crate::ops::Refs;
-use crate::plugin::record::{self};
 use crate::plugin::{self, Env, ItemInfo, Registry, Runner, TargetFile};
 use crate::session::{Current, with_session};
-use crate::{settings, tidy};
+use crate::settings;
 
-/// プラグインの置き場。同期するライブラリには入れず、アプリのデータフォルダにライブラリごとに置く。
-/// 開発中は、どのライブラリも同じところを使う。
-pub fn plugin_dir(core: &Core, root: &Path) -> Result<PathBuf, String> {
+/// プラグインの置き場。PC ごとに 1 つで、記録（plugins.json）・設定とデータ（data/）・入れたもの（installed/）を置く。
+pub fn plugin_home(core: &Core) -> PathBuf {
     #[cfg(debug_assertions)]
     {
-        let _ = (core, root);
-        Ok(crate::session::dev_path(
-            "PATCHOULI_PLUGIN_DIR",
-            "dev-plugins",
-        ))
+        let _ = core;
+        crate::session::dev_path("PATCHOULI_PLUGIN_DIR", "dev-plugins")
     }
     #[cfg(not(debug_assertions))]
-    Ok(plugins_home(core)?.join(format!(
-        "{:016x}",
-        crate::thumb::fnv(&[root.as_os_str().as_encoded_bytes()])
-    )))
+    core.paths().data.join("plugins")
 }
 
-#[cfg(not(debug_assertions))]
-fn plugins_home(core: &Core) -> Result<PathBuf, String> {
-    Ok(core.paths().data.join("plugins"))
-}
-
-/// ライブラリごとの置き場に置く、どのライブラリのものかの印。
-#[cfg(not(debug_assertions))]
-const OWNER: &str = ".library";
-
-/// 置き場を作り、どのライブラリのものかを書いておく。
-pub fn make_plugin_dir(core: &Core, root: &Path) -> Result<PathBuf, String> {
-    let dir = plugin_dir(core, root)?;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    #[cfg(not(debug_assertions))]
-    {
-        let owner = dir.join(OWNER);
-        if !owner.is_file() {
-            std::fs::write(&owner, root.to_string_lossy().as_bytes())
-                .map_err(|e| format!("{}: {e}", owner.display()))?;
-        }
-    }
-    Ok(dir)
+/// 入れたプラグインのフォルダの置き場。
+pub fn installed_dir(core: &Core) -> PathBuf {
+    plugin_home(core).join("installed")
 }
 
 /// 開発用のプラグインの ZIP を広げる置き場。cache はアプリのキャッシュの置き場。
@@ -71,14 +44,6 @@ pub fn dev_places(core: &Core) -> Option<plugin::Dev> {
         repos: d.repos,
         unpack: dev_unpack_dir(&core.paths().cache),
     })
-}
-
-pub fn plugin_ids(root: &Path) -> Option<Vec<String>> {
-    if !root.is_dir() {
-        return None;
-    }
-    let r = record::Record::read(&record::path(root)).ok()?;
-    Some(r.plugins.into_keys().collect())
 }
 
 pub struct Target {
@@ -210,63 +175,4 @@ pub fn env_of(core: &Core, thumbs: &Path) -> Arc<Env> {
             .flatten()
         }),
     })
-}
-
-/// プラグインの置き場と、そこを使うライブラリ。最近開いたものにないライブラリは、使っていないことにする。
-pub fn plugin_places(
-    core: &Core,
-    current: Option<&Path>,
-    recent: &[settings::Recent],
-) -> Result<Vec<(PathBuf, Vec<PathBuf>)>, String> {
-    #[cfg(debug_assertions)]
-    {
-        let mut users: Vec<PathBuf> = current.map(Path::to_owned).into_iter().collect();
-        users.extend(recent.iter().map(|r| r.path.clone()));
-        Ok(vec![(plugin_dir(core, Path::new(""))?, users)])
-    }
-    #[cfg(not(debug_assertions))]
-    {
-        let Ok(rd) = std::fs::read_dir(plugins_home(core)?) else {
-            return Ok(Vec::new());
-        };
-        Ok(rd
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .map(|dir| {
-                let owner = std::fs::read_to_string(dir.join(OWNER))
-                    .ok()
-                    .map(PathBuf::from)
-                    .filter(|o| {
-                        current == Some(o.as_path()) || recent.iter().any(|r| &r.path == o)
-                    });
-                (dir, owner.into_iter().collect())
-            })
-            .collect())
-    }
-}
-
-pub fn remove_plugins(core: &Core, plugins: Vec<(tidy::Unused, PathBuf)>) -> Result<(), String> {
-    let mut gone = Vec::new();
-    for (u, path) in plugins {
-        std::fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", u.name))?;
-        gone.push(u.id);
-        // ライブラリの置き場が印だけになったら、置き場ごと消す
-        #[cfg(not(debug_assertions))]
-        if let Some(dir) = path.parent()
-            && std::fs::read_dir(dir).is_ok_and(|rd| rd.flatten().all(|e| e.file_name() == OWNER))
-        {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-    // ダウンロードしたモデルと作業フォルダは、同じプラグインを入れたライブラリがなくなったら消す
-    if let Ok(places) = plugin_places(core, None, &[]) {
-        for id in gone {
-            if !places.iter().any(|(dir, _)| dir.join(&id).is_dir()) {
-                plugin::models::forget(&id);
-                plugin::commands::forget_work(&id);
-            }
-        }
-    }
-    Ok(())
 }

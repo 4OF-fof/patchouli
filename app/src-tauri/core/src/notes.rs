@@ -1,0 +1,299 @@
+//! ノートの同時編集。本文（前置きを除く）を Yjs の Y.Text「body」で持ち、参加した接続の更新を混ぜてほかの参加者に回す。
+//! 状態は保存せず、最初の参加者が来たときに .md から作る。手が止まって設定の秒数がたったら .md に書き、
+//! そのあいだにアプリの外で書き換えた分は差分として Y.Text に当てる。
+
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Mutex, MutexGuard, Once, PoisonError};
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use patchouli_proto::{RpcError, code, event};
+use serde_json::{Value, json};
+use similar::{ChangeTag, TextDiff};
+use yrs::updates::decoder::Decode;
+use yrs::{Doc, GetString, OffsetKind, Options, ReadTxn, StateVector, Text, Transact, Update};
+
+use crate::Core;
+use crate::library::api::{note_body, note_left, sync_note};
+
+/// Y.Text の名前。アプリも同じ名前で持つ。
+const TEXT: &str = "body";
+/// 書くのを見張る間隔。
+const TICK: Duration = Duration::from_millis(500);
+
+struct Note {
+    core: Core,
+    doc: Doc,
+    /// 最後に .md に書いたか読んだ本文
+    written: String,
+    /// 書いていない更新を最初に受けた時刻
+    dirty: Option<Instant>,
+    peers: BTreeSet<u64>,
+}
+
+/// （ライブラリの ID, ノートの ID）→ 開いているノート。
+static NOTES: Mutex<Option<HashMap<(String, String), Note>>> = Mutex::new(None);
+
+fn notes() -> MutexGuard<'static, Option<HashMap<(String, String), Note>>> {
+    NOTES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn b64() -> base64::engine::GeneralPurpose {
+    base64::engine::general_purpose::STANDARD
+}
+
+fn failed(e: String) -> RpcError {
+    RpcError::new(code::FAILED, e)
+}
+
+fn text(p: &Value, key: &str) -> Result<String, RpcError> {
+    p.get(key)
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .ok_or_else(|| RpcError::new(code::INVALID, format!("「{key}」を指定してください")))
+}
+
+fn new_doc(body: &str) -> Doc {
+    let doc = Doc::with_options(Options {
+        offset_kind: OffsetKind::Utf16,
+        ..Options::default()
+    });
+    let t = doc.get_or_insert_text(TEXT);
+    t.insert(&mut doc.transact_mut(), 0, body);
+    doc
+}
+
+fn body_of(doc: &Doc) -> String {
+    doc.get_or_insert_text(TEXT).get_string(&doc.transact())
+}
+
+/// doc の本文を to にする書き換えを当て、その更新を返す。
+fn apply_diff(doc: &Doc, to: &str) -> Option<Vec<u8>> {
+    let from = body_of(doc);
+    if from == to {
+        return None;
+    }
+    let t = doc.get_or_insert_text(TEXT);
+    let before = doc.transact().state_vector();
+    {
+        let mut txn = doc.transact_mut();
+        let mut at: u32 = 0;
+        for c in TextDiff::from_chars(from.as_str(), to).iter_all_changes() {
+            let s = c.value();
+            let len = s.encode_utf16().count() as u32;
+            match c.tag() {
+                ChangeTag::Equal => at += len,
+                ChangeTag::Delete => t.remove_range(&mut txn, at, len),
+                ChangeTag::Insert => {
+                    t.insert(&mut txn, at, s);
+                    at += len;
+                }
+            }
+        }
+    }
+    Some(doc.transact().encode_state_as_update_v1(&before))
+}
+
+/// core は 1 つのライブラリに絞ったもの。
+pub fn call(core: &Core, conn: u64, method: &str, p: &Value) -> Result<Value, RpcError> {
+    start_writer();
+    let lib = core.library_id().unwrap_or_default().to_owned();
+    let id = text(p, "id")?;
+    let key = (lib, id.clone());
+    match method {
+        "notes.join" => {
+            let mut g = notes();
+            let all = g.get_or_insert_with(HashMap::new);
+            if !all.contains_key(&key) {
+                let body = note_body(core, id.clone()).map_err(failed)?;
+                all.insert(
+                    key.clone(),
+                    Note {
+                        core: core.clone(),
+                        doc: new_doc(&body),
+                        written: body,
+                        dirty: None,
+                        peers: BTreeSet::new(),
+                    },
+                );
+            }
+            let n = all.get_mut(&key).expect("入れたばかり");
+            n.peers.insert(conn);
+            let state = n
+                .doc
+                .transact()
+                .encode_state_as_update_v1(&StateVector::default());
+            Ok(json!({ "state": b64().encode(state), "peers": n.peers.len() }))
+        }
+        "notes.update" => {
+            let data = b64().decode(text(p, "update")?.trim()).map_err(|e| {
+                RpcError::new(code::INVALID, format!("update を読み込めません：{e}"))
+            })?;
+            let update = Update::decode_v1(&data).map_err(|e| {
+                RpcError::new(code::INVALID, format!("update を読み込めません：{e}"))
+            })?;
+            {
+                let mut g = notes();
+                let n = g
+                    .as_mut()
+                    .and_then(|all| all.get_mut(&key))
+                    .filter(|n| n.peers.contains(&conn))
+                    .ok_or_else(|| {
+                        RpcError::new(code::INVALID, "notes.join で参加してから書き換えてください")
+                    })?;
+                n.doc
+                    .transact_mut()
+                    .apply_update(update)
+                    .map_err(|e| failed(format!("更新を当てられません：{e}")))?;
+                n.dirty.get_or_insert_with(Instant::now);
+            }
+            core.emit(
+                event::NOTE_UPDATE,
+                json!({ "id": id, "from": conn, "update": text(p, "update")? }),
+            );
+            Ok(Value::Null)
+        }
+        "notes.awareness" => {
+            core.emit(
+                event::NOTE_AWARENESS,
+                json!({ "id": id, "from": conn, "state": p.get("state") }),
+            );
+            Ok(Value::Null)
+        }
+        "notes.leave" => {
+            leave(conn, &key);
+            Ok(Value::Null)
+        }
+        _ => Err(RpcError::new(
+            code::NOT_FOUND,
+            format!("操作「{method}」は存在しません"),
+        )),
+    }
+}
+
+/// .md に書く。書いたあとのファイルの本文が doc と違えば（アプリの外の書き換えを混ぜたとき）、その差分を doc に当てて参加者に回す。
+fn write(key: &(String, String)) {
+    let (core, written, body) = {
+        let mut g = notes();
+        let Some(n) = g.as_mut().and_then(|all| all.get_mut(key)) else {
+            return;
+        };
+        n.dirty = None;
+        (n.core.clone(), n.written.clone(), body_of(&n.doc))
+    };
+    if body == written {
+        return;
+    }
+    let file = match sync_note(&core, key.1.clone(), written, body) {
+        Ok(s) => serde_json::to_value(&s)
+            .ok()
+            .and_then(|v| v.get("body").and_then(Value::as_str).map(str::to_owned)),
+        Err(e) => {
+            log::warn!("ノートを書けない: {e}");
+            return;
+        }
+    };
+    let Some(file) = file else {
+        return;
+    };
+    let update = {
+        let mut g = notes();
+        let Some(n) = g.as_mut().and_then(|all| all.get_mut(key)) else {
+            return;
+        };
+        n.written.clone_from(&file);
+        apply_diff(&n.doc, &file)
+    };
+    if let Some(u) = update {
+        core.emit(
+            event::NOTE_UPDATE,
+            json!({ "id": key.1, "from": Value::Null, "update": b64().encode(u) }),
+        );
+    }
+}
+
+/// 手が止まったノートを書く係を始める。
+fn start_writer() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        std::thread::spawn(|| {
+            loop {
+                std::thread::sleep(TICK);
+                let ready: Vec<(String, String)> = {
+                    let g = notes();
+                    let Some(all) = g.as_ref() else { continue };
+                    all.iter()
+                        .filter(|(_, n)| {
+                            let delay =
+                                crate::settings::core_settings(&n.core).map_or(3, |s| s.note_delay);
+                            n.dirty
+                                .is_some_and(|t| t.elapsed() >= Duration::from_secs(delay.into()))
+                        })
+                        .map(|(k, _)| k.clone())
+                        .collect()
+                };
+                for key in ready {
+                    write(&key);
+                }
+            }
+        });
+    });
+}
+
+fn leave(conn: u64, key: &(String, String)) {
+    let (core, last) = {
+        let mut g = notes();
+        let Some(n) = g.as_mut().and_then(|all| all.get_mut(key)) else {
+            return;
+        };
+        n.peers.remove(&conn);
+        (n.core.clone(), n.peers.is_empty())
+    };
+    core.emit(
+        event::NOTE_AWARENESS,
+        json!({ "id": key.1, "from": conn, "state": Value::Null }),
+    );
+    if last {
+        write(key);
+        if let Some(all) = notes().as_mut() {
+            all.remove(key);
+        }
+        note_left(&core, key.1.clone());
+    }
+}
+
+/// 接続が切れたとき。参加していたノートのすべてから抜ける。
+pub fn leave_all(_core: &Core, conn: u64) {
+    let keys: Vec<(String, String)> = notes()
+        .as_ref()
+        .map(|all| {
+            all.iter()
+                .filter(|(_, n)| n.peers.contains(&conn))
+                .map(|(k, _)| k.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    for key in keys {
+        leave(conn, &key);
+    }
+}
+
+/// ライブラリを閉じる前とコアを終える前に、書いていないノートを書いて手放す。core を絞っていなければすべて。
+pub fn flush(core: &Core) {
+    let lib = core.library_id().map(str::to_owned);
+    let keys: Vec<(String, String)> = notes()
+        .as_ref()
+        .map(|all| {
+            all.keys()
+                .filter(|k| lib.as_ref().is_none_or(|l| *l == k.0))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    for key in keys {
+        write(&key);
+        if let Some(all) = notes().as_mut() {
+            all.remove(&key);
+        }
+    }
+}
