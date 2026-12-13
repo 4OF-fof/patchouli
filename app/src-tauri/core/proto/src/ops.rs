@@ -754,7 +754,12 @@ pub const OPS: &[Op] = &[
             opt("removeTags", "remove-tag", Kind::List, "削除するタグ"),
             opt("addAliases", "add-alias", Kind::List, "追加する別名"),
             opt("removeAliases", "remove-alias", Kind::List, "削除する別名"),
-            opt("memo", "memo", Kind::Text, "メモ。空にすると削除します"),
+            opt(
+                "memo",
+                "memo",
+                Kind::Text,
+                "素材のメモ。空にすると削除します。ノートには付けられません",
+            ),
             opt(
                 "url",
                 "url",

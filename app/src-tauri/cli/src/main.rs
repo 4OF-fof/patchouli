@@ -202,6 +202,12 @@ fn parse(op: &Op, rest: &[&str]) -> Result<Map<String, Value>, String> {
             }
         }
     }
+    if op.method == "items.export"
+        && let Some(v) = m.get_mut("to")
+        && let Some(abs) = v.as_str().and_then(|s| std::path::absolute(s).ok())
+    {
+        *v = json!(abs);
+    }
     Ok(m)
 }
 
@@ -323,13 +329,14 @@ fn run(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let sent = Value::Object(params.clone());
     match call(op, params, library) {
         Ok(v) if as_json => {
             println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
             ExitCode::SUCCESS
         }
         Ok(v) => {
-            show(op, &v);
+            show(op, &sent, &v);
             ExitCode::SUCCESS
         }
         Err(e) => {
@@ -370,11 +377,21 @@ fn marks(list: &[&str]) -> String {
 
 fn file_name(it: &Value) -> String {
     let (name, ext) = (str_of(it, "name"), str_of(it, "ext"));
-    if str_of(it, "type") == "note" || ext.is_empty() {
+    if is_note(it) || ext.is_empty() || is_folder_item(it) {
         name.to_owned()
     } else {
         format!("{name}.{ext}")
     }
+}
+
+/// items.* は type、trash.* は note で返す。
+fn is_note(it: &Value) -> bool {
+    str_of(it, "type") == "note" || is_true(it, "note")
+}
+
+/// フォルダの素材は ext が種類（<プラグイン ID>/<名前>）。
+fn is_folder_item(it: &Value) -> bool {
+    str_of(it, "ext").contains('/')
 }
 
 /// 項目のフォルダ（{ id, name, path }）の道筋。
@@ -414,6 +431,21 @@ fn item_line(it: &Value) -> String {
     s
 }
 
+/// trash.list の 1 件。日時は「2026-12-13T09:30:00Z」で届くので、ほかの日時と同じ形にする。
+fn trashed_line(t: &Value) -> String {
+    let at = str_of(t, "at");
+    let at = match (at.get(..10), at.get(11..16)) {
+        (Some(day), Some(time)) if at.ends_with('Z') => format!("{day} {time} UTC"),
+        _ => at.to_owned(),
+    };
+    let kind = if is_true(t, "folder") {
+        "  [フォルダ]"
+    } else {
+        ""
+    };
+    format!("{}  {}{kind}  {at}", str_of(t, "id"), file_name(t))
+}
+
 /// ミリ秒を UTC の日時にする。
 fn utc(ms: f64) -> String {
     let ((y, m, d), rem) = patchouli_proto::time::split((ms / 1000.0).floor() as i64);
@@ -430,8 +462,10 @@ fn show_item(it: &Value) {
         ("名前", file_name(it)),
         (
             "種類",
-            if str_of(it, "type") == "note" {
+            if is_note(it) {
                 "ノート".into()
+            } else if is_folder_item(it) {
+                format!("フォルダの素材（{}）", str_of(it, "ext"))
             } else {
                 "素材".into()
             },
@@ -464,8 +498,43 @@ fn show_item(it: &Value) {
     }
 }
 
-fn show(op: &Op, v: &Value) {
+/// p は送った引数。結果に載らない件数や名前はここから出す。
+fn show(op: &Op, p: &Value, v: &Value) {
+    let ids = strs(p, "ids").len();
     match (op.method, v) {
+        ("items.delete", _) => println!("{ids} 件を削除済みに移しました"),
+        ("trash.list", Value::Array(a)) if a.is_empty() => println!("削除済みの項目はありません"),
+        ("trash.list", Value::Array(a)) => {
+            for t in a {
+                println!("{}", trashed_line(t));
+            }
+        }
+        ("trash.restore", Value::Array(a)) => {
+            for it in a {
+                println!("{}", item_line(it));
+            }
+            println!("{ids} 件を元に戻しました");
+        }
+        ("trash.purge", _) if p.get("ids").is_some() => println!("{ids} 件を完全に削除しました"),
+        ("trash.purge", _) => println!("削除済みの項目をすべて完全に削除しました"),
+        ("folders.rename", _) => {
+            println!("フォルダの名前を「{}」に変更しました", str_of(v, "name"));
+        }
+        ("folders.move", _) => println!("フォルダを移動しました"),
+        ("folders.delete", _) if str_of(p, "contents") == "keep" => {
+            println!("フォルダを削除済みに移し、中の項目を 1 つ上のフォルダに移しました");
+        }
+        ("folders.delete", _) => println!("フォルダを中身ごと削除済みに移しました"),
+        ("tags.rename", _) => {
+            let n = v.get("items").and_then(Value::as_u64).unwrap_or(0);
+            let (from, to) = (str_of(p, "from"), str_of(p, "to"));
+            if is_true(p, "keepFrom") {
+                println!("タグ「{from}」が付いている {n} 件に「{to}」を付けました");
+            } else {
+                println!("タグ「{from}」を「{to}」に変更しました（{n} 件）");
+            }
+        }
+        ("items.export", _) => println!("{ids} 件を書き出しました：{}", str_of(p, "to")),
         (_, Value::Null) => {}
         (_, Value::String(s)) => {
             print!("{s}");

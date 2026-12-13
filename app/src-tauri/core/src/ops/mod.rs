@@ -250,7 +250,22 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             lib::discard_meta(core, PathBuf::from(text(p, "meta")?))?;
             Ok(Value::Null)
         }
-        "items.update" | "items.move" | "items.delete" => each(p, |one| exec(core, method, one)),
+        "items.update" | "items.move" | "items.delete" => {
+            // 1 件ずつ書くので、途中で断ると前の項目だけが書き換わる。メモを付けられない項目は先に断る
+            if method == "items.update" && opt_text(p, "memo").is_some() {
+                let at = At::of(core)?;
+                for id in texts(p, "ids") {
+                    let it = stored(at.as_ref(), &id)?;
+                    if it.note {
+                        return Err(format!(
+                            "「{}」はノートのため、メモを付けられません",
+                            it.name
+                        ));
+                    }
+                }
+            }
+            each(p, |one| exec(core, method, one))
+        }
         "folders.move" => {
             let id = text(p, "id")?;
             let to = place(p);
