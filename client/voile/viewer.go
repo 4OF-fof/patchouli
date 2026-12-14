@@ -87,6 +87,7 @@ type viewerState struct {
 
 func (a *App) viewerLayer() {
 	vs := &viewerState{player: ui.NewSignal[*ui.VideoPlayer](nil)}
+	bar := ui.Current().TitleBar()
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) })
 	root.Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Group().Children(func() {
@@ -105,6 +106,13 @@ func (a *App) viewerLayer() {
 		})
 		ui.Show(a.detail, func() {
 			ui.Column().Style(detailBox).Children(func() {
+				// 窓のボタンが右にあるときは、その下から中身を始める
+				ui.Box().DragWindow().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+					if b := bar.Get(); b.Right > 0 {
+						return s.Height(b.Bottom)
+					}
+					return s.Height(0)
+				}))
 				ui.DynamicOn(a.viewer.Get, a.details)
 			})
 		})
