@@ -122,6 +122,8 @@ type Lib struct {
 	Tags     *ui.Signal[[]TagCount]
 	// Changed は項目が変わるたびに増える。一覧を問い合わせ直す合図
 	Changed *ui.Signal[int]
+	// Shapes は項目の縦横比が変わるたびに増える。格子を並べ直す合図。格子が項目ごとの Data を購読しないで済むようにする
+	Shapes  *ui.Signal[int]
 	Pending *ui.Signal[int]
 
 	items   map[string]*Item
@@ -151,6 +153,14 @@ func (l *Lib) setFolders() {
 		out[i] = Folder{Folder: f, Path: paths[f.ID], Count: counts[f.ID]}
 	}
 	l.Folders.Set(out)
+}
+
+// setData は項目の中身を差し替える。縦横比が変わったら Shapes を進める。
+func (l *Lib) setData(it *Item, d core.Item) {
+	if aspectOf(it.Data.Peek()) != aspectOf(d) {
+		l.Shapes.Set(l.Shapes.Peek() + 1)
+	}
+	it.Data.Set(d)
 }
 
 // unload は中身を手放す。戻ってきたときに読み直す。
@@ -426,6 +436,7 @@ func (a *App) setLibraries(list []core.Library) {
 				Folders:  ui.NewSignalFunc[[]Folder](nil, nil),
 				Tags:     ui.NewSignalFunc[[]TagCount](nil, slices.Equal),
 				Changed:  ui.NewSignal(0),
+				Shapes:   ui.NewSignal(0),
 				Pending:  ui.NewSignal(0),
 				items:    map[string]*Item{},
 			}
@@ -521,7 +532,7 @@ func (a *App) loadLib(l *Lib) {
 			l.items = make(map[string]*Item, len(snap.Items))
 			for _, d := range snap.Items {
 				if it := old[d.ID]; it != nil {
-					it.Data.Set(d)
+					l.setData(it, d)
 					l.items[d.ID] = it
 				} else {
 					l.items[d.ID] = newItem(id, d)
@@ -746,7 +757,7 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 	}
 	for _, d := range ch.Items {
 		if it := l.items[d.ID]; it != nil {
-			it.Data.Set(d)
+			l.setData(it, d)
 		} else {
 			l.items[d.ID] = newItem(lib, d)
 		}
@@ -800,7 +811,7 @@ func (a *App) applyThumbnail(lib string, t core.Thumbnail) {
 	if t.Media != "" {
 		d.Media = t.Media
 	}
-	it.Data.Set(d)
+	l.setData(it, d)
 }
 
 var (

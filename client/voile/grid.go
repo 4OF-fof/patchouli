@@ -71,7 +71,7 @@ func justify(items []*Item, width, target float32) layout {
 		run, aspects, sum = nil, nil, 0
 	}
 	for _, it := range items {
-		asp := aspectOf(it.Data.Get())
+		asp := aspectOf(it.Data.Peek())
 		run = append(run, it)
 		aspects = append(aspects, asp)
 		sum += asp
@@ -130,6 +130,9 @@ func (a *App) grid() {
 	wrap := ui.Column().Style(absFill)
 	size := wrap.Size()
 	lay := ui.NewMemoFunc(func() layout {
+		if l := a.lib(a.where.Get().Lib); l != nil {
+			l.Shapes.Get()
+		}
 		return justify(a.order.Get(), size.Get().Width-2*padGrid-6, float32(a.rowHeight.Get()))
 	}, nil)
 	rows := func() []jrow { return lay.Get().rows }
@@ -363,12 +366,13 @@ func (a *App) thumbView(it *Item, h float32, ask func(*Item)) {
 			}
 			return
 		}
-		a.thumbs.Load(path, side, a.post, func(b *ui.Bitmap) {
+		show := func(b *ui.Bitmap) {
 			if b != nil {
 				pic.Set(b)
 				ready.Set(true)
 			}
-		})
+		}
+		show(a.thumbs.Load(path, side, a.post, show))
 	})
 	contain := func() bool { return it.Data.Get().Fit == "contain" }
 	ui.Show(ready, func() {
