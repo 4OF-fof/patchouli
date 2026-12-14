@@ -49,8 +49,11 @@ type Item struct {
 	ID   string
 	Lib  string
 	Data *ui.Signal[core.Item]
-	// Trashed は削除済みの一覧から作った項目
-	Trashed bool
+	// Trashed は削除済みの一覧から作った項目。TrashAt は削除した日時、TrashParent は入っていたフォルダ、TrashFolder は中身ごと削除したフォルダ
+	Trashed     bool
+	TrashAt     string
+	TrashParent string
+	TrashFolder bool
 }
 
 func newItem(lib string, d core.Item) *Item {
@@ -166,6 +169,8 @@ type App struct {
 	order    *ui.Signal[[]*Item]
 	listing  *ui.Signal[bool]
 	selected *ui.Signal[string]
+	picks    *ui.Signal[picks]
+	anchor   string
 	viewer   *ui.Signal[string]
 	navDir   *ui.Signal[int]
 
@@ -180,6 +185,16 @@ type App struct {
 	scrollTo func(id string)
 	gridEl   ui.Element
 	searchEl *ui.TextInputElement
+	cellEls  map[string]ui.Element
+
+	undos    []undoStep
+	dlg      dialogs
+	busy     *ui.Signal[string]
+	tagOpen  *ui.Signal[bool]
+	tagAt    *ui.Signal[ui.Element]
+	tagItems []*Item
+	barTagEl ui.Element
+	dragging []*Item
 }
 
 func newApp() *App {
@@ -196,6 +211,7 @@ func newApp() *App {
 		order:        ui.NewSignalFunc[[]*Item](nil, slices.Equal),
 		listing:      ui.NewSignal(false),
 		selected:     ui.NewSignal(""),
+		picks:        newPicks(),
 		viewer:       ui.NewSignal(""),
 		navDir:       ui.NewSignal(1),
 		detail:       ui.NewSignal(st.Detail),
@@ -206,6 +222,11 @@ func newApp() *App {
 		settingsOpen: ui.NewSignal(false),
 		thumbs:       newBitmapCache(),
 		scrollTo:     func(string) {},
+		cellEls:      map[string]ui.Element{},
+		dlg:          newDialogs(),
+		busy:         ui.NewSignal(""),
+		tagOpen:      ui.NewSignal(false),
+		tagAt:        ui.NewSignal(ui.Element{}),
 	}
 }
 
@@ -422,7 +443,8 @@ func (a *App) choose(w Where) {
 		return
 	}
 	if prev.Lib != w.Lib {
-		a.selected.Set("")
+		a.pickOne("")
+		a.undos = nil
 		a.viewer.Set("")
 		if !l.Expanded.Peek() {
 			l.Expanded.Set(true)
@@ -586,7 +608,7 @@ func (a *App) relist(k listKey) {
 						continue
 					}
 					it := newItem(k.where.Lib, core.Item{ID: t.ID, Name: t.Name, Ext: t.Ext, Note: t.Note, FilePath: t.FilePath})
-					it.Trashed = true
+					it.Trashed, it.TrashAt, it.TrashParent, it.TrashFolder = true, t.At, t.Parent, t.Folder
 					out = append(out, it)
 				}
 			} else {
@@ -598,9 +620,7 @@ func (a *App) relist(k listKey) {
 				}
 			}
 			a.order.Set(out)
-			if sel := a.selected.Peek(); sel != "" && !slices.ContainsFunc(out, func(it *Item) bool { return it.ID == sel }) {
-				a.selected.Set("")
-			}
+			a.prunePicks()
 		})
 	}()
 }

@@ -120,6 +120,12 @@ type WorkEvent struct {
 	Inspections     Work `json:"inspections"`
 }
 
+type Imported struct {
+	Items   []Item   `json:"items"`
+	Skipped int      `json:"skipped"`
+	Failed  []string `json:"failed"`
+}
+
 type Confirm struct {
 	Kind  string   `json:"kind"`
 	Names []string `json:"names"`

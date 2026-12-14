@@ -36,6 +36,9 @@ func (a *App) openViewer(id string) {
 	if a.item(id) == nil {
 		return
 	}
+	if !a.picks.Peek()[id] {
+		a.pickOne(id)
+	}
 	a.selected.Set(id)
 	a.navDir.Set(1)
 	a.viewer.Set(id)
@@ -72,7 +75,7 @@ func (a *App) step(d int) {
 	next := shown[j]
 	a.navDir.Set(d)
 	a.viewer.Set(next.ID)
-	a.selected.Set(next.ID)
+	a.pickOne(next.ID)
 	if !next.Trashed {
 		a.requestWork(next.Lib, []string{next.ID}, "high")
 	}
@@ -390,11 +393,12 @@ func (a *App) details(id string) {
 	}
 	load()
 	ui.Watch(suggestionsChanged.Get, func(_, _ int) { load() })
+	data := it.Data.Get
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Padding(16, 16, 24)).Children(func() {
-			ui.Dynamic(func() {
-				d := it.Data.Get()
-				ui.Text(d.Name).Style(s.FontSize(fsName), s.FontWeight(s.Bold), s.TextColor(cInk), s.LineHeight(1.35))
+			a.detailName(it)
+			ui.Text(func() string {
+				d := data()
 				var meta []string
 				if !d.Note && d.Ext != "" {
 					meta = append(meta, strings.ToUpper(d.Ext))
@@ -405,52 +409,129 @@ func (a *App) details(id string) {
 				if d.Mtime > 0 {
 					meta = append(meta, time.UnixMilli(int64(d.Mtime)).Format("2006/01/02 15:04"))
 				}
-				ui.Text(strings.Join(meta, " ・ ")).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(4, 0, 0))
+				return strings.Join(meta, " ・ ")
+			}).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(4, 0, 0))
+			if it.Trashed {
+				ui.Text(a.trashLine(it)).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(4, 0, 0), s.LineHeight(1.5))
+			}
 
-				ui.Text("タグ").Style(detailHead)
-				ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-					if len(d.Tags) == 0 {
-						ui.Text("タグはまだありません").Style(s.FontSize(fsMeta), s.TextColor(cFaint))
-					}
-					for _, t := range d.Tags {
-						ui.Row().Style(tagChip).Children(func() { ui.Text(t) })
-					}
-				})
-				ui.Show(func() bool { return len(a.pendingSuggestions(d, suggested.Get())) > 0 && !it.Trashed }, func() {
-					ui.Row().Style(rowC, s.Gap(4), s.Padding(10, 0, 6), s.FontSize(fsTiny), s.TextColor(cMuted)).Children(func() {
-						ui.Icon(icSpark).Style(s.FontSize(12), s.TextColor(cAccentInk))
-						ui.Text("推奨タグ")
+			ui.Text("タグ").Style(detailHead)
+			ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
+				ui.For(func() []string { return data().Tags }, func(t string) string { return t }, func(t string) {
+					ui.Row().Style(tagChip, s.Gap(2), s.Padding(0, 4, 0, 8)).Children(func() {
+						ui.Text(t)
+						if !it.Trashed {
+							ui.Box().Style(chipX).Label("「" + t + "」を削除").OnClick(func() { a.setTag([]*Item{it}, t, false) }).
+								Children(func() { ui.Icon(icClose).Style(s.FontSize(10)) })
+						}
 					})
-					ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-						ui.For(func() []string { return a.pendingSuggestions(it.Data.Get(), suggested.Get()) }, func(t string) string { return t }, func(t string) {
-							ui.Row().Style(suggestChip).Tooltip("クリックでタグを追加").OnClick(func() { a.addTag(it, t) }).Children(func() {
-								ui.Icon(icPlus).Style(s.FontSize(11))
-								ui.Text(t)
-							})
+				})
+				if !it.Trashed {
+					var add ui.Element
+					add = ui.Row().Style(addChip).Label("タグを追加").Tooltip("タグを追加（T）").
+						OnClick(func() { a.openTagsAt(add, []*Item{it}) }).Children(func() {
+						ui.Icon(icPlus).Style(s.FontSize(11))
+						ui.Text("タグ")
+					})
+				} else {
+					ui.Show(func() bool { return len(data().Tags) == 0 }, func() {
+						ui.Text("タグはまだありません").Style(s.FontSize(fsMeta), s.TextColor(cFaint))
+					})
+				}
+			})
+			ui.Show(func() bool { return len(a.pendingSuggestions(data(), suggested.Get())) > 0 && !it.Trashed }, func() {
+				ui.Row().Style(rowC, s.Gap(4), s.Padding(10, 0, 6), s.FontSize(fsTiny), s.TextColor(cMuted)).Children(func() {
+					ui.Icon(icSpark).Style(s.FontSize(12), s.TextColor(cAccentInk))
+					ui.Text("推奨タグ")
+				})
+				ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
+					ui.For(func() []string { return a.pendingSuggestions(data(), suggested.Get()) }, func(t string) string { return t }, func(t string) {
+						ui.Row().Style(suggestChip).Tooltip("クリックでタグを追加").OnClick(func() { a.setTag([]*Item{it}, t, true) }).Children(func() {
+							ui.Icon(icPlus).Style(s.FontSize(11))
+							ui.Text(t)
 						})
 					})
 				})
+			})
 
-				if f := a.folderName(it.Lib, d.Folder); f != "" {
-					ui.Text("フォルダ").Style(detailHead)
-					ui.Row().Children(func() {
+			if !it.Trashed {
+				ui.Text("フォルダ").Style(detailHead)
+				ui.Row().Style(rowC, s.Gap(6)).Children(func() {
+					ui.DynamicOn(func() string { return a.folderName(it.Lib, data().Folder) }, func(f string) {
+						if f == "" {
+							ui.Text("フォルダなし").Style(s.FontSize(fsMeta), s.TextColor(cFaint))
+							return
+						}
 						ui.Row().Style(folderChip).Children(func() {
 							ui.Icon(icFolder).Style(s.FontSize(12))
 							ui.Text(f)
 						})
 					})
+					ui.Row().Style(addChip).Label("フォルダを変更").Tooltip("フォルダへ移動（M）").OnClick(func() { a.openMove([]*Item{it}) }).
+						Children(func() { ui.Text("変更") })
+				})
+			}
+			ui.Show(func() bool { d := data(); return !d.Note && (!it.Trashed || d.Memo != "") }, func() {
+				ui.Text("メモ").Style(detailHead)
+				if it.Trashed {
+					ui.Text(func() string { return data().Memo }).Style(s.FontSize(fsControl), s.TextColor(cInk2), s.LineHeight(1.6))
+					return
 				}
-				if d.Memo != "" {
-					ui.Text("メモ").Style(detailHead)
-					ui.Text(d.Memo).Style(s.FontSize(fsControl), s.TextColor(cInk2), s.LineHeight(1.6))
-				}
-				if d.URL != "" {
-					ui.Text("URL").Style(detailHead)
-					ui.Text(d.URL).Style(s.FontSize(fsControl), s.TextColor(cAccentInk))
-				}
+				a.memoField(it)
+			})
+			ui.Show(func() bool { return data().URL != "" }, func() {
+				ui.Text("URL").Style(detailHead)
+				ui.Text(func() string { return data().URL }).Style(s.FontSize(fsControl), s.TextColor(cAccentInk))
 			})
 		})
 	})
+}
+
+var (
+	chipX = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.TextColor(cTagInk), s.Opacity(0.6), s.Cursor(s.CursorPointer),
+		s.Hover(s.Opacity(1), s.Background(cHover)))
+	addChip = s.Of(rowC, s.Height(24), s.Gap(3), s.Padding(0, 8), s.Radius(rSm), s.FontSize(fsMeta), s.TextColor(cMuted),
+		s.BorderWidth(1), s.BorderColor(cLine), s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
+	memoBox = s.Of(s.FontSize(fsControl), s.LineHeight(1.6), s.Padding(6, 8), s.Radius(rMd))
+)
+
+// detailName は名前。削除済みでなければダブルクリックか Enter で変更できる。
+func (a *App) detailName(it *Item) {
+	nameStyle := s.Of(s.FontSize(fsName), s.FontWeight(s.Bold), s.TextColor(cInk), s.LineHeight(1.35))
+	if it.Trashed {
+		ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(nameStyle)
+		return
+	}
+	name := ui.NewSignal(it.Data.Peek().Name)
+	ui.Watch(func() string { return it.Data.Get().Name }, func(v, _ string) { name.Set(v) })
+	ui.Watch(name.Get, func(v, _ string) {
+		if strings.TrimSpace(v) == "" {
+			name.Set(it.Data.Peek().Name)
+			return
+		}
+		if v != it.Data.Peek().Name {
+			a.renameItems([]*Item{it}, []string{v})
+		}
+	})
+	ui.EditableText(name).Label("名前").Tooltip("ダブルクリックで名前を変更").Style(nameStyle)
+}
+
+// memoField はメモの欄。フォーカスが外れたときに保存する。
+func (a *App) memoField(it *Item) {
+	memo := ui.NewSignal(it.Data.Peek().Memo)
+	editing := false
+	ui.Watch(func() string { return it.Data.Get().Memo }, func(v, _ string) {
+		if !editing {
+			memo.Set(v)
+		}
+	})
+	ui.TextArea(memo).Lines(2, 12).Placeholder("メモを追加").Label("メモ").Style(memoBox).
+		OnFocus(func(on bool) {
+			editing = on
+			if !on {
+				a.setMemo(it, memo.Peek())
+			}
+		})
 }
 
 func (a *App) pendingSuggestions(d core.Item, sug []string) []string {
@@ -461,15 +542,4 @@ func (a *App) pendingSuggestions(d core.Item, sug []string) []string {
 		}
 	}
 	return out
-}
-
-// addTag は推奨タグを付ける。書き込みはコアが行い、結果は library.changed で届く。
-func (a *App) addTag(it *Item, tag string) {
-	lib, id := it.Lib, it.ID
-	go func() {
-		err := a.call("items.update", map[string]any{"library": lib, "ids": []string{id}, "addTags": []string{tag}}, nil)
-		if err != nil {
-			a.post(func() { a.ctx.Toast("タグの追加に失敗しました：" + err.Error()) })
-		}
-	}()
 }

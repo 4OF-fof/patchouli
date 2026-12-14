@@ -7,10 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+var mainWindow *mygo.Window
+
 func main() {
 	a := newApp()
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
+		mainWindow = mygo.NewWindow(mygo.WindowOptions{
 			Title:         "Voile",
 			Width:         1280,
 			Height:        820,

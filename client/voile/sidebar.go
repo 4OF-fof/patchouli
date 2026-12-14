@@ -138,29 +138,12 @@ type folderRow struct {
 	Kids  bool
 }
 
+var dropRow = s.Of(s.Background(cAccentSoft), s.TextColor(cAccentInk), s.BorderWidth(1), s.BorderColor(cAccent))
+
 func (a *App) folderSection(l *Lib) {
 	shown := ui.NewSignal(true)
 	open := ui.NewSignalFunc(map[string]bool{}, nil)
-	rows := ui.NewMemoFunc(func() []folderRow {
-		folders := l.Folders.Get()
-		kids := map[string][]core.Folder{}
-		for _, f := range folders {
-			kids[f.Parent] = append(kids[f.Parent], f)
-		}
-		opened := open.Get()
-		var out []folderRow
-		var walk func(parent string, depth int)
-		walk = func(parent string, depth int) {
-			for _, f := range kids[parent] {
-				out = append(out, folderRow{F: f, Depth: depth, Kids: len(kids[f.ID]) > 0})
-				if opened[f.ID] {
-					walk(f.ID, depth+1)
-				}
-			}
-		}
-		walk("", 0)
-		return out
-	}, func(x, y []folderRow) bool {
+	rows := ui.NewMemoFunc(func() []folderRow { return folderTree(l.Folders.Get(), open.Get()) }, func(x, y []folderRow) bool {
 		return slices.EqualFunc(x, y, func(p, q folderRow) bool {
 			return p.F.ID == q.F.ID && p.F.Name == q.F.Name && p.F.Count == q.F.Count && p.Depth == q.Depth && p.Kids == q.Kids
 		})
@@ -171,9 +154,12 @@ func (a *App) folderSection(l *Lib) {
 			ui.For(rows, func(r folderRow) string { return r.F.ID }, func(r folderRow) {
 				w := Where{Lib: l.ID, Kind: PlaceFolder, ID: r.F.ID}
 				on := func() bool { return a.where.Get() == w }
-				ui.Row().Style(sideRow, s.When(on, sideRowOn), s.Padding(0, 8, 0, float32(8+r.Depth*14)),
-					s.Enter(s.Opacity(0), s.Y(-4)), s.Exit(s.Opacity(0))).
-					Label(r.F.Name).OnClick(func() { a.choose(w) }).Children(func() {
+				over := ui.NewSignal(false)
+				row := ui.Row().Style(sideRow, s.When(on, sideRowOn), s.Padding(0, 8, 0, float32(8+r.Depth*14)),
+					s.Enter(s.Opacity(0), s.Y(-4)), s.Exit(s.Opacity(0)), s.When(over, dropRow)).
+					Label(r.F.Name).OnClick(func() { a.choose(w) })
+				a.folderDrop(row, l.ID, r.F.ID, over)
+				row.Children(func() {
 					ui.Box().Style(twisty, s.When(func() bool { return open.Get()[r.F.ID] }, s.Rotate(90))).
 						OnClick(func() {
 							m := map[string]bool{}

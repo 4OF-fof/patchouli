@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"math"
 	"strconv"
 	"strings"
@@ -110,8 +111,16 @@ func cellFly(id string) *ui.Transition {
 	return &ui.Transition{Animation: springFly, Match: flyKey{id}, Fly: true}
 }
 
+const itemsFormat transfer.Format = "application/vnd.patchouli.voile.items+json"
+
+type dragItems struct {
+	Lib string   `json:"lib"`
+	IDs []string `json:"ids"`
+}
+
+var marquee = s.Of(s.Position(s.Absolute), s.Radius(rSm), s.BorderWidth(1), s.BorderColor(cAccent), s.Background(cAccentSoft))
+
 func (a *App) grid() {
-	sel := ui.NewSelector[string](a.selected)
 	wrap := ui.Column().Style(absFill)
 	size := wrap.Size()
 	lay := ui.NewMemoFunc(func() layout {
@@ -132,8 +141,47 @@ func (a *App) grid() {
 		}
 	}
 
+	box := ui.NewSignal(ui.Rect{})
+	var start ui.Point
+	var base picks
+	pressing, swept := false, false
+	wrap.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button != 0 {
+				return
+			}
+			pressing, swept, start = true, false, ev.Window
+			base = picks{}
+			if ev.Mods&(ui.Cmd|ui.Shift) != 0 {
+				for k := range a.picks.Peek() {
+					base[k] = true
+				}
+			}
+		case ui.PointerMove:
+			if !pressing {
+				return
+			}
+			r := ui.Rect{X: min(start.X, ev.Window.X), Y: min(start.Y, ev.Window.Y), W: abs32(ev.Window.X - start.X), H: abs32(ev.Window.Y - start.Y)}
+			if !swept && r.W < 4 && r.H < 4 {
+				return
+			}
+			swept = true
+			lx, ly, _ := wrap.WindowToLocal(r.X, r.Y)
+			box.Set(ui.Rect{X: lx, Y: ly, W: r.W, H: r.H})
+			a.sweep(r, base)
+		case ui.PointerRelease, ui.PointerCancel:
+			pressing = false
+			box.Set(ui.Rect{})
+		}
+	})
 	wrap.Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.gridKey(ev, lay.Peek()) }).
-		OnClick(func() { a.selected.Set("") }).
+		OnClick(func() {
+			if !swept {
+				a.pickOne("")
+			}
+		}).
+		ContextMenu(a.blankMenu).
 		Children(func() {
 			list := ui.List(rows, func(r jrow) string { return r.key }, func(r jrow, _ ui.ListRow) {
 				if r.pad > 0 {
@@ -142,7 +190,7 @@ func (a *App) grid() {
 				}
 				ui.Box().Style(s.Height(r.h), s.Width(s.Fill)).Children(func() {
 					for _, p := range r.cells {
-						a.cell(p, r.h, sel, ask)
+						a.cell(p, r.h, ask)
 					}
 				})
 			}).Style(s.Grow(1), s.Gap(gapGrid)).RowStyle(s.Padding(0, padGrid)).EstimatedRowHeight(rowTarget)
@@ -151,6 +199,12 @@ func (a *App) grid() {
 					list.ScrollTo(i, 0, springGlide)
 				}
 			}
+			ui.Show(func() bool { return box.Get().W > 0 || box.Get().H > 0 }, func() {
+				ui.Box().Style(marquee, s.Dynamic(func() s.Attr {
+					r := box.Get()
+					return s.Of(s.Left(r.X), s.Top(r.Y), s.Width(r.W), s.Height(r.H))
+				}))
+			})
 		})
 	a.gridEl = wrap
 	a.ctx.After(16*time.Millisecond, func() {
@@ -160,35 +214,113 @@ func (a *App) grid() {
 	})
 }
 
-func (a *App) cell(p placed, h float32, sel *ui.Selector[string], ask func(*Item)) {
+func abs32(v float32) float32 { return float32(math.Abs(float64(v))) }
+
+// sweep は囲んだ範囲 r（ウィンドウの座標）に重なるセルを base に足して選ぶ。表示されているセルだけが対象になる。
+func (a *App) sweep(r ui.Rect, base picks) {
+	p := make(picks, len(base))
+	for k := range base {
+		p[k] = true
+	}
+	lead := ""
+	for _, it := range a.order.Peek() {
+		el, ok := a.cellEls[it.ID]
+		if !ok || !el.Valid() {
+			continue
+		}
+		b := el.Bounds()
+		if b.X < r.X+r.W && r.X < b.X+b.W && b.Y < r.Y+r.H && r.Y < b.Y+b.H {
+			p[it.ID] = true
+			lead = it.ID
+		}
+	}
+	a.picks.Set(p)
+	if lead != "" {
+		a.selected.Set(lead)
+		a.anchor = lead
+	}
+}
+
+func (a *App) dragData(it *Item) transfer.Data {
+	items := []*Item{it}
+	if a.picked(it.ID) {
+		items = a.pickedItems()
+	}
+	items = liveItems(items)
+	if len(items) == 0 {
+		return transfer.Data{}
+	}
+	var parts []transfer.Item
+	if paths := a.filePaths(items); len(paths) > 0 {
+		if d, err := transfer.FileData(paths...); err == nil {
+			parts = d.Items()
+		}
+	}
+	b, _ := json.Marshal(dragItems{Lib: items[0].Lib, IDs: idsOf(items)})
+	parts = append(parts, transfer.NewItem(transfer.Bytes(itemsFormat, b)))
+	a.dragging = items
+	return transfer.New(parts...)
+}
+
+func liveItems(items []*Item) []*Item {
+	var out []*Item
+	for _, it := range items {
+		if !it.Trashed {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
+func (a *App) cell(p placed, h float32, ask func(*Item)) {
 	it := p.it
-	on := func() bool { return sel.Is(it.ID) }
+	on := func() bool { return a.picks.Get()[it.ID] }
 	el := ui.Box().Group().Style(cellBox, s.Position(s.Absolute), s.Left(p.x), s.Top(0), s.Width(p.w), s.Height(h)).
 		Label(func() string { return titleOf(it.Data.Get()) }).
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind != ui.PointerPress || ev.Button != 0 {
 				return
 			}
-			a.selected.Set(it.ID)
+			switch {
+			case ev.Mods&ui.Shift != 0:
+				a.pickRange(it.ID, ev.Mods&ui.Cmd != 0)
+			case ev.Mods&ui.Cmd != 0:
+				a.togglePick(it.ID)
+			case !a.picked(it.ID):
+				a.pickOne(it.ID)
+			default:
+				a.selected.Set(it.ID)
+			}
 			if a.gridEl.Valid() {
 				a.gridEl.Focus()
 			}
-			if ev.Clicks >= 2 {
+			if ev.Clicks >= 2 && ev.Mods&(ui.Shift|ui.Cmd) == 0 {
 				a.openViewer(it.ID)
 			}
 		}).
-		OnClick(func() {})
-	el.DragDataFrom(func() transfer.Data {
-		d := it.Data.Peek()
-		if d.FilePath == "" || it.Trashed {
-			return transfer.Data{}
+		OnClick(func() {
+			if a.ctx.Modifiers()&(ui.Shift|ui.Cmd) == 0 && a.pickCount() > 1 {
+				a.pickOne(it.ID)
+			}
+		}).
+		ContextMenu(func(m *ui.Menu) {
+			if !a.picked(it.ID) {
+				a.pickOne(it.ID)
+			}
+			a.itemMenu(m)
+		})
+	a.cellEls[it.ID] = el
+	ui.OnCleanup(func() {
+		if a.cellEls[it.ID] == el {
+			delete(a.cellEls, it.ID)
 		}
-		data, err := transfer.FileData(d.FilePath)
-		if err != nil {
-			return transfer.Data{}
-		}
-		return data
 	})
+	if !it.Trashed {
+		el.DragDataFrom(func() transfer.Data { return a.dragData(it) }, transfer.DragOptions{
+			Operations: transfer.Copy,
+			Done:       func(transfer.Result) { a.dragging = nil },
+		})
+	}
 	el.Children(func() {
 		ui.Show(func() bool { return a.viewer.Get() != it.ID }, func() {
 			ui.Box().Style(mediaClip, ui.Animate(cellFly(it.ID)), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
@@ -288,8 +420,11 @@ func (a *App) cellBadge(it *Item) {
 	})
 }
 
-// gridKey は矢印で選択を動かし、Space と Enter でビューアを開く。
+// gridKey は矢印で選択を動かし、Space と Enter でビューアを開く。Shift 付きの矢印で範囲を選ぶ。
 func (a *App) gridKey(ev ui.KeyEvent, lay layout) bool {
+	if a.itemKey(ev) {
+		return true
+	}
 	shown := a.order.Peek()
 	if len(shown) == 0 {
 		return false
@@ -302,14 +437,31 @@ func (a *App) gridKey(ev ui.KeyEvent, lay layout) bool {
 			break
 		}
 	}
-	move := func(i int) {
-		i = max(0, min(i, len(shown)-1))
-		a.selected.Set(shown[i].ID)
-		a.scrollTo(shown[i].ID)
+	shift := ev.Mods&ui.Shift != 0
+	pick := func(id string) {
+		if shift {
+			if a.anchor == "" {
+				a.anchor = cur
+			}
+			a.pickRange(id, false)
+		} else {
+			a.pickOne(id)
+		}
+		a.scrollTo(id)
 	}
+	move := func(i int) { pick(shown[max(0, min(i, len(shown)-1))].ID) }
 	switch ev.Key {
-	case ui.KeySpace, ui.KeyEnter:
+	case ui.KeySpace:
 		if cur != "" {
+			a.openViewer(cur)
+		}
+		return true
+	case ui.KeyEnter:
+		if ev.Mods&ui.Cmd != 0 {
+			if it := a.item(cur); it != nil && !it.Trashed {
+				openDefault(it.Data.Peek().FilePath)
+			}
+		} else if cur != "" {
 			a.openViewer(cur)
 		}
 		return true
@@ -352,18 +504,61 @@ func (a *App) gridKey(ev ui.KeyEvent, lay layout) bool {
 				best, dist = p.it.ID, d
 			}
 		}
-		a.selected.Set(best)
-		a.scrollTo(best)
+		pick(best)
 		return true
+	case ui.KeyA:
+		if ev.Mods&ui.Cmd != 0 {
+			a.pickAll()
+			return true
+		}
+	case ui.KeyV:
+		if ev.Mods&ui.Cmd != 0 {
+			a.pasteFiles()
+			return true
+		}
 	case ui.KeyEscape:
-		if cur != "" {
-			a.selected.Set("")
+		if cur != "" || a.pickCount() > 0 {
+			a.pickOne("")
 			return true
 		}
 		if a.query.Peek() != "" {
 			a.query.Set("")
 			return true
 		}
+	}
+	return false
+}
+
+// itemKey は選んでいる項目への操作のキー。一覧とビューアのどちらでも使う。
+func (a *App) itemKey(ev ui.KeyEvent) bool {
+	items := a.targets()
+	if len(items) == 0 {
+		return false
+	}
+	plain := ev.Mods&(ui.Cmd|ui.Alt|ui.Shift) == 0
+	trashed := items[0].Trashed
+	switch {
+	case ev.Key == ui.KeyDelete || ev.Key == ui.KeyBackspace && ev.Mods&ui.Cmd != 0:
+		if trashed {
+			a.askPurge(items[0].Lib, items)
+		} else {
+			a.deleteItems(items)
+		}
+		return true
+	case trashed:
+		return false
+	case ev.Key == ui.KeyF2 && plain:
+		a.openRename(items)
+		return true
+	case ev.Key == ui.KeyT && plain:
+		a.openTags()
+		return true
+	case ev.Key == ui.KeyM && plain:
+		a.openMove(items)
+		return true
+	case ev.Key == ui.KeyC && ev.Mods&ui.Cmd != 0:
+		a.copyFiles(items)
+		return true
 	}
 	return false
 }

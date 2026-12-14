@@ -42,13 +42,20 @@ func (a *App) view() {
 			ui.Show(a.sidebarOpen, a.sidebar)
 			ui.Column().Style(mainPane).Children(func() {
 				a.toolbar()
-				ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(a.body)
+				area := ui.Box().Style(s.Grow(1), s.MinHeight(0))
+				area.Children(func() {
+					a.body()
+					a.actionBarView()
+					a.dropArea(area)
+				})
 				a.statusbar()
 			})
 		})
 		ui.Show(viewing, a.viewerLayer)
 	})
 	a.settingsDialog()
+	a.dialogsView()
+	a.tagPopover()
 
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
 		if !a.sidebarOpen.Peek() {
@@ -64,6 +71,8 @@ func (a *App) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { a.zoom(1) })
 	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { a.zoom(-1) })
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settingsOpen.Set(true) })
+	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
+	ui.Shortcut(ui.Cmd, ui.KeyO, a.pickImport)
 	ui.Shortcut(ui.Cmd, ui.KeyB, func() {
 		a.sidebarOpen.Set(!a.sidebarOpen.Peek())
 		a.persist()
