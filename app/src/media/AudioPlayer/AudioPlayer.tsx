@@ -33,7 +33,7 @@ export interface AudioPlayerProps {
   onUnsupported?: () => void
 }
 
-/** 棒の幅と、棒と次の棒の間（CSS px）。stage は src-tauri/src/thumb.rs の WAVE_BAR・WAVE_GAP と合わせる。 */
+/** 棒の幅と、棒と次の棒の間（CSS px）。stage は core/src/thumb.rs の WAVE_BAR・WAVE_GAP と合わせる。 */
 const BARS = { stage: [5, 2], row: [3, 1] } as const
 
 const fix = (v: number) => +v.toFixed(2)

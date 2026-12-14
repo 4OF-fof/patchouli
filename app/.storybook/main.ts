@@ -19,7 +19,7 @@ const config: StorybookConfig = {
   viteFinal: (vite) => {
     // builder-vite は vite.config.ts の server を丸ごと置き換えるので、Rust のビルド出力の除外をここで足す
     const watch = ((vite.server ??= {}).watch ??= {})
-    watch.ignored = [...[watch.ignored ?? []].flat(), '**/src-tauri/**', '**/plugins/target/**']
+    watch.ignored = [...[watch.ignored ?? []].flat(), '**/plugins/target/**']
     // ストーリーのテストでは vite.config.ts のプラグインがあとから入るため、storybook-solidjs-vite が Solid 1 用の
     // vite-plugin-solid を足してしまう。@solidjs/vite-plugin（solid:boundary-modules を持つ）がなければ、それを外す
     const plugins = flatPlugins(vite.plugins ?? [])

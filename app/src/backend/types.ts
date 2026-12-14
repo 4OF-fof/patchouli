@@ -233,7 +233,7 @@ export interface AppSettings {
 
 export type ThumbApplied = 'thumbnail' | 'jacket'
 
-/** 外から操作してくる口に渡す権限。src-tauri/core/src/ops/list.rs の REMOTE_PERMISSIONS と合わせる。 */
+/** 外から操作してくる口に渡す権限。core/core/src/ops/list.rs の REMOTE_PERMISSIONS と合わせる。 */
 export type RemotePermission =
   | 'read.metadata'
   | 'read.note'

@@ -6,7 +6,7 @@ export const hostOf = (url: string) => {
   }
 }
 
-/** ページの OGP。src-tauri/core/src/link.rs の Page と合わせる。 */
+/** ページの OGP。core/core/src/link.rs の Page と合わせる。 */
 export interface Page {
   url: string
   title?: string
@@ -14,7 +14,7 @@ export interface Page {
   image?: string
 }
 
-/** サイトアイコンの PNG の一辺。src-tauri/core/src/link.rs の SITE_ICON と合わせる。 */
+/** サイトアイコンの PNG の一辺。core/core/src/link.rs の SITE_ICON と合わせる。 */
 const SITE_ICON = 128
 
 /** ショートカットのサムネイルがこの大きさなら、ページの画像でなくサイトアイコンとして表示する。 */

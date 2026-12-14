@@ -5,21 +5,21 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const app = path.resolve(import.meta.dirname, '..', 'app')
-const tauri = path.join(app, 'src-tauri')
-const windowCrate = path.join(tauri, 'window')
-const release = path.join(tauri, 'target', 'release')
-const out = path.join(tauri, 'target', 'package')
+const core = path.resolve(import.meta.dirname, '..', 'core')
+const windowCrate = path.join(core, 'window')
+const release = path.join(core, 'target', 'release')
+const out = path.join(core, 'target', 'package')
 
 const IDENTIFIER = 'dev.4of.patchouli.core'
 
 const run = (cmd: string, args: string[], cwd: string) => execFileSync(cmd, args, { cwd, stdio: 'inherit' })
 
-run('cargo', ['build', '--release'], tauri)
+run('cargo', ['build', '--release'], core)
 run('cargo', ['build', '--release'], windowCrate)
 
 const version: string = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')).version
 // 配布物に入れる llama.cpp の共有ライブラリ。core の build.rs が本番のビルドのときに置く
-const llama = path.join(tauri, 'target', 'llama')
+const llama = path.join(core, 'target', 'llama')
 const dlls = fs.readdirSync(llama).filter((f) => f.endsWith('.dll'))
 if (dlls.length === 0) throw new Error(`${llama} に llama.cpp の共有ライブラリがない`)
 
@@ -41,8 +41,8 @@ const config = {
   resources: dlls.map((f) => ({ src: path.join(llama, f), target: f })),
   formats: ['nsis'],
   nsis: {
-    template: path.join(tauri, 'installer', 'installer.nsi'),
-    installerIcon: path.join(tauri, 'icons', 'icon.ico'),
+    template: path.join(core, 'installer', 'installer.nsi'),
+    installerIcon: path.join(core, 'icons', 'icon.ico'),
     languages: ['Japanese'],
     appdataPaths: [`$APPDATA/${IDENTIFIER}`, `$LOCALAPPDATA/${IDENTIFIER}`],
   },
@@ -50,4 +50,4 @@ const config = {
 fs.mkdirSync(out, { recursive: true })
 const file = path.join(out, 'packager.json')
 fs.writeFileSync(file, JSON.stringify(config, null, 2))
-run('cargo', ['packager', '--config', file], tauri)
+run('cargo', ['packager', '--config', file], core)

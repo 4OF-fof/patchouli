@@ -54,7 +54,6 @@ export default defineConfig({
   // Tauri は devUrl のポートを決め打ちで開くので、ずらさない
   server: {
     strictPort: true,
-    watch: { ignored: ['**/src-tauri/**'] },
   },
   test: {
     projects: [

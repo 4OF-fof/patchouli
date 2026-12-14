@@ -177,12 +177,12 @@ export const NOTE_RATIO = 0.8
 export const ICON_RATIO = 1
 /** フォルダの素材のカード（FolderItemCard）の縦横比。表紙の画像によらず同じにする。 */
 export const FOLDER_ITEM_RATIO = 0.84
-/** サムネイルができるまでのカードの縦横比。src-tauri/core/src/plugin/mod.rs の DEFAULT_RATIO と合わせる。 */
+/** サムネイルができるまでのカードの縦横比。core/core/src/plugin/mod.rs の DEFAULT_RATIO と合わせる。 */
 export const FRAME_RATIO = 1.6
 
 /** サムネイルの大きさが分からないときのカードの縦横比。 */
 export const frameRatio = (f?: FormatInfo) => (f?.thumbnail && !f.link ? FRAME_RATIO : ICON_RATIO)
-/** インターネットショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
+/** インターネットショートカット。core/core/src/library/shortcut.rs と合わせる。 */
 export const SHORTCUT_EXT = 'url'
 
 export const toggled = <T>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])

@@ -208,7 +208,7 @@ const own = new Set(['patchouli', 'patchouli-plugin-image', 'patchouli-plugin-vi
 const unique = (es: Entry[]) => [...new Map(es.map((e) => [`${e.name}@${e.version}`, e])).values()]
 const all = unique([
   ...npm(),
-  ...cargo('src-tauri/Cargo.toml', target),
+  ...cargo('../core/Cargo.toml', target),
   ...cargo('plugins/Cargo.toml', 'wasm32-wasip2'),
 ])
   .filter((e) => !own.has(e.name))

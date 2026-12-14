@@ -1,6 +1,6 @@
 import type { RemotePermission } from '../backend/types'
 
-/** 並びと文言は src-tauri/core/src/ops/list.rs の REMOTE_PERMISSIONS・permission_label と合わせる。 */
+/** 並びと文言は core/core/src/ops/list.rs の REMOTE_PERMISSIONS・permission_label と合わせる。 */
 export const REMOTE_PERMISSIONS: { id: RemotePermission; label: string }[] = [
   { id: 'read.metadata', label: '名前・タグなどの情報を読み取り' },
   { id: 'read.note', label: 'ノートの本文を読み取り' },

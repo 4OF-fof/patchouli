@@ -131,7 +131,7 @@ const slotValues = (m: Manifest, s: Slot): string[] => {
 }
 
 /**
- * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。src-tauri/core/src/plugin/mod.rs の check と合わせる。
+ * アプリ本体の読み込み時と同じ規則（rules.json）で plugin.json を検証する。core/core/src/plugin/mod.rs の check と合わせる。
  */
 export function checkManifest(m: Manifest): { errors: string[]; warnings: string[] } {
   const errors: string[] = []

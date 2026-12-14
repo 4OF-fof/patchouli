@@ -45,7 +45,7 @@ export interface ItemDetails {
   url?: string
 }
 
-/** 本体が読むショートカット。src-tauri/core/src/library/shortcut.rs と合わせる。 */
+/** 本体が読むショートカット。core/core/src/library/shortcut.rs と合わせる。 */
 const SHORTCUT: FormatInfo = { ext: 'url', name: 'ショートカット', thumbnail: true, link: true }
 
 const formatsOf = (m: { name: string; types: { item: { files: string[] } } }, f: Partial<FormatInfo>) =>

@@ -155,7 +155,7 @@ function markdown(it: SpecItem) {
 
 const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`
 
-// アプリ（src-tauri/core/src/library/cover.rs）と同じ形。説明は .md、ほかは .json、中身のないカードは並びにだけ書く
+// アプリ（core/core/src/library/cover.rs）と同じ形。説明は .md、ほかは .json、中身のないカードは並びにだけ書く
 function writeCards(dir: string, cards: ({ id: string; type: string } & Record<string, unknown>)[]) {
   fs.mkdirSync(dir, { recursive: true })
   for (const { id, ...card } of cards) {

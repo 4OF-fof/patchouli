@@ -35,7 +35,7 @@
 - タグは `master` にマージされた際に CI が `vX.Y.Z` を自動で作成するため、手動では作成しない。`v*` タグの削除・書き換えは不可。
 - hotfix を `master` にマージしたら、`master` を `dev` にマージし直す。
 - ブランチ保護ルールは `.github/rulesets/*.json` に配置している。
-- Windows のインストーラーは `node scripts/package.ts` で `app/src-tauri/target/package/` に作る（`cargo install cargo-packager --locked` が必要）。NSIS のひな形は `app/src-tauri/installer/installer.nsi`。
+- Windows のインストーラーは `node scripts/package.ts` で `core/target/package/` に作る（`cargo install cargo-packager --locked` が必要）。NSIS のひな形は `core/installer/installer.nsi`。
 
 ## コミット
 

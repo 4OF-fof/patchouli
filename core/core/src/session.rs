@@ -47,7 +47,7 @@ pub fn dev_path(var: &str, dir: &str) -> PathBuf {
     std::env::var_os(var).map_or_else(
         || {
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../example")
+                .join("../../example")
                 .join(dir)
         },
         PathBuf::from,

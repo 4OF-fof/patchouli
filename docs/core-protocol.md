@@ -1,6 +1,6 @@
 # コアの口
 
-アプリ・CLI・拡張機能・コアの窓は、名前付きパイプでコアにつなぐ。決まりの元は `app/src-tauri/core/proto`（`patchouli-proto`）にあり、操作の一覧は `ops.rs`、知らせの名前は `lib.rs` の `event` に書く。
+アプリ・CLI・拡張機能・コアの窓は、名前付きパイプでコアにつなぐ。決まりの元は `core/core/proto`（`patchouli-proto`）にあり、操作の一覧は `ops.rs`、知らせの名前は `lib.rs` の `event` に書く。
 
 | 項目 | 値 |
 | --- | --- |

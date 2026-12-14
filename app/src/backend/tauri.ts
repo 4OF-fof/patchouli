@@ -101,7 +101,7 @@ function heldStream<T>() {
 const asciiJson = (v: unknown) =>
   JSON.stringify(v).replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
-/** src-tauri/core/src/plugin/inspect.rs の Section と合わせる。 */
+/** core/core/src/plugin/inspect.rs の Section と合わせる。 */
 interface TauriInspection {
   plugin: string
   name: string

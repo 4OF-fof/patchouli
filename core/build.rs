@@ -3,7 +3,7 @@ use std::path::PathBuf;
 fn main() {
     // 版は app/package.json の 1 か所で持つ
     let manifest =
-        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../package.json");
+        PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../app/package.json");
     println!("cargo:rerun-if-changed={}", manifest.display());
     let text = std::fs::read_to_string(&manifest).expect("app/package.json を読めない");
     let v: serde_json::Value = serde_json::from_str(&text).expect("app/package.json を読めない");

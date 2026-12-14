@@ -1,6 +1,6 @@
 /*
  * 見本のノートの本文の処理。開発時だけ使い、リリースビルドには含めない。
- * デスクトップでは src-tauri/core/src/library/text.rs と src-tauri/core/src/search/ が同じことをする。
+ * デスクトップでは core/core/src/library/text.rs と core/core/src/search/ が同じことをする。
  */
 import { FENCE_RE, type Item, type Library, hasTag, inlineText, refsOf } from '../model/library'
 import {
@@ -110,7 +110,7 @@ function marksOf(text: string, terms: string[]): Range[] {
   return out
 }
 
-/** 見本の検索。src-tauri/core/src/search/mod.rs の search と同じ当たり方にする */
+/** 見本の検索。core/core/src/search/mod.rs の search と同じ当たり方にする */
 export function searchSample(lib: Library, bodyOf: (id: string) => string, query: string, chips: Filter[]): Hit[] {
   const q = parseQuery(query)
   const terms = markTerms(q)

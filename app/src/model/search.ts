@@ -117,7 +117,7 @@ export const markTerms = (q: Query) =>
 /** 当たった範囲。元の文字列の UTF-16 の位置 */
 export type Range = [number, number]
 
-/** 当たった項目。src-tauri/core/src/search/mod.rs の Hit と合わせる */
+/** 当たった項目。core/core/src/search/mod.rs の Hit と合わせる */
 export interface Hit {
   id: string
   score: number

@@ -6,7 +6,7 @@ const WASM_PLUGINS: [&str; 5] = ["image", "video", "audio", "archive", "youtube"
 
 fn build_plugins() {
     let here = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let plugins = here.join("../../plugins");
+    let plugins = here.join("../../app/plugins");
     for p in ["sdk/wit", "shared", "Cargo.toml", "Cargo.lock"] {
         println!("cargo:rerun-if-changed={}", plugins.join(p).display());
     }
