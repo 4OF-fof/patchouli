@@ -29,15 +29,6 @@ var (
 	libDot = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true))
 )
 
-// libMark はライブラリの印。秘匿ライブラリは鍵、ほかは色の点。
-func libMark(info core.Library, size float32) {
-	if info.Secret {
-		ui.Icon(icLock).Style(s.FontSize(size+5), s.NoShrink(true))
-		return
-	}
-	ui.Box().Style(libDot, s.Width(size), s.Height(size), s.Radius(size/2), s.Background(libColor(info.ID)))
-}
-
 func (a *App) sidebar() {
 	c := ui.Current()
 	bar := c.TitleBar()
