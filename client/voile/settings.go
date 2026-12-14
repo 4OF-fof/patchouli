@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"voile/internal/core"
+	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 type Appearance string

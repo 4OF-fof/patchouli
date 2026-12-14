@@ -25,6 +25,7 @@ type Error struct {
 func (e *Error) Error() string { return e.Message }
 
 const (
+	CodeFailed   = -32000
 	CodeDenied   = -32001
 	CodeProtocol = -32002
 	CodeConfirm  = -32003

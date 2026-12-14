@@ -1,6 +1,6 @@
 # Voile
 
-Voile は Patchouli の素材管理クライアント。画面だけを持ち、ライブラリの中身と規則はコアが持つ。コアとは名前付きパイプでつなぐ（[コアの口](../core-protocol.md)）。コードは `client/voile/` にあり、画面は myGo のネイティブ UI で描く。
+Voile は Patchouli の素材管理クライアント。画面だけを持ち、ライブラリの中身と規則はコアが持つ。コアとは名前付きパイプでつなぐ（[コアの口](../core-protocol.md)）。コードは `client/voile/` にあり、画面は myGo のネイティブ UI で描く。コアとの通信は `sdk/go/core` を `go.mod` の `replace` で使う。
 
 | 文書 | 中身 |
 | --- | --- |

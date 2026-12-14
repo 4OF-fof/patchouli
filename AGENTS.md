@@ -26,6 +26,12 @@
 - プラグインのドキュメントは別リポジトリのドキュメントサイト（`../patchouli-app/patchouli-docs/`）の `docs/plugins/` にある。
 - プラグインはライブラリの解釈だけを行う。`plugin.json` の `types` の `item`（`files`・`links`・`kinds`・`inspect`）に書いた形式のサムネイル・詳細・区間データなどを、権限を制限した WASM（`plugin.wasm`）が作る。
 
+## コアとの通信の Go ライブラリ
+
+- 接続・コアの起動・応答と知らせの型は `sdk/go/core`（モジュールは `github.com/4OF-fof/patchouli/sdk/go`）にまとめる。Go のアプリは自分で型を書かずにこれを使う。
+- Voile（`client/voile/`）と Atelier（`../patchouli-app/patchouli-atelier/`）は、`go.mod` の `replace` で手元の `sdk/go` を参照する。
+- コアが返す形を変えたら、`sdk/go/core` の型と `docs/core-protocol.md` も一緒に直し、両方のアプリをビルドして確かめる。
+
 ## ブランチとバージョン
 
 - 作業は `dev` に直接コミットしてよい。`dev` は保護していない。

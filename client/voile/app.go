@@ -11,7 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"voile/internal/core"
+	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 type Phase int
@@ -141,29 +141,16 @@ type Folder struct {
 
 // setFolders はコアから受けたフォルダと今の項目から、道筋と数を出し直す。
 func (l *Lib) setFolders() {
-	by := make(map[string]core.Folder, len(l.folders))
-	for _, f := range l.folders {
-		by[f.ID] = f
-	}
 	counts := map[string]int{}
 	for _, it := range l.items {
 		if f := it.Data.Peek().Folder; f != "" {
 			counts[f]++
 		}
 	}
+	paths := core.Paths(l.folders)
 	out := make([]Folder, len(l.folders))
 	for i, f := range l.folders {
-		path := []string{f.Name}
-		for p := f.Parent; p != "" && len(path) <= len(l.folders); {
-			up, ok := by[p]
-			if !ok {
-				break
-			}
-			path = append(path, up.Name)
-			p = up.Parent
-		}
-		slices.Reverse(path)
-		out[i] = Folder{Folder: f, Path: path, Count: counts[f.ID]}
+		out[i] = Folder{Folder: f, Path: paths[f.ID], Count: counts[f.ID]}
 	}
 	l.Folders.Set(out)
 }

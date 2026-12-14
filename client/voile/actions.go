@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"voile/internal/core"
+	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 // undoStep は元に戻す操作。Voile が逆の操作をコアへ送る。

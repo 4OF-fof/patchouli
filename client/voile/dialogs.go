@@ -9,7 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"voile/internal/core"
+	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 type moveReq struct{ items []*Item }

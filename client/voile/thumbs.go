@@ -15,7 +15,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"voile/internal/core"
+	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 // bitmapCache は読み込んだ画像を読み元と大きさごとに持ち、古いものから手放す。読み込みは裏で並べて行う。

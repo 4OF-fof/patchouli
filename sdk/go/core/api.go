@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 )
 
 const Protocol = "1.0"
@@ -55,6 +56,29 @@ type Folder struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`
 	Parent string `json:"parent"`
+}
+
+// Paths はフォルダの ID から、外側から並べた名前の道筋を引く表を作る。コアは道筋を返さない。
+func Paths(folders []Folder) map[string][]string {
+	by := make(map[string]Folder, len(folders))
+	for _, f := range folders {
+		by[f.ID] = f
+	}
+	out := make(map[string][]string, len(folders))
+	for _, f := range folders {
+		path := []string{f.Name}
+		for p := f.Parent; p != "" && len(path) <= len(folders); {
+			up, ok := by[p]
+			if !ok {
+				break
+			}
+			path = append(path, up.Name)
+			p = up.Parent
+		}
+		slices.Reverse(path)
+		out[f.ID] = path
+	}
+	return out
 }
 
 type Snapshot struct {

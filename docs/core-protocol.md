@@ -2,6 +2,8 @@
 
 アプリ・CLI・拡張機能・コアの窓は、名前付きパイプでコアにつなぐ。決まりの元は `core/core/proto`（`patchouli-proto`）にあり、操作の一覧は `ops.rs`、知らせの名前は `lib.rs` の `event` に書く。
 
+Go のアプリは、接続・コアの起動・応答と知らせの型をまとめた `sdk/go` の `core` パッケージ（`github.com/4OF-fof/patchouli/sdk/go/core`）を使う。コアが返す形を変えたら、このパッケージの型も一緒に直す。
+
 | 項目 | 値 |
 | --- | --- |
 | パイプ | `patchouli-core`（開発版は `patchouli-core-debug`） |
