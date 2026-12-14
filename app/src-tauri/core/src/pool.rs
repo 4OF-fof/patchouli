@@ -1,9 +1,10 @@
 //! ライブラリごとの待ち行列と、それを回る共有の係。係の数は種類ごとに決め、開いているライブラリの数によらない。
 //! 係は全ライブラリのうち順位（priority::Shown::rank）のいちばん高い仕事を取り、同じ順位ならライブラリを順に回る。
 //! 係は仕事があるときだけ起こし、なくなったら終える。
+//! map は、呼んだ処理の中で終える短い仕事を、その場でまとめて並べる。
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::Core;
@@ -51,6 +52,39 @@ struct State<W: Work> {
     /// 同じ順位のときに先にするライブラリの位置。
     turn: usize,
     workers: usize,
+}
+
+/// items を width 本までのスレッドで f に渡し、結果を items と同じ順に返す。
+pub fn map<T: Sync, R: Send>(items: &[T], width: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let width = width.min(items.len());
+    if width <= 1 {
+        return items.iter().map(f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut out: Vec<Option<R>> = items.iter().map(|_| None).collect();
+    std::thread::scope(|s| {
+        let workers: Vec<_> = (0..width)
+            .map(|_| {
+                s.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(x) = items.get(i) else {
+                            return done;
+                        };
+                        done.push((i, f(x)));
+                    }
+                })
+            })
+            .collect();
+        for w in workers {
+            let done = w.join().unwrap_or_else(|e| std::panic::resume_unwind(e));
+            for (i, r) in done {
+                out[i] = Some(r);
+            }
+        }
+    });
+    out.into_iter().flatten().collect()
 }
 
 pub struct Pool<W: Work> {

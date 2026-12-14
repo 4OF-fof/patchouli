@@ -659,12 +659,17 @@ impl Library {
     /// 直下の項目とフォルダを読み、その ID を返す。folder は dir のフォルダの ID。
     fn read_dir(&mut self, dir: &Path, folder: Option<&str>, f: &mut Found) -> Vec<String> {
         let mut kids = Vec::new();
-        for Listed {
-            path,
-            is_dir,
-            times,
-            hidden,
-        } in list_dir(dir, f)
+        let listed = list_dir(dir, f);
+        let read = read_ahead(&listed, f.known);
+        for (
+            Listed {
+                path,
+                is_dir,
+                times,
+                hidden,
+            },
+            read,
+        ) in listed.into_iter().zip(read)
         {
             if hidden {
                 if let Some(m) = read_json(&meta_path(&path)).ok().flatten() {
@@ -703,12 +708,13 @@ impl Library {
                 }
                 kids.extend(self.read_folder(&path, folder, m, f));
             } else {
-                let row = self.read_item(
+                let row = self.read_item_with(
                     &path,
                     folder,
                     f.known.get(&path),
                     times,
                     None,
+                    read,
                     &mut f.problems,
                 );
                 if let Some(r) = row {
@@ -768,6 +774,21 @@ impl Library {
         kind: Option<&str>,
         problems: &mut Vec<String>,
     ) -> Option<Row> {
+        self.read_item_with(path, folder, known, times, kind, None, problems)
+    }
+
+    /// read_item のうち、ファイルを read_ahead で先に読んであるもの。
+    #[allow(clippy::too_many_arguments)]
+    fn read_item_with(
+        &mut self,
+        path: &Path,
+        folder: Option<&str>,
+        known: Option<&Row>,
+        times: Option<(f64, f64)>,
+        kind: Option<&str>,
+        ahead: Option<Ahead>,
+        problems: &mut Vec<String>,
+    ) -> Option<Row> {
         let ext = match kind {
             Some(k) => k.to_owned(),
             None => path
@@ -806,10 +827,9 @@ impl Library {
                 .unwrap_or_default()
                 .to_owned()
         };
-        let read = if note {
-            read_note(path)
-        } else {
-            read_asset(path)
+        let (read, printed) = match ahead {
+            Some(a) => (a.read, Some(a.print)),
+            None => (read_file(path, note), None),
         };
         let mut r = match read {
             Ok(r) => r,
@@ -863,7 +883,7 @@ impl Library {
         } else if note {
             None
         } else {
-            orphan::print(path)
+            printed.unwrap_or_else(|| orphan::print(path))
         };
         self.entries.insert(
             id.clone(),
@@ -1930,6 +1950,51 @@ struct Listed {
     times: Option<(f64, f64)>,
     /// OS の隠す属性が付いている。削除済みでなければ読まない
     hidden: bool,
+}
+
+/// read_ahead で先に読んだ、素材のファイルの中身。
+struct Ahead {
+    read: Result<Read, String>,
+    print: Option<String>,
+}
+
+/// listed のうち写しと違うファイルを、並べて先に読む。ファイルを初めて開くとウイルス対策の検査を待つので、1 つずつ読まない。
+/// ID を決めて書くのは read_item で順に行う。listed と同じ順に返し、読まなかったものは None。
+fn read_ahead(listed: &[Listed], known: &HashMap<PathBuf, Row>) -> Vec<Option<Ahead>> {
+    let stale = |l: &Listed| {
+        let sig = l.times.map(|(file, meta)| Sig::from_times(file, meta));
+        known.get(&l.path).is_none_or(|k| sig != Some(k.sig))
+    };
+    let need: Vec<usize> = listed
+        .iter()
+        .enumerate()
+        .filter(|(_, l)| !l.hidden && !l.is_dir && stale(l))
+        .map(|(i, _)| i)
+        .collect();
+    let read = crate::pool::map(&need, crate::thumb::threads(), |&i| {
+        let path = &listed[i].path;
+        let note = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case(NOTE_EXT));
+        Ahead {
+            read: read_file(path, note),
+            print: if note { None } else { orphan::print(path) },
+        }
+    });
+    let mut out: Vec<Option<Ahead>> = listed.iter().map(|_| None).collect();
+    for (i, a) in need.into_iter().zip(read) {
+        out[i] = Some(a);
+    }
+    out
+}
+
+fn read_file(path: &Path, note: bool) -> Result<Read, String> {
+    if note {
+        read_note(path)
+    } else {
+        read_asset(path)
+    }
 }
 
 fn entry_mtime(e: &DirItem) -> Option<f64> {
