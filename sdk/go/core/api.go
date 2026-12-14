@@ -86,6 +86,10 @@ type Snapshot struct {
 	Folders []Folder `json:"folders"`
 }
 
+type FolderList struct {
+	Folders []Folder `json:"folders"`
+}
+
 type Changed struct {
 	Items       []Item   `json:"items"`
 	Removed     []string `json:"removed"`
