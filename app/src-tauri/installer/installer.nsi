@@ -620,7 +620,9 @@ Section Uninstall
     DeleteRegKey HKCU "${UNINSTKEY}"
   !endif
 
-  DeleteRegValue HKCU "${MANUPRODUCTKEY}" "Installer Language"
+  ; インストール先と言語を覚えているキー。発行元のキーはほかのアプリと共有しているので、空のときだけ消す
+  DeleteRegKey HKCU "${MANUPRODUCTKEY}"
+  DeleteRegKey /ifempty HKCU "Software\${MANUFACTURER}"
 
   ; Delete app data
   {{#if appdata_paths}}

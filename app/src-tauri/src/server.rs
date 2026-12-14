@@ -22,11 +22,14 @@ const CLI: &str = "cli";
 /// 接続を受けられなかったときに、次に受けるまで待つ長さ。
 const ACCEPT_RETRY: Duration = Duration::from_millis(500);
 
-/// ほかに動いているコアがあれば、その窓を開いてもらって true を返す。
-pub fn forward_show() -> bool {
+/// ほかに動いているコアがあれば true を返す。show なら、その窓を開いてもらう。
+pub fn forward_to_running(show: bool) -> bool {
     let Ok(conn) = pipe_name().and_then(Stream::connect) else {
         return false;
     };
+    if !show {
+        return true;
+    }
     let req = json!({ "jsonrpc": "2.0", "id": 1, "method": WINDOW_SHOW });
     if (&conn).write_all(format!("{req}\n").as_bytes()).is_ok() {
         let _ = BufReader::new(&conn).read_line(&mut String::new());

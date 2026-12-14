@@ -40,8 +40,9 @@ fn main() {
     if let Some(code) = install::from_args() {
         std::process::exit(code);
     }
-    // 二重に起動したときは、動いているコアの窓を開いて終える
-    if server::forward_show() {
+    let startup = std::env::args().any(|a| a == STARTUP_ARG);
+    // 二重に起動したときは、動いているコアの窓を開いて終える。ログインと同時の起動では開かない
+    if server::forward_to_running(!startup) {
         return;
     }
     let paths = paths::Places::new();
@@ -64,9 +65,8 @@ fn main() {
     window::ensure_running(false);
     {
         let core = core.clone();
-        let late = std::env::args().any(|a| a == STARTUP_ARG);
         std::thread::spawn(move || {
-            if late {
+            if startup {
                 std::thread::sleep(STARTUP_DELAY);
             }
             patchouli_core::library::api::reopen_remembered(&core);
