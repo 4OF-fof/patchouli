@@ -2,6 +2,7 @@
 //! 日の区切りは利用者の時間帯で決まるので、アプリが today と tzOffset（分）を渡す。渡さなければ UTC で数える。
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use patchouli_rules::condition::{self, Facts, Today};
@@ -12,18 +13,32 @@ use serde_json::{Value, json};
 
 use crate::Core;
 use crate::library::StoredItem;
+use crate::library::cache::{Cache, Rows};
 use crate::session::with_session;
 
 const DAY_MS: f64 = 86_400_000.0;
 
-struct Lib {
+/// 書き換えの番号・時間帯・今日の日付。どれかが変わるまで Base を作り直さない。
+type Key = (u64, u64, i64);
+
+/// 項目から作る規則の表。10 万件あると作るのに時間がかかるので、Session に置いて使い回す。
+struct Base {
+    key: Key,
     items: Vec<Item>,
     by_id: HashMap<String, usize>,
+    dups: HashSet<String>,
+    filters: HashMap<String, Vec<(String, String, String)>>,
+}
+
+/// 最後に作った Base。
+#[derive(Default)]
+pub struct Table(Mutex<Option<Arc<Base>>>);
+
+struct Lib {
+    base: Arc<Base>,
     folders: Vec<Folder>,
     parents: HashMap<String, Option<String>>,
     covers: Vec<(String, bool)>,
-    dups: HashSet<String>,
-    filters: HashMap<String, Vec<(String, String, String)>>,
 }
 
 fn kind_label(it: &Item) -> String {
@@ -36,11 +51,11 @@ fn kind_label(it: &Item) -> String {
 
 impl Library for Lib {
     fn items(&self) -> impl Iterator<Item = &Item> {
-        self.items.iter()
+        self.base.items.iter()
     }
 
     fn item(&self, id: &str) -> Option<&Item> {
-        self.by_id.get(id).map(|&i| &self.items[i])
+        self.base.by_id.get(id).map(|&i| &self.base.items[i])
     }
 
     fn folders(&self) -> impl Iterator<Item = &Folder> {
@@ -62,7 +77,7 @@ impl Facts for Lib {
     }
 
     fn is_dup(&self, it: &Item) -> bool {
-        self.dups.contains(&it.id)
+        self.base.dups.contains(&it.id)
     }
 
     fn folders_of(&self, it: &Item) -> Vec<String> {
@@ -79,7 +94,8 @@ impl Facts for Lib {
     }
 
     fn plugin_values(&self, it: &Item, plugin: &str, label: &str) -> Vec<String> {
-        self.filters
+        self.base
+            .filters
             .get(&it.id)
             .into_iter()
             .flatten()
@@ -116,26 +132,27 @@ fn item_of(it: &StoredItem, now: f64, offset: f64) -> Item {
 }
 
 fn load(core: &Core, p: &Value) -> Result<Lib, String> {
-    let (cache, covers) = with_session(core.current(), |s| {
-        let cache = s.lib.cache();
-        let covers = cache.tag_covers()?;
-        Ok((cache, Value::Object(covers)))
+    let (cache, table) = with_session(core.current(), |s| {
+        Ok((s.lib.cache(), Arc::clone(&s.rules)))
     })?;
     let snapshot = cache
         .load()?
         .ok_or("ライブラリの一覧をまだ読み込んでいません")?;
     let offset = p.get("tzOffset").and_then(Value::as_f64).unwrap_or(0.0);
     let now = now_ms();
-    let items: Vec<Item> = snapshot
-        .rows
-        .iter()
-        .map(|r| item_of(&r.item, now, offset))
-        .collect();
-    let by_id = items
-        .iter()
-        .enumerate()
-        .map(|(i, it)| (it.id.clone(), i))
-        .collect();
+    let today = ((now + offset * 60_000.0) / DAY_MS).floor() as i64;
+    let key = (snapshot.rows.generation(), offset.to_bits(), today);
+    let base = {
+        let mut held = table.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match held.as_ref().filter(|b| b.key == key) {
+            Some(b) => Arc::clone(b),
+            None => {
+                let b = Arc::new(base_of(key, &snapshot.rows, &cache, now, offset));
+                *held = Some(Arc::clone(&b));
+                b
+            }
+        }
+    };
     let folders: Vec<Folder> = snapshot
         .folders
         .iter()
@@ -149,36 +166,53 @@ fn load(core: &Core, p: &Value) -> Result<Lib, String> {
         .iter()
         .map(|f| (f.id.clone(), f.parent.clone()))
         .collect();
-    let covers = match covers {
-        Value::Object(m) => m
-            .into_iter()
-            .map(|(t, c)| {
-                let filled = c.as_object().is_some_and(|o| !o.is_empty())
-                    || c.as_str().is_some_and(|s| !s.trim().is_empty());
-                (t, filled)
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
+    let covers = snapshot
+        .tag_covers
+        .into_iter()
+        .map(|(t, c)| {
+            let filled = c.as_object().is_some_and(|o| !o.is_empty())
+                || c.as_str().is_some_and(|s| !s.trim().is_empty());
+            (t, filled)
+        })
+        .collect();
+    Ok(Lib {
+        base,
+        folders,
+        parents,
+        covers,
+    })
+}
+
+fn base_of(key: Key, rows: &Rows, cache: &Cache, now: f64, offset: f64) -> Base {
+    let items: Vec<Item> = rows.items().map(|it| item_of(it, now, offset)).collect();
+    let by_id = items
+        .iter()
+        .enumerate()
+        .map(|(i, it)| (it.id.clone(), i))
+        .collect();
     let dups = patchouli_rules::library::dups(&items)
         .into_iter()
         .map(str::to_owned)
         .collect();
     let filters = cache
         .item_filters(None)
-        .ok()
-        .and_then(|f| serde_json::to_value(f).ok())
-        .and_then(|v| serde_json::from_value(v).ok())
-        .unwrap_or_default();
-    Ok(Lib {
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(id, fs)| {
+            let fs = fs
+                .into_iter()
+                .map(|f| (f.plugin, f.label, f.value))
+                .collect();
+            (id, fs)
+        })
+        .collect();
+    Base {
+        key,
         items,
         by_id,
-        folders,
-        parents,
-        covers,
         dups,
         filters,
-    })
+    }
 }
 
 fn chips_of(p: &Value) -> Vec<Filter> {
@@ -226,7 +260,7 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             let Some(loose) = q.typing.or_else(|| q.loose.into_iter().last()) else {
                 return Ok(json!([]));
             };
-            let found = rsearch::candidates(&lib, &loose, &chips_of(p), lib.items.len());
+            let found = rsearch::candidates(&lib, &loose, &chips_of(p), lib.base.items.len());
             Ok(json!(found))
         }
         "items.match" => {
@@ -237,7 +271,7 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                 .and_then(|s| serde_json::from_value(s.clone()).ok())
                 .unwrap_or_default();
             let ok = condition::matcher(&c, &lib, today_of(p));
-            let mut hits: Vec<&Item> = lib.items.iter().filter(|it| ok(it)).collect();
+            let mut hits: Vec<&Item> = lib.base.items.iter().filter(|it| ok(it)).collect();
             let by = sorter(sort, kind_label);
             hits.sort_by(|a, b| by(a, b));
             Ok(json!(hits.iter().map(|it| &it.id).collect::<Vec<_>>()))
@@ -266,7 +300,7 @@ pub fn listed(core: &Core, p: &Value) -> Result<Vec<String>, String> {
             .and_then(|s| serde_json::from_value(s.clone()).ok())
             .unwrap_or_default();
         let by = sorter(sort, kind_label);
-        let mut all: Vec<&Item> = lib.items.iter().collect();
+        let mut all: Vec<&Item> = lib.base.items.iter().collect();
         all.sort_by(|a, b| by(a, b));
         all.into_iter().map(|it| it.id.clone()).collect()
     } else {

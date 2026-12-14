@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::ai::{embed, search};
 use crate::archive::api as archive;
 use crate::library::api::{import_paths, recheck, relinked};
+use crate::library::cache::Rows;
 use crate::library::merge::Writer;
 use crate::library::trash::{self, Deleted};
 use crate::library::{
@@ -47,11 +48,11 @@ fn with<T>(at: At, f: impl FnOnce(&mut Library) -> Result<T, String>) -> Result<
 }
 
 /// すべての項目とフォルダ。多いと時間がかかるので、Session のロックの外で読む。
-fn all(at: At) -> Result<(Vec<StoredItem>, Vec<StoredFolder>), String> {
+fn all(at: At) -> Result<(Arc<Rows>, Vec<StoredFolder>), String> {
     let cache = with(at, |l| Ok(l.cache()))?;
-    Ok(cache.load()?.map_or_else(Default::default, |s| {
-        (s.rows.into_iter().map(|r| r.item).collect(), s.folders)
-    }))
+    Ok(cache
+        .load()?
+        .map_or_else(Default::default, |s| (s.rows, s.folders)))
 }
 
 fn failed(e: String) -> RpcError {
@@ -316,7 +317,7 @@ fn snapshot(core: &Core) -> Result<Value, String> {
     let (items, folders) = all(cur)?;
     let (covers, orphans) = with(cur, |l| Ok((l.cache().tag_covers()?, l.orphans().to_vec())))?;
     Ok(json!({
-        "items": outs(&items),
+        "items": outs(items.items()),
         "folders": folders,
         "tagCovers": covers,
         "orphans": orphans,
@@ -702,7 +703,6 @@ impl Refs {
         names.join(" / ")
     }
 
-
     /// id と、その中のフォルダの ID。
     pub fn within(&self, id: &str) -> HashSet<String> {
         let mut found = HashSet::from([id.to_owned()]);
@@ -761,8 +761,8 @@ fn known_libraries(core: &Core) -> Result<Value, String> {
 fn info(cur: At) -> Result<Value, String> {
     let ident = with_session(cur, |s| Ok(s.library.clone()))?;
     let (items, folders) = all(cur)?;
-    let notes = items.iter().filter(|i| i.note).count();
-    let tags: HashSet<&String> = items.iter().flat_map(|i| &i.tags).collect();
+    let notes = items.items().filter(|i| i.note).count();
+    let tags: HashSet<&String> = items.items().flat_map(|i| &i.tags).collect();
     Ok(json!({
         "id": ident.id,
         "rootPath": cur.root,
@@ -779,7 +779,7 @@ fn list(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let order = crate::rules::listed(core, p)?;
     let (items, folders) = all(cur)?;
     let refs = Refs::new(&folders);
-    let by_id: HashMap<&str, &StoredItem> = items.iter().map(|it| (it.id.as_str(), it)).collect();
+    let by_id: HashMap<&str, &StoredItem> = items.items().map(|it| (it.id.as_str(), it)).collect();
     let tags = texts(p, "tags");
     let exts: Vec<String> = texts(p, "exts")
         .into_iter()
@@ -847,7 +847,7 @@ fn list(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
 fn tags(cur: At) -> Result<Value, String> {
     let (items, _) = all(cur)?;
     let mut counts: HashMap<&str, usize> = HashMap::new();
-    for t in items.iter().flat_map(|i| &i.tags) {
+    for t in items.items().flat_map(|i| &i.tags) {
         *counts.entry(t).or_default() += 1;
     }
     let mut list: Vec<(&str, usize)> = counts.into_iter().collect();
@@ -871,7 +871,7 @@ fn search_content(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
     let hits = serde_json::to_value(search::search(&thumbs, &query)?).map_err(|e| e.to_string())?;
     let (items, _) = all(cur)?;
-    let items: HashMap<&str, &StoredItem> = items.iter().map(|i| (i.id.as_str(), i)).collect();
+    let items: HashMap<&str, &StoredItem> = items.items().map(|i| (i.id.as_str(), i)).collect();
     let limit = number(p, "limit").unwrap_or(20);
     let found: Vec<Value> = hits
         .as_array()
@@ -932,8 +932,13 @@ fn added(
     Ok(items)
 }
 
-fn outs(items: &[StoredItem]) -> Value {
-    json!(items.iter().map(StoredItem::outgoing).collect::<Vec<_>>())
+fn outs<'a>(items: impl IntoIterator<Item = &'a StoredItem>) -> Value {
+    json!(
+        items
+            .into_iter()
+            .map(StoredItem::outgoing)
+            .collect::<Vec<_>>()
+    )
 }
 
 fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
@@ -1203,9 +1208,9 @@ fn rename_tag(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     }
     let ids: Vec<String> = all(cur)?
         .0
-        .into_iter()
+        .items()
         .filter(|it| patchouli_rules::tag::has_tag(&it.tags, &from))
-        .map(|it| it.id)
+        .map(|it| it.id.clone())
         .collect();
     let keep = p.get("keepFrom").and_then(Value::as_bool).unwrap_or(false);
     let r = with(cur, |l| l.rename_tag(&from, &to, keep));

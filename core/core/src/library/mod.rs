@@ -418,13 +418,13 @@ impl Library {
             .cache
             .load()?
             .unwrap_or_else(|| crate::library::cache::Snapshot {
-                rows: Vec::new(),
+                rows: Default::default(),
                 folders: Vec::new(),
                 tag_covers: Map::new(),
             });
         Ok(Opened {
             root: self.root.clone(),
-            items: snap.rows.into_iter().map(|r| r.item).collect(),
+            items: snap.rows.items().cloned().collect(),
             folders: snap.folders,
             tag_covers: snap.tag_covers,
             orphans: self.orphans.clone(),
@@ -478,7 +478,7 @@ impl Library {
         let mut lib = Library::new(root.to_owned(), plugins, cache);
         let items = snap
             .rows
-            .into_iter()
+            .iter()
             .map(|r| {
                 lib.entries.insert(
                     r.item.id.clone(),
@@ -489,7 +489,7 @@ impl Library {
                         kind: folder::is_item(&r.item.ext).then(|| r.item.ext.clone()),
                     },
                 );
-                r.item
+                r.item.clone()
             })
             .collect();
         lib.touched = Some(HashSet::new());

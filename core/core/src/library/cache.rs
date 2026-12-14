@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -127,12 +127,47 @@ impl Row {
 }
 
 pub struct Snapshot {
-    pub rows: Vec<Row>,
+    pub rows: Arc<Rows>,
     pub folders: Vec<StoredFolder>,
     pub tag_covers: Map<String, Value>,
 }
 
-pub struct Cache(Mutex<Connection>, Mutex<Changed>, PathBuf);
+/// 写しの項目の行を読んだ時点の番号とともに持つ。file の順に並ぶ。書き換えのたびに作り直さず、変わった行だけを入れ替える。
+#[derive(Default)]
+pub struct Rows {
+    generation: u64,
+    list: Vec<Arc<Row>>,
+}
+
+impl Rows {
+    /// 読んだ時点の書き換えの番号。同じなら中身も同じ。
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &Row> {
+        self.list.iter().map(|r| &**r)
+    }
+
+    pub fn items(&self) -> impl Iterator<Item = &StoredItem> {
+        self.iter().map(|r| &r.item)
+    }
+
+    pub fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+}
+
+pub struct Cache(
+    Mutex<Connection>,
+    Mutex<Changed>,
+    PathBuf,
+    Mutex<Option<Arc<Rows>>>,
+);
 
 /// 項目を書き換えるたびに上げる番号。開き直した写しどうしでも重ならないよう、全体で 1 つ。
 static GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -410,7 +445,12 @@ impl Cache {
                 warn("作れない", e);
                 Connection::open_in_memory().expect("メモリの中に SQLite を開けない")
             });
-        Cache(Mutex::new(c), Mutex::new(Changed::fresh()), root.to_owned())
+        Cache(
+            Mutex::new(c),
+            Mutex::new(Changed::fresh()),
+            root.to_owned(),
+            Mutex::new(None),
+        )
     }
 
     pub fn library_root(&self) -> &Path {
@@ -430,13 +470,42 @@ impl Cache {
         let Some(tag_covers) = self.stored_covers()? else {
             return Ok(None);
         };
-        let mut rows: Vec<Row> = self.rows()?.into_values().collect();
-        rows.sort_by(|a, b| a.item.file.cmp(&b.item.file));
         Ok(Some(Snapshot {
-            rows,
+            rows: self.current_rows()?,
             folders: self.folders()?,
             tag_covers,
         }))
+    }
+
+    /// すべての項目の行。前に読んだときから変わった行だけを読み直す。
+    pub fn current_rows(&self) -> Result<Arc<Rows>, String> {
+        let mut memo = self.3.lock().unwrap_or_else(PoisonError::into_inner);
+        let (now, changed) = match memo.as_ref() {
+            Some(r) => self.changed_since(r.generation),
+            None => (self.generation(), None),
+        };
+        let mut list = match (memo.as_ref(), changed) {
+            (Some(r), Some(ids)) if ids.is_empty() => return Ok(Arc::clone(r)),
+            (Some(r), Some(ids)) => {
+                let changed: HashSet<&str> = ids.iter().map(String::as_str).collect();
+                let mut list: Vec<Arc<Row>> = r
+                    .list
+                    .iter()
+                    .filter(|row| !changed.contains(row.item.id.as_str()))
+                    .cloned()
+                    .collect();
+                list.extend(self.rows_by_id(&ids)?.into_iter().map(Arc::new));
+                list
+            }
+            _ => self.rows()?.into_values().map(Arc::new).collect(),
+        };
+        list.sort_by(|a, b| a.item.file.cmp(&b.item.file));
+        let rows = Arc::new(Rows {
+            generation: now,
+            list,
+        });
+        *memo = Some(Arc::clone(&rows));
+        Ok(rows)
     }
 
     /// 項目の数。

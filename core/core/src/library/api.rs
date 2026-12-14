@@ -182,6 +182,7 @@ fn open_at(_: &Opening, core: &Core, root: &Path, full: bool) -> Result<(), Stri
         latest: HashMap::new(),
         problems: opened.problems.clone(),
         search: search::Shared::default(),
+        rules: Default::default(),
         // 秘匿ライブラリは、置き場所の名前が暗号化してあるので見張らない
         watch: if secret || !full {
             None

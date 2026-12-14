@@ -38,6 +38,7 @@ pub struct Session {
     /// 開いたときに見つけた問題。画面を作り直したときにも出す。
     pub problems: Vec<String>,
     pub search: crate::search::Shared,
+    pub rules: Arc<crate::rules::Table>,
     /// ライブラリのフォルダの監視。手放すと止まる。
     pub watch: Option<crate::library::watch::Watch>,
 }
