@@ -592,8 +592,7 @@ fn show(op: &Op, p: &Value, v: &Value) {
                     .iter()
                     .filter(|f| f.get("parent").and_then(Value::as_str) == parent)
                 {
-                    let n = f.get("count").and_then(Value::as_u64).unwrap_or(0);
-                    println!("{}{}  {n} 件", "  ".repeat(depth), folder_line(f));
+                    println!("{}{}", "  ".repeat(depth), folder_line(f));
                     walk(all, Some(str_of(f, "id")), depth + 1);
                 }
             }

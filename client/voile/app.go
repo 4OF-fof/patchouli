@@ -120,15 +120,52 @@ type Lib struct {
 	Count    *ui.Signal[int]
 	Unsorted *ui.Signal[int]
 	Trash    *ui.Signal[int]
-	Folders  *ui.Signal[[]core.Folder]
+	Folders  *ui.Signal[[]Folder]
 	Tags     *ui.Signal[[]TagCount]
 	// Changed は項目が変わるたびに増える。一覧を問い合わせ直す合図
 	Changed *ui.Signal[int]
 	Pending *ui.Signal[int]
 
 	items   map[string]*Item
+	folders []core.Folder
 	loading bool
 	refresh func()
+}
+
+// Folder はコアのフォルダに、外側から並べた名前の道筋と、直下の項目の数を足したもの。
+type Folder struct {
+	core.Folder
+	Path  []string
+	Count int
+}
+
+// setFolders はコアから受けたフォルダと今の項目から、道筋と数を出し直す。
+func (l *Lib) setFolders() {
+	by := make(map[string]core.Folder, len(l.folders))
+	for _, f := range l.folders {
+		by[f.ID] = f
+	}
+	counts := map[string]int{}
+	for _, it := range l.items {
+		if f := it.Data.Peek().Folder; f != "" {
+			counts[f]++
+		}
+	}
+	out := make([]Folder, len(l.folders))
+	for i, f := range l.folders {
+		path := []string{f.Name}
+		for p := f.Parent; p != "" && len(path) <= len(l.folders); {
+			up, ok := by[p]
+			if !ok {
+				break
+			}
+			path = append(path, up.Name)
+			p = up.Parent
+		}
+		slices.Reverse(path)
+		out[i] = Folder{Folder: f, Path: path, Count: counts[f.ID]}
+	}
+	l.Folders.Set(out)
 }
 
 type PlaceKind string
@@ -388,7 +425,7 @@ func (a *App) setLibraries(list []core.Library) {
 				Count:    ui.NewSignal(0),
 				Unsorted: ui.NewSignal(0),
 				Trash:    ui.NewSignal(0),
-				Folders:  ui.NewSignalFunc[[]core.Folder](nil, nil),
+				Folders:  ui.NewSignalFunc[[]Folder](nil, nil),
 				Tags:     ui.NewSignalFunc[[]TagCount](nil, slices.Equal),
 				Changed:  ui.NewSignal(0),
 				Pending:  ui.NewSignal(0),
@@ -488,7 +525,8 @@ func (a *App) loadLib(l *Lib) {
 					l.items[d.ID] = newItem(id, d)
 				}
 			}
-			l.Folders.Set(snap.Folders)
+			l.folders = snap.Folders
+			l.setFolders()
 			l.Count.Set(len(l.items))
 			l.Loaded.Set(true)
 			l.Changed.Set(l.Changed.Peek() + 1)
@@ -711,8 +749,9 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 		delete(l.items, id)
 	}
 	if ch.Folders != nil {
-		l.Folders.Set(ch.Folders)
+		l.folders = ch.Folders
 	}
+	l.setFolders()
 	l.Count.Set(len(l.items))
 	if l.refresh != nil {
 		l.refresh()

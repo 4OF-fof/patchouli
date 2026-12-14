@@ -52,25 +52,21 @@ type Item struct {
 }
 
 type Folder struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Parent string   `json:"parent"`
-	Path   []string `json:"path"`
-	Count  int      `json:"count"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Parent string `json:"parent"`
 }
 
 type Snapshot struct {
-	Items     []Item            `json:"items"`
-	Folders   []Folder          `json:"folders"`
-	TagCovers map[string]string `json:"tagCovers"`
+	Items   []Item   `json:"items"`
+	Folders []Folder `json:"folders"`
 }
 
 type Changed struct {
-	Items       []Item            `json:"items"`
-	Removed     []string          `json:"removed"`
-	Folders     []Folder          `json:"folders"`
-	TagCovers   map[string]string `json:"tagCovers"`
-	Reset       bool              `json:"reset"`
+	Items       []Item   `json:"items"`
+	Removed     []string `json:"removed"`
+	Folders     []Folder `json:"folders"`
+	Reset       bool     `json:"reset"`
 	Suggestions *struct {
 		Items []string `json:"items"`
 	} `json:"suggestions"`

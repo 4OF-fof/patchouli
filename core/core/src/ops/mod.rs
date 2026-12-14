@@ -314,18 +314,10 @@ fn snapshot(core: &Core) -> Result<Value, String> {
     let at = At::of(core)?;
     let cur = at.as_ref();
     let (items, folders) = all(cur)?;
-    let by = folders_by(&folders);
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    for f in items.iter().filter_map(|i| i.folder.as_deref()) {
-        *counts.entry(f).or_default() += 1;
-    }
     let (covers, orphans) = with(cur, |l| Ok((l.cache().tag_covers()?, l.orphans().to_vec())))?;
     Ok(json!({
-        "items": items.iter().map(|it| it.outgoing()).collect::<Vec<_>>(),
-        "folders": folders
-            .iter()
-            .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
-            .collect::<Vec<_>>(),
+        "items": outs(&items),
+        "folders": folders,
         "tagCovers": covers,
         "orphans": orphans,
     }))
@@ -476,26 +468,14 @@ fn folders(core: &Core, cur: At, method: &str, p: &Value) -> Result<Value, Strin
         Ok(())
     };
     if method == "folders.list" {
-        let (items, all) = all(cur)?;
-        let mut counts: HashMap<&str, usize> = HashMap::new();
-        for f in items.iter().filter_map(|i| i.folder.as_deref()) {
-            *counts.entry(f).or_default() += 1;
-        }
-        let by = folders_by(&all);
-        let folders: Vec<Value> = all
-            .iter()
-            .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
-            .collect();
+        let folders = with(cur, |l| l.cache().folders())?;
         return Ok(json!({ "folders": folders }));
     }
     if method == "folders.create" {
         let at = place(p);
-        let (f, all) = with(cur, |l| {
-            let f = l.create_folder(&text(p, "name")?, &at)?;
-            Ok((f, l.cache().folders()?))
-        })?;
+        let f = with(cur, |l| l.create_folder(&text(p, "name")?, &at))?;
         emit_folders(core)?;
-        return Ok(folder_out(&folders_by(&all), &f, 0));
+        return Ok(json!(f));
     }
     let id = text(p, "id")?;
     match method {
@@ -742,31 +722,6 @@ impl Refs {
         }
     }
 }
-
-fn folders_by(all: &[StoredFolder]) -> HashMap<&str, &StoredFolder> {
-    all.iter().map(|f| (f.id.as_str(), f)).collect()
-}
-
-/// フォルダの一覧と、作ったフォルダの返り値。by はライブラリのすべてのフォルダ。
-fn folder_out(by: &HashMap<&str, &StoredFolder>, f: &StoredFolder, count: usize) -> Value {
-    let mut path = vec![f.name.as_str()];
-    let mut parent = f.parent.as_deref();
-    while let Some(p) = parent.and_then(|id| by.get(id))
-        && path.len() <= by.len()
-    {
-        path.push(&p.name);
-        parent = p.parent.as_deref();
-    }
-    path.reverse();
-    json!({
-        "id": f.id,
-        "name": f.name,
-        "parent": f.parent,
-        "path": path,
-        "count": count,
-    })
-}
-
 
 fn emit(core: &Core, c: Changes) {
     if !c.is_empty() {

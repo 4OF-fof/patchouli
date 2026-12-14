@@ -6,8 +6,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"voile/internal/core"
 )
 
 var (
@@ -133,7 +131,7 @@ func countText(n int) string {
 }
 
 type folderRow struct {
-	F     core.Folder
+	F     Folder
 	Depth int
 	Kids  bool
 }

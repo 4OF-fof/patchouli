@@ -24,7 +24,7 @@
 | ロックされた秘匿ライブラリに「解除」を出し、Patchouli のウィンドウを開く | 済 | `window.show` |
 | すべて・未整理・削除済み（中身があるときだけ）を件数つきで出す | 済 | `items.match`・`trash.list` |
 | 最近（この 7 日に追加か更新したもの） | 未 | `items.match`（`age`） |
-| フォルダを木で出し、件数を添える | 済 | `items.snapshot` の `folders` |
+| フォルダを木で出し、件数を添える。道筋と件数は `parent` と項目の `folder` から Voile が出す | 済 | `items.snapshot` の `folders` |
 | タグを件数の多い順に 12 件まで出す | 済 | `tags.list` |
 | 「すべてのタグ」でタグをまとめて扱う | 未 | |
 | スマートフォルダ（条件は Voile が持ち、当てはまるものは `items.match` で引く） | 未 | `items.match` |

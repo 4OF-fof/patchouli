@@ -231,8 +231,8 @@ func (a *App) targetRow(target *ui.Signal[string], id, name string, depth int, i
 }
 
 // folderTree はフォルダを木の順に並べる。open が nil ならすべて開く。
-func folderTree(folders []core.Folder, open map[string]bool) []folderRow {
-	kids := map[string][]core.Folder{}
+func folderTree(folders []Folder, open map[string]bool) []folderRow {
+	kids := map[string][]Folder{}
 	for _, f := range folders {
 		kids[f.Parent] = append(kids[f.Parent], f)
 	}

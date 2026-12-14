@@ -88,6 +88,8 @@
 | `filePath`・`thumb`・`thumbPath`・`standardThumb`・`standardThumbPath` | 中身の場所とサムネイルの版（「中身の読み方」） |
 | `waveThumb`・`customThumb`・`fit`・`media`・`print` | サムネイルの作り方と出し方。あるときだけ |
 
+フォルダも、`items.snapshot`・`folders.list`（`{ folders }`）・`folders.create`・`library.changed` のどれも同じ形 `{ id, name, parent, dir, mtime }` で返す。`parent` は親のフォルダの ID（ライブラリの直下なら `null`）、`dir` はディスクの場所。道筋と、中にある項目の数は返さないので、アプリが `parent` と項目の `folder` から出す。
+
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
 ノートの同時編集は Yjs で行う。本文（前置きを除く）は Y.Text `body` で、位置は UTF-16 で数える。
