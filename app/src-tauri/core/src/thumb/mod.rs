@@ -39,6 +39,14 @@ pub fn set_threads(n: u32) {
     THREADS.store(n, Ordering::Relaxed);
 }
 
+/// サムネイルを作るスレッドの数。details と inspect も同じ数で作る。
+pub fn threads() -> usize {
+    match THREADS.load(Ordering::Relaxed) {
+        0 => std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1)),
+        n => n as usize,
+    }
+}
+
 pub fn set_large(large: bool) {
     EDGE.store(if large { 1024 } else { 512 }, Ordering::Relaxed);
 }

@@ -1,11 +1,11 @@
 //! details と inspect。素材をプラグインに渡し、結果をライブラリの写しに残す。
-//! 写しにないものと、ファイルかプラグインの版が変わったものを、裏で 1 つずつ作り直す。
+//! 写しにないものと、ファイルかプラグインの版が変わったものを、裏で作り直す。
 //! inspect は applies で素材に節を足すかを決める。
 //! URL の details は、詳細を開くたびに裏で取り直す。
-//! 待ち行列はライブラリごとに持ち、1 つの共有の係が順に作る。
+//! 待ち行列はライブラリごとに持ち、サムネイルと同じ数の共有の係が作る。
 
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -152,26 +152,52 @@ type TaskKey = (String, String, Kind);
 
 #[derive(Default)]
 pub struct Queue {
-    order: VecDeque<TaskKey>,
+    /// プラグインごとの、待っているもの。
+    lanes: HashMap<String, priority::Queue<TaskKey>>,
     tasks: HashMap<TaskKey, Task>,
-    /// いま渡しているものの ID。
-    running: Option<String>,
+    /// いま渡しているもの。
+    running: Vec<TaskKey>,
+    /// 渡している間に入れ直されたもの。同じものは前のものが終わるまで渡さない。
+    held: Vec<TaskKey>,
     /// プラグインごとの、最後に渡した順番。
     served: HashMap<String, u64>,
     tick: u64,
 }
 
 impl Queue {
-    /// 次に渡すものの位置の決め方。優先度の高い素材を先にする。同じ優先度なら、1 つのプラグインの重い処理がほかを待たせないよう、
-    /// いちばん前に渡したプラグインのものにする。開いた素材の URL の details はいちばん先にする。
-    fn key(&self, s: &Shown, k: &TaskKey) -> (Priority, u64) {
-        let t = &self.tasks[k];
-        let p = if t.tell {
-            Priority::High
-        } else {
-            s.of(&t.item.id)
+    /// 次に渡すもののプラグインと優先度。優先度の高い素材を先にする。同じ優先度なら、1 つのプラグインの重い処理がほかを待たせないよう、
+    /// いちばん前に渡したプラグインのものにする。開いた素材の URL の details は、開いている素材と同じに扱う。
+    fn next(&self, s: &Shown) -> Option<(&String, Priority)> {
+        self.lanes
+            .iter()
+            .filter_map(|(plugin, lane)| {
+                let (p, seq) = lane.peek(s)?;
+                let served = self.served.get(plugin).copied().unwrap_or(0);
+                Some(((p, served, seq), plugin))
+            })
+            .min_by_key(|(k, _)| *k)
+            .map(|((p, _, _), plugin)| (plugin, p))
+    }
+
+    /// key をプラグインの待ち行列の後ろに入れる。渡している間は、終わるまで取っておく。
+    fn wait(&mut self, key: TaskKey) {
+        if self.running.contains(&key) {
+            self.held.push(key);
+            return;
+        }
+        let Some(t) = self.tasks.get(&key) else {
+            return;
         };
-        (p, self.served.get(&t.plugin).copied().unwrap_or(0))
+        let lane = self.lanes.entry(key.1.clone()).or_default();
+        if t.tell {
+            lane.push_high(key.0.clone(), key);
+        } else {
+            lane.push(key.0.clone(), key);
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.lanes.values().map(priority::Queue::len).sum::<usize>() + self.held.len()
     }
 }
 
@@ -189,38 +215,49 @@ impl pool::Work for Inspections {
     }
 
     fn width(&self) -> usize {
-        1
+        crate::thumb::threads()
     }
 
     fn len(&self, q: &Queue) -> usize {
-        q.order.len()
+        q.len()
     }
 
     fn best(&self, q: &Queue, s: &Shown) -> Option<Priority> {
-        q.order.iter().map(|k| q.key(s, k).0).min()
+        q.next(s).map(|(_, p)| p)
     }
 
     fn take(&self, q: &mut Queue, s: &Shown) -> Option<Task> {
-        let mut order = std::mem::take(&mut q.order);
-        let key = priority::take(&mut order, s, |s, k| q.key(s, k));
-        q.order = order;
-        let task = q.tasks.remove(&key?)?;
+        let plugin = q.next(s)?.0.clone();
+        let lane = q.lanes.get_mut(&plugin)?;
+        let key = lane.take(s)?;
+        if lane.is_empty() {
+            q.lanes.remove(&plugin);
+        }
+        let task = q.tasks.remove(&key)?;
         q.tick += 1;
-        q.served.insert(task.plugin.clone(), q.tick);
-        q.running = Some(task.item.id.clone());
+        q.served.insert(plugin, q.tick);
+        q.running.push(key);
         crate::news::work_changed();
         Some(task)
     }
 
     fn clear(&self, q: &mut Queue) {
-        q.order.clear();
+        q.lanes.clear();
         q.tasks.clear();
+        q.held.clear();
         crate::news::work_changed();
     }
 
     fn run(&self, hand: &mut Runners, at: &Core, task: Task, stop: &Arc<AtomicBool>) {
         run(at, hand, &task, stop);
-        POOL.edit(at, |q| q.running = None);
+        let key = (task.item.id, task.plugin, task.kind);
+        POOL.edit(at, |q| {
+            q.running.retain(|k| *k != key);
+            if let Some(i) = q.held.iter().position(|k| *k == key) {
+                q.held.swap_remove(i);
+                q.wait(key);
+            }
+        });
         crate::news::work_changed();
     }
 }
@@ -304,12 +341,21 @@ fn enqueue(core: &Core, tasks: Vec<Task>) {
             // 待っている間に名前やタグが変わったものは、新しいほうで置き換える
             match q.tasks.entry(key.clone()) {
                 Entry::Occupied(mut e) => {
-                    t.tell |= e.get().tell;
+                    let was = e.get().tell;
+                    t.tell |= was;
+                    let now = t.tell;
                     e.insert(t);
+                    // 開いた素材の URL の details になったものは、優先度を上げて入れ直す
+                    if now && !was && !q.held.contains(&key) {
+                        if let Some(lane) = q.lanes.get_mut(&key.1) {
+                            lane.remove_if(|k| *k == key);
+                        }
+                        q.wait(key);
+                    }
                 }
                 Entry::Vacant(e) => {
                     e.insert(t);
-                    q.order.push_back(key);
+                    q.wait(key);
                 }
             }
         }
@@ -322,7 +368,8 @@ pub fn pending(core: &Core) -> Vec<String> {
     let mut out = Vec::new();
     POOL.read(core, |q| {
         let mut seen = HashSet::new();
-        for id in q.running.iter().chain(q.order.iter().map(|k| &k.0)) {
+        let waiting = q.lanes.values().flat_map(priority::Queue::iter);
+        for id in q.running.iter().chain(&q.held).chain(waiting).map(|k| &k.0) {
             if seen.insert(id) {
                 out.push(id.clone());
             }

@@ -2,7 +2,8 @@
 //! サムネイル・AI の区間・フック・details と inspect の待ち行列は、それぞれこの決まりで次に処理するものを選ぶ。
 //! 開いている素材と見えている素材は、アプリが頼んだものをライブラリと接続ごとに持ち、ライブラリごとに合わせて使う。
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use serde::Deserialize;
@@ -24,16 +25,6 @@ pub struct Shown {
 }
 
 impl Shown {
-    pub fn of(&self, id: &str) -> Priority {
-        if self.opened.contains(id) {
-            Priority::High
-        } else if self.seen.contains(id) {
-            Priority::Normal
-        } else {
-            Priority::Low
-        }
-    }
-
     /// いずれかのアプリがこのライブラリを見ているか。
     pub fn watched(&self) -> bool {
         !self.opened.is_empty() || !self.seen.is_empty()
@@ -42,15 +33,6 @@ impl Shown {
     /// ライブラリをまたいで比べる順位。小さいほど先にする。同じ優先度なら、アプリが見ているライブラリを先にする。
     pub fn rank(&self, p: Priority) -> (Priority, bool) {
         (p, !self.watched())
-    }
-
-    /// このライブラリでありえるいちばん高い優先度。
-    fn top(&self) -> Priority {
-        match (self.opened.is_empty(), self.seen.is_empty()) {
-            (false, _) => Priority::High,
-            (true, false) => Priority::Normal,
-            (true, true) => Priority::Low,
-        }
     }
 }
 
@@ -128,34 +110,114 @@ pub fn shown(library: Option<&str>) -> Arc<Shown> {
         .unwrap_or_else(|| Arc::clone(&NONE))
 }
 
-/// q から次に処理するものを取り出す。key がいちばん小さいもののうち、前にあるもの。
-pub fn take<T, K: Ord>(q: &mut VecDeque<T>, s: &Shown, key: impl Fn(&Shown, &T) -> K) -> Option<T> {
-    let at = q
-        .iter()
-        .enumerate()
-        .min_by_key(|&(i, x)| (key(s, x), i))
-        .map(|(i, _)| i)?;
-    q.remove(at)
+/// 入れた順の番号。待ち行列をまたいで比べられるよう、すべての待ち行列で通しにする。
+static SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// 素材の優先度で取り出す待ち行列。優先度の高いものを先に、同じ優先度なら先に入れたものを先にする。
+/// 開いている素材と見えている素材は頼まれた ID から引くので、取り出すときに全体を見ない。
+pub struct Queue<T> {
+    /// 入れた順の番号 → 素材の ID と中身
+    entries: BTreeMap<u64, (String, T)>,
+    /// 素材の ID → 入れた順の番号（小さい順）
+    by_id: HashMap<String, Vec<u64>>,
+    /// 素材によらず優先度を高くしたもの
+    high: BTreeSet<u64>,
 }
 
-/// q のうち素材の優先度がいちばん高いものの位置と優先度。ありえるいちばん高い優先度のものを見つけたら、残りは見ない。
-pub fn first<T>(q: &VecDeque<T>, s: &Shown, id: impl Fn(&T) -> &str) -> Option<(usize, Priority)> {
-    let top = s.top();
-    let mut best: Option<(usize, Priority)> = None;
-    for (i, x) in q.iter().enumerate() {
-        let p = s.of(id(x));
-        if best.is_none_or(|(_, b)| p < b) {
-            best = Some((i, p));
-        }
-        if p == top {
-            break;
+impl<T> Default for Queue<T> {
+    fn default() -> Self {
+        Queue {
+            entries: BTreeMap::new(),
+            by_id: HashMap::new(),
+            high: BTreeSet::new(),
         }
     }
-    best
 }
 
-/// take のうち、素材の優先度だけで選ぶもの。
-pub fn take_first<T>(q: &mut VecDeque<T>, s: &Shown, id: impl Fn(&T) -> &str) -> Option<T> {
-    let (at, _) = first(q, s, id)?;
-    q.remove(at)
+impl<T> Queue<T> {
+    /// 素材 id のものを後ろに入れる。
+    pub fn push(&mut self, id: String, value: T) {
+        self.insert(id, value, false);
+    }
+
+    /// 素材によらず優先度を高くして、後ろに入れる。
+    pub fn push_high(&mut self, id: String, value: T) {
+        self.insert(id, value, true);
+    }
+
+    fn insert(&mut self, id: String, value: T, high: bool) {
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        self.by_id.entry(id.clone()).or_default().push(seq);
+        if high {
+            self.high.insert(seq);
+        }
+        self.entries.insert(seq, (id, value));
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.entries.values().map(|(_, v)| v)
+    }
+
+    /// 次に取り出すものの優先度と、入れた順の番号。番号はほかの待ち行列のものと比べられる。
+    pub fn peek(&self, s: &Shown) -> Option<(Priority, u64)> {
+        let earliest = |ids: &HashSet<String>| {
+            ids.iter()
+                .filter_map(|id| self.by_id.get(id)?.first().copied())
+                .min()
+        };
+        let high = self
+            .high
+            .first()
+            .copied()
+            .into_iter()
+            .chain(earliest(&s.opened))
+            .min();
+        if let Some(seq) = high {
+            return Some((Priority::High, seq));
+        }
+        if let Some(seq) = earliest(&s.seen) {
+            return Some((Priority::Normal, seq));
+        }
+        self.entries
+            .first_key_value()
+            .map(|(&seq, _)| (Priority::Low, seq))
+    }
+
+    pub fn take(&mut self, s: &Shown) -> Option<T> {
+        let (_, seq) = self.peek(s)?;
+        self.remove(seq)
+    }
+
+    /// f が true を返したものを取り除いて返す。
+    pub fn remove_if(&mut self, mut f: impl FnMut(&T) -> bool) -> Vec<T> {
+        let seqs: Vec<u64> = self
+            .entries
+            .iter()
+            .filter(|(_, (_, v))| f(v))
+            .map(|(&seq, _)| seq)
+            .collect();
+        seqs.into_iter()
+            .filter_map(|seq| self.remove(seq))
+            .collect()
+    }
+
+    fn remove(&mut self, seq: u64) -> Option<T> {
+        let (id, value) = self.entries.remove(&seq)?;
+        self.high.remove(&seq);
+        if let Some(seqs) = self.by_id.get_mut(&id) {
+            seqs.retain(|&x| x != seq);
+            if seqs.is_empty() {
+                self.by_id.remove(&id);
+            }
+        }
+        Some(value)
+    }
 }

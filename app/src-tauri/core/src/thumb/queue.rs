@@ -1,10 +1,10 @@
 //! サムネイルと波形の待ち行列。ライブラリごとに持ち、共有の係が作る。係の数は設定のスレッド数で、0 なら CPU の半分。
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{Job, THREADS, Work, end_making, make, make_link, make_wave_job};
+use super::{Job, Work, end_making, make, make_link, make_wave_job};
 use crate::Core;
 use crate::background::{Kind, Policy, Scene};
 use crate::library::cache::Cache;
@@ -44,7 +44,7 @@ pub struct Task {
 
 #[derive(Default)]
 pub struct Queue {
-    tasks: VecDeque<Task>,
+    tasks: priority::Queue<Task>,
     /// 作っている途中か、作るのを待っている項目の ID。Lane ごと。
     pending: [HashSet<String>; 3],
     /// サムネイルを作ったか。作り終えたら、自動分類のベクトルを作り直す。
@@ -67,9 +67,7 @@ impl Queue {
     }
 
     fn retain(&mut self, keep: impl Fn(&Job) -> bool) {
-        let (kept, gone): (Vec<Task>, Vec<Task>) = self.tasks.drain(..).partition(|t| keep(&t.job));
-        self.tasks = kept.into();
-        for t in &gone {
+        for t in &self.tasks.remove_if(|t| !keep(&t.job)) {
             self.drop_task(t);
         }
     }
@@ -99,10 +97,7 @@ impl pool::Work for Thumbs {
     }
 
     fn width(&self) -> usize {
-        match THREADS.load(Ordering::Relaxed) {
-            0 => std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).max(1)),
-            n => n as usize,
-        }
+        super::threads()
     }
 
     fn len(&self, q: &Queue) -> usize {
@@ -110,11 +105,11 @@ impl pool::Work for Thumbs {
     }
 
     fn best(&self, q: &Queue, s: &Shown) -> Option<Priority> {
-        priority::first(&q.tasks, s, |t| &t.job.id).map(|(_, p)| p)
+        q.tasks.peek(s).map(|(p, _)| p)
     }
 
     fn take(&self, q: &mut Queue, s: &Shown) -> Option<Task> {
-        priority::take_first(&mut q.tasks, s, |t| &t.job.id)
+        q.tasks.take(s)
     }
 
     fn clear(&self, q: &mut Queue) {
@@ -174,12 +169,15 @@ pub fn queue(
                 continue;
             }
             changed = true;
-            q.tasks.push_back(Task {
-                job,
-                plugins: Arc::clone(plugins),
-                cache: Arc::clone(cache),
-                wave_limit,
-            });
+            q.tasks.push(
+                job.id.clone(),
+                Task {
+                    job,
+                    plugins: Arc::clone(plugins),
+                    cache: Arc::clone(cache),
+                    wave_limit,
+                },
+            );
         }
         if changed {
             crate::news::work_changed();
