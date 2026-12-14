@@ -31,8 +31,14 @@ func (a *App) sidebar() {
 	ui.Column().Style(sideBox,
 		ui.Animate(&ui.Transition{Animation: springSoft, Size: true}),
 		s.Enter(s.Width(0), s.Opacity(0)), s.Exit(s.Width(0), s.Opacity(0))).Children(func() {
-		ui.Box().DragWindow().Style(s.Dynamic(func() s.Attr { return s.Height(max(bar.Get().Bottom, 10)) }), s.NoShrink(true))
-		ui.Box().Style(s.Padding(0, 8, 4), s.NoShrink(true)).Children(func() {
+		ui.Box().DragWindow().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+			// 窓のボタンが左にある（macOS）ときだけその下まで空け、ほかは検索欄を上の帯の高さの中央に置く
+			top := float32(hToolbar-hControl) / 2
+			if b := bar.Get(); b.Left > 0 {
+				top = b.Bottom
+			}
+			return s.Padding(top, 8, 4)
+		})).Children(func() {
 			a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
 			a.searchEl.Label("検索")
 			a.searchEl.Style(s.Width(s.Fill), s.Height(hControl), s.FontSize(fsControl))
