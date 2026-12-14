@@ -221,6 +221,11 @@ type App struct {
 	anchor   string
 	viewer   *ui.Signal[string]
 	navDir   *ui.Signal[int]
+	// stage はビューアの項目の置き場所の大きさ。staged は置き場所を測り終えてから出す項目で、一覧のカードもこれに合わせて隠す。
+	stage      *ui.Signal[ui.Size]
+	stageReady *ui.Signal[bool]
+	staged     *ui.Memo[string]
+	cardsFly   *ui.Memo[bool]
 
 	detail       *ui.Signal[bool]
 	sidebarOpen  *ui.Signal[bool]
@@ -261,7 +266,9 @@ func newApp() *App {
 		selected:     ui.NewSignal(""),
 		picks:        newPicks(),
 		viewer:       ui.NewSignal(""),
-		navDir:       ui.NewSignal(1),
+		navDir:       ui.NewSignal(0),
+		stage:        ui.NewSignal(ui.Size{}),
+		stageReady:   ui.NewSignal(false),
 		detail:       ui.NewSignal(st.Detail),
 		sidebarOpen:  ui.NewSignal(st.Sidebar),
 		rowHeight:    ui.NewSignal(st.RowHeight),

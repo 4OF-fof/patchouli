@@ -37,6 +37,13 @@ func (a *App) view() {
 	c.Root().Style(s.Background(cPaper))
 
 	viewing := ui.NewMemo(func() bool { return a.viewer.Get() != "" })
+	a.staged = ui.NewMemo(func() string {
+		if a.stageReady.Get() {
+			return a.viewer.Get()
+		}
+		return ""
+	})
+	a.cardsFly = ui.NewMemo(func() bool { return a.staged.Get() == "" })
 	ui.Box().Style(fill).Children(func() {
 		ui.Row().Style(fill, s.Align(s.Stretch)).Children(func() {
 			ui.Show(a.sidebarOpen, a.sidebar)

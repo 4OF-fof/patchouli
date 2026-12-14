@@ -40,7 +40,7 @@ func (a *App) openViewer(id string) {
 		a.pickOne(id)
 	}
 	a.selected.Set(id)
-	a.navDir.Set(1)
+	a.navDir.Set(0)
 	a.viewer.Set(id)
 	if it := a.item(id); it != nil && !it.Trashed {
 		a.requestWork(it.Lib, []string{id}, "high")
@@ -81,6 +81,8 @@ func (a *App) step(d int) {
 	}
 }
 
+const padMediaTop, padMediaX, padMediaBottom = 8, 64, 24
+
 type viewerState struct {
 	player *ui.Signal[*ui.VideoPlayer]
 }
@@ -96,8 +98,17 @@ func (a *App) viewerLayer() {
 			stage.ChildExit(s.Dynamic(func() s.Attr {
 				return s.Of(s.Opacity(0), s.X(float32(-60*a.navDir.Get())))
 			}))
+			sz := stage.Size()
+			ui.Watch(sz.Get, func(v, _ ui.Size) {
+				a.stage.Set(v)
+				if v.Width > 0 && !a.stageReady.Peek() {
+					// 一覧のカードの位置が記録されたフレームのあとに項目を作り、測った枠へまっすぐ飛ばす
+					a.post(func() { a.stageReady.Set(a.viewer.Peek() != "") })
+				}
+			})
+			ui.OnCleanup(func() { a.stageReady.Set(false) })
 			stage.Children(func() {
-				ui.DynamicOn(a.viewer.Get, func(id string) { a.media(id, vs) })
+				ui.DynamicOn(a.staged.Get, func(id string) { a.media(id, vs) })
 				ui.Box().Style(navSide, s.Left(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("前へ（←）").
 					OnClick(func() { a.step(-1) }).Children(func() { ui.Icon(icChevL) })
 				ui.Box().Style(navSide, s.Right(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("次へ（→）").
@@ -213,9 +224,12 @@ func (a *App) media(id string, vs *viewerState) {
 		return
 	}
 	d := it.Data.Peek()
-	wrap := ui.Box().Style(absFill, s.Padding(8, 64, 24), center,
-		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}),
-		s.Enter(s.Opacity(0), s.X(float32(60*a.navDir.Peek()))))
+	enter := s.Of()
+	if dir := a.navDir.Peek(); dir != 0 {
+		enter = s.Enter(s.Opacity(0), s.X(float32(60*dir)))
+	}
+	wrap := ui.Box().Style(absFill, s.Padding(padMediaTop, padMediaX, padMediaBottom), center,
+		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}), enter)
 	wrap.Children(func() {
 		switch kindOf(d) {
 		case KindImage:
@@ -234,7 +248,6 @@ func (a *App) media(id string, vs *viewerState) {
 
 // imageView は元のファイルを読み、読み終えるまではサムネイルを同じ枠に出す。
 func (a *App) imageView(it *Item) {
-	size := ui.NewSignal(ui.Size{})
 	var full *ui.Signal[ui.ImageSource]
 	var first ui.ImageSource
 	d := it.Data.Peek()
@@ -258,13 +271,14 @@ func (a *App) imageView(it *Item) {
 	}
 	full = ui.NewSignal(first)
 	aspect := aspectOf(d)
-	box := ui.Box().Style(fill)
-	sz := box.Size()
-	ui.Watch(func() ui.Size { return sz.Get() }, func(v, _ ui.Size) { size.Set(v) })
-	box.Children(func() {
+	area := func() ui.Size {
+		st := a.stage.Get()
+		return ui.Size{Width: max(st.Width-2*padMediaX, 0), Height: max(st.Height-padMediaTop-padMediaBottom, 0)}
+	}
+	ui.Box().Style(fill).Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard), ui.Animate(cellFly(it.ID)),
 			s.Dynamic(func() s.Attr {
-				x, y, w, h := fitIn(size.Get(), aspect)
+				x, y, w, h := fitIn(area(), aspect)
 				return s.Of(s.Left(x), s.Top(y), s.Width(w), s.Height(h))
 			})).Children(func() {
 			ui.Show(func() bool { return full.Get() != nil }, func() {

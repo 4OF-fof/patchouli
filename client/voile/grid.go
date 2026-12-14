@@ -14,6 +14,9 @@ import (
 
 type flyKey struct{ id string }
 
+// restKey はビューアが項目を出している間のカードの鍵。前後へ送った項目がカードから飛ばないよう、flyKey と分ける。
+type restKey struct{ id string }
+
 type placed struct {
 	it   *Item
 	x, w float32
@@ -109,6 +112,17 @@ var (
 
 func cellFly(id string) *ui.Transition {
 	return &ui.Transition{Animation: springFly, Match: flyKey{id}, Fly: true}
+}
+
+func (a *App) cardFly(id string) s.Attr {
+	fly := ui.Animate(cellFly(id))
+	rest := ui.Animate(&ui.Transition{Animation: springFly, Match: restKey{id}, Fly: true})
+	return s.Dynamic(func() s.Attr {
+		if a.cardsFly.Get() {
+			return fly
+		}
+		return rest
+	})
 }
 
 // itemsFormat はほかのアプリも受ける決まり。形は docs/voile/features.md の「ドラッグで渡すデータ」。
@@ -338,8 +352,8 @@ func (a *App) cell(p placed, h float32, ask func(*Item)) {
 		})
 	}
 	el.Children(func() {
-		ui.Show(func() bool { return a.viewer.Get() != it.ID }, func() {
-			ui.Box().Style(mediaClip, ui.Animate(cellFly(it.ID)), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
+		ui.Show(func() bool { return a.staged.Get() != it.ID }, func() {
+			ui.Box().Style(mediaClip, a.cardFly(it.ID), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
 				Children(func() {
 					a.thumbView(it, h, ask)
 					a.cellBadge(it)
