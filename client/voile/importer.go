@@ -104,8 +104,8 @@ func (a *App) folderDrop(el ui.Element, lib, folder string, over *ui.Signal[bool
 				return
 			}
 			var items []*Item
-			for _, id := range di.IDs {
-				if it := a.item(id); it != nil && it.Lib == di.Lib {
+			for _, e := range di.Items {
+				if it := a.item(e.ID); it != nil && it.Lib == e.Library {
 					items = append(items, it)
 				}
 			}

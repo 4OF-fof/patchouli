@@ -111,11 +111,17 @@ func cellFly(id string) *ui.Transition {
 	return &ui.Transition{Animation: springFly, Match: flyKey{id}, Fly: true}
 }
 
-const itemsFormat transfer.Format = "application/vnd.patchouli.voile.items+json"
+// itemsFormat はほかのアプリも受ける決まり。形は docs/voile/features.md の「ドラッグで渡すデータ」。
+const itemsFormat transfer.Format = "application/vnd.patchouli.items+json"
 
 type dragItems struct {
-	Lib string   `json:"lib"`
-	IDs []string `json:"ids"`
+	Items []dragItem `json:"items"`
+}
+
+type dragItem struct {
+	Library string `json:"library"`
+	ID      string `json:"id"`
+	Path    string `json:"path,omitempty"`
 }
 
 var marquee = s.Of(s.Position(s.Absolute), s.Radius(rSm), s.BorderWidth(1), s.BorderColor(cAccent), s.Background(cAccentSoft))
@@ -256,7 +262,14 @@ func (a *App) dragData(it *Item) transfer.Data {
 			parts = d.Items()
 		}
 	}
-	b, _ := json.Marshal(dragItems{Lib: items[0].Lib, IDs: idsOf(items)})
+	entries := make([]dragItem, len(items))
+	for i, it := range items {
+		entries[i] = dragItem{Library: it.Lib, ID: it.ID}
+		if d := it.Data.Peek(); !d.Note {
+			entries[i].Path = d.FilePath
+		}
+	}
+	b, _ := json.Marshal(dragItems{Items: entries})
 	parts = append(parts, transfer.NewItem(transfer.Bytes(itemsFormat, b)))
 	a.dragging = items
 	return transfer.New(parts...)
