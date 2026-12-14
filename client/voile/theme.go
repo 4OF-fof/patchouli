@@ -1,0 +1,184 @@
+package main
+
+import (
+	"time"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+)
+
+type palette struct {
+	stage, side, paper, card, line, ink, muted, accent, folder, danger, ok s.Color
+	hover, accentSoft, tagBg                                               float32
+	scrim                                                                  s.Color
+}
+
+var (
+	darkPal = palette{
+		stage: s.Oklch(0.191, 0, 0), side: s.Oklch(0.218, 0, 0), paper: s.Oklch(0.239, 0, 0), card: s.Oklch(0.269, 0, 0),
+		line: s.Oklch(0.285, 0, 0), ink: s.Oklch(0.925, 0, 0), muted: s.Oklch(0.676, 0, 0),
+		accent: s.Oklch(0.673, 0.035, 235), folder: s.Oklch(0.68, 0.075, 54), danger: s.Oklch(0.69, 0.13, 25), ok: s.Oklch(0.665, 0.09, 155),
+		hover: 0.06, accentSoft: 0.18, tagBg: 0.14, scrim: s.RGBA(10, 10, 10, 0.62),
+	}
+	lightPal = palette{
+		stage: s.Oklch(0.945, 0, 0), side: s.Oklch(0.965, 0, 0), paper: s.Oklch(0.99, 0, 0), card: s.Oklch(0.935, 0, 0),
+		line: s.Oklch(0.92, 0, 0), ink: s.Oklch(0.307, 0, 0), muted: s.Oklch(0.523, 0, 0),
+		accent: s.Oklch(0.52, 0.045, 235), folder: s.Oklch(0.529, 0.09, 55), danger: s.Oklch(0.54, 0.15, 25), ok: s.Oklch(0.508, 0.11, 155),
+		hover: 0.05, accentSoft: 0.12, tagBg: 0.10, scrim: s.RGBA(0, 0, 0, 0.3),
+	}
+)
+
+func both(f func(p palette) s.Color) s.Color { return s.LightDark(f(lightPal), f(darkPal)) }
+
+var (
+	cStage      = both(func(p palette) s.Color { return p.stage })
+	cSide       = both(func(p palette) s.Color { return p.side })
+	cPaper      = both(func(p palette) s.Color { return p.paper })
+	cCard       = both(func(p palette) s.Color { return p.card })
+	cLine       = both(func(p palette) s.Color { return p.line })
+	cLineStrong = both(func(p palette) s.Color { return p.line.MixOklab(p.ink, 0.12) })
+	cInk        = both(func(p palette) s.Color { return p.ink })
+	cInk2       = both(func(p palette) s.Color { return p.ink.MixOklab(p.muted, 0.28) })
+	cInk3       = both(func(p palette) s.Color { return p.ink.MixOklab(p.muted, 0.7) })
+	cMuted      = both(func(p palette) s.Color { return p.muted })
+	cFaint      = both(func(p palette) s.Color { return p.muted.MixOklab(p.paper, 0.34) })
+	cAccent     = both(func(p palette) s.Color { return p.accent })
+	cAccentSoft = both(func(p palette) s.Color { return p.accent.Alpha(p.accentSoft) })
+	cAccentInk  = both(func(p palette) s.Color { return p.accent.MixOklab(p.ink, 0.63) })
+	cFolder     = both(func(p palette) s.Color { return p.folder })
+	cDanger     = both(func(p palette) s.Color { return p.danger })
+	cOk         = both(func(p palette) s.Color { return p.ok })
+	cHover      = both(func(p palette) s.Color { return p.ink.Alpha(p.hover) })
+	cTagBg      = both(func(p palette) s.Color { return p.accent.Alpha(p.tagBg) })
+	cTagLine    = both(func(p palette) s.Color { return p.accent.MixOklab(p.paper, 0.43) })
+	cTagInk     = both(func(p palette) s.Color { return p.accent.MixOklab(p.ink, 0.85) })
+	cFolderBg   = both(func(p palette) s.Color { return p.folder.Alpha(p.tagBg) })
+	cFolderLine = both(func(p palette) s.Color { return p.folder.MixOklab(p.paper, 0.5) })
+	cFolderInk  = both(func(p palette) s.Color { return p.folder.MixOklab(p.ink, 0.64) })
+	cScrim      = both(func(p palette) s.Color { return p.scrim })
+	cOverlay    = both(func(p palette) s.Color { return p.stage.Alpha(0.72) })
+)
+
+const (
+	wSidebar  = 240
+	hToolbar  = 48
+	hStatus   = 32
+	hSideRow  = 28
+	hControl  = 30
+	wDetail   = 320
+	rowTarget = 140
+	gapGrid   = 8
+	padGrid   = 16
+
+	fsTiny    = 11
+	fsMeta    = 12
+	fsControl = 13
+	fsBody    = 14
+	fsTitle   = 15
+	fsName    = 17
+
+	rSm     = 4
+	rMd     = 6
+	rLg     = 10
+	rDialog = 12
+)
+
+func newTheme(p palette, base *ui.Theme) *ui.Theme {
+	t := *base
+	t.Background = p.paper
+	t.Surface = p.paper
+	t.SurfaceHover = p.paper.MixOklab(p.ink, 0.06)
+	t.SurfacePressed = p.paper.MixOklab(p.ink, 0.1)
+	t.Border = p.line.MixOklab(p.ink, 0.12)
+	t.BorderStrong = p.line.MixOklab(p.ink, 0.3)
+	t.Text = p.ink
+	t.TextMuted = p.muted
+	t.Accent = p.accent
+	t.AccentHover = p.accent.MixOklab(p.ink, 0.12)
+	t.AccentPressed = p.accent.MixOklab(p.paper, 0.12)
+	t.AccentText = p.paper
+	t.Danger = p.danger
+	t.Warning = p.folder
+	t.Success = p.ok
+	t.Selection = p.accent.Alpha(0.35)
+	t.Focus = p.accent
+	t.Radius = rMd
+	t.FontSize = fsBody
+	return &t
+}
+
+var (
+	lightTheme = newTheme(lightPal, ui.LightTheme())
+	darkTheme  = newTheme(darkPal, ui.DarkTheme())
+)
+
+var (
+	springSoft  = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.06}}
+	springLift  = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.12}}
+	springGlide = ui.Animation{Spring: ui.SpringOptions{Duration: 380 * time.Millisecond, Bounce: 0.08}}
+	springFly   = ui.Animation{Spring: ui.SpringOptions{Duration: 460 * time.Millisecond, Bounce: 0.06}}
+	fadeQuick   = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}
+)
+
+var (
+	fill    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	absFill = s.Of(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0))
+	rowC    = s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
+	center  = s.Of(s.Align(s.Center), s.Justify(s.Center))
+	oneLine = s.SingleLine(true)
+
+	iconButton = s.Of(s.Width(hControl), s.Height(hControl), s.Radius(rMd), center, s.NoShrink(true),
+		s.TextColor(cInk3), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(cHover), s.TextColor(cInk)), s.Pressed(s.Background(cHover), s.Scale(0.97)),
+		ui.Animate(&ui.Transition{Animation: springLift}))
+	iconButtonOn = s.Of(s.Background(cAccentSoft), s.TextColor(cAccentInk), s.Hover(s.Background(cAccentSoft), s.TextColor(cAccentInk)))
+
+	tagChip = s.Of(rowC, s.Gap(4), s.Height(22), s.Padding(0, 8), s.Radius(rMd), s.FontSize(fsMeta), s.NoShrink(true),
+		s.Background(cTagBg), s.BorderWidth(1), s.BorderColor(cTagLine), s.TextColor(cTagInk), oneLine)
+	folderChip  = s.Of(tagChip, s.Background(cFolderBg), s.BorderColor(cFolderLine), s.TextColor(cFolderInk))
+	suggestChip = s.Of(tagChip, s.Background(s.Transparent), s.BorderStyle(s.Dashed), s.TextColor(cInk2), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(cTagBg), s.TextColor(cTagInk)), s.Pressed(s.Scale(0.96)),
+		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true, Position: true}),
+		s.Enter(s.Opacity(0), s.Scale(0.9)), s.Exit(s.Opacity(0), s.Scale(0.9)))
+
+	kbd = s.Of(s.Height(18), s.Padding(0, 5), s.Radius(rSm), center, s.FontSize(fsTiny), s.TextColor(cMuted),
+		s.BorderWidth(1), s.BorderColor(cLineStrong), s.Background(cPaper))
+)
+
+func svgIcon(shapes string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">` + shapes + `</svg>`))
+}
+
+func solidIcon(shapes string) *ui.SVG {
+	return ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">` + shapes + `</svg>`))
+}
+
+var (
+	icGrid     = svgIcon(`<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>`)
+	icInbox    = svgIcon(`<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>`)
+	icTrash    = svgIcon(`<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>`)
+	icFolder   = svgIcon(`<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>`)
+	icTag      = svgIcon(`<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.5"/>`)
+	icLock     = svgIcon(`<rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`)
+	icChevR    = svgIcon(`<path d="m9 18 6-6-6-6"/>`)
+	icChevD    = svgIcon(`<path d="m6 9 6 6 6-6"/>`)
+	icChevL    = svgIcon(`<path d="m15 18-6-6 6-6"/>`)
+	icClose    = svgIcon(`<path d="M18 6 6 18M6 6l12 12"/>`)
+	icSettings = svgIcon(`<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>`)
+	icSidebar  = svgIcon(`<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M9 3.5v17"/>`)
+	icInfo     = svgIcon(`<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M15 3.5v17"/>`)
+	icPlus     = svgIcon(`<path d="M12 5v14M5 12h14"/>`)
+	icNote     = svgIcon(`<path d="M15 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7z"/><path d="M14.5 2.5V7h5M8.5 13h7M8.5 17h4.5"/>`)
+	icImage    = svgIcon(`<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>`)
+	icVideo    = svgIcon(`<rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/><path d="m22 8-6 4 6 4z"/>`)
+	icAudio    = svgIcon(`<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>`)
+	icFile     = svgIcon(`<path d="M14.5 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7.5z"/><path d="M14 2.5V8h5.5"/>`)
+	icPlay     = solidIcon(`<path d="M8 5.5v13l10.5-6.5z"/>`)
+	icPause    = solidIcon(`<rect x="7" y="5.5" width="3.5" height="13" rx="1"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1"/>`)
+	icPlug     = svgIcon(`<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/>`)
+	icKey      = svgIcon(`<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>`)
+	icAlert    = svgIcon(`<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>`)
+	icSearch   = svgIcon(`<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`)
+	icSpark    = svgIcon(`<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/>`)
+	icExternal = svgIcon(`<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>`)
+)

@@ -1,0 +1,787 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"voile/internal/core"
+)
+
+type Phase int
+
+const (
+	PhaseConnecting Phase = iota
+	PhaseStarting
+	PhaseWaiting
+	PhaseStopped
+	PhaseMissing
+	PhaseDenied
+	PhaseFailed
+	PhaseReady
+)
+
+type Kind int
+
+const (
+	KindImage Kind = iota
+	KindVideo
+	KindAudio
+	KindNote
+	KindOther
+)
+
+var (
+	imageExts = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg", "tif", "tiff", "heic", "psd"}
+	videoExts = []string{"mp4", "webm", "mov", "m4v", "mkv", "avi"}
+	audioExts = []string{"mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"}
+	// ui.DecodeBitmap で読める形式。サムネイルがまだないとき、元のファイルをそのまま読む
+	decodable = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}
+)
+
+type Item struct {
+	ID   string
+	Lib  string
+	Data *ui.Signal[core.Item]
+	// Trashed は削除済みの一覧から作った項目
+	Trashed bool
+}
+
+func newItem(lib string, d core.Item) *Item {
+	return &Item{ID: d.ID, Lib: lib, Data: ui.NewSignalFunc(d, nil)}
+}
+
+func kindOf(d core.Item) Kind {
+	if d.Note {
+		return KindNote
+	}
+	switch d.Media {
+	case "image":
+		return KindImage
+	case "video":
+		return KindVideo
+	case "audio":
+		return KindAudio
+	}
+	ext := strings.ToLower(d.Ext)
+	switch {
+	case slices.Contains(imageExts, ext):
+		return KindImage
+	case slices.Contains(videoExts, ext):
+		return KindVideo
+	case slices.Contains(audioExts, ext):
+		return KindAudio
+	}
+	return KindOther
+}
+
+func titleOf(d core.Item) string {
+	if d.Note || d.Ext == "" {
+		return d.Name
+	}
+	return d.Name + "." + d.Ext
+}
+
+// aspect は幅÷高さ。大きさがわからなければ種類から決める。
+func aspectOf(d core.Item) float32 {
+	if d.Width > 0 && d.Height > 0 {
+		return min(max(float32(d.Width)/float32(d.Height), 0.4), 3)
+	}
+	switch kindOf(d) {
+	case KindVideo:
+		return 16.0 / 9
+	case KindNote:
+		return 0.78
+	case KindAudio:
+		return 1
+	}
+	return 1
+}
+
+type TagCount struct {
+	Tag   string `json:"tag"`
+	Count int    `json:"count"`
+}
+
+type Lib struct {
+	ID       string
+	Info     *ui.Signal[core.Library]
+	Expanded *ui.Signal[bool]
+	Loaded   *ui.Signal[bool]
+	Count    *ui.Signal[int]
+	Unsorted *ui.Signal[int]
+	Trash    *ui.Signal[int]
+	Folders  *ui.Signal[[]core.Folder]
+	Tags     *ui.Signal[[]TagCount]
+	// Changed は項目が変わるたびに増える。一覧を問い合わせ直す合図
+	Changed *ui.Signal[int]
+	Pending *ui.Signal[int]
+
+	items   map[string]*Item
+	loading bool
+	refresh func()
+}
+
+type PlaceKind string
+
+const (
+	PlaceAll      PlaceKind = "all"
+	PlaceUnsorted PlaceKind = "unsorted"
+	PlaceTrash    PlaceKind = "trash"
+	PlaceFolder   PlaceKind = "folder"
+	PlaceTag      PlaceKind = "tag"
+)
+
+type Where struct {
+	Lib  string
+	Kind PlaceKind
+	ID   string
+}
+
+type App struct {
+	ctx *ui.Context
+
+	mu   sync.Mutex
+	conn *core.Conn
+
+	state State
+
+	phase   *ui.Signal[Phase]
+	problem *ui.Signal[string]
+	version *ui.Signal[string]
+	content string
+	paths   bool
+
+	libs    *ui.Signal[[]*Lib]
+	libByID map[string]*Lib
+
+	where    *ui.Signal[Where]
+	query    *ui.Signal[string]
+	order    *ui.Signal[[]*Item]
+	listing  *ui.Signal[bool]
+	selected *ui.Signal[string]
+	viewer   *ui.Signal[string]
+	navDir   *ui.Signal[int]
+
+	detail       *ui.Signal[bool]
+	sidebarOpen  *ui.Signal[bool]
+	rowHeight    *ui.Signal[float64]
+	sort         *ui.Signal[string]
+	appearance   *ui.Signal[Appearance]
+	settingsOpen *ui.Signal[bool]
+
+	thumbs   *bitmapCache
+	scrollTo func(id string)
+	gridEl   ui.Element
+	searchEl *ui.TextInputElement
+}
+
+func newApp() *App {
+	st := loadState()
+	return &App{
+		state:        st,
+		phase:        ui.NewSignal(PhaseConnecting),
+		problem:      ui.NewSignal(""),
+		version:      ui.NewSignal(""),
+		libs:         ui.NewSignalFunc[[]*Lib](nil, slices.Equal),
+		libByID:      map[string]*Lib{},
+		where:        ui.NewSignal(Where{}),
+		query:        ui.NewSignal(""),
+		order:        ui.NewSignalFunc[[]*Item](nil, slices.Equal),
+		listing:      ui.NewSignal(false),
+		selected:     ui.NewSignal(""),
+		viewer:       ui.NewSignal(""),
+		navDir:       ui.NewSignal(1),
+		detail:       ui.NewSignal(st.Detail),
+		sidebarOpen:  ui.NewSignal(st.Sidebar),
+		rowHeight:    ui.NewSignal(st.RowHeight),
+		sort:         ui.NewSignal(st.Sort),
+		appearance:   ui.NewSignal(st.Appearance),
+		settingsOpen: ui.NewSignal(false),
+		thumbs:       newBitmapCache(),
+		scrollTo:     func(string) {},
+	}
+}
+
+func (a *App) post(fn func()) { a.ctx.Post(fn) }
+
+func (a *App) c() *core.Conn {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.conn
+}
+
+// call はコアを呼ぶ。主スレッドから呼ばない。
+func (a *App) call(method string, params map[string]any, out any) error {
+	c := a.c()
+	if c == nil {
+		return core.ErrLost
+	}
+	return c.Call(method, params, out)
+}
+
+func (a *App) persist() {
+	a.state.Appearance = a.appearance.Peek()
+	a.state.RowHeight = a.rowHeight.Peek()
+	a.state.Sort = a.sort.Peek()
+	a.state.Detail = a.detail.Peek()
+	a.state.Sidebar = a.sidebarOpen.Peek()
+	if w := a.where.Peek(); w.Lib != "" {
+		a.state.LastLibrary = w.Lib
+	}
+	for _, l := range a.libs.Peek() {
+		if l.Expanded.Peek() {
+			a.state.Expanded[l.ID] = true
+		} else {
+			delete(a.state.Expanded, l.ID)
+		}
+	}
+	st := a.state
+	st.Expanded = maps.Clone(a.state.Expanded)
+	go saveState(st)
+}
+
+func (a *App) lib(id string) *Lib { return a.libByID[id] }
+
+func (a *App) item(id string) *Item {
+	w := a.where.Peek()
+	if l := a.lib(w.Lib); l != nil {
+		if it := l.items[id]; it != nil {
+			return it
+		}
+	}
+	for _, it := range a.order.Peek() {
+		if it.ID == id {
+			return it
+		}
+	}
+	return nil
+}
+
+func (a *App) connect() {
+	a.post(func() {
+		a.phase.Set(PhaseConnecting)
+		a.problem.Set("")
+	})
+	c, err := core.Dial(a.onEvent, a.onClose)
+	if errors.Is(err, core.ErrStopped) {
+		a.post(func() { a.phase.Set(PhaseStarting) })
+		if err = core.Start(15 * time.Second); err == nil {
+			c, err = core.Dial(a.onEvent, a.onClose)
+		}
+	}
+	if err != nil {
+		a.post(func() {
+			switch {
+			case errors.Is(err, core.ErrMissing):
+				a.phase.Set(PhaseMissing)
+			case errors.Is(err, core.ErrStopped):
+				a.phase.Set(PhaseStopped)
+			default:
+				a.phase.Set(PhaseFailed)
+			}
+			a.problem.Set(err.Error())
+		})
+		return
+	}
+	a.mu.Lock()
+	a.conn = c
+	a.mu.Unlock()
+	waiting := time.AfterFunc(600*time.Millisecond, func() { a.post(func() { a.phase.Set(PhaseWaiting) }) })
+	var hello core.Hello
+	err = c.Call("hello", map[string]any{
+		"client":   "app",
+		"name":     "Voile",
+		"protocol": core.Protocol,
+		"permissions": []string{
+			"item.read", "item.write", "item.delete",
+			"note.read", "note.create", "note.write",
+			"asset.read", "asset.create", "asset.write",
+			"ai.search",
+		},
+		"libraries": "*",
+		"paths":     true,
+	}, &hello)
+	waiting.Stop()
+	if err != nil {
+		c.Close()
+		a.post(func() {
+			if core.IsCode(err, core.CodeDenied) {
+				a.phase.Set(PhaseDenied)
+			} else {
+				a.phase.Set(PhaseFailed)
+			}
+			a.problem.Set(err.Error())
+		})
+		return
+	}
+	_ = c.Call("subscribe", map[string]any{"events": []string{
+		"library.changed", "libraries.changed", "trash.changed", "thumbnail", "work", "notice", "core.stopping",
+	}}, nil)
+	a.post(func() {
+		a.content = hello.Content
+		a.paths = hello.Paths
+		a.version.Set(hello.Version)
+		a.phase.Set(PhaseReady)
+		a.setLibraries(hello.Libraries)
+		w := a.where.Peek()
+		if a.lib(w.Lib) == nil {
+			id := a.state.LastLibrary
+			if a.lib(id) == nil {
+				id = ""
+				for _, l := range hello.Libraries {
+					if !l.Locked {
+						id = l.ID
+						break
+					}
+				}
+			}
+			if id != "" {
+				a.choose(Where{Lib: id, Kind: PlaceAll})
+			}
+		} else {
+			a.loadLib(a.lib(w.Lib))
+			a.choose(w)
+		}
+	})
+}
+
+func (a *App) setLibraries(list []core.Library) {
+	var libs []*Lib
+	seen := map[string]bool{}
+	for _, info := range list {
+		seen[info.ID] = true
+		l := a.libByID[info.ID]
+		if l == nil {
+			l = &Lib{
+				ID:       info.ID,
+				Info:     ui.NewSignal(info),
+				Expanded: ui.NewSignal(a.state.Expanded[info.ID]),
+				Loaded:   ui.NewSignal(false),
+				Count:    ui.NewSignal(0),
+				Unsorted: ui.NewSignal(0),
+				Trash:    ui.NewSignal(0),
+				Folders:  ui.NewSignalFunc[[]core.Folder](nil, nil),
+				Tags:     ui.NewSignalFunc[[]TagCount](nil, slices.Equal),
+				Changed:  ui.NewSignal(0),
+				Pending:  ui.NewSignal(0),
+				items:    map[string]*Item{},
+			}
+			a.libByID[info.ID] = l
+		} else {
+			wasLocked := l.Info.Peek().Locked
+			l.Info.Set(info)
+			if wasLocked && !info.Locked && l.Expanded.Peek() {
+				a.loadLib(l)
+			}
+		}
+		if l.Expanded.Peek() && !info.Locked {
+			a.loadLib(l)
+		}
+		libs = append(libs, l)
+	}
+	for id := range a.libByID {
+		if !seen[id] {
+			delete(a.libByID, id)
+		}
+	}
+	a.libs.Set(libs)
+	if w := a.where.Peek(); w.Lib != "" && a.lib(w.Lib) == nil {
+		a.where.Set(Where{})
+		a.order.Set(nil)
+	}
+}
+
+func (a *App) onClose() {
+	a.mu.Lock()
+	a.conn = nil
+	a.mu.Unlock()
+	a.post(func() {
+		if a.phase.Peek() == PhaseReady {
+			a.phase.Set(PhaseStopped)
+			a.problem.Set("コアが停止しました")
+		}
+		a.viewer.Set("")
+	})
+}
+
+// choose は主スレッドから呼ぶ。見る所を変え、まだ読んでいないライブラリを読み込む。
+func (a *App) choose(w Where) {
+	l := a.lib(w.Lib)
+	if l == nil {
+		return
+	}
+	prev := a.where.Peek()
+	if prev == w {
+		return
+	}
+	if prev.Lib != w.Lib {
+		a.selected.Set("")
+		a.viewer.Set("")
+		if !l.Expanded.Peek() {
+			l.Expanded.Set(true)
+		}
+		lib := w.Lib
+		go func() { _ = a.call("library.open", map[string]any{"library": lib}, nil) }()
+	}
+	if prev.Lib != w.Lib || prev.Kind != w.Kind || prev.ID != w.ID {
+		a.query.Set("")
+	}
+	a.where.Set(w)
+	a.loadLib(l)
+	a.persist()
+}
+
+// loadLib は主スレッドから呼ぶ。項目・フォルダ・タグをまとめて受け取る。
+func (a *App) loadLib(l *Lib) {
+	if l.loading || l.Info.Peek().Locked {
+		return
+	}
+	l.loading = true
+	id := l.ID
+	go func() {
+		var snap core.Snapshot
+		err := a.call("items.snapshot", map[string]any{"library": id}, &snap)
+		a.post(func() {
+			l.loading = false
+			if err != nil {
+				if !errors.Is(err, core.ErrLost) {
+					a.ctx.Toast("ライブラリの読み込みに失敗しました：" + err.Error())
+				}
+				return
+			}
+			old := l.items
+			l.items = make(map[string]*Item, len(snap.Items))
+			for _, d := range snap.Items {
+				if it := old[d.ID]; it != nil {
+					it.Data.Set(d)
+					l.items[d.ID] = it
+				} else {
+					l.items[d.ID] = newItem(id, d)
+				}
+			}
+			l.Folders.Set(snap.Folders)
+			l.Count.Set(len(l.items))
+			l.Loaded.Set(true)
+			l.Changed.Set(l.Changed.Peek() + 1)
+			go a.refreshSide(id)
+		})
+	}()
+}
+
+// refreshSide はサイドバーの件数（未整理・削除済み・タグ）をコアに問い合わせ直す。
+func (a *App) refreshSide(lib string) {
+	var unsorted []string
+	errU := a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": conditionOf(Where{Kind: PlaceUnsorted})}), &unsorted)
+	var trash []core.Trashed
+	errT := a.call("trash.list", map[string]any{"library": lib}, &trash)
+	var tags []TagCount
+	errG := a.call("tags.list", map[string]any{"library": lib}, &tags)
+	a.post(func() {
+		l := a.lib(lib)
+		if l == nil {
+			return
+		}
+		if errU == nil {
+			l.Unsorted.Set(len(unsorted))
+		}
+		if errT == nil {
+			l.Trash.Set(len(trash))
+		}
+		if errG == nil {
+			slices.SortStableFunc(tags, func(x, y TagCount) int { return y.Count - x.Count })
+			l.Tags.Set(tags)
+		}
+	})
+}
+
+func (a *App) withToday(p map[string]any) map[string]any {
+	now := time.Now()
+	_, off := now.Zone()
+	p["tzOffset"] = off / 60
+	p["today"] = map[string]any{"weekday": int(now.Weekday()), "day": now.Day()}
+	return p
+}
+
+func conditionOf(w Where) map[string]any {
+	var rules []map[string]any
+	switch w.Kind {
+	case PlaceUnsorted:
+		rules = append(rules, map[string]any{"field": "state", "op": "any", "values": []string{"unsorted"}})
+	case PlaceFolder:
+		rules = append(rules, map[string]any{"field": "folder", "op": "any", "values": []string{w.ID}})
+	case PlaceTag:
+		rules = append(rules, map[string]any{"field": "tag", "op": "any", "values": []string{w.ID}})
+	}
+	if rules == nil {
+		rules = []map[string]any{}
+	}
+	return map[string]any{"name": "", "match": "all", "rules": rules}
+}
+
+func chipsOf(w Where) []map[string]any {
+	switch w.Kind {
+	case PlaceFolder:
+		return []map[string]any{{"kind": "place", "place": map[string]any{"folder": w.ID}}}
+	case PlaceTag:
+		return []map[string]any{{"kind": "tag", "tag": w.ID}}
+	}
+	return []map[string]any{}
+}
+
+type listKey struct {
+	where   Where
+	query   string
+	sort    string
+	changed int
+}
+
+// relist は見る所・検索の語・並び順から一覧の順をコアに問い合わせる。並べ方と当たりの判定はコアが決める。
+func (a *App) relist(k listKey) {
+	l := a.lib(k.where.Lib)
+	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash {
+		a.order.Set(nil)
+		return
+	}
+	a.listing.Set(true)
+	go func() {
+		var ids []string
+		var trashed []core.Trashed
+		var err error
+		switch {
+		case k.where.Kind == PlaceTrash:
+			err = a.call("trash.list", map[string]any{"library": k.where.Lib}, &trashed)
+		case strings.TrimSpace(k.query) != "":
+			var hits []struct {
+				ID string `json:"id"`
+			}
+			err = a.call("items.search", a.withToday(map[string]any{"library": k.where.Lib, "query": k.query, "chips": chipsOf(k.where)}), &hits)
+			for _, h := range hits {
+				ids = append(ids, h.ID)
+			}
+		default:
+			err = a.call("items.match", a.withToday(map[string]any{"library": k.where.Lib, "condition": conditionOf(k.where), "sort": k.sort}), &ids)
+		}
+		a.post(func() {
+			if a.listKey() != k {
+				return
+			}
+			a.listing.Set(false)
+			if err != nil {
+				if !errors.Is(err, core.ErrLost) {
+					a.ctx.Toast("一覧の取得に失敗しました：" + err.Error())
+				}
+				return
+			}
+			var out []*Item
+			if k.where.Kind == PlaceTrash {
+				for _, t := range trashed {
+					if t.Folder {
+						continue
+					}
+					it := newItem(k.where.Lib, core.Item{ID: t.ID, Name: t.Name, Ext: t.Ext, Note: t.Note, FilePath: t.FilePath})
+					it.Trashed = true
+					out = append(out, it)
+				}
+			} else {
+				out = make([]*Item, 0, len(ids))
+				for _, id := range ids {
+					if it := l.items[id]; it != nil {
+						out = append(out, it)
+					}
+				}
+			}
+			a.order.Set(out)
+			if sel := a.selected.Peek(); sel != "" && !slices.ContainsFunc(out, func(it *Item) bool { return it.ID == sel }) {
+				a.selected.Set("")
+			}
+		})
+	}()
+}
+
+func (a *App) listKey() listKey {
+	w := a.where.Peek()
+	ch := 0
+	if l := a.lib(w.Lib); l != nil {
+		ch = l.Changed.Peek()
+	}
+	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), changed: ch}
+}
+
+func (a *App) onEvent(e core.Event) {
+	switch e.Event {
+	case "library.changed":
+		var ch core.Changed
+		if json.Unmarshal(e.Data, &ch) != nil {
+			return
+		}
+		a.post(func() { a.applyChanged(e.Library, ch) })
+	case "thumbnail":
+		var t core.Thumbnail
+		if json.Unmarshal(e.Data, &t) != nil || t.ID == "" {
+			return
+		}
+		a.post(func() { a.applyThumbnail(e.Library, t) })
+	case "trash.changed":
+		lib := e.Library
+		go a.refreshSide(lib)
+		a.post(func() {
+			if w := a.where.Peek(); w.Lib == lib && w.Kind == PlaceTrash {
+				a.relist(a.listKey())
+			}
+		})
+	case "work":
+		var w core.WorkEvent
+		if json.Unmarshal(e.Data, &w) != nil {
+			return
+		}
+		a.post(func() {
+			if l := a.lib(e.Library); l != nil {
+				l.Pending.Set(w.Thumbnails.Count)
+			}
+		})
+	case "notice":
+		var n core.Notice
+		if json.Unmarshal(e.Data, &n) == nil && n.Text != "" {
+			a.post(func() { a.ctx.Toast(n.Text) })
+		}
+	case "libraries.changed":
+		go a.refreshLibraries()
+	case "core.stopping":
+		a.post(func() {
+			a.phase.Set(PhaseStopped)
+			a.problem.Set("コアが停止しました")
+		})
+	}
+}
+
+func (a *App) applyChanged(lib string, ch core.Changed) {
+	l := a.lib(lib)
+	if l == nil || !l.Loaded.Peek() {
+		return
+	}
+	if ch.Reset {
+		a.loadLib(l)
+		return
+	}
+	if ch.Suggestions != nil {
+		for _, id := range ch.Suggestions.Items {
+			if id == a.viewer.Peek() || id == a.selected.Peek() {
+				suggestionsChanged.Set(suggestionsChanged.Peek() + 1)
+			}
+		}
+	}
+	if len(ch.Items) == 0 && len(ch.Removed) == 0 && ch.Folders == nil {
+		return
+	}
+	for _, d := range ch.Items {
+		if it := l.items[d.ID]; it != nil {
+			it.Data.Set(d)
+		} else {
+			l.items[d.ID] = newItem(lib, d)
+		}
+	}
+	for _, id := range ch.Removed {
+		delete(l.items, id)
+	}
+	if ch.Folders != nil {
+		l.Folders.Set(ch.Folders)
+	}
+	l.Count.Set(len(l.items))
+	if l.refresh != nil {
+		l.refresh()
+	}
+	l.refresh = a.ctx.After(200*time.Millisecond, func() {
+		l.refresh = nil
+		l.Changed.Set(l.Changed.Peek() + 1)
+		go a.refreshSide(lib)
+	})
+}
+
+func (a *App) applyThumbnail(lib string, t core.Thumbnail) {
+	l := a.lib(lib)
+	if l == nil {
+		return
+	}
+	it := l.items[t.ID]
+	if it == nil {
+		return
+	}
+	d := it.Data.Peek()
+	switch {
+	case t.Failed:
+		thumbFailed[it.Lib+"/"+it.ID] = true
+		d.Thumb = ""
+	case t.Thumb != "":
+		d.Thumb = t.Thumb
+		d.ThumbPath = ""
+		if t.StandardThumb != "" {
+			d.StandardThumb = t.StandardThumb
+			d.StandardThumbPath = ""
+		}
+	}
+	if t.Width > 0 && t.Height > 0 {
+		d.Width, d.Height = t.Width, t.Height
+	}
+	if t.Fit != "" {
+		d.Fit = t.Fit
+	}
+	if t.Media != "" {
+		d.Media = t.Media
+	}
+	it.Data.Set(d)
+}
+
+var (
+	thumbFailed        = map[string]bool{}
+	suggestionsChanged = ui.NewSignal(0)
+)
+
+func (a *App) refreshLibraries() {
+	var list []core.Library
+	if a.call("libraries.list", map[string]any{}, &list) == nil {
+		a.post(func() { a.setLibraries(list) })
+	}
+}
+
+// requestWork は見えている素材のサムネイルを先に作るよう頼む。
+func (a *App) requestWork(lib string, ids []string, priority string) {
+	go func() {
+		_ = a.call("work.request", map[string]any{"library": lib, "ids": ids, "priority": priority}, nil)
+	}()
+}
+
+func (a *App) showCoreWindow(section string) {
+	go func() {
+		c := a.c()
+		if c == nil {
+			rw, err := core.Dial(func(core.Event) {}, func() {})
+			if err != nil {
+				return
+			}
+			defer rw.Close()
+			c = rw
+		}
+		p := map[string]any{}
+		if section != "" {
+			p["section"] = section
+		}
+		_ = c.Call("window.show", p, nil)
+	}()
+}
+
+func (a *App) restart() {
+	a.mu.Lock()
+	if a.conn != nil {
+		a.conn.Close()
+		a.conn = nil
+	}
+	a.mu.Unlock()
+	go a.connect()
+}

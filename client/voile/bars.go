@@ -1,0 +1,185 @@
+package main
+
+import (
+	"fmt"
+	"strings"
+
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+
+	"voile/internal/core"
+)
+
+var (
+	toolbarBox = s.Of(rowC, s.Height(hToolbar), s.NoShrink(true), s.Gap(4), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
+	titleText  = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cInk), oneLine)
+	crumbText  = s.Of(s.FontSize(fsControl), s.TextColor(cMuted), oneLine)
+	statusBox  = s.Of(rowC, s.Height(hStatus), s.NoShrink(true), s.Gap(8), s.Padding(0, 12, 0, 16),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(cLine), s.FontSize(fsMeta), s.TextColor(cMuted), oneLine)
+)
+
+var sortNames = map[string]string{"moved": "更新順", "name": "名前順", "kind": "種類順"}
+
+func (a *App) placeTitle(w Where) (title, crumb string) {
+	l := a.lib(w.Lib)
+	if l == nil {
+		return "Voile", ""
+	}
+	lib := l.Info.Get().Name
+	switch w.Kind {
+	case PlaceUnsorted:
+		return "未整理", lib
+	case PlaceTrash:
+		return "削除済み", lib
+	case PlaceTag:
+		return w.ID, lib
+	case PlaceFolder:
+		for _, f := range l.Folders.Get() {
+			if f.ID == w.ID {
+				if len(f.Path) > 1 {
+					return f.Name, lib + " › " + strings.Join(f.Path[:len(f.Path)-1], " › ")
+				}
+				return f.Name, lib
+			}
+		}
+		return "", lib
+	}
+	return lib, ""
+}
+
+func (a *App) toolbar() {
+	c := ui.Current()
+	bar := c.TitleBar()
+	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr {
+		left := float32(16)
+		if !a.sidebarOpen.Get() {
+			left = 8
+		}
+		return s.Padding(0, bar.Get().Right+8, 0, left)
+	})).Children(func() {
+		ui.Show(func() bool { return !a.sidebarOpen.Get() }, func() {
+			ui.Box().Style(iconButton).Tooltip("サイドバーを表示（Ctrl B）").OnClick(func() {
+				a.sidebarOpen.Set(true)
+				a.persist()
+			}).Children(func() { ui.Icon(icSidebar).Style(s.FontSize(16)) })
+		})
+		ui.Text(func() string {
+			t, _ := a.placeTitle(a.where.Get())
+			if q := a.query.Get(); q != "" {
+				return "「" + q + "」の検索結果"
+			}
+			return t
+		}).Style(titleText, s.Padding(0, 4, 0, 0))
+		ui.Text(func() string {
+			t, cr := a.placeTitle(a.where.Get())
+			if a.query.Get() != "" {
+				if cr == "" {
+					return t
+				}
+				return cr + " › " + t
+			}
+			return cr
+		}).Style(crumbText)
+		ui.Text(func() string {
+			if a.phase.Get() != PhaseReady || a.where.Get().Lib == "" {
+				return ""
+			}
+			return fmt.Sprintf("%s 件", countText(len(a.order.Get())))
+		}).Style(crumbText, s.Padding(0, 0, 0, 6)).ContentTransition(ui.ContentTransition{Numeric: true, Animation: springLift})
+		ui.Show(a.listing, func() {
+			ui.Spinner().Style(s.Width(12), s.Height(12), s.Margin(0, 0, 0, 6),
+				ui.Animate(&ui.Transition{Animation: fadeQuick}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+		})
+		ui.Spacer()
+		ui.Show(func() bool { return a.where.Get().Kind != PlaceTrash && a.query.Get() == "" }, func() {
+			ui.SelectNamed(a.sort, []string{"moved", "name", "kind"}, func(v string) string { return sortNames[v] }).
+				Label("並び順").Style(s.Height(hControl), s.FontSize(fsControl))
+		})
+		ui.Box().Style(iconButton, s.When(a.detail.Get, iconButtonOn)).Tooltip("詳細を表示（I）").OnClick(func() {
+			a.detail.Set(!a.detail.Peek())
+			a.persist()
+		}).Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })
+		ui.Box().Style(iconButton).Tooltip("設定（Ctrl ,）").OnClick(func() { a.settingsOpen.Set(true) }).
+			Children(func() { ui.Icon(icSettings).Style(s.FontSize(16)) })
+	})
+	ui.Watch(a.sort.Get, func(v, prev string) {
+		if prev != "" && v != prev {
+			a.persist()
+		}
+	})
+}
+
+func dimsText(d core.Item) string {
+	if d.Width > 0 && d.Height > 0 {
+		return fmt.Sprintf("%d × %d", d.Width, d.Height)
+	}
+	return ""
+}
+
+func (a *App) folderName(lib, id string) string {
+	if id == "" {
+		return ""
+	}
+	if l := a.lib(lib); l != nil {
+		for _, f := range l.Folders.Peek() {
+			if f.ID == id {
+				return f.Name
+			}
+		}
+	}
+	return ""
+}
+
+// statusbar は選んでいる項目の名前・形式・大きさ・タグ・フォルダを出す。何も選んでいなければ裏の処理の進み具合を出す。
+func (a *App) statusbar() {
+	ui.Row().Style(statusBox).Children(func() {
+		ui.DynamicOn(a.selected.Get, func(id string) {
+			it := a.item(id)
+			if it == nil {
+				ui.Text(func() string {
+					l := a.lib(a.where.Get().Lib)
+					if l == nil {
+						return ""
+					}
+					if n := l.Pending.Get(); n > 0 {
+						return fmt.Sprintf("サムネイルを生成しています（%s 件）", countText(n))
+					}
+					return ""
+				}).Style(s.Grow(1))
+				return
+			}
+			ui.Dynamic(func() {
+				d := it.Data.Get()
+				ui.Icon(kindIcon(kindOf(d))).Style(s.FontSize(14), s.NoShrink(true))
+				ui.Text(d.Name).Style(s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
+				var meta []string
+				if !d.Note && d.Ext != "" {
+					meta = append(meta, strings.ToLower(d.Ext))
+				}
+				if dm := dimsText(d); dm != "" {
+					meta = append(meta, dm)
+				}
+				if len(meta) > 0 {
+					ui.Text(strings.Join(meta, " ・ ")).Style(s.NoShrink(true))
+				}
+				for _, t := range d.Tags[:min(len(d.Tags), 3)] {
+					ui.Row().Style(tagChip, s.Height(20)).Children(func() { ui.Text(t) })
+				}
+				if len(d.Tags) > 3 {
+					ui.Text(fmt.Sprintf("ほか %d 件", len(d.Tags)-3)).Style(s.NoShrink(true))
+				}
+				if f := a.folderName(it.Lib, d.Folder); f != "" {
+					ui.Row().Style(folderChip, s.Height(20)).Children(func() {
+						ui.Icon(icFolder).Style(s.FontSize(12))
+						ui.Text(f)
+					})
+				}
+				ui.Spacer()
+				ui.Row().Style(rowC, s.Gap(6), s.NoShrink(true)).Children(func() {
+					ui.Text("Space").Style(kbd)
+					ui.Text("で詳しく表示")
+				})
+			})
+		})
+	})
+}
