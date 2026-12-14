@@ -174,6 +174,7 @@ var (
 	icChevR    = svgIcon(`<path d="m9 18 6-6-6-6"/>`)
 	icChevD    = svgIcon(`<path d="m6 9 6 6 6-6"/>`)
 	icChevL    = svgIcon(`<path d="m15 18-6-6 6-6"/>`)
+	icChevUD   = svgIcon(`<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>`)
 	icClose    = svgIcon(`<path d="M18 6 6 18M6 6l12 12"/>`)
 	icSettings = svgIcon(`<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>`)
 	icSidebar  = svgIcon(`<rect x="3" y="3.5" width="18" height="17" rx="2.5"/><path d="M9 3.5v17"/>`)

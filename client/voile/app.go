@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"errors"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -115,7 +114,6 @@ type TagCount struct {
 type Lib struct {
 	ID       string
 	Info     *ui.Signal[core.Library]
-	Expanded *ui.Signal[bool]
 	Loaded   *ui.Signal[bool]
 	Count    *ui.Signal[int]
 	Unsorted *ui.Signal[int]
@@ -153,6 +151,22 @@ func (l *Lib) setFolders() {
 		out[i] = Folder{Folder: f, Path: paths[f.ID], Count: counts[f.ID]}
 	}
 	l.Folders.Set(out)
+}
+
+// unload は中身を手放す。戻ってきたときに読み直す。
+func (l *Lib) unload() {
+	if l.refresh != nil {
+		l.refresh()
+		l.refresh = nil
+	}
+	l.items = map[string]*Item{}
+	l.folders = nil
+	l.Folders.Set(nil)
+	l.Tags.Set(nil)
+	l.Count.Set(0)
+	l.Unsorted.Set(0)
+	l.Trash.Set(0)
+	l.Loaded.Set(false)
 }
 
 type PlaceKind string
@@ -280,16 +294,7 @@ func (a *App) persist() {
 	if w := a.where.Peek(); w.Lib != "" {
 		a.state.LastLibrary = w.Lib
 	}
-	for _, l := range a.libs.Peek() {
-		if l.Expanded.Peek() {
-			a.state.Expanded[l.ID] = true
-		} else {
-			delete(a.state.Expanded, l.ID)
-		}
-	}
-	st := a.state
-	st.Expanded = maps.Clone(a.state.Expanded)
-	go saveState(st)
+	go saveState(a.state)
 }
 
 func (a *App) lib(id string) *Lib { return a.libByID[id] }
@@ -375,26 +380,33 @@ func (a *App) connect() {
 		a.version.Set(hello.Version)
 		a.phase.Set(PhaseReady)
 		a.setLibraries(hello.Libraries)
-		w := a.where.Peek()
-		if a.lib(w.Lib) == nil {
-			id := a.state.LastLibrary
-			if a.lib(id) == nil {
-				id = ""
-				for _, l := range hello.Libraries {
-					if !l.Locked {
-						id = l.ID
-						break
-					}
-				}
-			}
-			if id != "" {
-				a.choose(Where{Lib: id, Kind: PlaceAll})
-			}
+		if l := a.lib(a.where.Peek().Lib); l != nil {
+			a.loadLib(l)
 		} else {
-			a.loadLib(a.lib(w.Lib))
-			a.choose(w)
+			a.chooseDefault()
 		}
 	})
+}
+
+// chooseDefault は前に見ていたライブラリを開く。なければロックされていない最初のもの、それもなければ最初のもの。
+func (a *App) chooseDefault() {
+	id := a.state.LastLibrary
+	if a.lib(id) == nil {
+		id = ""
+		libs := a.libs.Peek()
+		for _, l := range libs {
+			if !l.Info.Peek().Locked {
+				id = l.ID
+				break
+			}
+		}
+		if id == "" && len(libs) > 0 {
+			id = libs[0].ID
+		}
+	}
+	if id != "" {
+		a.choose(Where{Lib: id, Kind: PlaceAll})
+	}
 }
 
 func (a *App) setLibraries(list []core.Library) {
@@ -407,7 +419,6 @@ func (a *App) setLibraries(list []core.Library) {
 			l = &Lib{
 				ID:       info.ID,
 				Info:     ui.NewSignal(info),
-				Expanded: ui.NewSignal(a.state.Expanded[info.ID]),
 				Loaded:   ui.NewSignal(false),
 				Count:    ui.NewSignal(0),
 				Unsorted: ui.NewSignal(0),
@@ -422,12 +433,9 @@ func (a *App) setLibraries(list []core.Library) {
 		} else {
 			wasLocked := l.Info.Peek().Locked
 			l.Info.Set(info)
-			if wasLocked && !info.Locked && l.Expanded.Peek() {
+			if wasLocked && !info.Locked && l.ID == a.where.Peek().Lib {
 				a.loadLib(l)
 			}
-		}
-		if l.Expanded.Peek() && !info.Locked {
-			a.loadLib(l)
 		}
 		libs = append(libs, l)
 	}
@@ -440,6 +448,7 @@ func (a *App) setLibraries(list []core.Library) {
 	if w := a.where.Peek(); w.Lib != "" && a.lib(w.Lib) == nil {
 		a.where.Set(Where{})
 		a.order.Set(nil)
+		a.chooseDefault()
 	}
 }
 
@@ -457,6 +466,7 @@ func (a *App) onClose() {
 }
 
 // choose は主スレッドから呼ぶ。見る所を変え、まだ読んでいないライブラリを読み込む。
+// ライブラリを切り替えると、前のライブラリの中身は手放す。
 func (a *App) choose(w Where) {
 	l := a.lib(w.Lib)
 	if l == nil {
@@ -470,8 +480,8 @@ func (a *App) choose(w Where) {
 		a.pickOne("")
 		a.undos = nil
 		a.viewer.Set("")
-		if !l.Expanded.Peek() {
-			l.Expanded.Set(true)
+		if old := a.lib(prev.Lib); old != nil {
+			old.unload()
 		}
 		lib := w.Lib
 		go func() { _ = a.call("library.open", map[string]any{"library": lib}, nil) }()
@@ -480,7 +490,9 @@ func (a *App) choose(w Where) {
 		a.query.Set("")
 	}
 	a.where.Set(w)
-	a.loadLib(l)
+	if !l.Loaded.Peek() {
+		a.loadLib(l)
+	}
 	a.persist()
 }
 
@@ -496,6 +508,9 @@ func (a *App) loadLib(l *Lib) {
 		err := a.call("items.snapshot", map[string]any{"library": id}, &snap)
 		a.post(func() {
 			l.loading = false
+			if a.where.Peek().Lib != id {
+				return
+			}
 			if err != nil {
 				if !errors.Is(err, core.ErrLost) {
 					a.ctx.Toast("ライブラリの読み込みに失敗しました：" + err.Error())
@@ -532,7 +547,7 @@ func (a *App) refreshSide(lib string) {
 	errG := a.call("tags.list", map[string]any{"library": lib}, &tags)
 	a.post(func() {
 		l := a.lib(lib)
-		if l == nil {
+		if l == nil || !l.Loaded.Peek() {
 			return
 		}
 		if errU == nil {
@@ -675,9 +690,13 @@ func (a *App) onEvent(e core.Event) {
 		a.post(func() { a.applyThumbnail(e.Library, t) })
 	case "trash.changed":
 		lib := e.Library
-		go a.refreshSide(lib)
 		a.post(func() {
-			if w := a.where.Peek(); w.Lib == lib && w.Kind == PlaceTrash {
+			w := a.where.Peek()
+			if w.Lib != lib {
+				return
+			}
+			go a.refreshSide(lib)
+			if w.Kind == PlaceTrash {
 				a.relist(a.listKey())
 			}
 		})

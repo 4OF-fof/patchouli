@@ -19,10 +19,8 @@ var (
 	sideCount = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
 	sideHead  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(4), s.Padding(0, 8, 0, 16), s.Margin(8, 0, 0),
 		s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(cMuted), s.LetterSpacing(0.4))
-	libHead = s.Of(rowC, s.Height(32), s.NoShrink(true), s.Gap(8), s.Padding(0, 8, 0, 10), s.Margin(6, 8, 0), s.Radius(rMd),
-		s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), s.Cursor(s.CursorPointer), oneLine,
-		s.Hover(s.Background(cHover)), ui.Animate(&ui.Transition{Animation: springLift}))
-	twisty = s.Of(s.Width(12), s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true), center,
+	libSwitch = s.Of(sideRow, s.Height(32), s.Margin(6, 8), s.TextColor(cInk), s.FontWeight(s.Medium))
+	twisty    = s.Of(s.Width(12), s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true), center,
 		ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
 	libDot = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true))
 )
@@ -40,58 +38,68 @@ func (a *App) sidebar() {
 			a.searchEl.Style(s.Width(s.Fill), s.Height(hControl), s.FontSize(fsControl))
 		})
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Padding(0, 0, 16)).Children(func() {
-				ui.For(a.libs, func(l *Lib) string { return l.ID }, a.libSection)
+			ui.Column().Style(s.Padding(4, 0, 16)).Children(func() {
+				ui.DynamicOn(a.curLib, a.places)
 			})
 		})
 		ui.Box().Style(s.Height(1), s.Background(cLine), s.NoShrink(true))
-		ui.Row().Style(sideRow, s.Margin(6, 8)).OnClick(func() { a.showCoreWindow("libraries") }).Children(func() {
-			ui.Icon(icPlus).Style(sideIcon)
-			ui.Text("ライブラリを管理").Style(s.Grow(1))
-			ui.Icon(icExternal).Style(sideIcon, s.FontSize(13))
-		})
+		a.libSwitcher()
 	})
 }
 
-func (a *App) libSection(l *Lib) {
-	toggle := func() {
-		info := l.Info.Peek()
-		if info.Locked {
-			return
-		}
-		open := !l.Expanded.Peek()
-		l.Expanded.Set(open)
-		if open {
-			a.loadLib(l)
-			if a.where.Peek().Lib == "" {
-				a.choose(Where{Lib: l.ID, Kind: PlaceAll})
+// curLib は見ているライブラリ。Voile は一度に 1 つのライブラリだけを扱う。
+func (a *App) curLib() *Lib {
+	a.libs.Get()
+	return a.lib(a.where.Get().Lib)
+}
+
+// libSwitcher はサイドバーの下端の行。今のライブラリの名前を出し、メニューで切り替える。
+func (a *App) libSwitcher() {
+	ui.Row().Style(libSwitch).Label("ライブラリを切り替え").Tooltip("ライブラリを切り替え").Menu(a.libMenu).Children(func() {
+		ui.DynamicOn(a.curLib, func(l *Lib) {
+			if l == nil {
+				ui.Icon(icFolder).Style(sideIcon)
+				ui.Text("ライブラリなし").Style(s.Grow(1), s.TextColor(cMuted), oneLine)
+				return
 			}
-		}
-		a.persist()
-	}
-	ui.Row().Style(libHead).Label(func() string { return l.Info.Get().Name }).OnClick(toggle).Children(func() {
-		ui.Box().Style(twisty, s.Dynamic(func() s.Attr {
-			if l.Expanded.Get() && !l.Info.Get().Locked {
-				return s.Rotate(90)
-			}
-			return s.Attr{}
-		})).Children(func() { ui.Icon(icChevR) })
-		ui.Show(func() bool { return l.Info.Get().Secret }, func() {
-			ui.Icon(icLock).Style(s.FontSize(13), s.TextColor(cMuted))
-		}, func() {
-			ui.Box().Style(libDot, s.Background(libColor(l.ID)))
+			ui.Show(func() bool { return l.Info.Get().Secret }, func() {
+				ui.Icon(icLock).Style(s.FontSize(13), s.TextColor(cMuted), s.NoShrink(true))
+			}, func() {
+				ui.Box().Style(libDot, s.Background(libColor(l.ID)))
+			})
+			ui.Text(func() string { return l.Info.Get().Name }).Style(s.Grow(1), oneLine)
+			ui.Show(func() bool { return !l.Loaded.Get() && !l.Info.Get().Locked }, func() {
+				ui.Spinner().Style(s.Width(12), s.Height(12))
+			})
 		})
-		ui.Text(func() string { return l.Info.Get().Name }).Style(s.Grow(1), oneLine)
-		ui.Show(func() bool { return l.Info.Get().Locked }, func() {
-			ui.Button("解除").Style(s.Height(22), s.FontSize(fsMeta)).OnClick(func() { a.showCoreWindow("libraries") })
-		})
-		ui.Show(func() bool { return l.Expanded.Get() && !l.Loaded.Get() && !l.Info.Get().Locked }, func() {
-			ui.Spinner().Style(s.Width(12), s.Height(12))
-		})
+		ui.Icon(icChevUD).Style(sideIcon, s.FontSize(13))
 	})
-	ui.Show(func() bool { return l.Expanded.Get() && l.Loaded.Get() && !l.Info.Get().Locked }, func() {
-		ui.Column().Style(ui.Animate(&ui.Transition{Animation: springSoft, Size: true, Opacity: true}),
-			s.Enter(s.Opacity(0), s.Height(0)), s.Exit(s.Opacity(0), s.Height(0)), s.Overflow(s.Clip)).Children(func() {
+}
+
+func (a *App) libMenu(m *ui.Menu) {
+	cur := a.where.Peek().Lib
+	libs := a.libs.Peek()
+	for _, l := range libs {
+		info := l.Info.Peek()
+		it := m.Item(info.Name).Radio(l.ID == cur).OnClick(func() { a.choose(Where{Lib: l.ID, Kind: PlaceAll}) })
+		if info.Locked {
+			it.Subtitle("ロック中")
+		}
+	}
+	if len(libs) > 0 {
+		m.Separator()
+	}
+	m.Item("ライブラリを管理").OnClick(func() { a.showCoreWindow("libraries") })
+}
+
+// places は見ているライブラリの場所・フォルダ・タグ。
+func (a *App) places(l *Lib) {
+	if l == nil {
+		return
+	}
+	ui.Show(func() bool { return l.Loaded.Get() && !l.Info.Get().Locked }, func() {
+		ui.Column().Style(ui.Animate(&ui.Transition{Animation: springSoft, Opacity: true}),
+			s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).Children(func() {
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceAll}, icGrid, "すべて", l.Count.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceUnsorted}, icInbox, "未整理", l.Unsorted.Get)
 			ui.Show(func() bool { return l.Trash.Get() > 0 }, func() {

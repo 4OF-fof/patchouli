@@ -18,17 +18,16 @@ const (
 
 // Voile の状態。ライブラリには置かず、利用者の設定フォルダに置く。秘匿ライブラリの分は ID だけを持つ。
 type State struct {
-	Appearance  Appearance      `json:"appearance"`
-	RowHeight   float64         `json:"rowHeight"`
-	Sort        string          `json:"sort"`
-	Detail      bool            `json:"detail"`
-	Sidebar     bool            `json:"sidebar"`
-	Expanded    map[string]bool `json:"expanded"`
-	LastLibrary string          `json:"lastLibrary"`
+	Appearance  Appearance `json:"appearance"`
+	RowHeight   float64    `json:"rowHeight"`
+	Sort        string     `json:"sort"`
+	Detail      bool       `json:"detail"`
+	Sidebar     bool       `json:"sidebar"`
+	LastLibrary string     `json:"lastLibrary"`
 }
 
 func defaultState() State {
-	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true, Expanded: map[string]bool{}}
+	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true}
 }
 
 func statePath() string {
@@ -54,9 +53,6 @@ func loadState() State {
 		return st
 	}
 	_ = json.Unmarshal(data, &st)
-	if st.Expanded == nil {
-		st.Expanded = map[string]bool{}
-	}
 	if st.RowHeight < 80 || st.RowHeight > 360 {
 		st.RowHeight = rowTarget
 	}
