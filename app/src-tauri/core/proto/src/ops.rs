@@ -666,6 +666,14 @@ pub const OPS: &[Op] = &[
         params: &[META],
     },
     Op {
+        method: "work.snapshot",
+        cli: &[],
+        permission: "item.read",
+        reach: Reach::Library,
+        summary: "サムネイル・波形・inspect を待っているか作っている項目の ID と、ライブラリを確かめ直しているか。以後の変化は work で届きます",
+        params: &[],
+    },
+    Op {
         method: "work.request",
         cli: &[],
         permission: "item.read",

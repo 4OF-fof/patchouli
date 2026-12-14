@@ -3,7 +3,7 @@
 //! そのほかの処理（ベクトル・タグの候補・取り込み・完全な削除）は begin で一覧に出し、手放すと履歴に移す。
 //! アプリからの頼み（work.request）は優先度に入れ、待っている処理のうち頼まれた項目を先にする。
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use crate::Core;
 use crate::plugin::Part;
-use crate::plugin::api::manage::{plugin_work, stop_plugin_work};
+use crate::plugin::api::manage::{Work, plugin_work, stop_plugin_work};
 
 /// conn が core のライブラリで ids を先に処理するよう頼む。high は開いている素材として、そのほかは見えている素材として扱う。
 /// 同じ接続の前の頼みは置き換える。core は 1 つのライブラリに絞ったもの。
@@ -25,6 +25,51 @@ pub fn request(core: &Core, conn: u64, ids: &[String], high: bool) {
 /// core のライブラリの、処理の種類ごとの待っているか動いている項目の ID。ライブラリに絞っていなければ、すべてのライブラリのもの。
 pub fn snapshot(core: &Core) -> Value {
     serde_json::to_value(plugin_work(core)).unwrap_or_else(|_| json!({}))
+}
+
+/// work の知らせの欄。Work の欄と同じ順に並べる。
+const LISTS: [&str; 4] = ["thumbnails", "quietThumbnails", "waveforms", "inspections"];
+
+/// ライブラリごとの、前に知らせた ID。
+static SENT: Mutex<BTreeMap<String, [HashSet<String>; 4]>> = Mutex::new(BTreeMap::new());
+
+/// 開いているライブラリごとの work の知らせ。種類ごとの数と、前に知らせたときから増えた ID・減った ID を載せる。
+/// 開いているライブラリがなければ、core に空のものを 1 つ返す。
+pub fn news(core: &Core) -> Vec<(Core, Value)> {
+    let libraries = core.libraries();
+    let mut sent = SENT.lock().unwrap_or_else(PoisonError::into_inner);
+    sent.retain(|l, _| libraries.iter().any(|at| at.library_id() == Some(l)));
+    if libraries.is_empty() {
+        return vec![(
+            core.clone(),
+            changes(&mut Default::default(), plugin_work(core)),
+        )];
+    }
+    libraries
+        .into_iter()
+        .filter_map(|at| {
+            let library = at.library_id()?.to_owned();
+            let data = changes(sent.entry(library).or_default(), plugin_work(&at));
+            Some((at, data))
+        })
+        .collect()
+}
+
+fn changes(before: &mut [HashSet<String>; 4], w: Work) -> Value {
+    let mut out = serde_json::Map::new();
+    out.insert("checking".into(), json!(w.checking));
+    let lists = [w.thumbnails, w.quiet_thumbnails, w.waveforms, w.inspections];
+    for ((name, now), was) in LISTS.into_iter().zip(lists).zip(before.iter_mut()) {
+        let now: HashSet<String> = now.into_iter().collect();
+        let entry = json!({
+            "count": now.len(),
+            "added": now.difference(was).collect::<Vec<_>>(),
+            "removed": was.difference(&now).collect::<Vec<_>>(),
+        });
+        out.insert(name.into(), entry);
+        *was = now;
+    }
+    Value::Object(out)
 }
 
 /// 処理の種類。
@@ -60,12 +105,6 @@ impl Kind {
     }
 }
 
-/// 待ち行列を持つ処理：種類と、snapshot の欄。
-const QUEUED: [(Kind, &str); 3] = [
-    (Kind::Thumbnail, "thumbnails"),
-    (Kind::Waveform, "waveforms"),
-    (Kind::Inspect, "inspections"),
-];
 /// 履歴に残す数。
 const HISTORY: usize = 30;
 
@@ -280,12 +319,15 @@ pub fn track(core: &Core) -> Value {
         let Some(library) = at.library_id() else {
             continue;
         };
-        let v = snapshot(&at);
-        for (kind, field) in QUEUED {
-            let left = v[field].as_array().map_or(0, Vec::len);
-            lefts.push((library.to_owned(), kind, left));
+        let w = plugin_work(&at);
+        for (kind, list) in [
+            (Kind::Thumbnail, &w.thumbnails),
+            (Kind::Waveform, &w.waveforms),
+            (Kind::Inspect, &w.inspections),
+        ] {
+            lefts.push((library.to_owned(), kind, list.len()));
         }
-        if v["checking"].as_bool() == Some(true) {
+        if w.checking {
             checking.push(library.to_owned());
         }
     }

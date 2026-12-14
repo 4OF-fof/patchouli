@@ -96,12 +96,8 @@ pub(crate) fn start(core: Core) {
             // ライブラリごとに、そのライブラリの分だけを知らせる。開いているライブラリがなければ、空のものを知らせる
             if p.work {
                 crate::work::track(&core);
-                let libraries = core.libraries();
-                if libraries.is_empty() {
-                    core.emit(patchouli_proto::event::WORK, crate::work::snapshot(&core));
-                }
-                for at in libraries {
-                    at.emit(patchouli_proto::event::WORK, crate::work::snapshot(&at));
+                for (at, data) in crate::work::news(&core) {
+                    at.emit(patchouli_proto::event::WORK, data);
                 }
             }
             // 値は載せない。設定には secret の値も含むため、受け取ったものが読み直す

@@ -103,6 +103,7 @@ pub fn run(
             crate::work::request(&at, conn, &texts(p, "ids"), high);
             Ok(Value::Null)
         }
+        "work.snapshot" => Ok(crate::work::snapshot(&at)),
         _ => {
             let purge = p.get("purgeTrashed").and_then(Value::as_bool) == Some(true);
             let (r, names) = trash::asking(purge, || library_op(&at, method, p));

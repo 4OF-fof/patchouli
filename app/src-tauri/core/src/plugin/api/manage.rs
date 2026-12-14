@@ -83,12 +83,12 @@ fn reload_all(core: &Core) {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Work {
-    thumbnails: Vec<String>,
+    pub(crate) thumbnails: Vec<String>,
     /// 編集のたびに作り直しているサムネイル。thumbnails には入れない。
-    quiet_thumbnails: Vec<String>,
-    waveforms: Vec<String>,
-    inspections: Vec<String>,
-    checking: bool,
+    pub(crate) quiet_thumbnails: Vec<String>,
+    pub(crate) waveforms: Vec<String>,
+    pub(crate) inspections: Vec<String>,
+    pub(crate) checking: bool,
 }
 
 /// core のライブラリの裏の処理。ライブラリに絞っていなければ、すべてのライブラリのもの。

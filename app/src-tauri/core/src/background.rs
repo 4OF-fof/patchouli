@@ -1,8 +1,9 @@
 //! 裏の処理。始めるときは spawn を通し、プラグインの読み直し・ライブラリを閉じるとき・アプリの終了では
 //! halt でまとめて止めて、終わるのを待つ。場面ごとにどうするかは、処理の種類（Kind）ごとにその置き場で決める。
 //! 処理はライブラリごとに数える。1 つのライブラリに絞った core で halt すると、そのライブラリの処理だけを止めて待つ。
+//! 裏の処理がすべて終わってしばらくたったら、処理中に使って空いたメモリを OS に返す。
 
-use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, Once, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::Core;
@@ -78,10 +79,91 @@ pub struct Running {
 
 impl Drop for Running {
     fn drop(&mut self) {
-        *count(&mut running(), self.kind, self.library.as_deref()) -= 1;
+        let idle = {
+            let mut all = running();
+            *count(&mut all, self.kind, self.library.as_deref()) -= 1;
+            all.iter().all(|c| c.n == 0)
+        };
         ENDED.notify_all();
+        if idle {
+            give_back_later();
+        }
     }
 }
+
+/// 裏の処理がすべて終わってから、空いたメモリを返すまで待つ長さ。続けて始まる処理のたびに返さないよう間を空ける。
+const GIVE_BACK_AFTER: Duration = Duration::from_secs(10);
+
+/// 空いたメモリを返す時刻。
+static GIVE_BACK: Mutex<Option<Instant>> = Mutex::new(None);
+static GIVE_BACK_WAKE: Condvar = Condvar::new();
+
+fn give_back_later() {
+    static STARTED: Once = Once::new();
+    *GIVE_BACK.lock().unwrap_or_else(PoisonError::into_inner) =
+        Instant::now().checked_add(GIVE_BACK_AFTER);
+    STARTED.call_once(|| {
+        std::thread::spawn(give_back_when_quiet);
+    });
+    GIVE_BACK_WAKE.notify_one();
+}
+
+fn give_back_when_quiet() {
+    let mut at = GIVE_BACK.lock().unwrap_or_else(PoisonError::into_inner);
+    loop {
+        let Some(when) = *at else {
+            at = GIVE_BACK_WAKE
+                .wait(at)
+                .unwrap_or_else(PoisonError::into_inner);
+            continue;
+        };
+        let left = when.saturating_duration_since(Instant::now());
+        if !left.is_zero() {
+            at = GIVE_BACK_WAKE
+                .wait_timeout(at, left)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+            continue;
+        }
+        *at = None;
+        drop(at);
+        if running().iter().all(|c| c.n == 0) {
+            give_back();
+        }
+        at = GIVE_BACK.lock().unwrap_or_else(PoisonError::into_inner);
+    }
+}
+
+/// ヒープの空きを OS に返す。
+#[cfg(windows)]
+fn give_back() {
+    use windows_sys::Win32::System::Memory::{HeapOptimizeResources, HeapSetInformation};
+    use windows_sys::Win32::System::SystemServices::{
+        HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
+    };
+    let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
+        Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
+        Flags: 0,
+    };
+    // ヒープを指定しなければ、プロセスのすべてのヒープが対象になる
+    let ok = unsafe {
+        HeapSetInformation(
+            std::ptr::null_mut(),
+            HeapOptimizeResources,
+            (&raw const info).cast(),
+            size_of::<HEAP_OPTIMIZE_RESOURCES_INFORMATION>(),
+        )
+    };
+    if ok == 0 {
+        log::warn!(
+            "空いたメモリを返せない: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn give_back() {}
 
 pub fn hold(core: &Core, kind: &'static Kind) -> Running {
     held(kind, core.library_id().map(str::to_owned))
