@@ -75,6 +75,19 @@
 
 項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は「中身の読み方」の URL から読む。
 
+項目を返す操作と `library.changed` は、どれも同じ形で項目を返す。
+
+| キー | 中身 |
+| --- | --- |
+| `id`・`name`・`ext` | ID・名前・拡張子。フォルダの素材の `ext` は種類（`<プラグイン ID>/<名前>`） |
+| `note` | ノートなら `true` |
+| `folder` | 入っているいちばん内側のフォルダの ID。ライブラリの直下なら `null`。名前と道筋は `folders` から引く |
+| `tags`・`memo`・`mtime` | タグ・メモ・更新日時（ミリ秒） |
+| `url`・`aliases`・`excerpt`・`links` | あるときだけ。`excerpt` と `links` はノートの本文の抜粋とリンク先の ID |
+| `width`・`height` | 大きさがわかるときだけ |
+| `filePath`・`thumb`・`thumbPath`・`standardThumb`・`standardThumbPath` | 中身の場所とサムネイルの版（「中身の読み方」） |
+| `waveThumb`・`customThumb`・`fit`・`media`・`print` | サムネイルの作り方と出し方。あるときだけ |
+
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
 ノートの同時編集は Yjs で行う。本文（前置きを除く）は Y.Text `body` で、位置は UTF-16 で数える。

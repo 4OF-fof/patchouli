@@ -385,9 +385,8 @@ fn file_name(it: &Value) -> String {
     }
 }
 
-/// items.* は type、trash.* は note で返す。
 fn is_note(it: &Value) -> bool {
-    str_of(it, "type") == "note" || is_true(it, "note")
+    is_true(it, "note")
 }
 
 /// フォルダの素材は ext が種類（<プラグイン ID>/<名前>）。
@@ -395,13 +394,9 @@ fn is_folder_item(it: &Value) -> bool {
     str_of(it, "ext").contains('/')
 }
 
-/// 項目のフォルダ（{ id, name, path }）の道筋。
+/// 項目の入っているフォルダの ID。
 fn place(it: &Value) -> String {
-    it.get("folder")
-        .and_then(|r| r.get("path"))
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned()
+    str_of(it, "folder").to_owned()
 }
 
 fn folder_line(f: &Value) -> String {
@@ -644,11 +639,11 @@ fn show(op: &Op, p: &Value, v: &Value) {
                 );
             }
         }
-        (_, Value::Object(o)) if o.contains_key("id") && o.contains_key("type") => show_item(v),
+        (_, Value::Object(o)) if o.contains_key("id") && o.contains_key("note") => show_item(v),
         (_, Value::Array(a))
             if !a.is_empty()
                 && a.iter()
-                    .all(|it| it.get("id").is_some() && it.get("type").is_some()) =>
+                    .all(|it| it.get("id").is_some() && it.get("note").is_some()) =>
         {
             for it in a {
                 println!("{}", item_line(it));

@@ -157,7 +157,7 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         }
         "trash.restore" => {
             let items = lib::restore_trashed(core, texts(p, "ids"))?;
-            outs(At::of(core)?.as_ref(), &items)
+            Ok(outs(&items))
         }
         "trash.purge" => {
             let ids = p.get("ids").map(|_| texts(p, "ids"));
@@ -314,7 +314,6 @@ fn snapshot(core: &Core) -> Result<Value, String> {
     let at = At::of(core)?;
     let cur = at.as_ref();
     let (items, folders) = all(cur)?;
-    let refs = Refs::new(&folders);
     let by = folders_by(&folders);
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for f in items.iter().filter_map(|i| i.folder.as_deref()) {
@@ -322,7 +321,7 @@ fn snapshot(core: &Core) -> Result<Value, String> {
     }
     let (covers, orphans) = with(cur, |l| Ok((l.cache().tag_covers()?, l.orphans().to_vec())))?;
     Ok(json!({
-        "items": items.iter().map(|it| out(it, &refs)).collect::<Vec<_>>(),
+        "items": items.iter().map(|it| it.outgoing()).collect::<Vec<_>>(),
         "folders": folders
             .iter()
             .map(|f| folder_out(&by, f, counts.get(f.id.as_str()).copied().unwrap_or(0)))
@@ -366,7 +365,7 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "items.get" => {
             let id = text(p, "id")?;
             let it = stored(cur, &id)?;
-            Ok(out(&it, &refs(cur)?))
+            Ok(it.outgoing())
         }
         "notes.read" => {
             let id = text(p, "id")?;
@@ -414,7 +413,7 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             if before.folder != it.folder {
                 changed(core, vec![it.clone()], vec![]);
             }
-            Ok(out(&it, &refs(cur)?))
+            Ok(it.outgoing())
         }
         "tags.rename" => rename_tag(core, cur, p),
         "items.delete" => {
@@ -433,10 +432,9 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                 l.create_item(&text(p, "name")?, &at, &text(p, "kind")?)
             })?;
             let items = added(core, cur, vec![it], &texts(p, "tags"), None)?;
-            let refs = refs(cur)?;
             items
                 .first()
-                .map(|it| out(it, &refs))
+                .map(|it| it.outgoing())
                 .ok_or_else(|| "作成に失敗しました".into())
         }
         "items.files" => {
@@ -568,7 +566,7 @@ fn set_tags(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     })?
     .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
-    Ok(out(&it, &refs(cur)?))
+    Ok(it.outgoing())
 }
 
 /// フォルダの素材の中を書き換え、サムネイルを作り直す。
@@ -625,7 +623,7 @@ fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         make_thumbs(core, &plugins, &cache, jobs);
     }
     changed(core, items.clone(), vec![]);
-    Ok(out(&items[0], &refs(cur)?))
+    Ok(items[0].outgoing())
 }
 
 pub fn opt_text(p: &Value, key: &str) -> Option<String> {
@@ -676,7 +674,7 @@ fn stored(cur: At, id: &str) -> Result<StoredItem, String> {
     with(cur, |l| l.stored(id))?.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))
 }
 
-/// 項目のフォルダを { id, name, path } で返すための表。
+/// フォルダの親子をたどる表。
 pub struct Refs {
     /// フォルダの ID → 名前と親の ID
     folders: HashMap<String, (String, Option<String>)>,
@@ -690,10 +688,6 @@ impl Refs {
                 .map(|f| (f.id.clone(), (f.name.clone(), f.parent.clone())))
                 .collect(),
         }
-    }
-
-    pub fn name(&self, id: &str) -> Option<&str> {
-        self.folders.get(id).map(|(n, _)| n.as_str())
     }
 
     /// フォルダの ID → いちばん外側のフォルダの ID。
@@ -728,12 +722,6 @@ impl Refs {
         names.join(" / ")
     }
 
-    pub fn folder(&self, id: Option<&str>) -> Value {
-        id.map_or(
-            Value::Null,
-            |f| json!({ "id": f, "name": self.name(f), "path": self.path(f) }),
-        )
-    }
 
     /// id と、その中のフォルダの ID。
     pub fn within(&self, id: &str) -> HashSet<String> {
@@ -753,10 +741,6 @@ impl Refs {
             found.extend(more);
         }
     }
-}
-
-fn refs(cur: At) -> Result<Refs, String> {
-    with(cur, |l| Ok(Refs::new(&l.cache().folders()?)))
 }
 
 fn folders_by(all: &[StoredFolder]) -> HashMap<&str, &StoredFolder> {
@@ -783,28 +767,6 @@ fn folder_out(by: &HashMap<&str, &StoredFolder>, f: &StoredFolder, count: usize)
     })
 }
 
-fn out(it: &StoredItem, refs: &Refs) -> Value {
-    let mut v = json!({
-        "id": it.id,
-        "name": it.name,
-        "ext": it.ext,
-        "type": if it.note { "note" } else { "asset" },
-        "folder": refs.folder(it.folder.as_deref()),
-        "tags": it.tags,
-        "aliases": it.aliases.clone().unwrap_or_default(),
-        "memo": it.memo,
-        "url": it.url,
-        "mtime": it.mtime,
-    });
-    if let (Some(w), Some(h)) = (it.width, it.height) {
-        v["width"] = json!(w);
-        v["height"] = json!(h);
-    }
-    if let Some(m) = v.as_object_mut() {
-        it.put_content(m);
-    }
-    v
-}
 
 fn emit(core: &Core, c: Changes) {
     if !c.is_empty() {
@@ -922,7 +884,7 @@ fn list(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         .into_iter()
         .skip(offset)
         .take(limit)
-        .map(|it| out(it, &refs))
+        .map(|it| it.outgoing())
         .collect();
     Ok(json!({ "total": total, "items": items }))
 }
@@ -953,8 +915,7 @@ fn search_content(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     embed::warm()?;
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
     let hits = serde_json::to_value(search::search(&thumbs, &query)?).map_err(|e| e.to_string())?;
-    let (items, folders) = all(cur)?;
-    let refs = Refs::new(&folders);
+    let (items, _) = all(cur)?;
     let items: HashMap<&str, &StoredItem> = items.iter().map(|i| (i.id.as_str(), i)).collect();
     let limit = number(p, "limit").unwrap_or(20);
     let found: Vec<Value> = hits
@@ -963,7 +924,7 @@ fn search_content(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         .flatten()
         .filter_map(|h| {
             let it = items.get(h.get("id")?.as_str()?)?;
-            let mut v = out(it, &refs);
+            let mut v = it.outgoing();
             v["score"] = h["score"].clone();
             if let Some(at) = h.get("at") {
                 v["at"] = at.clone();
@@ -1016,11 +977,8 @@ fn added(
     Ok(items)
 }
 
-fn outs(cur: At, items: &[StoredItem]) -> Result<Value, String> {
-    let refs = refs(cur)?;
-    Ok(json!(
-        items.iter().map(|it| out(it, &refs)).collect::<Vec<_>>()
-    ))
+fn outs(items: &[StoredItem]) -> Value {
+    json!(items.iter().map(StoredItem::outgoing).collect::<Vec<_>>())
 }
 
 fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
@@ -1045,7 +1003,7 @@ fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     }
     let items = added(core, cur, r.items, &texts(p, "tags"), opt_text(p, "url"))?;
     Ok(json!({
-        "items": outs(cur, &items)?,
+        "items": outs(&items),
         "folders": r.folders.iter().map(|f| json!({ "id": f.id, "name": f.name })).collect::<Vec<_>>(),
         "skipped": r.skipped,
         "failed": r.failed,
@@ -1063,10 +1021,9 @@ fn import_bytes(
     let at = place(p);
     let it = with(cur, |l| l.import_data(name, bytes, &at))?;
     let items = added(core, cur, vec![it], &texts(p, "tags"), url)?;
-    let refs = refs(cur)?;
     items
         .first()
-        .map(|it| out(it, &refs))
+        .map(|it| it.outgoing())
         .ok_or_else(|| "取り込みに失敗しました".into())
 }
 
@@ -1216,10 +1173,9 @@ fn create_note(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         None => it,
     };
     let items = added(core, cur, vec![it], &texts(p, "tags"), opt_text(p, "url"))?;
-    let refs = refs(cur)?;
     items
         .first()
-        .map(|it| out(it, &refs))
+        .map(|it| it.outgoing())
         .ok_or_else(|| "ノートの作成に失敗しました".into())
 }
 
@@ -1235,7 +1191,7 @@ fn write_note(core: &Core, cur: At, id: &str, body: &str) -> Result<Value, Strin
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
     changed(core, vec![it.clone()], vec![]);
     crate::notes::refresh(core, &[id.to_owned()]);
-    Ok(out(&it, &refs(cur)?))
+    Ok(it.outgoing())
 }
 
 fn diff(p: &Value, add: &str, remove: &str) -> Option<ListDiff> {
@@ -1267,7 +1223,7 @@ fn update(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
             it.name
         ));
     }
-    Ok(out(&it, &refs(cur)?))
+    Ok(it.outgoing())
 }
 
 fn rename(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
@@ -1282,7 +1238,7 @@ fn rename(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     renamed.retain(|x| x.id != it.id);
     renamed.push(it.clone());
     changed(core, renamed, vec![]);
-    Ok(out(&it, &refs(cur)?))
+    Ok(it.outgoing())
 }
 
 fn rename_tag(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
