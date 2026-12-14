@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::{Entry, Place, Shown, ThumbFiles, is_executable};
 use crate::Core;
-use crate::library::shortcut;
+use crate::library::{content_version, shortcut};
 use crate::plugin::{By, Fit, Media, Part, Registry, Runner};
 use crate::session::{Current, with, with_session};
 use crate::settings;
@@ -97,9 +97,10 @@ pub fn archive_entries(core: &Core, id: String, job: u32) -> Result<Vec<Listed>,
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Extracted {
     id: String,
-    file: PathBuf,
+    file_path: PathBuf,
 }
 
 /// path を取り出し、中のファイルの ID で読めるようにする。
@@ -128,7 +129,26 @@ pub fn archive_extract(
         s.lib.set_extracted(inner.clone(), file.clone(), info);
         Ok(())
     })?;
-    Ok(Extracted { id: inner, file })
+    Ok(Extracted {
+        id: inner,
+        file_path: file,
+    })
+}
+
+/// アーカイブ id の中の path のサムネイルの場所。まだ作っていなければ None。
+pub fn entry_thumb(core: &Core, id: &str, path: &str) -> Result<Option<PathBuf>, String> {
+    let o = open(core.current(), id)?;
+    let Some(entries) = o.place.cached_entries() else {
+        return Ok(None);
+    };
+    let Some(e) = entries.iter().find(|e| e.path == path) else {
+        return Ok(None);
+    };
+    let owner = o.plugins.thumb_version(&e.ext()).unwrap_or_default();
+    Ok(o.place
+        .thumb_files(e, thumb::edge(), &owner)
+        .shown_file()
+        .map(Path::to_owned))
 }
 
 /// 取り出し済みのファイルを文字列として読む。
@@ -146,11 +166,14 @@ pub fn archive_waveform(core: &Core, id: String, path: String) -> Result<Vec<u8>
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ThumbNews<'a> {
     job: u32,
+    id: &'a str,
     path: &'a str,
-    /// null なら、サムネイルを生成できなかった。
-    file: Option<&'a Path>,
+    /// サムネイルの版。null なら、サムネイルを生成できなかった。
+    thumb: Option<String>,
+    thumb_path: Option<&'a Path>,
     width: u32,
     height: u32,
     wave: bool,
@@ -160,15 +183,17 @@ struct ThumbNews<'a> {
     media: Option<Media>,
 }
 
-fn tell(core: &Core, job: u32, path: &str, shown: Option<&Shown>) {
+fn tell(core: &Core, job: u32, id: &str, path: &str, shown: Option<&Shown>) {
     let (width, height) = shown.map_or((0, 0), |s| s.size);
     let info = shown.and_then(|s| s.info);
     core.emit(
         patchouli_proto::event::THUMBNAIL,
         serde_json::json!({ "archive": ThumbNews {
             job,
+            id,
             path,
-            file: shown.map(|s| s.file.as_path()),
+            thumb: shown.map(|s| content_version(&s.file, 0.0)),
+            thumb_path: shown.map(|s| s.file.as_path()),
             width,
             height,
             wave: shown.is_some_and(|s| s.wave),
@@ -266,7 +291,7 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                 continue;
             }
             if e.size == 0 || e.size > THUMB_SOURCE_MAX {
-                tell(core, job, path, None);
+                tell(core, job, &id, path, None);
                 continue;
             }
             let owner = o.plugins.thumb_version(&ext).unwrap_or_default();
@@ -286,11 +311,11 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                 {
                     log::warn!("{}: {err}", e.path);
                 }
-                tell(core, job, path, at.shown().as_ref());
+                tell(core, job, &id, path, at.shown().as_ref());
                 continue;
             }
             if let Some(shown) = at.shown() {
-                tell(core, job, path, Some(&shown));
+                tell(core, job, &id, path, Some(&shown));
             }
             missing.push((e, needs, at));
         }
@@ -312,7 +337,7 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
         let (finished, ready) = sync_channel::<usize>(THUMB_QUEUE);
         let wave_limit = settings::core_settings(core).map_or(0, |s| s.wave_limit);
         let maker = {
-            let (core, plugins) = (core.clone(), Arc::clone(&o.plugins));
+            let (core, plugins, id) = (core.clone(), Arc::clone(&o.plugins), id.clone());
             let stop = Arc::clone(&stop);
             std::thread::spawn(move || {
                 let mut runner = runner_of(&plugins, Arc::clone(&stop));
@@ -327,13 +352,13 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                             log::warn!("{}: {err}", parent.display());
                         }
                         if t.needs.wasm && make_thumb(&mut runner, &t.entry, &t.file, &t.at) {
-                            tell(&core, job, &t.entry.path, t.at.shown().as_ref());
+                            tell(&core, job, &id, &t.entry.path, t.at.shown().as_ref());
                         }
                         if t.needs.wave {
                             make_wave(&mut runner, &plugins, t, wave_limit);
                         }
                         if !stop.load(Ordering::Relaxed) {
-                            tell(&core, job, &t.entry.path, t.at.shown().as_ref());
+                            tell(&core, job, &id, &t.entry.path, t.at.shown().as_ref());
                         }
                     }
                     let _ = store::remove_file(&t.file);

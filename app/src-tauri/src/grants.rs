@@ -71,6 +71,11 @@ pub fn sees(key: &str, library: &str) -> bool {
         && (!libraries::is_secret(library) || c.secret.iter().any(|l| l == library))
 }
 
+/// key の口に permission を許しているか。
+pub fn permits(key: &str, permission: &str) -> bool {
+    get(key).is_some_and(|c| c.allowed && c.permissions.iter().any(|p| p == permission))
+}
+
 /// 名乗った口に許したもの。初めての口と、まだ許していないライブラリを求めた口は、コアの窓で確かめる。
 /// wanted が None ならライブラリを新しく求めない。Some(空) ならすべてのライブラリを求める。
 pub fn grant(

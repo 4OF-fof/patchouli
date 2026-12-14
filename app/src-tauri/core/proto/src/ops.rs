@@ -266,14 +266,6 @@ pub const OPS: &[Op] = &[
         params: &[ID],
     },
     Op {
-        method: "items.path",
-        cli: &[],
-        permission: "asset.read",
-        reach: Reach::Library,
-        summary: "素材のファイルとサムネイルの読み場所。秘匿ライブラリは 127.0.0.1 の URL で返す",
-        params: &[IDS],
-    },
-    Op {
         method: "notes.read",
         cli: &["note", "read"],
         permission: "note.read",

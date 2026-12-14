@@ -31,6 +31,7 @@
 | `permissions` | 求める権限。省くとすべて |
 | `libraries` | 求めるライブラリの ID。`"*"` ならすべて。省くと許可済みのものだけ |
 | `library` | params に `library` がないときに使うライブラリの ID。許可も求める。`cli` で省くと設定の既定のライブラリ |
+| `paths` | `true` なら秘匿でないライブラリの中身をディスクの場所から直接読む（「中身の読み方」） |
 
 初めての口と、まだ許していないライブラリを求めた口には、コアの窓で確かめてから答える（答えるまで待つ）。`window` はコアがつないできたプロセスの実行ファイルを調べ、インストールした窓（`patchouli.exe`）でなければ断る。
 
@@ -43,11 +44,13 @@
   "permissions": ["item.read", "item.write"],
   "libraries": [{ "id": "<ID>", "name": "素材", "secret": false, "open": true, "opening": false, "locked": false }],
   "methods": ["items.list", "..."],
-  "connection": 3
+  "connection": 3,
+  "content": "http://127.0.0.1:<port>/<token>/",
+  "paths": false
 }
 ```
 
-`libraries` には許可したライブラリだけを返す。`opening` は開いている途中で、写しがないと読み終えるまで長くかかる。`libraries.list` も同じ形で返す。秘匿ライブラリは、見せると決めた口にだけ返す。`connection` はこの接続の番号で、`note.update` などの `from` と比べて自分の送ったものを見分ける。
+`libraries` には許可したライブラリだけを返す。`opening` は開いている途中で、写しがないと読み終えるまで長くかかる。`libraries.list` も同じ形で返す。秘匿ライブラリは、見せると決めた口にだけ返す。`connection` はこの接続の番号で、`note.update` などの `from` と比べて自分の送ったものを見分ける。`content` は中身を読む URL の頭で、この接続が切れると使えなくなる。`paths` はディスクの場所を渡すかで、`paths` を求めて `asset.read` を許された口だけ `true` になる。
 
 ## エラー
 
@@ -68,9 +71,9 @@
 
 一覧と引数は `ops.rs` の `OPS`。ライブラリを扱う操作は、どれも params の `library` で対象を決める。開いていないライブラリへの操作は、コアがその操作のあいだだけ裏で開いて行う。裏で開いたものは監視・サムネイル・AI を動かさず、次の起動で開き直すこともない。
 
-`trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, file, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。`trash.restore` と `trash.purge` はこの `id` で受ける。
+`trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, filePath, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。`trash.restore` と `trash.purge` はこの `id` で受ける。
 
-項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は `items.path` が返すパスから直接読む。秘匿ライブラリでは `items.path` が `http://127.0.0.1:<port>/<token>/...` の URL を返す。
+項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は「中身の読み方」の URL から読む。
 
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
@@ -89,6 +92,24 @@
 
 `items.search`・`items.candidates`・`items.match` は、日の区切りに `tzOffset`（UTC からのずれ、分）と `today`（`{ weekday, day }`）を受け取る。渡さなければ UTC で数える。
 
+## 中身の読み方
+
+素材とサムネイルの中身は hello が返した `content` に続けた URL から GET で読む。秘匿ライブラリも同じ URL で読める。ライブラリの ID と項目の ID は URL エンコードする。
+
+| URL | 中身 |
+| --- | --- |
+| `<content><library>/<id>/file` | 素材のファイル。`archive.extract` が返した ID なら取り出したファイル |
+| `<content><library>/<id>/thumb` | サムネイル |
+| `<content><library>/<id>/standardThumb` | 利用者が設定した画像があるときの、素材から作ったサムネイル |
+| `<content><library>/<id>/archive?path=<中のパス>` | アーカイブの中のファイルのサムネイル |
+
+- 項目と知らせの `thumb`・`standardThumb` はサムネイルの版で、サムネイルがあるときだけ入る。作り直すと変わるので `?v=<版>` を付けて読む。素材のファイルには `mtime` を付ける。
+- `v` を付けた URL は長く保存してよいと答える。秘匿ライブラリは `no-store` で答える。
+- 読めるのは `asset.read` を許され、そのライブラリに触れてよい口だけ。Range に応え、接続を続けて使える。
+- 閉じているライブラリはコアが裏で開いて渡し、しばらく読まれなければ閉じる。閉じている秘匿ライブラリには 423 を返す。
+
+hello で `paths` を求めて許された口には、秘匿でないライブラリの分だけディスクの場所も渡す。欄は `filePath`・`thumbPath`・`standardThumbPath`・`rootPath`（`library.info`）。コアを通さずに読めるので速い。秘匿ライブラリの分は上の URL で読む。
+
 ## 知らせ
 
 `subscribe` で購読する。コアの窓にはすべて届く。
@@ -98,7 +119,7 @@
 | `library.changed` | `{ items, removed, folders?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { items } }`、素材の詳細は `{ details: { id, rows } }` |
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
-| `thumbnail` | 作れたら `{ id, file, width, height, wave, custom?, standard? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, path, file, width, height, wave, fit, media } }` |
+| `thumbnail` | 作れたら `{ id, thumb, width, height, wave, custom?, standardThumb? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, id, path, thumb, width, height, wave, fit, media } }`（`thumb` が null なら作れなかった）。`thumb`・`standardThumb` は版 |
 | `work` | `{ thumbnails, quietThumbnails, waveforms, inspections, checking }`。`checking` のほかは `{ count, added, removed }` で、待っているか動いている数と、前の `work` から増えた ID・減った ID。ライブラリごとに、そのライブラリの分を送る |
 | `notice` | `{ id, level, text, count, section }` |
 | `note.update` | `{ id, from, update }`。`update` は Yjs の更新（Base64）。`from` は送った接続で、コアがアプリの外の書き換えを混ぜたときは `null` |

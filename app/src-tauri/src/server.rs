@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::hub::{Conn, Hub, Who};
-use crate::{asks, audit, grants, peer, setup, window};
+use crate::{asks, audit, content, grants, peer, setup, window};
 
 const CLI: &str = "cli";
 /// 接続を受けられなかったときに、次に受けるまで待つ長さ。
@@ -135,6 +135,9 @@ struct Hello {
     /// ライブラリを指定しない操作の既定のライブラリ
     #[serde(default)]
     library: Option<String>,
+    /// 中身をディスクの場所から直接読む
+    #[serde(default)]
+    paths: bool,
 }
 
 /// 名乗りから、口の key と、窓に出す名前を決める。
@@ -210,7 +213,11 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
     let mut methods: Vec<&str> = ops::OPS.iter().map(|o| o.method).collect();
     if who.window() {
         methods.extend(WINDOW_METHODS);
-        conn.state().who = Some(who);
+        {
+            let mut st = conn.state();
+            st.who = Some(who);
+            st.paths = h.paths;
+        }
         asks::resend(hub);
         return Ok(json!({
             "protocol": protocol_text(),
@@ -218,6 +225,8 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
             "permissions": PERMISSIONS,
             "libraries": libraries::known(core).map_err(fail)?,
             "methods": methods,
+            "content": content::base(conn),
+            "paths": conn.shows_paths(None),
         }));
     }
     let wanted = match &h.libraries {
@@ -267,6 +276,7 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
         let mut st = conn.state();
         st.who = Some(who);
         st.library = default;
+        st.paths = h.paths;
     }
     hub.to_windows(patchouli_proto::event::CLIENTS_CHANGED, Value::Null);
     Ok(json!({
@@ -276,6 +286,8 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
         "libraries": shown,
         "methods": methods,
         "connection": conn.id,
+        "content": content::base(conn),
+        "paths": conn.shows_paths(None),
     }))
 }
 
@@ -412,10 +424,6 @@ fn dispatch(
             );
             Ok(Value::Null)
         }
-        "items.path" => {
-            let lib = library.as_deref().unwrap_or_default();
-            crate::secret_http::paths(core, conn, lib, p)
-        }
         "library.open" => {
             let lib = library.as_deref().unwrap_or_default();
             open_for(core, hub, &who, lib)
@@ -431,7 +439,10 @@ fn dispatch(
     if out.is_ok() && is_change(op) {
         audit::record(core, &who.key, library.as_deref(), method, p);
     }
-    out
+    out.map(|mut v| {
+        conn.shape(library.as_deref(), &mut v);
+        v
+    })
 }
 
 /// 書き込みと削除。接続ごとの記録に残す。

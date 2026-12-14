@@ -137,6 +137,24 @@ pub fn known_permissions(list: &[String]) -> Vec<String> {
         .collect()
 }
 
+/// ディスクの場所を入れる欄。hello で paths を求めて許された口に、秘匿でないライブラリの分だけ渡す。
+/// ほかの口へはコアが取り除いてから送る。場所を返すときはこの名前の欄に入れる。
+pub const PATH_KEYS: [&str; 4] = ["filePath", "thumbPath", "standardThumbPath", "rootPath"];
+
+/// v の中の PATH_KEYS の欄をすべて取り除く。
+pub fn strip_paths(v: &mut Value) {
+    match v {
+        Value::Object(m) => {
+            for k in PATH_KEYS {
+                m.remove(k);
+            }
+            m.values_mut().for_each(strip_paths);
+        }
+        Value::Array(a) => a.iter_mut().for_each(strip_paths),
+        _ => {}
+    }
+}
+
 /// コアからの知らせの名前。アプリは subscribe で購読し、コアの窓にはすべて届く。
 /// data の形は docs/core-protocol.md の「知らせ」に書く。
 pub mod event {

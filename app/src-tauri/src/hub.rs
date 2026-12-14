@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use interprocess::local_socket::Stream;
-use patchouli_proto::{ClientKind, EVENT_METHOD, Event, event};
+use patchouli_core::library::api as libraries;
+use patchouli_proto::{ClientKind, EVENT_METHOD, Event, event, strip_paths};
 use serde_json::{Value, json};
 
 use crate::grants;
@@ -33,6 +34,8 @@ pub struct State {
     pub library: Option<String>,
     /// コアの窓で切った
     pub cut: bool,
+    /// 名乗りで、中身をディスクの場所から直接読むと求めた
+    pub paths: bool,
 }
 
 pub struct Conn {
@@ -40,7 +43,7 @@ pub struct Conn {
     stream: Stream,
     write: Mutex<()>,
     pub pid: Option<u32>,
-    /// 秘匿ライブラリの中身を 127.0.0.1 で渡すときの合言葉
+    /// 中身を 127.0.0.1 で渡すときの合言葉
     pub token: String,
     state: Mutex<State>,
 }
@@ -65,7 +68,25 @@ impl Conn {
         s.write_all(format!("{msg}\n").as_bytes()).is_ok()
     }
 
-    pub fn event(&self, name: &str, library: Option<&str>, data: Value) -> bool {
+    /// library のディスクの場所（PATH_KEYS の欄）をこの口に渡してよいか。
+    /// 名乗りで求め、素材を読む権限があり、秘匿でないライブラリのときだけ渡す。
+    pub fn shows_paths(&self, library: Option<&str>) -> bool {
+        let st = self.state();
+        let Some(who) = &st.who else { return false };
+        st.paths
+            && (who.window() || grants::permits(&who.key, "asset.read"))
+            && library.is_none_or(|l| !libraries::is_secret(l))
+    }
+
+    /// 口へ送る答えや知らせから、渡さないディスクの場所を取り除く。
+    pub fn shape(&self, library: Option<&str>, v: &mut Value) {
+        if !self.shows_paths(library) {
+            strip_paths(v);
+        }
+    }
+
+    pub fn event(&self, name: &str, library: Option<&str>, mut data: Value) -> bool {
+        self.shape(library, &mut data);
         let e = Event {
             event: name.to_owned(),
             library: library.map(str::to_owned),

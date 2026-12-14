@@ -144,7 +144,17 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
         "library.open" | "library.info" => library_info(core),
         "items.snapshot" => snapshot(core),
         "items.search" | "items.candidates" | "items.match" => crate::rules::call(core, method, p),
-        "trash.list" => Ok(json!(lib::trash_list(core)?)),
+        "trash.list" => {
+            let mut list = json!(lib::trash_list(core)?);
+            for t in list.as_array_mut().into_iter().flatten() {
+                if let Some(m) = t.as_object_mut()
+                    && let Some(f) = m.remove("file")
+                {
+                    m.insert("filePath".into(), f);
+                }
+            }
+            Ok(list)
+        }
         "trash.restore" => {
             let items = lib::restore_trashed(core, texts(p, "ids"))?;
             outs(At::of(core)?.as_ref(), &items)
@@ -295,9 +305,6 @@ pub fn library_info(core: &Core) -> Result<Value, String> {
     let mut v = info(at.as_ref())?;
     if crate::store::vault::mounted(&at.root) {
         v["secret"] = json!(true);
-        if let Some(m) = v.as_object_mut() {
-            m.remove("root");
-        }
     }
     Ok(v)
 }
@@ -787,12 +794,14 @@ fn out(it: &StoredItem, refs: &Refs) -> Value {
         "aliases": it.aliases.clone().unwrap_or_default(),
         "memo": it.memo,
         "url": it.url,
-        "file": it.file,
         "mtime": it.mtime,
     });
     if let (Some(w), Some(h)) = (it.width, it.height) {
         v["width"] = json!(w);
         v["height"] = json!(h);
+    }
+    if let Some(m) = v.as_object_mut() {
+        it.put_content(m);
     }
     v
 }
@@ -839,7 +848,7 @@ fn info(cur: At) -> Result<Value, String> {
     let tags: HashSet<&String> = items.iter().flat_map(|i| &i.tags).collect();
     Ok(json!({
         "id": ident.id,
-        "root": cur.root,
+        "rootPath": cur.root,
         "name": ident.name,
         "assets": items.len() - notes,
         "notes": notes,

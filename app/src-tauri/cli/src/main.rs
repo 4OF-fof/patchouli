@@ -273,6 +273,7 @@ fn call(op: &Op, mut params: Map<String, Value>, library: Option<&str>) -> Resul
             "client": ClientKind::Cli,
             "protocol": protocol_text(),
             "permissions": cli_permissions(),
+            "paths": true,
         });
         if let Some(l) = library {
             hello["libraries"] = json!([l]);
@@ -475,7 +476,7 @@ fn show_item(it: &Value) {
         ("別名", strs(it, "aliases").join(", ")),
         ("メモ", str_of(it, "memo").to_owned()),
         ("URL", str_of(it, "url").to_owned()),
-        ("ファイル", str_of(it, "file").to_owned()),
+        ("ファイル", str_of(it, "filePath").to_owned()),
         (
             "サイズ",
             match (it.get("width"), it.get("height")) {
@@ -627,7 +628,7 @@ fn show(op: &Op, p: &Value, v: &Value) {
             };
             println!("ライブラリ: {}{}", str_of(v, "name"), marks(secret));
             // 秘匿ライブラリは場所を返さない
-            let root = str_of(v, "root");
+            let root = str_of(v, "rootPath");
             if !root.is_empty() {
                 println!("場所: {root}");
             }

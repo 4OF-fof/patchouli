@@ -13,7 +13,7 @@ mod notices;
 mod os;
 mod paths;
 mod peer;
-mod secret_http;
+mod content;
 mod server;
 mod setup;
 mod startup;
@@ -59,7 +59,7 @@ fn main() {
         log::error!("パイプを作れない: {e}");
         return;
     }
-    secret_http::start(&core, &hub);
+    content::start(&core, &hub);
     watch_settings::start(&core);
     startup::sync();
     window::ensure_running(false);

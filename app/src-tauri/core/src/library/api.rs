@@ -826,17 +826,42 @@ pub fn info(core: &Core, id: &str) -> Result<Value, String> {
     crate::ops::library_info(&at)
 }
 
-/// 素材のファイルとサムネイルの場所。
-pub fn asset_paths(core: &Core, lib: &str, id: &str) -> Result<(PathBuf, Option<PathBuf>), String> {
+/// 口が中身を読む項目の部分。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Content {
+    File,
+    Thumb,
+    StandardThumb,
+}
+
+/// 項目 id の kind の場所。サムネイルがまだなければ None。
+pub fn content_path(
+    core: &Core,
+    lib: &str,
+    id: &str,
+    kind: Content,
+) -> Result<Option<PathBuf>, String> {
     let at = core
         .opened(lib)
         .ok_or_else(|| format!("ID「{lib}」のライブラリは開かれていません"))?;
-    with_session(at.current(), |s| {
-        let (path, _, _) = s.lib.file(id)?;
-        let path = path.to_owned();
-        let thumb = s.lib.stored(id)?.and_then(|it| it.thumb);
-        Ok((path, thumb))
+    with_session(at.current(), |s| match kind {
+        Content::File => Ok(Some(s.lib.file(id)?.0.to_owned())),
+        Content::Thumb => Ok(s.lib.stored(id)?.and_then(|it| it.thumb)),
+        Content::StandardThumb => Ok(s.lib.stored(id)?.and_then(|it| it.standard_thumb)),
     })
+}
+
+/// アーカイブ id の中の path のサムネイルの場所。
+pub fn entry_thumb_path(
+    core: &Core,
+    lib: &str,
+    id: &str,
+    path: &str,
+) -> Result<Option<PathBuf>, String> {
+    let at = core
+        .opened(lib)
+        .ok_or_else(|| format!("ID「{lib}」のライブラリは開かれていません"))?;
+    crate::archive::api::entry_thumb(&at, id, path)
 }
 
 /// 前に終えたときに開いていたライブラリを開き直す。鍵のない秘匿ライブラリは開かない。

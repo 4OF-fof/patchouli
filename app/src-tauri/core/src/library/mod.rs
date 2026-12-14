@@ -137,6 +137,50 @@ impl StoredItem {
             self.thumb.as_ref()
         }
     }
+
+    /// 中身の場所の欄を m に入れる。サムネイルは作り直すと変わる版（thumb・standardThumb）と、
+    /// パスで読む口だけに渡す場所（filePath・thumbPath・standardThumbPath）。
+    pub fn put_content(&self, m: &mut Map<String, Value>) {
+        m.insert("filePath".into(), json!(self.file));
+        let stamp = self.custom_thumb.map_or(0.0, |c| c.stamp);
+        for (key, path, stamp) in [
+            ("thumb", &self.thumb, stamp),
+            ("standardThumb", &self.standard_thumb, 0.0),
+        ] {
+            match path {
+                Some(p) => {
+                    m.insert(key.into(), json!(content_version(p, stamp)));
+                    m.insert(format!("{key}Path"), json!(p));
+                }
+                None => {
+                    m.remove(key);
+                }
+            }
+        }
+    }
+
+    /// 口へ出す形。ディスクの場所は put_content の欄に移す。
+    pub fn outgoing(&self) -> Value {
+        let mut v = serde_json::to_value(self).unwrap_or_default();
+        if let Some(m) = v.as_object_mut() {
+            m.remove("file");
+            self.put_content(m);
+        }
+        v
+    }
+}
+
+/// サムネイルなどの版。場所は中身の版ごとに変わるので場所から決め、同じ場所に置き直すものは stamp で分ける。
+pub fn content_version(path: &Path, stamp: f64) -> String {
+    let h = crate::thumb::fnv(&[
+        path.as_os_str().as_encoded_bytes(),
+        &stamp.to_le_bytes(),
+    ]);
+    format!("{h:016x}")
+}
+
+fn outgoing_items<S: serde::Serializer>(items: &[StoredItem], s: S) -> Result<S::Ok, S::Error> {
+    s.collect_seq(items.iter().map(StoredItem::outgoing))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -185,6 +229,7 @@ pub struct Scan {
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Changes {
+    #[serde(serialize_with = "outgoing_items")]
     pub items: Vec<StoredItem>,
     pub removed: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

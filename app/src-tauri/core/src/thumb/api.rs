@@ -7,7 +7,7 @@ use serde::Serialize;
 use crate::Core;
 use crate::background;
 use crate::library::cache::Cache;
-use crate::library::{Changes, CustomThumb, StoredItem, shortcut};
+use crate::library::{Changes, CustomThumb, StoredItem, content_version, shortcut};
 use crate::link;
 use crate::plugin::{By, Fit, Media, Part, Reads, Registry, Runner};
 use crate::session::{Current, with_session};
@@ -347,24 +347,30 @@ pub fn tell_thumb(
                 jacket: false,
                 stamp: 0.0,
             });
+            let shown = it.thumb.as_deref().unwrap_or(file);
+            let standard = it.standard_thumb.as_deref();
             ThumbReady {
                 id,
-                file: it.thumb.as_deref().unwrap_or(file),
+                thumb: content_version(shown, c.stamp),
+                thumb_path: shown,
                 width: c.width,
                 height: c.height,
                 wave: false,
                 custom: Some(c),
-                standard: it.standard_thumb.as_deref(),
+                standard_thumb: standard.map(|p| content_version(p, 0.0)),
+                standard_thumb_path: standard,
             }
         }
         None => ThumbReady {
             id,
-            file,
+            thumb: content_version(file, 0.0),
+            thumb_path: file,
             width,
             height,
             wave: thumb::is_wave_thumb(file),
             custom: None,
-            standard: None,
+            standard_thumb: None,
+            standard_thumb_path: None,
         },
     };
     core.emit(patchouli_proto::event::THUMBNAIL, ready);
@@ -413,16 +419,20 @@ struct InfoReady<'a> {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct ThumbReady<'a> {
     id: &'a str,
-    file: &'a Path,
+    thumb: String,
+    thumb_path: &'a Path,
     width: u32,
     height: u32,
     wave: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     custom: Option<CustomThumb>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    standard: Option<&'a Path>,
+    standard_thumb: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    standard_thumb_path: Option<&'a Path>,
 }
 
 #[derive(Clone, Copy, Serialize)]

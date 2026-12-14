@@ -237,6 +237,14 @@ impl ThumbFiles {
         serde_json::from_slice(&store::read(&self.info).ok()?).ok()
     }
 
+    /// 出すサムネイルの場所。shown と同じ順に、あるものを選ぶ。
+    pub fn shown_file(&self) -> Option<&Path> {
+        [&self.png, &self.drawn]
+            .into_iter()
+            .find(|p| store::exists(p))
+            .map(PathBuf::as_path)
+    }
+
     pub fn shown(&self) -> Option<Shown> {
         [(&self.png, false), (&self.drawn, true)]
             .into_iter()
@@ -283,7 +291,7 @@ impl Place {
         self.dir.join(ENTRIES)
     }
 
-    fn cached_entries(&self) -> Option<Vec<Entry>> {
+    pub fn cached_entries(&self) -> Option<Vec<Entry>> {
         let path = self.entries_path();
         let list = serde_json::from_slice(&store::read(&path).ok()?).ok()?;
         if let Err(e) = store::set_modified(&path, SystemTime::now()) {
