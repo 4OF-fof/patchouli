@@ -26,8 +26,17 @@ var (
 		s.Hover(s.Background(cHover)), ui.Animate(&ui.Transition{Animation: springLift}))
 	twisty = s.Of(s.Width(12), s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true), center,
 		ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
-	libDot = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true), s.Background(cAccent))
+	libDot = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true))
 )
+
+// libMark はライブラリの印。秘匿ライブラリは鍵、ほかは色の点。
+func libMark(info core.Library, size float32) {
+	if info.Secret {
+		ui.Icon(icLock).Style(s.FontSize(size+5), s.NoShrink(true))
+		return
+	}
+	ui.Box().Style(libDot, s.Width(size), s.Height(size), s.Radius(size/2), s.Background(libColor(info.ID)))
+}
 
 func (a *App) sidebar() {
 	c := ui.Current()
@@ -81,7 +90,7 @@ func (a *App) libSection(l *Lib) {
 		ui.Show(func() bool { return l.Info.Get().Secret }, func() {
 			ui.Icon(icLock).Style(s.FontSize(13), s.TextColor(cMuted))
 		}, func() {
-			ui.Box().Style(libDot)
+			ui.Box().Style(libDot, s.Background(libColor(l.ID)))
 		})
 		ui.Text(func() string { return l.Info.Get().Name }).Style(s.Grow(1), oneLine)
 		ui.Show(func() bool { return l.Info.Get().Locked }, func() {

@@ -120,6 +120,13 @@ type WorkEvent struct {
 	Inspections     Work `json:"inspections"`
 }
 
+// CrossHit は libraries.search の当たり。並びはコアが決めた順。
+type CrossHit struct {
+	Library string  `json:"library"`
+	Score   float64 `json:"score"`
+	Item    Item    `json:"item"`
+}
+
 type Imported struct {
 	Items   []Item   `json:"items"`
 	Skipped int      `json:"skipped"`

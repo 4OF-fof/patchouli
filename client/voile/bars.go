@@ -116,6 +116,18 @@ func dimsText(d core.Item) string {
 	return ""
 }
 
+// metaText は形式と大きさ。下の 1 行に出す。
+func metaText(d core.Item) string {
+	var meta []string
+	if !d.Note && d.Ext != "" {
+		meta = append(meta, strings.ToLower(d.Ext))
+	}
+	if dm := dimsText(d); dm != "" {
+		meta = append(meta, dm)
+	}
+	return strings.Join(meta, " ・ ")
+}
+
 func (a *App) folderName(lib, id string) string {
 	if id == "" {
 		return ""
@@ -180,15 +192,8 @@ func (a *App) statusbar() {
 				d := it.Data.Get()
 				ui.Icon(kindIcon(kindOf(d))).Style(s.FontSize(14), s.NoShrink(true))
 				ui.Text(d.Name).Style(s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
-				var meta []string
-				if !d.Note && d.Ext != "" {
-					meta = append(meta, strings.ToLower(d.Ext))
-				}
-				if dm := dimsText(d); dm != "" {
-					meta = append(meta, dm)
-				}
-				if len(meta) > 0 {
-					ui.Text(strings.Join(meta, " ・ ")).Style(s.NoShrink(true))
+				if m := metaText(d); m != "" {
+					ui.Text(m).Style(s.NoShrink(true))
 				}
 				for _, t := range d.Tags[:min(len(d.Tags), 3)] {
 					ui.Row().Style(tagChip, s.Height(20)).Children(func() { ui.Text(t) })

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"hash/fnv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -111,6 +112,16 @@ var (
 	lightTheme = newTheme(lightPal, ui.LightTheme())
 	darkTheme  = newTheme(darkPal, ui.DarkTheme())
 )
+
+var libHues = []float32{235, 60, 150, 300, 20, 190, 95, 340}
+
+// libColor はライブラリの印の色。ライブラリの ID から決まり、並び順が変わっても変わらない。
+func libColor(id string) s.Color {
+	h := fnv.New32a()
+	h.Write([]byte(id))
+	hue := libHues[h.Sum32()%uint32(len(libHues))]
+	return s.LightDark(s.Oklch(0.56, 0.1, hue), s.Oklch(0.7, 0.1, hue))
+}
 
 var (
 	springSoft  = ui.Animation{Spring: ui.SpringOptions{Duration: 420 * time.Millisecond, Bounce: 0.06}}

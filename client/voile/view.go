@@ -52,12 +52,19 @@ func (a *App) view() {
 			})
 		})
 		ui.Show(viewing, a.viewerLayer)
+		ui.Show(a.cross.open, a.crossLayer)
 	})
 	a.settingsDialog()
 	a.dialogsView()
 	a.tagPopover()
 
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyF, func() {
+		if a.phase.Peek() == PhaseReady {
+			a.openCross()
+		}
+	})
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
+		a.cross.open.Set(false)
 		if !a.sidebarOpen.Peek() {
 			a.sidebarOpen.Set(true)
 			a.persist()

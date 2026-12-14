@@ -160,6 +160,7 @@ type App struct {
 	version *ui.Signal[string]
 	content string
 	paths   bool
+	methods map[string]bool
 
 	libs    *ui.Signal[[]*Lib]
 	libByID map[string]*Lib
@@ -195,6 +196,9 @@ type App struct {
 	tagItems []*Item
 	barTagEl ui.Element
 	dragging []*Item
+
+	cross  *crossState
+	reveal *revealReq
 }
 
 func newApp() *App {
@@ -227,6 +231,7 @@ func newApp() *App {
 		busy:         ui.NewSignal(""),
 		tagOpen:      ui.NewSignal(false),
 		tagAt:        ui.NewSignal(ui.Element{}),
+		cross:        newCrossState(),
 	}
 }
 
@@ -348,6 +353,10 @@ func (a *App) connect() {
 	a.post(func() {
 		a.content = hello.Content
 		a.paths = hello.Paths
+		a.methods = map[string]bool{}
+		for _, m := range hello.Methods {
+			a.methods[m] = true
+		}
 		a.version.Set(hello.Version)
 		a.phase.Set(PhaseReady)
 		a.setLibraries(hello.Libraries)
@@ -429,6 +438,7 @@ func (a *App) onClose() {
 			a.problem.Set("コアが停止しました")
 		}
 		a.viewer.Set("")
+		a.cross.open.Set(false)
 	})
 }
 
@@ -621,6 +631,7 @@ func (a *App) relist(k listKey) {
 			}
 			a.order.Set(out)
 			a.prunePicks()
+			a.revealPending(k.where.Lib, out)
 		})
 	}()
 }
