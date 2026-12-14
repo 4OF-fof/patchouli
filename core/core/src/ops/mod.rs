@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::ai::{embed, search};
 use crate::archive::api as archive;
@@ -316,12 +316,12 @@ fn snapshot(core: &Core) -> Result<Value, String> {
     let cur = at.as_ref();
     let (items, folders) = all(cur)?;
     let (covers, orphans) = with(cur, |l| Ok((l.cache().tag_covers()?, l.orphans().to_vec())))?;
-    Ok(json!({
-        "items": outs(items.items()),
-        "folders": folders,
-        "tagCovers": covers,
-        "orphans": orphans,
-    }))
+    let mut m = Map::new();
+    m.insert("items".into(), outs(items.items()));
+    m.insert("folders".into(), json!(folders));
+    m.insert("tagCovers".into(), Value::Object(covers));
+    m.insert("orphans".into(), json!(orphans));
+    Ok(Value::Object(m))
 }
 
 /// 操作するライブラリの場所を持っておく At。
@@ -932,13 +932,10 @@ fn added(
     Ok(items)
 }
 
+/// json! に Value を入れると丸ごと作り直すので、大きな一覧は Value のまま組み立てる。
 fn outs<'a>(items: impl IntoIterator<Item = &'a StoredItem>) -> Value {
-    json!(
-        items
-            .into_iter()
-            .map(StoredItem::outgoing)
-            .collect::<Vec<_>>()
-    )
+    let items: Vec<&StoredItem> = items.into_iter().collect();
+    Value::Array(crate::pool::map_large(&items, |it| it.outgoing()))
 }
 
 fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {

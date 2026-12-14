@@ -386,9 +386,14 @@ fn read_rows<P: rusqlite::Params>(
             ))
         })
         .map_err(|e| e.to_string())?;
-    for r in it {
-        let (sig, saved, item, body) = r.map_err(|e| e.to_string())?;
-        match serde_json::from_str::<StoredItem>(&item) {
+    let raw = it
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    let parsed = crate::pool::map_large(&raw, |(_, _, item, _)| {
+        serde_json::from_str::<StoredItem>(item)
+    });
+    for ((sig, saved, _, body), item) in raw.into_iter().zip(parsed) {
+        match item {
             Ok(mut item) => {
                 item.body = body;
                 out.insert(item.file.clone(), Row { item, saved, sig });

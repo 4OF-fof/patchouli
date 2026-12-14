@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use interprocess::local_socket::Stream;
 use patchouli_core::library::api as libraries;
 use patchouli_proto::{ClientKind, EVENT_METHOD, Event, event, strip_paths};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::grants;
 
@@ -87,12 +87,13 @@ impl Conn {
 
     pub fn event(&self, name: &str, library: Option<&str>, mut data: Value) -> bool {
         self.shape(library, &mut data);
-        let e = Event {
+        let mut params = json!(Event {
             event: name.to_owned(),
             library: library.map(str::to_owned),
-            data,
-        };
-        self.send(&json!({ "jsonrpc": "2.0", "method": EVENT_METHOD, "params": e }))
+            data: Value::Null,
+        });
+        params["data"] = data;
+        self.send(&rpc([("method", EVENT_METHOD.into()), ("params", params)]))
     }
 
     /// この口に届けてよい知らせか。
@@ -110,6 +111,16 @@ impl Conn {
             Some(lib) => grants::sees(&who.key, lib),
         }
     }
+}
+
+/// JSON-RPC の 1 行。json! に Value を入れると丸ごと作り直すので、答えや知らせの中身は移して組み立てる。
+pub fn rpc<const N: usize>(fields: [(&str, Value); N]) -> Value {
+    let mut m = Map::new();
+    m.insert("jsonrpc".into(), "2.0".into());
+    for (k, v) in fields {
+        m.insert(k.into(), v);
+    }
+    Value::Object(m)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

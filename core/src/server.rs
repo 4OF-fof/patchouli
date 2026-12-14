@@ -15,7 +15,7 @@ use patchouli_proto::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::hub::{Conn, Hub, Who};
+use crate::hub::{Conn, Hub, Who, rpc};
 use crate::{asks, audit, content, grants, peer, setup, window};
 
 const CLI: &str = "cli";
@@ -109,8 +109,8 @@ fn respond(core: &Core, hub: &Hub, conn: &Arc<Conn>, line: &str) -> Option<Value
     let result = dispatch(core, hub, conn, method, &params);
     let id = req.get("id")?.clone();
     Some(match result {
-        Ok(v) => json!({ "jsonrpc": "2.0", "id": id, "result": v }),
-        Err(e) => json!({ "jsonrpc": "2.0", "id": id, "error": e }),
+        Ok(v) => rpc([("id", id), ("result", v)]),
+        Err(e) => rpc([("id", id), ("error", json!(e))]),
     })
 }
 

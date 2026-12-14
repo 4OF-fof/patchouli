@@ -87,6 +87,17 @@ pub fn map<T: Sync, R: Send>(items: &[T], width: usize, f: impl Fn(&T) -> R + Sy
     out.into_iter().flatten().collect()
 }
 
+/// 数が多いときだけ、items をスレッドに分けて f に渡す。少ないとスレッドを立てる手間のほうが大きい。
+pub fn map_large<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    const SPLIT: usize = 4096;
+    let width = if items.len() < SPLIT {
+        1
+    } else {
+        std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+    };
+    map(items, width, f)
+}
+
 pub struct Pool<W: Work> {
     work: W,
     state: Mutex<State<W>>,
