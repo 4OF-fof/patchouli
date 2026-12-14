@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -13,12 +15,7 @@ func (a *App) settingsDialog() {
 		panel.Label("設定").Style(s.Width(440), s.Padding(20), s.Gap(16))
 		ui.Text("設定").Style(s.FontSize(fsTitle), s.FontWeight(s.Bold))
 
-		mode := ui.NewSignal(0)
-		for i, v := range appearances {
-			if v == a.appearance.Peek() {
-				mode.Set(i)
-			}
-		}
+		mode := ui.NewSignal(max(slices.Index(appearances, a.appearance.Peek()), 0))
 		ui.Watch(mode.Get, func(i, _ int) {
 			a.appearance.Set(appearances[i])
 			a.persist()

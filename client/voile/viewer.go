@@ -227,22 +227,28 @@ func (a *App) media(id string, vs *viewerState) {
 // imageView は元のファイルを読み、読み終えるまではサムネイルを同じ枠に出す。
 func (a *App) imageView(it *Item) {
 	size := ui.NewSignal(ui.Size{})
-	full := ui.NewSignal[ui.ImageSource](nil)
+	var full *ui.Signal[ui.ImageSource]
+	var first ui.ImageSource
 	d := it.Data.Peek()
 	if t := a.thumbSource(it, d); t != "" {
-		a.thumbs.Load(t, 720, a.post, func(b *ui.Bitmap) {
+		if b := a.thumbs.Load(t, 720, a.post, func(b *ui.Bitmap) {
 			if b != nil && full.Peek() == nil {
 				full.Set(b)
 			}
-		})
+		}); b != nil {
+			first = b
+		}
 	}
 	if src := a.fileSource(it, d); src != "" && containsFold(decodable, d.Ext) {
-		a.thumbs.Load(src, 4096, a.post, func(b *ui.Bitmap) {
+		if b := a.thumbs.Load(src, 4096, a.post, func(b *ui.Bitmap) {
 			if b != nil {
 				full.Set(b)
 			}
-		})
+		}); b != nil {
+			first = b
+		}
 	}
+	full = ui.NewSignal(first)
 	aspect := aspectOf(d)
 	box := ui.Box().Style(fill)
 	sz := box.Size()

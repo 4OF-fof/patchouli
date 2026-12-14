@@ -57,14 +57,15 @@ func (c *bitmapCache) Get(src string, side int) *ui.Bitmap {
 	return nil
 }
 
-// Load は src を長い辺が side 以下の画像にして、post で主スレッドに戻して done に渡す。失敗したら nil を渡す。
-func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*ui.Bitmap)) {
+// Load は src を長い辺が side 以下の画像にする。すでにあればそれを返して done は呼ばない。
+// なければ nil を返し、読み終えたら post で主スレッドに戻して done に渡す。失敗したら nil を渡す。
+// done をその場で呼ばないので、描画の途中から呼んでも signal を書かない。
+func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*ui.Bitmap)) *ui.Bitmap {
 	if src == "" {
-		return
+		return nil
 	}
 	if b := c.Get(src, side); b != nil {
-		done(b)
-		return
+		return b
 	}
 	key := cacheKey(src, side)
 	c.mu.Lock()
@@ -72,7 +73,7 @@ func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*u
 	c.inflight[key] = append(waiting, done)
 	c.mu.Unlock()
 	if busy {
-		return
+		return nil
 	}
 	go func() {
 		c.sem <- struct{}{}
@@ -96,6 +97,7 @@ func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*u
 			}
 		})
 	}()
+	return nil
 }
 
 func readSource(src string) ([]byte, error) {
