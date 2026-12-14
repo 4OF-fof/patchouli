@@ -21,6 +21,7 @@ pub struct Library {
     pub path: String,
     pub secret: bool,
     pub open: bool,
+    pub opening: bool,
     pub locked: bool,
     pub count: Option<f64>,
     pub size: Option<f64>,

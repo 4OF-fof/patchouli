@@ -449,7 +449,7 @@ fn library_row(
             .on_click(act("close", "core.library.close"))
     } else {
         button(ui::id("lib-open", &lib.id), t("library.open"))
-            .disabled(busy("open"))
+            .disabled(busy("open") || lib.opening)
             .on_click(act("open", "core.library.open"))
     };
     let reveal_label = if cfg!(windows) {
@@ -484,6 +484,9 @@ fn library_row(
                         })
                         .when(lib.open, |d| {
                             d.child(badge(t("library.open_badge"), Mark::Accent, c))
+                        })
+                        .when(lib.opening, |d| {
+                            d.child(badge(t("library.opening_badge"), Mark::Neutral, c))
                         })
                         .when(lib.secret && lib.locked, |d| {
                             d.child(badge(t("library.locked_badge"), Mark::Neutral, c))

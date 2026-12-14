@@ -41,13 +41,13 @@
   "protocol": "1.0",
   "version": "0.3.0",
   "permissions": ["item.read", "item.write"],
-  "libraries": [{ "id": "<ID>", "name": "素材", "secret": false, "open": true, "locked": false }],
+  "libraries": [{ "id": "<ID>", "name": "素材", "secret": false, "open": true, "opening": false, "locked": false }],
   "methods": ["items.list", "..."],
   "connection": 3
 }
 ```
 
-`libraries` には許可したライブラリだけを返す。秘匿ライブラリは、見せると決めた口にだけ返す。`connection` はこの接続の番号で、`note.update` などの `from` と比べて自分の送ったものを見分ける。
+`libraries` には許可したライブラリだけを返す。`opening` は開いている途中で、写しがないと読み終えるまで長くかかる。`libraries.list` も同じ形で返す。秘匿ライブラリは、見せると決めた口にだけ返す。`connection` はこの接続の番号で、`note.update` などの `from` と比べて自分の送ったものを見分ける。
 
 ## エラー
 
@@ -116,7 +116,7 @@
 | --- | --- | --- |
 | `core.status` | | `{ version, debug, startup, pending }` |
 | `core.quit` | `{ mode }`（`ask`・`wait`・`stop`） | `ask` で処理が残っていれば `{ pending }`（実行中の処理の数）を返して終えない |
-| `core.libraries` | | `[{ id, name, path, secret, open, locked, count, size, lastOpened }]` |
+| `core.libraries` | | `[{ id, name, path, secret, open, opening, locked, count, size, lastOpened }]`。`opening` は開いている途中 |
 | `core.library.open` | `{ id }` | |
 | `core.library.close` | `{ id }` | 秘匿ライブラリは鍵も手放す |
 | `core.library.add` | `{ path }` | ライブラリ |

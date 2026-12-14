@@ -35,6 +35,8 @@ pub const ID_KEY: &str = "patchouli-id";
 pub const PRINT_KEY: &str = "patchouli-print";
 pub const STATE_DIR: &str = ".patchouli";
 const STATE_FILE: &str = "library.json";
+/// 先に読むファイルと、読み終える前に写しに書く項目の、ひとまとまりの数。
+const PART: usize = 1000;
 pub const TAGS_DIR: &str = "tags";
 pub const TAG_INDEX: &str = "index.json";
 
@@ -466,10 +468,12 @@ impl Library {
     }
 
     /// 写しを読めないときは、つなぎ直しや片付けを空の写しで決めてしまわないよう、読まずに Err を返す。
+    /// keep_partial なら、読み終える前の分も写しに書く。確かめ直しで書くと、apply が変わったものを見分けられなくなる。
     pub fn scan(
         root: &Path,
         plugins: Arc<Registry>,
         cache: Arc<Cache>,
+        keep_partial: bool,
     ) -> Result<(Library, Scan), String> {
         let known = cache.rows()?;
         let mut lib = Library::new(root.to_owned(), plugins, cache);
@@ -485,6 +489,7 @@ impl Library {
             folders: Vec::new(),
             folder_ids: HashSet::new(),
             problems: Vec::new(),
+            kept: keep_partial.then_some(0),
         };
 
         lib.read_dir(root, None, &mut f);
@@ -659,71 +664,97 @@ impl Library {
     /// 直下の項目とフォルダを読み、その ID を返す。folder は dir のフォルダの ID。
     fn read_dir(&mut self, dir: &Path, folder: Option<&str>, f: &mut Found) -> Vec<String> {
         let mut kids = Vec::new();
-        let listed = list_dir(dir, f);
-        let read = read_ahead(&listed, f.known);
-        for (
-            Listed {
-                path,
-                is_dir,
-                times,
-                hidden,
-            },
-            read,
-        ) in listed.into_iter().zip(read)
-        {
-            if hidden {
-                if let Some(m) = read_json(&meta_path(&path)).ok().flatten() {
-                    self.found.extend(trash::entry(&path, &m, folder));
-                }
-                continue;
-            }
-            if is_dir {
-                let meta = meta_path(&path);
-                let m = match read_json(&meta) {
-                    Ok(m) => m,
-                    Err(e) => {
-                        f.problems.push(format!("{}: {e}", meta.display()));
-                        f.tend.tree(&path, &mut f.problems);
-                        continue;
+        let mut listed = list_dir(dir, f).into_iter().peekable();
+        while listed.peek().is_some() {
+            let part: Vec<Listed> = listed.by_ref().take(PART).collect();
+            let read = read_ahead(&part, f.known);
+            for (
+                Listed {
+                    path,
+                    is_dir,
+                    times,
+                    hidden,
+                },
+                read,
+            ) in part.into_iter().zip(read)
+            {
+                if hidden {
+                    if let Some(m) = read_json(&meta_path(&path)).ok().flatten() {
+                        self.found.extend(trash::entry(&path, &m, folder));
                     }
-                };
-                if let Some(t) = m.as_ref().and_then(|m| trash::entry(&path, m, folder)) {
-                    self.found.push(t);
                     continue;
                 }
-                if let Some(kind) = m.as_ref().and_then(folder::kind_of) {
-                    let row = self.read_item(
+                if is_dir {
+                    let meta = meta_path(&path);
+                    let m = match read_json(&meta) {
+                        Ok(m) => m,
+                        Err(e) => {
+                            f.problems.push(format!("{}: {e}", meta.display()));
+                            f.tend.tree(&path, &mut f.problems);
+                            continue;
+                        }
+                    };
+                    if let Some(t) = m.as_ref().and_then(|m| trash::entry(&path, m, folder)) {
+                        self.found.push(t);
+                        continue;
+                    }
+                    if let Some(kind) = m.as_ref().and_then(folder::kind_of) {
+                        let row = self.read_item(
+                            &path,
+                            folder,
+                            f.known.get(&path),
+                            None,
+                            Some(kind),
+                            &mut f.problems,
+                        );
+                        if let Some(r) = row {
+                            kids.push(r.item.id.clone());
+                            f.items.push(r);
+                        }
+                        continue;
+                    }
+                    kids.extend(self.read_folder(&path, folder, m, f));
+                } else {
+                    let row = self.read_item_with(
                         &path,
                         folder,
                         f.known.get(&path),
+                        times,
                         None,
-                        Some(kind),
+                        read,
                         &mut f.problems,
                     );
                     if let Some(r) = row {
                         kids.push(r.item.id.clone());
                         f.items.push(r);
                     }
-                    continue;
-                }
-                kids.extend(self.read_folder(&path, folder, m, f));
-            } else {
-                let row = self.read_item_with(
-                    &path,
-                    folder,
-                    f.known.get(&path),
-                    times,
-                    None,
-                    read,
-                    &mut f.problems,
-                );
-                if let Some(r) = row {
-                    kids.push(r.item.id.clone());
-                    f.items.push(r);
                 }
             }
+            self.keep_partial(f);
         }
         kids
+    }
+
+    /// 読み終える前の分を写しに書く。完成の印（タグの表紙）は書かないので、途中で止めると次に開くときも初めから読むが、
+    /// 写しと同じファイルは読み直さずに済む。
+    fn keep_partial(&self, f: &mut Found) {
+        let Some(from) = f.kept else {
+            return;
+        };
+        if f.items.len() - from < PART {
+            return;
+        }
+        let rows: Vec<Row> = f.items[from..]
+            .iter()
+            .filter(|r| {
+                f.known
+                    .get(&r.item.file)
+                    .is_none_or(|k| k.sig != r.sig || !k.same_item(r))
+            })
+            .cloned()
+            .collect();
+        logged(self.cache.update(&rows, &[]));
+        f.kept = Some(f.items.len());
     }
 
     /// フォルダを読む。.meta がなければ ID を書く。
@@ -1882,6 +1913,8 @@ struct Found<'a> {
     folders: Vec<StoredFolder>,
     folder_ids: HashSet<String>,
     problems: Vec<String>,
+    /// 読み終える前に写しに書いた項目の数。書かないときは None
+    kept: Option<usize>,
 }
 
 /// from を to に移すとき、to に別のものがあるか。大文字と小文字だけを変えるときは、to に from が見つかる。

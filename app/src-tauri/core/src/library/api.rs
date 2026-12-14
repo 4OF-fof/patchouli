@@ -60,13 +60,52 @@ fn unlock_root(root: &Path) {
         .retain(|(r, _)| r != root);
 }
 
-/// 起動時に裏で開くのと、アプリが開くのが重なっても、1 つずつ開く。
+/// 開く・閉じる・裏で開いたものを切り替えるあいだ持ち、1 つずつ行う。写しがないと読み終えるまで長くかかるので、
+/// 一覧のようにすぐ返すものはこれを待たない。
 static OPENING: Mutex<()> = Mutex::new(());
+
+type Opening = std::sync::MutexGuard<'static, ()>;
+
+fn opening() -> Opening {
+    OPENING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// 開いている途中のライブラリ。
+static LOADING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn loading() -> std::sync::MutexGuard<'static, Vec<String>> {
+    LOADING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// 開いているあいだ LOADING に入れておく。入れたときと外したときに、一覧が変わったと知らせる。
+struct Loading {
+    core: Core,
+    id: String,
+}
+
+impl Loading {
+    fn start(core: &Core, id: &str) -> Loading {
+        loading().push(id.to_owned());
+        let core = core.whole();
+        core.emit(patchouli_proto::event::LIBRARIES_CHANGED, ());
+        Loading {
+            core,
+            id: id.to_owned(),
+        }
+    }
+}
+
+impl Drop for Loading {
+    fn drop(&mut self) {
+        loading().retain(|l| *l != self.id);
+        self.core
+            .emit(patchouli_proto::event::LIBRARIES_CHANGED, ());
+    }
+}
 
 /// root のライブラリを開く。core は開くライブラリの ID に絞ったもの。もう開いていれば何もしない。
 /// full でなければ書き込みのためだけに開き、監視・サムネイル・AI・確かめ直しは始めない。
-fn open_at(core: &Core, root: &Path, full: bool) -> Result<(), String> {
-    let _held = OPENING.lock().unwrap_or_else(|e| e.into_inner());
+fn open_at(_: &Opening, core: &Core, root: &Path, full: bool) -> Result<(), String> {
     if core.current().lock().is_some() {
         return Ok(());
     }
@@ -109,7 +148,7 @@ fn open_at(core: &Core, root: &Path, full: bool) -> Result<(), String> {
             None => {
                 let since = std::time::SystemTime::now();
                 let (lib, mut scan) =
-                    Library::scan(&root, Arc::clone(&plugins), Arc::clone(&cache))?;
+                    Library::scan(&root, Arc::clone(&plugins), Arc::clone(&cache), true)?;
                 let thumbs_job = plan_thumbs(
                     &plugins,
                     &thumbs,
@@ -265,7 +304,8 @@ pub(crate) fn check(
         return;
     }
     let since = std::time::SystemTime::now();
-    let (fresh, mut scan) = match Library::scan(root, Arc::clone(plugins), Arc::clone(cache)) {
+    let (fresh, mut scan) = match Library::scan(root, Arc::clone(plugins), Arc::clone(cache), false)
+    {
         Ok(r) => r,
         Err(e) => {
             log::warn!("ライブラリを確かめられない: {e}");
@@ -429,6 +469,8 @@ pub struct KnownLibrary {
     pub exists: bool,
     pub secret: bool,
     pub open: bool,
+    /// 開いている途中
+    pub opening: bool,
     /// 秘匿ライブラリで、鍵を開いていない
     pub locked: bool,
     pub last_opened: f64,
@@ -457,12 +499,14 @@ fn known_of(core: &Core, k: &settings::KnownEntry) -> KnownLibrary {
     let name = open_name.unwrap_or_else(|| {
         library::identity::read(&k.path).map_or_else(|| library::name_of(&k.path), |i| i.name)
     });
+    let open = at.is_some() && !background_held().iter().any(|(l, _)| *l == k.id);
     KnownLibrary {
         id: k.id.clone(),
         name,
         exists: k.path.is_dir(),
         secret,
-        open: at.is_some() && !background_held().iter().any(|(l, _)| *l == k.id),
+        open,
+        opening: !open && loading().contains(&k.id),
         locked: secret && !vault::mounted(&k.path),
         last_opened: k.opened,
         count: k.count,
@@ -602,7 +646,8 @@ pub fn unlock_library(core: &Core, id: &str, password: &str, keep: bool) -> Resu
     seal::unlock(&library_path(core, id)?, password, keep)
 }
 
-/// 書き込みのためだけに裏で開いているライブラリと、それを使っている操作の数。
+/// 書き込みのためだけに裏で開いているライブラリと、それを使っている操作の数。0 は開いている途中か閉じている途中。
+/// 足したり消したりするのは OPENING を持っているときだけ。一覧が待たないよう、ここは短いあいだしか持たない。
 static BACKGROUND: Mutex<Vec<(String, usize)>> = Mutex::new(Vec::new());
 
 fn background_held() -> std::sync::MutexGuard<'static, Vec<(String, usize)>> {
@@ -620,49 +665,86 @@ impl Drop for Hold {
         let Some(id) = self.id.take() else {
             return;
         };
-        // 閉じ終えるまで持ち、そのあいだに来た操作が閉じかけのものを使わないようにする
-        let mut held = background_held();
-        let Some(i) = held.iter().position(|(l, _)| *l == id) else {
-            return;
+        let last = |held: &mut Vec<(String, usize)>| match held.iter_mut().find(|(l, _)| *l == id) {
+            Some((_, n)) if *n > 1 => {
+                *n -= 1;
+                false
+            }
+            Some(_) => true,
+            None => false,
         };
-        held[i].1 -= 1;
-        if held[i].1 > 0 {
+        if !last(&mut background_held()) {
             return;
         }
-        held.remove(i);
-        let Some(at) = self.core.opened(&id) else {
-            return;
-        };
-        let root = root_of(at.current());
-        crate::notes::flush(&at);
-        if !crate::session::close(&at, CLOSE_WAIT) {
-            log::warn!("裏で開いたライブラリの処理が終わらないまま閉じた");
+        let _opening = opening();
+        {
+            let mut held = background_held();
+            if !last(&mut held) {
+                return;
+            }
+            // 閉じ終えるまで 0 のまま残し、そのあいだに来た操作が閉じかけのものを使わないようにする
+            if let Some((_, n)) = held.iter_mut().find(|(l, _)| *l == id) {
+                *n = 0;
+            }
         }
-        if let Ok(root) = root {
-            unlock_root(&root);
+        if let Some(at) = self.core.opened(&id) {
+            let root = root_of(at.current());
+            crate::notes::flush(&at);
+            if !crate::session::close(&at, CLOSE_WAIT) {
+                log::warn!("裏で開いたライブラリの処理が終わらないまま閉じた");
+            }
+            if let Ok(root) = root {
+                unlock_root(&root);
+            }
+            crate::priority::close(&id);
         }
-        crate::priority::close(&id);
+        background_held().retain(|(l, _)| *l != id);
     }
 }
 
 /// 開いていなければ、書き込みのためだけに裏で開く。開いていたことは覚えない。
 pub fn hold(core: &Core, id: &str) -> Result<Hold, String> {
-    let mut held = background_held();
-    if let Some((_, n)) = held.iter_mut().find(|(l, _)| l == id) {
-        *n += 1;
-    } else if core.opened(id).is_some() {
-        return Ok(Hold {
-            core: core.clone(),
-            id: None,
-        });
-    } else {
-        let root = library::canonical(&library_path(core, id)?)?;
-        open_at(&core.at(id), &root, false)?;
-        held.push((id.to_owned(), 1));
+    if let Some(h) = hold_opened(core, id) {
+        return Ok(h);
     }
+    let t = opening();
+    if let Some(h) = hold_opened(core, id) {
+        return Ok(h);
+    }
+    let root = library::canonical(&library_path(core, id)?)?;
+    background_held().push((id.to_owned(), 0));
+    let opened = open_at(&t, &core.at(id), &root, false);
+    let mut held = background_held();
+    if let Some(i) = held.iter().position(|(l, _)| l == id) {
+        match opened {
+            Ok(()) => held[i].1 = 1,
+            Err(_) => {
+                held.remove(i);
+            }
+        }
+    }
+    opened?;
     Ok(Hold {
         core: core.clone(),
         id: Some(id.to_owned()),
+    })
+}
+
+/// もう開いていれば、そのまま使う。開いている途中か閉じている途中なら None を返し、OPENING を待たせる。
+fn hold_opened(core: &Core, id: &str) -> Option<Hold> {
+    let mut held = background_held();
+    let background = match held.iter_mut().find(|(l, _)| l == id) {
+        Some((_, n)) if *n > 0 => {
+            *n += 1;
+            true
+        }
+        Some(_) => return None,
+        None if core.opened(id).is_some() => false,
+        None => return None,
+    };
+    Some(Hold {
+        core: core.clone(),
+        id: background.then(|| id.to_owned()),
     })
 }
 
@@ -686,15 +768,19 @@ fn start_full(core: &Core) -> Result<(), String> {
 pub fn open_library(core: &Core, id: &str) -> Result<(), String> {
     let root = library::canonical(&library_path(core, id)?)?;
     let at = core.at(id);
-    let mut held = background_held();
-    match held.iter().position(|(l, _)| l == id) {
-        Some(i) => {
-            held.remove(i);
-            start_full(&at)?;
-        }
-        None => open_at(&at, &root, true)?,
+    let t = opening();
+    let background = {
+        let mut held = background_held();
+        let i = held.iter().position(|(l, _)| l == id);
+        i.map(|i| held.remove(i)).is_some()
+    };
+    if background {
+        start_full(&at)?;
+    } else {
+        let _loading = Loading::start(core, id);
+        open_at(&t, &at, &root, true)?;
     }
-    drop(held);
+    drop(t);
     let opened = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0.0, |d| d.as_millis() as f64);

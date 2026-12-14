@@ -181,6 +181,18 @@ fn identify(core: &Core, conn: &Conn, h: &Hello) -> Result<Who, RpcError> {
     })
 }
 
+/// 窓のほかの口に見せるライブラリの中身。
+fn app_library(l: libraries::KnownLibrary) -> Value {
+    json!({
+        "id": l.id,
+        "name": l.name,
+        "secret": l.secret,
+        "open": l.open,
+        "opening": l.opening,
+        "locked": l.locked,
+    })
+}
+
 fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcError> {
     let h: Hello = serde_json::from_value(p.clone())
         .map_err(|e| RpcError::new(code::INVALID, format!("hello の形が違います：{e}")))?;
@@ -249,7 +261,7 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
         .map_err(fail)?
         .into_iter()
         .filter(|l| grants::sees(&who.key, &l.id))
-        .map(|l| json!({ "id": l.id, "name": l.name, "secret": l.secret, "open": l.open, "locked": l.locked }))
+        .map(app_library)
         .collect();
     {
         let mut st = conn.state();
@@ -351,14 +363,19 @@ fn dispatch(
                 .map_err(fail)?
                 .into_iter()
                 .filter(|l| who.window() || grants::sees(&who.key, &l.id))
-                .map(|l| json!({ "id": l.id, "name": l.name, "secret": l.secret, "open": l.open, "locked": l.locked }))
+                .map(app_library)
                 .collect::<Vec<_>>()
         )),
         "libraries.request" => {
             let wanted = p
                 .get("libraries")
                 .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
                 .unwrap_or_default();
             let c = grants::get(&who.key).unwrap_or_default();
             grants::grant(core, hub, &who, c.permissions, Some(wanted))
@@ -376,7 +393,12 @@ fn dispatch(
             let events: Vec<String> = p
                 .get("events")
                 .and_then(Value::as_array)
-                .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
                 .unwrap_or_default();
             conn.state().subs.extend(events);
             Ok(Value::Null)
