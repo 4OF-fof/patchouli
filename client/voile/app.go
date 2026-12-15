@@ -143,19 +143,31 @@ type Folder struct {
 	Count int
 }
 
-// folderCounts は items をフォルダごとに数える。子のフォルダの項目は外側のフォルダにも足し、フォルダのない項目は "" に数える。
-func (l *Lib) folderCounts(items iter.Seq[*Item]) map[string]int {
+// byFolder は items を、入っているフォルダとその外側のフォルダの ID と組にして 1 つずつ出す。フォルダのない項目は "" と組にする。
+func (l *Lib) byFolder(items iter.Seq[*Item]) iter.Seq2[string, *Item] {
 	parents := make(map[string]string, len(l.folders))
 	for _, f := range l.folders {
 		parents[f.ID] = f.Parent
 	}
-	counts := map[string]int{}
-	for it := range items {
-		f := it.Data.Peek().Folder
-		counts[f]++
-		for f = parents[f]; f != ""; f = parents[f] {
-			counts[f]++
+	return func(yield func(string, *Item) bool) {
+		for it := range items {
+			f := it.Data.Peek().Folder
+			if !yield(f, it) {
+				return
+			}
+			for f = parents[f]; f != ""; f = parents[f] {
+				if !yield(f, it) {
+					return
+				}
+			}
 		}
+	}
+}
+
+func (l *Lib) folderCounts(items iter.Seq[*Item]) map[string]int {
+	counts := map[string]int{}
+	for f := range l.byFolder(items) {
+		counts[f]++
 	}
 	return counts
 }

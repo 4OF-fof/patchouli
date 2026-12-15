@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,18 +46,14 @@ type folderCard struct {
 	Covers []*Item
 }
 
-// folderCards はフォルダを木の順に並べ、直下の新しい項目を 4 つまで表紙にする。
+// folderCards はフォルダを木の順に並べ、子のフォルダの分を含む新しい項目を 4 つまで表紙にする。
 func folderCards(l *Lib) []folderCard {
 	l.Changed.Get()
 	newer := func(x, y *Item) int {
 		return cmp.Or(cmp.Compare(y.Data.Peek().Mtime, x.Data.Peek().Mtime), cmp.Compare(x.ID, y.ID))
 	}
 	covers := map[string][]*Item{}
-	for _, it := range l.items {
-		f := it.Data.Peek().Folder
-		if f == "" {
-			continue
-		}
+	for f, it := range l.byFolder(maps.Values(l.items)) {
 		c := covers[f]
 		if len(c) == 4 && newer(it, c[3]) > 0 {
 			continue
