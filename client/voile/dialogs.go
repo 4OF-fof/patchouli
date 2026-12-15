@@ -218,7 +218,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 	})
 	ui.Row().Style(dlgFoot).Children(func() {
 		ui.Row().Style(rowC, s.Gap(4), s.Height(hControl), s.Padding(0, 8), s.Radius(rMd), s.FontSize(fsControl), s.TextColor(cInk2),
-			pressFace).OnClick(func() { making.Set(!making.Peek()) }).Children(func() {
+			s.NoShrink(true), pressFace).OnClick(func() { making.Set(!making.Peek()) }).Children(func() {
 			ui.Icon(icPlus).Style(s.FontSize(13))
 			ui.Text("新しいフォルダ…")
 		})
@@ -232,9 +232,24 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			case "":
 				return "フォルダなしに移動"
 			}
-			return "「" + a.folderName(lib, t) + "」に移動"
-		}).Disabled(func() bool { return target.Get() == noTarget }).OnClick(run)
+			return "「" + shorten(a.folderName(lib, t), 15) + "」に移動"
+		}).Disabled(func() bool { return target.Get() == noTarget }).OnClick(run).Style(s.NoShrink(true), oneLine)
 	})
+}
+
+// shorten は半角で width 文字ぶんを超える名前の後ろを省略する。
+func shorten(name string, width int) string {
+	w := 0
+	for i, r := range name {
+		w++
+		if r > 0x2e7f {
+			w++
+		}
+		if w > width {
+			return name[:i] + "…"
+		}
+	}
+	return name
 }
 
 const moveListH = 300
