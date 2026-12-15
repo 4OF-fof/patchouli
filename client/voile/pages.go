@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -16,9 +17,8 @@ const (
 	cardGapX  = 12
 	cardGapY  = 16
 	padPage   = 16
-	tagColW   = 240
-	tagColGap = 24
-	tagCols   = 4
+	tagColW   = 220
+	tagColGap = 16
 )
 
 var (
@@ -28,10 +28,16 @@ var (
 	cardDrop = s.Of(s.BorderWidth(2), s.BorderColor(cAccent))
 	indexKey = s.Of(s.Height(24), s.MinWidth(24), s.Padding(0, 6), s.Radius(rSm), center, s.FontSize(fsMeta), s.FontWeight(s.Medium),
 		s.TextColor(cInk2), s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
-	tagHead = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cAccentInk), s.Padding(0, 0, 4),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine), s.Margin(0, 0, 4))
-	tagLineRow = s.Of(rowC, s.Height(26), s.Gap(8), s.Padding(0, 6), s.Radius(rSm), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(cHover)))
+	tagSect = s.Of(s.Gap(2), s.Padding(14, 0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
+	tagCell = s.Of(rowC, s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(28), s.Gap(8), s.Padding(0, 8), s.Radius(rSm),
+		s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover)))
+	tagMark = s.Of(s.Width(14), s.Height(14), s.NoShrink(true), center)
+	tagDot  = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.Background(cFaint))
+	tagKids = s.Of(s.FontSize(14), s.TextColor(cAccentInk), s.Radius(rSm), s.Hover(s.Background(cHover)),
+		ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
+	tagBand = s.Of(s.Gap(2), s.Margin(2, 0, 4), s.Padding(6, 8), s.Radius(rMd), s.Background(cHover), s.Overflow(s.Clip),
+		ui.Animate(&ui.Transition{Animation: springSoft, Height: true, Opacity: true}),
+		s.Enter(s.Height(0), s.Opacity(0)), s.Exit(s.Height(0), s.Opacity(0)))
 )
 
 type folderCard struct {
@@ -223,19 +229,19 @@ func letterOf(tag string) string {
 	return letterOther
 }
 
-type tagLine struct {
-	Tag   string
-	Depth int
-	Count int
-}
-
 type tagGroup struct {
 	Letter string
-	Lines  []tagLine
+	Tags   []string
 }
 
-// tagGroups はタグを段に分ける。ピン留めしたタグを先頭の段に置き、サブタグは親の下に並べる。
-func tagGroups(counts map[string]int, pins []Pin) []tagGroup {
+// tagIndex はタグのページの中身。段には上位のタグ（ピン留めの段はピン留めしたタグ）を並べ、サブタグは kids から引く。
+type tagIndex struct {
+	Groups []tagGroup
+	Kids   map[string][]string
+	Counts map[string]int
+}
+
+func tagIndexOf(counts map[string]int, pins []Pin) tagIndex {
 	keys := map[string]string{}
 	key := func(v string) string {
 		k, ok := keys[v]
@@ -258,109 +264,55 @@ func tagGroups(counts map[string]int, pins []Pin) []tagGroup {
 		}
 		return cmp.Compare(len(xs), len(ys))
 	})
-	rows := map[string][]tagLine{}
+	idx := tagIndex{Kids: map[string][]string{}, Counts: counts}
+	rows := map[string][]string{}
 	for _, p := range pins {
-		if n := counts[p.ID]; p.Kind == PlaceTag && n > 0 {
-			rows[letterPinned] = append(rows[letterPinned], tagLine{Tag: p.ID, Count: n})
+		if p.Kind == PlaceTag && counts[p.ID] > 0 {
+			rows[letterPinned] = append(rows[letterPinned], p.ID)
 		}
 	}
 	for _, t := range names {
-		top, _, _ := strings.Cut(t, "/")
-		l := letterOf(top)
-		rows[l] = append(rows[l], tagLine{Tag: t, Depth: strings.Count(t, "/"), Count: counts[t]})
-	}
-	var out []tagGroup
-	for _, l := range letters {
-		if r := rows[l]; len(r) > 0 {
-			out = append(out, tagGroup{Letter: l, Lines: r})
-		}
-	}
-	return out
-}
-
-// tagBlock は上位のタグ 1 つとそのサブタグ。列はこの切れ目で分け、段の見出しは最初のかたまりに付ける。
-type tagBlock struct {
-	Letter string
-	Head   bool
-	Lines  []tagLine
-}
-
-func tagBlocks(groups []tagGroup) []tagBlock {
-	var out []tagBlock
-	for _, g := range groups {
-		for i := 0; i < len(g.Lines); {
-			j := i + 1
-			for j < len(g.Lines) && g.Lines[j].Depth > 0 {
-				j++
-			}
-			out = append(out, tagBlock{Letter: g.Letter, Head: i == 0, Lines: g.Lines[i:j]})
-			i = j
-		}
-	}
-	return out
-}
-
-// joinBlocks は列の中で続く同じ段のかたまりを 1 つにまとめる。
-func joinBlocks(col []tagBlock) []tagBlock {
-	var out []tagBlock
-	for _, b := range col {
-		if n := len(out); n > 0 && out[n-1].Letter == b.Letter {
-			out[n-1].Lines = slices.Concat(out[n-1].Lines, b.Lines)
+		if i := strings.LastIndexByte(t, '/'); i >= 0 {
+			idx.Kids[t[:i]] = append(idx.Kids[t[:i]], t)
 			continue
 		}
-		out = append(out, b)
+		l := letterOf(t)
+		rows[l] = append(rows[l], t)
 	}
-	return out
-}
-
-// balance は並びを保ったまま xs を k 列以下に分け、いちばん高い列ができるだけ低くなる高さを二分探索で探す。列は前から詰める。
-func balance[T any](xs []T, weight func(T) int, k int) [][]T {
-	if len(xs) == 0 {
-		return nil
-	}
-	ws := make([]int, len(xs))
-	lo, hi := 0, 0
-	for i, x := range xs {
-		ws[i] = weight(x)
-		lo = max(lo, ws[i])
-		hi += ws[i]
-	}
-	split := func(h int) [][]T {
-		var out [][]T
-		from, sum := 0, 0
-		for i, w := range ws {
-			if sum+w > h && i > from {
-				out = append(out, xs[from:i])
-				from, sum = i, 0
-			}
-			sum += w
-		}
-		return append(out, xs[from:])
-	}
-	for lo < hi {
-		if mid := (lo + hi) / 2; len(split(mid)) <= k {
-			hi = mid
-		} else {
-			lo = mid + 1
+	for _, l := range letters {
+		if r := rows[l]; len(r) > 0 {
+			idx.Groups = append(idx.Groups, tagGroup{Letter: l, Tags: r})
 		}
 	}
-	return split(lo)
+	return idx
 }
 
-// tagsPage はすべてのタグを、名前の先頭の文字で分けた段に並べる。長い段は次の列へ続け、列の高さをそろえる。上の索引で段へ移る。
+// tagOpen は展開しているタグ。その段の中で、Tag とその親をたどったタグが開いている。
+type tagOpen struct {
+	Letter string
+	Tag    string
+}
+
+func (o tagOpen) has(letter, tag string) bool {
+	return o.Letter == letter && (o.Tag == tag || strings.HasPrefix(o.Tag, tag+"/"))
+}
+
+// tagsPage はすべてのタグを名前の先頭の文字の段に分け、段ごとに見出しを置いて上位のタグを格子に並べる。
+// サブタグのあるタグは押すと下に子を展開し、展開しているときにもう一度押すとそのタグを開く。
 func (a *App) tagsPage(l *Lib) {
 	if l == nil {
 		return
 	}
-	groups := ui.NewMemoFunc(func() []tagGroup { return tagGroups(l.tagCounts(), a.pins.Get()) }, nil)
+	idx := ui.NewMemoFunc(func() tagIndex { return tagIndexOf(l.tagCounts(), a.pins.Get()) }, nil)
+	open := ui.NewSignal(tagOpen{})
 	heads := map[string]ui.Element{}
 	ui.Column().Style(absFill).Children(func() {
-		ui.Show(func() bool { return len(groups.Get()) == 0 }, func() {
+		ui.Show(func() bool { return len(idx.Get().Groups) == 0 }, func() {
 			a.message(icTag, "タグはまだありません", "", "", nil)
 		}, func() {
 			ui.Row().Style(s.Wrap(true), s.Gap(2), s.Padding(12, padPage, 8), s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine)).
 				Label("索引").Children(func() {
-				ui.For(groups.Get, func(g tagGroup) string { return g.Letter }, func(g tagGroup) {
+				ui.For(func() []tagGroup { return idx.Get().Groups }, func(g tagGroup) string { return g.Letter }, func(g tagGroup) {
 					ui.Box().Style(indexKey).OnClick(func() {
 						if el, ok := heads[g.Letter]; ok && el.Valid() {
 							anim := springGlide
@@ -371,27 +323,21 @@ func (a *App) tagsPage(l *Lib) {
 			})
 			area := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0))
 			size := area.Size()
-			fit := ui.NewMemo(func() int {
+			cols := ui.NewMemo(func() int {
 				w := size.Get().Width - 2*padPage
-				return max(1, min(tagCols, int((w+tagColGap)/(tagColW+tagColGap))))
+				return max(1, int((w+tagColGap)/(tagColW+tagColGap)))
 			})
-			columns := ui.NewMemoFunc(func() [][]tagBlock {
-				// 見出しと段の間の分を行 2 つ分の高さとして数える
-				return balance(tagBlocks(groups.Get()), func(b tagBlock) int {
-					if b.Head {
-						return len(b.Lines) + 2
-					}
-					return len(b.Lines)
-				}, fit.Get())
-			}, nil)
 			area.Children(func() {
-				ui.Row().Style(s.Justify(s.Center), s.Align(s.Start), s.Gap(tagColGap), s.Padding(20, padPage, 32)).Children(func() {
+				ui.Column().Style(s.Padding(0, padPage, 24)).Children(func() {
 					ui.Dynamic(func() {
-						for _, col := range columns.Get() {
-							ui.Column().Style(s.Width(tagColW), s.NoShrink(true), s.Gap(20)).Children(func() {
-								for _, b := range joinBlocks(col) {
-									a.tagSection(l, b, heads)
-								}
+						x, n := idx.Get(), cols.Get()
+						for _, g := range x.Groups {
+							heads[g.Letter] = ui.Column().Style(tagSect).Label(g.Letter).Children(func() {
+								ui.Row().Style(rowC, s.Gap(6), s.Height(30), s.Padding(0, 4), s.NoShrink(true)).Children(func() {
+									ui.Text(g.Letter).Style(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cInk))
+									ui.Text("("+strconv.Itoa(len(g.Tags))+")").Style(s.FontSize(fsMeta), s.TextColor(cMuted))
+								})
+								a.tagGrid(l, x, g.Letter, g.Tags, n, open)
 							})
 						}
 					})
@@ -401,28 +347,83 @@ func (a *App) tagsPage(l *Lib) {
 	})
 }
 
-func (a *App) tagSection(l *Lib, b tagBlock, heads map[string]ui.Element) {
-	ui.Column().Label(b.Letter).Children(func() {
-		if b.Head {
-			heads[b.Letter] = ui.Text(b.Letter).Style(tagHead)
+// tagGrid は tags を n 列の格子に並べ、展開しているタグがある行の下にその子を並べる。
+func (a *App) tagGrid(l *Lib, x tagIndex, letter string, tags []string, n int, open *ui.Signal[tagOpen]) {
+	for i := 0; i < len(tags); i += n {
+		row := tags[i:min(i+n, len(tags))]
+		ui.Row().Style(s.Gap(tagColGap)).Children(func() {
+			for _, t := range row {
+				a.tagCell(l, x, letter, t, open)
+			}
+			for range n - len(row) {
+				ui.Box().Style(s.Basis(0), s.Grow(1))
+			}
+		})
+		shown := func() string {
+			o := open.Get()
+			for _, t := range row {
+				if len(x.Kids[t]) > 0 && o.has(letter, t) {
+					return t
+				}
+			}
+			return ""
 		}
-		for _, t := range b.Lines {
-			w := Where{Lib: l.ID, Kind: PlaceTag, ID: t.Tag}
-			ui.Row().Style(tagLineRow, s.Padding(0, 6, 0, float32(6+t.Depth*16))).Label(t.Tag).
-				OnClick(func() { a.choose(w) }).
-				ContextMenu(func(m *ui.Menu) {
-					m.Item("開く").OnClick(func() { a.choose(w) })
-					a.pinMenuItem(m, Pin{Kind: PlaceTag, ID: t.Tag})
-				}).
-				Children(func() {
-					if t.Depth == 0 {
-						ui.Text("# "+t.Tag).Style(s.FontSize(fsBody), s.FontWeight(s.Bold), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
-					} else {
-						ui.Text(t.Tag[strings.LastIndexByte(t.Tag, '/')+1:]).Style(s.FontSize(fsControl), s.TextColor(cInk2), s.MinWidth(0), s.Shrink(1), oneLine)
-					}
-					ui.Box().Style(s.Grow(1), s.MinWidth(12), s.Height(1), s.Background(cLine))
-					ui.Text(countText(t.Count)).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.NoShrink(true))
-				})
+		ui.DynamicOn(shown, func(t string) {
+			if t == "" {
+				return
+			}
+			ui.Column().Style(tagBand).Label(t + "のサブタグ").Children(func() {
+				a.tagGrid(l, x, letter, x.Kids[t], n, open)
+			})
+		})
+	}
+}
+
+func (a *App) tagCell(l *Lib, x tagIndex, letter, t string, open *ui.Signal[tagOpen]) {
+	kids := len(x.Kids[t]) > 0
+	on := func() bool { return kids && open.Get().has(letter, t) }
+	w := Where{Lib: l.ID, Kind: PlaceTag, ID: t}
+	toggle := func() {
+		if open.Peek().has(letter, t) {
+			parent := ""
+			if i := strings.LastIndexByte(t, '/'); i >= 0 {
+				parent = t[:i]
+			}
+			open.Set(tagOpen{Letter: letter, Tag: parent})
+			return
 		}
-	})
+		open.Set(tagOpen{Letter: letter, Tag: t})
+	}
+	name := t
+	if letter != letterPinned {
+		name = t[strings.LastIndexByte(t, '/')+1:]
+	}
+	ui.Row().Style(tagCell, s.When(on, s.Background(cAccentSoft))).Label(t).
+		OnClick(func() {
+			if !kids || open.Peek().has(letter, t) {
+				a.choose(w)
+				return
+			}
+			toggle()
+		}).
+		ContextMenu(func(m *ui.Menu) {
+			m.Item("開く").OnClick(func() { a.choose(w) })
+			a.pinMenuItem(m, Pin{Kind: PlaceTag, ID: t})
+		}).
+		Children(func() {
+			if kids {
+				ui.Box().Style(tagMark, tagKids, s.When(on, s.Rotate(90))).
+					Tooltip(func() string {
+						if on() {
+							return "サブタグを閉じる"
+						}
+						return "サブタグを表示"
+					}).
+					OnClick(toggle).Children(func() { ui.Icon(icChevR) })
+			} else {
+				ui.Box().Style(tagMark).Children(func() { ui.Box().Style(tagDot) })
+			}
+			ui.Text(name).Style(s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
+			ui.Text("("+countText(x.Counts[t])+")").Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.NoShrink(true))
+		})
 }
