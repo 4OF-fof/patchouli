@@ -4,17 +4,20 @@ pub mod api;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::plugin::{ArchiveOut, Runner};
+use crate::plugin::{ArchiveError, ArchiveOut, Runner};
 use crate::{library, store, thumb};
 
 const ENTRIES: &str = "entries.json";
 const FILES: &str = "files";
 const THUMBS: &str = "thumbs";
 const WORK: &str = "work";
+/// 書きかけのものと、パスワードを使って取り出したものの置き場。ライブラリを開くときと閉じるときに消す。
+const UNLOCKED: &str = "unlocked";
 
 /// 置き場全体で残しておく大きさ。超えたら、使っていないアーカイブのものから消す。
 const CAPACITY: u64 = 4 << 30;
@@ -105,6 +108,50 @@ pub fn dir_for(cache: &Path, root: &Path) -> PathBuf {
         .join(hex(&[root.as_os_str().as_encoded_bytes()]))
 }
 
+/// パスワードを使って取り出したものを消す。archives は dir_for の場所。
+pub fn forget(archives: &Path) {
+    let dir = archives.join(UNLOCKED);
+    if store::exists(&dir)
+        && let Err(e) = store::remove_dir_all(&dir)
+    {
+        log::warn!("取り出したファイルを消せない: {}: {e}", dir.display());
+    }
+}
+
+/// アーカイブを読めなかった理由。
+#[derive(Debug)]
+pub enum Failed {
+    /// パスワードが要る。wrong は、渡したパスワードが違っていたか
+    Password {
+        wrong: bool,
+    },
+    Other(String),
+}
+
+impl From<String> for Failed {
+    fn from(message: String) -> Failed {
+        Failed::Other(message)
+    }
+}
+
+impl Failed {
+    fn of(e: ArchiveError, password: Option<&str>) -> Failed {
+        match e {
+            ArchiveError::Password => Failed::Password {
+                wrong: password.is_some(),
+            },
+            ArchiveError::Failed(message) => Failed::Other(message),
+        }
+    }
+}
+
+/// パスワードごとに置き場を分けるための名前。起動するたびに変わる。
+fn unlocked_key(path: &str, password: &str) -> String {
+    static SALT: OnceLock<[u8; 16]> = OnceLock::new();
+    let salt = SALT.get_or_init(|| uuid::Uuid::new_v4().into_bytes());
+    hex(&[salt, path.as_bytes(), password.as_bytes()])
+}
+
 fn hex(parts: &[&[u8]]) -> String {
     format!("{:016x}", thumb::fnv(parts))
 }
@@ -134,12 +181,16 @@ impl Entry {
     }
 
     pub fn ext(&self) -> String {
-        Path::new(self.name())
-            .extension()
-            .and_then(|x| x.to_str())
-            .unwrap_or_default()
-            .to_lowercase()
+        ext_of(&self.path)
     }
+}
+
+fn ext_of(path: &str) -> String {
+    Path::new(path.rsplit('/').next().unwrap_or(path))
+        .extension()
+        .and_then(|x| x.to_str())
+        .unwrap_or_default()
+        .to_lowercase()
 }
 
 /// ファイル名に使える形にする。使えない名前は、拡張子だけを残した名前にする。
@@ -200,7 +251,7 @@ fn trim(base: &Path, keep: &Path) {
         if total <= CAPACITY {
             break;
         }
-        if dir == keep {
+        if dir == keep || dir.ends_with(UNLOCKED) {
             continue;
         }
         match store::remove_dir_all(&dir) {
@@ -268,6 +319,8 @@ pub struct Place {
     pub ext: String,
     base: PathBuf,
     dir: PathBuf,
+    /// パスワードを使って取り出したものの置き場
+    unlocked: PathBuf,
 }
 
 impl Place {
@@ -279,20 +332,39 @@ impl Place {
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map_or(0, |d| d.as_millis());
         let version = hex(&[&stamp.to_le_bytes(), &m.len().to_le_bytes()]);
+        let name = format!("{}-{version}", hex(&[id.as_bytes()]));
+        let hidden = base.join(UNLOCKED);
+        let unlocked = hidden.join(&name);
         Ok(Place {
             src: src.to_owned(),
             ext: ext.to_owned(),
             base: base.to_owned(),
-            dir: base.join(format!("{}-{version}", hex(&[id.as_bytes()]))),
+            // パスワードを使って取り出したアーカイブなら、その中のものも残さない
+            dir: if src.starts_with(&hidden) {
+                unlocked.clone()
+            } else {
+                base.join(name)
+            },
+            unlocked,
         })
     }
 
-    fn entries_path(&self) -> PathBuf {
-        self.dir.join(ENTRIES)
+    fn dir_of(&self, encrypted: bool) -> &Path {
+        if encrypted { &self.unlocked } else { &self.dir }
     }
 
-    pub fn cached_entries(&self) -> Option<Vec<Entry>> {
-        let path = self.entries_path();
+    /// 目次の場所。password は、目次を読むのにも要ったときのもの。
+    fn entries_path(&self, password: Option<&str>) -> PathBuf {
+        match password {
+            Some(p) => self
+                .unlocked
+                .join(format!("{}.{ENTRIES}", unlocked_key("", p))),
+            None => self.dir.join(ENTRIES),
+        }
+    }
+
+    fn cached_entries(&self, password: Option<&str>) -> Option<Vec<Entry>> {
+        let path = self.entries_path(password);
         let list = serde_json::from_slice(&store::read(&path).ok()?).ok()?;
         if let Err(e) = store::set_modified(&path, SystemTime::now()) {
             log::warn!("使った時刻を残せない: {}: {e}", path.display());
@@ -301,15 +373,23 @@ impl Place {
     }
 
     /// 目次。一度読んだものは置き場から返す。
-    pub fn entries(&self, runner: &mut Runner) -> Result<Vec<Entry>, String> {
-        if let Some(list) = self.cached_entries() {
+    pub fn entries(
+        &self,
+        runner: &mut Runner,
+        password: Option<&str>,
+    ) -> Result<Vec<Entry>, Failed> {
+        if let Some(list) = self.cached_entries(None) {
+            return Ok(list);
+        }
+        if password.is_some()
+            && let Some(list) = self.cached_entries(password)
+        {
             return Ok(list);
         }
         let list = runner
-            .archive_entries(&self.ext, &self.src)
-            .ok_or_else(|| {
-                format!("「.{}」の内容を読み取れるプラグインがありません", self.ext)
-            })??;
+            .archive_entries(&self.ext, &self.src, password)
+            .ok_or_else(|| format!("「.{}」の内容を読み取れるプラグインがありません", self.ext))?
+            .map_err(|e| Failed::of(e, password))?;
         let stem = self
             .src
             .file_stem()
@@ -329,9 +409,10 @@ impl Place {
                 encrypted: e.encrypted,
             })
             .collect();
-        store::create_dir_all(&self.dir).map_err(io_error(&self.dir))?;
+        let dir = self.dir_of(password.is_some());
+        store::create_dir_all(dir).map_err(io_error(dir))?;
         let json = serde_json::to_vec(&list).map_err(|e| e.to_string())?;
-        library::write_file(&self.entries_path(), json)?;
+        library::write_file(&self.entries_path(password), json)?;
         Ok(list)
     }
 
@@ -356,20 +437,24 @@ impl Place {
             let key = hex(&[self.dir.as_os_str().as_encoded_bytes()]);
             return store::work_dir(&format!("{key}-{job}"));
         }
-        self.dir.join(WORK).join(job.to_string())
+        self.unlocked.join(WORK).join(job.to_string())
     }
 
     /// 取り出した実ファイルの場所。なければ取り出す。
-    pub fn extract(&self, runner: &mut Runner, e: &Entry, job: u32) -> Result<PathBuf, String> {
-        if e.encrypted {
-            return Err("パスワード付きのファイルは開けません".into());
-        }
+    pub fn extract(
+        &self,
+        runner: &mut Runner,
+        e: &Entry,
+        password: Option<&str>,
+        job: u32,
+    ) -> Result<PathBuf, Failed> {
+        let key = match password {
+            _ if !e.encrypted => hex(&[e.path.as_bytes()]),
+            Some(p) => unlocked_key(&e.path, p),
+            None => return Err(Failed::Password { wrong: false }),
+        };
         let name = safe_name(e);
-        let out = self
-            .dir
-            .join(FILES)
-            .join(hex(&[e.path.as_bytes()]))
-            .join(&name);
+        let out = self.dir_of(e.encrypted).join(FILES).join(key).join(&name);
         if store::is_file(&out) {
             return Ok(out);
         }
@@ -377,53 +462,70 @@ impl Place {
         let work = self.work_dir(job);
         store::create_dir_all(&work).map_err(io_error(&work))?;
         let tmp = work.join(&name);
-        let placed = fs::File::create(&tmp)
-            .map_err(io_error(&tmp))
-            .and_then(|_| {
-                if e.size == 0 {
-                    return Ok(());
-                }
-                runner.archive_extract(
-                    &self.ext,
-                    &self.src,
-                    &[ArchiveOut {
-                        path: e.inner_path(),
-                        file: tmp.clone(),
-                        size: e.size,
-                    }],
-                    None,
-                )
-            })
-            .and_then(|()| {
-                let parent = out.parent().ok_or("取り出し先が不正です")?;
-                store::create_dir_all(parent).map_err(io_error(parent))?;
-                match store::rename(&tmp, &out) {
-                    Err(_) if store::is_file(&out) => Ok(()),
-                    r => r.map_err(io_error(&out)),
-                }
-            });
+        let mut place = || -> Result<(), Failed> {
+            fs::File::create(&tmp).map_err(io_error(&tmp))?;
+            if e.size > 0 {
+                let outputs = [ArchiveOut {
+                    path: e.inner_path(),
+                    file: tmp.clone(),
+                    size: e.size,
+                }];
+                runner
+                    .archive_extract(&self.ext, &self.src, &outputs, password, None)
+                    .map_err(|err| Failed::of(err, password))?;
+            }
+            let parent = out
+                .parent()
+                .ok_or_else(|| "取り出し先が不正です".to_owned())?;
+            store::create_dir_all(parent).map_err(io_error(parent))?;
+            match store::rename(&tmp, &out) {
+                Err(_) if store::is_file(&out) => Ok(()),
+                r => Ok(r.map_err(io_error(&out))?),
+            }
+        };
+        let placed = place();
         let _ = store::remove_dir_all(&work);
         placed?;
         trim(&self.base, &self.dir);
         Ok(out)
     }
 
-    pub fn wave_path(&self, path: &str) -> PathBuf {
-        self.dir
+    fn wave_path(&self, path: &str, encrypted: bool) -> PathBuf {
+        self.dir_of(encrypted)
             .join(THUMBS)
             .join(format!("{}.wave", hex(&[path.as_bytes()])))
     }
 
+    /// 取り出したものの波形。まだなければ None。
+    pub fn wave(&self, path: &str) -> Option<Vec<u8>> {
+        [false, true]
+            .into_iter()
+            .find_map(|encrypted| store::read(&self.wave_path(path, encrypted)).ok())
+    }
+
+    /// 中の path のサムネイルの場所。まだなければ None。
+    pub fn shown_thumb(&self, path: &str, edge: u32, owner: &str) -> Option<PathBuf> {
+        [false, true].into_iter().find_map(|encrypted| {
+            self.files_of(path, encrypted, edge, owner)
+                .shown_file()
+                .map(Path::to_owned)
+        })
+    }
+
     /// owner はサムネイルを作るプラグインの ID とバージョン。更新されたら作り直す。
     pub fn thumb_files(&self, e: &Entry, edge: u32, owner: &str) -> ThumbFiles {
-        let dir = self.dir.join(THUMBS);
-        let made = format!("{}-{edge}", hex(&[e.path.as_bytes(), owner.as_bytes()]));
+        self.files_of(&e.path, e.encrypted, edge, owner)
+    }
+
+    fn files_of(&self, path: &str, encrypted: bool, edge: u32, owner: &str) -> ThumbFiles {
+        let dir = self.dir_of(encrypted).join(THUMBS);
+        let made = format!("{}-{edge}", hex(&[path.as_bytes(), owner.as_bytes()]));
         ThumbFiles {
             png: dir.join(format!("{made}.png")),
             none: dir.join(format!("{made}.none")),
             info: dir.join(format!("{made}.json")),
-            wave: self.wave_path(&e.path),
-            drawn: dir.join(format!("{}-{edge}.wave.png", hex(&[e.path.as_bytes()]))),
+            wave: self.wave_path(path, encrypted),
+            drawn: dir.join(format!("{}-{edge}.wave.png", hex(&[path.as_bytes()]))),
         }
     }
 

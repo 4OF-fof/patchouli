@@ -9,7 +9,7 @@ use base64::Engine;
 use serde_json::{Map, Value, json};
 
 use crate::ai::{embed, search};
-use crate::archive::api as archive;
+use crate::archive::{Failed, api as archive};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::cache::Rows;
 use crate::library::merge::Writer;
@@ -114,6 +114,18 @@ pub fn run(
             Ok(Value::Null)
         }
         "work.snapshot" => Ok(crate::work::snapshot(&at)),
+        m if m.starts_with("archive.") => archive_op(&at, m, p).map_err(|e| match e {
+            Failed::Password { wrong } => RpcError {
+                code: code::PASSWORD,
+                message: if wrong {
+                    "パスワードが正しくありません".into()
+                } else {
+                    "パスワードが必要です".into()
+                },
+                data: Some(json!({ "wrong": wrong })),
+            },
+            Failed::Other(e) => failed(e),
+        }),
         _ => {
             let purge = p.get("purgeTrashed").and_then(Value::as_bool) == Some(true);
             let (r, names) = trash::asking(purge, || library_op(&at, by.space, method, p));
@@ -145,6 +157,45 @@ fn each(p: &Value, mut f: impl FnMut(&Value) -> Result<Value, String>) -> Result
         out.push(f(&one)?);
     }
     Ok(json!(out))
+}
+
+fn archive_op(core: &Core, method: &str, p: &Value) -> Result<Value, Failed> {
+    let password = opt_text(p, "password").filter(|w| !w.is_empty());
+    match method {
+        "archive.entries" => Ok(json!(archive::archive_entries(
+            core,
+            text(p, "id")?,
+            password,
+            job(p)?
+        )?)),
+        "archive.extract" => Ok(json!(archive::archive_extract(
+            core,
+            text(p, "id")?,
+            text(p, "path")?,
+            password,
+            job(p)?
+        )?)),
+        "archive.text" => Ok(json!(archive::archive_text(
+            core,
+            text(p, "id")?,
+            text(p, "path")?
+        )?)),
+        "archive.waveform" => Ok(data(archive::archive_waveform(
+            core,
+            text(p, "id")?,
+            text(p, "path")?,
+        )?)),
+        "archive.thumbnails" => {
+            let paths = texts(p, "paths");
+            archive::archive_thumbs(core, text(p, "id")?, paths, password, job(p)?)?;
+            Ok(Value::Null)
+        }
+        "archive.stop" => {
+            archive::archive_stop(job(p)?);
+            Ok(Value::Null)
+        }
+        _ => Err(format!("操作「{method}」は存在しません").into()),
+    }
 }
 
 /// 1 つのライブラリの操作。core はそのライブラリに絞ったもの。space は頼んできた口の、項目の custom の名前空間。
@@ -238,35 +289,6 @@ fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value
             core,
             text(p, "url")?,
         )?)),
-        "archive.entries" => Ok(json!(archive::archive_entries(
-            core,
-            text(p, "id")?,
-            job(p)?
-        )?)),
-        "archive.extract" => Ok(json!(archive::archive_extract(
-            core,
-            text(p, "id")?,
-            text(p, "path")?,
-            job(p)?
-        )?)),
-        "archive.text" => Ok(json!(archive::archive_text(
-            core,
-            text(p, "id")?,
-            text(p, "path")?
-        )?)),
-        "archive.waveform" => Ok(data(archive::archive_waveform(
-            core,
-            text(p, "id")?,
-            text(p, "path")?,
-        )?)),
-        "archive.thumbnails" => {
-            archive::archive_thumbs(core, text(p, "id")?, texts(p, "paths"), job(p)?)?;
-            Ok(Value::Null)
-        }
-        "archive.stop" => {
-            archive::archive_stop(job(p)?);
-            Ok(Value::Null)
-        }
         "orphans.relink" => {
             let meta = PathBuf::from(text(p, "meta")?);
             lib::relink_meta(core, meta, text(p, "to")?)?;

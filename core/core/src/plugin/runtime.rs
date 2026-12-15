@@ -30,7 +30,22 @@ wasmtime::component::bindgen!({
 
 use patchouli::plugin::commands::{CommandArg, CommandOutput};
 use patchouli::plugin::types::{self, File};
-pub use patchouli::plugin::types::{ExcerptBudget, ExcerptMedia, ExcerptPart};
+pub use patchouli::plugin::types::{ArchiveError, ExcerptBudget, ExcerptMedia, ExcerptPart};
+
+impl From<String> for ArchiveError {
+    fn from(message: String) -> ArchiveError {
+        ArchiveError::Failed(message)
+    }
+}
+
+/// パスワードが要るのは失敗ではないので、プラグインのログに残さないよう None にする。
+fn opened<T>(r: Result<T, ArchiveError>) -> Result<Option<T>, String> {
+    match r {
+        Ok(v) => Ok(Some(v)),
+        Err(ArchiveError::Password) => Ok(None),
+        Err(ArchiveError::Failed(message)) => Err(message),
+    }
+}
 
 /// plugin.wit の package の版と合わせる。
 const WIT_VERSION: (u64, u64, u64) = (0, 23, 0);
@@ -1020,11 +1035,15 @@ impl Plugin {
         s: &mut Store<HostState>,
         fmt: &str,
         f: &File,
-    ) -> wasmtime::Result<Result<Vec<types::ArchiveEntry>, String>> {
-        let (r,): (Result<Vec<types::ArchiveEntry>, String>,) = self
-            .func::<(&str, &File), _>(s, Role::Archive, "entries")?
-            .call(&mut *s, (fmt, f))?;
-        Ok(r.and_then(|l| within(l.iter().map(|e| e.path.len()).sum()).map(|()| l)))
+        password: Option<&str>,
+    ) -> wasmtime::Result<Result<Vec<types::ArchiveEntry>, ArchiveError>> {
+        let (r,): (Result<Vec<types::ArchiveEntry>, ArchiveError>,) = self
+            .func::<(&str, &File, Option<&str>), _>(s, Role::Archive, "entries")?
+            .call(&mut *s, (fmt, f, password))?;
+        Ok(r.and_then(|l| {
+            within(l.iter().map(|e| e.path.len()).sum())?;
+            Ok(l)
+        }))
     }
 
     fn call_extract(
@@ -1033,10 +1052,15 @@ impl Plugin {
         fmt: &str,
         f: &File,
         outputs: &[types::ArchiveOutput],
-    ) -> wasmtime::Result<Result<(), String>> {
+        password: Option<&str>,
+    ) -> wasmtime::Result<Result<(), ArchiveError>> {
         let (r,) = self
-            .func::<(&str, &File, &[types::ArchiveOutput]), _>(s, Role::Archive, "extract")?
-            .call(&mut *s, (fmt, f, outputs))?;
+            .func::<(&str, &File, &[types::ArchiveOutput], Option<&str>), _>(
+                s,
+                Role::Archive,
+                "extract",
+            )?
+            .call(&mut *s, (fmt, f, outputs, password))?;
         Ok(r)
     }
 
@@ -1483,11 +1507,15 @@ impl Runner {
         &mut self,
         ext: &str,
         path: &Path,
-    ) -> Option<Result<Vec<types::ArchiveEntry>, String>> {
+        password: Option<&str>,
+    ) -> Option<Result<Vec<types::ArchiveEntry>, ArchiveError>> {
         let r = self.call(ext, Part::Archive, path, LARGE_MEMORY, |p, s, fmt, file| {
-            p.call_entries(s, fmt, &file)
+            p.call_entries(s, fmt, &file, password).map(opened)
         })?;
-        Some(r.and_then(|x| x))
+        Some(match r.and_then(|x| x) {
+            Ok(list) => list.ok_or(ArchiveError::Password),
+            Err(message) => Err(message.into()),
+        })
     }
 
     /// outputs を空のファイルへ取り出す。書ききったものから順に finished へ outputs の番号を送る。
@@ -1496,8 +1524,9 @@ impl Runner {
         ext: &str,
         path: &Path,
         outputs: &[ArchiveOut],
+        password: Option<&str>,
         finished: Option<SyncSender<usize>>,
-    ) -> Result<(), String> {
+    ) -> Result<(), ArchiveError> {
         let (i, format) = self
             .reg
             .slot(ext, Part::Archive)
@@ -1519,17 +1548,19 @@ impl Runner {
                     file,
                 })
                 .collect();
-            p.call_extract(s, &format, &archive, &targets)
+            p.call_extract(s, &format, &archive, &targets, password)
+                .map(opened)
         });
         let st = self.store.data_mut();
         st.finished = None;
         let left = std::mem::take(&mut st.outputs);
-        r??;
+        r??.ok_or(ArchiveError::Password)?;
         if left.values().any(|&n| n != 0) {
             return Err(format!(
                 "プラグイン「{}」によるファイルの展開が途中で終了しました",
                 self.reg.plugins[i].manifest.id
-            ));
+            )
+            .into());
         }
         Ok(())
     }

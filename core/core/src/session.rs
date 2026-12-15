@@ -95,12 +95,16 @@ pub fn close(core: &Core, limit: Duration) -> bool {
     if !background::halt(core, Scene::Library, limit) {
         return false;
     }
-    if let Some(s) = core.current().lock().take() {
+    let archives = core.current().lock().take().map(|s| {
         s.plugins.stop();
-    }
+        s.archives
+    });
     // 閉じる前に始まったものを止めて待つ。閉じたあとは、新しく始まらない
     if !background::halt(core, Scene::Library, limit) {
         log::warn!("裏の処理が終わらないまま、ライブラリを閉じる");
+    }
+    if let Some(archives) = archives {
+        crate::archive::forget(&archives);
     }
     true
 }

@@ -142,6 +142,7 @@ fn open_at(_: &Opening, core: &Core, root: &Path, full: bool) -> Result<(), Stri
     store::create_dir_all(&thumbs).map_err(|e| format!("{}: {e}", thumbs.display()))?;
     let archives = archive::dir_for(&cache_dir, &root);
     store::create_dir_all(&archives).map_err(|e| format!("{}: {e}", archives.display()))?;
+    archive::forget(&archives);
     let (lib, mut opened, checking) =
         match Library::cached(&root, Arc::clone(&plugins), Arc::clone(&cache)) {
             Some((lib, opened)) => (lib, opened, true),

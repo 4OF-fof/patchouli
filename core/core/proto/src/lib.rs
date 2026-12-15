@@ -92,6 +92,8 @@ pub mod code {
     pub const CONFIRM: i64 = -32003;
     /// ライブラリが開いていない・秘匿ライブラリが閉じている
     pub const CLOSED: i64 = -32004;
+    /// パスワードが要る。data の wrong は、渡したパスワードが違っていたか
+    pub const PASSWORD: i64 = -32005;
 }
 
 /// 許せる権限。「対象.操作」で書く。並びは窓に出す順。

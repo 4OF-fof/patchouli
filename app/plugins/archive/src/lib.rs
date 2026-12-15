@@ -21,16 +21,54 @@ use std::io::{self, BufWriter, Cursor, Read};
 
 use exports::patchouli::plugin as role;
 use patchouli::plugin::host;
-use patchouli::plugin::types::{ArchiveEntry, ArchiveOutput, File};
-use rars::{ArchiveReadOptions, ExtractionDecision};
+use patchouli::plugin::types::{ArchiveEntry, ArchiveError, ArchiveOutput, File};
+use rars::{ArchiveReadOptions, ErrorKind, ExtractionDecision};
 use sevenz_rust2::{ArchiveReader, EntryDecision, Password};
 use source::{Output, Source, Zstd};
 use tar::EntryType;
-use zip::ZipArchive;
+use zip::result::ZipError;
+use zip::{ZipArchive, ZipReadOptions};
 
 const CHUNK: usize = 1 << 20;
 const HEAD: u32 = 512;
-const NEED_PASSWORD: &str = "パスワード付きのアーカイブは開けません";
+
+type Outcome<T> = Result<T, ArchiveError>;
+
+impl From<String> for ArchiveError {
+    fn from(message: String) -> ArchiveError {
+        ArchiveError::Failed(message)
+    }
+}
+
+impl From<ZipError> for ArchiveError {
+    fn from(e: ZipError) -> ArchiveError {
+        match e {
+            ZipError::InvalidPassword
+            | ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED) => ArchiveError::Password,
+            e => ArchiveError::Failed(e.to_string()),
+        }
+    }
+}
+
+impl From<sevenz_rust2::Error> for ArchiveError {
+    fn from(e: sevenz_rust2::Error) -> ArchiveError {
+        match e {
+            sevenz_rust2::Error::PasswordRequired | sevenz_rust2::Error::MaybeBadPassword(_) => {
+                ArchiveError::Password
+            }
+            e => ArchiveError::Failed(e.to_string()),
+        }
+    }
+}
+
+impl From<rars::Error> for ArchiveError {
+    fn from(e: rars::Error) -> ArchiveError {
+        match e.kind() {
+            ErrorKind::PasswordRequired | ErrorKind::BadPassword => ArchiveError::Password,
+            _ => ArchiveError::Failed(e.to_string()),
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Stream {
@@ -82,23 +120,6 @@ fn kind_of(format: &str, f: &File) -> Result<Kind, String> {
 
 fn text(e: impl Display) -> String {
     e.to_string()
-}
-
-fn seven_error(e: sevenz_rust2::Error) -> String {
-    match e {
-        sevenz_rust2::Error::PasswordRequired => NEED_PASSWORD.into(),
-        sevenz_rust2::Error::UnsupportedCompressionMethod(m) if m.contains("AES") => {
-            NEED_PASSWORD.into()
-        }
-        e => e.to_string(),
-    }
-}
-
-fn rar_error(e: rars::Error) -> String {
-    match e {
-        rars::Error::NeedPassword | rars::Error::FeatureDisabled { .. } => NEED_PASSWORD.into(),
-        e => e.to_string(),
-    }
 }
 
 /// 名前のバイト列を文字列にする。UTF-8 でなければ Shift_JIS として読む。
@@ -154,7 +175,8 @@ impl Wanted {
     }
 }
 
-fn copy(r: &mut dyn Read, out: &File) -> Result<(), String> {
+/// 違うパスワードで復号した中身は、開けても途中で読めなくなる。
+fn copy(r: &mut dyn Read, out: &File, encrypted: bool) -> Outcome<()> {
     let mut buf = vec![0; CHUNK];
     loop {
         let mut n = 0;
@@ -163,7 +185,8 @@ fn copy(r: &mut dyn Read, out: &File) -> Result<(), String> {
                 Ok(0) => break,
                 Ok(k) => n += k,
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(e) => return Err(e.to_string()),
+                Err(_) if encrypted => return Err(ArchiveError::Password),
+                Err(e) => return Err(text(e).into()),
             }
         }
         if n > 0 {
@@ -175,10 +198,10 @@ fn copy(r: &mut dyn Read, out: &File) -> Result<(), String> {
     }
 }
 
-fn zip_entries(f: &File, list: &mut Listing) -> Result<(), String> {
-    let mut a = ZipArchive::new(Source::new(f)).map_err(text)?;
+fn zip_entries(f: &File, list: &mut Listing) -> Outcome<()> {
+    let mut a = ZipArchive::new(Source::new(f))?;
     for i in 0..a.len() {
-        let e = a.by_index_raw(i).map_err(text)?;
+        let e = a.by_index_raw(i)?;
         if !e.is_dir() && !e.is_symlink() {
             list.add(&name_of(e.name_raw()), e.size(), e.encrypted());
         }
@@ -186,28 +209,33 @@ fn zip_entries(f: &File, list: &mut Listing) -> Result<(), String> {
     Ok(())
 }
 
-fn zip_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
-    let mut a = ZipArchive::new(Source::new(f)).map_err(text)?;
+fn zip_extract(f: &File, wanted: &mut Wanted, password: Option<&[u8]>) -> Outcome<()> {
+    let mut a = ZipArchive::new(Source::new(f))?;
     for i in 0..a.len() {
         if wanted.done() {
             break;
         }
-        let name = {
-            let e = a.by_index_raw(i).map_err(text)?;
+        let (name, encrypted) = {
+            let e = a.by_index_raw(i)?;
             if e.is_dir() || e.is_symlink() {
                 continue;
             }
-            name_of(e.name_raw())
+            (name_of(e.name_raw()), e.encrypted())
         };
         if let Some(out) = wanted.take(&name) {
-            copy(&mut a.by_index(i).map_err(text)?, &out)?;
+            let options = ZipReadOptions::new().password(password.filter(|_| encrypted));
+            copy(&mut a.by_index_with_options(i, options)?, &out, encrypted)?;
         }
     }
     Ok(())
 }
 
-fn seven_entries(f: &File, list: &mut Listing) -> Result<(), String> {
-    let r = ArchiveReader::new(Source::new(f), Password::empty()).map_err(seven_error)?;
+fn seven_password(password: Option<&str>) -> Password {
+    password.map_or_else(Password::empty, Password::from)
+}
+
+fn seven_entries(f: &File, list: &mut Listing, password: Option<&str>) -> Outcome<()> {
+    let r = ArchiveReader::new(Source::new(f), seven_password(password))?;
     let a = r.archive();
     for (i, e) in a.files.iter().enumerate() {
         if !e.is_directory && !e.is_anti_item {
@@ -217,31 +245,37 @@ fn seven_entries(f: &File, list: &mut Listing) -> Result<(), String> {
     Ok(())
 }
 
-fn seven_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
-    let mut r = ArchiveReader::new(Source::new(f), Password::empty()).map_err(seven_error)?;
+fn seven_extract(f: &File, wanted: &mut Wanted, password: Option<&str>) -> Outcome<()> {
+    let mut r = ArchiveReader::new(Source::new(f), seven_password(password))?;
     let a = r.archive();
     let mut left = vec![0usize; a.blocks.len()];
     let mut seen = HashSet::new();
     // 同じ名前のファイルが別のブロックにもあることがあるので、名前でなく a.files の中のアドレスで見分ける
     let mut marks = HashMap::new();
-    for (e, &block) in a.files.iter().zip(&a.stream_map.file_block_index) {
+    for (i, (e, &block)) in a
+        .files
+        .iter()
+        .zip(&a.stream_map.file_block_index)
+        .enumerate()
+    {
         let take = !e.is_directory
             && !e.is_anti_item
             && clean(&e.name).is_some_and(|p| wanted.0.contains_key(&p) && seen.insert(p));
         if take && let Some(b) = block {
             left[b] += 1;
         }
-        marks.insert(std::ptr::from_ref(e).addr(), (block, take));
+        let encrypted = a.is_file_encrypted(i);
+        marks.insert(std::ptr::from_ref(e).addr(), (block, take, encrypted));
     }
     let mut failed = None;
     r.for_each_entries_with_decision(|e, data| {
-        let (block, take) = marks
+        let (block, take, encrypted) = marks
             .get(&std::ptr::from_ref(e).addr())
             .copied()
             .unwrap_or_default();
         if take && let Some(out) = wanted.take(&e.name) {
-            if let Err(message) = copy(data, &out) {
-                failed = Some(message);
+            if let Err(e) = copy(data, &out, encrypted) {
+                failed = Some(e);
                 return Ok(EntryDecision::Stop);
             }
             if let Some(b) = block {
@@ -255,13 +289,16 @@ fn seven_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
         } else {
             EntryDecision::Continue
         })
-    })
-    .map_err(seven_error)?;
+    })?;
     failed.map_or(Ok(()), Err)
 }
 
-fn rar_entries(f: &File, list: &mut Listing) -> Result<(), String> {
-    let a = rars::ArchiveReader::read_reader(Source::new(f)).map_err(rar_error)?;
+fn rar_options(password: Option<&[u8]>) -> ArchiveReadOptions<'_> {
+    ArchiveReadOptions::with_optional_password(password)
+}
+
+fn rar_entries(f: &File, list: &mut Listing, password: Option<&[u8]>) -> Outcome<()> {
+    let a = rars::ArchiveReader::read_reader_with_options(Source::new(f), rar_options(password))?;
     for m in a.members() {
         let meta = &m.meta;
         if !meta.is_directory
@@ -275,11 +312,11 @@ fn rar_entries(f: &File, list: &mut Listing) -> Result<(), String> {
     Ok(())
 }
 
-fn rar_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
-    let a = rars::ArchiveReader::read_reader(Source::new(f)).map_err(rar_error)?;
+fn rar_extract(f: &File, wanted: &mut Wanted, password: Option<&[u8]>) -> Outcome<()> {
+    let a = rars::ArchiveReader::read_reader_with_options(Source::new(f), rar_options(password))?;
     // ソリッドのアーカイブは前のファイルの続きとして圧縮してあるので、読み飛ばせない
     let solid = matches!(a, rars::Archive::Rar13(_)) || a.members().any(|m| m.is_solid());
-    a.extract_with_control(ArchiveReadOptions::new(), |m| {
+    a.extract_with_control(rar_options(password), |m| {
         Ok(if wanted.done() {
             ExtractionDecision::Stop
         } else if m.meta.is_directory
@@ -295,8 +332,7 @@ fn rar_extract(f: &File, wanted: &mut Wanted) -> Result<(), String> {
         } else {
             ExtractionDecision::Skip
         })
-    })
-    .map_err(rar_error)?;
+    })?;
     Ok(())
 }
 
@@ -318,7 +354,7 @@ fn tar_entries(r: impl Read, list: &mut Listing) -> Result<(), String> {
     Ok(())
 }
 
-fn tar_extract(r: impl Read, wanted: &mut Wanted) -> Result<(), String> {
+fn tar_extract(r: impl Read, wanted: &mut Wanted) -> Outcome<()> {
     let mut a = tar::Archive::new(r);
     for e in a.entries().map_err(text)? {
         if wanted.done() {
@@ -329,7 +365,7 @@ fn tar_extract(r: impl Read, wanted: &mut Wanted) -> Result<(), String> {
             continue;
         }
         if let Some(out) = wanted.take(&name_of(&e.path_bytes())) {
-            copy(&mut e, &out)?;
+            copy(&mut e, &out, false)?;
         }
     }
     Ok(())
@@ -378,18 +414,13 @@ fn stream_entries(
     Ok(())
 }
 
-fn stream_extract(
-    format: &str,
-    stream: Stream,
-    f: &File,
-    wanted: &mut Wanted,
-) -> Result<(), String> {
+fn stream_extract(format: &str, stream: Stream, f: &File, wanted: &mut Wanted) -> Outcome<()> {
     let (tar, mut r) = opened(format, stream, f)?;
     if tar {
         return tar_extract(r, wanted);
     }
     match wanted.0.remove("") {
-        Some(out) => copy(&mut r, &out),
+        Some(out) => copy(&mut r, &out, false),
         None => Ok(()),
     }
 }
@@ -397,24 +428,31 @@ fn stream_extract(
 struct Plugin;
 
 impl role::archive::Guest for Plugin {
-    fn entries(format: String, f: File) -> Result<Vec<ArchiveEntry>, String> {
+    fn entries(format: String, f: File, password: Option<String>) -> Outcome<Vec<ArchiveEntry>> {
         let mut list = Listing::default();
+        let password = password.as_deref();
         match kind_of(&format, &f)? {
             Kind::Zip => zip_entries(&f, &mut list)?,
-            Kind::SevenZ => seven_entries(&f, &mut list)?,
-            Kind::Rar => rar_entries(&f, &mut list)?,
+            Kind::SevenZ => seven_entries(&f, &mut list, password)?,
+            Kind::Rar => rar_entries(&f, &mut list, password.map(str::as_bytes))?,
             Kind::Tar => tar_entries(Source::new(&f), &mut list)?,
             Kind::Stream(s) => stream_entries(&format, s, &f, &mut list)?,
         }
         Ok(list.out)
     }
 
-    fn extract(format: String, f: File, outputs: Vec<ArchiveOutput>) -> Result<(), String> {
+    fn extract(
+        format: String,
+        f: File,
+        outputs: Vec<ArchiveOutput>,
+        password: Option<String>,
+    ) -> Outcome<()> {
         let mut wanted = Wanted::new(outputs);
+        let password = password.as_deref();
         match kind_of(&format, &f)? {
-            Kind::Zip => zip_extract(&f, &mut wanted),
-            Kind::SevenZ => seven_extract(&f, &mut wanted),
-            Kind::Rar => rar_extract(&f, &mut wanted),
+            Kind::Zip => zip_extract(&f, &mut wanted, password.map(str::as_bytes)),
+            Kind::SevenZ => seven_extract(&f, &mut wanted, password),
+            Kind::Rar => rar_extract(&f, &mut wanted, password.map(str::as_bytes)),
             Kind::Tar => tar_extract(Source::new(&f), &mut wanted),
             Kind::Stream(s) => stream_extract(&format, s, &f, &mut wanted),
         }

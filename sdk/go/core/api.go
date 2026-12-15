@@ -132,6 +132,33 @@ type Changed struct {
 	} `json:"details"`
 }
 
+// ArchiveEntry はアーカイブの中のファイル。Executable は OS がそのまま実行する形式か
+type ArchiveEntry struct {
+	Path       string `json:"path"`
+	Size       int64  `json:"size"`
+	Encrypted  bool   `json:"encrypted"`
+	Executable bool   `json:"executable"`
+}
+
+type Extracted struct {
+	ID       string `json:"id"`
+	FilePath string `json:"filePath"`
+}
+
+// ArchiveThumb はアーカイブの中のファイルのサムネイル。Thumb が空なら作れなかった
+type ArchiveThumb struct {
+	Job       uint32 `json:"job"`
+	ID        string `json:"id"`
+	Path      string `json:"path"`
+	Thumb     string `json:"thumb"`
+	ThumbPath string `json:"thumbPath"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	Wave      bool   `json:"wave"`
+	Fit       string `json:"fit"`
+	Media     string `json:"media"`
+}
+
 type Thumbnail struct {
 	ID            string       `json:"id"`
 	Thumb         string       `json:"thumb"`
@@ -144,6 +171,9 @@ type Thumbnail struct {
 	Ext           string       `json:"ext"`
 	Fit           string       `json:"fit"`
 	Media         string       `json:"media"`
+
+	// Archive はアーカイブの中のファイルの知らせ。このときほかの欄は空
+	Archive *ArchiveThumb `json:"archive"`
 }
 
 type Trashed struct {
@@ -195,6 +225,19 @@ func ConfirmOf(err error) (Confirm, bool) {
 		return c, false
 	}
 	return c, true
+}
+
+// PasswordOf は err がアーカイブのパスワードを求めるものか。wrong は、渡したパスワードが違っていたか。
+func PasswordOf(err error) (wrong, ok bool) {
+	e, is := err.(*Error)
+	if !is || e.Code != CodePassword {
+		return false, false
+	}
+	var d struct {
+		Wrong bool `json:"wrong"`
+	}
+	_ = json.Unmarshal(e.Data, &d)
+	return d.Wrong, true
 }
 
 func ContentURL(base, library, id, part, version string) string {

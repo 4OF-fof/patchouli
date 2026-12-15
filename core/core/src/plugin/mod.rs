@@ -21,8 +21,8 @@ use serde_json::Value;
 use crate::library::shortcut;
 use record::{Record, Source, Stored};
 pub use runtime::{
-    ArchiveOut, Detailed, ExcerptBudget, ExcerptMedia, ExcerptPart, Inspected, Row, Runner,
-    Runners, ViewOut, read, set_compiled_dir,
+    ArchiveError, ArchiveOut, Detailed, ExcerptBudget, ExcerptMedia, ExcerptPart, Inspected, Row,
+    Runner, Runners, ViewOut, read, set_compiled_dir,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

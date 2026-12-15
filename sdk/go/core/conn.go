@@ -30,6 +30,7 @@ const (
 	CodeProtocol = -32002
 	CodeConfirm  = -32003
 	CodeClosed   = -32004
+	CodePassword = -32005
 )
 
 func IsCode(err error, code int64) bool {

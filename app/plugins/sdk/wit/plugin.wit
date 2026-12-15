@@ -124,6 +124,14 @@ interface types {
     /// 書き出す先。host の write で書く。
     file: file,
   }
+
+  /// アーカイブを読めなかった理由。
+  variant archive-error {
+    /// パスワードが要るか、渡されたパスワードが違う。アプリが利用者に入力を求める。
+    password,
+    failed(string),
+  }
+
   /// 設定の値。choice の設定は、選んだものの value を text で持つ。
   variant setting-value {
     toggle(bool),
@@ -306,13 +314,13 @@ interface waveform {
 
 /// アーカイブの中身。export すると、アプリがフォルダのように開く。
 interface archive {
-  use types.{file, archive-entry, archive-output};
+  use types.{file, archive-entry, archive-output, archive-error};
 
-  /// 中のファイルの一覧。フォルダは path からアプリが作る。
-  entries: func(format: string, f: file) -> result<list<archive-entry>, string>;
+  /// 中のファイルの一覧。フォルダは path からアプリが作る。password は利用者が入力したもの。
+  entries: func(format: string, f: file, password: option<string>) -> result<list<archive-entry>, archive-error>;
 
   /// outputs のファイルを取り出す。順番はプラグインが決め、1 つ書ききってから次のファイルに移る。
-  extract: func(format: string, f: file, outputs: list<archive-output>) -> result<_, string>;
+  extract: func(format: string, f: file, outputs: list<archive-output>, password: option<string>) -> result<_, archive-error>;
 }
 
 /// URL のサムネイル。plugin.json の item の links のホストの URL を渡す。

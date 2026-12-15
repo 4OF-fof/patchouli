@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde::Serialize;
 
-use super::{Entry, Place, Shown, ThumbFiles, is_executable};
+use super::{Entry, Failed, Place, Shown, ThumbFiles, ext_of, is_executable};
 use crate::Core;
 use crate::library::{content_version, shortcut};
 use crate::plugin::{By, Fit, Media, Part, Registry, Runner};
@@ -67,7 +67,7 @@ fn runner_of(plugins: &Arc<Registry>, stop: Arc<AtomicBool>) -> Runner {
 }
 
 /// 止められる長い処理を動かす。
-fn working<T>(job: u32, f: impl FnOnce(Arc<AtomicBool>) -> Result<T, String>) -> Result<T, String> {
+fn working<T>(job: u32, f: impl FnOnce(Arc<AtomicBool>) -> Result<T, Failed>) -> Result<T, Failed> {
     let r = f(job_flag(job));
     end_job(job);
     r
@@ -80,11 +80,17 @@ pub struct Listed {
     executable: bool,
 }
 
-pub fn archive_entries(core: &Core, id: String, job: u32) -> Result<Vec<Listed>, String> {
+pub fn archive_entries(
+    core: &Core,
+    id: String,
+    password: Option<String>,
+    job: u32,
+) -> Result<Vec<Listed>, Failed> {
     let cur = core.current();
     let o = open(cur, &id)?;
     let list = working(job, |stop| {
-        o.place.entries(&mut runner_of(&o.plugins, stop))
+        o.place
+            .entries(&mut runner_of(&o.plugins, stop), password.as_deref())
     })?;
     Ok(list
         .into_iter()
@@ -107,21 +113,23 @@ pub fn archive_extract(
     core: &Core,
     id: String,
     path: String,
+    password: Option<String>,
     job: u32,
-) -> Result<Extracted, String> {
+) -> Result<Extracted, Failed> {
     let cur = core.current();
     let o = open(cur, &id)?;
     let inner = format!("{id}!{path}");
+    let password = password.as_deref();
     let (file, info) = working(job, |stop| {
         let mut runner = runner_of(&o.plugins, stop);
-        let entries = o.place.entries(&mut runner)?;
+        let entries = o.place.entries(&mut runner, password)?;
         let entry = entries
             .iter()
             .find(|e| e.path == path)
             .ok_or_else(|| format!("「{path}」がアーカイブの中に見つかりません"))?;
         let owner = o.plugins.thumb_version(&entry.ext()).unwrap_or_default();
         let info = o.place.thumb_files(entry, thumb::edge(), &owner).info();
-        Ok((o.place.extract(&mut runner, entry, job)?, info))
+        Ok((o.place.extract(&mut runner, entry, password, job)?, info))
     })?;
     let cur = core.current();
     with_session(cur, |s| {
@@ -137,17 +145,8 @@ pub fn archive_extract(
 /// アーカイブ id の中の path のサムネイルの場所。まだ作っていなければ None。
 pub fn entry_thumb(core: &Core, id: &str, path: &str) -> Result<Option<PathBuf>, String> {
     let o = open(core.current(), id)?;
-    let Some(entries) = o.place.cached_entries() else {
-        return Ok(None);
-    };
-    let Some(e) = entries.iter().find(|e| e.path == path) else {
-        return Ok(None);
-    };
-    let owner = o.plugins.thumb_version(&e.ext()).unwrap_or_default();
-    Ok(o.place
-        .thumb_files(e, thumb::edge(), &owner)
-        .shown_file()
-        .map(Path::to_owned))
+    let owner = o.plugins.thumb_version(&ext_of(path)).unwrap_or_default();
+    Ok(o.place.shown_thumb(path, thumb::edge(), &owner))
 }
 
 /// 取り出し済みのファイルを文字列として読む。
@@ -161,7 +160,7 @@ pub fn archive_text(core: &Core, id: String, path: String) -> Result<String, Str
 pub fn archive_waveform(core: &Core, id: String, path: String) -> Result<Vec<u8>, String> {
     let cur = core.current();
     let place = open(cur, &id)?.place;
-    Ok(store::read(&place.wave_path(&path)).unwrap_or_default())
+    Ok(place.wave(&path).unwrap_or_default())
 }
 
 #[derive(Clone, Serialize)]
@@ -269,13 +268,21 @@ fn make_wave(runner: &mut Runner, plugins: &Registry, t: &Target) {
     }
 }
 
-/// paths のサムネイルと波形を作り、できたものから archive-thumbnail で知らせる。
-pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> Result<(), String> {
+/// paths のサムネイルと波形を作り、できたものから thumbnail で知らせる。
+/// パスワードの付いたものは、password がなければ飛ばす。
+pub fn archive_thumbs(
+    core: &Core,
+    id: String,
+    paths: Vec<String>,
+    password: Option<String>,
+    job: u32,
+) -> Result<(), Failed> {
     let cur = core.current();
     let o = open(cur, &id)?;
+    let password = password.as_deref();
     working(job, |stop| {
         let mut runner = runner_of(&o.plugins, Arc::clone(&stop));
-        let entries = o.place.entries(&mut runner)?;
+        let entries = o.place.entries(&mut runner, password)?;
         let by_path: HashMap<&str, &Entry> = entries.iter().map(|e| (e.path.as_str(), e)).collect();
         let edge = thumb::edge();
         let mut missing: Vec<(&Entry, Needs, ThumbFiles)> = Vec::new();
@@ -286,7 +293,7 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
             let ext = e.ext();
             let by = |part| ext != shortcut::EXT && o.plugins.handles(&ext, part) == Some(By::Wasm);
             let (wasm, waves) = (by(Part::Thumbnail), by(Part::Waveform));
-            if e.encrypted || !(wasm || waves) {
+            if (e.encrypted && password.is_none()) || !(wasm || waves) {
                 continue;
             }
             if e.size == 0 || e.size > THUMB_SOURCE_MAX {
@@ -363,13 +370,19 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                 }
             })
         };
-        let r = runner.archive_extract(&o.place.ext, &o.place.src, &outputs, Some(finished));
+        let r = runner.archive_extract(
+            &o.place.ext,
+            &o.place.src,
+            &outputs,
+            password,
+            Some(finished),
+        );
         let _ = maker.join();
         o.place.end_work(job);
         if stop.load(Ordering::Relaxed) {
             return Ok(());
         }
-        r
+        r.map_err(|e| Failed::of(e, password))
     })
 }
 

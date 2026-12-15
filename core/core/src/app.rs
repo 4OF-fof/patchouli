@@ -49,10 +49,17 @@ struct Inner {
 }
 
 impl Core {
-    /// コアを終える前に呼ぶ。開いているノートを書き出し、裏の処理を止めて limit まで待ち、モデルとストアを閉じる。
+    /// コアを終える前に呼ぶ。開いているノートを書き出し、裏の処理を止めて limit まで待ち、
+    /// パスワードを使って取り出したものを消して、モデルとストアを閉じる。
     pub fn shutdown(&self, limit: Duration) {
         crate::notes::flush(&self.whole());
         crate::background::halt(self, Scene::Exit, limit);
+        for at in self.libraries() {
+            let archives = at.current().lock().as_ref().map(|s| s.archives.clone());
+            if let Some(dir) = archives {
+                crate::archive::forget(&dir);
+            }
+        }
         crate::ai::embed::shutdown();
         crate::store::shutdown();
     }

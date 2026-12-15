@@ -104,6 +104,12 @@ const JOB: Param = need(
     Kind::Int,
     "処理の番号。archive.stop で止めるときに使う",
 );
+const PASSWORD: Param = opt(
+    "password",
+    "password",
+    Kind::Str,
+    "アーカイブのパスワード。要るときと違うときは -32005 で失敗します",
+);
 const META: Param = need("meta", "meta", Kind::Str, "持ち主のいない .meta のパス");
 const TAGS: Param = opt("tags", "tag", Kind::List, "付けるタグ");
 const URL: Param = opt(
@@ -587,7 +593,7 @@ pub const OPS: &[Op] = &[
         permission: "asset.read",
         reach: Reach::Library,
         summary: "アーカイブの中のものの一覧",
-        params: &[ID, JOB],
+        params: &[ID, PASSWORD, JOB],
     },
     Op {
         method: "archive.extract",
@@ -595,7 +601,7 @@ pub const OPS: &[Op] = &[
         permission: "asset.read",
         reach: Reach::Library,
         summary: "アーカイブの中のものを取り出し、ID とパスを返す",
-        params: &[ID, ENTRY, JOB],
+        params: &[ID, ENTRY, PASSWORD, JOB],
     },
     Op {
         method: "archive.text",
@@ -622,6 +628,7 @@ pub const OPS: &[Op] = &[
         params: &[
             ID,
             need("paths", "path", Kind::List, "アーカイブの中のパス"),
+            PASSWORD,
             JOB,
         ],
     },
