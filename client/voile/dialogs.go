@@ -44,8 +44,7 @@ var (
 	dlgLabel = s.Of(s.FontSize(fsMeta), s.FontWeight(s.Medium), s.TextColor(cInk2))
 	dlgFoot  = s.Of(rowC, s.Gap(8), s.Justify(s.End), s.Padding(4, 0, 0))
 	pickRow  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(8), s.Padding(0, 8), s.Radius(rMd),
-		s.FontSize(fsControl), s.TextColor(cInk2), s.Cursor(s.CursorPointer), oneLine,
-		s.Hover(s.Background(cHover), s.TextColor(cInk)))
+		s.FontSize(fsControl), s.TextColor(cInk2), pressFace, oneLine)
 	checkBox = s.Of(s.Width(16), s.Height(16), s.Radius(rSm), center, s.NoShrink(true), s.FontSize(12),
 		s.BorderWidth(1), s.BorderColor(cLineStrong), s.TextColor(cPaper))
 	checkBoxOn = s.Of(s.Background(cAccent), s.BorderColor(cAccent))
@@ -191,7 +190,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 	})
 	ui.Row().Style(dlgFoot).Children(func() {
 		ui.Row().Style(rowC, s.Gap(4), s.Height(hControl), s.Padding(0, 8), s.Radius(rMd), s.FontSize(fsControl), s.TextColor(cInk2),
-			s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover))).OnClick(func() { making.Set(!making.Peek()) }).Children(func() {
+			pressFace).OnClick(func() { making.Set(!making.Peek()) }).Children(func() {
 			ui.Icon(icPlus).Style(s.FontSize(13))
 			ui.Text("新しいフォルダ…")
 		})
@@ -318,7 +317,7 @@ func (a *App) batchRenameDialog(items []*Item, panel ui.Element) {
 		ui.Row().Style(rowC, s.Gap(6)).Children(func() {
 			ui.Text("挿入").Style(s.FontSize(fsTiny), s.TextColor(cMuted))
 			for _, tok := range []string{tokNumber, tokName} {
-				ui.Row().Style(tagChip, s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover))).OnClick(func() {
+				ui.Row().Style(tagChip, pressFace).OnClick(func() {
 					st, en := in.TextSelection()
 					in.ReplaceText(st, en, tok)
 					in.Focus()

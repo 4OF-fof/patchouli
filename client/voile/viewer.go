@@ -515,10 +515,9 @@ func (a *App) details(id string) {
 }
 
 var (
-	chipX = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.TextColor(cTagInk), s.Opacity(0.6), s.Cursor(s.CursorPointer),
-		s.Hover(s.Opacity(1), s.Background(cHover)))
+	chipX   = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.TextColor(cTagInk), s.Opacity(0.6), pressPart, s.Hover(s.Opacity(1)))
 	addChip = s.Of(rowC, s.Height(24), s.Gap(3), s.Padding(0, 8), s.Radius(rSm), s.FontSize(fsMeta), s.TextColor(cMuted),
-		s.BorderWidth(1), s.BorderColor(cLine), s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
+		s.BorderWidth(1), s.BorderColor(cLine), pressFace)
 	memoBox = s.Of(s.FontSize(fsControl), s.LineHeight(1.6), s.Padding(6, 8), s.Radius(rMd))
 )
 

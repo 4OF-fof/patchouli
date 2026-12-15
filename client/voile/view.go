@@ -15,7 +15,7 @@ var (
 	stateCard = s.Of(s.Width(380), s.Padding(28, 28, 24), s.Gap(10), s.Align(s.Center),
 		ui.Animate(&ui.Transition{Animation: springSoft, AfterExits: true, ExitDuration: 140 * time.Millisecond}),
 		s.Enter(s.Opacity(0), s.Y(10)), s.Exit(s.Opacity(0), s.Y(-6)))
-	stateIcon = s.Of(s.Width(56), s.Height(56), s.Radius(28), center, s.FontSize(24), s.Background(cHover), s.TextColor(cMuted))
+	stateIcon = s.Of(s.Width(56), s.Height(56), s.Radius(28), center, s.FontSize(24), s.Background(cCard), s.TextColor(cMuted))
 	stateHead = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.Padding(8, 0, 0))
 	stateBody = s.Of(s.FontSize(fsControl), s.TextColor(cMuted), s.TextAlign(s.Center), s.LineHeight(1.6))
 )

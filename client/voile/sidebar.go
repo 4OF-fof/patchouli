@@ -11,10 +11,9 @@ import (
 var (
 	sideBox = s.Of(s.Width(wSidebar), s.NoShrink(true), s.Background(cSide), s.BorderWidth(0, 1, 0, 0), s.BorderColor(cLine))
 	sideRow = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(8), s.Padding(0, 8), s.Margin(0, 8), s.Radius(rMd),
-		s.FontSize(fsControl), s.TextColor(cInk2), s.Cursor(s.CursorPointer), oneLine,
-		s.Hover(s.Background(cHover), s.TextColor(cInk)), s.Pressed(s.Scale(0.99)),
+		s.FontSize(fsControl), s.TextColor(cInk2), pressFace, oneLine, s.Pressed(s.Scale(0.99)),
 		ui.Animate(&ui.Transition{Animation: springLift}))
-	sideRowOn = s.Of(s.Background(cAccentSoft), s.TextColor(cInk), s.Hover(s.Background(cAccentSoft)))
+	sideRowOn = s.Of(chosenFace, s.TextColor(cInk))
 	sideIcon  = s.Of(s.FontSize(15), s.TextColor(cMuted), s.NoShrink(true))
 	sideCount = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
 	sideHead  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(4), s.Padding(0, 8, 0, 16), s.Margin(8, 0, 0),
@@ -177,7 +176,7 @@ type folderRow struct {
 	Kids  bool
 }
 
-var dropRow = s.Of(s.Background(cAccentSoft), s.TextColor(cAccentInk), s.BorderWidth(1), s.BorderColor(cAccent))
+var dropRow = s.Of(chosenFace, s.TextColor(cAccentInk), s.BorderWidth(1), s.BorderColor(cAccent))
 
 func (a *App) sectionHead(title string, shown *ui.Signal[bool]) {
 	ui.Row().Style(sideHead, s.Cursor(s.CursorPointer)).OnClick(func() { shown.Set(!shown.Peek()) }).Children(func() {

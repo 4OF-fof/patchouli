@@ -138,7 +138,7 @@ func (a *App) pinRowView(l *Lib, r pinRow) {
 // pinButton は題名の横のピン。見ているフォルダかタグをピン留めする。
 func (a *App) pinButton(p Pin) {
 	pinned := func() bool { return slices.Contains(a.pins.Get(), p) }
-	ui.Box().Style(pinBox, s.When(pinned, s.TextColor(cAccentInk))).
+	ui.Box().Style(pinBox, s.When(pinned, s.TextColor(cAccentInk), s.Hover(s.TextColor(cAccentInk)))).
 		Tooltip(func() string {
 			if pinned() {
 				return "ピン留めを外す"
@@ -156,5 +156,5 @@ func (a *App) pinButton(p Pin) {
 		})
 }
 
-var pinBox = s.Of(s.Width(26), s.Height(26), s.Radius(rMd), center, s.NoShrink(true), s.TextColor(cMuted), s.Cursor(s.CursorPointer),
-	s.Hover(s.Background(cHover)), s.Pressed(s.Scale(0.94)), ui.Animate(&ui.Transition{Animation: springLift}))
+var pinBox = s.Of(s.Width(26), s.Height(26), s.Radius(rMd), center, s.NoShrink(true), s.TextColor(cMuted),
+	pressFace, s.Pressed(s.Scale(0.94)), ui.Animate(&ui.Transition{Animation: springLift}))

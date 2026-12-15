@@ -27,16 +27,16 @@ var (
 		s.Columns(s.Repeat(2, s.Fr(1))), s.Rows(s.Repeat(2, s.Fr(1))), s.Gap(2))
 	cardDrop = s.Of(s.BorderWidth(2), s.BorderColor(cAccent))
 	indexKey = s.Of(s.Height(24), s.MinWidth(24), s.Padding(0, 6), s.Radius(rSm), center, s.FontSize(fsMeta), s.FontWeight(s.Medium),
-		s.TextColor(cInk2), s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
+		s.TextColor(cInk2), pressFace)
 	tagSect = s.Of(s.Gap(2), s.Padding(14, 0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
 	tagCell = s.Of(rowC, s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(28), s.Gap(8), s.Padding(0, 8), s.Radius(rSm),
-		s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover)))
+		pressFace)
 	tagMark = s.Of(s.Width(14), s.Height(14), s.NoShrink(true), center)
 	tagDot  = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.Background(cFaint))
 	// 押せる範囲は 24 角に広げ、並びの幅は点と同じ 14 に保つ
 	tagKids = s.Of(s.Width(24), s.Height(24), s.Margin(0, -5), s.NoShrink(true), center, s.FontSize(14), s.TextColor(cAccentInk),
-		s.Radius(rSm), s.Hover(s.Background(cHover)), ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
-	tagBand = s.Of(s.Gap(2), s.Margin(2, 0, 4), s.Padding(6, 8), s.Radius(rMd), s.Background(cHover), s.Overflow(s.Clip),
+		pressPart, ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
+	tagBand = s.Of(s.Gap(2), s.Margin(2, 0, 4), s.Padding(6, 8), s.Radius(rMd), s.Background(cSide), s.Overflow(s.Clip),
 		ui.Animate(&ui.Transition{Animation: springSoft, Height: true, Opacity: true}),
 		s.Enter(s.Height(0), s.Opacity(0)), s.Exit(s.Height(0), s.Opacity(0)))
 )
@@ -399,7 +399,7 @@ func (a *App) tagCell(l *Lib, x tagIndex, letter, t string, open *ui.Signal[tagO
 	if letter != letterPinned {
 		name = t[strings.LastIndexByte(t, '/')+1:]
 	}
-	ui.Row().Style(tagCell, s.When(on, s.Background(cAccentSoft))).Label(t).
+	ui.Row().Style(tagCell, s.When(on, chosenFace)).Label(t).
 		OnClick(func() {
 			a.choose(w)
 		}).

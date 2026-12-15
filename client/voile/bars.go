@@ -179,7 +179,7 @@ type statusKey struct {
 }
 
 var statusButton = s.Of(rowC, s.Height(24), s.Gap(5), s.Padding(0, 8), s.Radius(rSm), s.NoShrink(true), s.FontWeight(s.Medium),
-	s.TextColor(cInk2), s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
+	s.TextColor(cInk2), pressFace)
 
 // statusbar は選んでいる項目の名前・形式・大きさ・タグ・フォルダを出す。何も選んでいなければ裏の処理の進み具合を出す。削除済みでは元の場所と、元に戻す・完全に削除のボタンを出す。
 func (a *App) statusbar() {

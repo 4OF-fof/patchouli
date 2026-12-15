@@ -138,11 +138,15 @@ var (
 	center  = s.Of(s.Align(s.Center), s.Justify(s.Center))
 	oneLine = s.SingleLine(true)
 
+	// ホバーの地は押せる面に 1 枚だけ付ける。面や札の中で押せる部品（展開の矢印や札の ×）は pressPart にして色だけを変え、地を重ねない
+	pressFace  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
+	pressPart  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(cInk)))
+	chosenFace = s.Of(s.Background(cAccentSoft), s.Hover(s.Background(cAccentSoft)))
+
 	iconButton = s.Of(s.Width(hControl), s.Height(hControl), s.Radius(rMd), center, s.NoShrink(true),
-		s.TextColor(cInk3), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(cHover), s.TextColor(cInk)), s.Pressed(s.Background(cHover), s.Scale(0.97)),
+		s.TextColor(cInk3), pressFace, s.Pressed(s.Background(cHover), s.Scale(0.97)),
 		ui.Animate(&ui.Transition{Animation: springLift}))
-	iconButtonOn = s.Of(s.Background(cAccentSoft), s.TextColor(cAccentInk), s.Hover(s.Background(cAccentSoft), s.TextColor(cAccentInk)))
+	iconButtonOn = s.Of(chosenFace, s.TextColor(cAccentInk), s.Hover(s.TextColor(cAccentInk)))
 
 	tagChip = s.Of(rowC, s.Gap(4), s.Height(22), s.Padding(0, 8), s.Radius(rMd), s.FontSize(fsMeta), s.NoShrink(true),
 		s.Background(cTagBg), s.BorderWidth(1), s.BorderColor(cTagLine), s.TextColor(cTagInk), oneLine)
