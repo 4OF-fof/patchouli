@@ -28,8 +28,8 @@ type dialogs struct {
 	rename *ui.Signal[*renameReq]
 }
 
-func newDialogs() dialogs {
-	return dialogs{
+func newDialogs() *dialogs {
+	return &dialogs{
 		alertOpen:  ui.NewSignal(false),
 		alertTitle: ui.NewSignal(""),
 		alertText:  ui.NewSignal(""),

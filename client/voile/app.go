@@ -345,7 +345,7 @@ type App struct {
 	cellEls  map[string]ui.Element
 
 	undos []undoStep
-	dlg   dialogs
+	dlg   *dialogs
 	// opened は階層の一覧で開いている行。鍵は一覧ごと・ライブラリごとに分ける
 	opened  map[string]picks
 	busy    *ui.Signal[string]
