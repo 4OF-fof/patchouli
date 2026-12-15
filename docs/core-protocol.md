@@ -85,12 +85,15 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 | `note` | ノートなら `true` |
 | `folder` | 入っているいちばん内側のフォルダの ID。ライブラリの直下なら `null`。名前と道筋は `folders` から引く |
 | `tags`・`memo`・`mtime` | タグ・メモ・更新日時（ミリ秒） |
+| `added` | ライブラリに追加した日時（RFC 3339）。記録を始める前に追加したものにはない |
 | `url`・`aliases`・`excerpt`・`links` | あるときだけ。`excerpt` と `links` はノートの本文の抜粋とリンク先の ID |
 | `width`・`height` | 大きさがわかるときだけ |
 | `filePath`・`thumb`・`thumbPath`・`standardThumb`・`standardThumbPath` | 中身の場所とサムネイルの版（「中身の読み方」） |
 | `waveThumb`・`customThumb`・`fit`・`media`・`print` | サムネイルの作り方と出し方。あるときだけ |
 
 フォルダも、`items.snapshot`・`folders.list`（`{ folders }`）・`folders.create`・`library.changed` のどれも同じ形 `{ id, name, parent, dir, mtime }` で返す。`parent` は親のフォルダの ID（ライブラリの直下なら `null`）、`dir` はディスクの場所。道筋と、中にある項目の数は返さないので、アプリが `parent` と項目の `folder` から出す。
+
+`items.details` は `ids` を受け、`[{ id, size, rows, url? }]` を `ids` の順に返す。`size` はファイルの大きさ（フォルダの素材は中身の合計）、`rows` はプラグインの詳細欄の行（`{ label, value, filter? }`）で、ノートでは空。ショートカットの `rows` は、1 件だけのときは裏でページを取り直し、終わったら `library.changed` の `details` で届く。まとめて取るときは写しにあるものだけを返す。
 
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 

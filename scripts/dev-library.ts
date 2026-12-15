@@ -7,6 +7,7 @@ import { zipDir as zipFiles } from '../app/plugins/sdk/cli.ts'
 import { PROJECT_KIND, type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/samples/spec.ts'
 
 const ID_KEY = 'patchouli-id'
+const ADDED_KEY = 'patchouli-added'
 const TYPE_KEY = 'patchouli-folder-type'
 const DAY = 864e5
 
@@ -215,6 +216,10 @@ if (spec.projectCards.size) {
   fs.writeFileSync(path.join(pluginDir, 'data', `${PROJECT_KIND.split('/')[0]}.json`), json({ data }))
 }
 
+const now = Date.now()
+const addedMeta = (days?: number) =>
+  days === undefined ? {} : { [ADDED_KEY]: new Date(now - days * DAY).toISOString().replace(/\.\d+Z$/, 'Z') }
+
 const jobs: (() => Promise<void>)[] = []
 const touched: { file: string; moved: number }[] = []
 const archives: { it: SpecItem; file: string }[] = []
@@ -227,7 +232,7 @@ for (const it of spec.items) {
   if (it.media === 'note') {
     const file = path.join(dir, `${it.name}.md`)
     fs.writeFileSync(file, markdown(it))
-    fs.writeFileSync(`${file}.meta`, json({ [ID_KEY]: it.id }))
+    fs.writeFileSync(`${file}.meta`, json({ [ID_KEY]: it.id, ...addedMeta(it.added) }))
     touched.push({ file, moved: it.moved }, { file: `${file}.meta`, moved: it.moved })
     continue
   }
@@ -235,7 +240,7 @@ for (const it of spec.items) {
   fileBy.set(it.name, file)
   const meta = `${file}.meta`
   const url = it.media !== 'link' && it.url ? { url: it.url } : {}
-  fs.writeFileSync(meta, json({ [ID_KEY]: it.id, tags: it.tags, memo: it.memo, ...url }))
+  fs.writeFileSync(meta, json({ [ID_KEY]: it.id, ...addedMeta(it.added), tags: it.tags, memo: it.memo, ...url }))
   touched.push({ file, moved: it.moved }, { file: meta, moved: it.moved })
   if (it.customThumb) {
     const out = path.join(state, 'thumbnails', `${it.id}.png`)
@@ -301,12 +306,11 @@ for (const f of spec.folderItems) {
   const dir = path.join(root, f.name)
   writeInside(dir, f.files, f.name)
   const meta = `${dir}.meta`
-  fs.writeFileSync(meta, json({ [ID_KEY]: f.id, [TYPE_KEY]: f.type }))
+  fs.writeFileSync(meta, json({ [ID_KEY]: f.id, ...addedMeta(f.added), [TYPE_KEY]: f.type }))
   touched.push({ file: dir, moved: f.moved }, { file: meta, moved: f.moved })
 }
 
 // 更新日時は「いま」から、見本で動いた日数だけ戻す
-const now = Date.now()
 for (const { file, moved } of touched) {
   const t = new Date(now - moved * DAY)
   fs.utimesSync(file, t, t)

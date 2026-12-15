@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use super::{ID_KEY, PRINT_KEY, check_name};
+use super::{PRINT_KEY, check_name, put_id};
 use crate::store::{self, Meta};
 
 /// 拡張フォルダの種類の印。
@@ -126,7 +126,7 @@ pub fn print(files: &[FolderFile]) -> String {
 /// 新しく作った空の 1 つの素材の形のフォルダの .meta。
 pub fn new_meta(id: &str, kind: &str) -> Map<String, Value> {
     let mut m = Map::new();
-    m.insert(ID_KEY.into(), json!(id));
+    put_id(&mut m, id);
     m.insert(TYPE_KEY.into(), json!(kind));
     m.insert(PRINT_KEY.into(), json!(print(&[])));
     m

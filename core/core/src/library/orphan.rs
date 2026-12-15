@@ -13,8 +13,8 @@ use sha2::{Digest, Sha256};
 use crate::library::cache::Row;
 use crate::library::folder;
 use crate::library::{
-    ID_KEY, NOTE_EXT, PRINT_KEY, STATE_DIR, TAG_INDEX, TAGS_DIR, check_name, listed_entry,
-    meta_path, name_of, read_json, write_json,
+    ADDED_KEY, ID_KEY, NOTE_EXT, PRINT_KEY, STATE_DIR, TAG_INDEX, TAGS_DIR, check_name,
+    listed_entry, meta_path, name_of, read_json, write_json,
 };
 use crate::store::{self, DirItem};
 
@@ -343,7 +343,7 @@ impl<'a> Tend<'a> {
         let bare_files = LazyCell::new(|| -> Vec<String> {
             l.files
                 .iter()
-                .filter(|f| bare(&meta_path(f), &[ID_KEY]))
+                .filter(|f| bare(&meta_path(f), &[ID_KEY, ADDED_KEY]))
                 .map(|f| name_of(f))
                 .collect()
         });

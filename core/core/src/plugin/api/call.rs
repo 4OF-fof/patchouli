@@ -22,6 +22,7 @@ pub fn item_view(core: &Core, id: String) -> Result<Option<ViewOut>, String> {
 
 #[derive(Serialize)]
 pub struct Details {
+    id: String,
     size: u64,
     rows: Vec<plugin::Row>,
     /// ショートカットが指す URL。
@@ -29,17 +30,35 @@ pub struct Details {
     url: Option<String>,
 }
 
-/// プラグインの details の行。写しにあればそれを使う。
-/// ショートカットの行は、URL を受け持つ link のプラグインの link-details か、本体がページの OGP から作り、開くたびに裏で取り直す。
-pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
+/// ファイルの大きさとプラグインの details の行を、ids の順に返す。行は写しにあればそれを使い、ノートには付けない。
+/// ショートカットの行は、URL を受け持つ link のプラグインの link-details か、本体がページの OGP から作る。
+/// 1 件だけのときは開くたびに裏で取り直し、まとめて取るときは写しにあるものだけを返す。
+pub fn item_details(core: &Core, ids: Vec<String>) -> Result<Vec<Details>, String> {
+    let fetch = ids.len() == 1;
+    ids.into_iter().map(|id| details(core, id, fetch)).collect()
+}
+
+fn details(core: &Core, id: String, fetch: bool) -> Result<Details, String> {
     let cur = core.current();
-    let t = Target::of(cur, &id)?;
-    let m = crate::store::metadata(&t.path).map_err(|e| format!("{}: {e}", t.path.display()))?;
+    let (path, note) = with_session(cur, |s| {
+        let (path, _, note) = s.lib.file(&id)?;
+        Ok((path.to_owned(), note))
+    })?;
+    let m = crate::store::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let size = if m.is_dir() {
-        crate::library::folder::stamp(&t.path).1
+        crate::library::folder::stamp(&path).1
     } else {
         m.len()
     };
+    if note {
+        return Ok(Details {
+            id,
+            size,
+            rows: Vec::new(),
+            url: None,
+        });
+    }
+    let t = Target::of(cur, &id)?;
     let url = t
         .plugins
         .by_link(&t.ext, Part::Details)
@@ -51,9 +70,10 @@ pub fn item_details(core: &Core, id: String) -> Result<Details, String> {
     })?;
     let rows = it.map_or_else(
         || Ok(Vec::new()),
-        |it| t.runner(|r| inspect::details_rows(core, r, &cache, &it)),
+        |it| t.runner(|r| inspect::details_rows(core, r, &cache, &it, fetch)),
     );
     Ok(Details {
+        id,
         size,
         rows: rows.unwrap_or_else(|e| {
             log::warn!("詳細を足せない: {}: {e}", t.path.display());

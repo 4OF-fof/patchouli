@@ -507,8 +507,8 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "item.read",
         reach: Reach::Library,
-        summary: "素材の大きさと詳細欄の行",
-        params: &[ID],
+        summary: "項目ごとの、ファイルの大きさと詳細欄の行。ids の順に返す",
+        params: &[IDS],
     },
     Op {
         method: "items.inspections",

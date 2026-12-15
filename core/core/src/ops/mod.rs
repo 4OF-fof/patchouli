@@ -208,7 +208,7 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             }
         }
         "items.view" => Ok(json!(call::item_view(core, text(p, "id")?)?)),
-        "items.details" => Ok(json!(call::item_details(core, text(p, "id")?)?)),
+        "items.details" => Ok(json!(call::item_details(core, texts(p, "ids"))?)),
         "items.inspections" => Ok(json!(call::item_inspections(core, text(p, "id")?)?)),
         "items.filters" => Ok(json!(call::item_filters(core)?)),
         "items.decoded" => Ok(data(call::item_decoded(core, text(p, "id")?)?)),

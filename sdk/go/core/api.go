@@ -39,7 +39,9 @@ type Item struct {
 	Memo              string   `json:"memo"`
 	URL               string   `json:"url"`
 	Excerpt           string   `json:"excerpt"`
+	Links             []string `json:"links"`
 	Mtime             float64  `json:"mtime"`
+	Added             string   `json:"added"`
 	Width             int      `json:"width"`
 	Height            int      `json:"height"`
 	FilePath          string   `json:"filePath"`
@@ -50,6 +52,19 @@ type Item struct {
 	WaveThumb         bool     `json:"waveThumb"`
 	Fit               string   `json:"fit"`
 	Media             string   `json:"media"`
+}
+
+type Row struct {
+	Label  string `json:"label"`
+	Value  string `json:"value"`
+	Filter string `json:"filter"`
+}
+
+type Details struct {
+	ID   string `json:"id"`
+	Size int64  `json:"size"`
+	Rows []Row  `json:"rows"`
+	URL  string `json:"url"`
 }
 
 type Folder struct {
@@ -98,6 +113,10 @@ type Changed struct {
 	Suggestions *struct {
 		Items []string `json:"items"`
 	} `json:"suggestions"`
+	Details *struct {
+		ID   string `json:"id"`
+		Rows []Row  `json:"rows"`
+	} `json:"details"`
 }
 
 type Thumbnail struct {

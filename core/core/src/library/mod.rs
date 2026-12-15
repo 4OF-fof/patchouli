@@ -18,7 +18,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -33,6 +33,8 @@ use crate::store::{self, DirItem};
 
 pub const ID_KEY: &str = "patchouli-id";
 pub const PRINT_KEY: &str = "patchouli-print";
+/// ライブラリに追加した日時（RFC 3339）。
+const ADDED_KEY: &str = "patchouli-added";
 pub const STATE_DIR: &str = ".patchouli";
 const STATE_FILE: &str = "library.json";
 /// 先に読むファイルと、読み終える前に写しに書く項目の、ひとまとまりの数。
@@ -95,6 +97,9 @@ pub struct StoredItem {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
     pub mtime: f64,
+    /// ライブラリに追加した日時（RFC 3339）。記録を始める前に追加したものは None
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub added: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -941,8 +946,9 @@ impl Library {
         let mut sig = sig;
         if !saved {
             match write_id(path, &id) {
-                Ok(()) => {
+                Ok(added) => {
                     saved = true;
+                    r.added = added;
                     sig = Sig::of(path);
                 }
                 Err(e) => log::warn!("ID を書けない: {e}"),
@@ -984,6 +990,7 @@ impl Library {
             excerpt: None,
             links: Vec::new(),
             mtime: sig.file(),
+            added: r.added,
             width: None,
             height: None,
             file: path.to_owned(),
@@ -1017,6 +1024,7 @@ impl Library {
         let r = read.ok()?;
         let it = &mut row.item;
         (it.tags, it.memo, it.url, it.aliases) = (r.tags, r.memo, r.url, r.aliases);
+        it.added = r.added;
         it.set_body(r.body);
         row.saved = true;
         row.sig = Sig::of(&path);
@@ -1620,7 +1628,7 @@ impl Library {
             front = note::set_key(&front, k, &json!([]));
         }
         let mut m = Map::new();
-        m.insert(ID_KEY.into(), json!(id));
+        put_id(&mut m, &id);
         write_json(&meta_path(&path), &m)?;
         let text = if front.is_empty() {
             String::new()
@@ -1655,6 +1663,7 @@ impl Library {
             excerpt: None,
             links: Vec::new(),
             mtime: mtime_of(&path),
+            added: added_of(&m),
             width: None,
             height: None,
             file: path.clone(),
@@ -1934,9 +1943,27 @@ pub fn canonical(root: &Path) -> Result<PathBuf, String> {
     Ok(dunce(p))
 }
 
-/// ID は、ノートも素材も .meta に書く。
-fn write_id(path: &Path, id: &str) -> Result<(), String> {
-    save_asset(path, id, &ItemPatch::default())
+/// 項目の .meta に ID を入れる。新しい ID を付けるのは項目が増えたときなので、追加した日時も一緒に入れる。
+fn put_id(m: &mut Map<String, Value>, id: &str) {
+    if m.get(ID_KEY).and_then(Value::as_str) == Some(id) {
+        return;
+    }
+    m.insert(ID_KEY.into(), json!(id));
+    let now = patchouli_proto::time::rfc3339(SystemTime::now());
+    m.insert(ADDED_KEY.into(), json!(now));
+}
+
+fn added_of(m: &Map<String, Value>) -> Option<String> {
+    m.get(ADDED_KEY).and_then(Value::as_str).map(str::to_owned)
+}
+
+/// ID は、ノートも素材も .meta に書く。追加した日時を返す。
+fn write_id(path: &Path, id: &str) -> Result<Option<String>, String> {
+    let meta = meta_path(path);
+    let mut m = read_json(&meta)?.unwrap_or_default();
+    put_id(&mut m, id);
+    write_json(&meta, &m)?;
+    Ok(added_of(&m))
 }
 
 /// Windows の canonicalize が付ける `\\?\` を外す。
@@ -2143,6 +2170,7 @@ struct Read {
     url: Option<String>,
     aliases: Option<Vec<String>>,
     body: Option<String>,
+    added: Option<String>,
     /// 削除の印があるか
     deleted: bool,
 }
@@ -2209,6 +2237,7 @@ fn read_note(path: &Path) -> Result<Read, String> {
         url: agreed(URL_KEY, front_url(&v), meta_url(&m))?,
         aliases: Some(list("aliases")?.unwrap_or_default()),
         body: Some(parts.body.trim_start_matches(['\r', '\n']).to_owned()),
+        added: added_of(&m),
         deleted: trash::deleted_at(&m).is_some(),
     })
 }
@@ -2238,6 +2267,7 @@ fn read_asset(path: &Path) -> Result<Read, String> {
         url,
         aliases: None,
         body: None,
+        added: added_of(&m),
         deleted: trash::deleted_at(&m).is_some(),
     })
 }
@@ -2250,7 +2280,7 @@ fn save_note(path: &Path, id: &str, patch: &ItemPatch, front: &[String]) -> Resu
     let meta = meta_path(path);
     let old = read_json(&meta)?;
     let mut m = old.clone().unwrap_or_default();
-    m.insert(ID_KEY.into(), json!(id));
+    put_id(&mut m, id);
     let mut head = parts.front.unwrap_or_default().to_owned();
     let mut put = |key: &str, value: Option<Value>| {
         head = note::remove_key(&head, key);
@@ -2310,7 +2340,7 @@ fn save_asset(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {
     }
     let meta = meta_path(path);
     let mut m = read_json(&meta)?.unwrap_or_default();
-    m.insert(ID_KEY.into(), json!(id));
+    put_id(&mut m, id);
     if let Some(d) = &patch.tags {
         let tags = d.apply(strings(m.get("tags")));
         m.insert("tags".into(), json!(tags));

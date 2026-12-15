@@ -551,12 +551,13 @@ fn detailed(s: &Saved) -> Option<Detailed> {
 }
 
 /// 詳細欄に出す、プラグインの details の行。写しにあればそれを使い、なければその場で作って残す。
-/// URL の details は写しにあればそれを返し、裏で取り直して終わったら画面に知らせる。
+/// URL の details は写しにあればそれを返し、裏で取り直して終わったら画面に知らせる。fetch が false なら取りに行かない。
 pub fn details_rows(
     core: &Core,
     r: &mut Runner,
     cache: &Cache,
     s: &Subject,
+    fetch: bool,
 ) -> Result<Vec<Row>, String> {
     let reg = Arc::clone(r.registry());
     let file = Sig::of(&s.path).file();
@@ -575,10 +576,13 @@ pub fn details_rows(
         .filter(|x| w.fresh(&x.sig, &x.cond, x.applies, x.json.is_some()))
         .and_then(detailed);
     if let Some(d) = kept {
-        if w.url.is_some() {
+        if fetch && w.url.is_some() {
             refresh(core, s.clone(), w.plugin);
         }
         return Ok(d.rows);
+    }
+    if !fetch && w.url.is_some() {
+        return Ok(Vec::new());
     }
     let saved = make(r, cache, s, &w, prev, false)?;
     Ok(detailed(&saved).map(|d| d.rows).unwrap_or_default())

@@ -108,6 +108,8 @@ export type SpecItem = Omit<Item, 'media' | 'excerpt' | 'links'> & {
   archive?: Record<string, string | { item: string }>
   /** 中身をそのまま写す素材の名前。重複の見本に使う */
   copyOf?: string
+  /** 何日前に追加したか。追加した日時の記録がない見本にはない */
+  added?: number
 }
 
 /** フォルダの素材。files はパス → 中身の文字列か、写す素材の名前 */
@@ -118,6 +120,8 @@ export interface SpecFolderItem {
   type: string
   /** 何日前に変わったか */
   moved: number
+  /** 何日前に追加したか */
+  added: number
   files: Record<string, string | { item: string }>
 }
 
@@ -726,6 +730,7 @@ const FOLDER_ITEMS: SpecFolderItem[] = [
     name: '背景の辞書',
     type: 'sample/dict',
     moved: 3,
+    added: 9,
     files: {
       'dict.json': `${JSON.stringify(
         { items: [{ name: '紙' }, { name: '葉' }, { name: '街角' }], groups: [{ name: '背景', items: [0, 1, 2] }] },
@@ -741,6 +746,12 @@ const FOLDER_ITEMS: SpecFolderItem[] = [
 ]
 
 const PINNED_ITEMS = ['ref-a', 'IMG_3316']
+
+/** 追加した日時の記録がないもの */
+const UNDATED = ['ref-a', 'ref-b']
+
+// 素材は追加したときから変わらず、ノートは追加したあとに書き直す
+const addedOf = (media: Media, moved: number) => (media === 'note' ? moved + 14 : moved)
 
 const charSum = (s: string) => {
   let n = 0
@@ -812,6 +823,7 @@ export function sampleSpec(): Spec {
       ...(size && { size }),
       ...(sec && { sec }),
       ...(media === 'audio' && JACKETS.includes(it.name) && { jacket: true }),
+      ...(!UNDATED.includes(it.name) && { added: addedOf(media, it.moved) }),
       ...(CUSTOM_THUMBS.includes(it.name) && { customThumb: true, ratio: 1 }),
       ...(media === 'link' && { link: LINKS[it.name] }),
       ...(media === 'archive' && { archive: ARCHIVES[it.name] }),
@@ -1252,6 +1264,7 @@ export function stressSpec(): Spec {
       note: it.media === 'note',
       ratio: ratioOf(it.media, it.size),
       memo: '',
+      added: addedOf(it.media, it.moved),
     }
     items.push(full)
     return full
