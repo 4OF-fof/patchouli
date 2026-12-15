@@ -101,6 +101,8 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
+1 つの接続の要求は送った順に処理して答える。`archive.entries`・`archive.extract`・`archive.thumbnails`・`links.page`・`links.thumbnail` は長くかかるので裏で動かし、あとの要求より答えが遅れることがある。
+
 `archive.entries` は `{ path, size, encrypted, unnamed?, executable }` の一覧を、`archive.extract` は `{ id, filePath }` を返す。`encrypted` のものを取り出すには `password` が要る。目次も暗号化したアーカイブは `archive.entries` から要る。`archive.thumbnails` は `password` がなければ `encrypted` のものを飛ばす。パスワードを使って取り出したものは、ライブラリを閉じるときとコアを終えるときに消す。
 
 ノートの同時編集は Yjs で行う。本文（前置きを除く）は Y.Text `body` で、位置は UTF-16 で数える。

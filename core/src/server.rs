@@ -79,13 +79,39 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
     Ok(())
 }
 
+/// 長くかかる読み取り。同じ接続のほかの要求（archive.stop など）を待たせないよう別のスレッドで動かし、終わったものから答える。
+const APART: [&str; 5] = [
+    "archive.entries",
+    "archive.extract",
+    "archive.thumbnails",
+    "links.page",
+    "links.thumbnail",
+];
+
 fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
     for line in BufReader::new(conn.stream()).lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
             continue;
         }
-        if let Some(reply) = respond(core, hub, conn, &line)
+        let reply = match serde_json::from_str::<Value>(&line) {
+            Ok(req) if APART.contains(&req["method"].as_str().unwrap_or_default()) => {
+                let (core, hub, conn) = (core.clone(), hub.clone(), Arc::clone(conn));
+                std::thread::spawn(move || {
+                    if let Some(reply) = respond(&core, &hub, &conn, &req) {
+                        conn.send(&reply);
+                    }
+                });
+                continue;
+            }
+            Ok(req) => respond(core, hub, conn, &req),
+            Err(e) => Some(json!({
+                "jsonrpc": "2.0",
+                "id": null,
+                "error": RpcError::new(code::PARSE_ERROR, format!("JSON の読み込みに失敗しました：{e}")),
+            })),
+        };
+        if let Some(reply) = reply
             && !conn.send(&reply)
         {
             break;
@@ -93,17 +119,7 @@ fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
     }
 }
 
-fn respond(core: &Core, hub: &Hub, conn: &Arc<Conn>, line: &str) -> Option<Value> {
-    let req: Value = match serde_json::from_str(line) {
-        Ok(v) => v,
-        Err(e) => {
-            return Some(json!({
-                "jsonrpc": "2.0",
-                "id": null,
-                "error": RpcError::new(code::PARSE_ERROR, format!("JSON の読み込みに失敗しました：{e}")),
-            }));
-        }
-    };
+fn respond(core: &Core, hub: &Hub, conn: &Arc<Conn>, req: &Value) -> Option<Value> {
     let method = req.get("method").and_then(Value::as_str).unwrap_or("");
     let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
     let result = dispatch(core, hub, conn, method, &params);
