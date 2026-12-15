@@ -33,7 +33,9 @@ type noteText struct {
 	// broken は項目へのリンクが切れているか
 	broken func(id string) bool
 
-	src     string
+	src string
+	// fed は doc に読ませた本文。数式にしない記号を、同じ長さの別の文字に置き換えてある
+	fed     string
 	version uint64
 	stale   bool
 
@@ -56,6 +58,13 @@ type noteText struct {
 	rules   [][2]int
 	links   []noteLink
 	formats []noteFormat
+	maths   []noteMath
+}
+
+// noteMath は文中の数式。1 行に収まっているものだけを集める。
+type noteMath struct {
+	line, start, end int
+	tex              string
 }
 
 // noteFormat は文中の書式。mark は前後を囲む記号で、太字と斜体は * で数える。
@@ -101,9 +110,13 @@ type noteLead struct {
 // noteInset は描いたもので置き換える行。from から to にカーソルが触れたら元の文字を見せる。
 type noteInset struct {
 	first, last, from, to int
-	// table は表の Markdown。空なら埋め込み
-	table string
-	pics  []notePic
+	// table は表の Markdown で、figure は src を描く数式か図。どちらもなければ埋め込み
+	table  string
+	figure figureKind
+	src    string
+	// body は数式か図の、元の文字の終わり
+	body int
+	pics []notePic
 	// alone は行に埋め込みだけがあるか。ほかの文字と同じ行なら、行を残して下に描く
 	alone bool
 }
@@ -114,6 +127,8 @@ type noteCode struct {
 	first, last, from, to int
 	lang                  string
 	fenced, open          bool
+	// figure は描いたもので置き換えるか
+	figure bool
 }
 
 type noteLink struct {
@@ -122,7 +137,7 @@ type noteLink struct {
 }
 
 func newNoteText(buf *editor.Buffer, broken func(id string) bool) *noteText {
-	t := &noteText{buf: buf, doc: parser.New(parser.GFM), broken: broken, stale: true}
+	t := &noteText{buf: buf, doc: parser.New(noteSyntax), broken: broken, stale: true}
 	buf.SetLanguage(t.language())
 	return t
 }
@@ -170,6 +185,7 @@ func (t *noteText) read() {
 	t.nth, t.pads, t.dashes = map[int]int{}, map[int]int{}, map[int]bool{}
 	t.spans, t.hides, t.leads, t.insets = t.spans[:0], t.hides[:0], t.leads[:0], t.insets[:0]
 	t.styles, t.codes, t.inline, t.rules, t.links, t.formats = nil, t.codes[:0], t.inline[:0], t.rules[:0], t.links[:0], t.formats[:0]
+	t.maths = t.maths[:0]
 	for i := 1; i < t.doc.Len(); {
 		i = t.block(i)
 	}
@@ -180,17 +196,34 @@ func (t *noteText) read() {
 		t.code(c)
 	}
 	for i := range t.insets {
-		if in := &t.insets[i]; len(in.pics) == 0 {
+		if in := &t.insets[i]; len(in.pics) == 0 && in.figure == figureNone {
 			in.table = t.inner(in.first, in.last)
 		}
 	}
 	slices.SortFunc(t.spans, func(a, b noteSpan) int { return a.start - b.start })
 }
 
-// feed は前に読んだ本文と違う所だけを読み直す。
+// feed は本文を読み、数式にしない記号を置き換えて読み直す。
 func (t *noteText) feed(src string) {
-	old := t.src
 	t.src = src
+	t.sync(src)
+	for {
+		at := notMath(t.doc)
+		if len(at) == 0 {
+			return
+		}
+		for _, i := range at {
+			mask := maskSame[t.fed[i:i+2]]
+			t.doc.Edit(i, i+2, mask)
+			t.fed = t.fed[:i] + mask + t.fed[i+2:]
+		}
+	}
+}
+
+// sync は前に読ませた本文と違う所だけを読み直す。
+func (t *noteText) sync(src string) {
+	old := t.fed
+	t.fed = src
 	a := 0
 	for a < len(old) && a < len(src) && old[a] == src[a] {
 		a++
@@ -230,6 +263,14 @@ func (t *noteText) leadAt(line int) *noteLead {
 		return &t.leads[i]
 	}
 	return nil
+}
+
+// fontOf は行の文字。
+func (t *noteText) fontOf(line int) editor.Font {
+	if k := sort.Search(len(t.styles), func(k int) bool { return t.styles[k].Line >= line }); k < len(t.styles) && t.styles[k].Line == line {
+		return t.styles[k].Font
+	}
+	return noteFont
 }
 
 // content は行の、頭の印のあとの位置。
@@ -298,9 +339,24 @@ func (t *noteText) block(i int) int {
 		t.rules = append(t.rules, [2]int{from, to})
 	case parser.CodeBlock:
 		t.codes = append(t.codes, noteCode{first: first, last: last, from: from, to: to, lang: b.Language(), fenced: b.Fenced, open: b.Open})
-		for k := first; k <= last; k++ {
-			t.styles = append(t.styles, editor.LineStyle{Line: k, Font: noteMono, LineHeight: 1.7})
+		if kind := figureOf(b.Language()); b.Fenced && kind != figureNone {
+			body := to
+			if !b.Open && last > first {
+				body = t.starts[last] - 1
+			}
+			t.drawn(i, first, last, body, kind)
 		}
+		t.monospace(first, last)
+	case parser.MathBlock:
+		t.codes = append(t.codes, noteCode{first: first, last: last, from: from, to: to})
+		body := from + len(strings.TrimRight(t.src[from:to], " \t")) - 2
+		t.mark(from, from+2)
+		t.mark(body, body+2)
+		if last > first && strings.Trim(t.src[t.starts[last]:body], " \t>") == "" {
+			body = t.starts[last] - 1
+		}
+		t.drawn(i, first, last, body, figureMath)
+		t.monospace(first, last)
 	case parser.Table:
 		t.insets = append(t.insets, noteInset{first: first, last: last, from: t.starts[first], to: to})
 		for k := first; k <= last; k++ {
@@ -310,6 +366,23 @@ func (t *noteText) block(i int) int {
 		return b.Next
 	}
 	return i + 1
+}
+
+// monospace は first から last までの行をコードの文字にする。
+func (t *noteText) monospace(first, last int) {
+	for k := first; k <= last; k++ {
+		t.styles = append(t.styles, editor.LineStyle{Line: k, Font: noteMono, LineHeight: monoLeading})
+	}
+}
+
+// drawn は i 番目のかたまりを、描いた数式か図で置き換える。中身がなければ元の文字のままにする。
+func (t *noteText) drawn(i, first, last, body int, kind figureKind) {
+	src := strings.TrimSpace(t.doc.Lines(i))
+	if src == "" {
+		return
+	}
+	t.codes[len(t.codes)-1].figure = true
+	t.insets = append(t.insets, noteInset{first: first, last: last, from: t.starts[first], to: t.lineEnd(last), figure: kind, src: src, body: body})
 }
 
 // tableLinks は表の中のリンクを集める。表は描いたもので置き換えるので、見た目は付けない。
@@ -590,6 +663,9 @@ func (t *noteText) inlines(i int, base textLook) int {
 			case parser.Code:
 				t.inlineCode(n)
 				continue
+			case parser.Math:
+				t.math(n)
+				continue
 			case parser.Emphasis:
 				inner.em = true
 				t.formats = append(t.formats, noteFormat{n.Start, n.End, "*"})
@@ -624,6 +700,19 @@ func (t *noteText) inlines(i int, base textLook) int {
 	}
 	walk(0, len(in), base)
 	return last
+}
+
+func (t *noteText) math(n parser.Inline) {
+	k := 1
+	if t.src[n.Start+1] == '$' {
+		k = 2
+	}
+	t.mark(n.Start, n.Start+k)
+	t.span(n.Start+k, n.End-k, editor.TokenCode)
+	t.mark(n.End-k, n.End)
+	if line := t.lineOf(n.Start); n.End <= t.lineEnd(line) {
+		t.maths = append(t.maths, noteMath{line: line, start: n.Start, end: n.End, tex: strings.TrimSpace(n.Text)})
+	}
 }
 
 func (t *noteText) inlineCode(n parser.Inline) {

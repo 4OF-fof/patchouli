@@ -357,6 +357,7 @@ type App struct {
 	link itemLink
 
 	thumbs   *bitmapCache
+	figures  *figures
 	scrollTo func(id string)
 	gridEl   ui.Element
 	viewerEl ui.Element
@@ -382,7 +383,7 @@ type App struct {
 
 func newApp() *App {
 	st := loadState()
-	return &App{
+	a := &App{
 		state:         st,
 		phase:         ui.NewSignal(PhaseConnecting),
 		problem:       ui.NewSignal(""),
@@ -421,6 +422,8 @@ func newApp() *App {
 		tagAt:         ui.NewSignal(ui.Rect{}),
 		recents:       ui.NewSignalFunc(st.RecentTags, nil),
 	}
+	a.figures = newFigures(a.post)
+	return a
 }
 
 func (a *App) post(fn func()) { a.ctx.Post(fn) }

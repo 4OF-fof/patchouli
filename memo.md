@@ -253,7 +253,7 @@ WIT のプラグインはライブラリの解釈だけにする。今の解釈�
 | image・video・audio・archive | そのまま |
 | unitypackage | `../patchouli-plugin/archive/` に移した |
 | youtube | WASM の部分だけ残す。表示は画面アプリ |
-| mermaid | 画面アプリに移す |
+| mermaid | 画面アプリに移した。Voile のノートが `pele` で描く |
 | ComfyUI | Atelier に移す。生成情報の読み取りも Atelier が行い、Voile では通常の画像として扱う |
 | convert・sorter | 削除する |
 | project | 削除する |

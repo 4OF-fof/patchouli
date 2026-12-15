@@ -17,7 +17,11 @@ import (
 	"github.com/4OF-fof/patchouli/sdk/go/note"
 )
 
-const noteLeading = 1.85
+// noteLeading と monoLeading は行の高さの、文字の大きさに対する割合。
+const (
+	noteLeading = 1.85
+	monoLeading = 1.7
+)
 
 var (
 	noteFont     = editor.Font{Family: "system-ui", Size: 15}
@@ -77,6 +81,10 @@ type noteEditor struct {
 	faces []int
 	// tables は描いた表の部品
 	tables map[int]ui.Element
+	// shown は show のたびに増やす。描いた数式と図は、これを見て元の文字の変わったものを描き直す
+	shown *ui.Signal[int]
+	// rawMaths は元の文字のまま見せている文中の数式
+	rawMaths []noteMath
 
 	menu *noteMenu
 	bar  *noteBar
@@ -85,7 +93,7 @@ type noteEditor struct {
 }
 
 func (a *App) newNoteEditor(d *noteDoc, vs *viewerState) *noteEditor {
-	e := &noteEditor{a: a, d: d, vs: vs, dropAt: -1, tables: map[int]ui.Element{}}
+	e := &noteEditor{a: a, d: d, vs: vs, dropAt: -1, tables: map[int]ui.Element{}, shown: ui.NewSignal(0)}
 	e.menu, e.bar = newNoteMenu(e), newNoteBar(e)
 	e.st = &editor.State{
 		Buffer: d.buf, Font: noteFont, LineHeight: noteLeading, Theme: noteTheme(ui.Untrack(ui.Current().Theme)), Label: "ノートの本文",
@@ -125,6 +133,12 @@ func (e *noteEditor) view() {
 		return struct{}{}
 	}, func(_, _ struct{}) { e.changed() }, nil)
 	ui.WatchFunc(e.d.peers.Get, func(peers, _ []note.Peer) { e.showPeers(peers) }, nil)
+	ui.Watch(e.a.figures.version.Get, func(_, _ int) {
+		if !ui.Untrack(e.st.Composing) {
+			e.show()
+			e.box.Repaint()
+		}
+	})
 	ui.WatchFunc(e.brokenLinks, func(_, _ []string) {
 		e.d.text.relink()
 		e.show()
@@ -312,15 +326,14 @@ func (e *noteEditor) raw(ld *noteLead) bool {
 func (e *noteEditor) show() {
 	t := e.d.text
 	t.read()
-	e.st.SetLineStyles(t.styles)
-	var reps []editor.Replacement
+	reps := e.maths()
 	var blocks []editor.Block
 	var placed []string
 	e.faces = e.faces[:0]
 	for i := range t.insets {
 		in := t.insets[i]
 		near := e.touches(in.from, in.to)
-		if !near && in.alone || !near && in.table != "" {
+		if !near && (in.alone || in.table != "" || in.figure != figureNone) {
 			end := len(t.src)
 			if in.last+1 < len(t.starts) {
 				end = t.starts[in.last+1]
@@ -337,20 +350,28 @@ func (e *noteEditor) show() {
 		n := len(blocks)
 		e.faces = append(e.faces, i)
 		b := editor.Block{Line: in.first, Height: float32(in.last-in.first+1) * 32, Interactive: true}
-		b.Content = func(el ui.Element, _ editor.Block) { e.table(el, n, in.table, indent) }
-		if in.table == "" {
+		switch {
+		case in.figure != figureNone:
+			if near {
+				b.Line = in.last
+			}
+			if f := e.a.figures.get(in.figure, in.src); f != nil && f.problem == "" {
+				_, b.Height = f.size(in.figure, noteFont.Size, 1)
+				b.Height += 2 * figurePad
+			}
+			b.Content = func(el ui.Element, _ editor.Block) { e.figure(el, n, in, near, indent) }
+		case in.table != "":
+			b.Content = func(el ui.Element, _ editor.Block) { e.table(el, n, in.table, indent) }
+		default:
 			b.Height = 260
 			b.Content = func(el ui.Element, _ editor.Block) { e.pictures(el, n, in.pics, indent) }
 		}
 		blocks = append(blocks, b)
-		placed = append(placed, fmt.Sprintf("%v %q %q", indent, in.table, in.pics))
+		placed = append(placed, fmt.Sprintf("%v %q %q %d %v", indent, in.table, in.pics, in.figure, near))
 	}
 	for i := range t.leads {
 		ld := &t.leads[i]
-		font := noteFont
-		if k := sort.Search(len(t.styles), func(k int) bool { return t.styles[k].Line >= ld.line }); k < len(t.styles) && t.styles[k].Line == ld.line {
-			font = t.styles[k].Font
-		}
+		font := t.fontOf(ld.line)
 		switch {
 		case e.raw(ld):
 			if ld.start < ld.mark {
@@ -385,10 +406,66 @@ func (e *noteEditor) show() {
 		e.placed = placed
 		e.st.SetBlocks(blocks)
 	}
+	e.shown.Set(e.shown.Peek() + 1)
+}
+
+// maths は文中の数式を描いたもので置き換え、背の高い数式のある行を高くする。
+func (e *noteEditor) maths() []editor.Replacement {
+	t := e.d.text
+	e.rawMaths = e.rawMaths[:0]
+	var reps []editor.Replacement
+	var problems []editor.Diagnostic
+	tall := map[int]float32{}
+	for _, m := range t.maths {
+		f, near := e.a.figures.get(figureInline, m.tex), e.touches(m.start, m.end)
+		if f == nil || f.problem != "" || near {
+			e.rawMaths = append(e.rawMaths, m)
+			if f != nil && f.problem != "" && !near {
+				problems = append(problems, editor.Diagnostic{Start: m.start, End: m.end, Message: figureProblem(figureInline, f.problem)})
+			}
+			continue
+		}
+		font := t.fontOf(m.line)
+		color := cInk2
+		if font.Size != noteFont.Size || font.Weight != 0 {
+			color = cInk
+		}
+		met := ui.Font{Family: font.Family, Size: font.Size, Weight: font.Weight}.Metrics()
+		up, down := f.height*font.Size, max(f.depth*font.Size, 0)
+		// 行の中の基準線は、文字の上と下の高さを合わせたものが行の真ん中に来る所にある
+		mid := (met.Ascent - met.Descent) / 2
+		tall[m.line] = max(tall[m.line], 2*max(up-mid, down+mid)+2*mathGap)
+		reps = append(reps, editor.Replacement{Start: m.start, End: m.end, Width: max(f.width*font.Size, 1) + 2*mathSide, Label: m.tex,
+			Content: func(el ui.Element, _ editor.Replacement) {
+				el.Draw(func(p *ui.Painter, r ui.Rect) {
+					f.paint(p, ui.Rect{X: r.X + mathSide, Y: r.Y + r.H/2 + mid - up, W: r.W - 2*mathSide, H: up + down}, color)
+				})
+			}})
+	}
+	styles := t.styles
+	if len(tall) > 0 {
+		styles = slices.Clone(styles)
+		for i := range styles {
+			st := &styles[i]
+			if h := tall[st.Line]; h > st.LineHeight*st.Font.Size {
+				st.LineHeight = h / st.Font.Size
+			}
+			delete(tall, st.Line)
+		}
+		for line, h := range tall {
+			if h > noteLeading*noteFont.Size {
+				styles = append(styles, editor.LineStyle{Line: line, LineHeight: h / noteFont.Size})
+			}
+		}
+		slices.SortFunc(styles, func(a, b editor.LineStyle) int { return a.Line - b.Line })
+	}
+	e.st.SetLineStyles(styles)
+	e.st.SetDiagnostics(t.version, problems)
+	return reps
 }
 
 func sameReplacement(a, b editor.Replacement) bool {
-	return a.Start == b.Start && a.End == b.End && a.Text == b.Text && a.Label == b.Label
+	return a.Start == b.Start && a.End == b.End && a.Text == b.Text && a.Label == b.Label && a.Width == b.Width
 }
 
 var spaceWidths = map[editor.Font]float32{}
@@ -420,13 +497,17 @@ func checkLabel(done bool) string {
 	return "未完了"
 }
 
-// 行の頭の印の、文字との間と大きさ。codePad はコードブロックの地が文字からはみ出す幅。
+// 行の頭の印の、文字との間と大きさ。codePad はコードブロックの地が文字からはみ出す幅、figurePad は数式と図の上下の間、mathSide と mathGap は文中の数式の左右と上下の間。
 const (
 	leadGap  = 7
 	boxSize  = 15.0
 	dotSize  = 5.0
 	barWidth = 3
 	codePad  = 10
+
+	figurePad = 8
+	mathSide  = 1
+	mathGap   = 3
 )
 
 // check はチェックリストの印。クリックすると本文の印を書き換える。
@@ -481,10 +562,14 @@ func (e *noteEditor) paint(p *ui.Painter, r ui.Rect) {
 		return ui.Rect{X: r.X, Y: r.Y + top, W: r.W, H: float32(e.st.LineTop(b+1)) - top}
 	}
 	for _, c := range t.codes {
-		if c.last < first || c.first > last {
+		if c.last < first || c.first > last || c.figure && !e.touches(t.starts[c.first], c.to) {
 			continue
 		}
 		box := span(c.first, c.last)
+		if at, ok := e.st.Rect(c.to); ok && c.figure {
+			// 描いたものは、この行の高さに入っている
+			box.H = r.Y + at.Y + at.H/2 + noteMono.Size*monoLeading/2 - box.Y
+		}
 		box.W += codePad
 		if ld := t.leadAt(c.first); ld != nil {
 			box.X, box.W = box.X+ld.width, box.W-ld.width
@@ -492,7 +577,11 @@ func (e *noteEditor) paint(p *ui.Painter, r ui.Rect) {
 		p.Fill(ui.Rect{X: box.X - codePad, Y: box.Y, W: box.W + codePad, H: box.H}, cSide, rMd)
 	}
 	from, to := t.starts[first], t.lineEnd(min(last, len(t.starts)-1))
-	for _, c := range t.inline {
+	chips := t.inline
+	for _, m := range e.rawMaths {
+		chips = append(chips[:len(chips):len(chips)], [2]int{m.start, m.end})
+	}
+	for _, c := range chips {
 		if c[1] < from || c[0] > to {
 			continue
 		}
@@ -606,6 +695,25 @@ func (e *noteEditor) pictures(el ui.Element, n int, pics []notePic, indent float
 				}
 			})
 		}
+	})
+}
+
+// figure は行の代わりか、書いている間はその下に描く数式か図。クリックすると元の文字の終わりにカーソルを置く。
+func (e *noteEditor) figure(el ui.Element, n int, in noteInset, writing bool, indent float32) {
+	src := func() string {
+		e.shown.Get()
+		if now := e.insetAt(n); now != nil && now.figure == in.figure {
+			return now.src
+		}
+		return in.src
+	}
+	el.Style(s.Padding(figurePad, 0, figurePad, indent), s.Cursor(s.CursorText)).Children(func() {
+		e.a.figure(in.figure, src, writing).OnPointer(func(ev ui.PointerEvent) {
+			if now := e.insetAt(n); ev.Kind == ui.PointerPress && ev.Button == 0 && now != nil {
+				e.st.Select(now.body, now.body)
+				e.focus()
+			}
+		})
 	})
 }
 

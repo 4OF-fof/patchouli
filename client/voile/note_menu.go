@@ -271,6 +271,8 @@ func (m *noteMenu) slashes(query string) []noteChoice {
 		{"表", "table hyou ひょう", icTable, func() {
 			e.insertBlock("|  |  |  |\n| --- | --- | --- |\n|  |  |  |\n|  |  |  |", 2)
 		}},
+		{"数式", "math tex latex suushiki すうしき", icMath, func() { e.insertBlock("$$\n\n$$", 3) }},
+		{"図（Mermaid）", "mermaid diagram zu ず", icDiagram, func() { e.insertBlock("```mermaid\n\n```", 11) }},
 		{"区切り線", "hr rule divider line くぎりせん", icMinus, func() { e.insertBlock("---\n", 4) }},
 		{"リンク", "link rinku", icLink, func() { m.begin("[[") }},
 		{"素材を埋め込み", "embed image video audio umekomi うめこみ そざい", icImage, func() { m.begin("![[") }},

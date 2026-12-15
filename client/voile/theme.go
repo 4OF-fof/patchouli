@@ -263,6 +263,8 @@ var (
 	icQuote     = svgIcon(`<path d="M4 5v14M9 7h12M9 12h12M9 17h7"/>`)
 	icCodeBlock = svgIcon(`<rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="m10 9-3 3 3 3M14 9l3 3-3 3"/>`)
 	icTable     = svgIcon(`<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 15h18M10 4v16"/>`)
+	icMath      = svgIcon(`<path d="M18 7V5a1 1 0 0 0-1-1H6.5a.5.5 0 0 0-.4.8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5.5 0 0 0 .4.8H17a1 1 0 0 0 1-1v-2"/>`)
+	icDiagram   = svgIcon(`<rect x="3" y="3" width="8" height="8" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect x="13" y="13" width="8" height="8" rx="2"/>`)
 	icBold      = svgIcon(`<path d="M7 4.5h6a3.75 3.75 0 0 1 0 7.5H7zM7 12h7a3.75 3.75 0 0 1 0 7.5H7z"/>`)
 	icItalic    = svgIcon(`<path d="M18 4.5h-7M13 19.5H6M14.5 4.5l-5 15"/>`)
 	icStrike    = svgIcon(`<path d="M4 12h16M17 7.5C16.5 5.6 14.7 4.5 12 4.5c-2.8 0-4.8 1.4-4.8 3.7 0 .9.3 1.7.9 2.3M7 16.5c.6 1.9 2.4 3 5 3 2.8 0 4.8-1.4 4.8-3.7 0-.6-.1-1.2-.4-1.6"/>`)

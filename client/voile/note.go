@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
 	s "github.com/egoist/mygo/style"
 )
@@ -47,8 +48,18 @@ func (a *App) noteBody(body *ui.Signal[string], vs *viewerState) {
 
 // noteMarkdown は Markdown を読んだときの形で出す。リンクをクリックすると open を呼ぶ。
 func (a *App) noteMarkdown(body *ui.Signal[string], open func(dest string)) *markdown.ViewElement {
-	return markdown.View(body.Get, &markdown.Options{
-		OnLink: open,
+	return markdown.View(func() string { return a.noteShown(body.Get()) }, &markdown.Options{
+		Extensions: parser.Default | noteSyntax,
+		OnLink:     open,
+		InlineMath: a.inlineMath,
+		Math:       func(tex string) { a.figure(figureMath, func() string { return strings.TrimSpace(tex) }, false) },
+		CodeBlock: func(b *markdown.CodeBlockView) {
+			if kind := figureOf(b.Language); kind != figureNone {
+				a.figure(kind, func() string { return strings.TrimSpace(b.Code()) }, false)
+			} else {
+				markdown.DefaultCodeBlock(b)
+			}
+		},
 		Preview: func(dest string) func(ui.Element) {
 			id, ok := noteTarget(dest)
 			if !ok {
