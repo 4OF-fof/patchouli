@@ -55,8 +55,14 @@ pub static WORK: Kind = Kind {
 };
 
 pub fn image_size(path: &Path) -> Option<(u32, u32)> {
-    let s = imagesize::reader_size(BufReader::new(store::open(path).ok()?)).ok()?;
+    let mut r = BufReader::new(store::open(path).ok()?);
+    let kind = imagesize::reader_type(&mut r).ok()?;
+    let s = kind.reader_size(&mut r).ok()?;
     let (w, h) = (s.width as u32, s.height as u32);
+    // HEIC と AVIF の向きは入れ物に書いてあり、読んだ大きさに含まれる。EXIF にも同じ向きが残るが、規格では使わない
+    if matches!(kind, imagesize::ImageType::Heif(_)) {
+        return Some((w, h));
+    }
     let turned = store::open(path)
         .ok()
         .and_then(|f| {
