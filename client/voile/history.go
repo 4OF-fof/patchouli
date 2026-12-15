@@ -80,6 +80,8 @@ func (l *Lib) gone(v visit) bool {
 		return !slices.ContainsFunc(l.Folders.Get(), func(f Folder) bool { return f.ID == v.where.ID })
 	case PlaceTag:
 		return l.tagCounts()[v.where.ID] == 0
+	case PlaceOrphans:
+		return len(l.Orphans.Get()) == 0
 	}
 	return false
 }

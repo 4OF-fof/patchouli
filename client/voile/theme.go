@@ -235,6 +235,7 @@ var (
 	icVideo    = svgIcon(`<rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/><path d="m22 8-6 4 6 4z"/>`)
 	icAudio    = svgIcon(`<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>`)
 	icFile     = svgIcon(`<path d="M14.5 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7.5z"/><path d="M14 2.5V8h5.5"/>`)
+	icLost     = svgIcon(`<path d="M14.5 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7.5z"/><path d="M10 10.3a2.1 2.1 0 1 1 2.9 2c-.6.3-.9.7-.9 1.4M12 17h.01"/>`)
 	icPlay     = solidIcon(`<path d="M8 5.5v13l10.5-6.5z"/>`)
 	icPause    = solidIcon(`<rect x="7" y="5.5" width="3.5" height="13" rx="1"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1"/>`)
 	icArchive  = svgIcon(`<path d="M21 8v10.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3.5" width="20" height="4.5" rx="1"/><path d="M10 12h4"/>`)

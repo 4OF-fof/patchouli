@@ -118,6 +118,7 @@ const (
 	screenGrid
 	screenFolders
 	screenTags
+	screenOrphans
 )
 
 // page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧と、項目がないときの条件で、検索・並び順・フィルタを変えたときも入れ替わる。
@@ -146,6 +147,8 @@ func (a *App) pageNow() (p page, ok bool) {
 		return page{sc: screenFolders, where: w}, true
 	case w.Kind == PlaceTags && a.query.Get() == "":
 		return page{sc: screenTags, where: w}, true
+	case w.Kind == PlaceOrphans && a.query.Get() == "":
+		return page{sc: screenOrphans, where: w}, true
 	}
 	of := a.orderOf.Get()
 	switch {
@@ -194,6 +197,8 @@ func (a *App) pageView(p page, live func() bool) {
 		a.foldersPage(a.lib(p.where.Lib), live)
 	case screenTags:
 		a.tagsPage(a.lib(p.where.Lib), live)
+	case screenOrphans:
+		a.orphansPage(a.lib(p.where.Lib), live)
 	}
 }
 

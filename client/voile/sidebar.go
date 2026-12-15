@@ -129,6 +129,9 @@ func (a *App) places(l *Lib) {
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceUnsorted}, icInbox, "未整理", l.Unsorted.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceFolders}, icFolder, "すべてのフォルダ", func() int { return len(l.Folders.Get()) })
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTags}, icTag, "すべてのタグ", func() int { return topTagCount(l.Tags.Get()) })
+			ui.Show(func() bool { return len(l.Orphans.Get()) > 0 }, func() {
+				a.placeRow(l, Where{Lib: l.ID, Kind: PlaceOrphans}, icLost, "ファイルのない情報", func() int { return len(l.Orphans.Get()) }).Style(foldIn)
+			})
 			ui.Show(func() bool { return l.Trash.Get() > 0 }, func() {
 				a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTrash}, icTrash, "削除済み", l.Trash.Get).Style(foldIn)
 			})

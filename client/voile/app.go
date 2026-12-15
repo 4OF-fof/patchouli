@@ -126,6 +126,8 @@ type Lib struct {
 	Trash    *ui.Signal[int]
 	Folders  *ui.Signal[[]Folder]
 	Tags     *ui.Signal[[]TagCount]
+	// Orphans は本体のファイルが見つからない情報
+	Orphans *ui.Signal[[]core.Orphan]
 	// Changed は項目が変わるたびに増える。一覧を問い合わせ直す合図
 	Changed *ui.Signal[int]
 	// Shapes は項目の縦横比が変わるたびに増える。格子を並べ直す合図。格子が項目ごとの Data を購読しないで済むようにする
@@ -254,6 +256,7 @@ func (l *Lib) unload() {
 	l.folders = nil
 	l.Folders.Set(nil)
 	l.Tags.Set(nil)
+	l.Orphans.Set(nil)
 	l.Count.Set(0)
 	l.Unsorted.Set(0)
 	l.Trash.Set(0)
@@ -270,10 +273,13 @@ const (
 	PlaceTag      PlaceKind = "tag"
 	PlaceFolders  PlaceKind = "folders"
 	PlaceTags     PlaceKind = "tags"
+	PlaceOrphans  PlaceKind = "orphans"
 )
 
 // isIndex はフォルダやタグを並べるページ。検索の語があるときはライブラリ全体の検索結果を出す。
-func (k PlaceKind) isIndex() bool { return k == PlaceFolders || k == PlaceTags }
+func (k PlaceKind) isIndex() bool {
+	return k == PlaceFolders || k == PlaceTags || k == PlaceOrphans
+}
 
 type Where struct {
 	Lib  string
@@ -589,6 +595,7 @@ func (a *App) setLibraries(list []core.Library) {
 				Trash:    ui.NewSignal(0),
 				Folders:  ui.NewSignalFunc[[]Folder](nil, nil),
 				Tags:     ui.NewSignalFunc[[]TagCount](nil, slices.Equal),
+				Orphans:  ui.NewSignalFunc[[]core.Orphan](nil, nil),
 				Changed:  ui.NewSignal(0),
 				Shapes:   ui.NewSignal(0),
 				Facts:    ui.NewSignal(0),
@@ -708,6 +715,7 @@ func (a *App) loadLib(l *Lib) {
 			}
 			l.folders = snap.Folders
 			l.setFolders()
+			l.Orphans.Set(snap.Orphans)
 			l.Count.Set(len(l.items))
 			l.Loaded.Set(true)
 			l.Changed.Set(l.Changed.Peek() + 1)
@@ -978,6 +986,9 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 			l.known[ch.Details.ID] = k
 			l.knownChanged()
 		}
+	}
+	if ch.Orphans != nil {
+		l.Orphans.Set(ch.Orphans)
 	}
 	if len(ch.Items) == 0 && len(ch.Removed) == 0 && ch.Folders == nil {
 		return

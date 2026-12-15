@@ -78,6 +78,8 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は「中身の読み方」の URL から読む。
 
+`orphans` は本体のファイルやフォルダが見つからない `.meta`。1 件は `{ meta, name, place, kind, candidates }` で、`place` はライブラリからのフォルダの並びを `/` でつないだもの（直下なら null）、`kind` は `asset`・`folderItem`（フォルダの素材）・`group`（フォルダ）、`candidates` は同じ場所にある付け直せる先の名前。どのアプリも `meta` を `orphans.relink`（`to` は `candidates` のどれか）か `orphans.discard` に渡して片付けられる。
+
 項目を返す操作と `library.changed` は、どれも同じ形で項目を返す。
 
 | キー | 中身 |

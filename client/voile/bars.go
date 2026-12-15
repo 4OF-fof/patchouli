@@ -36,6 +36,8 @@ func (a *App) placeTitle(w Where) (title, crumb string) {
 		return "すべてのフォルダ", lib
 	case PlaceTags:
 		return "すべてのタグ", lib
+	case PlaceOrphans:
+		return "ファイルのない情報", lib
 	case PlaceTag:
 		return w.ID, lib
 	case PlaceFolder:
@@ -200,8 +202,11 @@ func (a *App) shownCount() int {
 		if l == nil {
 			return 0
 		}
-		if a.where.Get().Kind == PlaceFolders {
+		switch a.where.Get().Kind {
+		case PlaceFolders:
 			return len(l.Folders.Get())
+		case PlaceOrphans:
+			return len(l.Orphans.Get())
 		}
 		return topTagCount(l.Tags.Get())
 	}

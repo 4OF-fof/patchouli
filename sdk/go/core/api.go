@@ -113,16 +113,29 @@ func Paths(folders []Folder) map[string][]string {
 type Snapshot struct {
 	Items   []Item   `json:"items"`
 	Folders []Folder `json:"folders"`
+	Orphans []Orphan `json:"orphans"`
+}
+
+// Orphan は本体のファイルやフォルダが見つからない情報（.meta）。Meta は .meta の場所で、orphans.relink と orphans.discard に渡す。
+// Kind は asset・folderItem（フォルダの素材）・group（フォルダ）。Candidates は同じ場所にある、付け直せる先の名前
+type Orphan struct {
+	Meta       string   `json:"meta"`
+	Name       string   `json:"name"`
+	Place      string   `json:"place"`
+	Kind       string   `json:"kind"`
+	Candidates []string `json:"candidates"`
 }
 
 type FolderList struct {
 	Folders []Folder `json:"folders"`
 }
 
+// Changed の Folders と Orphans は、変わらなければ nil、1 つもなくなったら長さ 0
 type Changed struct {
 	Items       []Item   `json:"items"`
 	Removed     []string `json:"removed"`
 	Folders     []Folder `json:"folders"`
+	Orphans     []Orphan `json:"orphans"`
 	Reset       bool     `json:"reset"`
 	Suggestions *struct {
 		Items []string `json:"items"`
