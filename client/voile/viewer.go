@@ -238,7 +238,7 @@ func (a *App) media(id string, vs *viewerState) {
 		case KindNote:
 			a.noteView(it)
 		default:
-			ui.Column().Style(s.Width(260), s.Height(320), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(cellFly(it.ID))).Children(func() {
+			ui.Column().Style(s.Width(260), s.Height(320), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(func() {
 				a.tile(it)
 			})
 		}
@@ -275,7 +275,7 @@ func (a *App) imageView(it *Item) {
 		return ui.Size{Width: max(st.Width-2*padMediaX, 0), Height: max(st.Height-padMediaTop-padMediaBottom, 0)}
 	}
 	ui.Box().Style(fill).Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard), ui.Animate(cellFly(it.ID)),
+		ui.Box().Style(s.Position(s.Absolute), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard), ui.Animate(a.cellFly(it.ID)),
 			s.Dynamic(func() s.Attr {
 				x, y, w, h := fitIn(area(), aspect)
 				return s.Of(s.Left(x), s.Top(y), s.Width(w), s.Height(h))
@@ -326,12 +326,12 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 	ui.Column().Style(fill, s.Gap(12), s.Align(s.Center)).Children(func() {
 		ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), center).Children(func() {
 			if audio {
-				ui.Column().Style(s.Width(240), s.Height(240), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(cellFly(it.ID))).Children(func() {
+				ui.Column().Style(s.Width(240), s.Height(240), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(func() {
 					a.thumbView(it, 240, func(*Item) {})
 				})
 				return
 			}
-			ui.Video(p).Fit(ui.Contain).Style(fill, s.Radius(rMd), ui.Animate(cellFly(it.ID)))
+			ui.Video(p).Fit(ui.Contain).Style(fill, s.Radius(rMd), ui.Animate(a.cellFly(it.ID)))
 		})
 		a.transport(p)
 	})
@@ -386,7 +386,7 @@ func (a *App) noteView(it *Item) {
 		})
 	}()
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(760), s.Height(s.Fill), s.Radius(rLg), s.Background(cPaper),
-		s.BorderWidth(1), s.BorderColor(cLine), ui.Animate(cellFly(it.ID))).Children(func() {
+		s.BorderWidth(1), s.BorderColor(cLine), ui.Animate(a.cellFly(it.ID))).Children(func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Padding(32, 40)).Children(func() {
 				ui.Show(func() bool { return failed.Get() != "" }, func() {

@@ -123,13 +123,13 @@ func (a *App) pinRowView(l *Lib, r pinRow) {
 	row := ui.Row().Style(sideRow, s.When(on, sideRowOn), s.When(over, dropRow)).Label(r.Name).
 		OnClick(func() { a.choose(w) }).
 		ContextMenu(func(m *ui.Menu) { m.Item("ピン留めを外す").OnClick(func() { a.togglePin(r.Pin) }) })
-	icon, tint := icTag, s.When(on, s.TextColor(cAccentInk))
+	icon := icTag
 	if r.Kind == PlaceFolder {
-		icon, tint = icFolder, s.TextColor(cFolder)
+		icon = icFolder
 		a.folderDrop(row, l.ID, r.ID, over)
 	}
 	row.Children(func() {
-		ui.Icon(icon).Style(sideIcon, tint)
+		ui.Icon(icon).Style(sideIcon, s.When(on, s.TextColor(cAccentInk)))
 		ui.Text(r.Name).Style(s.Grow(1), oneLine)
 		ui.Text(countText(r.Count)).Style(sideCount)
 	})

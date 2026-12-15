@@ -12,10 +12,16 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type flyKey struct{ id string }
+type flyKey struct {
+	at Where
+	id string
+}
 
 // restKey はビューアが項目を出している間のカードの鍵。前後へ送った項目がカードから飛ばないよう、flyKey と分ける。
-type restKey struct{ id string }
+type restKey struct {
+	at Where
+	id string
+}
 
 type placed struct {
 	it   *Item
@@ -35,7 +41,7 @@ type layout struct {
 }
 
 // justify は縦横比を保ったまま、行の高さが target に近くなるように詰める。最後の行は伸ばさない。
-func justify(items []*Item, width, target float32) layout {
+func justify(items []*Item, at Where, width, target float32) layout {
 	out := layout{at: map[string]int{}}
 	out.rows = append(out.rows, jrow{key: "top", pad: padGrid - gapGrid})
 	if width < 80 {
@@ -55,6 +61,7 @@ func justify(items []*Item, width, target float32) layout {
 		}
 		h = float32(math.Round(float64(h)))
 		var b strings.Builder
+		b.WriteString(at.Lib + "/" + string(at.Kind) + "/" + at.ID + "|")
 		row := jrow{h: h}
 		x := float32(0)
 		for i, it := range run {
@@ -110,13 +117,13 @@ var (
 	tile  = s.Of(fill, s.Padding(12), s.Gap(6), s.Justify(s.End), s.Background(cCard))
 )
 
-func cellFly(id string) *ui.Transition {
-	return &ui.Transition{Animation: springFly, Match: flyKey{id}, Fly: true}
+func (a *App) cellFly(id string) *ui.Transition {
+	return &ui.Transition{Animation: springFly, Match: flyKey{a.orderAt, id}, Fly: true}
 }
 
 func (a *App) cardFly(id string) s.Attr {
-	fly := ui.Animate(cellFly(id))
-	rest := ui.Animate(&ui.Transition{Animation: springFly, Match: restKey{id}, Fly: true})
+	fly := ui.Animate(a.cellFly(id))
+	rest := ui.Animate(&ui.Transition{Animation: springFly, Match: restKey{a.orderAt, id}, Fly: true})
 	return s.Dynamic(func() s.Attr {
 		if a.cardsFly.Get() {
 			return fly
@@ -147,7 +154,7 @@ func (a *App) grid() {
 		if l := a.lib(a.where.Get().Lib); l != nil {
 			l.Shapes.Get()
 		}
-		return justify(a.order.Get(), size.Get().Width-2*padGrid-6, float32(a.rowHeight.Get()))
+		return justify(a.order.Get(), a.orderAt, size.Get().Width-2*padGrid-6, float32(a.rowHeight.Get()))
 	}, nil)
 	rows := func() []jrow { return lay.Get().rows }
 

@@ -146,12 +146,8 @@ func topTagCount(tags []TagCount) int {
 
 func (a *App) placeRow(l *Lib, w Where, icon *ui.SVG, label string, count func() int) {
 	on := func() bool { return a.where.Get() == w }
-	tint := s.When(on, s.TextColor(cAccentInk))
-	if w.Kind == PlaceFolders {
-		tint = s.TextColor(cFolder)
-	}
 	ui.Row().Style(sideRow, s.When(on, sideRowOn)).Label(label).OnClick(func() { a.choose(w) }).Children(func() {
-		ui.Icon(icon).Style(sideIcon, tint)
+		ui.Icon(icon).Style(sideIcon, s.When(on, s.TextColor(cAccentInk)))
 		ui.Text(label).Style(s.Grow(1), oneLine)
 		ui.Text(func() string { return countText(count()) }).Style(sideCount)
 	})

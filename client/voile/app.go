@@ -243,9 +243,11 @@ type App struct {
 	libs    *ui.Signal[[]*Lib]
 	libByID map[string]*Lib
 
-	where    *ui.Signal[Where]
-	query    *ui.Signal[string]
-	order    *ui.Signal[[]*Item]
+	where *ui.Signal[Where]
+	query *ui.Signal[string]
+	order *ui.Signal[[]*Item]
+	// orderAt は order が並べている場所。カードの飛ぶ鍵と行の鍵を場所ごとに分け、場所を移ったときにほかの場所の同じ項目から飛ばないようにする
+	orderAt  Where
 	listing  *ui.Signal[bool]
 	selected *ui.Signal[string]
 	picks    *ui.Signal[picks]
@@ -734,6 +736,7 @@ func (a *App) relist(k listKey) {
 					}
 				}
 			}
+			a.orderAt = k.where
 			a.order.Set(out)
 			a.prunePicks()
 		})
