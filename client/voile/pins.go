@@ -65,10 +65,7 @@ func (a *App) pinRows(l *Lib) []pinRow {
 	if len(pins) == 0 {
 		return nil
 	}
-	folders := map[string]Folder{}
-	for _, f := range l.Folders.Get() {
-		folders[f.ID] = f
-	}
+	folders := byFolderID(l.Folders.Get())
 	counts := l.tagCounts()
 	var out []pinRow
 	for _, p := range pins {

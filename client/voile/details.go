@@ -276,57 +276,12 @@ const partTags = 12
 
 // tagFact はタグの行。すべての項目に付いたタグは × で外し、一部だけのタグは件数を添えて、押すとすべてに付ける。
 func (a *App) tagFact(items func() []*Item, tags func() []tally) {
-	type mark struct {
-		tag string
-		all bool
-	}
 	list := ui.NewMemoFunc(tags, slices.Equal)
-	rest := func() int {
-		n := 0
-		for _, t := range list.Get() {
-			if t.n < len(items()) {
-				n++
-			}
-		}
-		return max(0, n-partTags)
-	}
-	marks := func() []mark {
-		var out, part []mark
-		for _, t := range list.Get() {
-			if t.n >= len(items()) {
-				out = append(out, mark{t.name, true})
-			} else if len(part) < partTags {
-				part = append(part, mark{t.name, false})
-			}
-		}
-		return append(out, part...)
-	}
 	fact("タグ", func() {
 		ui.Row().Style(factChips).Children(func() {
 			var add ui.Element
 			panel := func() { a.openTagsAt(tagAnchor{add, ui.SideTop}, items()) }
-			ui.For(marks, func(m mark) mark { return m }, func(m mark) {
-				if m.all {
-					ui.Row().Style(tagChip, popIn, s.Gap(2), s.Padding(0, 4, 0, 8)).Children(func() {
-						ui.Text(m.tag)
-						ui.Box().Style(chipX).Label("「" + m.tag + "」を削除").OnClick(func() { a.setTag(items(), m.tag, false) }).
-							Children(func() { ui.Icon(icClose).Style(s.FontSize(10)) })
-					})
-					return
-				}
-				ui.Row().Style(suggestChip, s.BorderStyle(s.Solid), s.BorderColor(cLineStrong)).
-					Tooltip(func() string { return fmt.Sprintf("クリックで %s 件すべてに追加", countText(len(items()))) }).
-					OnClick(func() { a.setTag(items(), m.tag, true) }).Children(func() {
-					ui.Text(m.tag)
-					ui.Text(func() string {
-						i := slices.IndexFunc(list.Get(), func(t tally) bool { return t.name == m.tag })
-						if i < 0 {
-							return ""
-						}
-						return fmt.Sprintf("%s / %s", countText(list.Get()[i].n), countText(len(items())))
-					}).Style(s.FontSize(fsTiny), s.TextColor(cMuted))
-				})
-			})
+			rest := a.tagMarks(items, list, partTags)
 			ui.Show(func() bool { return rest() > 0 }, func() {
 				ui.Row().Style(addChip).OnClick(func() { panel() }).Children(func() {
 					ui.Text(func() string { return fmt.Sprintf("ほか %s 個", countText(rest())) })
@@ -342,34 +297,17 @@ func (a *App) tagFact(items func() []*Item, tags func() []tally) {
 
 // suggestions は推奨タグ。タグの行の値の列にそろえて下に出す。
 func (a *App) suggestions(it *Item) {
-	found := ui.NewSignalFunc[[]string](nil, slices.Equal)
-	ui.Watch(suggestionsChanged.Get, func(_, _ int) {
-		lib, id := it.Lib, it.ID
-		ui.OnCleanup(a.ctx.After(60*time.Millisecond, func() {
-			go func() {
-				var out map[string][]string
-				if a.call("tags.suggest", map[string]any{"library": lib, "ids": []string{id}}, &out) == nil {
-					a.post(func() { found.Set(out[id]) })
-				}
-			}()
-		}))
-	})
-	left := ui.NewMemoFunc(func() []string {
-		tags := it.Data.Get().Tags
-		return slices.DeleteFunc(slices.Clone(found.Get()), func(t string) bool { return slices.Contains(tags, t) })
-	}, slices.Equal)
-	ui.Show(func() bool { return len(left.Get()) > 0 }, func() {
+	one := []*Item{it}
+	found := a.suggested(one, func(t string) bool { return slices.Contains(it.Data.Get().Tags, t) })
+	ui.Show(func() bool { return len(found.Get()) > 0 }, func() {
 		ui.Column().Style(foldIn, s.Padding(0, 0, 4, 84)).Children(func() {
 			ui.Row().Style(rowC, s.Gap(4), s.Padding(6, 0), s.FontSize(fsTiny), s.TextColor(cMuted)).Children(func() {
 				ui.Icon(icSpark).Style(s.FontSize(12), s.TextColor(cAccentInk))
 				ui.Text("推奨タグ")
 			})
 			ui.Row().Style(factChips).Children(func() {
-				ui.For(left.Get, func(t string) string { return t }, func(t string) {
-					ui.Row().Style(suggestChip).Tooltip("クリックでタグを追加").OnClick(func() { a.setTag([]*Item{it}, t, true) }).Children(func() {
-						ui.Icon(icPlus).Style(s.FontSize(11))
-						ui.Text(t)
-					})
+				ui.For(found.Get, func(t tally) string { return t.name }, func(t tally) {
+					a.newTag(func() []*Item { return one }, t.name, "")
 				})
 			})
 		})
@@ -381,10 +319,7 @@ func (a *App) folderFact(l *Lib, items func() []*Item, folders func() []string) 
 	const most = 6
 	type place struct{ name, path string }
 	list := ui.NewMemoFunc(func() []place {
-		at := map[string]Folder{}
-		for _, f := range l.Folders.Get() {
-			at[f.ID] = f
-		}
+		at := byFolderID(l.Folders.Get())
 		var out, none []place
 		for _, id := range folders() {
 			if f, ok := at[id]; ok {

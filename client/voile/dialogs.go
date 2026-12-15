@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -25,8 +24,6 @@ type dialogs struct {
 
 	move   *ui.Signal[*moveReq]
 	rename *ui.Signal[*renameReq]
-	// moveOpen はライブラリの ID ごとの、移動先の木で開いているフォルダ。Voile を閉じるまで覚える
-	moveOpen map[string]picks
 }
 
 func newDialogs() dialogs {
@@ -37,12 +34,11 @@ func newDialogs() dialogs {
 		alertOK:    ui.NewSignal(""),
 		move:       ui.NewSignal[*moveReq](nil),
 		rename:     ui.NewSignal[*renameReq](nil),
-		moveOpen:   map[string]picks{},
 	}
 }
 
 var (
-	dlgPanel = s.Of(s.Padding(20), s.Gap(14), dialogIn)
+	dlgPanel = s.Of(s.Padding(padDialog), s.Gap(14), dialogIn)
 	dlgTitle = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cInk))
 	dlgLabel = s.Of(s.FontSize(fsMeta), s.FontWeight(s.Medium), s.TextColor(cInk2))
 	dlgFoot  = s.Of(rowC, s.Gap(8), s.Justify(s.End), s.Padding(4, 0, 0))
@@ -52,17 +48,6 @@ var (
 		s.BorderWidth(1), s.BorderColor(cLineStrong), s.TextColor(cPaper), faceMotion)
 	checkBoxOn = s.Of(s.Background(cAccent), s.BorderColor(cAccent))
 )
-
-// checkMark は続けて選べる行の頭の印。icon が nil なら印を出さない。
-func checkMark(icon func() *ui.SVG) {
-	ui.Box().Style(checkBox, s.When(func() bool { return icon() != nil }, checkBoxOn)).Children(func() {
-		ui.DynamicOn(icon, func(i *ui.SVG) {
-			if i != nil {
-				ui.Icon(i).Style(popIn)
-			}
-		})
-	})
-}
 
 // dialogsView は確かめ・移動・名前の変更のダイアログを置く。
 func (a *App) dialogsView() {
@@ -148,7 +133,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			a.moveItems(r.items, t)
 		}
 	}
-	words := func() string { return strings.ToLower(strings.TrimSpace(query.Get())) }
+	words := func() string { return searchWords(query) }
 	found := ui.NewMemoFunc(func() []Folder {
 		q := words()
 		if q == "" {
@@ -200,10 +185,10 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 	ui.Show(func() bool { return words() != "" }, func() {
 		ui.List(found.Get, func(f Folder) string { return f.ID }, func(f Folder, _ ui.ListRow) {
 			targetRow(target, targetOf{id: f.ID, parent: parentPath(f), name: func() string { return f.Name }, icon: icFolder}, run)
-		}).RowHeight(hSideRow).RowStyle(s.Padding(0, 8)).Style(s.Height(moveListH), s.Margin(0, -8))
+		}).RowHeight(hSideRow).RowStyle(moveRoom).Style(s.Height(moveListH), moveEdge)
 	}, func() {
-		ui.ScrollView().Style(s.Height(moveListH), s.Margin(0, -8)).Children(func() {
-			ui.Column().Style(s.Padding(0, 8)).Children(func() {
+		ui.ScrollView().Style(s.Height(moveListH), moveEdge).Children(func() {
+			ui.Column().Style(moveRoom).Children(func() {
 				targetRow(target, targetOf{name: func() string { return "フォルダなし" }, icon: icGrid, mark: noTwist}, run)
 				tree.rows("", 0)
 			})
@@ -246,6 +231,12 @@ func shorten(name string, width int) string {
 }
 
 const moveListH = 300
+
+// 移動先の行の地は見出しより 8 だけ左右へ広げる
+var (
+	moveEdge = s.Margin(0, -padDialog, 0, -8)
+	moveRoom = s.Padding(0, padDialog-8, 0, 8)
+)
 
 // targetOf は移動先の行。mark は行の頭に置くもので、検索の結果では nil。title は名前の代わりに置くもので、なければ name を出す。
 type targetOf struct {
@@ -290,8 +281,6 @@ func targetRow(target *ui.Signal[string], t targetOf, run func()) ui.Element {
 	})
 }
 
-func noTwist() { ui.Box().Style(tagMark) }
-
 type folderIndex struct {
 	kids map[string][]string
 	byID map[string]Folder
@@ -302,7 +291,7 @@ type moveTree struct {
 	a      *App
 	lib    string
 	index  *ui.Memo[folderIndex]
-	open   *ui.Signal[picks]
+	open   *openRows
 	target *ui.Signal[string]
 	naming *ui.Signal[naming]
 	run    func()
@@ -320,10 +309,9 @@ type naming struct {
 func (a *App) newMoveTree(l *Lib, items []*Item, target *ui.Signal[string], run func()) *moveTree {
 	t := &moveTree{a: a, lib: l.ID, target: target, naming: ui.NewSignal(naming{}), run: run, els: map[string]ui.Element{}}
 	t.index = ui.NewMemoFunc(func() folderIndex {
-		x := folderIndex{kids: map[string][]string{}, byID: map[string]Folder{}}
+		x := folderIndex{kids: map[string][]string{}, byID: byFolderID(l.Folders.Get())}
 		for _, f := range l.Folders.Get() {
 			x.kids[f.Parent] = append(x.kids[f.Parent], f.ID)
-			x.byID[f.ID] = f
 		}
 		return x
 	}, nil)
@@ -331,19 +319,8 @@ func (a *App) newMoveTree(l *Lib, items []*Item, target *ui.Signal[string], run 
 	if slices.ContainsFunc(items, func(it *Item) bool { return it.Data.Peek().Folder != at }) {
 		at = ""
 	}
-	t.open = ui.NewSignalFunc(a.dlg.moveOpen[l.ID].with(t.outer(at)), nil)
-	a.dlg.moveOpen[l.ID] = t.open.Peek()
+	t.open = a.openRows("move/"+l.ID, t.outer(at))
 	return t
-}
-
-// with は ids を足した写しを返す。
-func (p picks) with(ids []string) picks {
-	out := make(picks, len(p)+len(ids))
-	maps.Copy(out, p)
-	for _, id := range ids {
-		out[id] = true
-	}
-	return out
 }
 
 // outer は id のフォルダの外側のフォルダを、内側から順に返す。
@@ -356,22 +333,10 @@ func (t *moveTree) outer(id string) []string {
 	return out
 }
 
-func (t *moveTree) setOpen(p picks) {
-	t.open.Set(p)
-	t.a.dlg.moveOpen[t.lib] = p
-}
-
 func (t *moveTree) toggle(id string) {
-	now := t.open.Peek()
-	if !now[id] {
-		t.setOpen(now.with([]string{id}))
-		return
-	}
-	p := maps.Clone(now)
-	delete(p, id)
-	t.setOpen(p)
+	t.open.toggle(id)
 	// 選んでいるフォルダがたたまれて見えなくなるときは、たたんだフォルダを選び直す
-	if slices.Contains(t.outer(t.target.Peek()), id) {
+	if !t.open.now.Peek()[id] && slices.Contains(t.outer(t.target.Peek()), id) {
 		t.target.Set(id)
 	}
 }
@@ -381,7 +346,7 @@ func (t *moveTree) reveal(id string) {
 	if _, ok := t.index.Peek().byID[id]; !ok {
 		return
 	}
-	t.setOpen(t.open.Peek().with(t.outer(id)))
+	t.open.reveal(t.outer(id))
 	show := func() {
 		if el := t.els[id]; el.Valid() {
 			anim := springGlide
@@ -451,23 +416,13 @@ func (t *moveTree) title(id string, name func() string) {
 func (t *moveTree) rows(parent string, depth int) {
 	ui.For(func() []string { return t.index.Get().kids[parent] }, func(id string) string { return id }, func(id string) {
 		kids := func() bool { return len(t.index.Get().kids[id]) > 0 }
-		on := func() bool { return t.open.Get()[id] }
+		on := func() bool { return t.open.has(id) }
 		name := func() string { return t.name(id) }
 		ui.Column().Style(foldIn).Children(func() {
 			t.els[id] = targetRow(t.target, targetOf{
 				id: id, name: name, depth: depth, icon: icFolder, title: func() { t.title(id, name) },
 				mark: func() {
-					ui.Show(kids, func() {
-						ui.Box().Style(tagKids, s.When(on, s.Rotate(90))).
-							Tooltip(func() string {
-								if on() {
-									return "子のフォルダを閉じる"
-								}
-								return "子のフォルダを表示"
-							}).
-							OnPointer(func(ui.PointerEvent) {}).
-							OnClick(func() { t.toggle(id) }).Children(func() { ui.Icon(icChevR) })
-					}, noTwist)
+					ui.Show(kids, func() { twist(on, kidFolders, func() { t.toggle(id) }) }, noTwist)
 				},
 			}, t.run)
 			ui.Show(func() bool { return on() && kids() }, func() {
@@ -613,119 +568,5 @@ func (a *App) batchRenameDialog(items []*Item, panel ui.Element) {
 	ui.Row().Style(dlgFoot).Children(func() {
 		ui.Button("キャンセル").OnClick(close)
 		ui.PrimaryButton("名前を変更").OnClick(run)
-	})
-}
-
-// tagPanel はタグの追加と削除。押すたびに、すべてに追加とすべてから削除を切り替える。
-func (a *App) tagPanel(items []*Item) {
-	if len(items) == 0 {
-		return
-	}
-	l := a.lib(items[0].Lib)
-	if l == nil {
-		return
-	}
-	query := ui.NewSignal("")
-	type tagState struct {
-		tag  string
-		have int
-	}
-	rows := ui.NewMemoFunc(func() []tagState {
-		q := strings.ToLower(strings.TrimSpace(query.Get()))
-		count := map[string]int{}
-		for _, it := range items {
-			for _, t := range it.Data.Get().Tags {
-				count[t]++
-			}
-		}
-		var out []tagState
-		seen := map[string]bool{}
-		add := func(t string) {
-			if seen[t] || q != "" && !strings.Contains(strings.ToLower(t), q) {
-				return
-			}
-			seen[t] = true
-			out = append(out, tagState{t, count[t]})
-		}
-		for _, it := range items {
-			for _, t := range it.Data.Get().Tags {
-				add(t)
-			}
-		}
-		for _, t := range l.Tags.Get() {
-			add(t.Tag)
-		}
-		return out
-	}, slices.Equal)
-	creating := func() string {
-		q := strings.TrimSpace(query.Get())
-		if q == "" || slices.ContainsFunc(rows.Get(), func(r tagState) bool { return r.tag == q }) {
-			return ""
-		}
-		return q
-	}
-	toggle := func(t string, have int) {
-		a.setTag(items, t, have < len(items))
-	}
-	submit := func() {
-		q := strings.TrimSpace(query.Peek())
-		if q == "" {
-			return
-		}
-		r := rows.Peek()
-		if i := slices.IndexFunc(r, func(x tagState) bool { return x.tag == q }); i >= 0 {
-			toggle(r[i].tag, r[i].have)
-		} else {
-			a.setTag(items, q, true)
-		}
-		query.Set("")
-	}
-
-	ui.TextInput(query).Placeholder("タグを検索または作成").OnSubmit(submit).Label("タグを検索または作成").
-		Style(s.Height(hControl), s.FontSize(fsControl), s.Margin(0, 0, 4)).Focus()
-	ui.ScrollView().Style(s.MaxHeight(280)).Children(func() {
-		ui.Column().Children(func() {
-			ui.Show(func() bool { return creating() != "" }, func() {
-				ui.Row().Style(pickRow, foldIn).OnClick(submit).Children(func() {
-					ui.Icon(icPlus).Style(sideIcon)
-					ui.Text(func() string { return "「" + creating() + "」を作成" }).Style(s.Grow(1), oneLine)
-					ui.Text("Enter").Style(kbd)
-				})
-			})
-			ui.For(rows.Get, func(r tagState) string { return r.tag }, func(r tagState) {
-				have := func() int {
-					n := 0
-					for _, it := range items {
-						if slices.Contains(it.Data.Get().Tags, r.tag) {
-							n++
-						}
-					}
-					return n
-				}
-				ui.Row().Style(pickRow).Label(r.tag).OnClick(func() { toggle(r.tag, have()) }).Children(func() {
-					checkMark(func() *ui.SVG {
-						switch n := have(); {
-						case n == len(items):
-							return icCheck
-						case n > 0:
-							return icMinus
-						}
-						return nil
-					})
-					ui.Text(r.tag).Style(s.Grow(1), oneLine)
-					if len(items) > 1 {
-						ui.Text(func() string {
-							if n := have(); n > 0 {
-								return fmt.Sprintf("%d / %d", n, len(items))
-							}
-							return ""
-						}).Style(sideCount)
-					}
-				})
-			})
-			ui.Show(func() bool { return len(rows.Get()) == 0 && creating() == "" }, func() {
-				ui.Text("一致するタグがありません").Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(6, 8))
-			})
-		})
 	})
 }

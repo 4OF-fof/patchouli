@@ -19,9 +19,12 @@ var (
 	barSep    = s.Of(s.Width(1), s.Height(20), s.Background(cLine), s.Margin(0, 6))
 )
 
-// actionBarView は複数を選んでいるときに一覧の下に浮かべる操作の帯。
+// actionBarView は一覧の下に浮かべる操作の帯。複数を選んでいるときに出し、削除済みでは 1 件でも出す。
 func (a *App) actionBarView() {
-	many := func() bool { return a.pickCount() > 1 && a.viewer.Get() == "" }
+	many := func() bool {
+		n := a.pickCount()
+		return a.viewer.Get() == "" && (n > 1 || n == 1 && a.where.Get().Kind == PlaceTrash)
+	}
 	ui.Row().Style(a.paneFill(), s.Top(s.Auto), s.Bottom(16), s.Justify(s.Center)).PassThrough(true).Children(func() {
 		ui.Show(many, func() {
 			trash := a.where.Peek().Kind == PlaceTrash
@@ -109,19 +112,10 @@ func (a *App) tagPopover() {
 			return
 		}
 		ui.Popover(at.el, a.tagOpen, func(panel ui.Element) {
-			panel.Label("タグを編集").Style(s.Width(280), s.Padding(8), s.Gap(2), popupIn(at.side))
+			panel.Label("タグを編集").Style(s.Width(wTagPanel), s.Padding(0), popupIn(at.side))
 			a.tagPanel(a.tagItems)
 		}, ui.Placement{Side: at.side, Offset: 8})
 	})
-}
-
-// trashLine は削除済みの項目の元の場所と削除した日時。
-func (a *App) trashLine(it *Item) string {
-	at := ""
-	if t, err := time.Parse(time.RFC3339, it.TrashAt); err == nil {
-		at = " ・ " + t.Local().Format("1/2 15:04") + " に削除"
-	}
-	return "元の場所：" + a.trashPlace(it) + at
 }
 
 // trashPlace は削除済みの項目が入っていたフォルダの道筋。

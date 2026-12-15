@@ -130,8 +130,7 @@ type Lib struct {
 	// Facts は項目の中身が変わるたびに増える。複数を選んだときの右の列が、項目ごとの Data を購読せずにまとめ直す合図
 	Facts *ui.Signal[int]
 	// Known は known が変わるたびに増える
-	Known   *ui.Signal[int]
-	Pending *ui.Signal[int]
+	Known *ui.Signal[int]
 
 	items map[string]*Item
 	known map[string]known
@@ -147,6 +146,14 @@ type Folder struct {
 	core.Folder
 	Path  []string
 	Count int
+}
+
+func byFolderID(list []Folder) map[string]Folder {
+	out := make(map[string]Folder, len(list))
+	for _, f := range list {
+		out[f.ID] = f
+	}
+	return out
 }
 
 // byFolder は items を、入っているフォルダとその外側のフォルダの ID と組にして 1 つずつ出す。フォルダのない項目は "" と組にする。
@@ -216,16 +223,20 @@ func (l *Lib) addTags(tags []string, n int) {
 func tagPaths(tags []string) []string {
 	var out []string
 	for _, t := range tags {
-		for p := t; !slices.Contains(out, p); {
+		for p := t; p != "" && !slices.Contains(out, p); p, _ = splitTag(p) {
 			out = append(out, p)
-			i := strings.LastIndexByte(p, '/')
-			if i < 0 {
-				break
-			}
-			p = p[:i]
 		}
 	}
 	return out
+}
+
+// splitTag はタグを親のタグと最後の名前に分ける。親がなければ up は空。
+func splitTag(t string) (up, leaf string) {
+	i := strings.LastIndexByte(t, '/')
+	if i < 0 {
+		return "", t
+	}
+	return t[:i], t[i+1:]
 }
 
 // unload は中身を手放す。戻ってきたときに読み直す。
@@ -287,13 +298,15 @@ type App struct {
 	where *ui.Signal[Where]
 	query *ui.Signal[string]
 	order *ui.Signal[[]*Item]
-	// orderOf は order が何をどう並べたものか。カードの飛ぶ鍵と行の鍵を場所ごとに分け、場所を移ったときにほかの場所の同じ項目から飛ばないようにする
+	// orderOf は order が何をどう並べたものか。ページとカードの飛ぶ鍵に入れ、ほかの場所や条件の一覧にある同じ項目から飛ばないようにする
 	orderOf *ui.Signal[gridOf]
 	// total はフィルタをかける前の件数
 	total *ui.Signal[int]
 	// filter は場所を移ってもかけたままにし、ライブラリを切り替えると外す。保存はしない
 	filter     *ui.Signal[*Filter]
 	filterOpen *ui.Signal[bool]
+	// choosing は開いている条件の候補の数
+	choosing int
 
 	listing  *ui.Signal[bool]
 	selected *ui.Signal[string]
@@ -325,15 +338,19 @@ type App struct {
 	searchEl *ui.TextInputElement
 	cellEls  map[string]ui.Element
 
-	undos     []undoStep
-	dlg       dialogs
+	undos []undoStep
+	dlg   dialogs
+	// opened は階層の一覧で開いている行。鍵は一覧ごと・ライブラリごとに分ける
+	opened    map[string]picks
 	busy      *ui.Signal[string]
 	tagOpen   *ui.Signal[bool]
 	tagAt     *ui.Signal[tagAnchor]
 	tagSpot   *ui.Signal[ui.Point]
 	tagSpotEl ui.Element
 	tagItems  []*Item
-	barTagEl  ui.Element
+	// recents はライブラリの ID ごとの最近使用したタグ
+	recents  *ui.Signal[map[string][]string]
+	barTagEl ui.Element
 	// menuAt は一覧の上のポインターの位置。右クリックはメニューが先に受け取り位置が届かないので、動くたびに覚えておき、メニューから開くものをここに出す
 	menuAt   ui.Point
 	dragging []*Item
@@ -373,10 +390,12 @@ func newApp() *App {
 		scrollTo:     func(string) {},
 		cellEls:      map[string]ui.Element{},
 		dlg:          newDialogs(),
+		opened:       map[string]picks{},
 		busy:         ui.NewSignal(""),
 		tagOpen:      ui.NewSignal(false),
 		tagAt:        ui.NewSignal(tagAnchor{}),
 		tagSpot:      ui.NewSignal(ui.Point{}),
+		recents:      ui.NewSignalFunc(st.RecentTags, nil),
 	}
 }
 
@@ -406,14 +425,22 @@ func (a *App) persist() {
 	if w := a.where.Peek(); w.Lib != "" {
 		a.state.LastLibrary = w.Lib
 	}
+	a.state.RecentTags = a.recents.Peek()
 	st := a.state
-	st.Pins = map[string][]Pin{}
-	for id, p := range a.state.Pins {
-		if l := a.lib(id); len(p) > 0 && (l == nil || !l.Info.Peek().Secret) {
-			st.Pins[id] = p
+	st.Pins = savable(a, a.state.Pins)
+	st.RecentTags = savable(a, a.state.RecentTags)
+	go saveState(st)
+}
+
+// savable はライブラリの ID ごとの値から、秘匿ライブラリの分を外した写しを作る。
+func savable[T any](a *App, all map[string][]T) map[string][]T {
+	out := map[string][]T{}
+	for id, v := range all {
+		if l := a.lib(id); len(v) > 0 && (l == nil || !l.Info.Peek().Secret) {
+			out[id] = v
 		}
 	}
-	go saveState(st)
+	return out
 }
 
 func (a *App) lib(id string) *Lib { return a.libByID[id] }
@@ -491,7 +518,7 @@ func (a *App) connect() {
 		return
 	}
 	_ = c.Call("subscribe", map[string]any{"events": []string{
-		"library.changed", "libraries.changed", "trash.changed", "thumbnail", "work", "notice", "core.stopping",
+		"library.changed", "libraries.changed", "trash.changed", "thumbnail", "notice", "core.stopping",
 	}}, nil)
 	a.post(func() {
 		a.content = hello.Content
@@ -548,7 +575,6 @@ func (a *App) setLibraries(list []core.Library) {
 				Shapes:   ui.NewSignal(0),
 				Facts:    ui.NewSignal(0),
 				Known:    ui.NewSignal(0),
-				Pending:  ui.NewSignal(0),
 				items:    map[string]*Item{},
 				known:    map[string]known{},
 				tagN:     map[string]int{},
@@ -878,16 +904,6 @@ func (a *App) onEvent(e core.Event) {
 			go a.refreshTrash(lib)
 			if w.Kind == PlaceTrash {
 				a.relist(a.listKey())
-			}
-		})
-	case "work":
-		var w core.WorkEvent
-		if json.Unmarshal(e.Data, &w) != nil {
-			return
-		}
-		a.post(func() {
-			if l := a.lib(e.Library); l != nil {
-				l.Pending.Set(w.Thumbnails.Count)
 			}
 		})
 	case "notice":

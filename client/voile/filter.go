@@ -66,15 +66,47 @@ func (f *Filter) rules() []map[string]any {
 
 func (a *App) clearFilter() { a.filter.Set(nil) }
 
+// toggleFacet は x の段の value を選ぶか外す。コアの条件は内側の値も含むので、選ぶときは外側と内側で選んでいた値を外す。
 func (a *App) toggleFacet(x facet, value string) {
-	f := a.filter.Peek()
+	f, l := a.filter.Peek(), a.curLib()
+	if l == nil {
+		return
+	}
 	v := slices.Clone(f.values(x))
 	if i := slices.Index(v, value); i >= 0 {
-		v = slices.Delete(v, i, i+1)
-	} else {
-		v = append(v, value)
+		a.filter.Set(f.with(x, slices.Delete(v, i, i+1)))
+		return
 	}
-	a.filter.Set(f.with(x, v))
+	folders := byFolderID(l.Folders.Peek())
+	outer := facetOuter(x, value, folders)
+	v = slices.DeleteFunc(v, func(o string) bool {
+		return slices.Contains(outer, o) || slices.Contains(facetOuter(x, o, folders), value)
+	})
+	a.filter.Set(f.with(x, append(v, value)))
+}
+
+// facetUp は x の段の値の外側の値。いちばん外側なら treeTop。
+func facetUp(x facet, value string, folders map[string]Folder) string {
+	switch x {
+	case facetTag:
+		if up, _ := splitTag(value); up != "" {
+			return up
+		}
+	case facetFolder:
+		if up := folders[value].Parent; up != "" {
+			return up
+		}
+	}
+	return treeTop
+}
+
+// facetOuter は x の段の値の外側の値を、内側から順に返す。
+func facetOuter(x facet, value string, folders map[string]Folder) []string {
+	var out []string
+	for up := facetUp(x, value, folders); up != treeTop; up = facetUp(x, up, folders) {
+		out = append(out, up)
+	}
+	return out
 }
 
 // canFilter はフィルタが働く場所か。削除済みと、フォルダやタグを並べるページでは働かない。
@@ -92,28 +124,27 @@ func kindLabel(d core.Item) string {
 	return strings.ToUpper(d.Ext)
 }
 
-// facetOption は段の候補。parent はフォルダの親の道筋。
-type facetOption struct {
-	value, parent, label string
-	count                int
-}
-
-func facetOptionOf(x facet, value string, folders []Folder) facetOption {
-	o := facetOption{value: value, label: value}
+func facetNode(x facet, value string, folders map[string]Folder) treeNode {
+	n := treeNode{value: value, up: facetUp(x, value, folders), label: value}
 	switch {
 	case x == facetKind && value == "":
-		o.label = "拡張子なし"
+		n.label = "拡張子なし"
+	case x == facetTag:
+		_, n.label = splitTag(value)
+		n.path = value
 	case x == facetFolder && value == "":
-		o.label = "フォルダなし"
+		n.label = "フォルダなし"
 	case x == facetFolder:
-		o.label = "削除したフォルダ"
-		for _, f := range folders {
-			if f.ID == value {
-				o.parent, o.label = parentPath(f), f.Name
-			}
+		n.label = "削除したフォルダ"
+		if f, ok := folders[value]; ok {
+			n.label = f.Name
+			n.path = parentPath(f) + f.Name
 		}
 	}
-	return o
+	if n.path == "" {
+		n.path = n.label
+	}
+	return n
 }
 
 // parentPath は親の名前の道筋に区切りを添えたもの。ライブラリの直下なら空。
@@ -124,8 +155,8 @@ func parentPath(f Folder) string {
 	return ""
 }
 
-// facetOptions は ids の項目にある x の段の値を、当てはまる数の多い順に並べる。選んでいる値は 0 件でも出す。
-func (l *Lib) facetOptions(x facet, ids, chosen []string) []facetOption {
+// facetNodes は ids の項目にある x の段の値を、当てはまる数の多い順に並べる。選んでいる値とその外側は 0 件でも出す。
+func (l *Lib) facetNodes(x facet, ids, chosen []string) []treeNode {
 	items := func(yield func(*Item) bool) {
 		for _, id := range ids {
 			if it := l.items[id]; it != nil && !yield(it) {
@@ -148,20 +179,19 @@ func (l *Lib) facetOptions(x facet, ids, chosen []string) []facetOption {
 	case facetFolder:
 		counts = l.folderCounts(items)
 	}
+	folders := byFolderID(l.Folders.Peek())
 	for _, v := range chosen {
-		if _, ok := counts[v]; !ok {
-			counts[v] = 0
+		for _, v := range append(facetOuter(x, v, folders), v) {
+			counts[v] += 0
 		}
 	}
-	out := make([]facetOption, 0, len(counts))
-	for v, n := range counts {
-		o := facetOptionOf(x, v, l.Folders.Peek())
-		o.count = n
-		out = append(out, o)
+	out := make([]treeNode, 0, len(counts))
+	for v, c := range counts {
+		n := facetNode(x, v, folders)
+		n.n = c
+		out = append(out, n)
 	}
-	slices.SortFunc(out, func(p, q facetOption) int {
-		return cmp.Or(cmp.Compare(q.count, p.count), cmp.Compare(p.parent+p.label, q.parent+q.label))
-	})
+	slices.SortFunc(out, func(p, q treeNode) int { return cmp.Or(cmp.Compare(q.n, p.n), cmp.Compare(p.path, q.path)) })
 	return out
 }
 
@@ -216,8 +246,13 @@ func (a *App) facetChip(x facet) {
 			return ""
 		}
 		names := make([]string, min(len(v), 3))
+		folders := byFolderID(l.Folders.Get())
 		for i := range names {
-			names[i] = facetOptionOf(x, v[i], l.Folders.Get()).label
+			n := facetNode(x, v[i], folders)
+			names[i] = n.label
+			if x == facetTag {
+				names[i] = n.path
+			}
 		}
 		text := strings.Join(names, "・")
 		if len(v) > len(names) {
@@ -239,21 +274,39 @@ func (a *App) facetChip(x facet) {
 		})
 	})
 	ui.Popover(chip, open, func(panel ui.Element) {
-		panel.Label(label).Style(s.Width(240), s.Padding(6), s.Gap(4), popupIn(ui.SideBottom))
+		w := float32(280)
+		if x == facetKind {
+			w = 240
+		}
+		panel.Label(label).Style(s.Width(w), s.Padding(padPanel), s.Gap(6), popupIn(ui.SideBottom))
 		a.facetPanel(x)
 	})
 }
 
 // facetPanel は x の段の候補。いくつも続けて選べる。候補と件数は、見る所・検索の語と、ほかの段の条件をかけた中で数える。
 func (a *App) facetPanel(x facet) {
-	opts := ui.NewSignalFunc[[]facetOption](nil, slices.Equal)
+	l := a.lib(a.where.Peek().Lib)
+	if l == nil {
+		return
+	}
+	a.choosing++
+	ui.OnCleanup(func() {
+		a.choosing--
+		a.focusGrid()
+	})
+	chosen := func() []string { return a.filter.Get().values(x) }
+	var open []string
+	for _, v := range a.filter.Peek().values(x) {
+		open = append(open, facetOuter(x, v, byFolderID(l.Folders.Peek()))...)
+	}
+	opts := ui.NewSignalFunc[[]treeNode](nil, slices.Equal)
 	ready := ui.NewSignal(false)
 	load := func(k listKey) {
 		go func() {
 			ids, _, err := a.matched(k)
 			a.post(func() {
 				if l := a.curLib(); err == nil && l != nil && l.ID == k.where.Lib {
-					opts.Set(l.facetOptions(x, ids, a.filter.Peek().values(x)))
+					opts.Set(l.facetNodes(x, ids, a.filter.Peek().values(x)))
 					ready.Set(true)
 				}
 			})
@@ -277,34 +330,31 @@ func (a *App) facetPanel(x facet) {
 		name := facets[x].label + "を検索"
 		ui.SearchField(query).Placeholder(name).Label(name).Style(s.Height(hControl), s.FontSize(fsControl), s.NoShrink(true)).Focus()
 	}
-	rows := ui.NewMemoFunc(func() []facetOption {
-		q := strings.ToLower(strings.TrimSpace(query.Get()))
-		if q == "" {
-			return opts.Get()
+	tree := ui.NewMemoFunc(func() pickTree { return newPickTree(opts.Get()) }, nil)
+	v := treeView{open: a.openRows("filter/"+facets[x].field+"/"+l.ID, open), kids: kidTags}
+	if x == facetFolder {
+		v.kids = kidFolders
+	}
+	v.rows = treeRows(tree, v.open, query)
+	v.note = func(v string) string { return numberText(tree.Get().at[v].n) }
+	v.pick = func(v string) { a.toggleFacet(x, v) }
+	v.mark = func(v string) checked {
+		t, on := tree.Get(), chosen()
+		outer := t.outer(v)
+		switch {
+		case slices.Contains(on, v):
+			return checkOn
+		case slices.ContainsFunc(on, func(o string) bool { return slices.Contains(t.outer(o), v) }):
+			return checkPart
+		case slices.ContainsFunc(on, func(o string) bool { return slices.Contains(outer, o) }):
+			return checkUnder
 		}
-		return slices.DeleteFunc(slices.Clone(opts.Get()), func(o facetOption) bool { return !strings.Contains(strings.ToLower(o.parent+o.label), q) })
-	}, slices.Equal)
-	ui.Show(func() bool { return ready.Get() && len(rows.Get()) == 0 }, func() {
+		return checkNone
+	}
+	ui.Show(func() bool { return ready.Get() && len(v.rows.Get()) == 0 }, func() {
 		ui.Text("候補がありません").Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(6, 8))
 	})
-	ui.List(rows.Get, func(o facetOption) string { return o.value }, func(o facetOption, _ ui.ListRow) {
-		on := func() bool { return slices.Contains(a.filter.Get().values(x), o.value) }
-		ui.Row().Style(pickRow).Label(o.parent + o.label).Checked(on).OnClick(func() { a.toggleFacet(x, o.value) }).Children(func() {
-			checkMark(func() *ui.SVG {
-				if on() {
-					return icCheck
-				}
-				return nil
-			})
-			ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.MinWidth(0)).Children(func() {
-				if o.parent != "" {
-					ui.Text(o.parent).Style(s.TextColor(cMuted), s.MinWidth(0), s.Shrink(1), oneLine)
-				}
-				ui.Text(o.label).Style(s.MinWidth(0), s.Shrink(1), oneLine)
-			})
-			ui.Text(numberText(o.count)).Style(sideCount)
-		})
-	}).RowHeight(hSideRow).RowStyle(s.Padding(0, wScrollbar, 0, 0)).Style(s.Dynamic(func() s.Attr {
-		return s.Height(float32(min(len(rows.Get())*hSideRow, 272)))
+	v.list(padPanel).Style(s.Margin(0, -padPanel, 0, 0), ui.Animate(&ui.Transition{Animation: springSoft, Height: true}), s.Dynamic(func() s.Attr {
+		return s.Height(float32(min(len(v.rows.Get())*hSideRow, 272)))
 	}))
 }

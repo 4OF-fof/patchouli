@@ -87,7 +87,7 @@ func (l *Lib) gone(v visit) bool {
 // landList は一覧の並びが届いたときに、戻る・進むで着いた場所なら前に見ていた行から、ほかは先頭から見せる。
 func landList[R flowRow](list *ui.ListElement[R, string], lay *ui.Memo[flow[R]], hidden func(id string) bool) {
 	l := lay.Peek()
-	list.ScrollTo(trail.land(l.of.where, l.at), s.Start)
+	list.ScrollTo(trail.land(l.where, l.at), s.Start)
 	trail.view = func() (Where, string) {
 		l := lay.Peek()
 		row, _ := list.Visible()
@@ -102,7 +102,7 @@ func landList[R flowRow](list *ui.ListElement[R, string], lay *ui.Memo[flow[R]],
 		if id := lead(); id != "" && hidden(id) {
 			row++
 		}
-		return l.of.where, lead()
+		return l.where, lead()
 	}
 }
 

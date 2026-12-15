@@ -32,10 +32,23 @@ func (a *App) asideOpen() bool {
 	return a.detail.Get() && !a.indexShown() && a.phase.Get() == PhaseReady
 }
 
-// paneWidth は 2 つの列にはさまれた場所の幅。
-func (a *App) paneWidth() float32 {
+// paneBox は 2 つの列にはさまれた場所。
+type paneBox struct{ left, width float32 }
+
+func (a *App) paneBox() paneBox {
 	p := a.pane()
-	return a.ctx.Size().Get().Width - p.left() - p.right()
+	return paneBox{left: p.left(), width: a.ctx.Size().Get().Width - p.left() - p.right()}
+}
+
+// whileLive は live のあいだだけ fn を計算し直す値。ほかの場所へ移ったページは最後の値のままにし、消えていくあいだに中の部品を並べ直さない。
+func whileLive[T any](live func() bool, fn func() T) *ui.Memo[T] {
+	var last T
+	return ui.NewMemoFunc(func() T {
+		if live() {
+			last = fn()
+		}
+		return last
+	}, nil)
 }
 
 // paneGlide は列の開閉で左右の端が動く面。一覧のように中の部品が Match で動くものは、祖先ごと動かすと 2 重にずれるので paneStill を使う。
@@ -62,7 +75,7 @@ func (a *App) paneOver() s.Attr {
 // paneStill は中の部品を自分で並べて動かす画面。サイドバーの下まで広げて左の端を動かさず、右の端だけを右の列に合わせる。
 var paneStill = s.Of(absFill, ui.Animate(&ui.Transition{Animation: springSoft, Width: true}))
 
-// gridOf は一覧が何をどう並べているか。これが変わったら先頭から見せる。
+// gridOf は一覧が何をどう並べているか。これが変わったらページごと入れ替える。
 type gridOf struct {
 	where  Where
 	query  string
@@ -70,16 +83,19 @@ type gridOf struct {
 	filter *Filter
 }
 
-// flow は幅に合わせて行に詰めた部品の並び。at は部品の ID のある行。
+// flow は幅に合わせて行に詰めた部品の並び。at は部品の ID のある行で、where は一覧の場所（フォルダのページでは空）。
 type flow[R flowRow] struct {
-	of   gridOf
-	rows []R
-	at   map[string]int
+	where Where
+	rows  []R
+	at    map[string]int
 }
 
 type flowRow interface{ ids() []string }
 
-// flowRows は flow を並べる一覧に、組み直したときの動きを付ける。いちばん上に見えている部品を見えたままにし、並べるものが変わったら先頭に戻す。
+// flowLine は flow の 1 行。部品は行のすぐ下に横に並べる。間に枠を挟むと、あとから加わった部品の s.Enter が働かない。
+var flowLine = s.Of(s.Direction(s.Horizontal), s.Align(s.Start))
+
+// flowRows は flow を並べる一覧に、組み直したときの動きを付ける。いちばん上に見えている部品を見えたままにする。
 // el は部品の ID から画面の部品を引く。
 func flowRows[R flowRow](list *ui.ListElement[R, string], lay *ui.Memo[flow[R]], el func(id string) ui.Element) {
 	// 見えている範囲の外にも行を作っておき、列の開閉で見えるようになる部品も前の位置から動かす
@@ -96,7 +112,7 @@ func flowRows[R flowRow](list *ui.ListElement[R, string], lay *ui.Memo[flow[R]],
 	}
 	ui.WatchFunc(lay.Get, func(l, prev flow[R]) {
 		first, _ := list.Visible()
-		if len(prev.rows) == 0 || l.of != prev.of || first == 0 {
+		if len(prev.rows) == 0 || first == 0 {
 			landList(list, lay, hidden)
 			return
 		}

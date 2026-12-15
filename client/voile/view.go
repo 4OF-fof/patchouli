@@ -49,7 +49,6 @@ func (a *App) view() {
 						a.actionBarView()
 						a.dropArea(area)
 					})
-					a.statusbar()
 				})
 				ui.Show(a.asideOpen, a.aside)
 			})
@@ -116,13 +115,12 @@ const (
 	screenTags
 )
 
-// page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。同じ場所での検索・並び順・フィルタの変更では変わらず、一覧の中のカードが動く。
+// page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧と、項目がないときの条件で、検索・並び順・フィルタを変えたときも入れ替わる。
 type page struct {
 	sc    screen
 	phase Phase
 	where Where
-	// none は項目がないときの一覧の条件
-	none gridOf
+	of    gridOf
 }
 
 // pageNow は今の場所のページ。並びがまだ届いていなければ ok は false で、前のページを出し続ける。
@@ -149,9 +147,9 @@ func (a *App) pageNow() (p page, ok bool) {
 	case of.where != w:
 		return page{}, false
 	case len(a.order.Get()) == 0:
-		return page{sc: screenEmpty, where: w, none: of}, true
+		return page{sc: screenEmpty, where: w, of: of}, true
 	}
-	return page{sc: screenGrid, where: w}, true
+	return page{sc: screenGrid, where: w, of: of}, true
 }
 
 func (a *App) body() {
@@ -164,12 +162,16 @@ func (a *App) body() {
 	})
 	ui.Box().Style(fill).Children(func() {
 		ui.DynamicOn(now.Get, func(p page) {
-			ui.Box().Style(absFill, pageSwap).Children(func() { a.pageView(p) })
+			live := ui.NewMemo(func() bool {
+				to, ok := a.pageNow()
+				return ok && to == p
+			})
+			ui.Box().Style(absFill, pageSwap).Children(func() { a.pageView(p, live.Get) })
 		})
 	})
 }
 
-func (a *App) pageView(p page) {
+func (a *App) pageView(p page, live func() bool) {
 	switch p.sc {
 	case screenState:
 		a.stateScreen(p.phase)
@@ -180,13 +182,13 @@ func (a *App) pageView(p page) {
 	case screenLoading:
 		a.skeleton()
 	case screenEmpty:
-		a.emptyList(p.none)
+		a.emptyList(p.of)
 	case screenGrid:
-		a.grid()
+		a.grid(p.of, live)
 	case screenFolders:
-		a.foldersPage(a.lib(p.where.Lib))
+		a.foldersPage(a.lib(p.where.Lib), live)
 	case screenTags:
-		a.tagsPage(a.lib(p.where.Lib))
+		a.tagsPage(a.lib(p.where.Lib), live)
 	}
 }
 

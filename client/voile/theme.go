@@ -63,7 +63,6 @@ var (
 const (
 	wSidebar = 240
 	hToolbar = 48
-	hStatus  = 32
 	hSideRow = 28
 	hControl = 30
 	wDetail  = 320
@@ -72,6 +71,10 @@ const (
 	rowTarget  = 140
 	gapGrid    = 8
 	padGrid    = 16
+	// padPanel と padDialog はポップオーバーとダイアログの余白。中で送る一覧は右の余白まで広げ、スクロールバーを面の右端に出す。
+	// つまみは端から 3〜9 に出るので、行は 10 以上空ける
+	padPanel  = 10
+	padDialog = 20
 
 	fsTiny    = 11
 	fsMeta    = 12

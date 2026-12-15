@@ -16,8 +16,6 @@ var (
 	crumbText  = s.Of(s.FontSize(fsControl), s.TextColor(cMuted), oneLine)
 	// shrinkFirst は足りない幅をすべて引き受ける。隣の名前がわずかでも縮むと省略されるので、比べものにならない大きさにしてある
 	shrinkFirst = s.Of(s.MinWidth(0), s.Shrink(1e9))
-	statusBox   = s.Of(rowC, s.Height(hStatus), s.NoShrink(true), s.Gap(8), s.Padding(0, 12, 0, 16),
-		s.BorderWidth(1, 0, 0, 0), s.BorderColor(cLine), s.FontSize(fsMeta), s.TextColor(cMuted), oneLine)
 )
 
 var sortNames = map[string]string{"moved": "更新順", "name": "名前順", "kind": "種類順"}
@@ -137,8 +135,19 @@ func (a *App) headText(k headKey) {
 		}
 		return n + " 件"
 	}).Style(crumbText, slide, s.Padding(0, 0, 0, 6), s.NoShrink(true)).ContentTransition(rollText)
-	ui.Show(a.listing, func() {
-		ui.Spinner().Style(s.Width(12), s.Height(12), s.Margin(0, 0, 0, 6), fadeSwap)
+	if k.where.Kind == PlaceTrash {
+		ui.Row().Style(rowC, slide, s.Height(24), s.Margin(0, 0, 0, 6), s.Padding(0, 8), s.Radius(rSm), s.NoShrink(true),
+			s.FontSize(fsMeta), s.TextColor(cDanger), pressFace, s.Hover(s.TextColor(cDanger))).
+			OnClick(func() { a.askPurge(k.where.Lib, nil) }).
+			Disabled(func() bool { l := a.lib(k.where.Lib); return l == nil || l.Trash.Get() == 0 }).Children(func() { ui.Text("すべて完全に削除…") })
+	}
+	ui.Show(func() bool { return a.listing.Get() || a.busy.Get() != "" }, func() {
+		ui.Row().Style(rowC, s.Gap(6), s.Margin(0, 0, 0, 6), s.NoShrink(true), fadeSwap).Children(func() {
+			ui.Spinner().Style(s.Width(12), s.Height(12), s.NoShrink(true))
+			ui.Show(func() bool { return a.busy.Get() != "" }, func() {
+				ui.Text(a.busy.Peek()).Style(crumbText)
+			})
+		})
 	})
 }
 
@@ -213,114 +222,4 @@ func (a *App) folderName(lib, id string) string {
 		}
 	}
 	return ""
-}
-
-type statusKey struct {
-	id    string
-	many  bool
-	trash bool
-}
-
-var statusButton = s.Of(rowC, s.Height(24), s.Gap(5), s.Padding(0, 8), s.Radius(rSm), s.NoShrink(true), s.FontWeight(s.Medium),
-	s.TextColor(cInk2), pressFace)
-
-// statusbar は選んでいる項目の名前・形式・大きさ・タグ・フォルダを出す。何も選んでいなければ裏の処理の進み具合を出す。削除済みでは元の場所と、元に戻す・完全に削除のボタンを出す。
-func (a *App) statusbar() {
-	ui.Row().Style(statusBox, a.paneRow()).Children(func() {
-		ui.Show(func() bool { return a.busy.Get() != "" }, func() {
-			ui.Row().Style(rowC, s.Gap(8), s.NoShrink(true), fadeSwap).Children(func() {
-				ui.Spinner().Style(s.Width(12), s.Height(12), s.NoShrink(true))
-				ui.Text(a.busy.Get).Style(s.TextColor(cInk2), s.Padding(0, 8, 0, 0), s.NoShrink(true))
-			})
-		})
-		ui.DynamicOn(func() statusKey {
-			return statusKey{id: a.selected.Get(), many: a.pickCount() > 1, trash: a.where.Get().Kind == PlaceTrash}
-		}, func(k statusKey) {
-			ui.Row().Style(rowC, s.Gap(8), s.Grow(1), s.MinWidth(0), fadeSwap).Children(func() { a.statusText(k) })
-		})
-	})
-}
-
-func (a *App) statusText(k statusKey) {
-	if k.many {
-		ui.Text(func() string { return fmt.Sprintf("%s 件を選択", countText(a.pickCount())) }).
-			Style(s.FontWeight(s.Medium), s.TextColor(cInk)).ContentTransition(rollText)
-		ui.Spacer()
-		ui.Row().Style(rowC, s.Gap(6), s.NoShrink(true)).Children(func() {
-			ui.Text("Esc").Style(kbd)
-			ui.Text("で選択を解除")
-		})
-		return
-	}
-	it := a.item(k.id)
-	if k.trash {
-		a.trashStatus(it)
-		return
-	}
-	if it == nil {
-		ui.Text(func() string {
-			l := a.lib(a.where.Get().Lib)
-			if l == nil {
-				return ""
-			}
-			if n := l.Pending.Get(); n > 0 {
-				return fmt.Sprintf("サムネイルを生成しています（%s 件）", countText(n))
-			}
-			return ""
-		}).Style(s.Grow(1)).ContentTransition(rollText)
-		return
-	}
-	ui.Dynamic(func() {
-		d := it.Data.Get()
-		ui.Icon(kindIcon(kindOf(d))).Style(s.FontSize(14), s.NoShrink(true))
-		ui.Text(d.Name).Style(s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
-		var meta []string
-		if !d.Note && d.Ext != "" {
-			meta = append(meta, strings.ToLower(d.Ext))
-		}
-		if dm := dimsText(d); dm != "" {
-			meta = append(meta, dm)
-		}
-		if len(meta) > 0 {
-			ui.Text(strings.Join(meta, " ・ ")).Style(s.NoShrink(true))
-		}
-		for _, t := range d.Tags[:min(len(d.Tags), 3)] {
-			ui.Row().Style(tagChip, s.Height(20)).Children(func() { ui.Text(t) })
-		}
-		if len(d.Tags) > 3 {
-			ui.Text(fmt.Sprintf("ほか %d 件", len(d.Tags)-3)).Style(s.NoShrink(true))
-		}
-		if f := a.folderName(it.Lib, d.Folder); f != "" {
-			ui.Row().Style(folderChip, s.Height(20)).Children(func() {
-				ui.Icon(icFolder).Style(s.FontSize(12))
-				ui.Text(f)
-			})
-		}
-		ui.Spacer()
-		ui.Row().Style(rowC, s.Gap(6), s.NoShrink(true)).Children(func() {
-			ui.Text("Space").Style(kbd)
-			ui.Text("で詳しく表示")
-		})
-	})
-}
-
-func (a *App) trashStatus(it *Item) {
-	lib := a.where.Peek().Lib
-	if it == nil {
-		ui.Spacer()
-		ui.Row().Style(statusButton, s.TextColor(cDanger)).OnClick(func() { a.askPurge(lib, nil) }).
-			Disabled(func() bool { return len(a.order.Get()) == 0 }).Children(func() { ui.Text("すべて完全に削除…") })
-		return
-	}
-	d := it.Data.Peek()
-	ui.Icon(kindIcon(kindOf(d))).Style(s.FontSize(14), s.NoShrink(true))
-	ui.Text(titleOf(d)).Style(s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
-	ui.Text(a.trashLine(it)).Style(s.MinWidth(0), s.Shrink(1), oneLine)
-	ui.Spacer()
-	ui.Row().Style(statusButton).OnClick(func() { a.restoreItems([]*Item{it}) }).Children(func() {
-		ui.Icon(icUndo).Style(s.FontSize(13))
-		ui.Text("元に戻す")
-	})
-	ui.Row().Style(statusButton, s.TextColor(cDanger)).OnClick(func() { a.askPurge(lib, []*Item{it}) }).Children(func() { ui.Text("完全に削除…") })
-	ui.Row().Style(statusButton).OnClick(func() { a.askPurge(lib, nil) }).Children(func() { ui.Text("すべて完全に削除…") })
 }

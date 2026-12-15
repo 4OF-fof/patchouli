@@ -200,19 +200,36 @@ func withFolder(p map[string]any, folder string) map[string]any {
 	return p
 }
 
-// setTag は items すべてに tag を付けるか外す。元に戻すときは、変わった項目だけを戻す。
-func (a *App) setTag(items []*Item, tag string, on bool) {
-	tag = strings.TrimSpace(tag)
-	if tag == "" || len(items) == 0 {
-		return
-	}
-	var ids []string
-	for _, it := range items {
-		if slices.Contains(it.Data.Peek().Tags, tag) != on && !it.Trashed {
-			ids = append(ids, it.ID)
+func (a *App) setTag(items []*Item, tag string, on bool) { a.setTags(items, []string{tag}, on) }
+
+// setTags は items すべてに tags を付けるか外す。元に戻すときは、タグごとに変わった項目だけを戻す。
+func (a *App) setTags(items []*Item, tags []string, on bool) {
+	// 変わる項目が同じタグは 1 回で送る
+	type change struct{ tags, ids []string }
+	var todo []change
+	var used []string
+	for _, tag := range tags {
+		tag = strings.TrimSpace(tag)
+		if tag == "" {
+			continue
+		}
+		var ids []string
+		for _, it := range items {
+			if slices.Contains(it.Data.Peek().Tags, tag) != on && !it.Trashed {
+				ids = append(ids, it.ID)
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		used = append(used, tag)
+		if i := slices.IndexFunc(todo, func(c change) bool { return slices.Equal(c.ids, ids) }); i >= 0 {
+			todo[i].tags = append(todo[i].tags, tag)
+		} else {
+			todo = append(todo, change{[]string{tag}, ids})
 		}
 	}
-	if len(ids) == 0 {
+	if len(todo) == 0 {
 		return
 	}
 	lib := items[0].Lib
@@ -220,16 +237,25 @@ func (a *App) setTag(items []*Item, tag string, on bool) {
 	if !on {
 		key, back = back, key
 	}
+	send := func(key string) error {
+		for _, c := range todo {
+			if err := a.call("items.update", map[string]any{"library": lib, "ids": c.ids, key: c.tags}, nil); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	go func() {
-		err := a.call("items.update", map[string]any{"library": lib, "ids": ids, key: []string{tag}}, nil)
+		err := send(key)
 		a.post(func() {
 			if err != nil {
 				a.fail("タグの変更に失敗しました", err)
 				return
 			}
-			a.pushUndo(lib, func() error {
-				return a.call("items.update", map[string]any{"library": lib, "ids": ids, back: []string{tag}}, nil)
-			})
+			if on {
+				a.useTags(lib, used)
+			}
+			a.pushUndo(lib, func() error { return send(back) })
 		})
 	}()
 }

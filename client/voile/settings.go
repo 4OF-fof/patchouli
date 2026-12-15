@@ -28,6 +28,8 @@ type State struct {
 	Folded []string `json:"folded,omitempty"`
 	// Pins はライブラリの ID ごとのサイドバーのピン留め。保存するときは秘匿ライブラリの分を外す
 	Pins map[string][]Pin `json:"pins,omitempty"`
+	// RecentTags はライブラリの ID ごとの最近使用したタグ。新しい順に並べ、保存するときは秘匿ライブラリの分を外す
+	RecentTags map[string][]string `json:"recentTags,omitempty"`
 }
 
 func defaultState() State {

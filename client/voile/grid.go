@@ -13,13 +13,13 @@ import (
 )
 
 type flyKey struct {
-	at Where
+	of gridOf
 	id string
 }
 
 // restKey はビューアが項目を出している間のカードの鍵。前後へ送った項目がカードから飛ばないよう、flyKey と分ける。
 type restKey struct {
-	at Where
+	of gridOf
 	id string
 }
 
@@ -44,7 +44,7 @@ func (r jrow) ids() []string {
 }
 
 // justify は縦横比を保ったまま、行の高さが target に近くなるように詰め、左端を left から始める。最後の行は伸ばさない。
-func justify(items []*Item, at Where, left, width, target float32) flow[jrow] {
+func justify(items []*Item, left, width, target float32) flow[jrow] {
 	out := flow[jrow]{at: map[string]int{}}
 	out.rows = append(out.rows, jrow{key: "top", pad: padGrid - gapGrid})
 	if width < 80 {
@@ -64,7 +64,6 @@ func justify(items []*Item, at Where, left, width, target float32) flow[jrow] {
 		}
 		h = float32(math.Round(float64(h)))
 		var b strings.Builder
-		b.WriteString(at.Lib + "/" + string(at.Kind) + "/" + at.ID + "|")
 		row := jrow{h: h}
 		x := float32(0)
 		for i, it := range run {
@@ -100,7 +99,7 @@ func justify(items []*Item, at Where, left, width, target float32) flow[jrow] {
 var (
 	cellBox = s.Of(s.Radius(rMd), s.Cursor(s.CursorPointer), s.NoShrink(true),
 		s.Pressed(s.Scale(0.985)),
-		ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
+		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
 	mediaClip = s.Of(absFill, s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard))
 	ring      = s.Of(s.Position(s.Absolute), s.Top(-3), s.Right(-3), s.Bottom(-3), s.Left(-3), s.Radius(rMd+3),
 		s.BorderWidth(2), s.BorderColor(cAccent), s.Opacity(0), s.Scale(1.02),
@@ -120,15 +119,15 @@ var (
 )
 
 func (a *App) cellFly(id string) *ui.Transition {
-	return &ui.Transition{Animation: springFly, Match: flyKey{a.orderOf.Peek().where, id}, Fly: true}
+	return &ui.Transition{Animation: springFly, Match: flyKey{a.orderOf.Peek(), id}, Fly: true}
 }
 
 // cardFly はカードの動き。並べ直したカードは一覧の枠の中を前の位置から動き、lift のあいだにビューアと行き来するカードは枠の外へ浮いて飛ぶ。
 func (a *App) cardFly(id string, lift *ui.Signal[bool]) s.Attr {
-	at := a.orderOf.Peek().where
+	of := a.orderOf.Peek()
 	fly := ui.Animate(a.cellFly(id))
-	move := ui.Animate(&ui.Transition{Animation: springFly, Match: flyKey{at, id}})
-	rest := ui.Animate(&ui.Transition{Animation: springFly, Match: restKey{at, id}})
+	move := ui.Animate(&ui.Transition{Animation: springFly, Match: flyKey{of, id}})
+	rest := ui.Animate(&ui.Transition{Animation: springFly, Match: restKey{of, id}})
 	return s.Dynamic(func() s.Attr {
 		switch {
 		case !a.cardsFly.Get():
@@ -171,24 +170,17 @@ type dragItem struct {
 
 var marquee = s.Of(s.Position(s.Absolute), s.Radius(rSm), s.BorderWidth(1), s.BorderColor(cAccent), s.Background(cAccentSoft))
 
-func (a *App) grid() {
+func (a *App) grid(of gridOf, live func() bool) {
 	wrap := ui.Column().Style(paneStill)
-	// 別の場所の並びが届いたあとは、消えていくあいだの見た目を変えないよう組み直さない
-	at := a.orderOf.Peek().where
-	var last flow[jrow]
-	lay := ui.NewMemoFunc(func() flow[jrow] {
-		of := a.orderOf.Get()
-		if of.where != at {
-			return last
-		}
-		if l := a.lib(at.Lib); l != nil {
+	lay := whileLive(live, func() flow[jrow] {
+		if l := a.lib(of.where.Lib); l != nil {
 			l.Shapes.Get()
 		}
-		l := justify(a.order.Get(), of.where, a.pane().left(), a.paneWidth()-2*padGrid-wScrollbar, float32(a.rowHeight.Get()))
-		l.of = of
-		last = l
+		at := a.paneBox()
+		l := justify(a.order.Get(), at.left, at.width-2*padGrid-wScrollbar, float32(a.rowHeight.Get()))
+		l.where = of.where
 		return l
-	}, nil)
+	})
 	rows := func() []jrow { return lay.Get().rows }
 
 	ask, lift := a.thumbAsker(), a.lifter()
@@ -241,12 +233,12 @@ func (a *App) grid() {
 					ui.Box().Style(s.Height(r.pad))
 					return
 				}
-				ui.Box().Style(s.Height(r.h), s.Width(s.Fill)).Children(func() {
-					for _, p := range r.cells {
-						a.cell(p, r.h, ask, lift)
-					}
-				})
-			}).Style(s.Grow(1), s.Gap(gapGrid)).RowStyle(s.Padding(0, padGrid)).EstimatedRowHeight(rowTarget)
+				end := float32(0)
+				for _, p := range r.cells {
+					a.cell(p, p.x-end, r.h, ask, lift)
+					end = p.x + p.w
+				}
+			}).Style(s.Grow(1), s.Gap(gapGrid)).RowStyle(s.Of(flowLine, s.Padding(0, padGrid))).EstimatedRowHeight(rowTarget)
 			a.scrollTo = func(id string) {
 				if i, ok := lay.Peek().at[id]; ok {
 					list.ScrollTo(i, 0, springGlide)
@@ -261,9 +253,14 @@ func (a *App) grid() {
 			})
 		})
 	a.gridEl = wrap
+	a.focusGrid()
+}
+
+// focusGrid は一覧にフォーカスを移す。条件の候補を出しているあいだは、選ぶたびに一覧が入れ替わっても候補に残す。
+func (a *App) focusGrid() {
 	a.ctx.After(16*time.Millisecond, func() {
-		if wrap.Valid() && a.viewer.Peek() == "" && !a.ctx.FocusTakesText() {
-			wrap.Focus()
+		if a.gridEl.Valid() && a.choosing == 0 && a.viewer.Peek() == "" && !a.ctx.FocusTakesText() {
+			a.gridEl.Focus()
 		}
 	})
 }
@@ -333,12 +330,17 @@ func liveItems(items []*Item) []*Item {
 	return out
 }
 
-func (a *App) cell(p placed, h float32, ask func(*Item), lifts func(*ui.Signal[bool])) {
+// cell は一覧のカード。gap は左の部品との間。前から出ていた項目は cardFly で前の位置から動き、あとから加わった項目はその場に透明度で出る。
+func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Signal[bool])) {
 	it := p.it
 	lift := ui.NewSignal(a.returning == it.ID)
 	lifts(lift)
 	on := func() bool { return a.picks.Get()[it.ID] }
-	el := ui.Box().Group().Style(cellBox, s.Position(s.Absolute), s.Left(p.x), s.Top(0), s.Width(p.w), s.Height(h)).
+	enter := s.Enter(s.Opacity(0))
+	if a.cellEls[it.ID].Valid() {
+		enter = s.Of()
+	}
+	el := ui.Box().Group().Style(cellBox, enter, s.Margin(0, 0, 0, gap), s.Width(p.w), s.Height(h)).
 		Label(func() string { return titleOf(it.Data.Get()) }).
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind != ui.PointerPress || ev.Button != 0 {
