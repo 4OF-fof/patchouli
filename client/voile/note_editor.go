@@ -680,7 +680,8 @@ func (e *noteEditor) paintOver(p *ui.Painter, r ui.Rect) {
 
 // pictures は行の下か行の代わりに並べる埋め込み。クリックすると行にカーソルを置き、Ctrl を押しながらなら項目を開く。
 func (e *noteEditor) pictures(el ui.Element, n int, pics []notePic, indent float32) {
-	el.Style(s.Direction(s.Horizontal), s.Wrap(true), s.Align(s.Start), s.Gap(8), s.Padding(6, 0, 6, indent)).Children(func() {
+	// 幅を決めておかないと、編集の部品が高さを測るときに画像の幅の上限（%）が効かない
+	el.Style(s.Width(s.Percent(100)), s.Direction(s.Horizontal), s.Wrap(true), s.Align(s.Start), s.Gap(8), s.Padding(6, 0, 6, indent)).Children(func() {
 		for _, pic := range pics {
 			e.a.embed(e.d, pic).OnPointer(func(ev ui.PointerEvent) {
 				switch {
