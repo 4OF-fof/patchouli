@@ -95,7 +95,9 @@ var (
 	memoText  = s.Of(s.FontSize(fsControl), s.TextColor(cInk), s.LineHeight(1.6))
 	aliasChip = s.Of(tagChip, s.Background(s.Transparent), s.BorderColor(cLineStrong), s.TextColor(cInk2))
 	chipX     = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.Opacity(0.6), pressPart, s.Hover(s.Opacity(1)))
-	addChip   = s.Of(rowC, s.Height(24), s.Gap(3), s.Padding(0, 8), s.Radius(rSm), s.FontSize(fsMeta), s.TextColor(cMuted),
+	// folderPress は押すと移動先を選び直せるフォルダの札
+	folderPress = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.BorderColor(cFolder), s.TextColor(cInk)), s.Pressed(s.Scale(0.96)))
+	addChip     = s.Of(rowC, s.Height(24), s.Gap(3), s.Padding(0, 8), s.Radius(rSm), s.FontSize(fsMeta), s.TextColor(cMuted),
 		s.NoShrink(true), s.BorderWidth(1), s.BorderColor(cLineStrong), pressFace, popIn)
 )
 
@@ -393,28 +395,43 @@ func (a *App) folderFact(l *Lib, items func() []*Item, folders func() []string) 
 		}
 		return append(out, none...)
 	}, slices.Equal)
+	bare := func() bool { p := list.Get(); return len(p) == 1 && p[0] == place{} }
+	move := func() { a.openMove(items()) }
 	fact("フォルダ", func() {
 		ui.Row().Style(factChips).Children(func() {
-			ui.For(func() []place { p := list.Get(); return p[:min(len(p), most)] }, func(p place) string { return p.path }, func(p place) {
+			ui.For(func() []place {
+				if bare() {
+					return nil
+				}
+				p := list.Get()
+				return p[:min(len(p), most)]
+			}, func(p place) string { return p.path }, func(p place) {
 				if p.name == "" {
-					ui.Text("フォルダなし").Style(s.FontSize(fsMeta), s.TextColor(cFaint), popIn)
+					ui.Row().Style(suggestChip, s.BorderStyle(s.Solid), s.BorderColor(cLineStrong)).Tooltip("フォルダへ移動（M）").OnClick(move).
+						Children(func() { ui.Text("フォルダなし") })
 					return
 				}
-				chip := ui.Row().Style(folderChip, popIn, s.MaxWidth(s.Percent(100)), s.Shrink(1), s.MinWidth(0))
+				tip := "フォルダへ移動（M）"
 				if p.path != p.name {
-					chip.Tooltip(p.path)
+					tip = p.path + "\n" + tip
 				}
-				chip.Children(func() {
+				ui.Row().Style(folderChip, folderPress, popIn, s.MaxWidth(s.Percent(100)), s.Shrink(1), s.MinWidth(0)).
+					Label("フォルダ「" + p.name + "」を変更").Tooltip(tip).OnClick(move).Children(func() {
 					ui.Icon(icFolder).Style(s.FontSize(12), s.NoShrink(true))
 					ui.Text(p.name).Style(s.MinWidth(0), oneLine)
 				})
 			})
 			ui.Show(func() bool { return len(list.Get()) > most }, func() {
-				ui.Text(func() string { return fmt.Sprintf("ほか %s 個", countText(len(list.Get())-most)) }).
-					Style(s.FontSize(fsMeta), s.TextColor(cMuted), popIn)
+				ui.Row().Style(addChip).OnClick(move).Children(func() {
+					ui.Text(func() string { return fmt.Sprintf("ほか %s 個", countText(len(list.Get())-most)) })
+				})
 			})
-			ui.Row().Style(addChip).Label("フォルダを変更").Tooltip("フォルダへ移動（M）").OnClick(func() { a.openMove(items()) }).
-				Children(func() { ui.Text("変更") })
+			ui.Show(bare, func() {
+				ui.Row().Style(addChip).Label("フォルダへ移動").Tooltip("フォルダへ移動（M）").OnClick(move).Children(func() {
+					ui.Icon(icPlus).Style(s.FontSize(11))
+					ui.Text("フォルダ")
+				})
+			})
 		})
 	})
 }

@@ -10,8 +10,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 type moveReq struct{ items []*Item }
@@ -143,8 +141,6 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 	panel.Label(title).Style(dlgPanel, s.Width(440))
 	query := ui.NewSignal("")
 	target := ui.NewSignal(noTarget)
-	making := ui.NewSignal(false)
-	newName := ui.NewSignal("")
 	close := func() { a.dlg.move.Set(nil) }
 	run := func() {
 		if t := target.Peek(); t != noTarget {
@@ -173,16 +169,31 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			tree.reveal(target.Peek())
 		}
 	})
+	// 作ったフォルダは一覧に届いてから選び、名前の入力に入る
+	making := ui.NewSignal(false)
 	made := ui.NewSignal("")
 	ui.Watch(func() bool { _, ok := tree.index.Get().byID[made.Get()]; return ok }, func(ok, _ bool) {
 		if ok {
 			id := made.Peek()
 			made.Set("")
+			making.Set(false)
 			target.Set(id)
 			query.Set("")
 			tree.reveal(id)
+			tree.naming.Set(naming{id: id, text: tree.index.Peek().byID[id].Name, typing: true})
 		}
 	})
+	create := func() {
+		parent := target.Peek()
+		if parent == noTarget {
+			parent = ""
+		}
+		making.Set(true)
+		a.createFolder(lib, parent, "新しいフォルダ", func(id string) {
+			made.Set(id)
+			making.Set(id != "")
+		})
+	}
 
 	ui.Text(title).Style(dlgTitle)
 	ui.SearchField(query).Placeholder("フォルダを検索").Label("フォルダを検索").Style(s.Height(hControl), s.FontSize(fsControl)).Focus()
@@ -198,33 +209,15 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			})
 		})
 	})
-	ui.Show(making, func() {
-		create := func() {
-			parent := target.Peek()
-			if parent == noTarget {
-				parent = ""
-			}
-			a.createFolder(lib, parent, newName.Peek(), func(f core.Folder) {
-				made.Set(f.ID)
-				making.Set(false)
-				newName.Set("")
-			})
-		}
-		ui.Row().Style(rowC, s.Gap(8), foldIn).Children(func() {
-			ui.TextInput(newName).Placeholder("新しいフォルダの名前").OnSubmit(create).Label("新しいフォルダの名前").
-				Style(s.Grow(1), s.Height(hControl), s.FontSize(fsControl)).Focus()
-			ui.Button("作成").OnClick(create)
-		})
-	})
 	ui.Row().Style(dlgFoot).Children(func() {
 		ui.Row().Style(rowC, s.Gap(4), s.Height(hControl), s.Padding(0, 8), s.Radius(rMd), s.FontSize(fsControl), s.TextColor(cInk2),
-			s.NoShrink(true), pressFace).OnClick(func() { making.Set(!making.Peek()) }).Children(func() {
+			s.NoShrink(true), pressFace).Disabled(making.Get).OnClick(create).Children(func() {
 			ui.Icon(icPlus).Style(s.FontSize(13))
-			ui.Text("新しいフォルダ…")
+			ui.Text("新しいフォルダ")
 		})
 		ui.Spacer()
 		ui.Button("キャンセル").OnClick(close)
-		ui.PrimaryButton(func() string {
+		tree.ok = ui.PrimaryButton(func() string {
 			t := target.Get()
 			switch t {
 			case noTarget:
@@ -232,7 +225,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			case "":
 				return "フォルダなしに移動"
 			}
-			return "「" + shorten(a.folderName(lib, t), 15) + "」に移動"
+			return "「" + shorten(tree.name(t), 15) + "」に移動"
 		}).Disabled(func() bool { return target.Get() == noTarget }).OnClick(run).Style(s.NoShrink(true), oneLine)
 	})
 }
@@ -254,13 +247,14 @@ func shorten(name string, width int) string {
 
 const moveListH = 300
 
-// targetOf は移動先の行。mark は行の頭に置くもので、検索の結果では nil。
+// targetOf は移動先の行。mark は行の頭に置くもので、検索の結果では nil。title は名前の代わりに置くもので、なければ name を出す。
 type targetOf struct {
 	id, parent string
 	name       func() string
 	depth      int
 	icon       *ui.SVG
 	mark       func()
+	title      func()
 }
 
 func targetRow(target *ui.Signal[string], t targetOf, run func()) ui.Element {
@@ -287,6 +281,10 @@ func targetRow(target *ui.Signal[string], t targetOf, run func()) ui.Element {
 			if t.parent != "" {
 				ui.Text(t.parent).Style(s.TextColor(cMuted), s.MinWidth(0), s.Shrink(1), oneLine)
 			}
+			if t.title != nil {
+				t.title()
+				return
+			}
 			ui.Text(t.name).Style(s.MinWidth(0), s.Shrink(1), oneLine)
 		})
 	})
@@ -306,12 +304,21 @@ type moveTree struct {
 	index  *ui.Memo[folderIndex]
 	open   *ui.Signal[picks]
 	target *ui.Signal[string]
+	naming *ui.Signal[naming]
 	run    func()
 	els    map[string]ui.Element
+	// ok は移動のボタン。名前を付け終えたら、続けて Enter で移動できるようにフォーカスを渡す
+	ok ui.Element
+}
+
+// naming は名前を付けているフォルダ。typing が false なら入力を終え、コアに変えてもらっているあいだ text を先に出す。
+type naming struct {
+	id, text string
+	typing   bool
 }
 
 func (a *App) newMoveTree(l *Lib, items []*Item, target *ui.Signal[string], run func()) *moveTree {
-	t := &moveTree{a: a, lib: l.ID, target: target, run: run, els: map[string]ui.Element{}}
+	t := &moveTree{a: a, lib: l.ID, target: target, naming: ui.NewSignal(naming{}), run: run, els: map[string]ui.Element{}}
 	t.index = ui.NewMemoFunc(func() folderIndex {
 		x := folderIndex{kids: map[string][]string{}, byID: map[string]Folder{}}
 		for _, f := range l.Folders.Get() {
@@ -386,13 +393,69 @@ func (t *moveTree) reveal(id string) {
 	t.a.ctx.After(springSoft.Spring.Duration, show)
 }
 
+// rename は名前を変える。断られたら、打った名前のまま入力に戻す。
+func (t *moveTree) rename(id, to string) {
+	if to == "" || to == t.index.Peek().byID[id].Name {
+		t.naming.Set(naming{})
+		return
+	}
+	sent := naming{id: id, text: to}
+	t.naming.Set(sent)
+	t.a.renameFolder(t.lib, id, to, func(ok bool) {
+		if t.naming.Peek() != sent {
+			return
+		}
+		if ok {
+			t.naming.Set(naming{})
+			t.reveal(id)
+		} else {
+			t.naming.Set(naming{id: id, text: to, typing: true})
+		}
+	})
+}
+
+func (t *moveTree) name(id string) string {
+	if n := t.naming.Get(); n.id == id {
+		return n.text
+	}
+	return t.index.Get().byID[id].Name
+}
+
+// title はフォルダの名前。名前を付けているあいだは入力にする。
+func (t *moveTree) title(id string, name func() string) {
+	ui.Show(func() bool { n := t.naming.Get(); return n.typing && n.id == id }, func() {
+		d := newDraft(t.naming.Peek().text, false, func(v string) { t.rename(id, v) }, func(byKey bool) {
+			if n := t.naming.Peek(); n.typing && n.id == id {
+				t.naming.Set(naming{})
+			}
+			if byKey {
+				t.a.ctx.After(16*time.Millisecond, func() {
+					if t.ok.Valid() {
+						t.ok.Focus()
+					}
+				})
+			}
+		})
+		// 入力の中を押しても、行の選択と、ダブルクリックでの移動を起こさない
+		ui.Box().Style(s.Grow(1), s.MinWidth(0)).OnPointer(func(ui.PointerEvent) {}).Children(func() {
+			in := ui.TextInput(d.text).OnTextKey(d.key)
+			in.Label("フォルダの名前").Style(inlineEdit, s.Margin(0, 0, 0, -7), s.Width(s.Fill), s.Height(24), s.FontSize(fsControl)).OnFocus(d.focus)
+			in.SetTextSelection(0, len([]rune(d.text.Peek())))
+			in.Focus()
+		})
+	}, func() {
+		ui.Text(name).Style(s.MinWidth(0), s.Shrink(1), oneLine)
+	})
+}
+
 func (t *moveTree) rows(parent string, depth int) {
 	ui.For(func() []string { return t.index.Get().kids[parent] }, func(id string) string { return id }, func(id string) {
 		kids := func() bool { return len(t.index.Get().kids[id]) > 0 }
 		on := func() bool { return t.open.Get()[id] }
+		name := func() string { return t.name(id) }
 		ui.Column().Style(foldIn).Children(func() {
 			t.els[id] = targetRow(t.target, targetOf{
-				id: id, name: func() string { return t.index.Get().byID[id].Name }, depth: depth, icon: icFolder,
+				id: id, name: name, depth: depth, icon: icFolder, title: func() { t.title(id, name) },
 				mark: func() {
 					ui.Show(kids, func() {
 						ui.Box().Style(tagKids, s.When(on, s.Rotate(90))).

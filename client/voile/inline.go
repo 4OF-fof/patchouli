@@ -28,6 +28,58 @@ type inlineText struct {
 	look  s.Attr
 }
 
+// draft は入力中の文字。Enter かフォーカスが外れたときに保存し、Esc で捨てる。どの順に起きても終えるのは 1 度だけにする。
+type draft struct {
+	text *ui.Signal[string]
+	// lines なら Enter は改行で、Ctrl+Enter で保存する
+	lines bool
+	save  func(string)
+	// close は入力を閉じる。キーで終えたときだけ byKey が true
+	close func(byKey bool)
+	done  bool
+}
+
+func newDraft(text string, lines bool, save func(string), close func(byKey bool)) *draft {
+	d := &draft{text: ui.NewSignal(text), lines: lines, save: save, close: close}
+	ui.OnCleanup(func() { d.finish(true) })
+	return d
+}
+
+func (d *draft) finish(keep bool) {
+	if d.done {
+		return
+	}
+	d.done = true
+	if !keep {
+		return
+	}
+	v := d.text.Peek()
+	if !d.lines {
+		v = strings.Join(strings.FieldsFunc(v, func(r rune) bool { return r == '\n' || r == '\r' }), " ")
+	}
+	d.save(strings.TrimSpace(v))
+}
+
+func (d *draft) key(k ui.TextKey) bool {
+	switch {
+	case k.Key == ui.KeyEscape:
+		d.finish(false)
+	case k.Key == ui.KeyEnter && (!d.lines || k.Mods&ui.Cmd != 0):
+		d.finish(true)
+	default:
+		return false
+	}
+	d.close(true)
+	return true
+}
+
+func (d *draft) focus(on bool) {
+	if !on {
+		d.finish(true)
+		d.close(false)
+	}
+}
+
 func (a *App) inline(t inlineText) {
 	// 保存した文字を、コアの知らせが届くまで先に出しておく
 	ahead := ui.NewSignal("")
@@ -40,10 +92,7 @@ func (a *App) inline(t inlineText) {
 		return ahead.Get()
 	}
 	save := func(v string) {
-		if !t.lines {
-			v = strings.Join(strings.FieldsFunc(v, func(r rune) bool { return r == '\n' || r == '\r' }), " ")
-		}
-		if v = strings.TrimSpace(v); v == ui.Untrack(t.value) || v == "" && t.must {
+		if v == ui.Untrack(t.value) || v == "" && t.must {
 			return
 		}
 		ahead.Set(v)
@@ -56,20 +105,11 @@ func (a *App) inline(t inlineText) {
 	byKey := false
 	var face ui.Element
 	ui.Show(editing, func() {
-		draft := ui.NewSignal(ui.Untrack(t.value))
-		done := false
-		finish := func(keep bool) {
-			if done {
+		d := newDraft(ui.Untrack(t.value), t.lines, save, func(ended bool) {
+			editing.Set(false)
+			if !ended {
 				return
 			}
-			done = true
-			if keep {
-				save(draft.Peek())
-			}
-		}
-		close := func(keep bool) {
-			finish(keep)
-			editing.Set(false)
 			a.ctx.After(16*time.Millisecond, func() {
 				if byKey && face.Valid() {
 					face.Focus()
@@ -77,26 +117,10 @@ func (a *App) inline(t inlineText) {
 					a.refocus()
 				}
 			})
-		}
-		in := ui.TextArea(draft).Lines(1, 12).OnTextKey(func(k ui.TextKey) bool {
-			switch {
-			case k.Key == ui.KeyEscape:
-				close(false)
-			case k.Key == ui.KeyEnter && (!t.lines || k.Mods&ui.Cmd != 0):
-				close(true)
-			default:
-				return false
-			}
-			return true
 		})
-		in.Label(t.label).Style(inlineEdit, t.look).OnFocus(func(on bool) {
-			if !on {
-				finish(true)
-				editing.Set(false)
-			}
-		})
-		ui.OnCleanup(func() { finish(true) })
-		if end := len([]rune(draft.Peek())); t.lines {
+		in := ui.TextArea(d.text).Lines(1, 12).OnTextKey(d.key)
+		in.Label(t.label).Style(inlineEdit, t.look).OnFocus(d.focus)
+		if end := len([]rune(d.text.Peek())); t.lines {
 			in.SetTextSelection(end, end)
 		} else {
 			in.SetTextSelection(0, end)

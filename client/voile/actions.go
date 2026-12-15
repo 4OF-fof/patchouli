@@ -312,20 +312,24 @@ func (a *App) renameItems(items []*Item, names []string) {
 	}, func(err error) { a.fail("名前の変更に失敗しました", err) })
 }
 
-func (a *App) createFolder(lib, parent, name string, done func(core.Folder)) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return
-	}
+// createFolder は parent の中にフォルダを作る。同じ名前があればコアが番号を付ける。作れなければ done に空の ID を渡す。
+func (a *App) createFolder(lib, parent, name string, done func(id string)) {
 	go func() {
 		var f core.Folder
 		err := a.call("folders.create", withFolder(map[string]any{"library": lib, "name": name}, parent), &f)
 		a.post(func() {
-			if err != nil {
-				a.fail("フォルダの作成に失敗しました", err)
-				return
-			}
-			done(f)
+			a.fail("フォルダの作成に失敗しました", err)
+			done(f.ID)
+		})
+	}()
+}
+
+func (a *App) renameFolder(lib, id, name string, done func(ok bool)) {
+	go func() {
+		err := a.call("folders.rename", map[string]any{"library": lib, "id": id, "name": name}, nil)
+		a.post(func() {
+			a.fail("フォルダの名前の変更に失敗しました", err)
+			done(err == nil)
 		})
 	}()
 }
