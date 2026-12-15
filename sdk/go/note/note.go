@@ -182,6 +182,11 @@ func (n *Note) fail(err error) {
 	n.fresh, n.waiting, n.peers = nil, nil, nil
 	n.phase = Lost
 	n.screen.Update()
+	if done := n.done; done != nil && !errors.Is(err, core.ErrLost) {
+		n.done, n.over = nil, true
+		done()
+		return
+	}
 	n.finish()
 }
 
@@ -479,6 +484,7 @@ func (n *Note) Flush() error {
 
 // Leave は画面を閉じるときに呼ぶ。残っている変更を送ってから抜け、終わったら done を呼ぶ。
 // 切れていれば次の Join のあとに抜けるので、done が呼ばれるまで Note を持っておく。
+// コアに断られて送れないときも done を呼び、Unsent が true のまま残る。
 func (n *Note) Leave(done func()) {
 	n.held = false
 	text := ""
