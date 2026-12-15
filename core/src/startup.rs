@@ -1,5 +1,5 @@
 //! ログイン時の自動起動と、アプリがコアを見つけるための場所の登録。
-//! 自動起動はインストールした直後から有効にし、設定の startup で切れる。
+//! 自動起動はインストールした直後から有効にし、設定の startup で切れる。開発版は自動起動しない。
 
 use patchouli_core::settings;
 
@@ -11,6 +11,15 @@ pub fn unregister() -> Result<(), String> {
 /// 設定に合わせて登録し直す。コアの場所も書いておく。
 pub fn sync() {
     platform::register_path();
+    if cfg!(debug_assertions) {
+        // 前の開発版のビルドが残した登録も外す。残すとログインのたびに古いビルドが端末の窓つきで起動する
+        if platform::enabled().is_some()
+            && let Err(e) = platform::set(false)
+        {
+            log::warn!("{e}");
+        }
+        return;
+    }
     let on = settings::startup();
     if platform::enabled() != Some(on)
         && let Err(e) = platform::set(on)
