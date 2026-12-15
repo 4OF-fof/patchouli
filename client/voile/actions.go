@@ -366,12 +366,16 @@ func (a *App) renameFolder(lib, id, name string, done func(ok bool)) {
 	}()
 }
 
+func importingFiles(n int) string {
+	return fmt.Sprintf("%s 件のファイルを取り込んでいます", countText(n))
+}
+
 // importPaths はファイルとフォルダを取り込む。判定と取り込みはコアが行い、終わったら取り込んだ項目を選ぶ。
 func (a *App) importPaths(lib, folder string, paths []string) {
 	if len(paths) == 0 || lib == "" {
 		return
 	}
-	a.busy.Set(fmt.Sprintf("%s 件のファイルを取り込んでいます", countText(len(paths))))
+	a.busy.Set(importingFiles(len(paths)))
 	go a.confirmed(func(purge bool) error {
 		var r core.Imported
 		err := a.call("items.import", withFolder(map[string]any{"library": lib, "paths": paths, "purgeTrashed": purge}, folder), &r)

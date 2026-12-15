@@ -147,6 +147,7 @@ func (w *viewerWindow) view() {
 		}
 	})
 	root := ui.Column().Style(fill, s.Background(cStage)).Focusable().FocusRing(false).OnKey(w.key)
+	w.vs.home = root
 	root.Children(func() {
 		w.bar()
 		stage := ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip)).Group()
@@ -182,6 +183,9 @@ func (w *viewerWindow) bar() {
 func (w *viewerWindow) key(ev ui.KeyEvent) bool {
 	if ev.Mods&(ui.Alt|ui.Cmd) != 0 {
 		return false
+	}
+	if w.vs.writing() {
+		return w.vs.stopWriting(ev)
 	}
 	if w.vs.itemKey(ev) {
 		return true

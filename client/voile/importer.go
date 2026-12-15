@@ -97,19 +97,24 @@ func (a *App) folderDrop(el ui.Element, lib, folder string, over *ui.Signal[bool
 		OnDataDragOver(func(_ transfer.Offer, on bool) { over.Set(on) }).
 		OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{itemsFormat}}, func(d transfer.Drop) {
 			over.Set(false)
-			b, err := d.Data.Read(itemsFormat)
-			var di dragItems
-			if err != nil || json.Unmarshal(b, &di) != nil {
-				return
-			}
-			var items []*Item
-			for _, e := range di.Items {
-				if it := a.item(e.ID); it != nil && it.Lib == e.Library {
-					items = append(items, it)
-				}
-			}
-			a.dropItems(items, lib, folder)
+			a.dropItems(a.droppedItems(d), lib, folder)
 		})
+}
+
+// droppedItems はドロップされたカードの項目。
+func (a *App) droppedItems(d transfer.Drop) []*Item {
+	b, err := d.Data.Read(itemsFormat)
+	var di dragItems
+	if err != nil || json.Unmarshal(b, &di) != nil {
+		return nil
+	}
+	var items []*Item
+	for _, e := range di.Items {
+		if it := a.item(e.ID); it != nil && it.Lib == e.Library {
+			items = append(items, it)
+		}
+	}
+	return items
 }
 
 func (a *App) dropItems(items []*Item, lib, folder string) {

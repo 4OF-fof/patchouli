@@ -23,22 +23,32 @@ func noteTarget(dest string) (id string, ok bool) {
 // noteImageSide はノートに埋め込んだ画像を読む大きさ。本文の幅 680 を拡大率 2 の画面で出しても足りる。
 const noteImageSide = 1440
 
-// noteBody はノートの本文。項目へのリンクは同じビューアで、ほかのリンクは既定のブラウザで開く。
+// openNoteLink はノートのリンクを開く。項目は同じビューアで、ほかは既定のブラウザで開き、見出しへのリンクは anchor で送る。
+func (a *App) openNoteLink(dest string, vs *viewerState, anchor func(name string)) {
+	switch id, ok := noteTarget(dest); {
+	case ok && a.item(id) != nil:
+		vs.open(id)
+	case ok:
+		vs.ctx.Toast("リンク先の項目が見つかりません")
+	case strings.HasPrefix(dest, "#"):
+		anchor(dest[1:])
+	case ui.SafeToOpen(dest):
+		vs.ctx.OpenURL(dest)
+	}
+}
+
+// noteBody は読むだけのノートの本文。
 func (a *App) noteBody(body *ui.Signal[string], vs *viewerState) {
 	var view *markdown.ViewElement
-	view = markdown.View(body.Get, &markdown.Options{
-		OnLink: func(dest string) {
-			switch id, ok := noteTarget(dest); {
-			case ok && a.item(id) != nil:
-				vs.open(id)
-			case ok:
-				vs.ctx.Toast("リンク先の項目が見つかりません")
-			case strings.HasPrefix(dest, "#"):
-				view.ScrollToAnchor(dest)
-			case ui.SafeToOpen(dest):
-				vs.ctx.OpenURL(dest)
-			}
-		},
+	view = a.noteMarkdown(body, func(dest string) {
+		a.openNoteLink(dest, vs, func(anchor string) { view.ScrollToAnchor(anchor) })
+	})
+}
+
+// noteMarkdown は Markdown を読んだときの形で出す。リンクをクリックすると open を呼ぶ。
+func (a *App) noteMarkdown(body *ui.Signal[string], open func(dest string)) *markdown.ViewElement {
+	return markdown.View(body.Get, &markdown.Options{
+		OnLink: open,
 		Preview: func(dest string) func(ui.Element) {
 			id, ok := noteTarget(dest)
 			if !ok {

@@ -74,6 +74,7 @@ func (a *App) blankMenu(m *ui.Menu) {
 		m.Item("すべて完全に削除…").Danger().Disabled(len(a.order.Peek()) == 0).OnClick(func() { a.askPurge(w.Lib, nil) })
 		return
 	}
+	m.Item("新しいノートを作成").Shortcut(ui.Cmd, ui.KeyN).OnClick(a.createNote)
 	m.Item("取り込む…").Shortcut(ui.Cmd, ui.KeyO).OnClick(a.pickImport)
 	m.Item("貼り付け").Shortcut(ui.Cmd, ui.KeyV).OnClick(a.paste)
 	m.Separator()

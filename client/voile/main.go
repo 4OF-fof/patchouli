@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/egoist/mygo"
+	_ "github.com/egoist/mygo/locales/ja"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -35,6 +36,7 @@ func main() {
 			TitleBarHeight: hToolbar,
 			Content:        ui.View(a.view),
 		})
+		mainWindow.OnClose(func(*mygo.CloseEvent) { a.flushNotes() })
 		mainWindow.OnClosed(a.closeWindows)
 	})
 	if err := mygo.App.Run(); err != nil {

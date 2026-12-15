@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
+	"github.com/4OF-fof/patchouli/sdk/go/note"
 )
 
 type Phase int
@@ -332,6 +333,10 @@ type App struct {
 	windows []*viewerWindow
 	// archives は中を出しているアーカイブ。サムネイルの知らせを渡す
 	archives []*archive
+	// notes は編集しているノート。閉じたあとも、残りを送り終えるまで持つ
+	notes []*noteDoc
+	// writing は作ったばかりで、開いたらすぐ書き始めるノートの ID
+	writing string
 	// passwords は合っていたアーカイブのパスワード。Voile を閉じるかライブラリがロックされるまで覚え、保存しない
 	passwords map[passwordKey]string
 	cardsFly  *ui.Memo[bool]
@@ -537,14 +542,15 @@ func (a *App) connect() {
 		})
 		return
 	}
-	_ = c.Call("subscribe", map[string]any{"events": []string{
+	_ = c.Call("subscribe", map[string]any{"events": append([]string{
 		"library.changed", "libraries.changed", "trash.changed", "thumbnail", "notice", "core.stopping",
-	}}, nil)
+	}, note.Events...)}, nil)
 	a.post(func() {
 		a.content = hello.Content
 		a.paths = hello.Paths
 		a.version.Set(hello.Version)
 		a.phase.Set(PhaseReady)
+		a.rejoinNotes()
 		link := a.link
 		a.setLibraries(hello.Libraries)
 		if l := a.lib(a.where.Peek().Lib); l != nil {
@@ -639,6 +645,7 @@ func (a *App) onClose() {
 			a.phase.Set(PhaseStopped)
 			a.problem.Set("コアが停止しました")
 		}
+		a.dropNotes()
 		a.viewer.Set("")
 	})
 }
@@ -956,6 +963,14 @@ func (a *App) onEvent(e core.Event) {
 		}
 	case "libraries.changed":
 		go a.refreshLibraries()
+	case note.Events[0], note.Events[1]:
+		a.post(func() {
+			for _, d := range a.notes {
+				if d.note.Receive(e) {
+					return
+				}
+			}
+		})
 	case "core.stopping":
 		a.post(func() {
 			a.phase.Set(PhaseStopped)

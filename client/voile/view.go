@@ -75,6 +75,7 @@ func (a *App) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { a.zoom(-1) })
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settingsOpen.Set(true) })
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
+	ui.Shortcut(ui.Cmd, ui.KeyN, a.createNote)
 	ui.Shortcut(ui.Cmd, ui.KeyO, a.pickImport)
 	ui.Shortcut(ui.Cmd, ui.KeyB, a.toggleSidebar)
 	travelKeys(a.travel)

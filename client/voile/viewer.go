@@ -111,6 +111,10 @@ type viewerState struct {
 	arc *archive
 	// web は出しているページ。ほかの項目を出していれば nil
 	web *webPage
+	// note は編集できるノート。ほかの項目を出していれば nil
+	note *noteEditor
+	// home は書き終えたらフォーカスを戻す、ビューアのキーを受ける部品
+	home ui.Element
 	// window はビューアを出しているウィンドウ。WebView はここに作る
 	window func() *mygo.Window
 }
@@ -130,7 +134,7 @@ func (a *App) viewerLayer() {
 	vs.window = func() *mygo.Window { return mainWindow }
 	onKey := func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) }
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(onKey)
-	a.viewerEl = root
+	a.viewerEl, vs.home = root, root
 	root.Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), ui.Animate(&paneGlide)).Children(a.viewerBar)
 		ui.Show(a.detail, func() {
@@ -226,6 +230,9 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 	if ev.Mods&ui.Alt != 0 {
 		return false
 	}
+	if vs.writing() {
+		return vs.stopWriting(ev)
+	}
 	if vs.itemKey(ev) {
 		return true
 	}
@@ -246,6 +253,18 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 	default:
 		return false
 	}
+	return true
+}
+
+// writing はノートの本文にフォーカスがあるか。その間、ビューアのキーは効かない。
+func (vs *viewerState) writing() bool { return vs.note != nil && vs.note.el.FocusWithin() }
+
+// stopWriting は Esc で本文から抜け、キーをビューアに戻す。
+func (vs *viewerState) stopWriting(ev ui.KeyEvent) bool {
+	if ev.Key != ui.KeyEscape {
+		return false
+	}
+	vs.home.Focus()
 	return true
 }
 
@@ -543,7 +562,20 @@ func clock(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", t/60, t%60)
 }
 
+// noteView はノート。アーカイブの中と削除済みのノート、編集の許可がないときは読むだけにする。
 func (a *App) noteView(it *Item, vs *viewerState) {
+	a.notePaper(it, func() {
+		if it.Entry != nil || it.Trashed {
+			a.noteRead(it, vs)
+			return
+		}
+		d := a.openNote(it.Lib, it.ID)
+		ui.OnCleanup(d.release)
+		ui.Show(d.refused, func() { a.noteRead(it, vs) }, func() { a.noteEdit(d, vs) })
+	})
+}
+
+func (a *App) noteRead(it *Item, vs *viewerState) {
 	body := ui.NewSignal("")
 	failed := ui.NewSignal("")
 	ui.Watch(func() bool { it.Data.Get(); return it.readable() }, func(ready, _ bool) {
@@ -568,15 +600,12 @@ func (a *App) noteView(it *Item, vs *viewerState) {
 			})
 		}()
 	})
-	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(760), s.Height(s.Fill), s.Radius(rLg), s.Background(cPaper),
-		s.BorderWidth(1), s.BorderColor(cLine), ui.Animate(a.cellFly(it.ID))).Children(func() {
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Padding(32, 40)).Children(func() {
-				ui.Show(func() bool { return failed.Get() != "" }, func() {
-					ui.Text(func() string { return "ノートの読み込みに失敗しました：" + failed.Get() }).Style(stateBody)
-				}, func() {
-					a.noteBody(body, vs)
-				})
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(s.Padding(32, 40)).Children(func() {
+			ui.Show(func() bool { return failed.Get() != "" }, func() {
+				ui.Text(func() string { return "ノートの読み込みに失敗しました：" + failed.Get() }).Style(stateBody)
+			}, func() {
+				a.noteBody(body, vs)
 			})
 		})
 	})

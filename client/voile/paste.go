@@ -29,7 +29,7 @@ func (a *App) paste() {
 	}
 	if png, err := mygo.Clipboard.ReadFormat(transfer.PNG); err == nil && len(png) > 0 {
 		a.importEach(lib, folder, "クリップボードの画像を取り込んでいます", []importCall{{"items.importData", map[string]any{
-			"name": "クリップボード " + time.Now().Format("2006-01-02 15-04-05") + ".png",
+			"name": clipboardName(),
 			"data": base64.StdEncoding.EncodeToString(png),
 		}}})
 		return
