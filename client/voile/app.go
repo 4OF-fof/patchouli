@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"iter"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -134,21 +136,33 @@ type Lib struct {
 	refresh func()
 }
 
-// Folder はコアのフォルダに、外側から並べた名前の道筋と、直下の項目の数を足したもの。
+// Folder はコアのフォルダに、外側から並べた名前の道筋と、子のフォルダの分を含む項目の数を足したもの。
 type Folder struct {
 	core.Folder
 	Path  []string
 	Count int
 }
 
-// setFolders はコアから受けたフォルダと今の項目から、道筋と数を出し直す。
-func (l *Lib) setFolders() {
+// folderCounts は items をフォルダごとに数える。子のフォルダの項目は外側のフォルダにも足し、フォルダのない項目は "" に数える。
+func (l *Lib) folderCounts(items iter.Seq[*Item]) map[string]int {
+	parents := make(map[string]string, len(l.folders))
+	for _, f := range l.folders {
+		parents[f.ID] = f.Parent
+	}
 	counts := map[string]int{}
-	for _, it := range l.items {
-		if f := it.Data.Peek().Folder; f != "" {
+	for it := range items {
+		f := it.Data.Peek().Folder
+		counts[f]++
+		for f = parents[f]; f != ""; f = parents[f] {
 			counts[f]++
 		}
 	}
+	return counts
+}
+
+// setFolders はコアから受けたフォルダと今の項目から、道筋と数を出し直す。
+func (l *Lib) setFolders() {
+	counts := l.folderCounts(maps.Values(l.items))
 	paths := core.Paths(l.folders)
 	out := make([]Folder, len(l.folders))
 	for i, f := range l.folders {

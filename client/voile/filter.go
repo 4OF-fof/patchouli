@@ -126,34 +126,31 @@ func parentPath(f Folder) string {
 
 // facetOptions は ids の項目にある x の段の値を、当てはまる数の多い順に並べる。選んでいる値は 0 件でも出す。
 func (l *Lib) facetOptions(x facet, ids, chosen []string) []facetOption {
+	items := func(yield func(*Item) bool) {
+		for _, id := range ids {
+			if it := l.items[id]; it != nil && !yield(it) {
+				return
+			}
+		}
+	}
 	counts := map[string]int{}
-	for _, v := range chosen {
-		counts[v] = 0
-	}
-	parents := map[string]string{}
-	for _, f := range l.folders {
-		if f.Parent != "" {
-			parents[f.ID] = f.Parent
+	switch x {
+	case facetKind:
+		for it := range items {
+			counts[kindLabel(it.Data.Peek())]++
 		}
-	}
-	for _, id := range ids {
-		it := l.items[id]
-		if it == nil {
-			continue
-		}
-		d := it.Data.Peek()
-		switch x {
-		case facetKind:
-			counts[kindLabel(d)]++
-		case facetTag:
-			for _, t := range tagPaths(d.Tags) {
+	case facetTag:
+		for it := range items {
+			for _, t := range tagPaths(it.Data.Peek().Tags) {
 				counts[t]++
 			}
-		case facetFolder:
-			counts[d.Folder]++
-			for f := parents[d.Folder]; f != ""; f = parents[f] {
-				counts[f]++
-			}
+		}
+	case facetFolder:
+		counts = l.folderCounts(items)
+	}
+	for _, v := range chosen {
+		if _, ok := counts[v]; !ok {
+			counts[v] = 0
 		}
 	}
 	out := make([]facetOption, 0, len(counts))
