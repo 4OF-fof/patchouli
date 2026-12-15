@@ -61,15 +61,17 @@ var (
 )
 
 const (
-	wSidebar  = 240
-	hToolbar  = 48
-	hStatus   = 32
-	hSideRow  = 28
-	hControl  = 30
-	wDetail   = 320
-	rowTarget = 140
-	gapGrid   = 8
-	padGrid   = 16
+	wSidebar = 240
+	hToolbar = 48
+	hStatus  = 32
+	hSideRow = 28
+	hControl = 30
+	wDetail  = 320
+	// wScrollbar は一覧の右の端で、スクロールバーのために空ける幅
+	wScrollbar = 6
+	rowTarget  = 140
+	gapGrid    = 8
+	padGrid    = 16
 
 	fsTiny    = 11
 	fsMeta    = 12
@@ -131,6 +133,38 @@ var (
 	fadeQuick   = ui.Animation{Duration: 140 * time.Millisecond, Ease: ui.EaseOut}
 )
 
+// 出入りと入れ替わりの動き。新しい部品もここから選んで付ける。
+var (
+	// faceMotion は押せる面の色と大きさの変化
+	faceMotion = ui.Animate(&ui.Transition{Animation: springLift})
+	// fadeSwap は同じ場所で入れ替わる中身
+	fadeSwap = s.Of(ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+	// popIn は 1 つずつ増えたり減ったりする札やボタン。残った部品は新しい場所へ滑る
+	popIn = s.Of(ui.Animate(&ui.Transition{Animation: springLift, Colors: true, Opacity: true, Pose: true, Position: true}),
+		s.Enter(s.Opacity(0), s.Scale(0.9)), s.Exit(s.Opacity(0), s.Scale(0.9)))
+	// foldIn は上下に並ぶ行や段。高さを取りながら開き、続く中身を押し下げる
+	foldIn = s.Of(ui.Animate(&ui.Transition{Animation: springSoft, Colors: true, Opacity: true, Pose: true}),
+		s.Enter(s.Opacity(0), s.Collapse(true)), s.Exit(s.Opacity(0), s.Collapse(true)))
+	// slide は隣の部品の幅や並びが変わったときに場所だけが動く部品
+	slide = ui.Animate(&ui.Transition{Animation: springLift, Position: true})
+	// dialogIn はウィンドウの中央に重ねるダイアログ
+	dialogIn = s.Of(ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}),
+		s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.97)), s.Exit(s.Opacity(0), s.Scale(0.97)))
+
+	swapText = ui.ContentTransition{Animation: fadeQuick}
+	rollText = ui.ContentTransition{Numeric: true, Animation: springLift}
+)
+
+// popupIn はボタンに付けて開くメニューとポップオーバー。side はボタンのどちら側に出すか。
+func popupIn(side ui.Side) s.Attr {
+	from := float32(-6)
+	if side == ui.SideTop {
+		from = 6
+	}
+	return s.Of(ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration, Flip: true}),
+		s.Enter(s.Opacity(0), s.Y(from), s.Scale(0.98)), s.Exit(s.Opacity(0), s.Y(from/2)))
+}
+
 var (
 	fill    = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 	absFill = s.Of(s.Position(s.Absolute), s.Top(0), s.Right(0), s.Bottom(0), s.Left(0))
@@ -139,22 +173,19 @@ var (
 	oneLine = s.SingleLine(true)
 
 	// ホバーの地は押せる面に 1 枚だけ付ける。面や札の中で押せる部品（展開の矢印や札の ×）は pressPart にして色だけを変え、地を重ねない
-	pressFace  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
-	pressPart  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(cInk)))
+	pressFace  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)), faceMotion)
+	pressPart  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(cInk)), faceMotion)
 	chosenFace = s.Of(s.Background(cAccentSoft), s.Hover(s.Background(cAccentSoft)))
 
 	iconButton = s.Of(s.Width(hControl), s.Height(hControl), s.Radius(rMd), center, s.NoShrink(true),
-		s.TextColor(cInk3), pressFace, s.Pressed(s.Background(cHover), s.Scale(0.97)),
-		ui.Animate(&ui.Transition{Animation: springLift}))
+		s.TextColor(cInk3), pressFace, s.Pressed(s.Background(cHover), s.Scale(0.97)))
 	iconButtonOn = s.Of(chosenFace, s.TextColor(cAccentInk), s.Hover(s.TextColor(cAccentInk)))
 
 	tagChip = s.Of(rowC, s.Gap(4), s.Height(22), s.Padding(0, 8), s.Radius(rMd), s.FontSize(fsMeta), s.NoShrink(true),
 		s.Background(cTagBg), s.BorderWidth(1), s.BorderColor(cTagLine), s.TextColor(cTagInk), oneLine)
 	folderChip  = s.Of(tagChip, s.Background(cFolderBg), s.BorderColor(cFolderLine), s.TextColor(cFolderInk))
 	suggestChip = s.Of(tagChip, s.Background(s.Transparent), s.BorderStyle(s.Dashed), s.TextColor(cInk2), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(cTagBg), s.TextColor(cTagInk)), s.Pressed(s.Scale(0.96)),
-		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true, Position: true}),
-		s.Enter(s.Opacity(0), s.Scale(0.9)), s.Exit(s.Opacity(0), s.Scale(0.9)))
+		s.Hover(s.Background(cTagBg), s.TextColor(cTagInk)), s.Pressed(s.Scale(0.96)), popIn)
 
 	kbd = s.Of(s.Height(18), s.Padding(0, 5), s.Radius(rSm), center, s.FontSize(fsTiny), s.TextColor(cMuted),
 		s.BorderWidth(1), s.BorderColor(cLineStrong), s.Background(cPaper))
@@ -205,6 +236,8 @@ var (
 	icEdit     = svgIcon(`<path d="M12 20h9"/><path d="M16.4 3.6a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>`)
 	icUndo     = svgIcon(`<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>`)
 	icImport   = svgIcon(`<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>`)
+	icSort     = svgIcon(`<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>`)
+	icFilter   = svgIcon(`<path d="M21 4H3l7.2 8.5V19l3.6 1.8v-8.3z"/>`)
 	icPin      = svgIcon(`<path d="M12 17v5"/><path ` + pinHead)
 	icPinOn    = svgIcon(`<path d="M12 17v5"/><path fill="currentColor" ` + pinHead)
 )

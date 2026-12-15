@@ -107,11 +107,15 @@ func (a *App) pinSection(l *Lib) {
 	shown := ui.NewSignal(true)
 	rows := ui.NewMemoFunc(func() []pinRow { return a.pinRows(l) }, slices.Equal)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-		a.sectionHead("ピン留め", shown)
-		ui.Show(shown, func() {
-			ui.List(rows.Get, func(r pinRow) Pin { return r.Pin }, func(r pinRow, _ ui.ListRow) { a.pinRowView(l, r) }).
-				Reorder(func(idx []int, to int) { a.movePins(rows.Peek(), idx, to) }).
-				MoveAnimation(springLift)
+		ui.Column().Style(foldIn).Children(func() {
+			a.sectionHead("ピン留め", shown)
+			ui.Show(shown, func() {
+				ui.Column().Style(foldIn).Children(func() {
+					ui.List(rows.Get, func(r pinRow) Pin { return r.Pin }, func(r pinRow, _ ui.ListRow) { a.pinRowView(l, r) }).
+						Reorder(func(idx []int, to int) { a.movePins(rows.Peek(), idx, to) }).
+						MoveAnimation(springLift)
+				})
+			})
 		})
 	})
 }
@@ -120,7 +124,7 @@ func (a *App) pinRowView(l *Lib, r pinRow) {
 	w := Where{Lib: l.ID, Kind: r.Kind, ID: r.ID}
 	on := func() bool { return a.where.Get() == w }
 	over := ui.NewSignal(false)
-	row := ui.Row().Style(sideRow, s.When(on, sideRowOn), s.When(over, dropRow)).Label(r.Name).
+	row := ui.Row().Style(sideRow, popIn, s.When(on, sideRowOn), s.When(over, dropRow)).Label(r.Name).
 		OnClick(func() { a.choose(w) }).
 		ContextMenu(func(m *ui.Menu) { m.Item("ピン留めを外す").OnClick(func() { a.togglePin(r.Pin) }) })
 	icon := icTag
@@ -129,7 +133,7 @@ func (a *App) pinRowView(l *Lib, r pinRow) {
 		a.folderDrop(row, l.ID, r.ID, over)
 	}
 	row.Children(func() {
-		ui.Icon(icon).Style(sideIcon, s.When(on, s.TextColor(cAccentInk)))
+		ui.Icon(icon).Style(sideIcon, faceMotion, s.When(on, s.TextColor(cAccentInk)))
 		ui.Text(r.Name).Style(s.Grow(1), oneLine)
 		ui.Text(countText(r.Count)).Style(sideCount)
 	})
@@ -152,9 +156,9 @@ func (a *App) pinButton(p Pin) {
 					return icPinOn
 				}
 				return icPin
-			}).Style(s.FontSize(14))
+			}).Style(s.FontSize(14)).ContentTransition(swapText)
 		})
 }
 
 var pinBox = s.Of(s.Width(26), s.Height(26), s.Radius(rMd), center, s.NoShrink(true), s.TextColor(cMuted),
-	pressFace, s.Pressed(s.Scale(0.94)), ui.Animate(&ui.Transition{Animation: springLift}))
+	pressFace, s.Pressed(s.Scale(0.94)), popIn)

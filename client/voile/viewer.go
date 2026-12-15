@@ -25,11 +25,10 @@ var (
 		s.GroupHover(s.Opacity(1)), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)),
 		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
 	detailBox = s.Of(s.Width(wDetail), s.NoShrink(true), s.Background(cPaper), s.BorderWidth(0, 0, 0, 1), s.BorderColor(cLine),
-		ui.Animate(&ui.Transition{Animation: springSoft, Size: true, Opacity: true}),
-		s.Enter(s.Width(0), s.Opacity(0)), s.Exit(s.Width(0), s.Opacity(0)), s.Overflow(s.Clip))
+		ui.Animate(&ui.Transition{Animation: springSoft, Pose: true}), s.Enter(s.X(wDetail)), s.Exit(s.X(wDetail)))
 	detailHead = s.Of(s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(cMuted), s.LetterSpacing(0.4), s.Padding(16, 0, 6))
 	playKnob   = s.Of(s.Width(34), s.Height(34), s.Radius(17), center, s.FontSize(15), s.Background(cInk), s.TextColor(cStage),
-		s.Cursor(s.CursorPointer), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)), ui.Animate(&ui.Transition{Animation: springLift}))
+		s.Cursor(s.CursorPointer), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)), faceMotion)
 )
 
 func (a *App) openViewer(id string) {
@@ -53,8 +52,10 @@ func (a *App) closeViewer() {
 		return
 	}
 	a.scrollTo(id)
+	a.returning = id
 	a.viewer.Set("")
 	a.ctx.After(16*time.Millisecond, func() {
+		a.returning = ""
 		if a.gridEl.Valid() {
 			a.gridEl.Focus()
 		}
@@ -91,7 +92,7 @@ func (a *App) viewerLayer() {
 	vs := &viewerState{}
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) })
 	root.Children(func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Group().Children(func() {
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), ui.Animate(&paneGlide)).Group().Children(func() {
 			a.viewerBar()
 			stage := ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip))
 			stage.ChildExit(s.Dynamic(func() s.Attr {
@@ -118,7 +119,9 @@ func (a *App) viewerLayer() {
 			ui.Column().Style(detailBox).Children(func() {
 				// 切り替えのボタンと窓のボタンの下から中身を始める
 				ui.Box().DragWindow().Style(s.NoShrink(true), s.Height(hToolbar))
-				ui.DynamicOn(a.viewer.Get, a.details)
+				ui.DynamicOn(a.viewer.Get, func(id string) {
+					ui.Column().Style(detailPage).Children(func() { a.details(id) })
+				})
 			})
 		})
 		overBar(func(bar ui.TitleBar) s.Attr { return s.Right(bar.Right + 8) }, a.detailButton)
@@ -146,7 +149,7 @@ func (a *App) viewerBar() {
 				return titleOf(it.Data.Get())
 			}
 			return ""
-		}).Style(titleText, s.Shrink(1), s.MinWidth(0))
+		}).Style(titleText, s.Shrink(1), s.MinWidth(0)).ContentTransition(swapText)
 		ui.Text(func() string {
 			shown := a.order.Get()
 			cur := a.viewer.Get()
@@ -155,7 +158,7 @@ func (a *App) viewerBar() {
 				return ""
 			}
 			return fmt.Sprintf("%s / %s", countText(i+1), countText(len(shown)))
-		}).Style(crumbText, s.NoShrink(true)).ContentTransition(ui.ContentTransition{Numeric: true, Animation: springLift})
+		}).Style(crumbText, slide, s.NoShrink(true)).ContentTransition(rollText)
 	})
 }
 
@@ -340,7 +343,7 @@ func (a *App) transport(p *ui.VideoPlayer) {
 					return icPause
 				}
 				return icPlay
-			})
+			}).ContentTransition(swapText)
 		})
 		ui.Text(func() string { return clock(p.Position()) }).Style(crumbText, s.NoShrink(true))
 		ui.Dynamic(func() {
@@ -433,7 +436,7 @@ func (a *App) details(id string) {
 			ui.Text("タグ").Style(detailHead)
 			ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
 				ui.For(func() []string { return data().Tags }, func(t string) string { return t }, func(t string) {
-					ui.Row().Style(tagChip, s.Gap(2), s.Padding(0, 4, 0, 8)).Children(func() {
+					ui.Row().Style(tagChip, popIn, s.Gap(2), s.Padding(0, 4, 0, 8)).Children(func() {
 						ui.Text(t)
 						if !it.Trashed {
 							ui.Box().Style(chipX).Label("「" + t + "」を削除").OnClick(func() { a.setTag([]*Item{it}, t, false) }).
@@ -450,20 +453,22 @@ func (a *App) details(id string) {
 					})
 				} else {
 					ui.Show(func() bool { return len(data().Tags) == 0 }, func() {
-						ui.Text("タグはまだありません").Style(s.FontSize(fsMeta), s.TextColor(cFaint))
+						ui.Text("タグはまだありません").Style(s.FontSize(fsMeta), s.TextColor(cFaint), fadeSwap)
 					})
 				}
 			})
 			ui.Show(func() bool { return len(a.pendingSuggestions(data(), suggested.Get())) > 0 && !it.Trashed }, func() {
-				ui.Row().Style(rowC, s.Gap(4), s.Padding(10, 0, 6), s.FontSize(fsTiny), s.TextColor(cMuted)).Children(func() {
-					ui.Icon(icSpark).Style(s.FontSize(12), s.TextColor(cAccentInk))
-					ui.Text("推奨タグ")
-				})
-				ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-					ui.For(func() []string { return a.pendingSuggestions(data(), suggested.Get()) }, func(t string) string { return t }, func(t string) {
-						ui.Row().Style(suggestChip).Tooltip("クリックでタグを追加").OnClick(func() { a.setTag([]*Item{it}, t, true) }).Children(func() {
-							ui.Icon(icPlus).Style(s.FontSize(11))
-							ui.Text(t)
+				ui.Column().Style(foldIn).Children(func() {
+					ui.Row().Style(rowC, s.Gap(4), s.Padding(10, 0, 6), s.FontSize(fsTiny), s.TextColor(cMuted)).Children(func() {
+						ui.Icon(icSpark).Style(s.FontSize(12), s.TextColor(cAccentInk))
+						ui.Text("推奨タグ")
+					})
+					ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
+						ui.For(func() []string { return a.pendingSuggestions(data(), suggested.Get()) }, func(t string) string { return t }, func(t string) {
+							ui.Row().Style(suggestChip).Tooltip("クリックでタグを追加").OnClick(func() { a.setTag([]*Item{it}, t, true) }).Children(func() {
+								ui.Icon(icPlus).Style(s.FontSize(11))
+								ui.Text(t)
+							})
 						})
 					})
 				})
@@ -474,10 +479,10 @@ func (a *App) details(id string) {
 				ui.Row().Style(rowC, s.Gap(6)).Children(func() {
 					ui.DynamicOn(func() string { return a.folderName(it.Lib, data().Folder) }, func(f string) {
 						if f == "" {
-							ui.Text("フォルダなし").Style(s.FontSize(fsMeta), s.TextColor(cFaint))
+							ui.Text("フォルダなし").Style(s.FontSize(fsMeta), s.TextColor(cFaint), popIn)
 							return
 						}
-						ui.Row().Style(folderChip).Children(func() {
+						ui.Row().Style(folderChip, popIn).Children(func() {
 							ui.Icon(icFolder).Style(s.FontSize(12))
 							ui.Text(f)
 						})
@@ -505,7 +510,7 @@ func (a *App) details(id string) {
 var (
 	chipX   = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.TextColor(cTagInk), s.Opacity(0.6), pressPart, s.Hover(s.Opacity(1)))
 	addChip = s.Of(rowC, s.Height(24), s.Gap(3), s.Padding(0, 8), s.Radius(rSm), s.FontSize(fsMeta), s.TextColor(cMuted),
-		s.BorderWidth(1), s.BorderColor(cLine), pressFace)
+		s.BorderWidth(1), s.BorderColor(cLine), pressFace, popIn)
 	memoBox = s.Of(s.FontSize(fsControl), s.LineHeight(1.6), s.Padding(6, 8), s.Radius(rMd))
 )
 

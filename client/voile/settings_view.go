@@ -12,7 +12,7 @@ var appearances = []Appearance{AppearanceSystem, AppearanceLight, AppearanceDark
 // settingsDialog は Voile の設定。配色と表示だけを持ち、ライブラリ・AI 機能・取り込み・接続は Patchouli のウィンドウで行う。
 func (a *App) settingsDialog() {
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
-		panel.Label("設定").Style(s.Width(440), s.Padding(20), s.Gap(16))
+		panel.Label("設定").Style(dlgPanel, s.Width(440), s.Gap(16))
 		ui.Text("設定").Style(s.FontSize(fsTitle), s.FontWeight(s.Bold))
 
 		mode := ui.NewSignal(max(slices.Index(appearances, a.appearance.Peek()), 0))

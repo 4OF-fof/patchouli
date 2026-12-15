@@ -39,29 +39,32 @@ func newDialogs() dialogs {
 }
 
 var (
-	dlgPanel = s.Of(s.Padding(20), s.Gap(14))
+	dlgPanel = s.Of(s.Padding(20), s.Gap(14), dialogIn)
 	dlgTitle = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cInk))
 	dlgLabel = s.Of(s.FontSize(fsMeta), s.FontWeight(s.Medium), s.TextColor(cInk2))
 	dlgFoot  = s.Of(rowC, s.Gap(8), s.Justify(s.End), s.Padding(4, 0, 0))
 	pickRow  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(8), s.Padding(0, 8), s.Radius(rMd),
 		s.FontSize(fsControl), s.TextColor(cInk2), pressFace, oneLine)
 	checkBox = s.Of(s.Width(16), s.Height(16), s.Radius(rSm), center, s.NoShrink(true), s.FontSize(12),
-		s.BorderWidth(1), s.BorderColor(cLineStrong), s.TextColor(cPaper))
+		s.BorderWidth(1), s.BorderColor(cLineStrong), s.TextColor(cPaper), faceMotion)
 	checkBoxOn = s.Of(s.Background(cAccent), s.BorderColor(cAccent))
 )
+
+// checkMark は続けて選べる行の頭の印。icon が nil なら印を出さない。
+func checkMark(icon func() *ui.SVG) {
+	ui.Box().Style(checkBox, s.When(func() bool { return icon() != nil }, checkBoxOn)).Children(func() {
+		ui.DynamicOn(icon, func(i *ui.SVG) {
+			if i != nil {
+				ui.Icon(i).Style(popIn)
+			}
+		})
+	})
+}
 
 // dialogsView は確かめ・移動・名前の変更のダイアログを置く。
 func (a *App) dialogsView() {
 	d := a.dlg
-	ui.DynamicOn(d.alertOK.Get, func(ok string) {
-		ui.AlertDialog(d.alertOpen, d.alertTitle.Get, d.alertText.Get,
-			ui.AlertButton{Label: "キャンセル"},
-			ui.AlertButton{Label: ok, Destructive: true, OnClick: func() {
-				if a.dlg.alertRun != nil {
-					a.dlg.alertRun()
-				}
-			}})
-	})
+	a.confirmDialog()
 	ui.DialogFor(d.move, func(r *moveReq, panel ui.Element) { a.moveDialog(r, panel) })
 	ui.DialogFor(d.rename, func(r *renameReq, panel ui.Element) {
 		if len(r.items) == 1 {
@@ -182,7 +185,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 				newName.Set("")
 			})
 		}
-		ui.Row().Style(rowC, s.Gap(8)).Children(func() {
+		ui.Row().Style(rowC, s.Gap(8), foldIn).Children(func() {
 			ui.TextInput(newName).Placeholder("新しいフォルダの名前").OnSubmit(create).Label("新しいフォルダの名前").
 				Style(s.Grow(1), s.Height(hControl), s.FontSize(fsControl)).Focus()
 			ui.Button("作成").OnClick(create)
@@ -438,7 +441,7 @@ func (a *App) tagPanel(items []*Item) {
 	ui.ScrollView().Style(s.MaxHeight(280)).Children(func() {
 		ui.Column().Children(func() {
 			ui.Show(func() bool { return creating() != "" }, func() {
-				ui.Row().Style(pickRow).OnClick(submit).Children(func() {
+				ui.Row().Style(pickRow, foldIn).OnClick(submit).Children(func() {
 					ui.Icon(icPlus).Style(sideIcon)
 					ui.Text(func() string { return "「" + creating() + "」を作成" }).Style(s.Grow(1), oneLine)
 					ui.Text("Enter").Style(kbd)
@@ -455,15 +458,14 @@ func (a *App) tagPanel(items []*Item) {
 					return n
 				}
 				ui.Row().Style(pickRow).Label(r.tag).OnClick(func() { toggle(r.tag, have()) }).Children(func() {
-					ui.Box().Style(checkBox, s.When(func() bool { return have() > 0 }, checkBoxOn)).Children(func() {
-						ui.DynamicOn(have, func(n int) {
-							switch {
-							case n == len(items):
-								ui.Icon(icCheck)
-							case n > 0:
-								ui.Icon(icMinus)
-							}
-						})
+					checkMark(func() *ui.SVG {
+						switch n := have(); {
+						case n == len(items):
+							return icCheck
+						case n > 0:
+							return icMinus
+						}
+						return nil
 					})
 					ui.Text(r.tag).Style(s.Grow(1), oneLine)
 					if len(items) > 1 {

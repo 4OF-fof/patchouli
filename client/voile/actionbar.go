@@ -22,12 +22,12 @@ var (
 // actionBarView は複数を選んでいるときに一覧の下に浮かべる操作の帯。
 func (a *App) actionBarView() {
 	many := func() bool { return a.pickCount() > 1 && a.viewer.Get() == "" }
-	ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), s.Justify(s.Center)).PassThrough(true).Children(func() {
+	ui.Row().Style(a.paneFill(), s.Top(s.Auto), s.Bottom(16), s.Justify(s.Center)).PassThrough(true).Children(func() {
 		ui.Show(many, func() {
 			trash := a.where.Peek().Kind == PlaceTrash
 			ui.Row().Style(actionBar).Children(func() {
 				ui.Text(func() string { return fmt.Sprintf("%s 件を選択", countText(a.pickCount())) }).
-					Style(s.FontWeight(s.Medium), s.Padding(0, 8, 0, 0)).ContentTransition(ui.ContentTransition{Numeric: true, Animation: springLift})
+					Style(s.FontWeight(s.Medium), s.Padding(0, 8, 0, 0)).ContentTransition(rollText)
 				ui.Box().Style(barSep)
 				if trash {
 					barAction(icUndo, "元に戻す", "", func() { a.restoreItems(a.pickedItems()) })
@@ -93,7 +93,7 @@ func (a *App) tagPopover() {
 			return
 		}
 		ui.Popover(at, a.tagOpen, func(panel ui.Element) {
-			panel.Label("タグを編集").Style(s.Width(280), s.Padding(8), s.Gap(2))
+			panel.Label("タグを編集").Style(s.Width(280), s.Padding(8), s.Gap(2), popupIn(ui.SideTop))
 			a.tagPanel(a.tagItems)
 		}, ui.Placement{Side: ui.SideTop, Offset: 8})
 	})

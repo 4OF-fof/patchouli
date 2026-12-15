@@ -9,25 +9,23 @@ import (
 )
 
 var (
-	sideBox = s.Of(s.Width(wSidebar), s.NoShrink(true), s.Background(cSide), s.BorderWidth(0, 1, 0, 0), s.BorderColor(cLine))
+	sideBox = s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Width(wSidebar), s.Background(cSide),
+		s.BorderWidth(0, 1, 0, 0), s.BorderColor(cLine),
+		ui.Animate(&ui.Transition{Animation: springSoft, Pose: true}), s.Enter(s.X(-wSidebar)), s.Exit(s.X(-wSidebar)))
 	sideRow = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(8), s.Padding(0, 8), s.Margin(0, 8), s.Radius(rMd),
-		s.FontSize(fsControl), s.TextColor(cInk2), pressFace, oneLine, s.Pressed(s.Scale(0.99)),
-		ui.Animate(&ui.Transition{Animation: springLift}))
+		s.FontSize(fsControl), s.TextColor(cInk2), pressFace, oneLine, s.Pressed(s.Scale(0.99)))
 	sideRowOn = s.Of(chosenFace, s.TextColor(cInk))
 	sideIcon  = s.Of(s.FontSize(15), s.TextColor(cMuted), s.NoShrink(true))
 	sideCount = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
 	sideHead  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(4), s.Padding(0, 8, 0, 16), s.Margin(8, 0, 0),
 		s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(cMuted), s.LetterSpacing(0.4))
 	libSwitch = s.Of(sideRow, s.Height(32), s.Margin(0), s.Grow(1), s.MinWidth(0), s.TextColor(cInk), s.FontWeight(s.Medium))
-	twisty    = s.Of(s.Width(12), s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true), center,
-		ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
-	libDot = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true))
+	twisty    = s.Of(s.Width(12), s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true), center, faceMotion)
+	libDot    = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true))
 )
 
 func (a *App) sidebar() {
-	ui.Column().Style(sideBox,
-		ui.Animate(&ui.Transition{Animation: springSoft, Size: true}),
-		s.Enter(s.Width(0), s.Opacity(0)), s.Exit(s.Width(0), s.Opacity(0))).Children(func() {
+	ui.Column().Style(sideBox).Children(func() {
 		ui.Box().DragWindow().Style(s.Height(hToolbar), s.NoShrink(true))
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Padding(0, 0, 16)).Children(func() {
@@ -72,21 +70,25 @@ func (a *App) curLib() *Lib {
 
 // libSwitcher はサイドバーの下端の行。今のライブラリの名前を出し、メニューで切り替える。
 func (a *App) libSwitcher() {
-	ui.Row().Style(libSwitch).Label("ライブラリを切り替え").Tooltip("ライブラリを切り替え").Menu(a.libMenu).Children(func() {
+	row := ui.Row().Style(libSwitch).Label("ライブラリを切り替え").Tooltip("ライブラリを切り替え")
+	open := dropMenu(row, ui.SideTop, s.Start, a.libMenu)
+	row.Style(s.When(open.Get, sideRowOn)).Children(func() {
 		ui.DynamicOn(a.curLib, func(l *Lib) {
-			if l == nil {
-				ui.Icon(icFolder).Style(sideIcon)
-				ui.Text("ライブラリなし").Style(s.Grow(1), s.TextColor(cMuted), oneLine)
-				return
-			}
-			ui.Show(func() bool { return l.Info.Get().Secret }, func() {
-				ui.Icon(icLock).Style(s.FontSize(13), s.TextColor(cMuted), s.NoShrink(true))
-			}, func() {
-				ui.Box().Style(libDot, s.Background(libColor(l.ID)))
-			})
-			ui.Text(func() string { return l.Info.Get().Name }).Style(s.Grow(1), oneLine)
-			ui.Show(func() bool { return !l.Loaded.Get() && !l.Info.Get().Locked }, func() {
-				ui.Spinner().Style(s.Width(12), s.Height(12))
+			ui.Row().Style(rowC, s.Gap(8), s.Grow(1), s.MinWidth(0), fadeSwap).Children(func() {
+				if l == nil {
+					ui.Icon(icFolder).Style(sideIcon)
+					ui.Text("ライブラリなし").Style(s.Grow(1), s.TextColor(cMuted), oneLine)
+					return
+				}
+				ui.Show(func() bool { return l.Info.Get().Secret }, func() {
+					ui.Icon(icLock).Style(s.FontSize(13), s.TextColor(cMuted), s.NoShrink(true), popIn)
+				}, func() {
+					ui.Box().Style(libDot, s.Background(libColor(l.ID)), popIn)
+				})
+				ui.Text(func() string { return l.Info.Get().Name }).Style(s.Grow(1), oneLine).ContentTransition(swapText)
+				ui.Show(func() bool { return !l.Loaded.Get() && !l.Info.Get().Locked }, func() {
+					ui.Spinner().Style(s.Width(12), s.Height(12), fadeSwap)
+				})
 			})
 		})
 		ui.Icon(icChevUD).Style(sideIcon, s.FontSize(13))
@@ -115,14 +117,13 @@ func (a *App) places(l *Lib) {
 		return
 	}
 	ui.Show(func() bool { return l.Loaded.Get() && !l.Info.Get().Locked }, func() {
-		ui.Column().Style(ui.Animate(&ui.Transition{Animation: springSoft, Opacity: true}),
-			s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).Children(func() {
+		ui.Column().Style(fadeSwap).Children(func() {
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceAll}, icGrid, "すべて", l.Count.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceUnsorted}, icInbox, "未整理", l.Unsorted.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceFolders}, icFolder, "すべてのフォルダ", func() int { return len(l.Folders.Get()) })
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTags}, icTag, "すべてのタグ", func() int { return topTagCount(l.Tags.Get()) })
 			ui.Show(func() bool { return l.Trash.Get() > 0 }, func() {
-				a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTrash}, icTrash, "削除済み", l.Trash.Get)
+				a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTrash}, icTrash, "削除済み", l.Trash.Get).Style(foldIn)
 			})
 			a.pinSection(l)
 		})
@@ -139,19 +140,24 @@ func topTagCount(tags []TagCount) int {
 	return len(tops)
 }
 
-func (a *App) placeRow(l *Lib, w Where, icon *ui.SVG, label string, count func() int) {
+func (a *App) placeRow(l *Lib, w Where, icon *ui.SVG, label string, count func() int) ui.Element {
 	on := func() bool { return a.where.Get() == w }
-	ui.Row().Style(sideRow, s.When(on, sideRowOn)).Label(label).OnClick(func() { a.choose(w) }).Children(func() {
-		ui.Icon(icon).Style(sideIcon, s.When(on, s.TextColor(cAccentInk)))
+	return ui.Row().Style(sideRow, s.When(on, sideRowOn)).Label(label).OnClick(func() { a.choose(w) }).Children(func() {
+		ui.Icon(icon).Style(sideIcon, faceMotion, s.When(on, s.TextColor(cAccentInk)))
 		ui.Text(label).Style(s.Grow(1), oneLine)
-		ui.Text(func() string { return countText(count()) }).Style(sideCount)
+		ui.Text(func() string { return countText(count()) }).Style(sideCount).ContentTransition(rollText)
 	})
 }
 
+// countText は件数。0 は空にする。
 func countText(n int) string {
 	if n <= 0 {
 		return ""
 	}
+	return numberText(n)
+}
+
+func numberText(n int) string {
 	str := strconv.Itoa(n)
 	if n < 1000 {
 		return str

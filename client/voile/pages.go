@@ -35,10 +35,8 @@ var (
 	tagDot  = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.Background(cFaint))
 	// 押せる範囲は 24 角に広げ、並びの幅は点と同じ 14 に保つ
 	tagKids = s.Of(s.Width(24), s.Height(24), s.Margin(0, -5), s.NoShrink(true), center, s.FontSize(14), s.TextColor(cAccentInk),
-		pressPart, ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
-	tagBand = s.Of(s.Gap(2), s.Margin(2, 0, 4), s.Padding(6, 8), s.Radius(rMd), s.Background(cSide), s.Overflow(s.Clip),
-		ui.Animate(&ui.Transition{Animation: springSoft, Height: true, Opacity: true}),
-		s.Enter(s.Height(0), s.Opacity(0)), s.Exit(s.Height(0), s.Opacity(0)))
+		pressPart)
+	tagBand = s.Of(s.Gap(2), s.Margin(2, 0, 4), s.Padding(6, 8), s.Radius(rMd), s.Background(cSide), s.Overflow(s.Clip), foldIn)
 )
 
 type folderCard struct {
@@ -69,11 +67,7 @@ func folderCards(l *Lib) []folderCard {
 	}
 	var out []folderCard
 	for _, r := range folderTree(l.Folders.Get(), nil) {
-		parent := ""
-		if n := len(r.F.Path); n > 1 {
-			parent = strings.Join(r.F.Path[:n-1], " › ") + " › "
-		}
-		out = append(out, folderCard{F: r.F, Parent: parent, Covers: covers[r.F.ID]})
+		out = append(out, folderCard{F: r.F, Parent: parentPath(r.F), Covers: covers[r.F.ID]})
 	}
 	return out
 }
@@ -81,8 +75,17 @@ func folderCards(l *Lib) []folderCard {
 type cardRow struct {
 	key   string
 	pad   bool
+	left  float32
 	cards []folderCard
 	blank int
+}
+
+func (r cardRow) ids() []string {
+	out := make([]string, len(r.cards))
+	for i, c := range r.cards {
+		out[i] = c.F.ID
+	}
+	return out
 }
 
 // foldersPage はすべてのフォルダをカードの格子に並べる。見えている行だけを作る。
@@ -91,49 +94,60 @@ func (a *App) foldersPage(l *Lib) {
 		return
 	}
 	cards := ui.NewMemoFunc(func() []folderCard { return folderCards(l) }, nil)
-	wrap := ui.Column().Style(absFill)
-	size := wrap.Size()
-	cols := ui.NewMemo(func() int {
-		w := size.Get().Width - 2*padPage
-		return max(1, int((w+cardGapX)/(cardMin+cardGapX)))
-	})
-	rows := ui.NewMemoFunc(func() []cardRow {
-		all, n := cards.Get(), cols.Get()
-		out := []cardRow{{key: "top", pad: true}}
+	width := func() float32 { return a.paneWidth() - 2*padPage }
+	cols := ui.NewMemo(func() int { return max(1, int((width()+cardGapX)/(cardMin+cardGapX))) })
+	lay := ui.NewMemoFunc(func() flow[cardRow] {
+		all, n, p := cards.Get(), cols.Get(), a.pane()
+		out := flow[cardRow]{rows: []cardRow{{key: "top", pad: true}}, at: map[string]int{}}
 		for i := 0; i < len(all); i += n {
 			part := all[i:min(i+n, len(all))]
-			out = append(out, cardRow{key: part[0].F.ID, cards: part, blank: n - len(part)})
+			for _, c := range part {
+				out.at[c.F.ID] = len(out.rows)
+			}
+			out.rows = append(out.rows, cardRow{key: part[0].F.ID, left: p.left(), cards: part, blank: n - len(part)})
 		}
-		return append(out, cardRow{key: "end", pad: true})
+		out.rows = append(out.rows, cardRow{key: "end", pad: true})
+		return out
 	}, nil)
 	ask := a.thumbAsker()
-	wrap.Children(func() {
+	els := map[string]ui.Element{}
+	ui.Column().Style(paneStill).Children(func() {
 		ui.Show(func() bool { return len(cards.Get()) == 0 }, func() {
 			a.message(icFolder, "フォルダはまだありません", "", "", nil)
 		}, func() {
-			ui.List(rows.Get, func(r cardRow) string { return r.key }, func(r cardRow, _ ui.ListRow) {
+			list := ui.List(func() []cardRow { return lay.Get().rows }, func(r cardRow) string { return r.key }, func(r cardRow, _ ui.ListRow) {
 				if r.pad {
 					ui.Box().Style(s.Height(0))
 					return
 				}
-				ui.Row().Style(s.Width(s.Fill), s.Gap(cardGapX), s.Align(s.Start)).Children(func() {
+				ui.Row().Style(s.Margin(0, 0, 0, r.left), s.Width(width), s.NoShrink(true), s.Gap(cardGapX), s.Align(s.Start)).Children(func() {
 					for _, c := range r.cards {
-						a.folderCardView(l, c, ask)
+						els[c.F.ID] = a.folderCardView(l, c, ask)
 					}
 					for range r.blank {
 						ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 					}
 				})
 			}).Style(s.Grow(1), s.Gap(cardGapY)).RowStyle(s.Padding(0, padPage))
+			flowRows(list, lay, func(id string) ui.Element { return els[id] })
 		})
 	})
 }
 
-func (a *App) folderCardView(l *Lib, c folderCard, ask func(*Item)) {
+// folderKey と tagKey は、並べ直したフォルダのカードとタグを前の位置から動かす鍵。
+type folderKey string
+
+type tagKey struct{ letter, tag string }
+
+func moveFrom(key any) s.Attr {
+	return s.Of(ui.Animate(&ui.Transition{Animation: springFly, Colors: true, Opacity: true, Pose: true, Match: key}), s.Enter(s.Opacity(0)))
+}
+
+func (a *App) folderCardView(l *Lib, c folderCard, ask func(*Item)) ui.Element {
 	w := Where{Lib: l.ID, Kind: PlaceFolder, ID: c.F.ID}
 	over := ui.NewSignal(false)
 	card := ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(6), s.Cursor(s.CursorPointer), s.Pressed(s.Scale(0.99)),
-		ui.Animate(&ui.Transition{Animation: springLift})).
+		moveFrom(folderKey(c.F.ID))).
 		Group().Label(c.F.Name).
 		OnClick(func() { a.choose(w) }).
 		ContextMenu(func(m *ui.Menu) {
@@ -165,6 +179,7 @@ func (a *App) folderCardView(l *Lib, c folderCard, ask func(*Item)) {
 			ui.Text(countText(c.F.Count)).Style(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
 		})
 	})
+	return card
 }
 
 const (
@@ -307,11 +322,11 @@ func (a *App) tagsPage(l *Lib) {
 	idx := ui.NewMemoFunc(func() tagIndex { return tagIndexOf(l.tagCounts(), a.pins.Get()) }, nil)
 	open := ui.NewSignal(tagOpen{})
 	heads := map[string]ui.Element{}
-	ui.Column().Style(absFill).Children(func() {
+	ui.Column().Style(paneStill).Children(func() {
 		ui.Show(func() bool { return len(idx.Get().Groups) == 0 }, func() {
 			a.message(icTag, "タグはまだありません", "", "", nil)
 		}, func() {
-			ui.Row().Style(s.Wrap(true), s.Gap(2), s.Padding(12, padPage, 8), s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine)).
+			ui.Row().Style(s.Wrap(true), s.Gap(2), s.Padding(12, padPage, 8), s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine), a.paneRow()).
 				Label("索引").Children(func() {
 				ui.For(func() []tagGroup { return idx.Get().Groups }, func(g tagGroup) string { return g.Letter }, func(g tagGroup) {
 					ui.Box().Style(indexKey).OnClick(func() {
@@ -322,19 +337,20 @@ func (a *App) tagsPage(l *Lib) {
 					}).Children(func() { ui.Text(g.Letter) })
 				})
 			})
-			area := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0))
-			size := area.Size()
 			cols := ui.NewMemo(func() int {
-				w := size.Get().Width - 2*padPage
+				w := a.paneWidth() - 2*padPage
 				return max(1, int((w+tagColGap)/(tagColW+tagColGap)))
 			})
-			area.Children(func() {
-				ui.Column().Style(s.Padding(0, padPage, 24)).Children(func() {
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Dynamic(func() s.Attr {
+					return s.Of(s.Margin(0, 0, 0, a.pane().left()), s.Width(a.paneWidth()), s.Padding(0, padPage, 24))
+				})).Children(func() {
 					ui.Dynamic(func() {
 						x, n := idx.Get(), cols.Get()
+						a.pane()
 						for _, g := range x.Groups {
 							heads[g.Letter] = ui.Column().Style(tagSect).Label(g.Letter).Children(func() {
-								ui.Row().Style(rowC, s.Gap(6), s.Height(30), s.Padding(0, 4), s.NoShrink(true)).Children(func() {
+								ui.Row().Style(rowC, s.Gap(6), s.Height(30), s.Padding(0, 4), s.NoShrink(true), moveFrom(tagKey{letter: g.Letter})).Children(func() {
 									ui.Text(g.Letter).Style(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cInk))
 									ui.Text("("+strconv.Itoa(len(g.Tags))+")").Style(s.FontSize(fsMeta), s.TextColor(cMuted))
 								})
@@ -399,7 +415,7 @@ func (a *App) tagCell(l *Lib, x tagIndex, letter, t string, open *ui.Signal[tagO
 	if letter != letterPinned {
 		name = t[strings.LastIndexByte(t, '/')+1:]
 	}
-	ui.Row().Style(tagCell, s.When(on, chosenFace)).Label(t).
+	ui.Row().Style(tagCell, moveFrom(tagKey{letter, t}), s.When(on, chosenFace)).Label(t).
 		OnClick(func() {
 			a.choose(w)
 		}).

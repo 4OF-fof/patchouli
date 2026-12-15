@@ -65,59 +65,21 @@ func overBar(at func(ui.TitleBar) s.Attr, view func()) {
 func (a *App) toolbar() {
 	c := ui.Current()
 	bar := c.TitleBar()
-	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr {
-		left := float32(16)
-		if !a.sidebarOpen.Get() {
-			left = sidebarButtonLeft(bar.Get()) + hControl + 4
-		}
-		return s.Padding(0, bar.Get().Right+8, 0, left)
-	})).Children(func() {
-		ui.Text(func() string {
-			t, _ := a.placeTitle(a.where.Get())
-			if q := a.query.Get(); q != "" {
-				return "「" + q + "」の検索結果"
+	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr { return s.Padding(0, bar.Get().Right+8, 0, 0) })).Children(func() {
+		ui.Row().Style(rowC, s.Gap(4), s.MinWidth(0), s.Shrink(1), ui.Animate(&paneGlide), s.Dynamic(func() s.Attr {
+			left := sidebarButtonLeft(bar.Get()) + hControl + 4
+			if a.sidebarOpen.Get() {
+				left = wSidebar + 16
 			}
-			return t
-		}).Style(titleText, s.Padding(0, 4, 0, 0))
-		ui.DynamicOn(func() Pin {
-			if w := a.where.Get(); (w.Kind == PlaceFolder || w.Kind == PlaceTag) && a.query.Get() == "" {
-				return Pin{Kind: w.Kind, ID: w.ID}
-			}
-			return Pin{}
-		}, func(p Pin) {
-			if p.Kind != "" {
-				a.pinButton(p)
-			}
-		})
-		ui.Text(func() string {
-			t, cr := a.placeTitle(a.where.Get())
-			if a.query.Get() != "" {
-				if cr == "" {
-					return t
-				}
-				return cr + " › " + t
-			}
-			return cr
-		}).Style(crumbText)
-		ui.Text(func() string {
-			if a.phase.Get() != PhaseReady || a.where.Get().Lib == "" {
-				return ""
-			}
-			return fmt.Sprintf("%s 件", countText(a.shownCount()))
-		}).Style(crumbText, s.Padding(0, 0, 0, 6)).ContentTransition(ui.ContentTransition{Numeric: true, Animation: springLift})
-		ui.Show(a.listing, func() {
-			ui.Spinner().Style(s.Width(12), s.Height(12), s.Margin(0, 0, 0, 6),
-				ui.Animate(&ui.Transition{Animation: fadeQuick}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
-		})
+			return s.Margin(0, 0, 0, left)
+		})).Children(a.placeHead)
 		ui.Spacer()
-		ui.Show(func() bool { k := a.where.Get().Kind; return k != PlaceTrash && !k.isIndex() && a.query.Get() == "" }, func() {
-			ui.SelectNamed(a.sort, []string{"moved", "name", "kind"}, func(v string) string { return sortNames[v] }).
-				Label("並び順").Style(s.Height(hControl), s.FontSize(fsControl))
-		})
 		a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
 		a.searchEl.Label("検索")
-		a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 0, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
-		ui.Show(func() bool { return !a.indexShown() }, a.detailButton)
+		a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 4, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
+		a.sortButton()
+		a.filterButton()
+		a.detailButton()
 	})
 	ui.Watch(a.sort.Get, func(v, prev string) {
 		if prev != "" && v != prev {
@@ -126,9 +88,71 @@ func (a *App) toolbar() {
 	})
 }
 
+// placeHead は上の帯の左の、見ている場所の名前・ピン・道筋・件数。
+func (a *App) placeHead() {
+	ui.Text(func() string {
+		t, _ := a.placeTitle(a.where.Get())
+		if q := a.query.Get(); q != "" {
+			return "「" + q + "」の検索結果"
+		}
+		return t
+	}).Style(titleText, s.Padding(0, 4, 0, 0)).ContentTransition(swapText)
+	ui.DynamicOn(func() Pin {
+		if w := a.where.Get(); (w.Kind == PlaceFolder || w.Kind == PlaceTag) && a.query.Get() == "" {
+			return Pin{Kind: w.Kind, ID: w.ID}
+		}
+		return Pin{}
+	}, func(p Pin) {
+		if p.Kind != "" {
+			a.pinButton(p)
+		}
+	})
+	ui.Text(func() string {
+		t, cr := a.placeTitle(a.where.Get())
+		if a.query.Get() != "" {
+			if cr == "" {
+				return t
+			}
+			return cr + " › " + t
+		}
+		return cr
+	}).Style(crumbText, slide).ContentTransition(swapText)
+	ui.Text(func() string {
+		if a.phase.Get() != PhaseReady || a.where.Get().Lib == "" {
+			return ""
+		}
+		n := numberText(a.shownCount())
+		if a.canFilter() && a.filter.Get() != nil {
+			return n + " / " + numberText(a.total.Get()) + " 件"
+		}
+		return n + " 件"
+	}).Style(crumbText, slide, s.Padding(0, 0, 0, 6)).ContentTransition(rollText)
+	ui.Show(a.listing, func() {
+		ui.Spinner().Style(s.Width(12), s.Height(12), s.Margin(0, 0, 0, 6), fadeSwap)
+	})
+}
+
+// canSort は並び順を選べる場所か。検索の結果は当たりの強い順、削除済みは削除した順に並ぶ。
+func (a *App) canSort() bool { return a.canFilter() && a.query.Get() == "" }
+
+func (a *App) sortMenu(m *ui.Menu) {
+	for _, v := range []string{"moved", "name", "kind"} {
+		m.Item(sortNames[v]).Radio(a.sort.Peek() == v).OnClick(func() { a.sort.Set(v) })
+	}
+}
+
+func (a *App) sortButton() {
+	btn := ui.Box().Style(iconButton).Label("並び順").Tooltip(func() string { return "並び順：" + sortNames[a.sort.Get()] }).
+		Disabled(func() bool { return !a.canSort() })
+	open := dropMenu(btn, ui.SideBottom, s.End, a.sortMenu)
+	btn.Style(s.When(open.Get, iconButtonOn)).Children(func() { ui.Icon(icSort).Style(s.FontSize(16)) })
+}
+
 // detailButton は右の列の切り替え。一覧の帯とビューアーの同じ位置に置き、列の開閉のあいだも出したままにする
 func (a *App) detailButton() {
-	ui.Box().Style(iconButton, s.When(a.detail.Get, iconButtonOn)).
+	index := func() bool { return a.indexShown() && a.viewer.Get() == "" }
+	ui.Box().Style(iconButton, s.When(func() bool { return a.detail.Get() && !index() }, iconButtonOn)).
+		Disabled(index).
 		Tooltip(func() string {
 			if a.detail.Get() {
 				return "右の列を隠す（I）"
@@ -191,73 +215,80 @@ var statusButton = s.Of(rowC, s.Height(24), s.Gap(5), s.Padding(0, 8), s.Radius(
 
 // statusbar は選んでいる項目の名前・形式・大きさ・タグ・フォルダを出す。何も選んでいなければ裏の処理の進み具合を出す。削除済みでは元の場所と、元に戻す・完全に削除のボタンを出す。
 func (a *App) statusbar() {
-	ui.Row().Style(statusBox).Children(func() {
+	ui.Row().Style(statusBox, a.paneRow()).Children(func() {
 		ui.Show(func() bool { return a.busy.Get() != "" }, func() {
-			ui.Spinner().Style(s.Width(12), s.Height(12), s.NoShrink(true))
-			ui.Text(a.busy.Get).Style(s.TextColor(cInk2), s.Padding(0, 8, 0, 0), s.NoShrink(true))
+			ui.Row().Style(rowC, s.Gap(8), s.NoShrink(true), fadeSwap).Children(func() {
+				ui.Spinner().Style(s.Width(12), s.Height(12), s.NoShrink(true))
+				ui.Text(a.busy.Get).Style(s.TextColor(cInk2), s.Padding(0, 8, 0, 0), s.NoShrink(true))
+			})
 		})
 		ui.DynamicOn(func() statusKey {
 			return statusKey{id: a.selected.Get(), many: a.pickCount() > 1, trash: a.where.Get().Kind == PlaceTrash}
 		}, func(k statusKey) {
-			if k.many {
-				ui.Text(func() string { return fmt.Sprintf("%s 件を選択", countText(a.pickCount())) }).Style(s.FontWeight(s.Medium), s.TextColor(cInk))
-				ui.Spacer()
-				ui.Row().Style(rowC, s.Gap(6), s.NoShrink(true)).Children(func() {
-					ui.Text("Esc").Style(kbd)
-					ui.Text("で選択を解除")
-				})
-				return
+			ui.Row().Style(rowC, s.Gap(8), s.Grow(1), s.MinWidth(0), fadeSwap).Children(func() { a.statusText(k) })
+		})
+	})
+}
+
+func (a *App) statusText(k statusKey) {
+	if k.many {
+		ui.Text(func() string { return fmt.Sprintf("%s 件を選択", countText(a.pickCount())) }).
+			Style(s.FontWeight(s.Medium), s.TextColor(cInk)).ContentTransition(rollText)
+		ui.Spacer()
+		ui.Row().Style(rowC, s.Gap(6), s.NoShrink(true)).Children(func() {
+			ui.Text("Esc").Style(kbd)
+			ui.Text("で選択を解除")
+		})
+		return
+	}
+	it := a.item(k.id)
+	if k.trash {
+		a.trashStatus(it)
+		return
+	}
+	if it == nil {
+		ui.Text(func() string {
+			l := a.lib(a.where.Get().Lib)
+			if l == nil {
+				return ""
 			}
-			it := a.item(k.id)
-			if k.trash {
-				a.trashStatus(it)
-				return
+			if n := l.Pending.Get(); n > 0 {
+				return fmt.Sprintf("サムネイルを生成しています（%s 件）", countText(n))
 			}
-			if it == nil {
-				ui.Text(func() string {
-					l := a.lib(a.where.Get().Lib)
-					if l == nil {
-						return ""
-					}
-					if n := l.Pending.Get(); n > 0 {
-						return fmt.Sprintf("サムネイルを生成しています（%s 件）", countText(n))
-					}
-					return ""
-				}).Style(s.Grow(1))
-				return
-			}
-			ui.Dynamic(func() {
-				d := it.Data.Get()
-				ui.Icon(kindIcon(kindOf(d))).Style(s.FontSize(14), s.NoShrink(true))
-				ui.Text(d.Name).Style(s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
-				var meta []string
-				if !d.Note && d.Ext != "" {
-					meta = append(meta, strings.ToLower(d.Ext))
-				}
-				if dm := dimsText(d); dm != "" {
-					meta = append(meta, dm)
-				}
-				if len(meta) > 0 {
-					ui.Text(strings.Join(meta, " ・ ")).Style(s.NoShrink(true))
-				}
-				for _, t := range d.Tags[:min(len(d.Tags), 3)] {
-					ui.Row().Style(tagChip, s.Height(20)).Children(func() { ui.Text(t) })
-				}
-				if len(d.Tags) > 3 {
-					ui.Text(fmt.Sprintf("ほか %d 件", len(d.Tags)-3)).Style(s.NoShrink(true))
-				}
-				if f := a.folderName(it.Lib, d.Folder); f != "" {
-					ui.Row().Style(folderChip, s.Height(20)).Children(func() {
-						ui.Icon(icFolder).Style(s.FontSize(12))
-						ui.Text(f)
-					})
-				}
-				ui.Spacer()
-				ui.Row().Style(rowC, s.Gap(6), s.NoShrink(true)).Children(func() {
-					ui.Text("Space").Style(kbd)
-					ui.Text("で詳しく表示")
-				})
+			return ""
+		}).Style(s.Grow(1)).ContentTransition(rollText)
+		return
+	}
+	ui.Dynamic(func() {
+		d := it.Data.Get()
+		ui.Icon(kindIcon(kindOf(d))).Style(s.FontSize(14), s.NoShrink(true))
+		ui.Text(d.Name).Style(s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
+		var meta []string
+		if !d.Note && d.Ext != "" {
+			meta = append(meta, strings.ToLower(d.Ext))
+		}
+		if dm := dimsText(d); dm != "" {
+			meta = append(meta, dm)
+		}
+		if len(meta) > 0 {
+			ui.Text(strings.Join(meta, " ・ ")).Style(s.NoShrink(true))
+		}
+		for _, t := range d.Tags[:min(len(d.Tags), 3)] {
+			ui.Row().Style(tagChip, s.Height(20)).Children(func() { ui.Text(t) })
+		}
+		if len(d.Tags) > 3 {
+			ui.Text(fmt.Sprintf("ほか %d 件", len(d.Tags)-3)).Style(s.NoShrink(true))
+		}
+		if f := a.folderName(it.Lib, d.Folder); f != "" {
+			ui.Row().Style(folderChip, s.Height(20)).Children(func() {
+				ui.Icon(icFolder).Style(s.FontSize(12))
+				ui.Text(f)
 			})
+		}
+		ui.Spacer()
+		ui.Row().Style(rowC, s.Gap(6), s.NoShrink(true)).Children(func() {
+			ui.Text("Space").Style(kbd)
+			ui.Text("で詳しく表示")
 		})
 	})
 }

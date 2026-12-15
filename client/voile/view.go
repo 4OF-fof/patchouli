@@ -11,10 +11,7 @@ import (
 )
 
 var (
-	mainPane  = s.Of(s.Grow(1), s.MinWidth(0), s.Background(cPaper))
-	stateCard = s.Of(s.Width(380), s.Padding(28, 28, 24), s.Gap(10), s.Align(s.Center),
-		ui.Animate(&ui.Transition{Animation: springSoft, AfterExits: true, ExitDuration: 140 * time.Millisecond}),
-		s.Enter(s.Opacity(0), s.Y(10)), s.Exit(s.Opacity(0), s.Y(-6)))
+	stateCard = s.Of(s.Width(380), s.Padding(28, 28, 24), s.Gap(10), s.Align(s.Center))
 	stateIcon = s.Of(s.Width(56), s.Height(56), s.Radius(28), center, s.FontSize(24), s.Background(cCard), s.TextColor(cMuted))
 	stateHead = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.Padding(8, 0, 0))
 	stateBody = s.Of(s.FontSize(fsControl), s.TextColor(cMuted), s.TextAlign(s.Center), s.LineHeight(1.6))
@@ -35,9 +32,8 @@ func (a *App) view() {
 		}
 	})
 	c.Root().Style(s.Background(cPaper))
-	ui.ToastViewport(func(v ui.Element) {
-		v.Style(s.Position(s.Absolute), s.Top(hToolbar+12), s.Right(16), s.Align(s.End), s.Reverse(true))
-	})
+	c.SetTooltipStyle(fadeSwap)
+	toasts()
 
 	viewing := ui.NewMemo(func() bool { return a.viewer.Get() != "" })
 	a.staged = ui.NewMemo(func() string {
@@ -48,24 +44,23 @@ func (a *App) view() {
 	})
 	a.cardsFly = ui.NewMemo(func() bool { return a.staged.Get() == "" })
 	ui.Box().Style(fill).Children(func() {
-		ui.Row().Style(fill, s.Align(s.Stretch)).Children(func() {
-			ui.Show(a.sidebarOpen, a.sidebar)
-			ui.Column().Style(mainPane).Children(func() {
-				a.toolbar()
-				ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
-					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-						area := ui.Box().Style(s.Grow(1), s.MinHeight(0))
-						area.Children(func() {
-							a.body()
-							a.actionBarView()
-							a.dropArea(area)
-						})
-						a.statusbar()
+		ui.Column().Style(fill).Children(func() {
+			a.toolbar()
+			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					a.filterBar()
+					area := ui.Box().Style(s.Grow(1), s.MinHeight(0))
+					area.Children(func() {
+						a.body()
+						a.actionBarView()
+						a.dropArea(area)
 					})
-					ui.Show(func() bool { return a.detail.Get() && !a.indexShown() && a.phase.Get() == PhaseReady }, a.aside)
+					a.statusbar()
 				})
+				ui.Show(a.asideOpen, a.aside)
 			})
 		})
+		ui.Show(a.sidebarOpen, a.sidebar)
 		overBar(func(bar ui.TitleBar) s.Attr { return s.Left(sidebarButtonLeft(bar)) }, a.sidebarButton)
 		ui.Show(viewing, a.viewerLayer)
 	})
@@ -92,7 +87,7 @@ func (a *App) view() {
 		if l := a.lib(w.Lib); l != nil {
 			ch = l.Changed.Get()
 		}
-		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), changed: ch}
+		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), changed: ch}
 	}, func(k, prev listKey) {
 		if cancel != nil {
 			cancel()
@@ -172,7 +167,7 @@ func (a *App) body() {
 }
 
 func (a *App) message(icon *ui.SVG, head, body, action string, fn func()) {
-	ui.Column().Style(absFill, center).Children(func() {
+	ui.Column().Style(a.paneScreen(), center).Children(func() {
 		ui.Column().Style(stateCard).Children(func() {
 			ui.Box().Style(stateIcon).Children(func() { ui.Icon(icon) })
 			ui.Text(head).Style(stateHead)
@@ -189,10 +184,12 @@ func (a *App) message(icon *ui.SVG, head, body, action string, fn func()) {
 func (a *App) emptyList() {
 	w := a.where.Peek()
 	switch {
-	case a.query.Peek() != "":
-		a.message(icSearch, "一致する項目がありません", "「"+a.query.Peek()+"」に一致する項目がありません。", "", nil)
 	case w.Kind == PlaceTrash:
 		a.message(icTrash, "削除済みの項目はありません", "", "", nil)
+	case a.filter.Peek() != nil:
+		a.message(icFilter, "条件に合う項目がありません", "", "フィルタを解除", a.clearFilter)
+	case a.query.Peek() != "":
+		a.message(icSearch, "一致する項目がありません", "「"+a.query.Peek()+"」に一致する項目がありません。", "", nil)
 	case w.Kind == PlaceUnsorted:
 		a.message(icInbox, "未整理の項目はありません", "フォルダにもタグにも入っていない項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceFolder:
@@ -203,7 +200,7 @@ func (a *App) emptyList() {
 }
 
 func (a *App) stateScreen(p Phase) {
-	ui.Column().Style(absFill, center).DragWindow().Children(func() {
+	ui.Column().Style(a.paneScreen(), center).DragWindow().Children(func() {
 		ui.Column().Style(stateCard).Children(func() {
 			switch p {
 			case PhaseConnecting, PhaseStarting:
@@ -269,8 +266,7 @@ func phase(t, delay float32) float32 {
 func (a *App) skeleton() {
 	wave := ui.Loop(1400*time.Millisecond, ui.Linear)
 	widths := [][]float32{{1.5, 1, 1.33, 0.8, 1.5}, {1, 1.78, 0.75, 1.33}, {1.33, 1, 1.5, 1, 1.2}, {0.8, 1.5, 1.33, 1.78}}
-	ui.Column().Style(absFill, s.Padding(padGrid), s.Gap(gapGrid), s.Overflow(s.Clip),
-		ui.Animate(&ui.Transition{Animation: fadeQuick}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).Children(func() {
+	ui.Column().Style(a.paneScreen(), s.Padding(padGrid), s.Gap(gapGrid), s.Overflow(s.Clip)).Children(func() {
 		for r, row := range widths {
 			ui.Row().Style(s.Height(rowTarget), s.Gap(gapGrid), s.NoShrink(true)).Children(func() {
 				for i, w := range row {

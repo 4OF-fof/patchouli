@@ -172,13 +172,19 @@ func (l *Lib) setData(it *Item, d core.Item) {
 
 // addTags は tags の付いた項目 1 つ分を、タグごとの数に n だけ足す。親のタグには 1 つの項目を 1 回だけ足す。
 func (l *Lib) addTags(tags []string, n int) {
-	var seen []string
+	for _, p := range tagPaths(tags) {
+		if l.tagN[p] += n; l.tagN[p] <= 0 {
+			delete(l.tagN, p)
+		}
+	}
+}
+
+// tagPaths は tags とその親のタグを、重ねずに並べる。
+func tagPaths(tags []string) []string {
+	var out []string
 	for _, t := range tags {
-		for p := t; !slices.Contains(seen, p); {
-			seen = append(seen, p)
-			if l.tagN[p] += n; l.tagN[p] <= 0 {
-				delete(l.tagN, p)
-			}
+		for p := t; !slices.Contains(out, p); {
+			out = append(out, p)
 			i := strings.LastIndexByte(p, '/')
 			if i < 0 {
 				break
@@ -186,6 +192,7 @@ func (l *Lib) addTags(tags []string, n int) {
 			p = p[:i]
 		}
 	}
+	return out
 }
 
 // unload は中身を手放す。戻ってきたときに読み直す。
@@ -246,14 +253,22 @@ type App struct {
 	where *ui.Signal[Where]
 	query *ui.Signal[string]
 	order *ui.Signal[[]*Item]
-	// orderAt は order が並べている場所。カードの飛ぶ鍵と行の鍵を場所ごとに分け、場所を移ったときにほかの場所の同じ項目から飛ばないようにする
-	orderAt  Where
+	// orderOf は order が何をどう並べたものか。カードの飛ぶ鍵と行の鍵を場所ごとに分け、場所を移ったときにほかの場所の同じ項目から飛ばないようにする
+	orderOf *ui.Signal[gridOf]
+	// total はフィルタをかける前の件数
+	total *ui.Signal[int]
+	// filter は場所を移ってもかけたままにし、ライブラリを切り替えると外す。保存はしない
+	filter     *ui.Signal[*Filter]
+	filterOpen *ui.Signal[bool]
+
 	listing  *ui.Signal[bool]
 	selected *ui.Signal[string]
 	picks    *ui.Signal[picks]
 	anchor   string
 	viewer   *ui.Signal[string]
-	navDir   *ui.Signal[int]
+	// returning はビューアを閉じて一覧へ戻っている項目。カードを作り直しても枠の外へ浮いて飛ばす
+	returning string
+	navDir    *ui.Signal[int]
 	// stage はビューアの項目の置き場所の大きさ。staged は置き場所を測り終えてから出す項目で、一覧のカードもこれに合わせて隠す。
 	stage      *ui.Signal[ui.Size]
 	stageReady *ui.Signal[bool]
@@ -297,6 +312,10 @@ func newApp() *App {
 		where:        ui.NewSignal(Where{}),
 		query:        ui.NewSignal(""),
 		order:        ui.NewSignalFunc[[]*Item](nil, slices.Equal),
+		orderOf:      ui.NewSignal(gridOf{}),
+		total:        ui.NewSignal(0),
+		filter:       ui.NewSignal[*Filter](nil),
+		filterOpen:   ui.NewSignal(false),
 		listing:      ui.NewSignal(false),
 		selected:     ui.NewSignal(""),
 		picks:        newPicks(),
@@ -542,6 +561,7 @@ func (a *App) choose(w Where) {
 		a.pickOne("")
 		a.undos = nil
 		a.viewer.Set("")
+		a.clearFilter()
 		if old := a.lib(prev.Lib); old != nil {
 			old.unload()
 		}
@@ -620,7 +640,7 @@ func (a *App) refreshTrash(lib string) {
 // refreshSide はサイドバーの件数（未整理・タグ）をコアに問い合わせ直す。
 func (a *App) refreshSide(lib string) {
 	var unsorted []string
-	errU := a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": conditionOf(Where{Kind: PlaceUnsorted})}), &unsorted)
+	errU := a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": conditionOf(Where{Kind: PlaceUnsorted}, nil)}), &unsorted)
 	var tags []TagCount
 	errG := a.call("tags.list", map[string]any{"library": lib}, &tags)
 	a.post(func() {
@@ -646,8 +666,9 @@ func (a *App) withToday(p map[string]any) map[string]any {
 	return p
 }
 
-func conditionOf(w Where) map[string]any {
-	var rules []map[string]any
+// conditionOf は見る所 w とフィルタ f をコアの条件にする。
+func conditionOf(w Where, f *Filter) map[string]any {
+	rules := f.rules()
 	switch w.Kind {
 	case PlaceUnsorted:
 		rules = append(rules, map[string]any{"field": "state", "op": "any", "values": []string{"unsorted"}})
@@ -655,9 +676,6 @@ func conditionOf(w Where) map[string]any {
 		rules = append(rules, map[string]any{"field": "folder", "op": "any", "values": []string{w.ID}})
 	case PlaceTag:
 		rules = append(rules, map[string]any{"field": "tag", "op": "any", "values": []string{w.ID}})
-	}
-	if rules == nil {
-		rules = []map[string]any{}
 	}
 	return map[string]any{"name": "", "match": "all", "rules": rules}
 }
@@ -676,10 +694,50 @@ type listKey struct {
 	where   Where
 	query   string
 	sort    string
+	filter  *Filter
 	changed int
 }
 
-// relist は見る所・検索の語・並び順から一覧の順をコアに問い合わせる。並べ方と当たりの判定はコアが決める。
+// matched は k に当てはまる項目の ID を一覧の順でコアに問い合わせる。total はフィルタをかける前の件数。
+func (a *App) matched(k listKey) (ids []string, total int, err error) {
+	match := func(w Where, f *Filter) (out []string, err error) {
+		err = a.call("items.match", a.withToday(map[string]any{"library": k.where.Lib, "condition": conditionOf(w, f), "sort": k.sort}), &out)
+		return
+	}
+	if strings.TrimSpace(k.query) == "" {
+		if ids, err = match(k.where, k.filter); err != nil || k.filter == nil {
+			return ids, len(ids), err
+		}
+		all, err := match(k.where, nil)
+		return ids, len(all), err
+	}
+	var hits []struct {
+		ID string `json:"id"`
+	}
+	if err = a.call("items.search", a.withToday(map[string]any{"library": k.where.Lib, "query": k.query, "chips": chipsOf(k.where)}), &hits); err != nil {
+		return nil, 0, err
+	}
+	var fits map[string]bool
+	if k.filter != nil {
+		// items.search は条件を受けないので、条件に合う項目を別に聞いて重なりを取る
+		within, err := match(Where{}, k.filter)
+		if err != nil {
+			return nil, 0, err
+		}
+		fits = make(map[string]bool, len(within))
+		for _, id := range within {
+			fits[id] = true
+		}
+	}
+	for _, h := range hits {
+		if fits == nil || fits[h.ID] {
+			ids = append(ids, h.ID)
+		}
+	}
+	return ids, len(hits), nil
+}
+
+// relist は見る所・検索の語・並び順・フィルタから一覧の順をコアに問い合わせる。並べ方と当たりの判定はコアが決める。
 func (a *App) relist(k listKey) {
 	l := a.lib(k.where.Lib)
 	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash || k.where.Kind.isIndex() && strings.TrimSpace(k.query) == "" {
@@ -691,21 +749,13 @@ func (a *App) relist(k listKey) {
 	a.listing.Set(true)
 	go func() {
 		var ids []string
+		var total int
 		var trashed []core.Trashed
 		var err error
-		switch {
-		case k.where.Kind == PlaceTrash:
+		if k.where.Kind == PlaceTrash {
 			err = a.call("trash.list", map[string]any{"library": k.where.Lib}, &trashed)
-		case strings.TrimSpace(k.query) != "":
-			var hits []struct {
-				ID string `json:"id"`
-			}
-			err = a.call("items.search", a.withToday(map[string]any{"library": k.where.Lib, "query": k.query, "chips": chipsOf(k.where)}), &hits)
-			for _, h := range hits {
-				ids = append(ids, h.ID)
-			}
-		default:
-			err = a.call("items.match", a.withToday(map[string]any{"library": k.where.Lib, "condition": conditionOf(k.where), "sort": k.sort}), &ids)
+		} else {
+			ids, total, err = a.matched(k)
 		}
 		a.post(func() {
 			if a.listKey() != k {
@@ -736,7 +786,8 @@ func (a *App) relist(k listKey) {
 					}
 				}
 			}
-			a.orderAt = k.where
+			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter})
+			a.total.Set(total)
 			a.order.Set(out)
 			a.prunePicks()
 		})
@@ -749,7 +800,7 @@ func (a *App) listKey() listKey {
 	if l := a.lib(w.Lib); l != nil {
 		ch = l.Changed.Peek()
 	}
-	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), changed: ch}
+	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), changed: ch}
 }
 
 func (a *App) onEvent(e core.Event) {

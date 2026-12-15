@@ -9,9 +9,8 @@ import (
 )
 
 var (
-	dropLayer = s.Of(absFill, s.Padding(12), s.Gap(10), s.Background(cOverlay),
-		ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
-	dropZone = s.Of(center, s.Gap(8), s.Radius(rLg), s.BorderWidth(2), s.BorderColor(cLineStrong), s.FontSize(fsBody),
+	dropLayer = s.Of(s.Padding(12), s.Gap(10), s.Background(cOverlay))
+	dropZone  = s.Of(center, s.Gap(8), s.Radius(rLg), s.BorderWidth(2), s.BorderColor(cLineStrong), s.FontSize(fsBody),
 		s.FontWeight(s.Medium), s.TextColor(cInk2), s.Background(cPaper),
 		ui.Animate(&ui.Transition{Animation: springLift, Colors: true}))
 	dropZoneOn = s.Of(s.BorderColor(cAccent), s.Background(cAccentSoft), s.TextColor(cAccentInk))
@@ -60,7 +59,7 @@ func (a *App) dropArea(el ui.Element) {
 			a.importPaths(lib, folder, files)
 		})
 	ui.Show(over, func() {
-		ui.Column().Style(dropLayer).PassThrough(true).Children(func() {
+		ui.Column().Style(a.paneScreen(), dropLayer).PassThrough(true).Children(func() {
 			w := a.where.Peek()
 			if w.Kind == PlaceFolder {
 				ui.Column().Style(dropZone, s.Grow(1), s.When(func() bool { return zone.Get() == zoneHere }, dropZoneOn)).Children(func() {

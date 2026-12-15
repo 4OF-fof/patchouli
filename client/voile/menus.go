@@ -74,11 +74,7 @@ func (a *App) blankMenu(m *ui.Menu) {
 	m.Item("貼り付け").Shortcut(ui.Cmd, ui.KeyV).OnClick(a.pasteFiles)
 	m.Separator()
 	if a.query.Peek() == "" {
-		m.Submenu("並び順", func(m *ui.Menu) {
-			for _, v := range []string{"moved", "name", "kind"} {
-				m.Item(sortNames[v]).Radio(a.sort.Peek() == v).OnClick(func() { a.sort.Set(v) })
-			}
-		})
+		m.Submenu("並び順", a.sortMenu)
 		m.Separator()
 	}
 	m.Item("すべて選択").Shortcut(ui.Cmd, ui.KeyA).Disabled(len(a.order.Peek()) == 0).OnClick(a.pickAll)
