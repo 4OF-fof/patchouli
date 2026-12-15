@@ -80,6 +80,7 @@ Artifact「コアの仕様を決める」の答え。
 - 復号した中身は 127.0.0.1 の合言葉付きの HTTP で渡す。「この PC で覚える」は残す。一度開いた鍵はコアを終えるまで持ち、時間やスリープでは閉じない。
 
 コアの処理
+- 取り込みはいつもコピーにし、元のファイルは残す。
 - 開いていないライブラリへの取り込みは、コアが書き込みのためだけに裏で開いて書く。
 - ライブラリを閉じたとき、取り込みと OS のごみ箱へ移す処理は続け、サムネイル・ベクトル・タグの候補は止めて、開き直したら続きから行う。
 - サムネイルは CPU の半分のスレッドで作る（設定で変えられる）。誰もつないでいなくても動かし、監視は開いている間ずっと行う。
@@ -98,14 +99,14 @@ Artifact「コアの仕様を決める」の答え。
 
 設定とプラグイン
 - `settings.json` のまま置き、外で書き換えたら読み直す。`remote` はすべてコアに置く。
-- 設定に置くもの：スタートアップ・前のログを残すか・ログのレベル・Popup の出し方・サムネイルのスレッドの数・ノートを書くまでの間・取り込みでコピーか移動か・サムネイルの大きさ・外部コマンドの場所・波形を作る時間の上限・音声の独自のサムネイルをジャケットに埋め込むか。開発者向けの設定（開発中のプラグインの置き場）と端末の ID は別の項目に置く。
+- 設定に置くもの：スタートアップ・前のログを残すか・ログのレベル・Popup の出し方・サムネイルのスレッドの数・ノートを書くまでの間。サムネイルの大きさ・外部コマンドの場所・波形を作る時間の上限・音声の独自のサムネイルをジャケットに埋め込むかは、プラグインの設定とまとめて置き場を決める。開発者向けの設定（開発中のプラグインの置き場）と端末の ID は別の項目に置く。
 - プラグインは PC ごとに入れ、設定とデータは全ライブラリで共通にする。
 
 口の権限
 - `item.read`・`item.write`・`item.delete`・`note.read`・`note.create`・`note.write`・`asset.read`・`asset.create`・`asset.write`・`ai.search`・`settings.read`・`settings.write`。
 - コアの窓を開くのはどの接続にも許す。プラグインの管理は口に出さない。`ai.review` は作らない。
 - どのライブラリに触れられるかは権限でなく、許可に付けたライブラリの ID で決める。`library.switch` は作らない。
-- CLI にもほかと同じ権限を許せる。
+- CLI にもほかと同じ権限を許せる。ライブラリを操作するコマンドには `--library` を必ず付ける。既定のライブラリは、意図しないライブラリを操作するおそれがあるので置かない。
 - 接続の許可・秘匿ライブラリを見せる許可・秘匿ライブラリの解除は、コアの窓だけが行える。コアはつないできたプロセスの exe を調べ、インストールした窓の exe かを確かめる。今の口はアプリが名乗った名前をそのまま信じる（`src-tauri/src/remote/server.rs` の `identify`）ので、そのままではほかのアプリが自分に許可を出せてしまう。
 
 リモート：全体
@@ -243,14 +244,15 @@ WIT のプラグインはライブラリの解釈だけにする。今の解釈�
 
 | プラグイン | 扱い |
 | --- | --- |
-| image・video・audio・archive・unitypackage | そのまま |
+| image・video・audio・archive | そのまま |
+| unitypackage | `../patchouli-plugin/archive/` に移した |
 | youtube | WASM の部分だけ残す。表示は画面アプリ |
 | mermaid | 画面アプリに移す |
 | ComfyUI | 生成情報の読み取り（`inspect`）と拡張フォルダの種類（`item` の `kinds`）を解釈のプラグインに残し、生成画面などは別アプリにする |
 | convert・sorter | 削除する |
 | project | 削除する |
 
-ComfyUI・sorter・convert のソースは、`node_modules` と `target` を除いて `../patchouli-plugin/archive/` に zip で置いた（2026-12-10）。`.git` も含むので、ComfyUI と sorter は履歴ごと戻せる。0.2.0 は開発者モードの `pluginDirs` で各ソースの `dist/` を読んでいた。ふだん使いには、その `dist/` を固めた `../patchouli-plugin/archive/install/` の zip をプラグインとして入れる。
+外部のプラグインは、テンプレートのほかはすべて `../patchouli-plugin/archive/` に置いた。project・unitypackage と、0.2.0 用に手直ししている ComfyUI はフォルダのまま移した（2026-12-15）。ComfyUI・sorter・convert のソースは、`node_modules` と `target` を除いた zip もある（2026-12-10）。`.git` も含むので、ComfyUI と sorter は履歴ごと戻せる。0.2.0 は開発者モードの `pluginDirs` で各ソースの `dist/` を読んでいた。ふだん使いには、その `dist/` を固めた `../patchouli-plugin/archive/install/` の zip をプラグインとして入れる。
 
 削除に合わせて、移行ツールの sorter の処理（`patchouli-migrate/examples/legacy.rs:765`）とドキュメントの参照（`docs/migrate/index.md:101`・`docs/plugins/reference/script.md:131`）を消す。
 
@@ -260,7 +262,8 @@ ComfyUI・sorter・convert のソースは、`node_modules` と `target` を除�
 2. 外部の口を画面アプリが使える大きさにする。今の操作（items・notes・tags・folders・search・export）に画面が使う操作を足し、通知の購読（`library-changed`・`trash-changed`・`thumbnail`・`plugin-jobs`・`work` など）を足す。ライブラリの規則をコアに移す。CLI とクリッパー（Native Messaging）を合わせる。
 3. プラグイン機構を解釈だけにする（上の節）。
 4. 画面アプリを作り直す。素材管理（今の `app/src` は 32,699 行、`app/packages` は 7,445 行）と ComfyUI（TS 28,699 行・Rust 3,438 行）。ComfyUI の WASM の処理（ComfyUI の起動・WebSocket・学習）はアプリの中で書く。見た目は `docs/design.md` のトークンを GPUI か myGo の側で作り直す。
-5. 片付け。`app/` の SolidJS の画面・`app/packages`・Storybook・`scripts/check-css.ts`・`docs/design.md` を消す。`app/src/dev/samples/spec.ts` から動作確認用ライブラリを作る仕組みは画面から切り離して残す。AGENTS.md・版の置き場と CI・ドキュメントサイトの画面の説明を書き直す。
+5. 片付け。`app/` の SolidJS の画面・`app/packages`・Storybook・`scripts/check-css.ts`・`docs/design.md` を消す。`app/src/dev/samples/spec.ts` から動作確認用ライブラリを作る仕組みは画面から切り離して残す。AGENTS.md・版の置き場と CI を書き直す。
+6. 仕上げ。ほかがすべて終わってから、ドキュメントサイト・移行ツール・プラグインのテンプレートを直し、テンプレートを 0.3 としてリリースする。
 
 ## 決まっていないこと
 
