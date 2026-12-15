@@ -80,8 +80,8 @@ func longSide(b *ui.Bitmap) int {
 var thumbSides = []int{240, 360, 480, 720}
 
 // thumbSide は長い辺が side（画面の単位）の枠に出すサムネイルの大きさ。
-func (a *App) thumbSide(side float32) int {
-	px := int(math.Ceil(float64(side * a.ctx.Scale().Peek())))
+func thumbSide(c *ui.Context, side float32) int {
+	px := int(math.Ceil(float64(side * c.Scale().Peek())))
 	for _, t := range thumbSides {
 		if t >= px {
 			return t
@@ -104,8 +104,8 @@ func (a *App) nearThumb(src string, px int) (b *ui.Bitmap, enough bool) {
 }
 
 // fullSide は長い辺が side の枠に元の画像を出すときに読む大きさ。画面より細かくは読まず、512 ごとにまとめる。
-func (a *App) fullSide(side float32) int {
-	px := math.Ceil(float64(side*a.ctx.Scale().Get())/512) * 512
+func fullSide(c *ui.Context, side float32) int {
+	px := math.Ceil(float64(side*c.Scale().Get())/512) * 512
 	return int(max(512, min(px, 4096)))
 }
 

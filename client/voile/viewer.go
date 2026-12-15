@@ -39,13 +39,13 @@ func (a *App) openViewer(id string) {
 		a.pickOne(id)
 	}
 	a.selected.Set(id)
-	a.navDir.Set(0)
+	a.main.dir.Set(0)
 	// 置き場所の大きさを先に決め、カードが一覧ごと暗くなる前に飛ばし始める
 	win := a.ctx.Size().Peek()
 	if a.detail.Peek() {
 		win.Width -= wDetail
 	}
-	a.stage.Set(ui.Size{Width: win.Width, Height: win.Height - hToolbar})
+	a.main.stage.Set(ui.Size{Width: win.Width, Height: win.Height - hToolbar})
 	a.viewer.Set(id)
 	if it := a.item(id); it != nil && !it.Trashed {
 		a.requestWork(it.Lib, []string{id}, "high")
@@ -68,6 +68,14 @@ func (a *App) closeViewer() {
 	})
 }
 
+// popOut はビューアで見ている項目を新しいウィンドウに移し、一覧へ戻る。
+func (a *App) popOut() {
+	if it := a.item(a.viewer.Peek()); it != nil && !it.Trashed {
+		a.openWindow(it)
+		a.closeViewer()
+	}
+}
+
 func (a *App) step(d int) {
 	shown := a.order.Peek()
 	cur := a.viewer.Peek()
@@ -80,7 +88,7 @@ func (a *App) step(d int) {
 		return
 	}
 	next := shown[j]
-	a.navDir.Set(d)
+	a.main.dir.Set(d)
 	a.viewer.Set(next.ID)
 	a.pickOne(next.ID)
 	if !next.Trashed {
@@ -88,16 +96,32 @@ func (a *App) step(d int) {
 	}
 }
 
-const padMediaTop, padMediaX, padMediaBottom = 8, 64, 24
-
+// viewerState は項目を 1 つずつ出すビューアの状態。一覧に重ねるものと、別ウィンドウごとのものがある。
 type viewerState struct {
+	// ctx はビューアを出しているウィンドウ
+	ctx *ui.Context
+	// stage は項目の置き場所の大きさ。一覧に重ねるときは開くときに決めておき、カードを初めのコマから正しい枠へ飛ばす
+	stage *ui.Signal[ui.Size]
+	// dir は前後へ送った向き
+	dir *ui.Signal[int]
+	pad stagePad
+	// open はノートのリンクの項目を開く
+	open   func(id string)
 	player *ui.VideoPlayer
+}
+
+// stagePad は項目の置き場所の余白。x は左右
+type stagePad struct{ top, x, bottom float32 }
+
+func newViewerState(pad stagePad) *viewerState {
+	return &viewerState{stage: ui.NewSignal(ui.Size{}), dir: ui.NewSignal(0), pad: pad}
 }
 
 // viewerLayer は背景・上の帯・右の列の層と、項目の層を重ねる。背景は閉じるときに薄くなって消えるので、
 // 項目を中に入れると飛んでいるあいだ一緒に透ける。
 func (a *App) viewerLayer() {
-	vs := &viewerState{}
+	vs := a.main
+	vs.open = a.openViewer
 	onKey := func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) }
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(onKey)
 	a.viewerEl = root
@@ -120,26 +144,36 @@ func (a *App) viewerLayer() {
 		}
 		return s.Right(0)
 	})).Group().OnKey(onKey)
-	stage.ChildExit(s.Dynamic(func() s.Attr {
-		return s.Of(s.Opacity(0), s.X(float32(-60*a.navDir.Get())))
-	}))
-	sz := stage.Size()
-	ui.Watch(sz.Get, func(v, _ ui.Size) {
-		if v.Width > 0 {
-			a.stage.Set(v)
-		}
-	})
-	stage.Children(func() {
-		ui.DynamicOn(a.viewer.Get, func(id string) { a.media(id, vs) })
-		ui.Box().Style(navSide, s.Left(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("前へ（←）").
-			OnClick(func() { a.step(-1) }).Children(func() { ui.Icon(icChevL) })
-		ui.Box().Style(navSide, s.Right(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("次へ（→）").
-			OnClick(func() { a.step(1) }).Children(func() { ui.Icon(icChevR) })
+	vs.fill(stage, a.step, func() {
+		ui.DynamicOn(a.viewer.Get, func(id string) {
+			if it := a.item(id); it != nil {
+				a.media(it, vs)
+			}
+		})
 	})
 	a.ctx.After(16*time.Millisecond, func() {
 		if root.Valid() {
 			root.Focus()
 		}
+	})
+}
+
+// fill は項目の置き場所 stage に項目と前後のボタンを置く。
+func (vs *viewerState) fill(stage ui.Element, step func(int), item func()) {
+	stage.ChildExit(s.Dynamic(func() s.Attr {
+		return s.Of(s.Opacity(0), s.X(float32(-60*vs.dir.Get())))
+	}))
+	ui.Watch(stage.Size().Get, func(v, _ ui.Size) {
+		if v.Width > 0 {
+			vs.stage.Set(v)
+		}
+	})
+	stage.Children(func() {
+		item()
+		ui.Box().Style(navSide, s.Left(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("前へ（←）").
+			OnClick(func() { step(-1) }).Children(func() { ui.Icon(icChevL) })
+		ui.Box().Style(navSide, s.Right(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("次へ（→）").
+			OnClick(func() { step(1) }).Children(func() { ui.Icon(icChevR) })
 	})
 }
 
@@ -170,6 +204,10 @@ func (a *App) viewerBar() {
 				return fmt.Sprintf("%s / %s", countText(i+1), countText(len(shown)))
 			}).Style(crumbText, slide, s.NoShrink(true)).ContentTransition(rollText)
 		})
+		ui.Show(func() bool { it := a.item(a.viewer.Get()); return it != nil && !it.Trashed }, func() {
+			ui.Box().Style(iconButton).Label("新しいウィンドウで開く").Tooltip("新しいウィンドウで開く（Shift Enter）").OnClick(a.popOut).
+				Children(func() { ui.Icon(icExternal) })
+		})
 	})
 }
 
@@ -177,37 +215,44 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 	if ev.Mods&ui.Alt != 0 {
 		return false
 	}
+	if vs.playerKey(ev) {
+		return true
+	}
 	switch ev.Key {
-	case ui.KeyEscape:
+	case ui.KeyEscape, ui.KeySpace:
 		a.closeViewer()
 	case ui.KeyLeft:
 		a.step(-1)
 	case ui.KeyRight:
 		a.step(1)
-	case ui.KeySpace:
-		if p := vs.player; p != nil {
-			togglePlay(p)
-		} else {
-			a.closeViewer()
+	case ui.KeyEnter:
+		if ev.Mods&ui.Shift == 0 {
+			return false
 		}
+		a.popOut()
 	case ui.KeyI:
 		a.toggleDetail()
-	case ui.KeyJ, ui.KeyL:
-		if p := vs.player; p != nil {
-			d := 5 * time.Second
-			if ev.Key == ui.KeyJ {
-				d = -d
-			}
-			p.Seek(max(0, p.Position()+d))
-		} else {
-			return false
-		}
+	default:
+		return false
+	}
+	return true
+}
+
+// playerKey は動画か音声を出しているときの再生のキー。
+func (vs *viewerState) playerKey(ev ui.KeyEvent) bool {
+	p := vs.player
+	if p == nil {
+		return false
+	}
+	switch ev.Key {
+	case ui.KeySpace:
+		togglePlay(p)
+	case ui.KeyJ:
+		p.Seek(max(0, p.Position()-5*time.Second))
+	case ui.KeyL:
+		p.Seek(p.Position() + 5*time.Second)
 	case ui.KeyM:
-		if p := vs.player; p != nil {
-			p.SetMuted(!p.Muted())
-		} else {
-			return false
-		}
+		p.SetMuted(!p.Muted())
 	default:
 		return false
 	}
@@ -222,26 +267,22 @@ func togglePlay(p *ui.VideoPlayer) {
 	}
 }
 
-func (a *App) media(id string, vs *viewerState) {
-	it := a.item(id)
-	if it == nil {
-		return
-	}
+func (a *App) media(it *Item, vs *viewerState) {
 	d := it.Data.Peek()
 	enter := s.Of()
-	if dir := a.navDir.Peek(); dir != 0 {
+	if dir := vs.dir.Peek(); dir != 0 {
 		enter = s.Enter(s.Opacity(0), s.X(float32(60*dir)))
 	}
-	wrap := ui.Box().Style(absFill, s.Padding(padMediaTop, padMediaX, padMediaBottom), center,
+	wrap := ui.Box().Style(absFill, s.Padding(vs.pad.top, vs.pad.x, vs.pad.bottom), center,
 		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}), enter)
 	wrap.Children(func() {
 		switch kindOf(d) {
 		case KindImage:
-			a.imageView(it)
+			a.imageView(it, vs)
 		case KindVideo, KindAudio:
 			a.playerView(it, vs)
 		case KindNote:
-			a.noteView(it)
+			a.noteView(it, vs)
 		default:
 			ui.Column().Style(s.Width(260), s.Height(320), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(func() {
 				a.tile(it)
@@ -251,14 +292,14 @@ func (a *App) media(id string, vs *viewerState) {
 }
 
 // mediaFrame は元の縦横比のまま項目の置き場所に収めた枠を返す。bottom は枠の下に空ける高さ。
-func (a *App) mediaFrame(d core.Item, bottom float32) func() ui.Rect {
+func (vs *viewerState) mediaFrame(d core.Item, bottom float32) func() ui.Rect {
 	aspect := aspectOf(d)
 	if d.Width > 0 && d.Height > 0 {
 		aspect = float32(d.Width) / float32(d.Height)
 	}
 	return func() ui.Rect {
-		st := a.stage.Get()
-		area := ui.Size{Width: max(st.Width-2*padMediaX, 0), Height: max(st.Height-padMediaTop-padMediaBottom-bottom, 0)}
+		st := vs.stage.Get()
+		area := ui.Size{Width: max(st.Width-2*vs.pad.x, 0), Height: max(st.Height-vs.pad.top-vs.pad.bottom-bottom, 0)}
 		x, y, w, h := fitIn(area, aspect)
 		return ui.Rect{X: x, Y: y, W: w, H: h}
 	}
@@ -291,7 +332,7 @@ func fitFrame(frame func() ui.Rect) func(*ui.Bitmap) ui.Fit {
 var landing = springFly.Spring.Duration
 
 // imageView は元のファイルを読み、読み終えるまではサムネイルを同じ枠に出す。
-func (a *App) imageView(it *Item) {
+func (a *App) imageView(it *Item, vs *viewerState) {
 	d := it.Data.Peek()
 	thumb := a.thumbSource(it, d)
 	first, _ := a.nearThumb(thumb, 0)
@@ -299,18 +340,18 @@ func (a *App) imageView(it *Item) {
 	if !containsFold(decodable, d.Ext) {
 		src = ""
 	}
-	frame := a.mediaFrame(d, 0)
-	side := ui.NewMemo(func() int { r := frame(); return a.fullSide(max(r.W, r.H)) })
+	frame := vs.mediaFrame(d, 0)
+	side := ui.NewMemo(func() int { r := frame(); return fullSide(vs.ctx, max(r.W, r.H)) })
 	if b := a.thumbs.Get(src, side.Peek()); b != nil {
 		first = b
 	}
-	pics := newPictures(a.ctx, first)
+	pics := newPictures(vs.ctx, first)
 	if first == nil && thumb != "" {
 		pics.sharper(a.thumbs.Load(thumb, thumbSides[len(thumbSides)-1], a.post, pics.sharper))
 	}
 	landed := false
 	var held *ui.Bitmap
-	ui.OnCleanup(a.ctx.After(landing, func() {
+	ui.OnCleanup(vs.ctx.After(landing, func() {
 		landed = true
 		pics.sharper(held)
 	}))
@@ -358,7 +399,7 @@ func (a *App) openMedia(it *Item) (*ui.VideoPlayer, error) {
 func (a *App) playerView(it *Item, vs *viewerState) {
 	d := it.Data.Peek()
 	audio := kindOf(d) == KindAudio
-	frame := a.mediaFrame(d, hTransport+12)
+	frame := vs.mediaFrame(d, hTransport+12)
 	if audio {
 		full := frame
 		frame = func() ui.Rect {
@@ -378,7 +419,7 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 		vs.player = p
 		player.Set(p)
 	}
-	cancel := a.ctx.After(landing, open)
+	cancel := vs.ctx.After(landing, open)
 	ui.OnCleanup(func() {
 		cancel()
 		if p := player.Peek(); p != nil {
@@ -397,7 +438,7 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 			}
 		})
 	})
-	ui.Box().Style(s.Position(s.Absolute), s.Left(padMediaX), s.Right(padMediaX), s.Bottom(padMediaBottom), s.Height(hTransport), center).Children(func() {
+	ui.Box().Style(s.Position(s.Absolute), s.Left(vs.pad.x), s.Right(vs.pad.x), s.Bottom(vs.pad.bottom), s.Height(hTransport), center).Children(func() {
 		ui.Show(func() bool { return failed.Get() != "" }, func() {
 			ui.Text(func() string { return "再生に失敗しました：" + failed.Get() }).Style(stateBody, fadeSwap)
 		}, func() {
@@ -443,7 +484,7 @@ func clock(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", t/60, t%60)
 }
 
-func (a *App) noteView(it *Item) {
+func (a *App) noteView(it *Item, vs *viewerState) {
 	body := ui.NewSignal("")
 	failed := ui.NewSignal("")
 	lib, id := it.Lib, it.ID
@@ -465,7 +506,7 @@ func (a *App) noteView(it *Item) {
 				ui.Show(func() bool { return failed.Get() != "" }, func() {
 					ui.Text(func() string { return "ノートの読み込みに失敗しました：" + failed.Get() }).Style(stateBody)
 				}, func() {
-					a.noteBody(body, a.openViewer)
+					a.noteBody(body, vs)
 				})
 			})
 		})

@@ -428,9 +428,10 @@ func (a *App) thumbView(it *Item, side float32, ask func(*Item)) {
 // thumbPic はサムネイルを長い辺が side の枠に合う大きさで読んで出し、読めるまでは none を出す。contain なら項目の指定によらず全体を収める。
 func (a *App) thumbPic(it *Item, side float32, ask func(*Item), contain bool, none func()) {
 	src := ui.NewMemo(func() string { return a.thumbSource(it, it.Data.Get()) })
-	px := a.thumbSide(side)
+	c := ui.Current()
+	px := thumbSide(c, side)
 	near, enough := a.nearThumb(src.Peek(), px)
-	pics := newPictures(a.ctx, near)
+	pics := newPictures(c, near)
 	ui.Watch(src.Get, func(path, prev string) {
 		if path == "" {
 			d := it.Data.Peek()
@@ -551,11 +552,16 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[jrow]) bool {
 		}
 		return true
 	case ui.KeyEnter:
-		if ev.Mods&ui.Cmd != 0 {
-			if it := a.item(cur); it != nil && !it.Trashed {
+		it := a.item(cur)
+		switch {
+		case it == nil:
+		case ev.Mods&ui.Cmd != 0:
+			if !it.Trashed {
 				openDefault(it.Data.Peek().FilePath)
 			}
-		} else if cur != "" {
+		case ev.Mods&ui.Shift != 0 && !it.Trashed:
+			a.openWindow(it)
+		default:
 			a.openViewer(cur)
 		}
 		return true

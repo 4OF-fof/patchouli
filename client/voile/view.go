@@ -17,9 +17,8 @@ var (
 	stateBody = s.Of(s.FontSize(fsControl), s.TextColor(cMuted), s.TextAlign(s.Center), s.LineHeight(1.6))
 )
 
-func (a *App) view() {
-	c := ui.Current()
-	a.ctx = c
+// theme はウィンドウの配色・ツールチップ・通知の見た目を決める。
+func (a *App) theme(c *ui.Context) {
 	c.SetThemes(lightTheme, darkTheme)
 	ui.Watch(a.appearance.Get, func(v, _ Appearance) {
 		switch v {
@@ -34,6 +33,12 @@ func (a *App) view() {
 	c.Root().Style(s.Background(cPaper))
 	c.SetTooltipStyle(fadeSwap)
 	toasts()
+}
+
+func (a *App) view() {
+	c := ui.Current()
+	a.ctx, a.main.ctx = c, c
+	a.theme(c)
 
 	viewing := ui.NewMemo(func() bool { return a.viewer.Get() != "" })
 	a.cardsFly = ui.NewMemo(func() bool { return a.viewer.Get() == "" })

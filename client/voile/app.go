@@ -317,9 +317,10 @@ type App struct {
 	viewer   *ui.Signal[string]
 	// returning はビューアを閉じて一覧へ戻っている項目。カードを作り直しても枠の外へ浮いて飛ばす
 	returning string
-	navDir    *ui.Signal[int]
-	// stage はビューアの項目の置き場所の大きさ。開くときに決めておき、カードを初めのコマから正しい枠へ飛ばす
-	stage    *ui.Signal[ui.Size]
+	// main は一覧に重ねるビューアの状態
+	main *viewerState
+	// windows は開いている別ウィンドウのビューア
+	windows  []*viewerWindow
 	cardsFly *ui.Memo[bool]
 
 	detail      *ui.Signal[bool]
@@ -381,8 +382,7 @@ func newApp() *App {
 		selected:      ui.NewSignal(""),
 		picks:         newPicks(),
 		viewer:        ui.NewSignal(""),
-		navDir:        ui.NewSignal(0),
-		stage:         ui.NewSignal(ui.Size{}),
+		main:          newViewerState(stagePad{top: 8, x: 64, bottom: 24}),
 		detail:        ui.NewSignal(st.Detail),
 		sidebarOpen:   ui.NewSignal(st.Sidebar),
 		folds:         map[string]*ui.Signal[bool]{},

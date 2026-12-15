@@ -34,6 +34,7 @@ func (a *App) itemMenu(m *ui.Menu) {
 	it := items[0]
 	path := it.Data.Peek().FilePath
 	m.Item("開く").Shortcut(0, ui.KeySpace).OnClick(func() { a.openViewer(it.ID) })
+	m.Item("新しいウィンドウで開く").Shortcut(ui.Shift, ui.KeyEnter).OnClick(func() { a.openWindow(it) })
 	m.Submenu("ほかのアプリで開く", func(m *ui.Menu) {
 		m.Item("既定のアプリ").Shortcut(ui.Cmd, ui.KeyEnter).Disabled(path == "").OnClick(func() { openDefault(path) })
 		if runtime.GOOS == "windows" {

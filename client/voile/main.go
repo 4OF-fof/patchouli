@@ -28,6 +28,7 @@ func main() {
 			TitleBarHeight: hToolbar,
 			Content:        ui.View(a.view),
 		})
+		mainWindow.OnClosed(a.closeWindows)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
