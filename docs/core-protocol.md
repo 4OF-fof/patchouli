@@ -109,12 +109,14 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 ノートの同時編集は Yjs で行う。本文（前置きを除く）は Y.Text `body` で、位置は UTF-16 で数える。
 
-1. `notes.join` で `{ state, peers }` を受け取り、`state`（Base64）を自分の Y.Doc に当てる。
-2. 自分の更新は `notes.update` の `update`（Base64）で送る。ほかの参加者の更新は `note.update` で届く。
+1. `notes.join` で `{ state, peers, from }` を受け取り、`state`（Base64）を自分の Y.Doc に当てる。`from` は自分の接続で、知らせの `from` と比べて自分の分を見分ける。
+2. 自分の更新は `notes.update` の `update`（Base64）で送る。更新は `note.update` で、自分の分も含めて全員に届く。
 3. カーソルなどは `notes.awareness` の `state` で送る。中身はアプリどうしで決める。コアは送ったアプリの名前と色を添えて回す。
 4. 閉じるときは `notes.leave`。切断したときも抜けたことになる。
 
-コアは手が止まって設定の秒数（`noteDelay`、既定 3 秒）がたったら `.md` に書く。
+コアは手が止まって設定の秒数（`noteDelay`、既定 3 秒）がたったら `.md` に書く。Yjs の状態は保存せず、参加者がいなくなれば捨てる。つなぎ直したときに前の Y.Doc と `state` に共通の書き手がいなければ別の Y.Doc なので、そのまま混ぜると本文が 2 重になる。
+
+Go のアプリは `sdk/go/note` を使う。つなぎ直し・送る順番・カーソルの受け渡しは `note.Note` が受け持つ。カーソルの `state` は `{ anchor, head }` で、どちらも Yjs の相対位置（Base64）。カーソルがなければ欄を省く。
 
 サムネイルなどを待っているか作っている項目は `work.snapshot`（`{ thumbnails, quietThumbnails, waveforms, inspections, checking }`。`checking` のほかは項目の ID）でまとめて受け取り、以後は `work` の知らせの差分で持ち続ける。
 

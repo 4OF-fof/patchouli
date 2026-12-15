@@ -1,2 +1,4 @@
+github.com/Deln0r/ygo v1.72.0 h1:ot83idBJOrGlySGGTWDmpvN+HXk6cYg0gVnVqZa2/Vo=
+github.com/Deln0r/ygo v1.72.0/go.mod h1:keGZ3CEtNsv+3kYp7enCPKdaHAGlnU/KOv0hj1F9sFA=
 golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
 golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
