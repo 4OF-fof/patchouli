@@ -336,6 +336,7 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 	lift := ui.NewSignal(a.returning == it.ID)
 	lifts(lift)
 	on := func() bool { return a.picks.Get()[it.ID] }
+	hovered := ui.NewSignal(false)
 	enter := s.Enter(s.Opacity(0))
 	if a.cellEls[it.ID].Valid() {
 		enter = s.Of()
@@ -373,7 +374,8 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 				a.pickOne(it.ID)
 			}
 			a.itemMenu(m)
-		})
+		}).
+		OnHover(hovered.Set)
 	a.cellEls[it.ID] = el
 	ui.OnCleanup(func() {
 		if a.cellEls[it.ID] == el {
@@ -391,6 +393,7 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 			ui.Box().Style(mediaClip, a.cardFly(it.ID, lift), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
 				Children(func() {
 					a.thumbView(it, max(p.w, h), ask)
+					a.hoverPlay(it, hovered)
 					a.cellBadge(it)
 					ui.Column().Style(caption, s.When(on, s.Opacity(1))).Children(func() {
 						ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(captionText)

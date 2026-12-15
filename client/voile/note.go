@@ -1,0 +1,95 @@
+package main
+
+import (
+	"errors"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+
+	s "github.com/egoist/mygo/style"
+)
+
+// noteScheme はノートの中の項目へのリンクと埋め込み（[名前](patchouli:ID)、![名前](patchouli:ID?大きさ)）のスキーム。
+const noteScheme = "patchouli:"
+
+// noteTarget は dest が指す項目の ID。項目へのリンクでなければ ok は false。
+func noteTarget(dest string) (id string, ok bool) {
+	rest, ok := strings.CutPrefix(dest, noteScheme)
+	id, _, _ = strings.Cut(rest, "?")
+	return id, ok && id != ""
+}
+
+// noteImageSide はノートに埋め込んだ画像を読む大きさ。本文の幅 680 を拡大率 2 の画面で出しても足りる。
+const noteImageSide = 1440
+
+// noteBody はノートの本文。項目へのリンクは open に渡し、ほかのリンクは既定のブラウザで開く。
+func (a *App) noteBody(body *ui.Signal[string], open func(id string)) {
+	var view *markdown.ViewElement
+	view = markdown.View(body.Get, &markdown.Options{
+		OnLink: func(dest string) {
+			switch id, ok := noteTarget(dest); {
+			case ok && a.item(id) != nil:
+				open(id)
+			case ok:
+				a.ctx.Toast("リンク先の項目が見つかりません")
+			case strings.HasPrefix(dest, "#"):
+				view.ScrollToAnchor(dest)
+			case ui.SafeToOpen(dest):
+				a.ctx.OpenURL(dest)
+			}
+		},
+		Preview: func(dest string) func(ui.Element) {
+			id, ok := noteTarget(dest)
+			if !ok {
+				return nil
+			}
+			name := "リンク切れ"
+			if it := a.item(id); it != nil {
+				name = titleOf(it.Data.Peek())
+			}
+			return func(ui.Element) { ui.Text(name) }
+		},
+		LinkColor: func(dest string) (s.Color, bool) {
+			id, ok := noteTarget(dest)
+			return cMuted, ok && a.item(id) == nil
+		},
+		LoadImage: a.noteImage,
+	})
+}
+
+// noteImage は埋め込んだ項目の画像。画像のファイルは元のファイル、ほかの項目はサムネイルを読む。主スレッドの外から呼ばれる。
+func (a *App) noteImage(dest string) (ui.ImageSource, error) {
+	id, ok := noteTarget(dest)
+	if !ok {
+		if !strings.HasPrefix(dest, "http://") && !strings.HasPrefix(dest, "https://") {
+			return nil, errors.New("開けない画像です")
+		}
+		data, err := readSource(dest)
+		if err != nil {
+			return nil, err
+		}
+		return ui.DecodeImage(data)
+	}
+	found := make(chan string, 1)
+	a.post(func() {
+		src := ""
+		if it := a.item(id); it != nil {
+			d := it.Data.Peek()
+			src = a.thumbSource(it, d)
+			if kindOf(d) == KindImage && containsFold(decodable, d.Ext) {
+				src = a.fileSource(it, d)
+			}
+		}
+		found <- src
+	})
+	src := <-found
+	if src == "" {
+		return nil, errors.New("画像がありません")
+	}
+	data, err := readSource(src)
+	if err != nil {
+		return nil, err
+	}
+	return ui.DecodeBitmapScaled(data, noteImageSide)
+}

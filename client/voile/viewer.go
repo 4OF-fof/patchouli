@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -9,7 +10,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/video"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
@@ -342,6 +342,18 @@ const (
 	audioSide  = 240
 )
 
+// openMedia は動画か音声のファイルを開く。要らなくなったら Close する。
+func (a *App) openMedia(it *Item) (*ui.VideoPlayer, error) {
+	switch src := a.fileSource(it, it.Data.Peek()); {
+	case src == "":
+		return nil, errors.New("ファイルの場所を取得できません")
+	case strings.HasPrefix(src, "http"):
+		return video.OpenURL(src)
+	default:
+		return video.Open(src)
+	}
+}
+
 // playerView は動画と音声。置き場所に着くまではサムネイルだけを飛ばし、着いてからファイルを開いて映像を上に重ねる。
 func (a *App) playerView(it *Item, vs *viewerState) {
 	d := it.Data.Peek()
@@ -358,17 +370,7 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 	player := ui.NewSignal[*ui.VideoPlayer](nil)
 	failed := ui.NewSignal("")
 	open := func() {
-		src := a.fileSource(it, d)
-		var p *ui.VideoPlayer
-		var err error
-		switch {
-		case src == "":
-			err = fmt.Errorf("ファイルの場所を取得できません")
-		case strings.HasPrefix(src, "http"):
-			p, err = video.OpenURL(src)
-		default:
-			p, err = video.Open(src)
-		}
+		p, err := a.openMedia(it)
 		if err != nil {
 			failed.Set(err.Error())
 			return
@@ -463,7 +465,7 @@ func (a *App) noteView(it *Item) {
 				ui.Show(func() bool { return failed.Get() != "" }, func() {
 					ui.Text(func() string { return "ノートの読み込みに失敗しました：" + failed.Get() }).Style(stateBody)
 				}, func() {
-					markdown.View(body.Get, nil)
+					a.noteBody(body, a.openViewer)
 				})
 			})
 		})
