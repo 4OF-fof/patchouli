@@ -20,8 +20,6 @@ type inlineText struct {
 	label string
 	empty string
 	value func() string
-	// shown は値から出しておく文字を作る。省くと値のまま
-	shown func(v string) string
 	save  func(string)
 	// must なら空にできない。空で終えたら元のままにする
 	must bool
@@ -36,14 +34,10 @@ func (a *App) inline(t inlineText) {
 	waiting := ui.NewSignal(false)
 	ui.Watch(t.value, func(_, _ string) { waiting.Set(false) })
 	shown := func() string {
-		v := t.value()
-		if waiting.Get() {
-			v = ahead.Get()
+		if v := t.value(); !waiting.Get() {
+			return v
 		}
-		if v != "" && t.shown != nil {
-			return t.shown(v)
-		}
-		return v
+		return ahead.Get()
 	}
 	save := func(v string) {
 		if !t.lines {

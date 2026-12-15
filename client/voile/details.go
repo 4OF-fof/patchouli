@@ -179,7 +179,7 @@ func (a *App) details(id string) {
 	data := it.Data.Get
 	sheet(func() {
 		if it.Trashed {
-			ui.Text(titleOf(it.Data.Peek())).Style(nameText, s.Padding(0, 0, 4))
+			ui.Text(it.Data.Peek().Name).Style(nameText, s.Padding(0, 0, 4))
 			a.section("ファイル", func() {
 				textFact("形式", func() string { return formatLabel(data()) })
 				textFact("元の場所", func() string { return a.trashPlace(it) })
@@ -201,7 +201,6 @@ func (a *App) details(id string) {
 			a.inline(inlineText{
 				label: "名前", must: true, look: nameText,
 				value: func() string { return data().Name },
-				shown: func(v string) string { d := data(); d.Name = v; return titleOf(d) },
 				save:  func(v string) { a.renameItems([]*Item{it}, []string{v}) },
 			})
 		})
