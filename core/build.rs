@@ -13,7 +13,11 @@ fn main() {
     println!("cargo:rustc-env=PATCHOULI_VERSION={version}");
     // 配布物に入れる llama.cpp の共有ライブラリの置き場。中身は core の build.rs が入れるが、こちらが先に動くこともあるので、フォルダだけ作っておく
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    if let Some(target) = out.ancestors().nth(4) {
+    if let Some(target) = out
+        .ancestors()
+        .find(|d| d.ends_with("build"))
+        .and_then(|d| d.ancestors().nth(2))
+    {
         let _ = std::fs::create_dir_all(target.join("llama"));
     }
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "linux") {

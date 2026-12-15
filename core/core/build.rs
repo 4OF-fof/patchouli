@@ -94,14 +94,20 @@ fn copy_llama() {
     };
     let windows = env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows");
     let libs = out.join(if windows { "bin" } else { "lib" });
+    // OUT_DIR の build から下の段の数は cargo の版で変わる
     let profile = PathBuf::from(env::var("OUT_DIR").unwrap())
         .ancestors()
-        .nth(3)
+        .find(|d| d.ends_with("build"))
+        .and_then(Path::parent)
         .unwrap()
         .to_owned();
     let bundle = profile.parent().unwrap().join("llama");
     fs::create_dir_all(&bundle).unwrap();
-    let mut dests = vec![profile.clone(), profile.join("deps")];
+    let mut dests = vec![profile.clone()];
+    let deps = profile.join("deps");
+    if deps.is_dir() {
+        dests.push(deps);
+    }
     if env::var("PROFILE").is_ok_and(|p| p == "release") {
         dests.push(bundle);
     }
