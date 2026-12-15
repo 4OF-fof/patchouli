@@ -193,8 +193,9 @@ func (a *App) shownCount() int {
 	return len(a.order.Get())
 }
 
+// dimsText は画像と動画の解像度。ほかの種類の Width と Height はサムネイルの大きさなので出さない。
 func dimsText(d core.Item) string {
-	if d.Width > 0 && d.Height > 0 {
+	if k := kindOf(d); (k == KindImage || k == KindVideo) && d.Width > 0 && d.Height > 0 {
 		return fmt.Sprintf("%d × %d", d.Width, d.Height)
 	}
 	return ""

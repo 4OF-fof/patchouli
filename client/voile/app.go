@@ -86,7 +86,8 @@ func kindOf(d core.Item) Kind {
 }
 
 func titleOf(d core.Item) string {
-	if d.Note || d.Ext == "" {
+	// フォルダの素材の Ext は「プラグイン/種類」で、ファイルの拡張子ではない
+	if d.Note || d.Ext == "" || strings.Contains(d.Ext, "/") {
 		return d.Name
 	}
 	return d.Name + "." + d.Ext
@@ -125,10 +126,15 @@ type Lib struct {
 	// Changed は項目が変わるたびに増える。一覧を問い合わせ直す合図
 	Changed *ui.Signal[int]
 	// Shapes は項目の縦横比が変わるたびに増える。格子を並べ直す合図。格子が項目ごとの Data を購読しないで済むようにする
-	Shapes  *ui.Signal[int]
+	Shapes *ui.Signal[int]
+	// Facts は項目の中身が変わるたびに増える。複数を選んだときの右の列が、項目ごとの Data を購読せずにまとめ直す合図
+	Facts *ui.Signal[int]
+	// Known は known が変わるたびに増える
+	Known   *ui.Signal[int]
 	Pending *ui.Signal[int]
 
 	items map[string]*Item
+	known map[string]known
 	// tagN はタグごとの、そのタグかサブタグが付いた項目の数。項目が変わるたびに足し引きする
 	tagN    map[string]int
 	folders []core.Folder
@@ -194,6 +200,7 @@ func (l *Lib) setData(it *Item, d core.Item) {
 		l.addTags(d.Tags, 1)
 	}
 	it.Data.Set(d)
+	l.Facts.Set(l.Facts.Peek() + 1)
 }
 
 // addTags は tags の付いた項目 1 つ分を、タグごとの数に n だけ足す。親のタグには 1 つの項目を 1 回だけ足す。
@@ -228,6 +235,7 @@ func (l *Lib) unload() {
 		l.refresh = nil
 	}
 	l.items = map[string]*Item{}
+	l.known = map[string]known{}
 	l.tagN = map[string]int{}
 	l.folders = nil
 	l.Folders.Set(nil)
@@ -301,6 +309,8 @@ type App struct {
 
 	detail      *ui.Signal[bool]
 	sidebarOpen *ui.Signal[bool]
+	// folds は右の列の節の題名ごとの開閉。畳んだものは state.Folded に覚える
+	folds map[string]*ui.Signal[bool]
 	// pins は見ているライブラリのサイドバーのピン留め。ライブラリごとの分は state.Pins に持つ
 	pins         *ui.Signal[[]Pin]
 	rowHeight    *ui.Signal[float64]
@@ -311,6 +321,7 @@ type App struct {
 	thumbs   *bitmapCache
 	scrollTo func(id string)
 	gridEl   ui.Element
+	viewerEl ui.Element
 	searchEl *ui.TextInputElement
 	cellEls  map[string]ui.Element
 
@@ -348,6 +359,7 @@ func newApp() *App {
 		stage:        ui.NewSignal(ui.Size{}),
 		detail:       ui.NewSignal(st.Detail),
 		sidebarOpen:  ui.NewSignal(st.Sidebar),
+		folds:        map[string]*ui.Signal[bool]{},
 		pins:         ui.NewSignalFunc[[]Pin](nil, slices.Equal),
 		rowHeight:    ui.NewSignal(st.RowHeight),
 		sort:         ui.NewSignal(st.Sort),
@@ -529,8 +541,11 @@ func (a *App) setLibraries(list []core.Library) {
 				Tags:     ui.NewSignalFunc[[]TagCount](nil, slices.Equal),
 				Changed:  ui.NewSignal(0),
 				Shapes:   ui.NewSignal(0),
+				Facts:    ui.NewSignal(0),
+				Known:    ui.NewSignal(0),
 				Pending:  ui.NewSignal(0),
 				items:    map[string]*Item{},
+				known:    map[string]known{},
 				tagN:     map[string]int{},
 			}
 			a.libByID[info.ID] = l
@@ -899,6 +914,13 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 			if id == a.viewer.Peek() || id == a.selected.Peek() {
 				suggestionsChanged.Set(suggestionsChanged.Peek() + 1)
 			}
+		}
+	}
+	if ch.Details != nil {
+		if k, ok := l.known[ch.Details.ID]; ok {
+			k.Rows = ch.Details.Rows
+			l.known[ch.Details.ID] = k
+			l.knownChanged()
 		}
 	}
 	if len(ch.Items) == 0 && len(ch.Removed) == 0 && ch.Folders == nil {

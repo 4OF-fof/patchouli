@@ -472,14 +472,16 @@ func (a *App) tile(it *Item) {
 			k := kindOf(d)
 			ui.Icon(kindIcon(k)).Style(s.FontSize(20), s.TextColor(cMuted))
 			if k == KindNote && d.Excerpt != "" {
-				ui.Text(d.Excerpt).Style(s.Grow(1), s.FontSize(fsMeta), s.TextColor(cInk3), s.LineHeight(1.5), s.Overflow(s.Clip))
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
+					ui.Text(d.Excerpt).Style(s.NoShrink(true), s.FontSize(fsMeta), s.TextColor(cInk3), s.LineHeight(1.5))
+				})
 			} else {
 				ui.Spacer()
 			}
 			if k != KindNote && d.Ext != "" {
 				ui.Text(strings.ToUpper(d.Ext)).Style(s.FontSize(fsTiny), s.FontWeight(s.Bold), s.LetterSpacing(0.6), s.TextColor(cFaint))
 			}
-			ui.Text(d.Name).Style(s.FontSize(fsMeta), s.FontWeight(s.Medium), s.TextColor(cInk2), s.MaxLines(2), s.LineHeight(1.35))
+			ui.Text(d.Name).Style(s.NoShrink(true), s.FontSize(fsMeta), s.FontWeight(s.Medium), s.TextColor(cInk2), s.MaxLines(2), s.LineHeight(1.35))
 		})
 	})
 }

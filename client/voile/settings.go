@@ -24,6 +24,8 @@ type State struct {
 	Detail      bool       `json:"detail"`
 	Sidebar     bool       `json:"sidebar"`
 	LastLibrary string     `json:"lastLibrary"`
+	// Folded は右の列で畳んだ節の題名
+	Folded []string `json:"folded,omitempty"`
 	// Pins はライブラリの ID ごとのサイドバーのピン留め。保存するときは秘匿ライブラリの分を外す
 	Pins map[string][]Pin `json:"pins,omitempty"`
 }

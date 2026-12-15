@@ -101,15 +101,19 @@ func (a *App) tagPopover() {
 
 // trashLine は削除済みの項目の元の場所と削除した日時。
 func (a *App) trashLine(it *Item) string {
-	where := "フォルダなし"
-	if p := a.folderPath(it.Lib, it.TrashParent); p != "" {
-		where = p
-	}
 	at := ""
 	if t, err := time.Parse(time.RFC3339, it.TrashAt); err == nil {
 		at = " ・ " + t.Local().Format("1/2 15:04") + " に削除"
 	}
-	return "元の場所：" + where + at
+	return "元の場所：" + a.trashPlace(it) + at
+}
+
+// trashPlace は削除済みの項目が入っていたフォルダの道筋。
+func (a *App) trashPlace(it *Item) string {
+	if p := a.folderPath(it.Lib, it.TrashParent); p != "" {
+		return p
+	}
+	return "フォルダなし"
 }
 
 func (a *App) folderPath(lib, id string) string {

@@ -235,21 +235,47 @@ func (a *App) setTag(items []*Item, tag string, on bool) {
 }
 
 func (a *App) setMemo(it *Item, memo string) {
-	old := it.Data.Peek().Memo
-	if memo == old || it.Trashed {
+	if old := it.Data.Peek().Memo; memo != old {
+		a.edit(it, map[string]any{"memo": memo}, map[string]any{"memo": old}, "メモの保存に失敗しました")
+	}
+}
+
+func (a *App) setURL(it *Item, url string) {
+	if old := it.Data.Peek().URL; url != old {
+		a.edit(it, map[string]any{"url": url}, map[string]any{"url": old}, "URL の保存に失敗しました")
+	}
+}
+
+// setAlias はノートに別名を付けるか外す。
+func (a *App) setAlias(it *Item, alias string, on bool) {
+	alias = strings.TrimSpace(alias)
+	if alias == "" || slices.Contains(it.Data.Peek().Aliases, alias) == on {
 		return
 	}
-	lib, id := it.Lib, it.ID
+	add, remove := map[string]any{"addAliases": []string{alias}}, map[string]any{"removeAliases": []string{alias}}
+	if !on {
+		add, remove = remove, add
+	}
+	a.edit(it, add, remove, "別名の変更に失敗しました")
+}
+
+// edit は項目の値を to に変え、元に戻すときは back を送る。
+func (a *App) edit(it *Item, to, back map[string]any, failed string) {
+	if it.Trashed {
+		return
+	}
+	lib, ids := it.Lib, []string{it.ID}
+	for _, p := range []map[string]any{to, back} {
+		p["library"], p["ids"] = lib, ids
+	}
 	go func() {
-		err := a.call("items.update", map[string]any{"library": lib, "ids": []string{id}, "memo": memo}, nil)
+		err := a.call("items.update", to, nil)
 		a.post(func() {
 			if err != nil {
-				a.fail("メモの保存に失敗しました", err)
+				a.fail(failed, err)
 				return
 			}
-			a.pushUndo(lib, func() error {
-				return a.call("items.update", map[string]any{"library": lib, "ids": []string{id}, "memo": old}, nil)
-			})
+			a.pushUndo(lib, func() error { return a.call("items.update", back, nil) })
 		})
 	}()
 }

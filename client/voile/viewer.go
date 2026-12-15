@@ -27,8 +27,7 @@ var (
 		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
 	detailBox = s.Of(s.Width(wDetail), s.NoShrink(true), s.Background(cPaper), s.BorderWidth(0, 0, 0, 1), s.BorderColor(cLine),
 		ui.Animate(&ui.Transition{Animation: springSoft, Pose: true}), s.Enter(s.X(wDetail)), s.Exit(s.X(wDetail)))
-	detailHead = s.Of(s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(cMuted), s.LetterSpacing(0.4), s.Padding(16, 0, 6))
-	playKnob   = s.Of(s.Width(34), s.Height(34), s.Radius(17), center, s.FontSize(15), s.Background(cInk), s.TextColor(cStage),
+	playKnob = s.Of(s.Width(34), s.Height(34), s.Radius(17), center, s.FontSize(15), s.Background(cInk), s.TextColor(cStage),
 		s.Cursor(s.CursorPointer), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)), faceMotion)
 )
 
@@ -101,6 +100,7 @@ func (a *App) viewerLayer() {
 	vs := &viewerState{}
 	onKey := func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) }
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(onKey)
+	a.viewerEl = root
 	root.Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), ui.Animate(&paneGlide)).Children(a.viewerBar)
 		ui.Show(a.detail, func() {
@@ -468,177 +468,4 @@ func (a *App) noteView(it *Item) {
 			})
 		})
 	})
-}
-
-// details は右の列の詳細。名前・形式・タグ（推奨タグを含む）・フォルダ・メモ・URL を出す。
-func (a *App) details(id string) {
-	it := a.item(id)
-	if it == nil {
-		return
-	}
-	suggested := ui.NewSignalFunc[[]string](nil, slices.Equal)
-	load := func() {
-		if it.Trashed {
-			return
-		}
-		lib := it.Lib
-		go func() {
-			var out map[string][]string
-			if a.call("tags.suggest", map[string]any{"library": lib, "ids": []string{id}}, &out) == nil {
-				a.post(func() { suggested.Set(out[id]) })
-			}
-		}()
-	}
-	load()
-	ui.Watch(suggestionsChanged.Get, func(_, _ int) { load() })
-	data := it.Data.Get
-	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Padding(16, 16, 24)).Children(func() {
-			a.detailName(it)
-			ui.Text(func() string {
-				d := data()
-				var meta []string
-				if !d.Note && d.Ext != "" {
-					meta = append(meta, strings.ToUpper(d.Ext))
-				}
-				if dm := dimsText(d); dm != "" {
-					meta = append(meta, dm)
-				}
-				if d.Mtime > 0 {
-					meta = append(meta, time.UnixMilli(int64(d.Mtime)).Format("2006/01/02 15:04"))
-				}
-				return strings.Join(meta, " ・ ")
-			}).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(4, 0, 0))
-			if it.Trashed {
-				ui.Text(a.trashLine(it)).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(4, 0, 0), s.LineHeight(1.5))
-			}
-
-			ui.Text("タグ").Style(detailHead)
-			ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-				ui.For(func() []string { return data().Tags }, func(t string) string { return t }, func(t string) {
-					ui.Row().Style(tagChip, popIn, s.Gap(2), s.Padding(0, 4, 0, 8)).Children(func() {
-						ui.Text(t)
-						if !it.Trashed {
-							ui.Box().Style(chipX).Label("「" + t + "」を削除").OnClick(func() { a.setTag([]*Item{it}, t, false) }).
-								Children(func() { ui.Icon(icClose).Style(s.FontSize(10)) })
-						}
-					})
-				})
-				if !it.Trashed {
-					var add ui.Element
-					add = ui.Row().Style(addChip).Label("タグを追加").Tooltip("タグを追加（T）").
-						OnClick(func() { a.openTagsAt(add, []*Item{it}) }).Children(func() {
-						ui.Icon(icPlus).Style(s.FontSize(11))
-						ui.Text("タグ")
-					})
-				} else {
-					ui.Show(func() bool { return len(data().Tags) == 0 }, func() {
-						ui.Text("タグはまだありません").Style(s.FontSize(fsMeta), s.TextColor(cFaint), fadeSwap)
-					})
-				}
-			})
-			ui.Show(func() bool { return len(a.pendingSuggestions(data(), suggested.Get())) > 0 && !it.Trashed }, func() {
-				ui.Column().Style(foldIn).Children(func() {
-					ui.Row().Style(rowC, s.Gap(4), s.Padding(10, 0, 6), s.FontSize(fsTiny), s.TextColor(cMuted)).Children(func() {
-						ui.Icon(icSpark).Style(s.FontSize(12), s.TextColor(cAccentInk))
-						ui.Text("推奨タグ")
-					})
-					ui.Row().Style(s.Wrap(true), s.Gap(6)).Children(func() {
-						ui.For(func() []string { return a.pendingSuggestions(data(), suggested.Get()) }, func(t string) string { return t }, func(t string) {
-							ui.Row().Style(suggestChip).Tooltip("クリックでタグを追加").OnClick(func() { a.setTag([]*Item{it}, t, true) }).Children(func() {
-								ui.Icon(icPlus).Style(s.FontSize(11))
-								ui.Text(t)
-							})
-						})
-					})
-				})
-			})
-
-			if !it.Trashed {
-				ui.Text("フォルダ").Style(detailHead)
-				ui.Row().Style(rowC, s.Gap(6)).Children(func() {
-					ui.DynamicOn(func() string { return a.folderName(it.Lib, data().Folder) }, func(f string) {
-						if f == "" {
-							ui.Text("フォルダなし").Style(s.FontSize(fsMeta), s.TextColor(cFaint), popIn)
-							return
-						}
-						ui.Row().Style(folderChip, popIn).Children(func() {
-							ui.Icon(icFolder).Style(s.FontSize(12))
-							ui.Text(f)
-						})
-					})
-					ui.Row().Style(addChip).Label("フォルダを変更").Tooltip("フォルダへ移動（M）").OnClick(func() { a.openMove([]*Item{it}) }).
-						Children(func() { ui.Text("変更") })
-				})
-			}
-			ui.Show(func() bool { d := data(); return !d.Note && (!it.Trashed || d.Memo != "") }, func() {
-				ui.Text("メモ").Style(detailHead)
-				if it.Trashed {
-					ui.Text(func() string { return data().Memo }).Style(s.FontSize(fsControl), s.TextColor(cInk2), s.LineHeight(1.6))
-					return
-				}
-				a.memoField(it)
-			})
-			ui.Show(func() bool { return data().URL != "" }, func() {
-				ui.Text("URL").Style(detailHead)
-				ui.Text(func() string { return data().URL }).Style(s.FontSize(fsControl), s.TextColor(cAccentInk))
-			})
-		})
-	})
-}
-
-var (
-	chipX   = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.TextColor(cTagInk), s.Opacity(0.6), pressPart, s.Hover(s.Opacity(1)))
-	addChip = s.Of(rowC, s.Height(24), s.Gap(3), s.Padding(0, 8), s.Radius(rSm), s.FontSize(fsMeta), s.TextColor(cMuted),
-		s.BorderWidth(1), s.BorderColor(cLine), pressFace, popIn)
-	memoBox = s.Of(s.FontSize(fsControl), s.LineHeight(1.6), s.Padding(6, 8), s.Radius(rMd))
-)
-
-// detailName は名前。削除済みでなければダブルクリックか Enter で変更できる。
-func (a *App) detailName(it *Item) {
-	nameStyle := s.Of(s.FontSize(fsName), s.FontWeight(s.Bold), s.TextColor(cInk), s.LineHeight(1.35))
-	if it.Trashed {
-		ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(nameStyle)
-		return
-	}
-	name := ui.NewSignal(it.Data.Peek().Name)
-	ui.Watch(func() string { return it.Data.Get().Name }, func(v, _ string) { name.Set(v) })
-	ui.Watch(name.Get, func(v, _ string) {
-		if strings.TrimSpace(v) == "" {
-			name.Set(it.Data.Peek().Name)
-			return
-		}
-		if v != it.Data.Peek().Name {
-			a.renameItems([]*Item{it}, []string{v})
-		}
-	})
-	ui.EditableText(name).Label("名前").Tooltip("ダブルクリックで名前を変更").Style(nameStyle)
-}
-
-// memoField はメモの欄。フォーカスが外れたときに保存する。
-func (a *App) memoField(it *Item) {
-	memo := ui.NewSignal(it.Data.Peek().Memo)
-	editing := false
-	ui.Watch(func() string { return it.Data.Get().Memo }, func(v, _ string) {
-		if !editing {
-			memo.Set(v)
-		}
-	})
-	ui.TextArea(memo).Lines(2, 12).Placeholder("メモを追加").Label("メモ").Style(memoBox).
-		OnFocus(func(on bool) {
-			editing = on
-			if !on {
-				a.setMemo(it, memo.Peek())
-			}
-		})
-}
-
-func (a *App) pendingSuggestions(d core.Item, sug []string) []string {
-	var out []string
-	for _, t := range sug {
-		if !slices.Contains(d.Tags, t) {
-			out = append(out, t)
-		}
-	}
-	return out
 }
