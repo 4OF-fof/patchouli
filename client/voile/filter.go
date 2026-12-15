@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"strings"
 
@@ -260,7 +261,24 @@ func (a *App) facetChip(x facet) {
 		}
 		return text
 	}
-	chip := ui.Row().Style(facetChip, s.When(on, facetChipOn)).Label(label).OnClick(func() { open.Set(!open.Peek()) })
+	opts := ui.NewSignalFunc[[]treeNode](nil, slices.Equal)
+	// 候補がそろってから開く。先に開くと検索欄だけが出て、一覧があとから伸びる
+	asked := 0
+	toggle := func() {
+		asked++
+		if open.Peek() {
+			open.Set(false)
+			return
+		}
+		n := asked
+		a.facetLoad(x, func(nodes []treeNode) {
+			if n == asked {
+				opts.Set(nodes)
+				open.Set(true)
+			}
+		})
+	}
+	chip := ui.Row().Style(facetChip, s.When(on, facetChipOn)).Label(label).OnClick(toggle)
 	chip.Children(func() {
 		ui.Show(func() bool { return !on() }, func() { ui.Icon(icPlus).Style(s.FontSize(11)) })
 		ui.Text(label)
@@ -279,12 +297,44 @@ func (a *App) facetChip(x facet) {
 			w = 240
 		}
 		panel.Label(label).Style(s.Width(w), s.Padding(padPanel), s.Gap(6), popupIn(ui.SideBottom))
-		a.facetPanel(x)
+		a.facetPanel(x, opts)
 	})
 }
 
-// facetPanel は x の段の候補。いくつも続けて選べる。候補と件数は、見る所・検索の語と、ほかの段の条件をかけた中で数える。
-func (a *App) facetPanel(x facet) {
+// facetLoad は x の段の候補を求めて done に渡す。見る所・検索の語と、ほかの段の条件をかけた中で数える。
+func (a *App) facetLoad(x facet, done func([]treeNode)) {
+	k := a.listKey()
+	l := a.lib(k.where.Lib)
+	if l == nil {
+		return
+	}
+	// x の条件をかけていなければ、数える項目は今の一覧と同じ
+	if len(k.filter.values(x)) == 0 && a.listed == k {
+		items := a.order.Peek()
+		ids := make([]string, len(items))
+		for i, it := range items {
+			ids[i] = it.ID
+		}
+		done(l.facetNodes(x, ids, nil))
+		return
+	}
+	k.filter = k.filter.with(x, nil)
+	go func() {
+		ids, _, err := a.matched(k)
+		a.post(func() {
+			switch {
+			case a.where.Peek() != k.where || a.lib(k.where.Lib) != l:
+			case err == nil:
+				done(l.facetNodes(x, ids, a.filter.Peek().values(x)))
+			case !errors.Is(err, core.ErrLost):
+				a.ctx.Toast("候補の取得に失敗しました：" + err.Error())
+			}
+		})
+	}()
+}
+
+// facetPanel は x の段の候補 opts の一覧。いくつも続けて選べる。
+func (a *App) facetPanel(x facet, opts *ui.Signal[[]treeNode]) {
 	l := a.lib(a.where.Peek().Lib)
 	if l == nil {
 		return
@@ -299,31 +349,7 @@ func (a *App) facetPanel(x facet) {
 	for _, v := range a.filter.Peek().values(x) {
 		open = append(open, facetOuter(x, v, byFolderID(l.Folders.Peek()))...)
 	}
-	opts := ui.NewSignalFunc[[]treeNode](nil, slices.Equal)
-	ready := ui.NewSignal(false)
-	load := func(k listKey) {
-		go func() {
-			ids, _, err := a.matched(k)
-			a.post(func() {
-				if l := a.curLib(); err == nil && l != nil && l.ID == k.where.Lib {
-					opts.Set(l.facetNodes(x, ids, a.filter.Peek().values(x)))
-					ready.Set(true)
-				}
-			})
-		}()
-	}
-	key := func() listKey {
-		k := a.listKey()
-		k.filter = k.filter.with(x, nil)
-		return k
-	}
-	load(key())
-	ui.Watch(func() int {
-		if l := a.curLib(); l != nil {
-			return l.Changed.Get()
-		}
-		return 0
-	}, func(_, _ int) { load(key()) })
+	ui.Watch(l.Changed.Get, func(_, _ int) { a.facetLoad(x, opts.Set) })
 
 	query := ui.NewSignal("")
 	if x != facetKind {
@@ -351,7 +377,7 @@ func (a *App) facetPanel(x facet) {
 		}
 		return checkNone
 	}
-	ui.Show(func() bool { return ready.Get() && len(v.rows.Get()) == 0 }, func() {
+	ui.Show(func() bool { return len(v.rows.Get()) == 0 }, func() {
 		ui.Text("候補がありません").Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(6, 8))
 	})
 	v.list(padPanel).Style(s.Margin(0, -padPanel, 0, 0), ui.Animate(&ui.Transition{Animation: springSoft, Height: true}), s.Dynamic(func() s.Attr {

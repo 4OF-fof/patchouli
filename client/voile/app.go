@@ -300,6 +300,8 @@ type App struct {
 	order *ui.Signal[[]*Item]
 	// orderOf は order が何をどう並べたものか。ページとカードの飛ぶ鍵に入れ、ほかの場所や条件の一覧にある同じ項目から飛ばないようにする
 	orderOf *ui.Signal[gridOf]
+	// listed は order を求めたときの条件。問い合わせに失敗したときと、一覧のないページでは空
+	listed listKey
 	// total はフィルタをかける前の件数
 	total *ui.Signal[int]
 	// filter は場所を移ってもかけたままにし、ライブラリを切り替えると外す。保存はしない
@@ -811,6 +813,7 @@ func (a *App) relist(k listKey) {
 	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash || k.where.Kind.isIndex() && strings.TrimSpace(k.query) == "" {
 		a.listing.Set(false)
 		a.orderOf.Set(gridOf{})
+		a.listed = listKey{}
 		a.order.Set(nil)
 		a.prunePicks()
 		return
@@ -837,6 +840,7 @@ func (a *App) relist(k listKey) {
 				}
 				if a.orderOf.Peek().where != k.where {
 					a.orderOf.Set(gridOf{where: k.where})
+					a.listed = listKey{}
 					a.total.Set(0)
 					a.order.Set(nil)
 					a.prunePicks()
@@ -862,6 +866,7 @@ func (a *App) relist(k listKey) {
 				}
 			}
 			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter})
+			a.listed = k
 			a.total.Set(total)
 			a.order.Set(out)
 			a.prunePicks()
