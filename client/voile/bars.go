@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -145,7 +146,12 @@ func (a *App) headText(k headKey) {
 		ui.Row().Style(rowC, s.Gap(6), s.Margin(0, 0, 0, 6), s.NoShrink(true), fadeSwap).Children(func() {
 			ui.Spinner().Style(s.Width(12), s.Height(12), s.NoShrink(true))
 			ui.Show(func() bool { return a.busy.Get() != "" }, func() {
-				ui.Text(a.busy.Peek()).Style(crumbText)
+				// 消えていくあいだは最後の文字のまま出す
+				text := a.busy.Peek()
+				ui.Text(func() string {
+					text = cmp.Or(a.busy.Get(), text)
+					return text
+				}).Style(crumbText)
 			})
 		})
 	})
