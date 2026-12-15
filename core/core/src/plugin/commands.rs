@@ -134,12 +134,16 @@ pub fn set_fixed(paths: HashMap<String, PathBuf>) {
     }
 }
 
+pub fn fixed_path(name: &str) -> Option<PathBuf> {
+    fixed().read().ok()?.get(name).cloned()
+}
+
 pub fn find(name: &str) -> Option<PathBuf> {
     if !valid(name) {
         return None;
     }
     // 場所を指定したものは、そこになければ PATH から探さない
-    if let Some(p) = fixed().read().ok().and_then(|f| f.get(name).cloned()) {
+    if let Some(p) = fixed_path(name) {
         return p.is_file().then_some(p);
     }
     // 見つからないときの動きを確かめるとき（「ffmpeg,magick」のように並べる）

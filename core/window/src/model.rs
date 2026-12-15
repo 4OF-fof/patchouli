@@ -123,7 +123,28 @@ pub struct Plugin {
     pub enabled: bool,
     pub description: String,
     pub settings: Value,
+    pub commands: Vec<PluginCommand>,
     pub conflicts: Value,
+}
+
+/// プラグインが使う外部ツール。fixed は設定で指定した場所、path は見つかった場所。
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct PluginCommand {
+    pub name: String,
+    pub description: String,
+    pub optional: bool,
+    pub path: Option<String>,
+    pub fixed: Option<String>,
+    pub version: Option<String>,
+    pub problem: Option<PluginProblem>,
+}
+
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct PluginProblem {
+    pub level: String,
+    pub text: String,
 }
 
 /// プラグインの設定の欄。`[{ key, label, type, value, options }]` か `{ key: value }` のどちらでも読む。

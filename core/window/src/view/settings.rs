@@ -26,6 +26,7 @@ const KEEP_LOGS: &str = "keepLogs";
 const LOG_LEVEL: &str = "logLevel";
 const POPUP: &str = "popup";
 const THUMB_THREADS: &str = "thumbThreads";
+const THUMB_SIZE: &str = "thumbSize";
 /// 秒で持つ。
 const NOTE_DELAY: &str = "noteDelay";
 
@@ -37,6 +38,10 @@ const POPUP_MODES: [(&str, &str); 3] = [
     ("auto", "settings.popup_auto"),
     ("always", "settings.popup_always"),
     ("off", "settings.popup_off"),
+];
+const THUMB_SIZES: [(&str, &str); 2] = [
+    ("standard", "settings.thumb_size_standard"),
+    ("large", "settings.thumb_size_large"),
 ];
 const NUMBERS: [&str; 2] = [THUMB_THREADS, NOTE_DELAY];
 
@@ -353,6 +358,19 @@ pub fn render(
                     t("settings.thumb_threads"),
                     Some(t("settings.thumb_threads_desc")),
                     number(this, THUMB_THREADS, busy, cx),
+                    c,
+                ))
+                .child(ui::field(
+                    t("settings.thumb_size"),
+                    Some(t("settings.thumb_size_desc")),
+                    choice(
+                        "set-thumb-size",
+                        THUMB_SIZE,
+                        &THUMB_SIZES,
+                        s.get(THUMB_SIZE).and_then(Value::as_str),
+                        busy,
+                        cx,
+                    ),
                     c,
                 ))
                 .child(ui::field(

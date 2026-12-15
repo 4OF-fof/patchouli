@@ -224,6 +224,7 @@ pub const WINDOW_METHODS: &[&str] = &[
     "core.plugin.enable",
     "core.plugin.remove",
     "core.plugin.setSetting",
+    "core.plugin.setCommand",
     "core.plugin.logs",
     "core.plugin.clearLogs",
     "core.plugin.choose",

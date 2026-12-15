@@ -359,7 +359,8 @@ pub fn core_settings(core: &Core) -> Result<CoreSettings, String> {
         .unwrap_or_default())
 }
 
-/// patch に書いた項目だけを変える。サムネイルの大きさを変えたときは、開いているライブラリのサムネイルを作り直す。
+/// patch に書いた項目だけを変える。開いているライブラリでは、サムネイルの大きさを変えたときはサムネイルを作り直し、
+/// 外部ツールの場所を変えたときはプラグインを読み直す。
 pub fn set_core_settings(core: &Core, patch: &Value) -> Result<(), String> {
     let Value::Object(patch) = patch else {
         return Err("patch はオブジェクトで指定してください".into());
@@ -384,6 +385,9 @@ pub fn set_core_settings(core: &Core, patch: &Value) -> Result<(), String> {
                 log::warn!("サムネイルを作り直せない: {e}");
             }
         }
+    }
+    if before.command_paths != next.command_paths {
+        crate::plugin::api::manage::reload_all(core);
     }
     Ok(())
 }

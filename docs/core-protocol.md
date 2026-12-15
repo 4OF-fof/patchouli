@@ -180,11 +180,12 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない |
 | `core.work.cancel` | `{ id }` | 実行中で `cancelable` のものを止める |
 | `core.work.retry` | `{ id }` | 履歴で `retry` のものを、失敗した項目についてやり直す |
-| `core.plugins` | | `[{ id, name, version, enabled, settings, conflicts }]`。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |
+| `core.plugins` | | `[{ id, name, version, enabled, settings, commands, conflicts }]`。`commands` は使う外部ツールで `[{ name, description?, optional, path?, fixed?, version?, problem? }]`。`path` は見つかった場所、`fixed` は指定した場所、`problem` は未検出や古いバージョンの知らせ（`{ level, text }`）。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |
 | `core.plugin.install` | `{ zip }` | プラグイン |
 | `core.plugin.enable` | `{ id, on }` | |
 | `core.plugin.remove` | `{ id }` | |
 | `core.plugin.setSetting` | `{ id, key, value }` | |
+| `core.plugin.setCommand` | `{ name, path? }` | 外部ツールの場所を指定する。同じ名前のツールは全プラグインで共通。`path` がなければ PATH から探す |
 | `core.plugin.logs` | `{ id }` | `[{ at, level, text }]` |
 | `core.plugin.clearLogs` | `{ id }` | |
 | `core.plugin.choose` | `{ key, plugin }` | 重なったときに使うプラグイン |
@@ -193,7 +194,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.ai.download` | | |
 | `core.ai.cancelDownload` | | |
 | `core.ai.rebuild` | `{ library }` | |
-| `core.settings` | | `{ startup, keepLogs, logLevel, popup, thumbThreads, noteDelay, ... }`。`logLevel` は `info`・`debug`、`popup` は `auto`・`always`・`off` |
+| `core.settings` | | `{ startup, keepLogs, logLevel, popup, thumbThreads, thumbSize, noteDelay, commandPaths }`。`logLevel` は `info`・`debug`、`popup` は `auto`・`always`・`off`、`thumbSize` は `standard`・`large`、`commandPaths` は外部ツールの名前 → 場所 |
 | `core.settings.set` | `{ patch }` | |
 | `core.notices` | | `[{ id, level, text, count, section, at }]` |
 | `core.notice.dismiss` | `{ id }` | |

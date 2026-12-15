@@ -67,7 +67,7 @@ pub fn reload_plugins(core: &Core, wait: bool) -> Result<library::Opened, String
 }
 
 /// 開いているライブラリのすべてで、プラグインを読み直す。
-fn reload_all(core: &Core) {
+pub(crate) fn reload_all(core: &Core) {
     for at in core.libraries() {
         if let Err(e) = reload_plugins(&at, false) {
             log::warn!("プラグインを読み直せない: {e}");
@@ -195,6 +195,22 @@ pub fn remove_plugin(core: &Core, id: &str) -> Result<(), String> {
     }
     reload_all(core);
     Ok(())
+}
+
+/// 外部ツールの場所を指定する。path がなければ指定を消し、PATH から探す。
+pub fn set_command(core: &Core, name: &str, path: Option<&Path>) -> Result<(), String> {
+    if !plugin::commands::valid(name) {
+        return Err(format!("外部ツール名「{name}」の形式が正しくありません"));
+    }
+    if let Some(p) = path.filter(|p| !p.is_file()) {
+        return Err(format!("ファイル「{}」が見つかりません", p.display()));
+    }
+    let mut paths = settings::core_settings(core)?.command_paths;
+    match path {
+        Some(p) => paths.insert(name.to_owned(), p.to_owned()),
+        None => paths.remove(name),
+    };
+    settings::set_core_settings(core, &serde_json::json!({ "commandPaths": paths }))
 }
 
 /// 設定を変え、その設定を読んで作ったサムネイルを、開いているライブラリのそれぞれで作り直す。

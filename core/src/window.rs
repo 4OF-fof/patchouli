@@ -331,6 +331,12 @@ pub fn call(
             hub.to_windows(event::PLUGINS_CHANGED, Value::Null);
             ok(r)
         }
+        "core.plugin.setCommand" => {
+            let path = p.get("path").and_then(Value::as_str).map(PathBuf::from);
+            let r = plugin::api::manage::set_command(core, &text(p, "name")?, path.as_deref());
+            hub.to_windows(event::PLUGINS_CHANGED, Value::Null);
+            ok(r)
+        }
         "core.plugin.logs" => Ok(json!(plugin::logs::list(&text(p, "id")?))),
         "core.plugin.clearLogs" => {
             plugin::logs::clear(&text(p, "id")?);

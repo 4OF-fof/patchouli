@@ -1,6 +1,7 @@
 //! プラグイン：ZIP からインストール・有効と無効・アンインストール・設定の欄・ログ・重なったときの選択。
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, FontWeight, PathPromptOptions, SharedString,
@@ -11,7 +12,7 @@ use serde_json::{Value, json};
 use crate::core::{Core, Section};
 use crate::i18n::{t, tf};
 use crate::input::{InputEvent, TextInput};
-use crate::model::{self, Plugin, PluginField};
+use crate::model::{self, Plugin, PluginCommand, PluginField};
 use crate::theme::{self, Colors};
 use crate::ui::{self, Mark, badge, button, segmented, switch};
 
@@ -137,40 +138,23 @@ fn save(this: &mut MainView, id: &str, key: &str, numeric: bool, cx: &mut Contex
     set_setting(this, id, key, value, cx);
 }
 
-fn install(_: &mut MainView, window: &mut Window, cx: &mut Context<MainView>) {
+/// ファイルを 1 つ選んでもらい、その場所を then に渡す。
+fn pick_file(
+    prompt: SharedString,
+    window: &mut Window,
+    cx: &mut Context<MainView>,
+    then: impl FnOnce(&mut MainView, PathBuf, &mut Context<MainView>) + 'static,
+) {
     let rx = cx.prompt_for_paths(PathPromptOptions {
         files: true,
         directories: false,
         multiple: false,
-        prompt: Some(t("plugins.pick")),
+        prompt: Some(prompt),
     });
     cx.spawn_in(window, async move |this, cx| {
         let r = rx.await;
         this.update(cx, |this, cx| match r {
-            Ok(Ok(Some(mut paths))) if !paths.is_empty() => {
-                let path = paths.remove(0);
-                let zip = path
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
-                let shown = path.to_string_lossy().into_owned();
-                if !zip {
-                    this.core.update(cx, |core, cx| {
-                        core.set_error(SECTION, tf("error.zip", &[("path", &shown)]), cx)
-                    });
-                    return;
-                }
-                this.core
-                    .update(cx, |core, cx| {
-                        core.act(
-                            SECTION,
-                            "plugin:install",
-                            "core.plugin.install",
-                            json!({ "zip": shown }),
-                            cx,
-                        )
-                    })
-                    .detach();
-            }
+            Ok(Ok(Some(mut paths))) if !paths.is_empty() => then(this, paths.remove(0), cx),
             Ok(Err(e)) => this.core.update(cx, |core, cx| {
                 core.set_error(SECTION, tf("error.dialog", &[("e", &e.to_string())]), cx)
             }),
@@ -181,6 +165,153 @@ fn install(_: &mut MainView, window: &mut Window, cx: &mut Context<MainView>) {
     .detach();
 }
 
+fn install(_: &mut MainView, window: &mut Window, cx: &mut Context<MainView>) {
+    pick_file(t("plugins.pick"), window, cx, |this, path, cx| {
+        let zip = path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("zip"));
+        let shown = path.to_string_lossy().into_owned();
+        if !zip {
+            this.core.update(cx, |core, cx| {
+                core.set_error(SECTION, tf("error.zip", &[("path", &shown)]), cx)
+            });
+            return;
+        }
+        this.core
+            .update(cx, |core, cx| {
+                core.act(
+                    SECTION,
+                    "plugin:install",
+                    "core.plugin.install",
+                    json!({ "zip": shown }),
+                    cx,
+                )
+            })
+            .detach();
+    });
+}
+
+/// 外部ツールの場所を送る。path がなければ PATH から探す。
+fn set_command(this: &mut MainView, name: &str, path: Option<String>, cx: &mut Context<MainView>) {
+    let params = json!({ "name": name, "path": path });
+    this.core
+        .update(cx, |core, cx| {
+            core.act(
+                SECTION,
+                format!("plugin:command:{name}"),
+                "core.plugin.setCommand",
+                params,
+                cx,
+            )
+        })
+        .detach();
+}
+
+fn command_row(
+    id: &str,
+    cmd: PluginCommand,
+    core: &Core,
+    c: &'static Colors,
+    cx: &Context<MainView>,
+) -> AnyElement {
+    let busy = core.is_busy(&format!("plugin:command:{}", cmd.name));
+    let place = match (&cmd.fixed, &cmd.path) {
+        (Some(p), _) => tf("plugins.command_fixed", &[("path", p)]),
+        (None, Some(p)) => tf("plugins.command_found", &[("path", p)]),
+        (None, None) => t("plugins.command_missing"),
+    };
+    let pick_name = cmd.name.clone();
+    let clear_name = cmd.name.clone();
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(theme::SPACE_16)
+        .min_h(theme::H_LG)
+        .py(theme::SPACE_8)
+        .border_b_1()
+        .border_color(c.line)
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .gap(theme::SPACE_2)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(theme::SPACE_8)
+                        .child(
+                            div()
+                                .text_size(theme::FS_CONTROL)
+                                .text_color(c.ink)
+                                .child(cmd.name.clone()),
+                        )
+                        .when_some(cmd.version, |d, v| {
+                            d.child(ui::note(tf("plugins.version", &[("version", &v)]), c))
+                        })
+                        .when(cmd.optional, |d| {
+                            d.child(badge(t("plugins.command_optional"), Mark::Neutral, c))
+                        }),
+                )
+                .when(!cmd.description.is_empty(), |d| {
+                    d.child(ui::note(cmd.description, c))
+                })
+                .child(ui::note(place, c))
+                .when_some(cmd.problem, |d, p| {
+                    d.child(
+                        div()
+                            .text_size(theme::FS_META)
+                            .text_color(if p.level == "error" {
+                                c.danger
+                            } else {
+                                c.warn_ink
+                            })
+                            .child(p.text),
+                    )
+                }),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .gap(theme::SPACE_8)
+                .when(cmd.fixed.is_some(), |d| {
+                    d.child(
+                        button(
+                            SharedString::from(format!("pc-clear-{id}-{clear_name}")),
+                            t("plugins.command_clear"),
+                        )
+                        .small()
+                        .ghost()
+                        .disabled(busy)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            set_command(this, &clear_name, None, cx);
+                        })),
+                    )
+                })
+                .child(
+                    button(
+                        SharedString::from(format!("pc-pick-{id}-{pick_name}")),
+                        t("plugins.command_pick"),
+                    )
+                    .small()
+                    .disabled(busy)
+                    .on_click(cx.listener(move |_, _, window, cx| {
+                        let name = pick_name.clone();
+                        let prompt = tf("plugins.command_prompt", &[("name", &name)]);
+                        pick_file(prompt, window, cx, move |this, path, cx| {
+                            set_command(this, &name, Some(path.to_string_lossy().into_owned()), cx);
+                        });
+                    })),
+                ),
+        )
+        .into_any_element()
+}
+
 fn settings_panel(
     this: &MainView,
     p: &Plugin,
@@ -189,10 +320,22 @@ fn settings_panel(
     cx: &Context<MainView>,
 ) -> AnyElement {
     let fields = p.fields();
-    if fields.is_empty() {
+    if fields.is_empty() && p.commands.is_empty() {
         return ui::empty(t("plugins.no_settings"), c).into_any_element();
     }
     let busy = core.is_busy(&format!("plugin:{}:setting", p.id));
+    let commands = (!p.commands.is_empty()).then(|| {
+        div()
+            .flex()
+            .flex_col()
+            .child(ui::heading(t("plugins.commands"), c))
+            .child(ui::note(t("plugins.commands_note"), c))
+            .children(
+                p.commands
+                    .iter()
+                    .map(|cmd| command_row(&p.id, cmd.clone(), core, c, cx)),
+            )
+    });
     div()
         .flex()
         .flex_col()
@@ -254,6 +397,7 @@ fn settings_panel(
             };
             ui::field(f.label, None, control, c)
         }))
+        .children(commands)
         .into_any_element()
 }
 

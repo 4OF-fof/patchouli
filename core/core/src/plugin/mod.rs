@@ -694,6 +694,8 @@ pub struct PluginStatus {
     pub kinds: Vec<String>,
     pub fetch: Vec<String>,
     pub settings: Vec<SettingStatus>,
+    /// 使う外部ツール。有効なプラグインのものだけを調べる。
+    pub commands: Vec<CommandStatus>,
     pub problems: Vec<Problem>,
 }
 
@@ -701,9 +703,66 @@ pub struct PluginStatus {
 pub struct CommandStatus {
     pub name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub optional: bool,
+    /// 見つかった場所。
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<PathBuf>,
+    /// 設定で指定した場所。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<PathBuf>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<Problem>,
+}
+
+/// 依存を満たさないときの影響。
+fn limits(required: bool) -> &'static str {
+    if required {
+        "このプラグインを利用できません"
+    } else {
+        "一部の機能を利用できません"
+    }
+}
+
+fn command_status(name: &str, dep: &commands::CommandDep) -> CommandStatus {
+    let required = !dep.optional;
+    let limits = limits(required);
+    let min = dep.min.as_deref().unwrap_or_default();
+    let text = if !commands::valid(name) {
+        Some(format!("外部ツール名「{name}」の形式が正しくありません"))
+    } else {
+        match commands::check(name, dep) {
+            Ok(_) => None,
+            Err(commands::Unmet::Missing) if required => Some(format!(
+                "必須の外部ツール「{name}」が見つからないため、{limits}"
+            )),
+            Err(commands::Unmet::Missing) => {
+                Some(format!("外部ツール「{name}」が見つからないため、{limits}"))
+            }
+            Err(commands::Unmet::Old(v)) => Some(format!(
+                "外部ツール「{name}」のバージョン（{v}）が古いため、{limits}（{min} 以上が必要です）"
+            )),
+            Err(commands::Unmet::Unknown(e)) => Some(format!(
+                "外部ツール「{name}」のバージョンを確認できません：{e}"
+            )),
+        }
+    };
+    let path = commands::find(name);
+    let version = path
+        .as_deref()
+        .zip(dep.version.as_ref())
+        .and_then(|(p, probe)| commands::version_of(p, probe).ok());
+    CommandStatus {
+        name: name.to_owned(),
+        description: dep.description.clone(),
+        optional: dep.optional,
+        path,
+        fixed: commands::fixed_path(name),
+        version,
+        problem: text.map(|t| if required { error(t) } else { warning(t) }),
+    }
 }
 
 /// 複数のプラグインが扱う handles の値。plugins はプラグインの ID で、選んでいなければ先頭のもの（後から入れたもの）を使う。
@@ -731,7 +790,6 @@ pub struct Clash {
 #[derive(Debug, Clone, Serialize)]
 pub struct PluginReport {
     pub plugins: Vec<PluginStatus>,
-    pub commands: Vec<CommandStatus>,
     pub conflicts: Vec<Conflict>,
 }
 
@@ -883,6 +941,7 @@ impl Registry {
                     kinds: Vec::new(),
                     fetch: Vec::new(),
                     settings: Vec::new(),
+                    commands: Vec::new(),
                     problems: vec![error(if at.exists() {
                         format!("plugin.json を読み込めません：{e}")
                     } else {
@@ -1360,39 +1419,11 @@ impl Registry {
     }
 
     pub fn report(&self) -> PluginReport {
-        // コマンドごとに、どれかのプラグインが書いた版の取り方で版も調べる
-        let mut probes: BTreeMap<String, Option<commands::Probe>> = BTreeMap::new();
-        for p in &self.plugins {
-            for (c, d) in &p.manifest.dependencies.commands {
-                if commands::valid(c) {
-                    let e = probes.entry(c.clone()).or_default();
-                    if e.is_none() {
-                        e.clone_from(&d.version);
-                    }
-                }
-            }
-        }
-        let commands: Vec<CommandStatus> = probes
-            .into_iter()
-            .map(|(name, probe)| {
-                let path = commands::find(&name);
-                let version = path
-                    .as_deref()
-                    .zip(probe.as_ref())
-                    .and_then(|(p, probe)| commands::version_of(p, probe).ok());
-                CommandStatus {
-                    name,
-                    path,
-                    version,
-                }
-            })
-            .collect();
         let mut plugins: Vec<PluginStatus> =
             (0..self.plugins.len()).map(|i| self.status(i)).collect();
         plugins.extend(self.others.iter().cloned());
         PluginReport {
             plugins,
-            commands,
             conflicts: self.conflicts.clone(),
         }
     }
@@ -1402,7 +1433,13 @@ impl Registry {
         let m = &p.manifest;
         let mut problems = p.problems.clone();
         let deps = m.dependencies.clone();
-        problems.extend(self.unmet(&deps));
+        let commands: Vec<CommandStatus> = deps
+            .commands
+            .iter()
+            .map(|(name, d)| command_status(name, d))
+            .collect();
+        problems.extend(commands.iter().filter_map(|c| c.problem.clone()));
+        problems.extend(self.unmet_plugins(&deps));
         if let Some(r) = p.recorded.as_ref().filter(|r| **r != m.version) {
             problems.push(warning(format!(
                 "インストール済みのバージョン（{}）がライブラリの記録（{r}）と異なります",
@@ -1446,54 +1483,22 @@ impl Registry {
         s.formats = used(Slot::Files);
         s.links = used(Slot::Links);
         s.settings = settings;
+        s.commands = commands;
         s.problems = problems;
         s
     }
 
-    /// deps のうち、満たさないもの。
-    fn unmet(&self, deps: &Deps) -> Vec<Problem> {
+    /// deps のプラグインのうち、満たさないもの。
+    fn unmet_plugins(&self, deps: &Deps) -> Vec<Problem> {
         let active = |id: &str| {
             self.plugins
                 .iter()
                 .find(|p| p.manifest.id == id && !p.blocked)
         };
         let mut out = Vec::new();
-        for (c, d) in &deps.commands {
-            let required = !d.optional;
-            let limits = if required {
-                "このプラグインを利用できません".to_owned()
-            } else {
-                "一部の機能を利用できません".into()
-            };
-            let min = d.min.as_deref().unwrap_or_default();
-            let text = if !commands::valid(c) {
-                format!("外部ツール名「{c}」の形式が正しくありません")
-            } else {
-                match commands::check(c, d) {
-                    Ok(_) => continue,
-                    Err(commands::Unmet::Missing) if required => {
-                        format!("必須の外部ツール「{c}」が見つからないため、{limits}")
-                    }
-                    Err(commands::Unmet::Missing) => {
-                        format!("外部ツール「{c}」が見つからないため、{limits}")
-                    }
-                    Err(commands::Unmet::Old(v)) => format!(
-                        "外部ツール「{c}」のバージョン（{v}）が古いため、{limits}（{min} 以上が必要です）"
-                    ),
-                    Err(commands::Unmet::Unknown(e)) => {
-                        format!("外部ツール「{c}」のバージョンを確認できません：{e}")
-                    }
-                }
-            };
-            out.push(if required { error(text) } else { warning(text) });
-        }
         for (id, d) in &deps.plugins {
             let required = !d.optional;
-            let limits = if required {
-                "このプラグインを利用できません".to_owned()
-            } else {
-                "一部の機能を利用できません".into()
-            };
+            let limits = limits(required);
             let now = active(id).map(|q| q.manifest.version.as_str());
             if plugin_met(now, d) {
                 continue;
@@ -1651,6 +1656,7 @@ fn summary(m: &Manifest, wasm: Option<&runtime::Prepared>) -> PluginStatus {
         kinds: m.handles(Slot::Kinds).to_vec(),
         fetch: m.fetch_labels(),
         settings: Vec::new(),
+        commands: Vec::new(),
         problems: Vec::new(),
     }
 }
