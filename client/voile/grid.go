@@ -116,8 +116,7 @@ var (
 	badge       = s.Of(s.Position(s.Absolute), s.Top(6), s.Right(6), s.Height(20), s.Padding(0, 6), s.Gap(4), rowC,
 		s.Radius(rSm), s.Background(s.RGBA(10, 10, 12, 0.62)), s.FontSize(fsTiny), s.FontWeight(s.Bold),
 		s.TextColor(s.RGB(255, 255, 255)))
-	picIn = s.Of(ui.Animate(&ui.Transition{Animation: springSoft, Opacity: true}), s.Enter(s.Opacity(0)))
-	tile  = s.Of(fill, s.Padding(12), s.Gap(6), s.Justify(s.End), s.Background(cCard))
+	tile = s.Of(fill, s.Padding(12), s.Gap(6), s.Justify(s.End), s.Background(cCard))
 )
 
 func (a *App) cellFly(id string) *ui.Transition {
@@ -174,13 +173,20 @@ var marquee = s.Of(s.Position(s.Absolute), s.Radius(rSm), s.BorderWidth(1), s.Bo
 
 func (a *App) grid() {
 	wrap := ui.Column().Style(paneStill)
+	// 別の場所の並びが届いたあとは、消えていくあいだの見た目を変えないよう組み直さない
+	at := a.orderOf.Peek().where
+	var last flow[jrow]
 	lay := ui.NewMemoFunc(func() flow[jrow] {
-		if l := a.lib(a.where.Get().Lib); l != nil {
+		of := a.orderOf.Get()
+		if of.where != at {
+			return last
+		}
+		if l := a.lib(at.Lib); l != nil {
 			l.Shapes.Get()
 		}
-		of := a.orderOf.Get()
 		l := justify(a.order.Get(), of.where, a.pane().left(), a.paneWidth()-2*padGrid-wScrollbar, float32(a.rowHeight.Get()))
 		l.of = of
+		last = l
 		return l
 	}, nil)
 	rows := func() []jrow { return lay.Get().rows }
@@ -255,7 +261,7 @@ func (a *App) grid() {
 		})
 	a.gridEl = wrap
 	a.ctx.After(16*time.Millisecond, func() {
-		if wrap.Valid() && a.viewer.Peek() == "" {
+		if wrap.Valid() && a.viewer.Peek() == "" && !a.ctx.FocusTakesText() {
 			wrap.Focus()
 		}
 	})
@@ -378,10 +384,10 @@ func (a *App) cell(p placed, h float32, ask func(*Item), lifts func(*ui.Signal[b
 		})
 	}
 	el.Children(func() {
-		ui.Show(func() bool { return a.staged.Get() != it.ID }, func() {
+		ui.Show(func() bool { return a.viewer.Get() != it.ID }, func() {
 			ui.Box().Style(mediaClip, a.cardFly(it.ID, lift), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
 				Children(func() {
-					a.thumbView(it, h, ask)
+					a.thumbView(it, max(p.w, h), ask)
 					a.cellBadge(it)
 					ui.Column().Style(caption, s.When(on, s.Opacity(1))).Children(func() {
 						ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(captionText)
@@ -409,16 +415,17 @@ func (a *App) thumbAsker() func(*Item) {
 	}
 }
 
-func (a *App) thumbView(it *Item, h float32, ask func(*Item)) {
-	a.thumbPic(it, int(min(max(h*2, 240), 720)), ask, false, func() { a.tile(it) })
+func (a *App) thumbView(it *Item, side float32, ask func(*Item)) {
+	a.thumbPic(it, side, ask, false, func() { a.tile(it) })
 }
 
-// thumbPic はサムネイルを side の大きさで読んで出し、読めるまでは none を出す。contain なら項目の指定によらず全体を収める。
-func (a *App) thumbPic(it *Item, side int, ask func(*Item), contain bool, none func()) {
+// thumbPic はサムネイルを長い辺が side の枠に合う大きさで読んで出し、読めるまでは none を出す。contain なら項目の指定によらず全体を収める。
+func (a *App) thumbPic(it *Item, side float32, ask func(*Item), contain bool, none func()) {
 	src := ui.NewMemo(func() string { return a.thumbSource(it, it.Data.Get()) })
-	pic := ui.NewSignal[ui.ImageSource](nil)
-	ready := ui.NewSignal(false)
-	ui.Watch(src.Get, func(path, _ string) {
+	px := a.thumbSide(side)
+	near, enough := a.nearThumb(src.Peek(), px)
+	pics := newPictures(a.ctx, near)
+	ui.Watch(src.Get, func(path, prev string) {
 		if path == "" {
 			d := it.Data.Peek()
 			if ask != nil && !d.Note && !it.Trashed && !thumbFailed[it.Lib+"/"+it.ID] {
@@ -426,22 +433,19 @@ func (a *App) thumbPic(it *Item, side int, ask func(*Item), contain bool, none f
 			}
 			return
 		}
-		show := func(b *ui.Bitmap) {
-			if b != nil {
-				pic.Set(b)
-				ready.Set(true)
-			}
+		if prev == "" && enough {
+			return
 		}
-		show(a.thumbs.Load(path, side, a.post, show))
+		pics.add(a.thumbs.Load(path, px, a.post, pics.add))
 	})
 	fits := func() bool { return contain || it.Data.Get().Fit == "contain" }
-	ui.Show(ready, func() {
+	ui.Show(pics.shown, func() {
 		ui.DynamicOn(fits, func(c bool) {
 			fit := ui.Cover
 			if c {
 				fit = ui.Contain
 			}
-			ui.Image(pic.Get).Fit(fit).Style(fill, picIn).ContentTransition(ui.ContentTransition{Animation: fadeQuick})
+			ui.Box().Style(fill, picIn).Children(func() { pics.view(func(*ui.Bitmap) ui.Fit { return fit }) })
 		})
 	}, none)
 }
@@ -497,6 +501,9 @@ func (a *App) cellBadge(it *Item) {
 
 // gridKey は矢印で選択を動かし、Space と Enter でビューアを開く。Shift 付きの矢印で範囲を選ぶ。
 func (a *App) gridKey(ev ui.KeyEvent, lay flow[jrow]) bool {
+	if ev.Mods&ui.Alt != 0 {
+		return false
+	}
 	if a.itemKey(ev) {
 		return true
 	}

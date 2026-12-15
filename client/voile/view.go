@@ -36,13 +36,7 @@ func (a *App) view() {
 	toasts()
 
 	viewing := ui.NewMemo(func() bool { return a.viewer.Get() != "" })
-	a.staged = ui.NewMemo(func() string {
-		if a.stageReady.Get() {
-			return a.viewer.Get()
-		}
-		return ""
-	})
-	a.cardsFly = ui.NewMemo(func() bool { return a.staged.Get() == "" })
+	a.cardsFly = ui.NewMemo(func() bool { return a.viewer.Get() == "" })
 	ui.Box().Style(fill).Children(func() {
 		ui.Column().Style(fill).Children(func() {
 			a.toolbar()
@@ -121,53 +115,82 @@ const (
 	screenTags
 )
 
+// page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。同じ場所での検索・並び順・フィルタの変更では変わらず、一覧の中のカードが動く。
+type page struct {
+	sc    screen
+	phase Phase
+	where Where
+	// none は項目がないときの一覧の条件
+	none gridOf
+}
+
+// pageNow は今の場所のページ。並びがまだ届いていなければ ok は false で、前のページを出し続ける。
+func (a *App) pageNow() (p page, ok bool) {
+	if ph := a.phase.Get(); ph != PhaseReady {
+		return page{sc: screenState, phase: ph}, true
+	}
+	w := a.where.Get()
+	l := a.lib(w.Lib)
+	switch {
+	case l == nil:
+		return page{sc: screenNoLibrary}, true
+	case l.Info.Get().Locked:
+		return page{sc: screenLocked, where: Where{Lib: w.Lib}}, true
+	case !l.Loaded.Get() && w.Kind != PlaceTrash:
+		return page{sc: screenLoading, where: Where{Lib: w.Lib}}, true
+	case w.Kind == PlaceFolders && a.query.Get() == "":
+		return page{sc: screenFolders, where: w}, true
+	case w.Kind == PlaceTags && a.query.Get() == "":
+		return page{sc: screenTags, where: w}, true
+	}
+	of := a.orderOf.Get()
+	switch {
+	case of.where != w:
+		return page{}, false
+	case len(a.order.Get()) == 0:
+		return page{sc: screenEmpty, where: w, none: of}, true
+	}
+	return page{sc: screenGrid, where: w}, true
+}
+
 func (a *App) body() {
-	scr := ui.NewMemo(func() screen {
-		if a.phase.Get() != PhaseReady {
-			return screenState
+	var last page
+	now := ui.NewMemo(func() page {
+		if p, ok := a.pageNow(); ok {
+			last = p
 		}
-		w := a.where.Get()
-		l := a.lib(w.Lib)
-		switch {
-		case l == nil:
-			return screenNoLibrary
-		case l.Info.Get().Locked:
-			return screenLocked
-		case !l.Loaded.Get() && w.Kind != PlaceTrash:
-			return screenLoading
-		case w.Kind == PlaceFolders && a.query.Get() == "":
-			return screenFolders
-		case w.Kind == PlaceTags && a.query.Get() == "":
-			return screenTags
-		case len(a.order.Get()) == 0 && !a.listing.Get():
-			return screenEmpty
-		}
-		return screenGrid
+		return last
 	})
-	ui.DynamicOn(scr.Get, func(sc screen) {
-		switch sc {
-		case screenState:
-			ui.DynamicOn(a.phase.Get, a.stateScreen)
-		case screenNoLibrary:
-			a.message(icFolder, "利用できるライブラリがありません", "Patchouli のウィンドウでライブラリを作成または追加すると、ここに表示されます。", "ライブラリを管理", func() { a.showCoreWindow("libraries") })
-		case screenLocked:
-			a.message(icLock, "このライブラリはロックされています", "秘匿ライブラリの解除は Patchouli のウィンドウで行います。", "Patchouli のウィンドウを開く", func() { a.showCoreWindow("libraries") })
-		case screenLoading:
-			a.skeleton()
-		case screenEmpty:
-			a.emptyList()
-		case screenGrid:
-			a.grid()
-		case screenFolders:
-			ui.DynamicOn(a.curLib, a.foldersPage)
-		case screenTags:
-			ui.DynamicOn(a.curLib, a.tagsPage)
-		}
+	ui.Box().Style(fill).Children(func() {
+		ui.DynamicOn(now.Get, func(p page) {
+			ui.Box().Style(absFill, pageSwap).Children(func() { a.pageView(p) })
+		})
 	})
 }
 
+func (a *App) pageView(p page) {
+	switch p.sc {
+	case screenState:
+		a.stateScreen(p.phase)
+	case screenNoLibrary:
+		a.message(icFolder, "利用できるライブラリがありません", "Patchouli のウィンドウでライブラリを作成または追加すると、ここに表示されます。", "ライブラリを管理", func() { a.showCoreWindow("libraries") })
+	case screenLocked:
+		a.message(icLock, "このライブラリはロックされています", "秘匿ライブラリの解除は Patchouli のウィンドウで行います。", "Patchouli のウィンドウを開く", func() { a.showCoreWindow("libraries") })
+	case screenLoading:
+		a.skeleton()
+	case screenEmpty:
+		a.emptyList(p.none)
+	case screenGrid:
+		a.grid()
+	case screenFolders:
+		a.foldersPage(a.lib(p.where.Lib))
+	case screenTags:
+		a.tagsPage(a.lib(p.where.Lib))
+	}
+}
+
 func (a *App) message(icon *ui.SVG, head, body, action string, fn func()) {
-	ui.Column().Style(a.paneScreen(), center).Children(func() {
+	ui.Column().Style(a.paneFill(), center).Children(func() {
 		ui.Column().Style(stateCard).Children(func() {
 			ui.Box().Style(stateIcon).Children(func() { ui.Icon(icon) })
 			ui.Text(head).Style(stateHead)
@@ -181,15 +204,15 @@ func (a *App) message(icon *ui.SVG, head, body, action string, fn func()) {
 	})
 }
 
-func (a *App) emptyList() {
-	w := a.where.Peek()
+func (a *App) emptyList(of gridOf) {
+	w := of.where
 	switch {
 	case w.Kind == PlaceTrash:
 		a.message(icTrash, "削除済みの項目はありません", "", "", nil)
-	case a.filter.Peek() != nil:
+	case of.filter != nil:
 		a.message(icFilter, "条件に合う項目がありません", "", "フィルタを解除", a.clearFilter)
-	case a.query.Peek() != "":
-		a.message(icSearch, "一致する項目がありません", "「"+a.query.Peek()+"」に一致する項目がありません。", "", nil)
+	case of.query != "":
+		a.message(icSearch, "一致する項目がありません", "「"+of.query+"」に一致する項目がありません。", "", nil)
 	case w.Kind == PlaceUnsorted:
 		a.message(icInbox, "未整理の項目はありません", "フォルダにもタグにも入っていない項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceFolder:
@@ -200,7 +223,7 @@ func (a *App) emptyList() {
 }
 
 func (a *App) stateScreen(p Phase) {
-	ui.Column().Style(a.paneScreen(), center).DragWindow().Children(func() {
+	ui.Column().Style(a.paneFill(), center).DragWindow().Children(func() {
 		ui.Column().Style(stateCard).Children(func() {
 			switch p {
 			case PhaseConnecting, PhaseStarting:
@@ -266,7 +289,7 @@ func phase(t, delay float32) float32 {
 func (a *App) skeleton() {
 	wave := ui.Loop(1400*time.Millisecond, ui.Linear)
 	widths := [][]float32{{1.5, 1, 1.33, 0.8, 1.5}, {1, 1.78, 0.75, 1.33}, {1.33, 1, 1.5, 1, 1.2}, {0.8, 1.5, 1.33, 1.78}}
-	ui.Column().Style(a.paneScreen(), s.Padding(padGrid), s.Gap(gapGrid), s.Overflow(s.Clip)).Children(func() {
+	ui.Column().Style(a.paneFill(), s.Padding(padGrid), s.Gap(gapGrid), s.Overflow(s.Clip)).Children(func() {
 		for r, row := range widths {
 			ui.Row().Style(s.Height(rowTarget), s.Gap(gapGrid), s.NoShrink(true)).Children(func() {
 				for i, w := range row {

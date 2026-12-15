@@ -24,7 +24,7 @@ func (a *App) aside() {
 			}
 			ui.Column().Style(detailPage).Children(func() {
 				ui.Box().Style(previewBox).Children(func() {
-					a.thumbPic(it, 640, nil, true, func() { a.tile(it) })
+					a.thumbPic(it, wDetail, nil, true, func() { a.tile(it) })
 				})
 				a.details(id)
 			})

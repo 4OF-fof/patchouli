@@ -158,7 +158,7 @@ func (a *App) folderCardView(l *Lib, c folderCard, ask func(*Item)) ui.Element {
 				ui.Box().Style(s.Overflow(s.Clip), s.Background(cCard), s.MinWidth(0), s.MinHeight(0)).Children(func() {
 					if i < len(c.Covers) {
 						it := c.Covers[i]
-						a.thumbPic(it, 240, ask, false, func() {
+						a.thumbPic(it, cardMin/2, ask, false, func() {
 							ui.Box().Style(fill, center).Children(func() {
 								ui.Icon(kindIcon(kindOf(it.Data.Peek()))).Style(s.FontSize(18), s.TextColor(cFaint))
 							})

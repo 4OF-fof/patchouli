@@ -17,10 +17,11 @@ import (
 
 var (
 	viewerRoot = s.Of(absFill, s.Direction(s.Horizontal), s.Align(s.Stretch), s.Background(cStage),
-		ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true, ExitDuration: 180 * time.Millisecond}),
+		ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true, ExitDuration: 120 * time.Millisecond}),
 		s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
-	viewerTop = s.Of(rowC, s.Height(hToolbar), s.NoShrink(true), s.Gap(6), s.Padding(0, 12))
-	navSide   = s.Of(s.Position(s.Absolute), s.Width(40), s.Height(40), s.Radius(20), center, s.FontSize(20),
+	viewerStage = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(hToolbar), s.Bottom(0), s.Overflow(s.Clip), ui.Animate(&paneGlide))
+	viewerTop   = s.Of(rowC, s.Height(hToolbar), s.NoShrink(true), s.Gap(6), s.Padding(0, 12))
+	navSide     = s.Of(s.Position(s.Absolute), s.Width(40), s.Height(40), s.Radius(20), center, s.FontSize(20),
 		s.TextColor(cInk), s.Background(cOverlay), s.Cursor(s.CursorPointer), s.Opacity(0),
 		s.GroupHover(s.Opacity(1)), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)),
 		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
@@ -40,6 +41,12 @@ func (a *App) openViewer(id string) {
 	}
 	a.selected.Set(id)
 	a.navDir.Set(0)
+	// 置き場所の大きさを先に決め、カードが一覧ごと暗くなる前に飛ばし始める
+	win := a.ctx.Size().Peek()
+	if a.detail.Peek() {
+		win.Width -= wDetail
+	}
+	a.stage.Set(ui.Size{Width: win.Width, Height: win.Height - hToolbar})
 	a.viewer.Set(id)
 	if it := a.item(id); it != nil && !it.Trashed {
 		a.requestWork(it.Lib, []string{id}, "high")
@@ -88,33 +95,14 @@ type viewerState struct {
 	player *ui.VideoPlayer
 }
 
+// viewerLayer は背景・上の帯・右の列の層と、項目の層を重ねる。背景は閉じるときに薄くなって消えるので、
+// 項目を中に入れると飛んでいるあいだ一緒に透ける。
 func (a *App) viewerLayer() {
 	vs := &viewerState{}
-	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) })
+	onKey := func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) }
+	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(onKey)
 	root.Children(func() {
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), ui.Animate(&paneGlide)).Group().Children(func() {
-			a.viewerBar()
-			stage := ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip))
-			stage.ChildExit(s.Dynamic(func() s.Attr {
-				return s.Of(s.Opacity(0), s.X(float32(-60*a.navDir.Get())))
-			}))
-			sz := stage.Size()
-			ui.Watch(sz.Get, func(v, _ ui.Size) {
-				a.stage.Set(v)
-				if v.Width > 0 && !a.stageReady.Peek() {
-					// 一覧のカードの位置が記録されたフレームのあとに項目を作り、測った枠へまっすぐ飛ばす
-					a.post(func() { a.stageReady.Set(a.viewer.Peek() != "") })
-				}
-			})
-			ui.OnCleanup(func() { a.stageReady.Set(false) })
-			stage.Children(func() {
-				ui.DynamicOn(a.staged.Get, func(id string) { a.media(id, vs) })
-				ui.Box().Style(navSide, s.Left(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("前へ（←）").
-					OnClick(func() { a.step(-1) }).Children(func() { ui.Icon(icChevL) })
-				ui.Box().Style(navSide, s.Right(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("次へ（→）").
-					OnClick(func() { a.step(1) }).Children(func() { ui.Icon(icChevR) })
-			})
-		})
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), ui.Animate(&paneGlide)).Children(a.viewerBar)
 		ui.Show(a.detail, func() {
 			ui.Column().Style(detailBox).Children(func() {
 				// 切り替えのボタンと窓のボタンの下から中身を始める
@@ -125,6 +113,28 @@ func (a *App) viewerLayer() {
 			})
 		})
 		overBar(func(bar ui.TitleBar) s.Attr { return s.Right(bar.Right + 8) }, a.detailButton)
+	})
+	stage := ui.Box().Style(viewerStage, s.Dynamic(func() s.Attr {
+		if a.detail.Get() {
+			return s.Right(wDetail)
+		}
+		return s.Right(0)
+	})).Group().OnKey(onKey)
+	stage.ChildExit(s.Dynamic(func() s.Attr {
+		return s.Of(s.Opacity(0), s.X(float32(-60*a.navDir.Get())))
+	}))
+	sz := stage.Size()
+	ui.Watch(sz.Get, func(v, _ ui.Size) {
+		if v.Width > 0 {
+			a.stage.Set(v)
+		}
+	})
+	stage.Children(func() {
+		ui.DynamicOn(a.viewer.Get, func(id string) { a.media(id, vs) })
+		ui.Box().Style(navSide, s.Left(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("前へ（←）").
+			OnClick(func() { a.step(-1) }).Children(func() { ui.Icon(icChevL) })
+		ui.Box().Style(navSide, s.Right(16), s.Top(s.Percent(50)), s.Y(-20)).Tooltip("次へ（→）").
+			OnClick(func() { a.step(1) }).Children(func() { ui.Icon(icChevR) })
 	})
 	a.ctx.After(16*time.Millisecond, func() {
 		if root.Valid() {
@@ -237,46 +247,83 @@ func (a *App) media(id string, vs *viewerState) {
 	})
 }
 
-// imageView は元のファイルを読み、読み終えるまではサムネイルを同じ枠に出す。
-func (a *App) imageView(it *Item) {
-	var full *ui.Signal[ui.ImageSource]
-	var first ui.ImageSource
-	d := it.Data.Peek()
-	if t := a.thumbSource(it, d); t != "" {
-		if b := a.thumbs.Load(t, 720, a.post, func(b *ui.Bitmap) {
-			if b != nil && full.Peek() == nil {
-				full.Set(b)
-			}
-		}); b != nil {
-			first = b
-		}
-	}
-	if src := a.fileSource(it, d); src != "" && containsFold(decodable, d.Ext) {
-		if b := a.thumbs.Load(src, 4096, a.post, func(b *ui.Bitmap) {
-			if b != nil {
-				full.Set(b)
-			}
-		}); b != nil {
-			first = b
-		}
-	}
-	full = ui.NewSignal(first)
+// mediaFrame は元の縦横比のまま項目の置き場所に収めた枠を返す。bottom は枠の下に空ける高さ。
+func (a *App) mediaFrame(d core.Item, bottom float32) func() ui.Rect {
 	aspect := aspectOf(d)
-	area := func() ui.Size {
-		st := a.stage.Get()
-		return ui.Size{Width: max(st.Width-2*padMediaX, 0), Height: max(st.Height-padMediaTop-padMediaBottom, 0)}
+	if d.Width > 0 && d.Height > 0 {
+		aspect = float32(d.Width) / float32(d.Height)
 	}
+	return func() ui.Rect {
+		st := a.stage.Get()
+		area := ui.Size{Width: max(st.Width-2*padMediaX, 0), Height: max(st.Height-padMediaTop-padMediaBottom-bottom, 0)}
+		x, y, w, h := fitIn(area, aspect)
+		return ui.Rect{X: x, Y: y, W: w, H: h}
+	}
+}
+
+// mediaBox は frame の枠に項目を置き、一覧のカードとのあいだを飛ばす。
+func (a *App) mediaBox(it *Item, frame func() ui.Rect, view func()) {
 	ui.Box().Style(fill).Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard), ui.Animate(a.cellFly(it.ID)),
 			s.Dynamic(func() s.Attr {
-				x, y, w, h := fitIn(area(), aspect)
-				return s.Of(s.Left(x), s.Top(y), s.Width(w), s.Height(h))
-			})).Children(func() {
-			ui.Show(func() bool { return full.Get() != nil }, func() {
-				ui.Image(full.Get).Fit(ui.Contain).Style(fill).ContentTransition(ui.ContentTransition{Animation: fadeQuick})
-			})
-		})
+				r := frame()
+				return s.Of(s.Left(r.X), s.Top(r.Y), s.Width(r.W), s.Height(r.H))
+			})).Children(view)
 	})
+}
+
+// fitFrame は frame とほぼ同じ縦横比の画像なら枠いっぱいに出す。サムネイルと元の画像で縦横比の端数が違っても、入れ替わるときに 1 画素もずれない。
+func fitFrame(frame func() ui.Rect) func(*ui.Bitmap) ui.Fit {
+	return func(b *ui.Bitmap) ui.Fit {
+		r := ui.Untrack(frame)
+		w, h := b.Size()
+		if r.H <= 0 || h == 0 || math.Abs(float64(r.W/r.H)/(float64(w)/float64(h))-1) > 0.02 {
+			return ui.Contain
+		}
+		return ui.FillBox
+	}
+}
+
+// landing は開いた項目や前後へ送った項目が置き場所に着くまでの時間。着くまでは大きな画像に入れ替えず、動きを止めない。
+var landing = springFly.Spring.Duration
+
+// imageView は元のファイルを読み、読み終えるまではサムネイルを同じ枠に出す。
+func (a *App) imageView(it *Item) {
+	d := it.Data.Peek()
+	thumb := a.thumbSource(it, d)
+	first, _ := a.nearThumb(thumb, 0)
+	src := a.fileSource(it, d)
+	if !containsFold(decodable, d.Ext) {
+		src = ""
+	}
+	frame := a.mediaFrame(d, 0)
+	side := ui.NewMemo(func() int { r := frame(); return a.fullSide(max(r.W, r.H)) })
+	if b := a.thumbs.Get(src, side.Peek()); b != nil {
+		first = b
+	}
+	pics := newPictures(a.ctx, first)
+	if first == nil && thumb != "" {
+		pics.sharper(a.thumbs.Load(thumb, thumbSides[len(thumbSides)-1], a.post, pics.sharper))
+	}
+	landed := false
+	var held *ui.Bitmap
+	ui.OnCleanup(a.ctx.After(landing, func() {
+		landed = true
+		pics.sharper(held)
+	}))
+	show := func(b *ui.Bitmap) {
+		if !landed && pics.last() != nil {
+			held = b
+			return
+		}
+		pics.sharper(b)
+	}
+	ui.Watch(side.Get, func(px, _ int) {
+		if src != "" {
+			show(a.thumbs.Load(src, px, a.post, show))
+		}
+	})
+	a.mediaBox(it, frame, func() { pics.view(fitFrame(frame)) })
 }
 
 func fitIn(sz ui.Size, r float32) (x, y, w, h float32) {
@@ -287,57 +334,86 @@ func fitIn(sz ui.Size, r float32) (x, y, w, h float32) {
 	return (sz.Width - w) / 2, (sz.Height - h) / 2, w, h
 }
 
+const (
+	hTransport = 34
+	audioSide  = 240
+)
+
+// playerView は動画と音声。置き場所に着くまではサムネイルだけを飛ばし、着いてからファイルを開いて映像を上に重ねる。
 func (a *App) playerView(it *Item, vs *viewerState) {
 	d := it.Data.Peek()
-	src := a.fileSource(it, d)
-	var p *ui.VideoPlayer
-	var err error
-	switch {
-	case src == "":
-		err = fmt.Errorf("ファイルの場所を取得できません")
-	case strings.HasPrefix(src, "http"):
-		p, err = video.OpenURL(src)
-	default:
-		p, err = video.Open(src)
+	audio := kindOf(d) == KindAudio
+	frame := a.mediaFrame(d, hTransport+12)
+	if audio {
+		full := frame
+		frame = func() ui.Rect {
+			r := full()
+			cx, cy := r.X+r.W/2, r.Y+r.H/2
+			return ui.Rect{X: cx - audioSide/2, Y: cy - audioSide/2, W: audioSide, H: audioSide}
+		}
 	}
-	if err != nil {
-		ui.Column().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Icon(kindIcon(kindOf(d))).Style(s.FontSize(32), s.TextColor(cMuted))
-			ui.Text("再生に失敗しました：" + err.Error()).Style(stateBody)
-		})
-		return
+	player := ui.NewSignal[*ui.VideoPlayer](nil)
+	failed := ui.NewSignal("")
+	open := func() {
+		src := a.fileSource(it, d)
+		var p *ui.VideoPlayer
+		var err error
+		switch {
+		case src == "":
+			err = fmt.Errorf("ファイルの場所を取得できません")
+		case strings.HasPrefix(src, "http"):
+			p, err = video.OpenURL(src)
+		default:
+			p, err = video.Open(src)
+		}
+		if err != nil {
+			failed.Set(err.Error())
+			return
+		}
+		vs.player = p
+		player.Set(p)
 	}
-	vs.player = p
+	cancel := a.ctx.After(landing, open)
 	ui.OnCleanup(func() {
-		p.Close()
-		if vs.player == p {
-			vs.player = nil
+		cancel()
+		if p := player.Peek(); p != nil {
+			p.Close()
+			if vs.player == p {
+				vs.player = nil
+			}
 		}
 	})
-	audio := kindOf(d) == KindAudio
-	ui.Column().Style(fill, s.Gap(12), s.Align(s.Center)).Children(func() {
-		ui.Box().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), center).Children(func() {
-			if audio {
-				ui.Column().Style(s.Width(240), s.Height(240), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(func() {
-					a.thumbView(it, 240, func(*Item) {})
-				})
-				return
+	a.mediaBox(it, frame, func() {
+		r := ui.Untrack(frame)
+		a.thumbPic(it, max(r.W, r.H), nil, false, func() { a.tile(it) })
+		ui.DynamicOn(player.Get, func(p *ui.VideoPlayer) {
+			if p != nil && !audio {
+				ui.Video(p).Fit(ui.Contain).Style(absFill)
 			}
-			ui.Video(p).Fit(ui.Contain).Style(fill, s.Radius(rMd), ui.Animate(a.cellFly(it.ID)))
 		})
-		a.transport(p)
+	})
+	ui.Box().Style(s.Position(s.Absolute), s.Left(padMediaX), s.Right(padMediaX), s.Bottom(padMediaBottom), s.Height(hTransport), center).Children(func() {
+		ui.Show(func() bool { return failed.Get() != "" }, func() {
+			ui.Text(func() string { return "再生に失敗しました：" + failed.Get() }).Style(stateBody, fadeSwap)
+		}, func() {
+			ui.DynamicOn(player.Get, func(p *ui.VideoPlayer) {
+				if p != nil {
+					a.transport(p)
+				}
+			})
+		})
 	})
 }
 
 func (a *App) transport(p *ui.VideoPlayer) {
-	seek := ui.NewSignal(p.Position().Seconds())
+	seek := ui.NewSignal(ui.Untrack(p.Position).Seconds())
 	ui.Watch(func() float64 { return p.Position().Seconds() }, func(v, _ float64) { seek.Set(v) })
 	ui.Watch(seek.Get, func(v, _ float64) {
 		if math.Abs(v-p.Position().Seconds()) > 0.3 {
 			p.Seek(time.Duration(v * float64(time.Second)))
 		}
 	})
-	ui.Row().Style(rowC, s.Gap(12), s.Width(s.Fill), s.MaxWidth(720), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(rowC, s.Gap(12), s.Width(s.Fill), s.MaxWidth(720), s.NoShrink(true), fadeSwap).Children(func() {
 		ui.Box().Style(playKnob).Tooltip("再生 / 一時停止（Space）").OnClick(func() { togglePlay(p) }).Children(func() {
 			ui.Icon(func() *ui.SVG {
 				if p.IsPlaying() {

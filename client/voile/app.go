@@ -295,11 +295,9 @@ type App struct {
 	// returning はビューアを閉じて一覧へ戻っている項目。カードを作り直しても枠の外へ浮いて飛ばす
 	returning string
 	navDir    *ui.Signal[int]
-	// stage はビューアの項目の置き場所の大きさ。staged は置き場所を測り終えてから出す項目で、一覧のカードもこれに合わせて隠す。
-	stage      *ui.Signal[ui.Size]
-	stageReady *ui.Signal[bool]
-	staged     *ui.Memo[string]
-	cardsFly   *ui.Memo[bool]
+	// stage はビューアの項目の置き場所の大きさ。開くときに決めておき、カードを初めのコマから正しい枠へ飛ばす
+	stage    *ui.Signal[ui.Size]
+	cardsFly *ui.Memo[bool]
 
 	detail      *ui.Signal[bool]
 	sidebarOpen *ui.Signal[bool]
@@ -348,7 +346,6 @@ func newApp() *App {
 		viewer:       ui.NewSignal(""),
 		navDir:       ui.NewSignal(0),
 		stage:        ui.NewSignal(ui.Size{}),
-		stageReady:   ui.NewSignal(false),
 		detail:       ui.NewSignal(st.Detail),
 		sidebarOpen:  ui.NewSignal(st.Sidebar),
 		pins:         ui.NewSignalFunc[[]Pin](nil, slices.Equal),
@@ -768,6 +765,7 @@ func (a *App) relist(k listKey) {
 	l := a.lib(k.where.Lib)
 	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash || k.where.Kind.isIndex() && strings.TrimSpace(k.query) == "" {
 		a.listing.Set(false)
+		a.orderOf.Set(gridOf{})
 		a.order.Set(nil)
 		a.prunePicks()
 		return
@@ -791,6 +789,12 @@ func (a *App) relist(k listKey) {
 			if err != nil {
 				if !errors.Is(err, core.ErrLost) {
 					a.ctx.Toast("一覧の取得に失敗しました：" + err.Error())
+				}
+				if a.orderOf.Peek().where != k.where {
+					a.orderOf.Set(gridOf{where: k.where})
+					a.total.Set(0)
+					a.order.Set(nil)
+					a.prunePicks()
 				}
 				return
 			}

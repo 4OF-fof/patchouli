@@ -52,16 +52,15 @@ func (a *App) paneFill() s.Attr {
 	return s.Of(absFill, ui.Animate(&paneGlide), s.Dynamic(func() s.Attr { return s.Left(a.pane().left()) }))
 }
 
-// paneScreen は一覧の場所に出す画面。透明度で入れ替える。
-func (a *App) paneScreen() s.Attr {
+// paneOver は一覧の上に重ねて出し入れする面。
+func (a *App) paneOver() s.Attr {
 	t := paneGlide
 	t.Opacity, t.ExitDuration = true, fadeQuick.Duration
 	return s.Of(a.paneFill(), ui.Animate(&t), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 }
 
 // paneStill は中の部品を自分で並べて動かす画面。サイドバーの下まで広げて左の端を動かさず、右の端だけを右の列に合わせる。
-var paneStill = s.Of(absFill, ui.Animate(&ui.Transition{Animation: springSoft, Width: true, Opacity: true, ExitDuration: fadeQuick.Duration}),
-	s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+var paneStill = s.Of(absFill, ui.Animate(&ui.Transition{Animation: springSoft, Width: true}))
 
 // gridOf は一覧が何をどう並べているか。これが変わったら先頭から見せる。
 type gridOf struct {
