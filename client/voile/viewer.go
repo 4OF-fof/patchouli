@@ -163,7 +163,7 @@ func (a *App) viewerBar() {
 		}).Style(crumbText, s.NoShrink(true)).ContentTransition(ui.ContentTransition{Numeric: true, Animation: springLift})
 		ui.Spacer()
 		ui.Show(func() bool { return !a.detail.Get() }, func() {
-			ui.Box().Style(iconButton).Tooltip("詳細を表示（I）").OnClick(func() {
+			ui.Box().Style(iconButton).Tooltip("右の列を表示（I）").OnClick(func() {
 				a.detail.Set(true)
 				a.persist()
 			}).Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })
@@ -186,8 +186,7 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 			a.closeViewer()
 		}
 	case ui.KeyI:
-		a.detail.Set(!a.detail.Peek())
-		a.persist()
+		a.toggleDetail()
 	case ui.KeyJ, ui.KeyL:
 		if p := vs.player; p != nil {
 			d := 5 * time.Second
@@ -400,7 +399,7 @@ func (a *App) noteView(it *Item) {
 	})
 }
 
-// details は詳細の列。名前・形式・タグ（推奨タグを含む）・フォルダ・メモ・URL を出す。
+// details は右の列の詳細。名前・形式・タグ（推奨タグを含む）・フォルダ・メモ・URL を出す。
 func (a *App) details(id string) {
 	it := a.item(id)
 	if it == nil {

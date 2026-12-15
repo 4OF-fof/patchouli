@@ -1,8 +1,8 @@
 package main
 
 import (
-	"slices"
 	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -19,7 +19,7 @@ var (
 	sideCount = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
 	sideHead  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(4), s.Padding(0, 8, 0, 16), s.Margin(8, 0, 0),
 		s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(cMuted), s.LetterSpacing(0.4))
-	libSwitch = s.Of(sideRow, s.Height(32), s.Margin(6, 8), s.TextColor(cInk), s.FontWeight(s.Medium))
+	libSwitch = s.Of(sideRow, s.Height(32), s.Margin(0), s.Grow(1), s.MinWidth(0), s.TextColor(cInk), s.FontWeight(s.Medium))
 	twisty    = s.Of(s.Width(12), s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true), center,
 		ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
 	libDot = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true))
@@ -31,26 +31,42 @@ func (a *App) sidebar() {
 	ui.Column().Style(sideBox,
 		ui.Animate(&ui.Transition{Animation: springSoft, Size: true}),
 		s.Enter(s.Width(0), s.Opacity(0)), s.Exit(s.Width(0), s.Opacity(0))).Children(func() {
-		ui.Box().DragWindow().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
-			// 窓のボタンが左にある（macOS）ときだけその下まで空け、ほかは検索欄を上の帯の高さの中央に置く
-			top := float32(hToolbar-hControl) / 2
-			if b := bar.Get(); b.Left > 0 {
-				top = b.Bottom
-			}
-			return s.Padding(top, 8, 4)
+		// 窓のボタンが左にある（macOS）ときは、その右に開閉のボタンを置く
+		ui.Row().DragWindow().Style(rowC, s.Height(hToolbar), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			return s.Padding(0, 8, 0, max(8, bar.Get().Left))
 		})).Children(func() {
-			a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
-			a.searchEl.Label("検索")
-			a.searchEl.Style(s.Width(s.Fill), s.Height(hControl), s.FontSize(fsControl))
+			a.sidebarButton()
 		})
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-			ui.Column().Style(s.Padding(4, 0, 16)).Children(func() {
+			ui.Column().Style(s.Padding(0, 0, 16)).Children(func() {
 				ui.DynamicOn(a.curLib, a.places)
 			})
 		})
 		ui.Box().Style(s.Height(1), s.Background(cLine), s.NoShrink(true))
-		a.libSwitcher()
+		ui.Row().Style(rowC, s.Height(44), s.NoShrink(true), s.Gap(4), s.Padding(0, 8)).Children(func() {
+			a.libSwitcher()
+			ui.Box().Style(iconButton).Tooltip("設定（Ctrl ,）").OnClick(func() { a.settingsOpen.Set(true) }).
+				Children(func() { ui.Icon(icSettings).Style(s.FontSize(16)) })
+		})
 	})
+}
+
+// sidebarButton はサイドバーを開閉する。開いているときはサイドバーの上端、閉じているときは上の帯の左端に置く。
+func (a *App) sidebarButton() {
+	ui.Box().Style(iconButton).
+		Tooltip(func() string {
+			if a.sidebarOpen.Get() {
+				return "サイドバーを隠す（Ctrl B）"
+			}
+			return "サイドバーを表示（Ctrl B）"
+		}).
+		OnClick(a.toggleSidebar).
+		Children(func() { ui.Icon(icSidebar).Style(s.FontSize(16)) })
+}
+
+func (a *App) toggleSidebar() {
+	a.sidebarOpen.Set(!a.sidebarOpen.Peek())
+	a.persist()
 }
 
 // curLib は見ているライブラリ。Voile は一度に 1 つのライブラリだけを扱う。
@@ -98,7 +114,7 @@ func (a *App) libMenu(m *ui.Menu) {
 	m.Item("ライブラリを管理").OnClick(func() { a.showCoreWindow("libraries") })
 }
 
-// places は見ているライブラリの場所・フォルダ・タグ。
+// places は見ているライブラリの場所とピン留め。
 func (a *App) places(l *Lib) {
 	if l == nil {
 		return
@@ -108,19 +124,34 @@ func (a *App) places(l *Lib) {
 			s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).Children(func() {
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceAll}, icGrid, "すべて", l.Count.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceUnsorted}, icInbox, "未整理", l.Unsorted.Get)
+			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceFolders}, icFolder, "すべてのフォルダ", func() int { return len(l.Folders.Get()) })
+			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTags}, icTag, "すべてのタグ", func() int { return topTagCount(l.Tags.Get()) })
 			ui.Show(func() bool { return l.Trash.Get() > 0 }, func() {
 				a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTrash}, icTrash, "削除済み", l.Trash.Get)
 			})
-			a.folderSection(l)
-			a.tagSection(l)
+			a.pinSection(l)
 		})
 	})
 }
 
+// topTagCount は上位のタグの数。サブタグだけが付いている親も数える。
+func topTagCount(tags []TagCount) int {
+	tops := map[string]bool{}
+	for _, t := range tags {
+		top, _, _ := strings.Cut(t.Tag, "/")
+		tops[top] = true
+	}
+	return len(tops)
+}
+
 func (a *App) placeRow(l *Lib, w Where, icon *ui.SVG, label string, count func() int) {
 	on := func() bool { return a.where.Get() == w }
+	tint := s.When(on, s.TextColor(cAccentInk))
+	if w.Kind == PlaceFolders {
+		tint = s.TextColor(cFolder)
+	}
 	ui.Row().Style(sideRow, s.When(on, sideRowOn)).Label(label).OnClick(func() { a.choose(w) }).Children(func() {
-		ui.Icon(icon).Style(sideIcon, s.When(on, s.TextColor(cAccentInk)))
+		ui.Icon(icon).Style(sideIcon, tint)
 		ui.Text(label).Style(s.Grow(1), oneLine)
 		ui.Text(func() string { return countText(count()) }).Style(sideCount)
 	})
@@ -151,70 +182,6 @@ type folderRow struct {
 }
 
 var dropRow = s.Of(s.Background(cAccentSoft), s.TextColor(cAccentInk), s.BorderWidth(1), s.BorderColor(cAccent))
-
-func (a *App) folderSection(l *Lib) {
-	shown := ui.NewSignal(true)
-	open := ui.NewSignalFunc(map[string]bool{}, nil)
-	rows := ui.NewMemoFunc(func() []folderRow { return folderTree(l.Folders.Get(), open.Get()) }, func(x, y []folderRow) bool {
-		return slices.EqualFunc(x, y, func(p, q folderRow) bool {
-			return p.F.ID == q.F.ID && p.F.Name == q.F.Name && p.F.Count == q.F.Count && p.Depth == q.Depth && p.Kids == q.Kids
-		})
-	})
-	ui.Show(func() bool { return len(l.Folders.Get()) > 0 }, func() {
-		a.sectionHead("フォルダ", shown)
-		ui.Show(shown, func() {
-			ui.For(rows, func(r folderRow) string { return r.F.ID }, func(r folderRow) {
-				w := Where{Lib: l.ID, Kind: PlaceFolder, ID: r.F.ID}
-				on := func() bool { return a.where.Get() == w }
-				over := ui.NewSignal(false)
-				row := ui.Row().Style(sideRow, s.When(on, sideRowOn), s.Padding(0, 8, 0, float32(8+r.Depth*14)),
-					s.Enter(s.Opacity(0), s.Y(-4)), s.Exit(s.Opacity(0)), s.When(over, dropRow)).
-					Label(r.F.Name).OnClick(func() { a.choose(w) })
-				a.folderDrop(row, l.ID, r.F.ID, over)
-				row.Children(func() {
-					ui.Box().Style(twisty, s.When(func() bool { return open.Get()[r.F.ID] }, s.Rotate(90))).
-						OnClick(func() {
-							m := map[string]bool{}
-							for k, v := range open.Peek() {
-								m[k] = v
-							}
-							m[r.F.ID] = !m[r.F.ID]
-							open.Set(m)
-						}).Children(func() {
-						if r.Kids {
-							ui.Icon(icChevR)
-						}
-					})
-					ui.Icon(icFolder).Style(sideIcon, s.TextColor(cFolder))
-					ui.Text(r.F.Name).Style(s.Grow(1), oneLine)
-					ui.Text(countText(r.F.Count)).Style(sideCount)
-				})
-			})
-		})
-	})
-}
-
-func (a *App) tagSection(l *Lib) {
-	shown := ui.NewSignal(true)
-	top := ui.NewMemoFunc(func() []TagCount {
-		t := l.Tags.Get()
-		return t[:min(len(t), 12)]
-	}, slices.Equal)
-	ui.Show(func() bool { return len(l.Tags.Get()) > 0 }, func() {
-		a.sectionHead("タグ", shown)
-		ui.Show(shown, func() {
-			ui.For(top, func(t TagCount) string { return t.Tag }, func(t TagCount) {
-				w := Where{Lib: l.ID, Kind: PlaceTag, ID: t.Tag}
-				on := func() bool { return a.where.Get() == w }
-				ui.Row().Style(sideRow, s.When(on, sideRowOn)).Label(t.Tag).OnClick(func() { a.choose(w) }).Children(func() {
-					ui.Icon(icTag).Style(sideIcon, s.When(on, s.TextColor(cAccentInk)))
-					ui.Text(t.Tag).Style(s.Grow(1), oneLine)
-					ui.Text(countText(t.Count)).Style(sideCount)
-				})
-			})
-		})
-	})
-}
 
 func (a *App) sectionHead(title string, shown *ui.Signal[bool]) {
 	ui.Row().Style(sideHead, s.Cursor(s.CursorPointer)).OnClick(func() { shown.Set(!shown.Peek()) }).Children(func() {

@@ -31,6 +31,10 @@ func (a *App) placeTitle(w Where) (title, crumb string) {
 		return "未整理", lib
 	case PlaceTrash:
 		return "削除済み", lib
+	case PlaceFolders:
+		return "すべてのフォルダ", lib
+	case PlaceTags:
+		return "すべてのタグ", lib
 	case PlaceTag:
 		return w.ID, lib
 	case PlaceFolder:
@@ -47,22 +51,22 @@ func (a *App) placeTitle(w Where) (title, crumb string) {
 	return lib, ""
 }
 
+// indexShown はフォルダやタグを並べるページを出しているか。検索中はライブラリ全体の検索結果を出す。
+func (a *App) indexShown() bool {
+	return a.where.Get().Kind.isIndex() && a.query.Get() == ""
+}
+
 func (a *App) toolbar() {
 	c := ui.Current()
 	bar := c.TitleBar()
 	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr {
 		left := float32(16)
 		if !a.sidebarOpen.Get() {
-			left = 8
+			left = max(8, bar.Get().Left)
 		}
 		return s.Padding(0, bar.Get().Right+8, 0, left)
 	})).Children(func() {
-		ui.Show(func() bool { return !a.sidebarOpen.Get() }, func() {
-			ui.Box().Style(iconButton).Tooltip("サイドバーを表示（Ctrl B）").OnClick(func() {
-				a.sidebarOpen.Set(true)
-				a.persist()
-			}).Children(func() { ui.Icon(icSidebar).Style(s.FontSize(16)) })
-		})
+		ui.Show(func() bool { return !a.sidebarOpen.Get() }, a.sidebarButton)
 		ui.Text(func() string {
 			t, _ := a.placeTitle(a.where.Get())
 			if q := a.query.Get(); q != "" {
@@ -70,6 +74,16 @@ func (a *App) toolbar() {
 			}
 			return t
 		}).Style(titleText, s.Padding(0, 4, 0, 0))
+		ui.DynamicOn(func() Pin {
+			if w := a.where.Get(); (w.Kind == PlaceFolder || w.Kind == PlaceTag) && a.query.Get() == "" {
+				return Pin{Kind: w.Kind, ID: w.ID}
+			}
+			return Pin{}
+		}, func(p Pin) {
+			if p.Kind != "" {
+				a.pinButton(p)
+			}
+		})
 		ui.Text(func() string {
 			t, cr := a.placeTitle(a.where.Get())
 			if a.query.Get() != "" {
@@ -84,29 +98,57 @@ func (a *App) toolbar() {
 			if a.phase.Get() != PhaseReady || a.where.Get().Lib == "" {
 				return ""
 			}
-			return fmt.Sprintf("%s 件", countText(len(a.order.Get())))
+			return fmt.Sprintf("%s 件", countText(a.shownCount()))
 		}).Style(crumbText, s.Padding(0, 0, 0, 6)).ContentTransition(ui.ContentTransition{Numeric: true, Animation: springLift})
 		ui.Show(a.listing, func() {
 			ui.Spinner().Style(s.Width(12), s.Height(12), s.Margin(0, 0, 0, 6),
 				ui.Animate(&ui.Transition{Animation: fadeQuick}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 		})
 		ui.Spacer()
-		ui.Show(func() bool { return a.where.Get().Kind != PlaceTrash && a.query.Get() == "" }, func() {
+		ui.Show(func() bool { k := a.where.Get().Kind; return k != PlaceTrash && !k.isIndex() && a.query.Get() == "" }, func() {
 			ui.SelectNamed(a.sort, []string{"moved", "name", "kind"}, func(v string) string { return sortNames[v] }).
 				Label("並び順").Style(s.Height(hControl), s.FontSize(fsControl))
 		})
-		ui.Box().Style(iconButton, s.When(a.detail.Get, iconButtonOn)).Tooltip("詳細を表示（I）").OnClick(func() {
-			a.detail.Set(!a.detail.Peek())
-			a.persist()
-		}).Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })
-		ui.Box().Style(iconButton).Tooltip("設定（Ctrl ,）").OnClick(func() { a.settingsOpen.Set(true) }).
-			Children(func() { ui.Icon(icSettings).Style(s.FontSize(16)) })
+		a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
+		a.searchEl.Label("検索")
+		a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 0, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
+		ui.Show(func() bool { return !a.indexShown() }, func() {
+			ui.Box().Style(iconButton, s.When(a.detail.Get, iconButtonOn)).
+				Tooltip(func() string {
+					if a.detail.Get() {
+						return "右の列を隠す（I）"
+					}
+					return "右の列を表示（I）"
+				}).
+				OnClick(a.toggleDetail).
+				Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })
+		})
 	})
 	ui.Watch(a.sort.Get, func(v, prev string) {
 		if prev != "" && v != prev {
 			a.persist()
 		}
 	})
+}
+
+func (a *App) toggleDetail() {
+	a.detail.Set(!a.detail.Peek())
+	a.persist()
+}
+
+// shownCount は帯の件数。フォルダのページではフォルダの数、タグのページでは上位のタグの数。
+func (a *App) shownCount() int {
+	if a.indexShown() {
+		l := a.lib(a.where.Get().Lib)
+		if l == nil {
+			return 0
+		}
+		if a.where.Get().Kind == PlaceFolders {
+			return len(l.Folders.Get())
+		}
+		return topTagCount(l.Tags.Get())
+	}
+	return len(a.order.Get())
 }
 
 func dimsText(d core.Item) string {

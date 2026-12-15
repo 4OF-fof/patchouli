@@ -49,13 +49,18 @@ func (a *App) view() {
 			ui.Show(a.sidebarOpen, a.sidebar)
 			ui.Column().Style(mainPane).Children(func() {
 				a.toolbar()
-				area := ui.Box().Style(s.Grow(1), s.MinHeight(0))
-				area.Children(func() {
-					a.body()
-					a.actionBarView()
-					a.dropArea(area)
+				ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						area := ui.Box().Style(s.Grow(1), s.MinHeight(0))
+						area.Children(func() {
+							a.body()
+							a.actionBarView()
+							a.dropArea(area)
+						})
+						a.statusbar()
+					})
+					ui.Show(func() bool { return a.detail.Get() && !a.indexShown() && a.phase.Get() == PhaseReady }, a.aside)
 				})
-				a.statusbar()
 			})
 		})
 		ui.Show(viewing, a.viewerLayer)
@@ -65,25 +70,16 @@ func (a *App) view() {
 	a.tagPopover()
 
 	ui.Shortcut(ui.Cmd, ui.KeyF, func() {
-		if !a.sidebarOpen.Peek() {
-			a.sidebarOpen.Set(true)
-			a.persist()
+		if a.searchEl != nil {
+			a.searchEl.Focus()
 		}
-		c.After(16*time.Millisecond, func() {
-			if a.searchEl != nil {
-				a.searchEl.Focus()
-			}
-		})
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyEqual, func() { a.zoom(1) })
 	ui.Shortcut(ui.Cmd, ui.KeyMinus, func() { a.zoom(-1) })
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settingsOpen.Set(true) })
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
 	ui.Shortcut(ui.Cmd, ui.KeyO, a.pickImport)
-	ui.Shortcut(ui.Cmd, ui.KeyB, func() {
-		a.sidebarOpen.Set(!a.sidebarOpen.Peek())
-		a.persist()
-	})
+	ui.Shortcut(ui.Cmd, ui.KeyB, a.toggleSidebar)
 
 	var cancel func()
 	ui.Watch(func() listKey {
@@ -122,6 +118,8 @@ const (
 	screenLoading
 	screenEmpty
 	screenGrid
+	screenFolders
+	screenTags
 )
 
 func (a *App) body() {
@@ -138,6 +136,10 @@ func (a *App) body() {
 			return screenLocked
 		case !l.Loaded.Get() && w.Kind != PlaceTrash:
 			return screenLoading
+		case w.Kind == PlaceFolders && a.query.Get() == "":
+			return screenFolders
+		case w.Kind == PlaceTags && a.query.Get() == "":
+			return screenTags
 		case len(a.order.Get()) == 0 && !a.listing.Get():
 			return screenEmpty
 		}
@@ -157,6 +159,10 @@ func (a *App) body() {
 			a.emptyList()
 		case screenGrid:
 			a.grid()
+		case screenFolders:
+			ui.DynamicOn(a.curLib, a.foldersPage)
+		case screenTags:
+			ui.DynamicOn(a.curLib, a.tagsPage)
 		}
 	})
 }

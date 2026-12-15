@@ -151,18 +151,7 @@ func (a *App) grid() {
 	}, nil)
 	rows := func() []jrow { return lay.Get().rows }
 
-	var want []string
-	var flush func()
-	ask := func(it *Item) {
-		want = append(want, it.ID)
-		if flush == nil {
-			lib := it.Lib
-			flush = a.ctx.After(120*time.Millisecond, func() {
-				a.requestWork(lib, want, "normal")
-				want, flush = nil, nil
-			})
-		}
-	}
+	ask := a.thumbAsker()
 
 	box := ui.NewSignal(ui.Rect{})
 	var start ui.Point
@@ -367,15 +356,35 @@ func (a *App) cell(p placed, h float32, ask func(*Item)) {
 }
 
 // thumbView はサムネイルを読み、届いたら出す。まだなければ種類の札を出し、コアに生成を頼む。
+// thumbAsker はサムネイルのない項目を少しのあいだ集め、まとめて作るよう頼む関数を返す。
+func (a *App) thumbAsker() func(*Item) {
+	var want []string
+	var flush func()
+	return func(it *Item) {
+		want = append(want, it.ID)
+		if flush == nil {
+			lib := it.Lib
+			flush = a.ctx.After(120*time.Millisecond, func() {
+				a.requestWork(lib, want, "normal")
+				want, flush = nil, nil
+			})
+		}
+	}
+}
+
 func (a *App) thumbView(it *Item, h float32, ask func(*Item)) {
-	side := int(min(max(h*2, 240), 720))
+	a.thumbPic(it, int(min(max(h*2, 240), 720)), ask, false, func() { a.tile(it) })
+}
+
+// thumbPic はサムネイルを side の大きさで読んで出し、読めるまでは none を出す。contain なら項目の指定によらず全体を収める。
+func (a *App) thumbPic(it *Item, side int, ask func(*Item), contain bool, none func()) {
 	src := ui.NewMemo(func() string { return a.thumbSource(it, it.Data.Get()) })
 	pic := ui.NewSignal[ui.ImageSource](nil)
 	ready := ui.NewSignal(false)
 	ui.Watch(src.Get, func(path, _ string) {
 		if path == "" {
 			d := it.Data.Peek()
-			if !d.Note && !it.Trashed && !thumbFailed[it.Lib+"/"+it.ID] {
+			if ask != nil && !d.Note && !it.Trashed && !thumbFailed[it.Lib+"/"+it.ID] {
 				ask(it)
 			}
 			return
@@ -388,18 +397,16 @@ func (a *App) thumbView(it *Item, h float32, ask func(*Item)) {
 		}
 		show(a.thumbs.Load(path, side, a.post, show))
 	})
-	contain := func() bool { return it.Data.Get().Fit == "contain" }
+	fits := func() bool { return contain || it.Data.Get().Fit == "contain" }
 	ui.Show(ready, func() {
-		ui.DynamicOn(contain, func(c bool) {
+		ui.DynamicOn(fits, func(c bool) {
 			fit := ui.Cover
 			if c {
 				fit = ui.Contain
 			}
 			ui.Image(pic.Get).Fit(fit).Style(fill, picIn).ContentTransition(ui.ContentTransition{Animation: fadeQuick})
 		})
-	}, func() {
-		a.tile(it)
-	})
+	}, none)
 }
 
 func kindIcon(k Kind) *ui.SVG {
@@ -454,6 +461,10 @@ func (a *App) cellBadge(it *Item) {
 // gridKey は矢印で選択を動かし、Space と Enter でビューアを開く。Shift 付きの矢印で範囲を選ぶ。
 func (a *App) gridKey(ev ui.KeyEvent, lay layout) bool {
 	if a.itemKey(ev) {
+		return true
+	}
+	if ev.Key == ui.KeyI && ev.Mods == 0 {
+		a.toggleDetail()
 		return true
 	}
 	shown := a.order.Peek()

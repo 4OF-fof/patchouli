@@ -126,7 +126,9 @@ type Lib struct {
 	Shapes  *ui.Signal[int]
 	Pending *ui.Signal[int]
 
-	items   map[string]*Item
+	items map[string]*Item
+	// tagN はタグごとの、そのタグかサブタグが付いた項目の数。項目が変わるたびに足し引きする
+	tagN    map[string]int
 	folders []core.Folder
 	loading bool
 	refresh func()
@@ -157,10 +159,33 @@ func (l *Lib) setFolders() {
 
 // setData は項目の中身を差し替える。縦横比が変わったら Shapes を進める。
 func (l *Lib) setData(it *Item, d core.Item) {
-	if aspectOf(it.Data.Peek()) != aspectOf(d) {
+	old := it.Data.Peek()
+	if aspectOf(old) != aspectOf(d) {
 		l.Shapes.Set(l.Shapes.Peek() + 1)
 	}
+	if l.items[it.ID] == it && !slices.Equal(old.Tags, d.Tags) {
+		l.addTags(old.Tags, -1)
+		l.addTags(d.Tags, 1)
+	}
 	it.Data.Set(d)
+}
+
+// addTags は tags の付いた項目 1 つ分を、タグごとの数に n だけ足す。親のタグには 1 つの項目を 1 回だけ足す。
+func (l *Lib) addTags(tags []string, n int) {
+	var seen []string
+	for _, t := range tags {
+		for p := t; !slices.Contains(seen, p); {
+			seen = append(seen, p)
+			if l.tagN[p] += n; l.tagN[p] <= 0 {
+				delete(l.tagN, p)
+			}
+			i := strings.LastIndexByte(p, '/')
+			if i < 0 {
+				break
+			}
+			p = p[:i]
+		}
+	}
 }
 
 // unload は中身を手放す。戻ってきたときに読み直す。
@@ -170,6 +195,7 @@ func (l *Lib) unload() {
 		l.refresh = nil
 	}
 	l.items = map[string]*Item{}
+	l.tagN = map[string]int{}
 	l.folders = nil
 	l.Folders.Set(nil)
 	l.Tags.Set(nil)
@@ -187,7 +213,12 @@ const (
 	PlaceTrash    PlaceKind = "trash"
 	PlaceFolder   PlaceKind = "folder"
 	PlaceTag      PlaceKind = "tag"
+	PlaceFolders  PlaceKind = "folders"
+	PlaceTags     PlaceKind = "tags"
 )
+
+// isIndex はフォルダやタグを並べるページ。検索の語があるときはライブラリ全体の検索結果を出す。
+func (k PlaceKind) isIndex() bool { return k == PlaceFolders || k == PlaceTags }
 
 type Where struct {
 	Lib  string
@@ -227,8 +258,10 @@ type App struct {
 	staged     *ui.Memo[string]
 	cardsFly   *ui.Memo[bool]
 
-	detail       *ui.Signal[bool]
-	sidebarOpen  *ui.Signal[bool]
+	detail      *ui.Signal[bool]
+	sidebarOpen *ui.Signal[bool]
+	// pins は見ているライブラリのサイドバーのピン留め。ライブラリごとの分は state.Pins に持つ
+	pins         *ui.Signal[[]Pin]
 	rowHeight    *ui.Signal[float64]
 	sort         *ui.Signal[string]
 	appearance   *ui.Signal[Appearance]
@@ -271,6 +304,7 @@ func newApp() *App {
 		stageReady:   ui.NewSignal(false),
 		detail:       ui.NewSignal(st.Detail),
 		sidebarOpen:  ui.NewSignal(st.Sidebar),
+		pins:         ui.NewSignalFunc[[]Pin](nil, slices.Equal),
 		rowHeight:    ui.NewSignal(st.RowHeight),
 		sort:         ui.NewSignal(st.Sort),
 		appearance:   ui.NewSignal(st.Appearance),
@@ -311,7 +345,14 @@ func (a *App) persist() {
 	if w := a.where.Peek(); w.Lib != "" {
 		a.state.LastLibrary = w.Lib
 	}
-	go saveState(a.state)
+	st := a.state
+	st.Pins = map[string][]Pin{}
+	for id, p := range a.state.Pins {
+		if l := a.lib(id); len(p) > 0 && (l == nil || !l.Info.Peek().Secret) {
+			st.Pins[id] = p
+		}
+	}
+	go saveState(st)
 }
 
 func (a *App) lib(id string) *Lib { return a.libByID[id] }
@@ -446,6 +487,7 @@ func (a *App) setLibraries(list []core.Library) {
 				Shapes:   ui.NewSignal(0),
 				Pending:  ui.NewSignal(0),
 				items:    map[string]*Item{},
+				tagN:     map[string]int{},
 			}
 			a.libByID[info.ID] = l
 		} else {
@@ -503,6 +545,7 @@ func (a *App) choose(w Where) {
 		}
 		lib := w.Lib
 		go func() { _ = a.call("library.open", map[string]any{"library": lib}, nil) }()
+		a.pins.Set(a.state.Pins[w.Lib])
 	}
 	if prev.Lib != w.Lib || prev.Kind != w.Kind || prev.ID != w.ID {
 		a.query.Set("")
@@ -544,6 +587,10 @@ func (a *App) loadLib(l *Lib) {
 				} else {
 					l.items[d.ID] = newItem(id, d)
 				}
+			}
+			l.tagN = map[string]int{}
+			for _, it := range l.items {
+				l.addTags(it.Data.Peek().Tags, 1)
 			}
 			l.folders = snap.Folders
 			l.setFolders()
@@ -633,8 +680,10 @@ type listKey struct {
 // relist は見る所・検索の語・並び順から一覧の順をコアに問い合わせる。並べ方と当たりの判定はコアが決める。
 func (a *App) relist(k listKey) {
 	l := a.lib(k.where.Lib)
-	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash {
+	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash || k.where.Kind.isIndex() && strings.TrimSpace(k.query) == "" {
+		a.listing.Set(false)
 		a.order.Set(nil)
+		a.prunePicks()
 		return
 	}
 	a.listing.Set(true)
@@ -775,10 +824,14 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 			l.setData(it, d)
 		} else {
 			l.items[d.ID] = newItem(lib, d)
+			l.addTags(d.Tags, 1)
 		}
 	}
 	for _, id := range ch.Removed {
-		delete(l.items, id)
+		if it := l.items[id]; it != nil {
+			l.addTags(it.Data.Peek().Tags, -1)
+			delete(l.items, id)
+		}
 	}
 	// 一覧の順を問い合わせ直すまで待たずに、消えた項目をすぐ外す
 	if len(ch.Removed) > 0 && a.where.Peek().Lib == lib {

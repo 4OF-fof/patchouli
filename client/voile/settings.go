@@ -24,6 +24,8 @@ type State struct {
 	Detail      bool       `json:"detail"`
 	Sidebar     bool       `json:"sidebar"`
 	LastLibrary string     `json:"lastLibrary"`
+	// Pins はライブラリの ID ごとのサイドバーのピン留め。保存するときは秘匿ライブラリの分を外す
+	Pins map[string][]Pin `json:"pins,omitempty"`
 }
 
 func defaultState() State {

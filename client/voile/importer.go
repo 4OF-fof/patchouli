@@ -84,7 +84,7 @@ func (a *App) dropArea(el ui.Element) {
 	})
 }
 
-// folderDrop はサイドバーのフォルダの行で、カードとファイルのドロップを受ける。
+// folderDrop はピン留めのフォルダの行とフォルダのカードで、カードとファイルのドロップを受ける。
 func (a *App) folderDrop(el ui.Element, lib, folder string, over *ui.Signal[bool]) {
 	el.OnFileDragOver(func(on bool) { over.Set(on) }).
 		OnFileDrop(func(files []string) {
