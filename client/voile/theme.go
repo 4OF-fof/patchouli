@@ -131,6 +131,7 @@ var (
 	springGlide = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.08}}
 	springFly   = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.06}}
 	fadeQuick   = ui.Animation{Duration: 90 * time.Millisecond, Ease: ui.EaseOut}
+	fadePage    = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseInOut}
 )
 
 // 出入りと入れ替わりの動き。新しい部品もここから選んで付ける。
@@ -139,9 +140,9 @@ var (
 	faceMotion = ui.Animate(&ui.Transition{Animation: springLift})
 	// fadeSwap は同じ場所で入れ替わる中身
 	fadeSwap = s.Of(ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
-	// pageSwap は場所を移ったときのページ。前のページが消えてから次を出す。同じ親に並ぶ部品がすべて去るまで待つので、ページだけを入れた親に置く
-	pageSwap = s.Of(ui.Animate(&ui.Transition{
-		Animation: ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut}, ExitDuration: 70 * time.Millisecond, Opacity: true, AfterExits: true,
+	// pageSwap は場所を移ったときのページ。前のページを敷いたまま次を上に出し、覆い終えてから前を外す。前を薄くしながら出すと、地が透けて明滅する
+	pageSwap = s.Of(s.Background(cPaper), ui.Animate(&ui.Transition{
+		Animation: fadePage, ExitDelay: fadePage.Duration, ExitDuration: time.Millisecond, Opacity: true,
 	}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 	// popIn は 1 つずつ増えたり減ったりする札やボタン。残った部品は新しい場所へ滑る
 	popIn = s.Of(ui.Animate(&ui.Transition{Animation: springLift, Colors: true, Opacity: true, Pose: true, Position: true}),

@@ -227,6 +227,7 @@ func (a *App) grid() {
 			box.Set(ui.Rect{})
 		}
 	})
+	wrap.OnPointerMove(func(x, y float32) { a.menuAt.X, a.menuAt.Y = wrap.LocalToWindow(x, y) })
 	wrap.Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.gridKey(ev, lay.Peek()) }).
 		OnClick(func() {
 			if !swept {

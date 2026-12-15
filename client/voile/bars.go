@@ -89,10 +89,10 @@ func (a *App) toolbar() {
 	})
 }
 
-// headRow は帯の名前と、その後ろに続くもの。of が変わったらまとめて入れ替え、後ろの文字が長さの違う名前の上を滑らないようにする。
+// headRow は帯の名前と、その後ろに続くもの。of が変わったらまとめてすぐ入れ替え、後ろの文字が長さの違う名前の上を滑らないようにする。
 func headRow[K comparable](of func() K, view func(K)) {
 	ui.DynamicOn(of, func(k K) {
-		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(0), pageSwap).Children(func() { view(k) })
+		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { view(k) })
 	})
 }
 

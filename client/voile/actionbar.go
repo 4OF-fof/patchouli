@@ -74,11 +74,23 @@ func (a *App) openTags() {
 	if !at.Valid() {
 		at = a.gridEl
 	}
-	a.openTagsAt(at, items)
+	a.openTagsAt(tagAnchor{at, ui.SideTop}, items)
 }
 
-func (a *App) openTagsAt(at ui.Element, items []*Item) {
-	if !at.Valid() || len(items) == 0 {
+// openTagsHere は右クリックしたところにタグのポップオーバーを開く。
+func (a *App) openTagsHere(items []*Item) {
+	a.tagSpot.Set(a.menuAt)
+	a.openTagsAt(tagAnchor{a.tagSpotEl, ui.SideBottom}, items)
+}
+
+// tagAnchor はタグのポップオーバーを付ける部品と、そのどちら側に出すか。
+type tagAnchor struct {
+	el   ui.Element
+	side ui.Side
+}
+
+func (a *App) openTagsAt(at tagAnchor, items []*Item) {
+	if !at.el.Valid() || len(items) == 0 {
 		return
 	}
 	a.tagItems = items
@@ -88,14 +100,18 @@ func (a *App) openTagsAt(at ui.Element, items []*Item) {
 }
 
 func (a *App) tagPopover() {
-	ui.DynamicOn(a.tagAt.Get, func(at ui.Element) {
-		if !at.Valid() {
+	a.tagSpotEl = ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Width(1), s.Height(1), s.Dynamic(func() s.Attr {
+		p := a.tagSpot.Get()
+		return s.Of(s.Left(p.X), s.Top(p.Y))
+	}))
+	ui.DynamicOn(a.tagAt.Get, func(at tagAnchor) {
+		if !at.el.Valid() {
 			return
 		}
-		ui.Popover(at, a.tagOpen, func(panel ui.Element) {
-			panel.Label("タグを編集").Style(s.Width(280), s.Padding(8), s.Gap(2), popupIn(ui.SideTop))
+		ui.Popover(at.el, a.tagOpen, func(panel ui.Element) {
+			panel.Label("タグを編集").Style(s.Width(280), s.Padding(8), s.Gap(2), popupIn(at.side))
 			a.tagPanel(a.tagItems)
-		}, ui.Placement{Side: ui.SideTop, Offset: 8})
+		}, ui.Placement{Side: at.side, Offset: 8})
 	})
 }
 

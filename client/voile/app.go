@@ -325,13 +325,17 @@ type App struct {
 	searchEl *ui.TextInputElement
 	cellEls  map[string]ui.Element
 
-	undos    []undoStep
-	dlg      dialogs
-	busy     *ui.Signal[string]
-	tagOpen  *ui.Signal[bool]
-	tagAt    *ui.Signal[ui.Element]
-	tagItems []*Item
-	barTagEl ui.Element
+	undos     []undoStep
+	dlg       dialogs
+	busy      *ui.Signal[string]
+	tagOpen   *ui.Signal[bool]
+	tagAt     *ui.Signal[tagAnchor]
+	tagSpot   *ui.Signal[ui.Point]
+	tagSpotEl ui.Element
+	tagItems  []*Item
+	barTagEl  ui.Element
+	// menuAt は一覧の上のポインターの位置。右クリックはメニューが先に受け取り位置が届かないので、動くたびに覚えておき、メニューから開くものをここに出す
+	menuAt   ui.Point
 	dragging []*Item
 }
 
@@ -371,7 +375,8 @@ func newApp() *App {
 		dlg:          newDialogs(),
 		busy:         ui.NewSignal(""),
 		tagOpen:      ui.NewSignal(false),
-		tagAt:        ui.NewSignal(ui.Element{}),
+		tagAt:        ui.NewSignal(tagAnchor{}),
+		tagSpot:      ui.NewSignal(ui.Point{}),
 	}
 }
 

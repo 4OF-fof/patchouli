@@ -304,7 +304,7 @@ func (a *App) tagFact(items func() []*Item, tags func() []tally) {
 	fact("タグ", func() {
 		ui.Row().Style(factChips).Children(func() {
 			var add ui.Element
-			panel := func() { a.openTagsAt(add, items()) }
+			panel := func() { a.openTagsAt(tagAnchor{add, ui.SideTop}, items()) }
 			ui.For(marks, func(m mark) mark { return m }, func(m mark) {
 				if m.all {
 					ui.Row().Style(tagChip, popIn, s.Gap(2), s.Padding(0, 4, 0, 8)).Children(func() {

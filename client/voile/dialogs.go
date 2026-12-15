@@ -728,8 +728,4 @@ func (a *App) tagPanel(items []*Item) {
 			})
 		})
 	})
-	if len(items) > 1 {
-		ui.Box().Style(s.Height(1), s.Background(cLine), s.Margin(4, -12))
-		ui.Text("クリックするたびに、すべてへの追加とすべてからの削除を切り替えます。").Style(s.FontSize(fsTiny), s.TextColor(cMuted), s.Padding(4, 4, 0), s.LineHeight(1.5))
-	}
 }

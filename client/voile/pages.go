@@ -30,8 +30,9 @@ var (
 	indexKey = s.Of(s.Height(24), s.MinWidth(24), s.Padding(0, 6), s.Radius(rSm), center, s.FontSize(fsMeta), s.FontWeight(s.Medium),
 		s.TextColor(cInk2), pressFace)
 	tagSect = s.Of(s.Gap(2), s.Padding(14, 0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
-	tagCell = s.Of(rowC, s.Basis(0), s.Grow(1), s.MinWidth(0), s.Height(28), s.Gap(8), s.Padding(0, 8), s.Radius(rSm),
-		pressFace)
+	// tagSlot は格子の 1 列分の場所。幅は余白を除いて分け合うので、行の空きにも同じ余白を付けないと列がそろわない
+	tagSlot = s.Of(s.Basis(0), s.Grow(1), s.MinWidth(0), s.Padding(0, 8))
+	tagCell = s.Of(tagSlot, rowC, s.Height(28), s.Gap(8), s.Radius(rSm), pressFace)
 	tagMark = s.Of(s.Width(14), s.Height(14), s.NoShrink(true), center)
 	tagDot  = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.Background(cFaint))
 	// 押せる範囲は 24 角に広げ、並びの幅は点と同じ 14 に保つ
@@ -370,7 +371,7 @@ func (a *App) tagGrid(l *Lib, x tagIndex, letter string, tags []string, n int, o
 				a.tagCell(l, x, letter, t, open)
 			}
 			for range n - len(row) {
-				ui.Box().Style(s.Basis(0), s.Grow(1))
+				ui.Box().Style(tagSlot)
 			}
 		})
 		shown := func() string {
