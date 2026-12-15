@@ -20,6 +20,8 @@ use crate::library::api::{note_body, sync_note};
 const TEXT: &str = "body";
 /// 書き換えたノートができたときに、書く係を起こす。
 static WRITE_WAKE: Condvar = Condvar::new();
+/// .md への書き込みは 1 つずつ行う。重なると、どちらも書く前の本文を土台に混ぜるので、同じ変更が 2 重に入る。
+static WRITING: Mutex<()> = Mutex::new(());
 
 struct Note {
     core: Core,
@@ -130,7 +132,7 @@ pub fn call(
                 .doc
                 .transact()
                 .encode_state_as_update_v1(&StateVector::default());
-            Ok(json!({ "state": b64().encode(state), "peers": n.peers.len() }))
+            Ok(json!({ "state": b64().encode(state), "peers": n.peers.len(), "from": conn }))
         }
         "notes.update" => {
             let data = b64().decode(text(p, "update")?.trim()).map_err(|e| {
@@ -141,13 +143,7 @@ pub fn call(
             })?;
             {
                 let mut g = notes();
-                let n = g
-                    .as_mut()
-                    .and_then(|all| all.get_mut(&key))
-                    .filter(|n| n.peers.contains_key(&conn))
-                    .ok_or_else(|| {
-                        RpcError::new(code::INVALID, "notes.join で参加してから書き換えてください")
-                    })?;
+                let n = joined(&mut g, &key, conn)?;
                 n.doc
                     .transact_mut()
                     .apply_update(update)
@@ -164,6 +160,7 @@ pub fn call(
             Ok(Value::Null)
         }
         "notes.awareness" => {
+            joined(&mut notes(), &key, conn)?;
             core.emit(
                 event::NOTE_AWARENESS,
                 awareness(&id, conn, name, p.get("state").unwrap_or(&Value::Null)),
@@ -181,16 +178,51 @@ pub fn call(
     }
 }
 
-/// .md に書く。書いたあとのファイルの本文が doc と違えば（アプリの外の書き換えを混ぜたとき）、その差分を doc に当てて参加者に回す。
+/// conn が参加しているノート。
+fn joined<'a>(
+    all: &'a mut Option<HashMap<(String, String), Note>>,
+    key: &(String, String),
+    conn: u64,
+) -> Result<&'a mut Note, RpcError> {
+    all.as_mut()
+        .and_then(|all| all.get_mut(key))
+        .filter(|n| n.peers.contains_key(&conn))
+        .ok_or_else(|| RpcError::new(code::INVALID, "notes.join で参加してから操作してください"))
+}
+
+/// state の本文を to にする書き換えの更新。state を取ったあとに元の doc が変わっていても、その doc に当てられる。
+fn change_since(state: &[u8], to: &str) -> Result<Option<Vec<u8>>, String> {
+    let doc = Doc::with_options(Options {
+        offset_kind: OffsetKind::Utf16,
+        ..Options::default()
+    });
+    apply(&doc, state)?;
+    Ok(apply_diff(&doc, to))
+}
+
+fn apply(doc: &Doc, update: &[u8]) -> Result<(), String> {
+    let update = Update::decode_v1(update).map_err(|e| e.to_string())?;
+    doc.transact_mut()
+        .apply_update(update)
+        .map_err(|e| e.to_string())
+}
+
+/// .md に書く。書いたあとのファイルの本文が送った本文と違えば（アプリの外の書き換えを混ぜたとき）、その差分を doc に当てて参加者に回す。
 /// doc が変わっていなければ書かずにファイルを読み、ほかが書いた分を取り込む。
+/// 書いている間も更新は届くので、doc をファイルの本文に合わせるのではなく、書き始めたときの本文との差分だけを混ぜる。
 fn write(key: &(String, String)) {
-    let (core, written, body) = {
+    let _one = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let (core, written, body, state) = {
         let mut g = notes();
         let Some(n) = g.as_mut().and_then(|all| all.get_mut(key)) else {
             return;
         };
         n.dirty = None;
-        (n.core.clone(), n.written.clone(), body_of(&n.doc))
+        let state = n
+            .doc
+            .transact()
+            .encode_state_as_update_v1(&StateVector::default());
+        (n.core.clone(), n.written.clone(), body_of(&n.doc), state)
     };
     let file = if body == written {
         note_body(&core, key.1.clone())
@@ -210,13 +242,23 @@ fn write(key: &(String, String)) {
             return;
         }
     };
-    let update = {
+    let merged = change_since(&state, &file).and_then(|update| {
         let mut g = notes();
         let Some(n) = g.as_mut().and_then(|all| all.get_mut(key)) else {
-            return;
+            return Ok(None);
         };
-        n.written.clone_from(&file);
-        apply_diff(&n.doc, &file)
+        if let Some(u) = &update {
+            apply(&n.doc, u)?;
+        }
+        n.written = file;
+        Ok(update)
+    });
+    let update = match merged {
+        Ok(u) => u,
+        Err(e) => {
+            log::warn!("ノートにファイルの変更を混ぜられない: {e}");
+            return;
+        }
     };
     if let Some(u) = update {
         core.emit(
@@ -311,7 +353,10 @@ fn leave(conn: u64, key: &(String, String)) {
     );
     if last {
         write(key);
-        if let Some(all) = notes().as_mut() {
+        // 書いている間に参加したアプリがいれば持ち続ける
+        if let Some(all) = notes().as_mut()
+            && all.get(key).is_some_and(|n| n.peers.is_empty())
+        {
             all.remove(key);
         }
     }
