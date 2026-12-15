@@ -232,7 +232,7 @@ for (const it of spec.items) {
   if (it.media === 'note') {
     const file = path.join(dir, `${it.name}.md`)
     fs.writeFileSync(file, markdown(it))
-    fs.writeFileSync(`${file}.meta`, json({ [ID_KEY]: it.id, ...addedMeta(it.added) }))
+    fs.writeFileSync(`${file}.meta`, json({ [ID_KEY]: it.id, ...addedMeta(it.added), custom: it.custom }))
     touched.push({ file, moved: it.moved }, { file: `${file}.meta`, moved: it.moved })
     continue
   }
@@ -240,7 +240,8 @@ for (const it of spec.items) {
   fileBy.set(it.name, file)
   const meta = `${file}.meta`
   const url = it.media !== 'link' && it.url ? { url: it.url } : {}
-  fs.writeFileSync(meta, json({ [ID_KEY]: it.id, ...addedMeta(it.added), tags: it.tags, memo: it.memo, ...url }))
+  const own = { tags: it.tags, memo: it.memo, ...url, custom: it.custom }
+  fs.writeFileSync(meta, json({ [ID_KEY]: it.id, ...addedMeta(it.added), ...own }))
   touched.push({ file, moved: it.moved }, { file: meta, moved: it.moved })
   if (it.customThumb) {
     const out = path.join(state, 'thumbnails', `${it.id}.png`)

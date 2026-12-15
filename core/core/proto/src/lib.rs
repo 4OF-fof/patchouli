@@ -141,14 +141,19 @@ pub fn known_permissions(list: &[String]) -> Vec<String> {
 /// ほかの口へはコアが取り除いてから送る。場所を返すときはこの名前の欄に入れる。
 pub const PATH_KEYS: [&str; 4] = ["filePath", "thumbPath", "standardThumbPath", "rootPath"];
 
-/// v の中の PATH_KEYS の欄をすべて取り除く。
+/// 項目の、アプリごとの値を入れる欄。
+pub const CUSTOM_KEY: &str = "custom";
+
+/// v の中の PATH_KEYS の欄をすべて取り除く。アプリごとの値はアプリが書いたままを渡す。
 pub fn strip_paths(v: &mut Value) {
     match v {
         Value::Object(m) => {
             for k in PATH_KEYS {
                 m.remove(k);
             }
-            m.values_mut().for_each(strip_paths);
+            m.iter_mut()
+                .filter(|(k, _)| *k != CUSTOM_KEY)
+                .for_each(|(_, v)| strip_paths(v));
         }
         Value::Array(a) => a.iter_mut().for_each(strip_paths),
         _ => {}

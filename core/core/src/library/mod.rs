@@ -26,6 +26,7 @@ use serde_json::{Map, Value, json};
 use cache::{Cache, Row, Sig};
 pub use folder::StoredFolder;
 use orphan::Orphan;
+use patchouli_proto::CUSTOM_KEY;
 
 use crate::background::{Kind, Policy, Scene};
 use crate::plugin::{Fit, FormatInfo, IconSet, Media, Registry};
@@ -100,6 +101,9 @@ pub struct StoredItem {
     /// ライブラリに追加した日時（RFC 3339）。記録を始める前に追加したものは None
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub added: Option<String>,
+    /// アプリごとの値。名前空間 → キー → 値
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub custom: Map<String, Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -285,6 +289,41 @@ impl ListDiff {
     }
 }
 
+/// アプリごとの値の書き換え。space はアプリの名前空間で、values にあるキーだけを書き、null のキーは消す。
+#[derive(Debug, Clone, Deserialize)]
+pub struct CustomPatch {
+    pub space: String,
+    pub values: Map<String, Value>,
+}
+
+impl CustomPatch {
+    fn apply(&self, m: &mut Map<String, Value>) {
+        let mut all = custom_of(m);
+        let mut own = all
+            .get(&self.space)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        for (k, v) in &self.values {
+            if v.is_null() {
+                own.remove(k);
+            } else {
+                own.insert(k.clone(), v.clone());
+            }
+        }
+        if own.is_empty() {
+            all.remove(&self.space);
+        } else {
+            all.insert(self.space.clone(), Value::Object(own));
+        }
+        if all.is_empty() {
+            m.remove(CUSTOM_KEY);
+        } else {
+            m.insert(CUSTOM_KEY.into(), Value::Object(all));
+        }
+    }
+}
+
 #[derive(Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ItemPatch {
@@ -294,6 +333,7 @@ pub struct ItemPatch {
     /// 空にすると URL を消す。.url のショートカットは中身のリンク先を書き換える
     pub url: Option<String>,
     pub body: Option<String>,
+    pub custom: Option<CustomPatch>,
 }
 
 impl ItemPatch {
@@ -991,6 +1031,7 @@ impl Library {
             links: Vec::new(),
             mtime: sig.file(),
             added: r.added,
+            custom: r.custom,
             width: None,
             height: None,
             file: path.to_owned(),
@@ -1025,6 +1066,7 @@ impl Library {
         let it = &mut row.item;
         (it.tags, it.memo, it.url, it.aliases) = (r.tags, r.memo, r.url, r.aliases);
         it.added = r.added;
+        it.custom = r.custom;
         it.set_body(r.body);
         row.saved = true;
         row.sig = Sig::of(&path);
@@ -1168,6 +1210,7 @@ impl Library {
                 memo: None,
                 url: None,
                 body: None,
+                custom: patch.custom.clone(),
             };
             &stripped
         } else {
@@ -1664,6 +1707,7 @@ impl Library {
             links: Vec::new(),
             mtime: mtime_of(&path),
             added: added_of(&m),
+            custom: Map::new(),
             width: None,
             height: None,
             file: path.clone(),
@@ -1957,6 +2001,13 @@ fn added_of(m: &Map<String, Value>) -> Option<String> {
     m.get(ADDED_KEY).and_then(Value::as_str).map(str::to_owned)
 }
 
+fn custom_of(m: &Map<String, Value>) -> Map<String, Value> {
+    m.get(CUSTOM_KEY)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default()
+}
+
 /// ID は、ノートも素材も .meta に書く。追加した日時を返す。
 fn write_id(path: &Path, id: &str) -> Result<Option<String>, String> {
     let meta = meta_path(path);
@@ -2171,6 +2222,7 @@ struct Read {
     aliases: Option<Vec<String>>,
     body: Option<String>,
     added: Option<String>,
+    custom: Map<String, Value>,
     /// 削除の印があるか
     deleted: bool,
 }
@@ -2238,6 +2290,7 @@ fn read_note(path: &Path) -> Result<Read, String> {
         aliases: Some(list("aliases")?.unwrap_or_default()),
         body: Some(parts.body.trim_start_matches(['\r', '\n']).to_owned()),
         added: added_of(&m),
+        custom: custom_of(&m),
         deleted: trash::deleted_at(&m).is_some(),
     })
 }
@@ -2268,6 +2321,7 @@ fn read_asset(path: &Path) -> Result<Read, String> {
         aliases: None,
         body: None,
         added: added_of(&m),
+        custom: custom_of(&m),
         deleted: trash::deleted_at(&m).is_some(),
     })
 }
@@ -2281,6 +2335,9 @@ fn save_note(path: &Path, id: &str, patch: &ItemPatch, front: &[String]) -> Resu
     let old = read_json(&meta)?;
     let mut m = old.clone().unwrap_or_default();
     put_id(&mut m, id);
+    if let Some(c) = &patch.custom {
+        c.apply(&mut m);
+    }
     let mut head = parts.front.unwrap_or_default().to_owned();
     let mut put = |key: &str, value: Option<Value>| {
         head = note::remove_key(&head, key);
@@ -2341,6 +2398,9 @@ fn save_asset(path: &Path, id: &str, patch: &ItemPatch) -> Result<(), String> {
     let meta = meta_path(path);
     let mut m = read_json(&meta)?.unwrap_or_default();
     put_id(&mut m, id);
+    if let Some(c) = &patch.custom {
+        c.apply(&mut m);
+    }
     if let Some(d) = &patch.tags {
         let tags = d.apply(strings(m.get("tags")));
         m.insert("tags".into(), json!(tags));

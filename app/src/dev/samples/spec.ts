@@ -110,6 +110,8 @@ export type SpecItem = Omit<Item, 'media' | 'excerpt' | 'links'> & {
   copyOf?: string
   /** 何日前に追加したか。追加した日時の記録がない見本にはない */
   added?: number
+  /** アプリごとの値。名前空間 → キー → 値 */
+  custom?: Record<string, Record<string, unknown>>
 }
 
 /** フォルダの素材。files はパス → 中身の文字列か、写す素材の名前 */
@@ -750,6 +752,12 @@ const PINNED_ITEMS = ['ref-a', 'IMG_3316']
 /** 追加した日時の記録がないもの */
 const UNDATED = ['ref-a', 'ref-b']
 
+/** アプリごとの値を持つ項目の名前 → 名前空間 → 値 */
+const CUSTOMS: Record<string, SpecItem['custom']> = {
+  texture_paper: { 見本のアプリ: { rating: 4, checked: true } },
+  '配色メモ：秋の企画': { 見本のアプリ: { rating: 5 } },
+}
+
 // 素材は追加したときから変わらず、ノートは追加したあとに書き直す
 const addedOf = (media: Media, moved: number) => (media === 'note' ? moved + 14 : moved)
 
@@ -824,6 +832,7 @@ export function sampleSpec(): Spec {
       ...(sec && { sec }),
       ...(media === 'audio' && JACKETS.includes(it.name) && { jacket: true }),
       ...(!UNDATED.includes(it.name) && { added: addedOf(media, it.moved) }),
+      ...(CUSTOMS[it.name] && { custom: CUSTOMS[it.name] }),
       ...(CUSTOM_THUMBS.includes(it.name) && { customThumb: true, ratio: 1 }),
       ...(media === 'link' && { link: LINKS[it.name] }),
       ...(media === 'archive' && { archive: ARCHIVES[it.name] }),

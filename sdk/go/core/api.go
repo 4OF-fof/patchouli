@@ -52,6 +52,9 @@ type Item struct {
 	WaveThumb         bool     `json:"waveThumb"`
 	Fit               string   `json:"fit"`
 	Media             string   `json:"media"`
+
+	// 名前空間ごとのアプリの値。使う名前空間だけをアプリの型に読む
+	Custom map[string]json.RawMessage `json:"custom"`
 }
 
 type Row struct {

@@ -24,6 +24,12 @@ impl Who {
     pub fn window(&self) -> bool {
         self.kind == ClientKind::Window
     }
+
+    /// 項目の custom の名前空間。アプリはアプリ名、ほかの口は key をそのまま使う。
+    /// 拡張機能は名前を自由に名乗れるので、name からは決めない。
+    pub fn space(&self) -> &str {
+        self.key.strip_prefix("app:").unwrap_or(&self.key)
+    }
 }
 
 #[derive(Default)]

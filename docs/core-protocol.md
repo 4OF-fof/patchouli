@@ -90,6 +90,9 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 | `width`・`height` | 大きさがわかるときだけ |
 | `filePath`・`thumb`・`thumbPath`・`standardThumb`・`standardThumbPath` | 中身の場所とサムネイルの版（「中身の読み方」） |
 | `waveThumb`・`customThumb`・`fit`・`media`・`print` | サムネイルの作り方と出し方。あるときだけ |
+| `custom` | アプリごとの値（`{ <名前空間>: { <キー>: <値> } }`）。あるときだけ |
+
+`custom` はアプリが項目に自由な値を付ける欄で、素材もノートも `.meta` に書く。どのアプリからも読め、書けるのは自分の名前空間だけ。名前空間は接続から決まり、アプリは hello の `name`、拡張機能は `extension:<ID>`、CLI は `cli` になる。`items.update` の `custom` に `{ <キー>: <値> }` を送ると、送ったキーだけを書き換える。値が `null` のキーは消す。
 
 フォルダも、`items.snapshot`・`folders.list`（`{ folders }`）・`folders.create`・`library.changed` のどれも同じ形 `{ id, name, parent, dir, mtime }` で返す。`parent` は親のフォルダの ID（ライブラリの直下なら `null`）、`dir` はディスクの場所。道筋と、中にある項目の数は返さないので、アプリが `parent` と項目の `folder` から出す。
 

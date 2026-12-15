@@ -747,7 +747,7 @@ pub const OPS: &[Op] = &[
         cli: &["update"],
         permission: "item.write",
         reach: Reach::Library,
-        summary: "タグ・別名・メモ・URL を変更。タグと別名は足す・外すで送ります",
+        summary: "タグ・別名・メモ・URL・アプリごとの値を変更。タグと別名は足す・外すで送ります",
         params: &[
             IDS,
             opt("addTags", "add-tag", Kind::List, "付けるタグ"),
@@ -765,6 +765,12 @@ pub const OPS: &[Op] = &[
                 "url",
                 Kind::Str,
                 "URL。空にすると削除します。ショートカット（.url）は、リンク先を書き換えます",
+            ),
+            opt(
+                "custom",
+                "custom",
+                Kind::Json,
+                "アプリごとの値のオブジェクト。送ったキーだけを書き換え、値が null のキーは削除します",
             ),
         ],
     },

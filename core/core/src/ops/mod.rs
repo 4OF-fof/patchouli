@@ -15,14 +15,15 @@ use crate::library::cache::Rows;
 use crate::library::merge::Writer;
 use crate::library::trash::{self, Deleted};
 use crate::library::{
-    Changes, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder, shortcut,
+    Changes, CustomPatch, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder,
+    shortcut,
 };
 use crate::net::{self, Url};
 use crate::plugin::api::call;
 use crate::session::{self, Current, Session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
 use crate::{Core, settings};
-use patchouli_proto::{RpcError, code};
+use patchouli_proto::{CUSTOM_KEY, RpcError, code};
 
 const DOWNLOAD_LIMIT: u64 = 2 << 30;
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
@@ -59,13 +60,22 @@ fn failed(e: String) -> RpcError {
     RpcError::new(code::FAILED, e)
 }
 
+/// 操作を頼んできた口。
+#[derive(Clone, Copy)]
+pub struct Caller<'a> {
+    pub conn: u64,
+    /// ノートの同時編集で、ほかの参加者に見せる名前
+    pub name: &'a str,
+    /// 項目の custom の名前空間
+    pub space: &'a str,
+}
+
 /// 口から受けた操作。権限とライブラリを見せてよいかは呼ぶ側が確かめる。
-/// library は操作するライブラリの ID で、開いていなければ CLOSED で断る。conn は頼んできた接続、name はそのアプリの名前で、ノートの同時編集に使う。
+/// library は操作するライブラリの ID で、開いていなければ CLOSED で断る。
 pub fn run(
     core: &Core,
     library: Option<&str>,
-    conn: u64,
-    name: &str,
+    by: Caller,
     method: &str,
     p: &Value,
 ) -> Result<Value, RpcError> {
@@ -97,17 +107,17 @@ pub fn run(
     })?;
     match method {
         "notes.join" | "notes.update" | "notes.awareness" | "notes.leave" => {
-            crate::notes::call(&at, conn, name, method, p)
+            crate::notes::call(&at, by.conn, by.name, method, p)
         }
         "work.request" => {
             let high = opt_text(p, "priority").is_none_or(|x| x == "high");
-            crate::work::request(&at, conn, &texts(p, "ids"), high);
+            crate::work::request(&at, by.conn, &texts(p, "ids"), high);
             Ok(Value::Null)
         }
         "work.snapshot" => Ok(crate::work::snapshot(&at)),
         _ => {
             let purge = p.get("purgeTrashed").and_then(Value::as_bool) == Some(true);
-            let (r, names) = trash::asking(purge, || library_op(&at, method, p));
+            let (r, names) = trash::asking(purge, || library_op(&at, by.space, method, p));
             match r {
                 Err(e) if !names.is_empty() => Err(RpcError {
                     code: code::CONFIRM,
@@ -138,8 +148,8 @@ fn each(p: &Value, mut f: impl FnMut(&Value) -> Result<Value, String>) -> Result
     Ok(json!(out))
 }
 
-/// 1 つのライブラリの操作。core はそのライブラリに絞ったもの。
-fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
+/// 1 つのライブラリの操作。core はそのライブラリに絞ったもの。space は頼んできた口の、項目の custom の名前空間。
+fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value, String> {
     use crate::library::api as lib;
     match method {
         "library.open" | "library.info" => library_info(core),
@@ -279,7 +289,7 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                     }
                 }
             }
-            each(p, |one| exec(core, method, one))
+            each(p, |one| exec(core, space, method, one))
         }
         "folders.move" => {
             let id = text(p, "id")?;
@@ -296,7 +306,7 @@ fn library_op(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             }
             Ok(Value::Null)
         }
-        _ => exec(core, method, p),
+        _ => exec(core, space, method, p),
     }
 }
 
@@ -349,7 +359,7 @@ impl At<'_> {
 }
 
 /// 操作する。core は 1 つのライブラリに絞ったもの。
-fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
+fn exec(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value, String> {
     let owned = At::of(core)?;
     let cur = owned.as_ref();
     match method {
@@ -396,7 +406,7 @@ fn exec(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             };
             write_note(core, cur, &id, &format!("{body}{sep}{add}"))
         }
-        "items.update" => update(core, cur, p),
+        "items.update" => update(core, cur, space, p),
         "items.rename" => rename(core, cur, p),
         "items.move" => {
             let id = text(p, "id")?;
@@ -1156,7 +1166,18 @@ fn diff(p: &Value, add: &str, remove: &str) -> Option<ListDiff> {
     (!add.is_empty() || !remove.is_empty()).then_some(ListDiff { add, remove })
 }
 
-fn update(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
+fn custom(p: &Value, space: &str) -> Result<Option<CustomPatch>, String> {
+    match p.get(CUSTOM_KEY) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(m)) => Ok(Some(CustomPatch {
+            space: space.to_owned(),
+            values: m.clone(),
+        })),
+        Some(_) => Err("「custom」にはオブジェクトを指定してください".into()),
+    }
+}
+
+fn update(core: &Core, cur: At, space: &str, p: &Value) -> Result<Value, String> {
     let id = text(p, "id")?;
     let patch = ItemPatch {
         tags: diff(p, "addTags", "removeTags"),
@@ -1164,6 +1185,7 @@ fn update(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         memo: opt_text(p, "memo"),
         url: opt_text(p, "url"),
         body: None,
+        custom: custom(p, space)?,
     };
     let (conflict, it) = with(cur, |l| {
         let conflict = l.save_item(&id, &patch)?;

@@ -433,7 +433,12 @@ fn dispatch(
                 Some(lib) => Some(hold(core, hub, &who, lib)?),
                 None => None,
             };
-            patchouli_core::ops::run(core, library.as_deref(), conn.id, &who.name, method, p)
+            let by = patchouli_core::ops::Caller {
+                conn: conn.id,
+                name: &who.name,
+                space: who.space(),
+            };
+            patchouli_core::ops::run(core, library.as_deref(), by, method, p)
         }
     };
     if out.is_ok() && is_change(op) {
