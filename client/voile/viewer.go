@@ -84,11 +84,11 @@ func (a *App) step(d int) {
 const padMediaTop, padMediaX, padMediaBottom = 8, 64, 24
 
 type viewerState struct {
-	player *ui.Signal[*ui.VideoPlayer]
+	player *ui.VideoPlayer
 }
 
 func (a *App) viewerLayer() {
-	vs := &viewerState{player: ui.NewSignal[*ui.VideoPlayer](nil)}
+	vs := &viewerState{}
 	bar := ui.Current().TitleBar()
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) })
 	root.Children(func() {
@@ -180,7 +180,7 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 	case ui.KeyRight:
 		a.step(1)
 	case ui.KeySpace:
-		if p := vs.player.Peek(); p != nil {
+		if p := vs.player; p != nil {
 			togglePlay(p)
 		} else {
 			a.closeViewer()
@@ -189,7 +189,7 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 		a.detail.Set(!a.detail.Peek())
 		a.persist()
 	case ui.KeyJ, ui.KeyL:
-		if p := vs.player.Peek(); p != nil {
+		if p := vs.player; p != nil {
 			d := 5 * time.Second
 			if ev.Key == ui.KeyJ {
 				d = -d
@@ -199,7 +199,7 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 			return false
 		}
 	case ui.KeyM:
-		if p := vs.player.Peek(); p != nil {
+		if p := vs.player; p != nil {
 			p.SetMuted(!p.Muted())
 		} else {
 			return false
@@ -316,11 +316,11 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 		})
 		return
 	}
-	vs.player.Set(p)
+	vs.player = p
 	ui.OnCleanup(func() {
 		p.Close()
-		if vs.player.Peek() == p {
-			vs.player.Set(nil)
+		if vs.player == p {
+			vs.player = nil
 		}
 	})
 	audio := kindOf(d) == KindAudio
@@ -339,10 +339,10 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 }
 
 func (a *App) transport(p *ui.VideoPlayer) {
-	seek := ui.NewSignal(0.0)
-	ui.Effect(func() { seek.Set(p.Position().Seconds()) })
-	ui.Effect(func() {
-		if v := seek.Get(); ui.Untrack(func() bool { return math.Abs(v-p.Position().Seconds()) > 0.3 }) {
+	seek := ui.NewSignal(p.Position().Seconds())
+	ui.Watch(func() float64 { return p.Position().Seconds() }, func(v, _ float64) { seek.Set(v) })
+	ui.Watch(seek.Get, func(v, _ float64) {
+		if math.Abs(v-p.Position().Seconds()) > 0.3 {
 			p.Seek(time.Duration(v * float64(time.Second)))
 		}
 	})
