@@ -249,14 +249,7 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
         .permissions
         .clone()
         .unwrap_or_else(|| PERMISSIONS.iter().map(|s| (*s).to_owned()).collect());
-    let mut default = h.library.clone();
-    // CLI は、指定がなければ設定の既定のライブラリを使う。使うので、許可も求める
-    if default.is_none() && who.key == CLI {
-        default = patchouli_core::settings::remote(core)
-            .map_err(fail)?
-            .library;
-    }
-    let wanted = match (wanted, &default) {
+    let wanted = match (wanted, &h.library) {
         (Some(mut w), Some(d)) if !w.is_empty() && !w.contains(d) => {
             w.push(d.clone());
             Some(w)
@@ -275,7 +268,7 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
     {
         let mut st = conn.state();
         st.who = Some(who);
-        st.library = default;
+        st.library = h.library;
         st.paths = h.paths;
     }
     hub.to_windows(patchouli_proto::event::CLIENTS_CHANGED, Value::Null);
@@ -352,12 +345,10 @@ fn dispatch(
             .map(str::to_owned)
             .or_else(|| conn.state().library.clone())
             .ok_or_else(|| {
-                let m = if who.key == CLI {
-                    "操作するライブラリが決まっていません。コアの窓の「アプリ」で CLI の既定のライブラリを選ぶか、--library で指定してください。"
-                } else {
-                    "params の library で、操作するライブラリを指定してください"
-                };
-                RpcError::new(code::INVALID, m)
+                RpcError::new(
+                    code::INVALID,
+                    "params の library で、操作するライブラリを指定してください",
+                )
             })?;
         if !who.window() && !grants::sees(&who.key, &id) {
             return Err(RpcError::new(

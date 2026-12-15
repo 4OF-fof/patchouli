@@ -557,8 +557,6 @@ pub struct Status {
     host: &'static str,
     skills: Vec<SkillPlace>,
     extensions: Vec<String>,
-    /// CLI の既定のライブラリの ID
-    library: Option<String>,
 }
 
 /// コアの窓の「設定」に出す、CLI・skill・拡張機能の登録の様子。
@@ -587,7 +585,6 @@ pub fn status(core: &Core) -> Result<Status, String> {
         host: HOST,
         skills,
         extensions: r.extensions,
-        library: r.library,
     })
 }
 

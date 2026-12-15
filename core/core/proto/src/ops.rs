@@ -968,6 +968,9 @@ pub fn usage(command: &str, op: &Op) -> String {
             s.push_str(&format!(" [--{}{v}]{more}", p.flag));
         }
     }
+    if op.reach == Reach::Library {
+        s.push_str(" --library <ID か名前>");
+    }
     s
 }
 

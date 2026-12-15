@@ -84,7 +84,7 @@ fn help(words: &[String]) {
         return;
     }
     println!("Patchouli の CLI {VERSION}\n");
-    println!("使い方: {COMMAND} <コマンド> [引数] [--library <ID か名前>] [--json]\n");
+    println!("使い方: {COMMAND} <コマンド> [引数] --library <ID か名前> [--json]\n");
     println!(
         "Patchouli のコアに接続して、ライブラリを操作します。コアが起動していなければ起動します。"
     );
@@ -92,7 +92,7 @@ fn help(words: &[String]) {
         "初めて接続するときと、まだ許可していないライブラリを指定したときは、Patchouli のウィンドウで許可を求め、許可されるまで待ちます。"
     );
     println!(
-        "--library を指定しなければ、CLI の既定のライブラリを操作します。名前で指定できるのは、許可済みのライブラリのみです。"
+        "ライブラリを操作するコマンドには、--library が必要です。名前で指定できるのは、許可済みのライブラリのみです。"
     );
     println!(
         "--json を付けると、結果を JSON で表示します。テキストを受け取るオプションに「-」を渡すと、標準入力から読み込みます。\n"
@@ -211,7 +211,7 @@ fn parse(op: &Op, rest: &[&str]) -> Result<Map<String, Value>, String> {
     Ok(m)
 }
 
-/// どのコマンドにも付けられる --library を抜き出す。
+/// どの位置にも書ける --library を抜き出す。
 fn take_library(args: Vec<&str>) -> Result<(Vec<&str>, Option<&str>), String> {
     let mut rest = Vec::new();
     let mut library = None;
@@ -268,7 +268,6 @@ fn call(op: &Op, mut params: Map<String, Value>, library: Option<&str>) -> Resul
     let client = connect(|_| {}).map_err(|e| e.message)?;
     // window.show は hello の前でも受け付けるので、名乗らずに送る
     if op.method != WINDOW_SHOW {
-        let library = library.filter(|_| op.reach == Reach::Library);
         let mut hello = json!({
             "client": ClientKind::Cli,
             "protocol": protocol_text(),
@@ -323,7 +322,13 @@ fn run(args: &[String]) -> ExitCode {
         help(&op.cli.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
         return ExitCode::SUCCESS;
     }
-    let params = match parse(op, rest) {
+    let library = library.filter(|_| op.reach == Reach::Library);
+    let params = if op.reach == Reach::Library && library.is_none() {
+        Err("--library を指定してください".to_owned())
+    } else {
+        parse(op, rest)
+    };
+    let params = match params {
         Ok(p) => p,
         Err(e) => {
             eprintln!("{e}\n使い方: {}", ops::usage(COMMAND, op));

@@ -8,7 +8,7 @@ description: 素材とノートを管理するアプリ Patchouli のライブ�
 `{{command}}` で Patchouli のライブラリを操作する。コアが動いていなければ起動してから操作する。
 
 - 初回接続時と、まだ許可していないライブラリを指定したときは、コアの窓に接続の許可の確認が出るため、ユーザーが許可するまで待機する。
-- 操作対象は、コアの設定で決めた既定のライブラリ。ほかのライブラリは `--library <ID か名前>` で指定する。指定できるライブラリは `{{command}} libraries` で確認する。
+- 操作対象のライブラリは毎回 `--library <ID か名前>` で指定する。指定できるライブラリは `{{command}} libraries` で確認する。どのライブラリか決められない場合はユーザーに確認する。
 - 指定したライブラリを操作できない場合（許可されない・秘匿ライブラリのパスワードを入力されないなど）はユーザーに伝え、指示なしに別のライブラリを指定して操作を続けない。
 - 標準の出力形式は人間向けのテキスト表示。プログラムから結果を読み取る場合は `--json` を付けて JSON で取得する。
 - 素材とノートは ID で指定する。ID は `list` や `show` で確認できる。
@@ -19,10 +19,11 @@ description: 素材とノートを管理するアプリ Patchouli のライブ�
 ## 使用例
 
 ```sh
-{{command}} list 夕焼け --tag 風景 --json
-{{command}} note create 打ち合わせメモ --folder <フォルダの ID> --body -
-{{command}} import ./photos --folder <フォルダの ID> --tag 参考
-{{command}} update <ID> --add-tag 採用 --remove-tag 候補
+{{command}} libraries
+{{command}} list 夕焼け --tag 風景 --library 素材 --json
+{{command}} note create 打ち合わせメモ --folder <フォルダの ID> --body - --library 素材
+{{command}} import ./photos --folder <フォルダの ID> --tag 参考 --library 素材
+{{command}} update <ID> --add-tag 採用 --remove-tag 候補 --library 素材
 ```
 
 ## コマンド一覧

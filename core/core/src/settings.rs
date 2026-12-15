@@ -332,9 +332,6 @@ pub struct Remote {
     /// CLI を PATH に登録したか
     #[serde(default)]
     pub path: bool,
-    /// CLI が --library を付けずに操作するライブラリの ID
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub library: Option<String>,
 }
 
 /// 保存してある外からの口の設定。許した権限のうち、知らない名前は落とす。

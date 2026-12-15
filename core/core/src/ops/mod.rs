@@ -83,7 +83,6 @@ pub fn run(
         .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("操作「{method}」は存在しません")))?;
     if op.reach == patchouli_proto::ops::Reach::Outside {
         return match method {
-            "libraries.list" => known_libraries(core).map_err(failed),
             "settings.get" => settings::core_settings(core)
                 .and_then(|s| serde_json::to_value(s).map_err(|e| e.to_string()))
                 .map_err(failed),
@@ -748,24 +747,6 @@ fn changed(core: &Core, items: Vec<StoredItem>, removed: Vec<String>) {
             ..Changes::default()
         },
     );
-}
-
-/// 覚えているライブラリ。許可で見せる範囲を絞るのは呼ぶ側。
-fn known_libraries(core: &Core) -> Result<Value, String> {
-    let default = settings::remote(core)?.library;
-    let list: Vec<Value> = crate::library::api::known(core)?
-        .into_iter()
-        .map(|l| {
-            json!({
-                "default": default.as_deref() == Some(l.id.as_str()),
-                "id": l.id,
-                "name": l.name,
-                "open": l.open,
-                "secret": l.secret,
-            })
-        })
-        .collect();
-    Ok(json!(list))
 }
 
 fn info(cur: At) -> Result<Value, String> {
