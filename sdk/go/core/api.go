@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 )
 
 const Protocol = "1.0"
@@ -246,4 +247,9 @@ func ContentURL(base, library, id, part, version string) string {
 		u += "?v=" + url.QueryEscape(version)
 	}
 	return u
+}
+
+// ArchiveThumbURL はアーカイブ id の中の path のサムネイルの URL。コアは「+」を空白に戻さないので %20 で渡す。
+func ArchiveThumbURL(base, library, id, path, version string) string {
+	return ContentURL(base, library, id, "archive", version) + "&path=" + strings.ReplaceAll(url.QueryEscape(path), "+", "%20")
 }

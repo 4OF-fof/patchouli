@@ -123,14 +123,15 @@ func (a *App) cellFly(id string) *ui.Transition {
 }
 
 // cardFly はカードの動き。並べ直したカードは一覧の枠の中を前の位置から動き、lift のあいだにビューアと行き来するカードは枠の外へ浮いて飛ぶ。
-func (a *App) cardFly(id string, lift *ui.Signal[bool]) s.Attr {
+// free はビューアが項目を出していない間か。
+func (a *App) cardFly(id string, free func() bool, lift *ui.Signal[bool]) s.Attr {
 	of := a.orderOf.Peek()
 	fly := ui.Animate(a.cellFly(id))
 	move := ui.Animate(&ui.Transition{Animation: springFly, Match: flyKey{of, id}})
 	rest := ui.Animate(&ui.Transition{Animation: springFly, Match: restKey{of, id}})
 	return s.Dynamic(func() s.Attr {
 		switch {
-		case !a.cardsFly.Get():
+		case !free():
 			return rest
 		case lift.Get():
 			return fly
@@ -390,7 +391,7 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 	}
 	el.Children(func() {
 		ui.Show(func() bool { return a.viewer.Get() != it.ID }, func() {
-			ui.Box().Style(mediaClip, a.cardFly(it.ID, lift), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
+			ui.Box().Style(mediaClip, a.cardFly(it.ID, a.cardsFly.Get, lift), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
 				Children(func() {
 					a.thumbView(it, max(p.w, h), ask)
 					a.hoverPlay(it, hovered)

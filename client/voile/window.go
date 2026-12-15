@@ -171,7 +171,7 @@ func (w *viewerWindow) key(ev ui.KeyEvent) bool {
 	if ev.Mods&(ui.Alt|ui.Cmd) != 0 {
 		return false
 	}
-	if w.vs.playerKey(ev) {
+	if w.vs.itemKey(ev) {
 		return true
 	}
 	switch ev.Key {

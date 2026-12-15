@@ -198,17 +198,20 @@ func (a *App) pageView(p page, live func() bool) {
 }
 
 func (a *App) message(icon *ui.SVG, head, body, action string, fn func()) {
-	ui.Column().Style(a.paneFill(), center).Children(func() {
-		ui.Column().Style(stateCard).Children(func() {
-			ui.Box().Style(stateIcon).Children(func() { ui.Icon(icon) })
-			ui.Text(head).Style(stateHead)
-			if body != "" {
-				ui.Text(body).Style(stateBody)
-			}
-			if action != "" {
-				ui.Row().Style(s.Padding(10, 0, 0)).Children(func() { ui.Button(action).OnClick(fn) })
-			}
-		})
+	ui.Column().Style(a.paneFill(), center).Children(func() { notice(icon, head, body, action, fn) })
+}
+
+// notice は項目の代わりに中央に出す案内。
+func notice(icon *ui.SVG, head, body, action string, fn func()) {
+	ui.Column().Style(stateCard).Children(func() {
+		ui.Box().Style(stateIcon).Children(func() { ui.Icon(icon) })
+		ui.Text(head).Style(stateHead)
+		if body != "" {
+			ui.Text(body).Style(stateBody)
+		}
+		if action != "" {
+			ui.Row().Style(s.Padding(10, 0, 0)).Children(func() { ui.Button(action).OnClick(fn) })
+		}
 	})
 }
 

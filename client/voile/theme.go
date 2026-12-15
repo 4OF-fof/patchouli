@@ -143,10 +143,8 @@ var (
 	faceMotion = ui.Animate(&ui.Transition{Animation: springLift})
 	// fadeSwap は同じ場所で入れ替わる中身
 	fadeSwap = s.Of(ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
-	// pageSwap は場所を移ったときのページ。前のページを敷いたまま次を上に出し、覆い終えてから前を外す。前を薄くしながら出すと、地が透けて明滅する
-	pageSwap = s.Of(s.Background(cPaper), ui.Animate(&ui.Transition{
-		Animation: fadePage, ExitDelay: fadePage.Duration, ExitDuration: time.Millisecond, Opacity: true,
-	}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+	// pageSwap は場所を移ったときのページ
+	pageSwap = coverSwap(cPaper)
 	// popIn は 1 つずつ増えたり減ったりする札やボタン。残った部品は新しい場所へ滑る
 	popIn = s.Of(ui.Animate(&ui.Transition{Animation: springLift, Colors: true, Opacity: true, Pose: true, Position: true}),
 		s.Enter(s.Opacity(0), s.Scale(0.9)), s.Exit(s.Opacity(0), s.Scale(0.9)))
@@ -162,6 +160,13 @@ var (
 	swapText = ui.ContentTransition{Animation: fadeQuick}
 	rollText = ui.ContentTransition{Numeric: true, Animation: springLift}
 )
+
+// coverSwap は地が bg の面の入れ替わり。前の面を敷いたまま次を上に出し、覆い終えてから前を外す。前を薄くしながら出すと、地が透けて明滅する
+func coverSwap(bg s.Color) s.Attr {
+	return s.Of(s.Background(bg), ui.Animate(&ui.Transition{
+		Animation: fadePage, ExitDelay: fadePage.Duration, ExitDuration: time.Millisecond, Opacity: true,
+	}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+}
 
 // popupIn はボタンに付けて開くメニューとポップオーバー。side はボタンのどちら側に出すか。
 func popupIn(side ui.Side) s.Attr {
@@ -232,6 +237,7 @@ var (
 	icFile     = svgIcon(`<path d="M14.5 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7.5z"/><path d="M14 2.5V8h5.5"/>`)
 	icPlay     = solidIcon(`<path d="M8 5.5v13l10.5-6.5z"/>`)
 	icPause    = solidIcon(`<rect x="7" y="5.5" width="3.5" height="13" rx="1"/><rect x="13.5" y="5.5" width="3.5" height="13" rx="1"/>`)
+	icArchive  = svgIcon(`<path d="M21 8v10.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8"/><rect x="2" y="3.5" width="20" height="4.5" rx="1"/><path d="M10 12h4"/>`)
 	icPlug     = svgIcon(`<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/>`)
 	icKey      = svgIcon(`<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>`)
 	icAlert    = svgIcon(`<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>`)

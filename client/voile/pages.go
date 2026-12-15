@@ -23,11 +23,14 @@ const (
 )
 
 var (
-	cardCover = s.Of(s.Width(s.Fill), s.AspectRatio(4.0/3), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cLine),
-		s.BorderWidth(1), s.BorderColor(cLine), s.GroupHover(s.BorderColor(cLineStrong)),
-		s.Columns(s.Repeat(2, s.Fr(1))), s.Rows(s.Repeat(2, s.Fr(1))), s.Gap(2))
-	cardDrop = s.Of(s.BorderWidth(2), s.BorderColor(cAccent))
-	indexKey = s.Of(s.Height(24), s.MinWidth(24), s.Padding(0, 6), s.Radius(rSm), center, s.FontSize(fsMeta), s.FontWeight(s.Medium),
+	cardBox   = s.Of(s.NoShrink(true), s.Gap(6), s.Cursor(s.CursorPointer), s.Pressed(s.Scale(0.99)))
+	cardFrame = s.Of(s.Width(s.Fill), s.AspectRatio(4.0/3), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cLine),
+		s.BorderWidth(1), s.BorderColor(cLine), s.GroupHover(s.BorderColor(cLineStrong)))
+	cardCover = s.Of(cardFrame, s.Columns(s.Repeat(2, s.Fr(1))), s.Rows(s.Repeat(2, s.Fr(1))), s.Gap(2))
+	cardName  = s.Of(s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
+	cardNote  = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
+	cardDrop  = s.Of(s.BorderWidth(2), s.BorderColor(cAccent))
+	indexKey  = s.Of(s.Height(24), s.MinWidth(24), s.Padding(0, 6), s.Radius(rSm), center, s.FontSize(fsMeta), s.FontWeight(s.Medium),
 		s.TextColor(cInk2), pressFace)
 	tagSect = s.Of(s.Gap(2), s.Padding(14, 0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
 	// tagSlot は格子の 1 列分の場所。幅は余白を除いて分け合うので、行の空きにも同じ余白を付けないと列がそろわない
@@ -141,8 +144,7 @@ func moveFrom(key any) s.Attr {
 func (a *App) folderCardView(l *Lib, c folderCard, ask func(*Item)) ui.Element {
 	w := Where{Lib: l.ID, Kind: PlaceFolder, ID: c.F.ID}
 	over := ui.NewSignal(false)
-	card := ui.Column().Style(s.NoShrink(true), s.Gap(6), s.Cursor(s.CursorPointer), s.Pressed(s.Scale(0.99)),
-		moveFrom(folderKey(c.F.ID))).
+	card := ui.Column().Style(cardBox, moveFrom(folderKey(c.F.ID))).
 		Group().Label(c.F.Name).
 		OnClick(func() { a.choose(w) }).
 		ContextMenu(func(m *ui.Menu) {
@@ -151,30 +153,35 @@ func (a *App) folderCardView(l *Lib, c folderCard, ask func(*Item)) ui.Element {
 		})
 	a.folderDrop(card, l.ID, c.F.ID, over)
 	card.Children(func() {
-		ui.Box().Style(cardCover, s.When(over, cardDrop)).Children(func() {
-			for i := range 4 {
-				ui.Box().Style(s.Overflow(s.Clip), s.Background(cCard), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-					if i < len(c.Covers) {
-						it := c.Covers[i]
-						a.thumbPic(it, cardMin/2, ask, false, func() {
-							ui.Box().Style(fill, center).Children(func() {
-								ui.Icon(kindIcon(kindOf(it.Data.Peek()))).Style(s.FontSize(18), s.TextColor(cFaint))
-							})
-						})
-					}
-				})
-			}
-		})
+		a.cover(c.Covers, ask).Style(s.When(over, cardDrop))
 		ui.Row().Style(rowC, s.Gap(6), s.MinWidth(0)).Children(func() {
 			if c.Parent != "" {
 				ui.Text(c.Parent).Style(s.FontSize(fsControl), s.TextColor(cMuted), s.MinWidth(0), s.Shrink(1), oneLine)
 			}
-			ui.Text(c.F.Name).Style(s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
+			ui.Text(c.F.Name).Style(cardName)
 			ui.Spacer()
-			ui.Text(countText(c.F.Count)).Style(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
+			ui.Text(countText(c.F.Count)).Style(cardNote)
 		})
 	})
 	return card
+}
+
+// cover はフォルダの表紙。items の先頭の 4 つを 2 × 2 に並べる。
+func (a *App) cover(items []*Item, ask func(*Item)) ui.Element {
+	return ui.Box().Style(cardCover).Children(func() {
+		for i := range 4 {
+			ui.Box().Style(s.Overflow(s.Clip), s.Background(cCard), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+				if i < len(items) {
+					it := items[i]
+					a.thumbPic(it, cardMin/2, ask, false, func() {
+						ui.Box().Style(fill, center).Children(func() {
+							ui.Icon(kindIcon(kindOf(it.Data.Peek()))).Style(s.FontSize(18), s.TextColor(cFaint))
+						})
+					})
+				}
+			})
+		}
+	})
 }
 
 const (

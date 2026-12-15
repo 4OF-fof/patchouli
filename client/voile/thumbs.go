@@ -134,6 +134,9 @@ func (a *App) thumbSource(it *Item, d core.Item) string {
 		if d.ThumbPath != "" {
 			return d.ThumbPath
 		}
+		if e := it.Entry; e != nil {
+			return core.ArchiveThumbURL(a.content, it.Lib, e.box.id, e.path, d.Thumb)
+		}
 		return core.ContentURL(a.content, it.Lib, it.ID, "thumb", d.Thumb)
 	}
 	if kindOf(d) == KindImage && containsFold(decodable, d.Ext) {
@@ -146,7 +149,7 @@ func (a *App) fileSource(it *Item, d core.Item) string {
 	if d.FilePath != "" {
 		return d.FilePath
 	}
-	if a.content == "" || it.Trashed {
+	if a.content == "" || it.Trashed || !it.readable() {
 		return ""
 	}
 	return core.ContentURL(a.content, it.Lib, it.ID, "file", fmt.Sprintf("%.0f", d.Mtime))

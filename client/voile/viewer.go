@@ -11,8 +11,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
-
-	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 var (
@@ -108,6 +106,8 @@ type viewerState struct {
 	// open はノートのリンクの項目を開く
 	open   func(id string)
 	player *ui.VideoPlayer
+	// arc は出しているアーカイブの中身。ほかの項目を出していれば nil
+	arc *archive
 }
 
 // stagePad は項目の置き場所の余白。x は左右
@@ -143,7 +143,7 @@ func (a *App) viewerLayer() {
 			return s.Right(wDetail)
 		}
 		return s.Right(0)
-	})).Group().OnKey(onKey)
+	})).Group().Focusable().FocusRing(false).OnKey(onKey)
 	vs.fill(stage, a.step, func() {
 		ui.DynamicOn(a.viewer.Get, func(id string) {
 			if it := a.item(id); it != nil {
@@ -158,8 +158,13 @@ func (a *App) viewerLayer() {
 	})
 }
 
-// fill は項目の置き場所 stage に項目と前後のボタンを置く。
-func (vs *viewerState) fill(stage ui.Element, step func(int), item func()) {
+// fill は項目の置き場所 stage に項目と前後のボタンを置く。アーカイブの中のファイルを開いていれば、ボタンはその前後へ送る。
+func (vs *viewerState) fill(stage ui.Element, outer func(int), item func()) {
+	step := func(d int) {
+		if vs.arc == nil || !vs.arc.step(d) {
+			outer(d)
+		}
+	}
 	stage.ChildExit(s.Dynamic(func() s.Attr {
 		return s.Of(s.Opacity(0), s.X(float32(-60*vs.dir.Get())))
 	}))
@@ -215,7 +220,7 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 	if ev.Mods&ui.Alt != 0 {
 		return false
 	}
-	if vs.playerKey(ev) {
+	if vs.itemKey(ev) {
 		return true
 	}
 	switch ev.Key {
@@ -236,6 +241,11 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 		return false
 	}
 	return true
+}
+
+// itemKey は出している項目が先に受けるキー。
+func (vs *viewerState) itemKey(ev ui.KeyEvent) bool {
+	return vs.playerKey(ev) || vs.arc != nil && vs.arc.key(ev)
 }
 
 // playerKey は動画か音声を出しているときの再生のキー。
@@ -273,7 +283,14 @@ func (a *App) media(it *Item, vs *viewerState) {
 	if dir := vs.dir.Peek(); dir != 0 {
 		enter = s.Enter(s.Opacity(0), s.X(float32(60*dir)))
 	}
-	wrap := ui.Box().Style(absFill, s.Padding(vs.pad.top, vs.pad.x, vs.pad.bottom), center,
+	pad := s.Padding(vs.pad.top, vs.pad.x, vs.pad.bottom)
+	if it.Entry == nil && isArchive(it) {
+		pad = s.Of()
+		if vs.dir.Peek() == 0 {
+			enter = s.Enter(s.Opacity(0))
+		}
+	}
+	wrap := ui.Box().Style(absFill, pad, center,
 		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}), enter)
 	wrap.Children(func() {
 		switch kindOf(d) {
@@ -284,23 +301,36 @@ func (a *App) media(it *Item, vs *viewerState) {
 		case KindNote:
 			a.noteView(it, vs)
 		default:
-			ui.Column().Style(s.Width(260), s.Height(320), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(func() {
-				a.tile(it)
-			})
+			card := func() {
+				ui.Column().Style(s.Width(260), s.Height(320), s.Radius(rLg), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(func() {
+					a.tile(it)
+				})
+			}
+			switch {
+			case it.Entry != nil:
+				it.Entry.box.ar.fileView(it, card)
+			case isArchive(it):
+				a.archiveView(it, vs)
+			default:
+				card()
+			}
 		}
 	})
 }
 
 // mediaFrame は元の縦横比のまま項目の置き場所に収めた枠を返す。bottom は枠の下に空ける高さ。
-func (vs *viewerState) mediaFrame(d core.Item, bottom float32) func() ui.Rect {
-	aspect := aspectOf(d)
-	if d.Width > 0 && d.Height > 0 {
-		aspect = float32(d.Width) / float32(d.Height)
-	}
+func (vs *viewerState) mediaFrame(it *Item, bottom float32) func() ui.Rect {
+	aspect := ui.NewMemo(func() float32 {
+		d := it.Data.Get()
+		if d.Width > 0 && d.Height > 0 {
+			return float32(d.Width) / float32(d.Height)
+		}
+		return aspectOf(d)
+	})
 	return func() ui.Rect {
 		st := vs.stage.Get()
 		area := ui.Size{Width: max(st.Width-2*vs.pad.x, 0), Height: max(st.Height-vs.pad.top-vs.pad.bottom-bottom, 0)}
-		x, y, w, h := fitIn(area, aspect)
+		x, y, w, h := fitIn(area, aspect.Get())
 		return ui.Rect{X: x, Y: y, W: w, H: h}
 	}
 }
@@ -333,22 +363,32 @@ var landing = springFly.Spring.Duration
 
 // imageView は元のファイルを読み、読み終えるまではサムネイルを同じ枠に出す。
 func (a *App) imageView(it *Item, vs *viewerState) {
-	d := it.Data.Peek()
-	thumb := a.thumbSource(it, d)
-	first, _ := a.nearThumb(thumb, 0)
-	src := a.fileSource(it, d)
-	if !containsFold(decodable, d.Ext) {
-		src = ""
+	type full struct {
+		src  string
+		side int
 	}
-	frame := vs.mediaFrame(d, 0)
-	side := ui.NewMemo(func() int { r := frame(); return fullSide(vs.ctx, max(r.W, r.H)) })
-	if b := a.thumbs.Get(src, side.Peek()); b != nil {
-		first = b
+	thumb := ui.NewMemo(func() string { return a.thumbSource(it, it.Data.Get()) })
+	first, _ := a.nearThumb(thumb.Peek(), 0)
+	frame := vs.mediaFrame(it, 0)
+	file := ui.NewMemo(func() full {
+		r := frame()
+		f := full{side: fullSide(vs.ctx, max(r.W, r.H))}
+		if d := it.Data.Get(); containsFold(decodable, d.Ext) {
+			f.src = a.fileSource(it, d)
+		}
+		return f
+	})
+	if f := file.Peek(); f.src != "" {
+		if b := a.thumbs.Get(f.src, f.side); b != nil {
+			first = b
+		}
 	}
 	pics := newPictures(vs.ctx, first)
-	if first == nil && thumb != "" {
-		pics.sharper(a.thumbs.Load(thumb, thumbSides[len(thumbSides)-1], a.post, pics.sharper))
-	}
+	ui.Watch(thumb.Get, func(src, _ string) {
+		if src != "" && pics.last() == nil {
+			pics.sharper(a.thumbs.Load(src, thumbSides[len(thumbSides)-1], a.post, pics.sharper))
+		}
+	})
 	landed := false
 	var held *ui.Bitmap
 	ui.OnCleanup(vs.ctx.After(landing, func() {
@@ -356,15 +396,18 @@ func (a *App) imageView(it *Item, vs *viewerState) {
 		pics.sharper(held)
 	}))
 	show := func(b *ui.Bitmap) {
+		if b != nil && it.Entry != nil {
+			it.Entry.sized(it, b)
+		}
 		if !landed && pics.last() != nil {
 			held = b
 			return
 		}
 		pics.sharper(b)
 	}
-	ui.Watch(side.Get, func(px, _ int) {
-		if src != "" {
-			show(a.thumbs.Load(src, px, a.post, show))
+	ui.Watch(file.Get, func(f, _ full) {
+		if f.src != "" {
+			show(a.thumbs.Load(f.src, f.side, a.post, show))
 		}
 	})
 	a.mediaBox(it, frame, func() { pics.view(fitFrame(frame)) })
@@ -397,9 +440,8 @@ func (a *App) openMedia(it *Item) (*ui.VideoPlayer, error) {
 
 // playerView は動画と音声。置き場所に着くまではサムネイルだけを飛ばし、着いてからファイルを開いて映像を上に重ねる。
 func (a *App) playerView(it *Item, vs *viewerState) {
-	d := it.Data.Peek()
-	audio := kindOf(d) == KindAudio
-	frame := vs.mediaFrame(d, hTransport+12)
+	audio := kindOf(it.Data.Peek()) == KindAudio
+	frame := vs.mediaFrame(it, hTransport+12)
 	if audio {
 		full := frame
 		frame = func() ui.Rect {
@@ -419,7 +461,13 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 		vs.player = p
 		player.Set(p)
 	}
-	cancel := vs.ctx.After(landing, open)
+	landed := ui.NewSignal(false)
+	cancel := vs.ctx.After(landing, func() { landed.Set(true) })
+	ui.Watch(func() bool { it.Data.Get(); return landed.Get() && it.readable() }, func(ready, _ bool) {
+		if ready {
+			open()
+		}
+	})
 	ui.OnCleanup(func() {
 		cancel()
 		if p := player.Peek(); p != nil {
@@ -487,18 +535,28 @@ func clock(d time.Duration) string {
 func (a *App) noteView(it *Item, vs *viewerState) {
 	body := ui.NewSignal("")
 	failed := ui.NewSignal("")
-	lib, id := it.Lib, it.ID
-	go func() {
-		var text string
-		err := a.call("notes.read", map[string]any{"library": lib, "id": id}, &text)
-		a.post(func() {
-			if err != nil {
-				failed.Set(err.Error())
-				return
+	ui.Watch(func() bool { it.Data.Get(); return it.readable() }, func(ready, _ bool) {
+		if !ready {
+			return
+		}
+		go func() {
+			var text string
+			var err error
+			if e := it.Entry; e != nil {
+				err = a.call("archive.text", map[string]any{"library": it.Lib, "id": e.box.id, "path": e.path}, &text)
+				text = withoutFront(text)
+			} else {
+				err = a.call("notes.read", map[string]any{"library": it.Lib, "id": it.ID}, &text)
 			}
-			body.Set(text)
-		})
-	}()
+			a.post(func() {
+				if err != nil {
+					failed.Set(err.Error())
+					return
+				}
+				body.Set(text)
+			})
+		}()
+	})
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(760), s.Height(s.Fill), s.Radius(rLg), s.Background(cPaper),
 		s.BorderWidth(1), s.BorderColor(cLine), ui.Animate(a.cellFly(it.ID))).Children(func() {
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {

@@ -43,7 +43,8 @@ var (
 	videoExts = []string{"mp4", "webm", "mov", "m4v", "mkv", "avi"}
 	audioExts = []string{"mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"}
 	// ui.DecodeBitmap で読める形式。サムネイルがまだないとき、元のファイルをそのまま読む
-	decodable = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}
+	decodable   = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}
+	archiveExts = []string{"zip", "7z", "rar", "tar", "tgz", "gz", "tbz", "tbz2", "bz2", "txz", "xz", "tzst", "zst"}
 )
 
 type Item struct {
@@ -55,6 +56,8 @@ type Item struct {
 	TrashAt     string
 	TrashParent string
 	TrashFolder bool
+	// Entry はアーカイブの中のファイルの項目だけが持つ
+	Entry *entry
 }
 
 func newItem(lib string, d core.Item) *Item {
@@ -320,8 +323,12 @@ type App struct {
 	// main は一覧に重ねるビューアの状態
 	main *viewerState
 	// windows は開いている別ウィンドウのビューア
-	windows  []*viewerWindow
-	cardsFly *ui.Memo[bool]
+	windows []*viewerWindow
+	// archives は中を出しているアーカイブ。サムネイルの知らせを渡す
+	archives []*archive
+	// passwords は合っていたアーカイブのパスワード。Voile を閉じるかライブラリがロックされるまで覚え、保存しない
+	passwords map[passwordKey]string
+	cardsFly  *ui.Memo[bool]
 
 	detail      *ui.Signal[bool]
 	sidebarOpen *ui.Signal[bool]
@@ -395,6 +402,7 @@ func newApp() *App {
 		thumbs:        newBitmapCache(),
 		scrollTo:      func(string) {},
 		cellEls:       map[string]ui.Element{},
+		passwords:     map[passwordKey]string{},
 		dlg:           newDialogs(),
 		opened:        map[string]picks{},
 		busy:          ui.NewSignal(""),
@@ -593,6 +601,9 @@ func (a *App) setLibraries(list []core.Library) {
 		} else {
 			wasLocked := l.Info.Peek().Locked
 			l.Info.Set(info)
+			if info.Locked {
+				maps.DeleteFunc(a.passwords, func(k passwordKey, _ string) bool { return k.lib == info.ID })
+			}
 			if wasLocked && !info.Locked && l.ID == a.where.Peek().Lib {
 				a.loadLib(l)
 			}
@@ -907,10 +918,17 @@ func (a *App) onEvent(e core.Event) {
 		a.post(func() { a.applyChanged(e.Library, ch) })
 	case "thumbnail":
 		var t core.Thumbnail
-		if json.Unmarshal(e.Data, &t) != nil || t.ID == "" {
-			return
+		switch {
+		case json.Unmarshal(e.Data, &t) != nil:
+		case t.Archive != nil:
+			a.post(func() {
+				for _, ar := range a.archives {
+					ar.thumbnail(e.Library, *t.Archive)
+				}
+			})
+		case t.ID != "":
+			a.post(func() { a.applyThumbnail(e.Library, t) })
 		}
-		a.post(func() { a.applyThumbnail(e.Library, t) })
 	case "trash.changed":
 		lib := e.Library
 		a.post(func() {
