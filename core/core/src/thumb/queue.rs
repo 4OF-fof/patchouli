@@ -38,8 +38,6 @@ pub struct Task {
     job: Job,
     plugins: Arc<Registry>,
     cache: Arc<Cache>,
-    /// 波形 1 つにかける時間の上限（秒）。0 なら上限なし。
-    wave_limit: u32,
 }
 
 #[derive(Default)]
@@ -126,7 +124,7 @@ impl pool::Work for Thumbs {
         let placed = match t.job.work {
             Work::Thumbnail => make(runner, &t.job),
             Work::Link => make_link(runner, &t.job),
-            Work::Wave => make_wave_job(runner, &t.job, t.wave_limit).map(|()| None),
+            Work::Wave => make_wave_job(runner, &t.job).map(|()| None),
         };
         super::api::made(at, &t.plugins, &t.cache, &t.job, placed);
         POOL.edit(at, |q| {
@@ -146,13 +144,7 @@ impl pool::Work for Thumbs {
 
 /// at のライブラリで jobs を作る。波形は時間がかかり、サムネイルがなければ波形から描くので、サムネイルのあとにする。
 /// 同じ項目の波形を待っていれば足さない。
-pub fn queue(
-    at: &Core,
-    plugins: &Arc<Registry>,
-    cache: &Arc<Cache>,
-    mut jobs: Vec<Job>,
-    wave_limit: u32,
-) {
+pub fn queue(at: &Core, plugins: &Arc<Registry>, cache: &Arc<Cache>, mut jobs: Vec<Job>) {
     if jobs.is_empty() {
         return;
     }
@@ -175,7 +167,6 @@ pub fn queue(
                     job,
                     plugins: Arc::clone(plugins),
                     cache: Arc::clone(cache),
-                    wave_limit,
                 },
             );
         }

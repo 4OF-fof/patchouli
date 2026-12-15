@@ -31,7 +31,6 @@ base64 = "0.23.1"
 fs4 = "1.1.0"
 encoding_rs = "0.8"
 lofty = { version = "0.25.5" }
-arboard = "3.7.0"
 url = "2.5.8"
 patchouli-media = { version = "0.1.0", path = "media" }
 patchouli-proto = { version = "0.1.0", path = "proto" }

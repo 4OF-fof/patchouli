@@ -80,15 +80,9 @@ pub struct Job {
 /// 波形の区間の数。
 pub const WAVE_POINTS: u32 = 4000;
 
-/// WASM の waveform で波形を作り、いちばん大きい区間を 255 にそろえる。limit は秒で、0 なら上限なし。
-/// 受け持つものがなければ None。
-pub fn make_wave(
-    runner: &mut Runner,
-    ext: &str,
-    path: &Path,
-    limit: u32,
-) -> Option<Result<Vec<u8>, String>> {
-    let r = runner.waveform(ext, path, WAVE_POINTS, limit)?;
+/// WASM の waveform で波形を作り、いちばん大きい区間を 255 にそろえる。受け持つものがなければ None。
+pub fn make_wave(runner: &mut Runner, ext: &str, path: &Path) -> Option<Result<Vec<u8>, String>> {
+    let r = runner.waveform(ext, path, WAVE_POINTS)?;
     Some(r.and_then(|v| {
         if v.is_empty() || v.len() > 1 << 16 {
             return Err(format!("波形の区間の数（{}）が不正です", v.len()));
@@ -544,14 +538,14 @@ fn make_link(runner: &mut Runner, job: &Job) -> Result<Option<Placed>, String> {
     }))
 }
 
-fn make_wave_job(runner: &mut Runner, job: &Job, limit: u32) -> Result<(), String> {
+fn make_wave_job(runner: &mut Runner, job: &Job) -> Result<(), String> {
     let Some(out) = wave_path(&job.dir, &job.id, &job.src) else {
         return Ok(());
     };
     if store::exists(&out) {
         return Ok(());
     }
-    match make_wave(runner, &job.ext, &job.src, limit) {
+    match make_wave(runner, &job.ext, &job.src) {
         Some(Ok(wave)) => {
             keep(&out, &wave);
             Ok(())

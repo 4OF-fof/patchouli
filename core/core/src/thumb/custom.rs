@@ -5,7 +5,6 @@ use std::fs::File;
 use std::io::{Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use image::{DynamicImage, RgbaImage};
 use lofty::config::{ParseOptions, WriteOptions};
 use lofty::file::AudioFile;
 use lofty::flac::FlacFile;
@@ -104,19 +103,6 @@ pub fn files_of(root: &Path, id: &str) -> Vec<PathBuf> {
         .flatten()
         .filter(|p| store::exists(p))
         .collect()
-}
-
-pub fn clipboard_png() -> Result<Vec<u8>, String> {
-    let image = arboard::Clipboard::new()
-        .and_then(|mut c| c.get_image())
-        .map_err(|e| match e {
-            arboard::Error::ContentNotAvailable => "クリップボードに画像がありません".to_string(),
-            e => format!("クリップボードの読み込みに失敗しました：{e}"),
-        })?;
-    let (width, height) = (image.width as u32, image.height as u32);
-    let pixels = RgbaImage::from_raw(width, height, image.bytes.into_owned())
-        .ok_or("クリップボードの画像の読み込みに失敗しました")?;
-    super::encode(DynamicImage::ImageRgba8(pixels), EDGE)
 }
 
 pub fn can_embed(ext: &str) -> bool {

@@ -481,11 +481,17 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "asset.write",
         reach: Reach::Library,
-        summary: "独自のサムネイルを設定する。path を渡さなければ外す",
+        summary: "独自のサムネイルを設定する。path と data のどちらも渡さなければ外す",
         params: &[
             ID,
             opt("path", "path", Kind::Str, "サムネイルにする画像のパス"),
             opt("data", "data", Kind::Text, "サムネイルにする画像（Base64）"),
+            opt(
+                "jacket",
+                "jacket",
+                Kind::Bool,
+                "音声ではジャケットにも使う。.mp3 と .flac はファイルのタグに書き込む",
+            ),
         ],
     },
     Op {

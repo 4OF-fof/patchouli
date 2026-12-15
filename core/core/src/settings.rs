@@ -266,9 +266,6 @@ pub struct CoreSettings {
     pub thumb_size: ThumbSize,
     /// 外部ツールの名前 → 指定した場所
     pub command_paths: HashMap<String, PathBuf>,
-    /// 波形を作る時間の上限（秒）。0 は上限なし
-    pub wave_limit: u32,
-    pub thumb_as_jacket: bool,
 }
 
 impl Default for CoreSettings {
@@ -282,8 +279,6 @@ impl Default for CoreSettings {
             note_delay: 3,
             thumb_size: ThumbSize::default(),
             command_paths: HashMap::new(),
-            wave_limit: 60,
-            thumb_as_jacket: true,
         }
     }
 }

@@ -11,7 +11,6 @@ use crate::library::{Changes, CustomThumb, StoredItem, content_version, shortcut
 use crate::link;
 use crate::plugin::{By, Fit, Media, Part, Reads, Registry, Runner};
 use crate::session::{Current, with_session};
-use crate::settings;
 use crate::store;
 use crate::thumb;
 use crate::thumb::custom;
@@ -190,8 +189,7 @@ pub fn make_thumbs(
     cache: &Arc<Cache>,
     jobs: Vec<thumb::Job>,
 ) {
-    let wave_limit = settings::core_settings(core).map_or(0, |s| s.wave_limit);
-    thumb::queue(core, plugins, cache, jobs, wave_limit);
+    thumb::queue(core, plugins, cache, jobs);
 }
 
 /// 作ったものを画面へ知らせる。サムネイルを作れなかったものも知らせる。
@@ -442,24 +440,6 @@ pub enum Applied {
     Jacket,
 }
 
-fn apply_custom(core: &Core, cur: &Current, id: &str, png: &[u8]) -> Result<Applied, String> {
-    let as_jacket = settings::core_settings(core)?.thumb_as_jacket;
-    let (item, applied) = with_session(cur, |s| {
-        let (_, ext) = s.lib.asset(id)?;
-        let audio = is_audio(&s.lib.cache(), id);
-        if as_jacket && audio && custom::can_embed(&ext) {
-            let it = s.lib.rewrite_asset(id, |f| custom::embed(f, &ext, png))?;
-            custom::remove(s.lib.root(), id)?;
-            return Ok((it, Applied::Jacket));
-        }
-        s.lib.ensure_saved(id)?;
-        custom::save(s.lib.root(), id, png, as_jacket && audio)?;
-        Ok((stored_item(s, id)?, Applied::Thumbnail))
-    })?;
-    show_changed(core, cur, item)?;
-    Ok(applied)
-}
-
 fn stored_item(s: &crate::session::Session, id: &str) -> Result<StoredItem, String> {
     s.lib
         .stored(id)?
@@ -486,19 +466,31 @@ fn show_changed(core: &Core, cur: &Current, item: StoredItem) -> Result<(), Stri
     Ok(())
 }
 
-/// 画面で選んだ画像を、id のサムネイルにする。
-pub fn pick_custom_thumb(core: &Core, id: String, path: &Path) -> Result<Applied, String> {
+/// 画面で選んだ画像を、id のサムネイルにする。jacket なら、音声ではジャケットにも使う。
+pub fn pick_custom_thumb(
+    core: &Core,
+    id: String,
+    path: &Path,
+    jacket: bool,
+) -> Result<Applied, String> {
     let cur = core.current();
     let image = store::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let png = thumb::shrink_bytes(&image, custom::EDGE)
         .map_err(|e| format!("画像の読み込みに失敗しました：{e}"))?;
-    apply_custom(core, cur, &id, &png)
-}
-
-pub fn paste_custom_thumb(core: &Core, id: String) -> Result<Applied, String> {
-    let cur = core.current();
-    let png = custom::clipboard_png()?;
-    apply_custom(core, cur, &id, &png)
+    let (item, applied) = with_session(cur, |s| {
+        let (_, ext) = s.lib.asset(&id)?;
+        let jacket = jacket && is_audio(&s.lib.cache(), &id);
+        if jacket && custom::can_embed(&ext) {
+            let it = s.lib.rewrite_asset(&id, |f| custom::embed(f, &ext, &png))?;
+            custom::remove(s.lib.root(), &id)?;
+            return Ok((it, Applied::Jacket));
+        }
+        s.lib.ensure_saved(&id)?;
+        custom::save(s.lib.root(), &id, &png, jacket)?;
+        Ok((stored_item(s, &id)?, Applied::Thumbnail))
+    })?;
+    show_changed(core, cur, item)?;
+    Ok(applied)
 }
 
 pub fn clear_custom_thumb(core: &Core, id: String) -> Result<(), String> {

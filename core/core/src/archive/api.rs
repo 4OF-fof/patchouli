@@ -11,7 +11,6 @@ use crate::Core;
 use crate::library::{content_version, shortcut};
 use crate::plugin::{By, Fit, Media, Part, Registry, Runner};
 use crate::session::{Current, with, with_session};
-use crate::settings;
 use crate::store;
 use crate::thumb;
 
@@ -254,9 +253,9 @@ struct Target {
 }
 
 /// 波形を作り、ジャケットがなければサムネイルにする。待っている間は次のファイルの取り出しも止まる。
-fn make_wave(runner: &mut Runner, plugins: &Registry, t: &Target, limit: u32) {
+fn make_wave(runner: &mut Runner, plugins: &Registry, t: &Target) {
     let ext = t.entry.ext();
-    let made = match thumb::make_wave(runner, &ext, &t.file, limit) {
+    let made = match thumb::make_wave(runner, &ext, &t.file) {
         Some(Ok(wave)) => wave,
         Some(Err(err)) => {
             log::warn!("波形を作れない: {}: {err}", t.entry.path);
@@ -335,7 +334,6 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
             })
             .collect();
         let (finished, ready) = sync_channel::<usize>(THUMB_QUEUE);
-        let wave_limit = settings::core_settings(core).map_or(0, |s| s.wave_limit);
         let maker = {
             let (core, plugins, id) = (core.clone(), Arc::clone(&o.plugins), id.clone());
             let stop = Arc::clone(&stop);
@@ -355,7 +353,7 @@ pub fn archive_thumbs(core: &Core, id: String, paths: Vec<String>, job: u32) -> 
                             tell(&core, job, &id, &t.entry.path, t.at.shown().as_ref());
                         }
                         if t.needs.wave {
-                            make_wave(&mut runner, &plugins, t, wave_limit);
+                            make_wave(&mut runner, &plugins, t);
                         }
                         if !stop.load(Ordering::Relaxed) {
                             tell(&core, job, &id, &t.entry.path, t.at.shown().as_ref());

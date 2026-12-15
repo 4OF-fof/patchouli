@@ -40,44 +40,14 @@ pub const READ_MAX: u32 = 16 << 20;
 /// 渡すファイル。拡張子と場所。
 type Input<'a> = (&'a str, &'a Path);
 
-/// 役割ごとの上限。time は WASM が続けて動いてよい長さで、外部ツールを動かしている時間は数えない。
-/// memory は線形メモリ 1 つの大きさ（バイト）で、超えて増やそうとすると止める。
-#[derive(Debug, Clone, Copy)]
-struct Budget {
-    time: Duration,
-    memory: usize,
-}
+/// 1 回の解析で WASM が続けて動いてよい長さ（分）。どの役割でも同じで、外部ツールを動かしている時間は数えない。
+const ANALYSIS_MINUTES: u64 = 10;
+const ANALYSIS_TIME: Duration = Duration::from_secs(ANALYSIS_MINUTES * 60);
 
-const THUMBNAIL_LIMIT: Budget = Budget {
-    time: Duration::from_secs(10),
-    memory: 1 << 30,
-};
-const VIEW_LIMIT: Budget = Budget {
-    time: Duration::from_secs(30),
-    memory: 2 << 30,
-};
-const DETAILS_LIMIT: Budget = Budget {
-    time: Duration::from_secs(30),
-    memory: 1 << 30,
-};
-const CONTENT_LIMIT: Budget = Budget {
-    time: Duration::from_secs(120),
-    memory: 1 << 30,
-};
-const ARCHIVE_LIMIT: Budget = Budget {
-    time: Duration::from_secs(600),
-    memory: 2 << 30,
-};
-const WAVEFORM_LIMIT: Budget = Budget {
-    time: Duration::from_secs(60),
-    memory: 1 << 30,
-};
-const INSPECT_LIMIT: Budget = Budget {
-    time: Duration::from_secs(30),
-    memory: 1 << 30,
-};
-/// 波形の時間の上限をなくしたときに使う長さ。
-const UNLIMITED: Duration = Duration::from_secs(60 * 60 * 24);
+/// 線形メモリ 1 つの大きさの上限（バイト）。超えて増やそうとすると止める。
+const MEMORY: usize = 1 << 30;
+/// 詳細に出す画像とアーカイブの上限（バイト）。
+const LARGE_MEMORY: usize = 2 << 30;
 
 /// 1 つの Store に入れてよいインスタンス・テーブル・メモリの数。Store にはプラグインをいくつも入れる。
 const STORE_ITEMS: usize = 1000;
@@ -135,11 +105,11 @@ fn engine() -> &'static Engine {
 }
 
 #[derive(Debug)]
-struct TimedOut(Duration);
+struct TimedOut;
 
 impl std::fmt::Display for TimedOut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} 秒以内に終わりませんでした", self.0.as_secs())
+        write!(f, "{ANALYSIS_MINUTES} 分以内に終わりませんでした")
     }
 }
 
@@ -164,8 +134,8 @@ fn store(state: HostState) -> Store<HostState> {
         if st.stopping() {
             return Err(wasmtime::Error::new(Stopped));
         }
-        if st.started.elapsed().saturating_sub(st.outside) > st.limit {
-            return Err(wasmtime::Error::new(TimedOut(st.limit)));
+        if st.started.elapsed().saturating_sub(st.outside) > ANALYSIS_TIME {
+            return Err(wasmtime::Error::new(TimedOut));
         }
         Ok(UpdateDeadline::Continue(1))
     });
@@ -182,10 +152,9 @@ fn limits(memory: usize) -> StoreLimits {
         .build()
 }
 
-fn start(store: &mut Store<HostState>, budget: Budget) -> Ticking {
+fn start(store: &mut Store<HostState>, memory: usize) -> Ticking {
     let st = store.data_mut();
-    st.limit = budget.time;
-    st.limits = limits(budget.memory);
+    st.limits = limits(memory);
     st.started = Instant::now();
     st.outside = Duration::ZERO;
     store.set_epoch_deadline(1);
@@ -193,12 +162,12 @@ fn start(store: &mut Store<HostState>, budget: Budget) -> Ticking {
 }
 
 fn failed(id: &str, e: &wasmtime::Error) -> String {
-    match e.downcast_ref::<TimedOut>() {
-        Some(t) => format!(
-            "プラグイン「{id}」の処理が {} 秒以内に終わらなかったため、停止しました",
-            t.0.as_secs()
-        ),
-        None => format!("{id}: {e}"),
+    if e.is::<TimedOut>() {
+        format!(
+            "プラグイン「{id}」の処理が {ANALYSIS_MINUTES} 分以内に終わらなかったため、停止しました"
+        )
+    } else {
+        format!("{id}: {e}")
     }
 }
 
@@ -213,7 +182,6 @@ pub struct HostState {
     reg: Option<Arc<Registry>>,
     reads: Option<Reads>,
     started: Instant,
-    limit: Duration,
     limits: StoreLimits,
     outside: Duration,
     stop: Option<Arc<AtomicBool>>,
@@ -251,8 +219,7 @@ impl HostState {
             reg,
             reads: None,
             started: Instant::now(),
-            limit: Duration::ZERO,
-            limits: limits(THUMBNAIL_LIMIT.memory),
+            limits: limits(MEMORY),
             outside: Duration::ZERO,
             stop: None,
             outputs: HashMap::new(),
@@ -1288,7 +1255,7 @@ impl Runner {
         ext: &str,
         part: Part,
         path: &Path,
-        limit: Budget,
+        memory: usize,
         f: impl FnOnce(
             &Plugin,
             &mut Store<HostState>,
@@ -1298,7 +1265,7 @@ impl Runner {
     ) -> Option<Result<Result<T, String>, String>> {
         let (i, format) = self.reg.slot(ext, part)?;
         let format = format.to_owned();
-        Some(self.run(i, Scene::Show, &format, (ext, path), limit, f))
+        Some(self.run(i, Scene::Show, &format, (ext, path), memory, f))
     }
 
     fn run<T>(
@@ -1307,7 +1274,7 @@ impl Runner {
         scene: Scene,
         format: &str,
         file: Input,
-        limit: Budget,
+        memory: usize,
         f: impl FnOnce(
             &Plugin,
             &mut Store<HostState>,
@@ -1315,7 +1282,7 @@ impl Runner {
             File,
         ) -> wasmtime::Result<Result<T, String>>,
     ) -> Result<Result<T, String>, String> {
-        self.run_files(i, scene, &[file], limit, |p, s, mut files| {
+        self.run_files(i, scene, &[file], memory, |p, s, mut files| {
             f(p, s, format, files.remove(0))
         })
     }
@@ -1327,7 +1294,7 @@ impl Runner {
         i: usize,
         scene: Scene,
         files: &[Input],
-        limit: Budget,
+        memory: usize,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<Result<T, String>>,
     ) -> Result<Result<T, String>, String> {
         let id = self.reg.plugins[i].manifest.id.clone();
@@ -1336,7 +1303,7 @@ impl Runner {
             .and_then(|(_, p)| p.file_name())
             .map(|n| format!("{}: ", n.to_string_lossy()))
             .unwrap_or_default();
-        let r = self.run_files_raw(i, scene, files, limit, f);
+        let r = self.run_files_raw(i, scene, files, memory, f);
         match &r {
             Ok(Err(e)) | Err(e) => logs::warn(&id, &format!("{at}{e}")),
             Ok(Ok(_)) => {}
@@ -1349,11 +1316,11 @@ impl Runner {
         i: usize,
         scene: Scene,
         files: &[Input],
-        limit: Budget,
+        memory: usize,
         f: impl FnOnce(&Plugin, &mut Store<HostState>, Vec<File>) -> wasmtime::Result<R>,
     ) -> Result<R, String> {
         let id = self.reg.plugins[i].manifest.id.clone();
-        let _ticking = start(&mut self.store, limit);
+        let _ticking = start(&mut self.store, memory);
         // 初期化の中からホストの関数を呼ぶものもあるので、どのプラグインかは起動する前に決める
         let st = self.store.data_mut();
         st.files = files.iter().map(|(_, p)| p.to_path_buf()).collect();
@@ -1440,35 +1407,22 @@ impl Runner {
 
     pub fn thumbnail(&mut self, ext: &str, path: &Path, edge: u32) -> Result<Option<Made>, String> {
         let (t, reads) = self.reading(|r| {
-            r.call(
-                ext,
-                Part::Thumbnail,
-                path,
-                THUMBNAIL_LIMIT,
-                |p, s, fmt, file| p.call_thumbnail(s, fmt, &file, edge),
-            )
+            r.call(ext, Part::Thumbnail, path, MEMORY, |p, s, fmt, file| {
+                p.call_thumbnail(s, fmt, &file, edge)
+            })
         });
         let t = t.unwrap_or(Ok(Ok(None)))??;
         Ok(t.map(|t| Made::of(t, reads)))
     }
 
-    /// WASM の waveform。区間ごとの音の大きさ。limit は秒で、0 なら上限なし。受け持たなければ None。
+    /// WASM の waveform。区間ごとの音の大きさ。受け持たなければ None。
     pub fn waveform(
         &mut self,
         ext: &str,
         path: &Path,
         count: u32,
-        limit: u32,
     ) -> Option<Result<Vec<f32>, String>> {
-        let budget = Budget {
-            time: if limit == 0 {
-                UNLIMITED
-            } else {
-                Duration::from_secs(u64::from(limit))
-            },
-            ..WAVEFORM_LIMIT
-        };
-        let r = self.call(ext, Part::Waveform, path, budget, |p, s, fmt, file| {
+        let r = self.call(ext, Part::Waveform, path, MEMORY, |p, s, fmt, file| {
             p.call_waveform(s, fmt, &file, count)
         })?;
         Some(r.and_then(|x| x))
@@ -1479,19 +1433,19 @@ impl Runner {
         &mut self,
         url: &str,
         role: Role,
-        limit: Budget,
+        memory: usize,
         f: impl FnOnce(&Plugin, &mut Store<HostState>) -> wasmtime::Result<Result<R, String>>,
     ) -> Option<Result<R, String>> {
         let i = self.reg.link_wasm(url, role)?;
         Some(
-            self.run_files(i, Scene::Url, &[], limit, |p, s, _| f(p, s))
+            self.run_files(i, Scene::Url, &[], memory, |p, s, _| f(p, s))
                 .and_then(|x| x),
         )
     }
 
     pub fn link_thumbnail(&mut self, url: &str, edge: u32) -> Option<Result<Option<Made>, String>> {
         let (t, reads) = self.reading(|r| {
-            r.link_run(url, Role::LinkThumbnail, THUMBNAIL_LIMIT, |p, s| {
+            r.link_run(url, Role::LinkThumbnail, MEMORY, |p, s| {
                 p.call_link_thumbnail(s, url, edge)
             })
         });
@@ -1500,7 +1454,7 @@ impl Runner {
 
     /// url の link-details。受け持つものがいなければ None。
     pub fn link_details(&mut self, url: &str) -> Option<Result<Detailed, String>> {
-        let ds = self.link_run(url, Role::LinkDetails, DETAILS_LIMIT, |p, s| {
+        let ds = self.link_run(url, Role::LinkDetails, MEMORY, |p, s| {
             p.call_link_details(s, url)
         })?;
         Some(ds.map(Detailed::of))
@@ -1511,20 +1465,16 @@ impl Runner {
         url: &str,
         budget: ExcerptBudget,
     ) -> Option<Result<Vec<ExcerptPart>, String>> {
-        self.link_run(url, Role::LinkExcerpt, CONTENT_LIMIT, |p, s| {
+        self.link_run(url, Role::LinkExcerpt, MEMORY, |p, s| {
             p.call_link_excerpt(s, url, budget)
         })
     }
 
     /// ext の素材の details。受け持つものがいなければ None。
     pub fn details(&mut self, ext: &str, path: &Path) -> Option<Result<Detailed, String>> {
-        let r = self.call(
-            ext,
-            Part::Details,
-            path,
-            DETAILS_LIMIT,
-            |p, s, fmt, file| p.call_details(s, fmt, &file),
-        )?;
+        let r = self.call(ext, Part::Details, path, MEMORY, |p, s, fmt, file| {
+            p.call_details(s, fmt, &file)
+        })?;
         Some(r.and_then(|x| x).map(Detailed::of))
     }
 
@@ -1534,13 +1484,9 @@ impl Runner {
         ext: &str,
         path: &Path,
     ) -> Option<Result<Vec<types::ArchiveEntry>, String>> {
-        let r = self.call(
-            ext,
-            Part::Archive,
-            path,
-            ARCHIVE_LIMIT,
-            |p, s, fmt, file| p.call_entries(s, fmt, &file),
-        )?;
+        let r = self.call(ext, Part::Archive, path, LARGE_MEMORY, |p, s, fmt, file| {
+            p.call_entries(s, fmt, &file)
+        })?;
         Some(r.and_then(|x| x))
     }
 
@@ -1559,7 +1505,7 @@ impl Runner {
         let format = format.to_owned();
         let mut files: Vec<Input> = vec![(ext, path)];
         files.extend(outputs.iter().map(|o| ("", o.file.as_path())));
-        let r = self.run_files(i, Scene::Show, &files, ARCHIVE_LIMIT, |p, s, files| {
+        let r = self.run_files(i, Scene::Show, &files, LARGE_MEMORY, |p, s, files| {
             let st = s.data_mut();
             st.outputs = (1u32..).zip(outputs).map(|(h, o)| (h, o.size)).collect();
             st.finished = finished;
@@ -1595,18 +1541,14 @@ impl Runner {
         path: &Path,
         budget: ExcerptBudget,
     ) -> Option<Result<Vec<ExcerptPart>, String>> {
-        let r = self.call(
-            ext,
-            Part::Excerpt,
-            path,
-            CONTENT_LIMIT,
-            |p, s, fmt, file| p.call_excerpt(s, fmt, &file, budget),
-        )?;
+        let r = self.call(ext, Part::Excerpt, path, MEMORY, |p, s, fmt, file| {
+            p.call_excerpt(s, fmt, &file, budget)
+        })?;
         Some(r.and_then(|x| x))
     }
 
     pub fn decode(&mut self, ext: &str, path: &Path) -> Result<Vec<u8>, String> {
-        self.call(ext, Part::View, path, VIEW_LIMIT, |p, s, fmt, file| {
+        self.call(ext, Part::View, path, LARGE_MEMORY, |p, s, fmt, file| {
             p.call_decode(s, fmt, &file)
         })
         .ok_or("詳細表示に対応するプラグインがありません")??
@@ -1619,7 +1561,7 @@ impl Runner {
             Scene::Show,
             ext,
             (ext, path),
-            INSPECT_LIMIT,
+            MEMORY,
             |p, s, fmt, file| p.call_applies(s, fmt, &file),
         )?
     }
@@ -1636,7 +1578,7 @@ impl Runner {
             Scene::Show,
             ext,
             (ext, path),
-            INSPECT_LIMIT,
+            MEMORY,
             |p, s, fmt, file| p.call_inspect(s, fmt, &file),
         )??;
         Ok(out.map(|x| Inspected {

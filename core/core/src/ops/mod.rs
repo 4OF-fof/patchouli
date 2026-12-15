@@ -194,11 +194,13 @@ fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value
         }
         "thumbs.custom" => {
             let id = text(p, "id")?;
+            let jacket = p.get("jacket").and_then(Value::as_bool) == Some(true);
             match (opt_text(p, "path"), opt_text(p, "data")) {
                 (Some(path), _) => Ok(json!(crate::thumb::api::pick_custom_thumb(
                     core,
                     id,
-                    Path::new(&path)
+                    Path::new(&path),
+                    jacket
                 )?)),
                 (None, Some(_)) => {
                     let data = base64_of(p)?;
@@ -207,7 +209,7 @@ fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value
                     std::fs::create_dir_all(&tmp).map_err(|e| e.to_string())?;
                     let file = tmp.join("thumb.png");
                     std::fs::write(&file, data).map_err(|e| e.to_string())?;
-                    let r = crate::thumb::api::pick_custom_thumb(core, id, &file);
+                    let r = crate::thumb::api::pick_custom_thumb(core, id, &file, jacket);
                     let _ = std::fs::remove_dir_all(&tmp);
                     Ok(json!(r?))
                 }
