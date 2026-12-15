@@ -56,17 +56,22 @@ func (a *App) indexShown() bool {
 	return a.where.Get().Kind.isIndex() && a.query.Get() == ""
 }
 
+// overBar は上の帯の高さの中央に view を重ねて置く。列の開閉で下の帯が入れ替わっても、ボタンは消えずに同じ位置に残る
+func overBar(at func(ui.TitleBar) s.Attr, view func()) {
+	bar := ui.Current().TitleBar()
+	ui.Box().Style(s.Position(s.Absolute), s.Top((hToolbar-hControl)/2), s.Dynamic(func() s.Attr { return at(bar.Get()) })).Children(view)
+}
+
 func (a *App) toolbar() {
 	c := ui.Current()
 	bar := c.TitleBar()
 	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr {
 		left := float32(16)
 		if !a.sidebarOpen.Get() {
-			left = max(8, bar.Get().Left)
+			left = sidebarButtonLeft(bar.Get()) + hControl + 4
 		}
 		return s.Padding(0, bar.Get().Right+8, 0, left)
 	})).Children(func() {
-		ui.Show(func() bool { return !a.sidebarOpen.Get() }, a.sidebarButton)
 		ui.Text(func() string {
 			t, _ := a.placeTitle(a.where.Get())
 			if q := a.query.Get(); q != "" {
@@ -112,23 +117,26 @@ func (a *App) toolbar() {
 		a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
 		a.searchEl.Label("検索")
 		a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 0, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
-		ui.Show(func() bool { return !a.indexShown() }, func() {
-			ui.Box().Style(iconButton, s.When(a.detail.Get, iconButtonOn)).
-				Tooltip(func() string {
-					if a.detail.Get() {
-						return "右の列を隠す（I）"
-					}
-					return "右の列を表示（I）"
-				}).
-				OnClick(a.toggleDetail).
-				Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })
-		})
+		ui.Show(func() bool { return !a.indexShown() }, a.detailButton)
 	})
 	ui.Watch(a.sort.Get, func(v, prev string) {
 		if prev != "" && v != prev {
 			a.persist()
 		}
 	})
+}
+
+// detailButton は右の列の切り替え。一覧の帯とビューアーの同じ位置に置き、列の開閉のあいだも出したままにする
+func (a *App) detailButton() {
+	ui.Box().Style(iconButton, s.When(a.detail.Get, iconButtonOn)).
+		Tooltip(func() string {
+			if a.detail.Get() {
+				return "右の列を隠す（I）"
+			}
+			return "右の列を表示（I）"
+		}).
+		OnClick(a.toggleDetail).
+		Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })
 }
 
 func (a *App) toggleDetail() {

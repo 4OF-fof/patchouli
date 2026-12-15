@@ -89,7 +89,6 @@ type viewerState struct {
 
 func (a *App) viewerLayer() {
 	vs := &viewerState{}
-	bar := ui.Current().TitleBar()
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) })
 	root.Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Group().Children(func() {
@@ -117,16 +116,12 @@ func (a *App) viewerLayer() {
 		})
 		ui.Show(a.detail, func() {
 			ui.Column().Style(detailBox).Children(func() {
-				// 窓のボタンが右にあるときは、その下から中身を始める
-				ui.Box().DragWindow().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
-					if b := bar.Get(); b.Right > 0 {
-						return s.Height(b.Bottom)
-					}
-					return s.Height(0)
-				}))
+				// 切り替えのボタンと窓のボタンの下から中身を始める
+				ui.Box().DragWindow().Style(s.NoShrink(true), s.Height(hToolbar))
 				ui.DynamicOn(a.viewer.Get, a.details)
 			})
 		})
+		overBar(func(bar ui.TitleBar) s.Attr { return s.Right(bar.Right + 8) }, a.detailButton)
 	})
 	a.ctx.After(16*time.Millisecond, func() {
 		if root.Valid() {
@@ -141,7 +136,7 @@ func (a *App) viewerBar() {
 	ui.Row().DragWindow().Style(viewerTop, s.Dynamic(func() s.Attr {
 		right := float32(12)
 		if !a.detail.Get() {
-			right = bar.Get().Right + 8
+			right = bar.Get().Right + 8 + hControl + 6
 		}
 		return s.Padding(0, right, 0, 12)
 	})).Children(func() {
@@ -161,13 +156,6 @@ func (a *App) viewerBar() {
 			}
 			return fmt.Sprintf("%s / %s", countText(i+1), countText(len(shown)))
 		}).Style(crumbText, s.NoShrink(true)).ContentTransition(ui.ContentTransition{Numeric: true, Animation: springLift})
-		ui.Spacer()
-		ui.Show(func() bool { return !a.detail.Get() }, func() {
-			ui.Box().Style(iconButton).Tooltip("右の列を表示（I）").OnClick(func() {
-				a.detail.Set(true)
-				a.persist()
-			}).Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })
-		})
 	})
 }
 

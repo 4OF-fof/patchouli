@@ -66,6 +66,7 @@ func (a *App) view() {
 				})
 			})
 		})
+		overBar(func(bar ui.TitleBar) s.Attr { return s.Left(sidebarButtonLeft(bar)) }, a.sidebarButton)
 		ui.Show(viewing, a.viewerLayer)
 	})
 	a.settingsDialog()

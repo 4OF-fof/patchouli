@@ -25,17 +25,10 @@ var (
 )
 
 func (a *App) sidebar() {
-	c := ui.Current()
-	bar := c.TitleBar()
 	ui.Column().Style(sideBox,
 		ui.Animate(&ui.Transition{Animation: springSoft, Size: true}),
 		s.Enter(s.Width(0), s.Opacity(0)), s.Exit(s.Width(0), s.Opacity(0))).Children(func() {
-		// 窓のボタンが左にある（macOS）ときは、その右に開閉のボタンを置く
-		ui.Row().DragWindow().Style(rowC, s.Height(hToolbar), s.NoShrink(true), s.Dynamic(func() s.Attr {
-			return s.Padding(0, 8, 0, max(8, bar.Get().Left))
-		})).Children(func() {
-			a.sidebarButton()
-		})
+		ui.Box().DragWindow().Style(s.Height(hToolbar), s.NoShrink(true))
 		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Padding(0, 0, 16)).Children(func() {
 				ui.DynamicOn(a.curLib, a.places)
@@ -50,7 +43,10 @@ func (a *App) sidebar() {
 	})
 }
 
-// sidebarButton はサイドバーを開閉する。開いているときはサイドバーの上端、閉じているときは上の帯の左端に置く。
+// sidebarButtonLeft は開閉のボタンの左端。窓のボタンが左にある（macOS）ときは、その右に置く
+func sidebarButtonLeft(bar ui.TitleBar) float32 { return max(8, bar.Left) }
+
+// sidebarButton はサイドバーを開閉する。ウィンドウの左上に置き、サイドバーの開閉のあいだも出したままにする。
 func (a *App) sidebarButton() {
 	ui.Box().Style(iconButton).
 		Tooltip(func() string {
