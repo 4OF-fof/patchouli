@@ -580,6 +580,7 @@ func (a *App) choose(w Where) {
 	if prev == w {
 		return
 	}
+	a.enter(w)
 	if prev.Lib != w.Lib {
 		a.pickOne("")
 		a.undos = nil

@@ -44,7 +44,14 @@ func (a *App) sidebar() {
 // sidebarButtonLeft は開閉のボタンの左端。窓のボタンが左にある（macOS）ときは、その右に置く
 func sidebarButtonLeft(bar ui.TitleBar) float32 { return max(8, bar.Left) }
 
-// sidebarButton はサイドバーを開閉する。ウィンドウの左上に置き、サイドバーの開閉のあいだも出したままにする。
+// leadButtons はサイドバーの開閉と戻る・進むのボタン。ウィンドウの左上に置き、サイドバーの開閉のあいだも出したままにする。
+func (a *App) leadButtons() {
+	ui.Row().Style(rowC, s.Gap(4)).Children(func() {
+		a.sidebarButton()
+		a.travelButtons()
+	})
+}
+
 func (a *App) sidebarButton() {
 	ui.Box().Style(iconButton).
 		Tooltip(func() string {

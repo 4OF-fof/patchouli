@@ -174,6 +174,9 @@ func (a *App) viewerBar() {
 }
 
 func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
+	if ev.Mods&ui.Alt != 0 {
+		return false
+	}
 	switch ev.Key {
 	case ui.KeyEscape:
 		a.closeViewer()

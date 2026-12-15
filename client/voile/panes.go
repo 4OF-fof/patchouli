@@ -97,7 +97,7 @@ func flowRows[R flowRow](list *ui.ListElement[R, string], lay *ui.Memo[flow[R]],
 	ui.WatchFunc(lay.Get, func(l, prev flow[R]) {
 		first, _ := list.Visible()
 		if len(prev.rows) == 0 || l.of != prev.of || first == 0 {
-			list.ScrollTo(0, s.Start)
+			landList(list, lay, hidden)
 			return
 		}
 		if first != keptRow {

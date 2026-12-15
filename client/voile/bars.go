@@ -69,7 +69,7 @@ func (a *App) toolbar() {
 	bar := c.TitleBar()
 	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr { return s.Padding(0, bar.Get().Right+8, 0, 0) })).Children(func() {
 		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(0), ui.Animate(&paneGlide), s.Dynamic(func() s.Attr {
-			left := sidebarButtonLeft(bar.Get()) + hControl + 4
+			left := sidebarButtonLeft(bar.Get()) + 3*(hControl+4)
 			if a.sidebarOpen.Get() {
 				left = wSidebar + 16
 			}
