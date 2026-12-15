@@ -14,7 +14,9 @@ var (
 	toolbarBox = s.Of(rowC, s.Height(hToolbar), s.NoShrink(true), s.Gap(4), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
 	titleText  = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cInk), oneLine)
 	crumbText  = s.Of(s.FontSize(fsControl), s.TextColor(cMuted), oneLine)
-	statusBox  = s.Of(rowC, s.Height(hStatus), s.NoShrink(true), s.Gap(8), s.Padding(0, 12, 0, 16),
+	// shrinkFirst は足りない幅をすべて引き受ける。隣の名前がわずかでも縮むと省略されるので、比べものにならない大きさにしてある
+	shrinkFirst = s.Of(s.MinWidth(0), s.Shrink(1e9))
+	statusBox   = s.Of(rowC, s.Height(hStatus), s.NoShrink(true), s.Gap(8), s.Padding(0, 12, 0, 16),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(cLine), s.FontSize(fsMeta), s.TextColor(cMuted), oneLine)
 )
 
@@ -66,14 +68,13 @@ func (a *App) toolbar() {
 	c := ui.Current()
 	bar := c.TitleBar()
 	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr { return s.Padding(0, bar.Get().Right+8, 0, 0) })).Children(func() {
-		ui.Row().Style(rowC, s.Gap(4), s.MinWidth(0), s.Shrink(1), ui.Animate(&paneGlide), s.Dynamic(func() s.Attr {
+		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(0), ui.Animate(&paneGlide), s.Dynamic(func() s.Attr {
 			left := sidebarButtonLeft(bar.Get()) + hControl + 4
 			if a.sidebarOpen.Get() {
 				left = wSidebar + 16
 			}
 			return s.Margin(0, 0, 0, left)
 		})).Children(a.placeHead)
-		ui.Spacer()
 		a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
 		a.searchEl.Label("検索")
 		a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 4, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
@@ -88,37 +89,46 @@ func (a *App) toolbar() {
 	})
 }
 
+// headRow は帯の名前と、その後ろに続くもの。of が変わったらまとめて入れ替え、後ろの文字が長さの違う名前の上を滑らないようにする。
+func headRow[K comparable](of func() K, view func(K)) {
+	ui.DynamicOn(of, func(k K) {
+		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(0), fadeSwap).Children(func() { view(k) })
+	})
+}
+
+type headKey struct {
+	where  Where
+	search bool
+}
+
 // placeHead は上の帯の左の、見ている場所の名前・ピン・道筋・件数。
 func (a *App) placeHead() {
+	headRow(func() headKey { return headKey{a.where.Get(), a.query.Get() != ""} }, a.headText)
+}
+
+func (a *App) headText(k headKey) {
 	ui.Text(func() string {
-		t, _ := a.placeTitle(a.where.Get())
-		if q := a.query.Get(); q != "" {
-			return "「" + q + "」の検索結果"
+		if k.search {
+			return "「" + a.query.Get() + "」の検索結果"
 		}
+		t, _ := a.placeTitle(k.where)
 		return t
-	}).Style(titleText, s.Padding(0, 4, 0, 0)).ContentTransition(swapText)
-	ui.DynamicOn(func() Pin {
-		if w := a.where.Get(); (w.Kind == PlaceFolder || w.Kind == PlaceTag) && a.query.Get() == "" {
-			return Pin{Kind: w.Kind, ID: w.ID}
-		}
-		return Pin{}
-	}, func(p Pin) {
-		if p.Kind != "" {
-			a.pinButton(p)
-		}
-	})
+	}).Style(titleText, s.MinWidth(0), s.Padding(0, 4, 0, 0)).ContentTransition(swapText)
+	if !k.search && (k.where.Kind == PlaceFolder || k.where.Kind == PlaceTag) {
+		a.pinButton(Pin{Kind: k.where.Kind, ID: k.where.ID})
+	}
 	ui.Text(func() string {
-		t, cr := a.placeTitle(a.where.Get())
-		if a.query.Get() != "" {
+		t, cr := a.placeTitle(k.where)
+		if k.search {
 			if cr == "" {
 				return t
 			}
 			return cr + " › " + t
 		}
 		return cr
-	}).Style(crumbText, slide).ContentTransition(swapText)
+	}).Style(crumbText, slide, shrinkFirst).ContentTransition(swapText)
 	ui.Text(func() string {
-		if a.phase.Get() != PhaseReady || a.where.Get().Lib == "" {
+		if a.phase.Get() != PhaseReady || k.where.Lib == "" {
 			return ""
 		}
 		n := numberText(a.shownCount())
@@ -126,7 +136,7 @@ func (a *App) placeHead() {
 			return n + " / " + numberText(a.total.Get()) + " 件"
 		}
 		return n + " 件"
-	}).Style(crumbText, slide, s.Padding(0, 0, 0, 6)).ContentTransition(rollText)
+	}).Style(crumbText, slide, s.Padding(0, 0, 0, 6), s.NoShrink(true)).ContentTransition(rollText)
 	ui.Show(a.listing, func() {
 		ui.Spinner().Style(s.Width(12), s.Height(12), s.Margin(0, 0, 0, 6), fadeSwap)
 	})

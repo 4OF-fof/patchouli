@@ -144,21 +144,22 @@ func (a *App) viewerBar() {
 		return s.Padding(0, right, 0, 12)
 	})).Children(func() {
 		ui.Box().Style(iconButton).Tooltip("閉じる（Esc）").OnClick(a.closeViewer).Children(func() { ui.Icon(icClose).Style(s.FontSize(16)) })
-		ui.Text(func() string {
-			if it := a.item(a.viewer.Get()); it != nil {
-				return titleOf(it.Data.Get())
-			}
-			return ""
-		}).Style(titleText, s.Shrink(1), s.MinWidth(0)).ContentTransition(swapText)
-		ui.Text(func() string {
-			shown := a.order.Get()
-			cur := a.viewer.Get()
-			i := slices.IndexFunc(shown, func(it *Item) bool { return it.ID == cur })
-			if i < 0 {
+		headRow(a.viewer.Get, func(id string) {
+			ui.Text(func() string {
+				if it := a.item(id); it != nil {
+					return titleOf(it.Data.Get())
+				}
 				return ""
-			}
-			return fmt.Sprintf("%s / %s", countText(i+1), countText(len(shown)))
-		}).Style(crumbText, slide, s.NoShrink(true)).ContentTransition(rollText)
+			}).Style(titleText, s.MinWidth(0), s.Padding(0, 2, 0, 0)).ContentTransition(swapText)
+			ui.Text(func() string {
+				shown := a.order.Get()
+				i := slices.IndexFunc(shown, func(it *Item) bool { return it.ID == id })
+				if i < 0 {
+					return ""
+				}
+				return fmt.Sprintf("%s / %s", countText(i+1), countText(len(shown)))
+			}).Style(crumbText, slide, s.NoShrink(true)).ContentTransition(rollText)
+		})
 	})
 }
 

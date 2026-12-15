@@ -39,6 +39,7 @@ func (a *App) paneWidth() float32 {
 }
 
 // paneGlide は列の開閉で左右の端が動く面。一覧のように中の部品が Match で動くものは、祖先ごと動かすと 2 重にずれるので paneStill を使う。
+// 幅が中身の文字で決まる部品に付けると、文字が変わるたびに幅が遅れて追いつき途中で省略されるので、残りの幅いっぱいに広げて付ける。
 var paneGlide = ui.Transition{Animation: springSoft, Position: true, Width: true}
 
 // paneRow は上下に並ぶ帯を、サイドバーの右から始める。
