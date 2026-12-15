@@ -23,12 +23,11 @@ fn writing() -> MutexGuard<'static, BTreeSet<PathBuf>> {
     WRITING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// 仮の名前。落ちたあとに片付けられるよう、移すか写すかと元の名前を入れる。
-fn tmp_name(src: &Path, mv: bool) -> String {
+/// 仮の名前。落ちたあとに片付けられる形にする。
+fn tmp_name(src: &Path) -> String {
     let name = src.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-    let how = if mv { 'm' } else { 'c' };
     format!(
-        ".{}.{how}.{}{TMP_END}",
+        ".{}.c.{}{TMP_END}",
         uuid::Uuid::new_v4().simple(),
         fit(name)
     )
@@ -61,28 +60,21 @@ fn fit(name: &str) -> String {
     out + &ext
 }
 
-/// 仮の名前から、移していたかと元の名前を読む。
-fn parse_tmp(name: &str) -> Option<(bool, &str)> {
-    let rest = name.strip_prefix('.')?.strip_suffix(TMP_END)?;
-    let (id, rest) = rest.split_once('.')?;
-    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    match rest.split_once('.')? {
-        ("m", name) => Some((true, name)),
-        ("c", name) => Some((false, name)),
-        _ => None,
-    }
+/// tmp_name で付けた名前か。0.2 で移している途中だったもの（`.m.`）は元が残っていないので、含めない。
+fn is_tmp(name: &str) -> bool {
+    name.strip_prefix('.')
+        .and_then(|n| n.strip_suffix(TMP_END))
+        .and_then(|n| n.split_once(".c."))
+        .is_some_and(|(id, _)| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
-/// 前に落ちたときに残った仮のファイルを片付ける。移していたものは元の名前で置き直して項目として読ませ、
-/// 写していたものは元が残っているので消す。片付けたものがあれば true。
-pub fn recover(dir: &Path, entries: &[DirItem], problems: &mut Vec<String>) -> bool {
+/// 前に落ちたときに残った仮のファイルを片付ける。元が残っているので消す。片付けたものがあれば true。
+pub fn recover(entries: &[DirItem], problems: &mut Vec<String>) -> bool {
     let mut any = false;
     for e in entries {
-        let Some((mv, name)) = e.name.to_str().and_then(parse_tmp) else {
+        if !e.name.to_str().is_some_and(is_tmp) {
             continue;
-        };
+        }
         let path = &e.path;
         let Some(meta) = e.meta.as_ref().filter(|m| m.is_file() || m.is_dir()) else {
             continue;
@@ -90,9 +82,7 @@ pub fn recover(dir: &Path, entries: &[DirItem], problems: &mut Vec<String>) -> b
         if writing().contains(path) {
             continue;
         }
-        let done = if mv {
-            store::rename(path, &free_file(dir, name))
-        } else if meta.is_dir() {
+        let done = if meta.is_dir() {
             store::remove_dir_all(path)
         } else {
             store::remove_file(path)
@@ -243,7 +233,6 @@ pub struct Planned {
     root: PathBuf,
     jobs: Vec<Job>,
     dirs: Vec<PathBuf>,
-    emptied: Vec<PathBuf>,
     out: Imported,
 }
 
@@ -337,24 +326,14 @@ fn remove_any(p: &Path) -> std::io::Result<()> {
     }
 }
 
-/// 別のドライブへは rename できないので、コピーしてから消す
-fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    store::rename(from, to).or_else(|_| copy_any(from, to).and_then(|()| remove_any(from)))
-}
-
-/// mv なら元の場所から移す。うまくいかなかったものは out.failed に入れる。
-pub fn stage(p: &mut Planned, mv: bool) -> Vec<Staged> {
+/// うまくいかなかったものは out.failed に入れる。
+pub fn stage(p: &mut Planned) -> Vec<Staged> {
     let mut staged = Vec::new();
     for job in std::mem::take(&mut p.jobs) {
-        let tmp = job.dir.join(tmp_name(&job.src, mv));
+        let tmp = job.dir.join(tmp_name(&job.src));
         writing().insert(tmp.clone());
-        let put = if mv {
-            move_file(&job.src, &tmp)
-        } else {
-            copy_any(&job.src, &tmp)
-        };
         // フォルダの更新日時は中のものから決まるので、触らない
-        let put = put.and_then(|()| {
+        let put = copy_any(&job.src, &tmp).and_then(|()| {
             if store::is_dir(&tmp) {
                 Ok(())
             } else {
@@ -378,14 +357,10 @@ pub fn stage(p: &mut Planned, mv: bool) -> Vec<Staged> {
     staged
 }
 
-/// 取り込みきれなかったものを元に戻す。
-pub fn unstage(staged: Vec<Staged>, mv: bool) {
+/// 取り込みきれなかったものを消す。
+pub fn unstage(staged: Vec<Staged>) {
     for s in staged {
-        let _ = if mv {
-            move_file(&s.tmp, &s.src)
-        } else {
-            remove_any(&s.tmp)
-        };
+        let _ = remove_any(&s.tmp);
     }
 }
 
@@ -409,7 +384,6 @@ impl Library {
             root: g.root,
             jobs: Vec::new(),
             dirs: vec![dest.clone()],
-            emptied: Vec::new(),
             out: g.out,
         };
         for src in g.files {
@@ -453,15 +427,13 @@ impl Library {
         for sub in f.folders {
             self.plan_folder(sub, &inner, p);
         }
-        p.emptied.push(f.path);
     }
 
-    /// 取り込めなかったときは staged を残すので、呼び出し元が unstage で戻す。
+    /// 取り込めなかったときは staged を残すので、呼び出し元が unstage で消す。
     pub fn finish_import(
         &mut self,
         p: Planned,
         staged: &mut Vec<Staged>,
-        mv: bool,
     ) -> Result<Imported, String> {
         if p.root != self.root() {
             return Err("取り込み中にライブラリが切り替わりました".into());
@@ -475,7 +447,6 @@ impl Library {
                 .and_then(|n| n.to_str())
                 .unwrap_or_default();
             let meta = unit_meta(&s.src);
-            let unit = meta.is_some();
             match self.put_in_row(name, &s.dir, &s.place, meta, |to| store::rename(&s.tmp, to)) {
                 Ok((row, problems)) => {
                     if let Some(row) = row {
@@ -483,23 +454,14 @@ impl Library {
                         rows.push(row);
                     }
                     out.failed.extend(problems);
-                    if mv && unit {
-                        let _ = store::remove_file(&meta_path(&s.src));
-                    }
                 }
                 Err(e) => {
                     out.failed.push(format!("{}: {e}", s.src.display()));
-                    unstage(vec![s], mv);
+                    unstage(vec![s]);
                 }
             }
         }
         self.remember_all(&rows);
-        // 取り込まなかったファイルが残っていれば、フォルダは消えない
-        if mv {
-            for d in &p.emptied {
-                let _ = store::remove_dir(d);
-            }
-        }
         self.reprint(p.dirs);
         Ok(out)
     }

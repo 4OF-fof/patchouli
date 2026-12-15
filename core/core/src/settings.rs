@@ -221,14 +221,6 @@ pub fn set_developer(core: &Core, d: &Developer) -> Result<(), String> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum ImportMode {
-    #[default]
-    Copy,
-    Move,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum ThumbSize {
     #[default]
     Standard,
@@ -271,7 +263,6 @@ pub struct CoreSettings {
     pub thumb_threads: u32,
     /// ノートの手が止まってから .md に書くまでの秒数
     pub note_delay: u32,
-    pub import_mode: ImportMode,
     pub thumb_size: ThumbSize,
     /// 外部ツールの名前 → 指定した場所
     pub command_paths: HashMap<String, PathBuf>,
@@ -289,7 +280,6 @@ impl Default for CoreSettings {
             popup: Popup::default(),
             thumb_threads: 0,
             note_delay: 3,
-            import_mode: ImportMode::default(),
             thumb_size: ThumbSize::default(),
             command_paths: HashMap::new(),
             wave_limit: 60,

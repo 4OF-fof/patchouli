@@ -477,15 +477,6 @@ pub fn remove_file(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub fn remove_dir(path: &Path) -> io::Result<()> {
-    let Some((_, p)) = place(path)? else {
-        return fs::remove_dir(path);
-    };
-    fs::remove_dir(&p)?;
-    remove_companions(&p);
-    Ok(())
-}
-
 pub fn remove_dir_all(path: &Path) -> io::Result<()> {
     let Some((_, p)) = place(path)? else {
         return fs::remove_dir_all(path);

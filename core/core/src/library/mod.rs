@@ -2166,7 +2166,7 @@ fn entry_mtime(e: &DirItem) -> Option<f64> {
 /// フォルダの中身を並べる。読んだついでに、そのフォルダの .meta をつなぎ直し、持ち主のないものを探す。
 fn list_dir(dir: &Path, f: &mut Found) -> Vec<Listed> {
     let read = store::read_dir(dir).and_then(|entries| {
-        if crate::library::import::recover(dir, &entries, &mut f.problems) {
+        if crate::library::import::recover(&entries, &mut f.problems) {
             store::read_dir(dir)
         } else {
             Ok(entries)

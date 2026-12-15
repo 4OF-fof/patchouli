@@ -380,12 +380,11 @@ pub fn import_paths(
     root: &Path,
     paths: &[PathBuf],
     place: &Place,
-    mv: bool,
 ) -> Result<import::Imported, String> {
     let found = import::gather(paths, root);
     let total = found.count();
     let task = crate::work::begin(core, crate::work::Kind::Import, total, None);
-    let r = import_found(cur, root, found, place, mv);
+    let r = import_found(cur, root, found, place);
     match &r {
         Ok(out) => {
             task.advance(total);
@@ -403,7 +402,6 @@ fn import_found(
     root: &Path,
     found: import::Gathered,
     place: &Place,
-    mv: bool,
 ) -> Result<import::Imported, String> {
     let mut plan = with_session(cur, |s| {
         if s.lib.root() != root {
@@ -411,9 +409,9 @@ fn import_found(
         }
         s.lib.plan_import(found, place)
     })?;
-    let mut staged = import::stage(&mut plan, mv);
-    let r = with_session(cur, |s| s.lib.finish_import(plan, &mut staged, mv));
-    import::unstage(staged, mv);
+    let mut staged = import::stage(&mut plan);
+    let r = with_session(cur, |s| s.lib.finish_import(plan, &mut staged));
+    import::unstage(staged);
     r
 }
 
@@ -423,8 +421,7 @@ pub fn import_files(
     place: Place,
 ) -> Result<import::Imported, String> {
     let cur = core.current();
-    let mv = settings::core_settings(core)?.import_mode == settings::ImportMode::Move;
-    let mut out = import_paths(core, cur, &root_of(cur)?, &paths, &place, mv)?;
+    let mut out = import_paths(core, cur, &root_of(cur)?, &paths, &place)?;
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;

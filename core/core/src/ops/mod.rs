@@ -934,11 +934,7 @@ fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     if paths.is_empty() {
         return Err("取り込むファイルかフォルダのパスを指定してください".into());
     }
-    let mv = match p.get("move").and_then(Value::as_bool) {
-        Some(m) => m,
-        None => settings::core_settings(core)?.import_mode == settings::ImportMode::Move,
-    };
-    let r = import_paths(core, cur.cur, cur.root, &paths, &place(p), mv)?;
+    let r = import_paths(core, cur.cur, cur.root, &paths, &place(p))?;
     if !r.folders.is_empty() {
         let folders = with(cur, |l| l.cache().folders())?;
         emit(

@@ -9,7 +9,7 @@ import (
 
 var appearances = []Appearance{AppearanceSystem, AppearanceLight, AppearanceDark}
 
-// settingsDialog は Voile の設定。配色と表示だけを持ち、ライブラリ・AI 機能・取り込み・接続は Patchouli のウィンドウで行う。
+// settingsDialog は Voile の設定。配色と表示だけを持ち、ライブラリ・AI 機能・接続は Patchouli のウィンドウで行う。
 func (a *App) settingsDialog() {
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
 		panel.Label("設定").Style(dlgPanel, s.Width(440), s.Gap(16))
@@ -36,7 +36,7 @@ func (a *App) settingsDialog() {
 
 		ui.Box().Style(s.Height(1), s.Background(cLine))
 		ui.Row().Style(rowC, s.Gap(8)).Children(func() {
-			ui.Text("ライブラリ・AI 機能・取り込み・接続の設定は Patchouli のウィンドウで行います。").Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Grow(1), s.LineHeight(1.5))
+			ui.Text("ライブラリ・AI 機能・接続の設定は Patchouli のウィンドウで行います。").Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Grow(1), s.LineHeight(1.5))
 			ui.Button("開く").OnClick(func() { a.showCoreWindow("settings") })
 		})
 		ui.Row().Style(s.Justify(s.End)).Children(func() {
