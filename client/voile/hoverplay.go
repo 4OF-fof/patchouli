@@ -15,47 +15,59 @@ var (
 	hoverDone  = s.Of(s.Height(s.Fill), s.Background(s.RGB(255, 255, 255)))
 )
 
-// hoverPlay は動画のカードにカーソルを合わせている間、音を出さずにくり返し再生する。映像が届くまでは下のサムネイルが見える。
-func (a *App) hoverPlay(it *Item, hovered *ui.Signal[bool]) {
+// hoverPlay は動画と GIF のカードにカーソルを合わせている間、音を出さずにくり返し再生する。映像が届くまでは下のサムネイルが見える。
+// 返した関数は再生した位置の線を出す。名前の帯に隠れないよう、帯のあとに呼ぶ。
+func (a *App) hoverPlay(it *Item, hovered *ui.Signal[bool]) (track func()) {
 	player := ui.NewSignal[*ui.VideoPlayer](nil)
-	wait := func() {}
+	stop := func() {}
 	ui.Watch(hovered.Get, func(in, _ bool) {
-		wait()
+		stop()
 		if !in {
 			player.Set(nil)
 			return
 		}
-		wait = a.ctx.After(hoverDelay, func() {
-			if kindOf(it.Data.Peek()) != KindVideo {
-				return
-			}
-			if p, err := a.openMedia(it); err == nil {
-				p.SetMuted(true).SetLoop(true)
-				player.Set(p)
+		stop = a.ctx.After(hoverDelay, func() {
+			switch d := it.Data.Peek(); {
+			case kindOf(d) == KindVideo:
+				if p, err := a.openMedia(it); err == nil {
+					player.Set(p.SetMuted(true).SetLoop(true))
+				}
+			case isGIF(d):
+				if src := a.fileSource(it, d); src != "" {
+					stop = a.openGIF(src, player.Set)
+				}
 			}
 		})
 	})
-	ui.OnCleanup(func() { wait() })
+	ui.OnCleanup(func() { stop() })
 	ui.DynamicOn(player.Get, func(p *ui.VideoPlayer) {
 		if p == nil {
 			return
 		}
 		ui.OnCleanup(p.Close)
-		fit := ui.Cover
-		if it.Data.Peek().Fit == "contain" {
-			fit = ui.Contain
+		d := it.Data.Peek()
+		v := ui.Video(p).Fit(cardFit(d)).Style(absFill).PassThrough(true)
+		if isGIF(d) {
+			v.Style(gifGround)
 		}
-		ui.Video(p).Fit(fit).Style(absFill).PassThrough(true)
-		ui.Show(p.Ready, func() {
-			ui.Box().Style(hoverTrack, picIn).PassThrough(true).Children(func() {
-				ui.Box().Style(hoverDone, s.Dynamic(func() s.Attr {
-					d := p.Duration()
-					if d <= 0 {
-						return s.Width(0)
-					}
-					return s.Width(s.Percent(float32(min(p.Position().Seconds()/d.Seconds(), 1) * 100)))
-				}))
-			})
+	})
+	return func() {
+		ui.DynamicOn(player.Get, func(p *ui.VideoPlayer) {
+			if p != nil {
+				ui.Show(p.Ready, func() { hoverLine(p) })
+			}
 		})
+	}
+}
+
+func hoverLine(p *ui.VideoPlayer) {
+	ui.Box().Style(hoverTrack, picIn).PassThrough(true).Children(func() {
+		ui.Box().Style(hoverDone, s.Dynamic(func() s.Attr {
+			d := p.Duration()
+			if d <= 0 {
+				return s.Width(0)
+			}
+			return s.Width(s.Percent(float32(min(p.Position().Seconds()/d.Seconds(), 1) * 100)))
+		}))
 	})
 }

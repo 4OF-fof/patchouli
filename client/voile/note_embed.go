@@ -21,24 +21,21 @@ func embedScale(dest string) float32 {
 	return 1
 }
 
-// embedSource は埋め込みの画像の読み元。画像のファイルは元のファイル、ほかの項目はサムネイルを読む。w と h は元の大きさで、わからなければ 0。
-func (a *App) embedSource(d *noteDoc, dest string) (src string, w, h int) {
+// embedSource は埋め込みの画像の読み元。w と h は元の大きさで、わからなければ 0。
+func (a *App) embedSource(d *noteDoc, dest string) (src picSource, w, h float32) {
 	id, ok := noteTarget(dest)
 	if !ok {
 		if ui.SafeToOpen(dest) && (strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://")) {
-			return dest, 0, 0
+			return picSource{full: dest}, 0, 0
 		}
-		return "", 0, 0
+		return picSource{}, 0, 0
 	}
 	it := d.item(id)
 	if it == nil {
-		return "", 0, 0
+		return picSource{}, 0, 0
 	}
 	data := it.Data.Get()
-	if kindOf(data) == KindImage && containsFold(decodable, data.Ext) {
-		return a.fileSource(it, data), data.Width, data.Height
-	}
-	return a.thumbSource(it, data), data.Width, data.Height
+	return a.pictureOf(it, data), float32(data.Width), float32(data.Height)
 }
 
 // embed はノートに埋め込んだ項目か画像。画像のない項目は名前の札にする。
@@ -49,24 +46,29 @@ func (a *App) embed(d *noteDoc, pic notePic) ui.Element {
 	if id, ok := noteTarget(pic.dest); ok {
 		it = d.item(id)
 	}
-	ui.Watch(func() string { src, _, _ := a.embedSource(d, pic.dest); return src }, func(src, _ string) {
-		if src == "" {
-			return
+	ui.Watch(func() picSource { src, _, _ := a.embedSource(d, pic.dest); return src }, func(src, _ picSource) {
+		done := false
+		load := func(path string, full bool) {
+			show := func(b *ui.Bitmap) {
+				if b != nil && (full || !done) {
+					done = full
+					shown.Set(b)
+				}
+			}
+			show(a.thumbs.Load(path, noteImageSide, a.post, show))
 		}
-		if b := a.thumbs.Load(src, noteImageSide, a.post, shown.Set); b != nil {
-			shown.Set(b)
-		}
+		load(src.rough, false)
+		load(src.full, true)
 	})
 	size := func() (w, h float32) {
-		_, iw, ih := a.embedSource(d, pic.dest)
-		if iw == 0 || ih == 0 {
+		src, w, h := a.embedSource(d, pic.dest)
+		if w == 0 || h == 0 {
 			b := shown.Get()
 			if b == nil {
 				return 0, 0
 			}
-			iw, ih = b.Size()
+			w, h = a.thumbs.sizeOf(src.full, b)
 		}
-		w, h = float32(iw), float32(ih)
 		if h > embedMaxH {
 			w, h = w*embedMaxH/h, embedMaxH
 		}

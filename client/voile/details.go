@@ -534,7 +534,7 @@ func kindRows(rows []core.Row) []core.Row {
 	return slices.DeleteFunc(slices.Clone(rows), func(r core.Row) bool { return r.Label == "解像度" || r.Value == "" })
 }
 
-var kindNames = map[Kind]string{KindImage: "画像", KindVideo: "動画", KindAudio: "音声", KindNote: "ノート", KindOther: "ファイル"}
+var kindNames = map[Kind]string{KindImage: "画像", KindVideo: "動画", KindAudio: "音声", KindNote: "ノート", KindOther: "ファイル", KindFolder: "フォルダ"}
 
 // rowsTitle は種類ごとの節の題名。
 func rowsTitle(d core.Item) string {

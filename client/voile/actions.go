@@ -126,12 +126,18 @@ func (a *App) restoreItems(items []*Item) {
 				a.fail("元に戻す操作に失敗しました", err)
 				return
 			}
-			if !slices.ContainsFunc(items, func(it *Item) bool { return it.TrashFolder }) {
-				again := idsOfData(back)
-				a.pushUndo(lib, func() error {
-					return a.call("items.delete", map[string]any{"library": lib, "ids": again}, nil)
-				})
-			}
+			again := idsOfData(back)
+			folders := slices.DeleteFunc(slices.Clone(items), func(it *Item) bool { return !isFolder(it) })
+			a.pushUndo(lib, func() error {
+				var errs []error
+				if len(again) > 0 {
+					errs = append(errs, a.call("items.delete", map[string]any{"library": lib, "ids": again}, nil))
+				}
+				for _, f := range folders {
+					errs = append(errs, a.call("folders.delete", map[string]any{"library": lib, "id": f.ID, "contents": "delete"}, nil))
+				}
+				return errors.Join(errs...)
+			})
 			a.ctx.Toast(label + "を元に戻しました")
 		})
 	}()

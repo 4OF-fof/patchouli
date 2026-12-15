@@ -273,9 +273,9 @@ func (ar *archive) cell(p placed, gap, h float32, lifts func(*ui.Signal[bool])) 
 		ui.Show(func() bool { return ar.at.Get().open != it }, func() {
 			free := func() bool { return ar.at.Get().open == nil }
 			ui.Box().Style(mediaClip, ar.a.cardFly(it.ID, free, lift), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).Children(func() {
-				ar.a.thumbView(it, max(p.w, h), nil)
+				shown := ar.a.thumbView(it, max(p.w, h), nil)
 				ar.lockMark(it, func() { ar.a.cellBadge(it) })
-				ui.Column().Style(caption).Children(func() { ui.Text(titleOf(it.Data.Peek())).Style(captionText) })
+				nameBand(it, shown, func() bool { return false })
 			})
 		})
 	})

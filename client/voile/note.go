@@ -86,31 +86,33 @@ func (a *App) noteImage(dest string) (ui.ImageSource, error) {
 		if !strings.HasPrefix(dest, "http://") && !strings.HasPrefix(dest, "https://") {
 			return nil, errors.New("開けない画像です")
 		}
-		data, err := readSource(dest)
+		data, err := a.readSource(dest)
 		if err != nil {
 			return nil, err
 		}
 		return ui.DecodeImage(data)
 	}
-	found := make(chan string, 1)
+	found := make(chan picSource, 1)
 	a.post(func() {
-		src := ""
+		var src picSource
 		if it := a.item(id); it != nil {
-			d := it.Data.Peek()
-			src = a.thumbSource(it, d)
-			if kindOf(d) == KindImage && containsFold(decodable, d.Ext) {
-				src = a.fileSource(it, d)
-			}
+			src = a.pictureOf(it, it.Data.Peek())
 		}
 		found <- src
 	})
 	src := <-found
-	if src == "" {
+	if src.full == "" {
 		return nil, errors.New("画像がありません")
 	}
-	data, err := readSource(src)
+	data, err := a.readSource(src.full)
+	if err != nil && src.rough != "" {
+		data, err = a.readSource(src.rough)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return ui.DecodeBitmapScaled(data, noteImageSide)
+	if b, err := ui.DecodeBitmapScaled(data, noteImageSide); err == nil {
+		return b, nil
+	}
+	return ui.DecodeImage(data)
 }

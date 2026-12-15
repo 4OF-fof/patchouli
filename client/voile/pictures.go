@@ -33,6 +33,14 @@ func newPictures(ctx *ui.Context, first *ui.Bitmap) *pictures {
 
 func (p *pictures) shown() bool { return len(p.layers.Get()) > 0 }
 
+// shape はいちばん上の画像の縦横比。まだなければ 0。
+func (p *pictures) shape() float32 {
+	if l := p.layers.Get(); len(l) > 0 {
+		return shapeOf(l[len(l)-1].bmp.Size())
+	}
+	return 0
+}
+
 func (p *pictures) last() *ui.Bitmap {
 	if l := p.layers.Peek(); len(l) > 0 {
 		return l[len(l)-1].bmp

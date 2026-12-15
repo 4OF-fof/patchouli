@@ -20,12 +20,15 @@ import (
 
 // bitmapCache は読み込んだ画像を読み元と大きさごとに持ち、古いものから手放す。読み込みは裏で並べて行う。
 type bitmapCache struct {
+	read     func(src string) ([]byte, error)
 	mu       sync.Mutex
 	entries  map[string]*list.Element
 	lru      *list.List
 	limit    int
 	inflight map[string][]func(*ui.Bitmap)
 	sem      chan struct{}
+	// drawn は SVG に書いてある大きさ。ビットマップは読む大きさに広げて描くので、元の大きさがわからなくなる
+	drawn map[string]ui.Size
 }
 
 type cached struct {
@@ -35,13 +38,15 @@ type cached struct {
 
 var httpClient = &http.Client{Timeout: 30 * time.Second}
 
-func newBitmapCache() *bitmapCache {
+func newBitmapCache(read func(src string) ([]byte, error)) *bitmapCache {
 	return &bitmapCache{
+		read:     read,
 		entries:  map[string]*list.Element{},
 		lru:      list.New(),
 		limit:    900,
 		inflight: map[string][]func(*ui.Bitmap){},
 		sem:      make(chan struct{}, 6),
+		drawn:    map[string]ui.Size{},
 	}
 }
 
@@ -77,7 +82,7 @@ func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*u
 	}
 	go func() {
 		c.sem <- struct{}{}
-		b := decode(src, side)
+		b := c.decode(src, side)
 		<-c.sem
 		c.mu.Lock()
 		if b != nil {
@@ -100,7 +105,30 @@ func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*u
 	return nil
 }
 
-func readSource(src string) ([]byte, error) {
+// sizeOf は src から読んだ b の元の大きさ。縮めて読んだビットマップでは、縮めたあとの大きさになる。
+func (c *bitmapCache) sizeOf(src string, b *ui.Bitmap) (w, h float32) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if z, ok := c.drawn[src]; ok {
+		return z.Width, z.Height
+	}
+	bw, bh := b.Size()
+	return float32(bw), float32(bh)
+}
+
+// decodedSrc はコアに PNG にしてもらう読み元の頭。「ライブラリ/更新日時/項目」を続ける。
+const decodedSrc = "decoded:"
+
+func (a *App) readSource(src string) ([]byte, error) {
+	if rest, ok := strings.CutPrefix(src, decodedSrc); ok {
+		lib, rest, _ := strings.Cut(rest, "/")
+		_, id, _ := strings.Cut(rest, "/")
+		var r struct {
+			Data []byte `json:"data"`
+		}
+		err := a.call("items.decoded", map[string]any{"library": lib, "id": id}, &r)
+		return r.Data, err
+	}
 	if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") {
 		return os.ReadFile(src)
 	}
@@ -115,16 +143,34 @@ func readSource(src string) ([]byte, error) {
 	return io.ReadAll(res.Body)
 }
 
-func decode(src string, side int) *ui.Bitmap {
-	data, err := readSource(src)
+// decode は src を長い辺が side 以下の画像にする。SVG は拡大しても粗くならないので、いつも side まで広げて描く。
+func (c *bitmapCache) decode(src string, side int) (b *ui.Bitmap) {
+	data, err := c.read(src)
 	if err != nil {
 		return nil
 	}
-	b, err := ui.DecodeBitmapScaled(data, side)
+	if b, err := ui.DecodeBitmapScaled(data, side); err == nil {
+		return b
+	}
+	// SVG の中身は利用者のファイルなので、描く部品が落ちてもこの画像を出さないだけにする
+	defer func() {
+		if recover() != nil {
+			b = nil
+		}
+	}()
+	v, err := ui.ParseSVG(data)
 	if err != nil {
 		return nil
 	}
-	return b
+	w, h := v.Size()
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	c.mu.Lock()
+	c.drawn[src] = ui.Size{Width: w, Height: h}
+	c.mu.Unlock()
+	k := float32(side) / max(w, h)
+	return ui.NewBitmap(v.Image(max(1, int(w*k+0.5)), max(1, int(h*k+0.5)), nil))
 }
 
 // thumbSource はサムネイルの読み元。パスを渡されていればパス、なければコアの HTTP。
@@ -143,6 +189,35 @@ func (a *App) thumbSource(it *Item, d core.Item) string {
 		return a.fileSource(it, d)
 	}
 	return ""
+}
+
+// fullSource は元の画像の読み元。Voile が読めない形式はコアに PNG にしてもらう。画像でなければ空。
+// コアに頼むと時間がかかり、形式によっては失敗するので、届くまではサムネイルを出す。
+func (a *App) fullSource(it *Item, d core.Item) string {
+	switch {
+	case kindOf(d) != KindImage:
+		return ""
+	case containsFold(decodable, d.Ext):
+		return a.fileSource(it, d)
+	case it.Entry != nil || it.Trashed:
+		return ""
+	}
+	return fmt.Sprintf("%s%s/%.0f/%s", decodedSrc, it.Lib, d.Mtime, it.ID)
+}
+
+// picSource は項目の画像の読み元。rough は full が届くまでと、full を読めなかったときに出す。
+type picSource struct{ full, rough string }
+
+// pictureOf は項目の画像の読み元を選ぶ。画像のファイルは元の画像、ほかの項目はサムネイルを読む。
+func (a *App) pictureOf(it *Item, d core.Item) picSource {
+	switch full := a.fullSource(it, d); {
+	case full == "":
+		return picSource{full: a.thumbSource(it, d)}
+	case strings.HasPrefix(full, decodedSrc):
+		return picSource{full: full, rough: a.thumbSource(it, d)}
+	default:
+		return picSource{full: full}
+	}
 }
 
 func (a *App) fileSource(it *Item, d core.Item) string {

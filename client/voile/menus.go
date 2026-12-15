@@ -27,6 +27,7 @@ func (a *App) itemMenu(m *ui.Menu) {
 		m.Item("名前をまとめて変更…").Shortcut(0, ui.KeyF2).OnClick(func() { a.openRename(items) })
 		m.Separator()
 		m.Item("コピー").Shortcut(ui.Cmd, ui.KeyC).Disabled(len(a.filePaths(items)) == 0).OnClick(func() { a.copyFiles(items) })
+		m.Item("エクスポート…").OnClick(func() { a.exportItems(items) })
 		m.Separator()
 		m.Item(countText(len(items))+" 件を削除").Shortcut(0, ui.KeyDelete).Danger().OnClick(func() { a.deleteItems(items) })
 		return
@@ -53,6 +54,7 @@ func (a *App) itemMenu(m *ui.Menu) {
 	m.Separator()
 	m.Item("コピー").Shortcut(ui.Cmd, ui.KeyC).Disabled(path == "").OnClick(func() { a.copyFiles(items) })
 	m.Item("ファイルのパスをコピー").Disabled(path == "").OnClick(func() { mygo.Clipboard.WriteText(path) })
+	m.Item("エクスポート…").OnClick(func() { a.exportItems(items) })
 	m.Separator()
 	m.Item("削除").Shortcut(0, ui.KeyDelete).Danger().OnClick(func() { a.deleteItems(items) })
 }

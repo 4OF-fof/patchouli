@@ -37,14 +37,19 @@ const (
 	KindAudio
 	KindNote
 	KindOther
+	// KindFolder は削除済みの一覧に出す、中身ごと削除したフォルダ
+	KindFolder
 )
+
+// mediaFolder は KindFolder の項目の Media。コアからは届かない
+const mediaFolder = "folder"
 
 var (
 	imageExts = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg", "tif", "tiff", "heic", "psd"}
 	videoExts = []string{"mp4", "webm", "mov", "m4v", "mkv", "avi"}
 	audioExts = []string{"mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"}
-	// ui.DecodeBitmap で読める形式。サムネイルがまだないとき、元のファイルをそのまま読む
-	decodable   = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp"}
+	// bitmapCache が自分で読める形式。サムネイルがまだないとき、元のファイルをそのまま読む
+	decodable   = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"}
 	archiveExts = []string{"zip", "7z", "rar", "tar", "tgz", "gz", "tbz", "tbz2", "bz2", "txz", "xz", "tzst", "zst"}
 )
 
@@ -52,11 +57,10 @@ type Item struct {
 	ID   string
 	Lib  string
 	Data *ui.Signal[core.Item]
-	// Trashed は削除済みの一覧から作った項目。TrashAt は削除した日時、TrashParent は入っていたフォルダ、TrashFolder は中身ごと削除したフォルダ
+	// Trashed は削除済みの一覧から作った項目。TrashAt は削除した日時、TrashParent は入っていたフォルダ
 	Trashed     bool
 	TrashAt     string
 	TrashParent string
-	TrashFolder bool
 	// Entry はアーカイブの中のファイルの項目だけが持つ
 	Entry *entry
 }
@@ -76,6 +80,8 @@ func kindOf(d core.Item) Kind {
 		return KindVideo
 	case "audio":
 		return KindAudio
+	case mediaFolder:
+		return KindFolder
 	}
 	ext := strings.ToLower(d.Ext)
 	switch {
@@ -411,7 +417,6 @@ func newApp() *App {
 		appearance:    ui.NewSignal(st.Appearance),
 		settingsOpen:  ui.NewSignal(false),
 		thumbAsJacket: ui.NewSignal(st.ThumbAsJacket),
-		thumbs:        newBitmapCache(),
 		scrollTo:      func(string) {},
 		cellEls:       map[string]ui.Element{},
 		passwords:     map[passwordKey]string{},
@@ -422,6 +427,7 @@ func newApp() *App {
 		tagAt:         ui.NewSignal(ui.Rect{}),
 		recents:       ui.NewSignalFunc(st.RecentTags, nil),
 	}
+	a.thumbs = newBitmapCache(a.readSource)
 	a.figures = newFigures(a.post)
 	return a
 }
@@ -893,11 +899,12 @@ func (a *App) relist(k listKey) {
 			var out []*Item
 			if k.where.Kind == PlaceTrash {
 				for _, t := range trashed {
+					d := core.Item{ID: t.ID, Name: t.Name, Ext: t.Ext, Note: t.Note, FilePath: t.FilePath}
 					if t.Folder {
-						continue
+						d.Media = mediaFolder
 					}
-					it := newItem(k.where.Lib, core.Item{ID: t.ID, Name: t.Name, Ext: t.Ext, Note: t.Note, FilePath: t.FilePath})
-					it.Trashed, it.TrashAt, it.TrashParent, it.TrashFolder = true, t.At, t.Parent, t.Folder
+					it := newItem(k.where.Lib, d)
+					it.Trashed, it.TrashAt, it.TrashParent = true, t.At, t.Parent
 					out = append(out, it)
 				}
 			} else {

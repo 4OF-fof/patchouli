@@ -81,14 +81,21 @@ func (a *App) askPurge(lib string, items []*Item) {
 	}
 	title := "削除済みの項目をすべて完全に削除しますか？"
 	label := "削除済みの項目"
+	gone := a.order.Peek()
 	var ids []string
 	if items != nil {
-		ids = idsOf(items)
+		gone, ids = items, idsOf(items)
 		label = nameOrCount(items)
 		title = label + "を完全に削除しますか？"
 	}
-	a.alert(title, "ライブラリから削除され、元に戻せません。", "完全に削除", func() { a.purge(lib, ids, label) })
+	text := "ライブラリから削除され、元に戻せません。"
+	if slices.ContainsFunc(gone, isFolder) {
+		text = "フォルダ内の項目もすべてライブラリから削除され、元に戻せません。"
+	}
+	a.alert(title, text, "完全に削除", func() { a.purge(lib, ids, label) })
 }
+
+func isFolder(it *Item) bool { return kindOf(it.Data.Peek()) == KindFolder }
 
 func (a *App) askPurgeSame(names []string, then func()) {
 	quoted := make([]string, 0, min(len(names), 3))

@@ -10,6 +10,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 type flyKey struct {
@@ -393,19 +395,26 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 		ui.Show(func() bool { return a.viewer.Get() != it.ID }, func() {
 			ui.Box().Style(mediaClip, a.cardFly(it.ID, a.cardsFly.Get, lift), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
 				Children(func() {
-					a.thumbView(it, max(p.w, h), ask)
-					a.hoverPlay(it, hovered)
+					shown := a.thumbView(it, max(p.w, h), ask)
+					track := a.hoverPlay(it, hovered)
 					a.cellBadge(it)
-					ui.Column().Style(caption, s.When(on, s.Opacity(1))).Children(func() {
-						ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(captionText)
-					})
+					nameBand(it, shown, on)
+					track()
 				})
 		})
 		ui.Box().Style(ring, s.When(on, ringOn))
 	})
 }
 
-// thumbView はサムネイルを読み、届いたら出す。まだなければ種類の札を出し、コアに生成を頼む。
+// nameBand はカードの下に重ねる名前の帯。ホバーと、on のあいだ出す。札には名前が書いてあるので、サムネイルが出ているときだけ出す。
+func nameBand(it *Item, shown, on func() bool) {
+	ui.Show(shown, func() {
+		ui.Column().Style(caption, s.When(on, s.Opacity(1))).Children(func() {
+			ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(captionText)
+		})
+	})
+}
+
 // thumbAsker はサムネイルのない項目を少しのあいだ集め、まとめて作るよう頼む関数を返す。
 func (a *App) thumbAsker() func(*Item) {
 	var want []string
@@ -422,12 +431,13 @@ func (a *App) thumbAsker() func(*Item) {
 	}
 }
 
-func (a *App) thumbView(it *Item, side float32, ask func(*Item)) {
-	a.thumbPic(it, side, ask, false, func() { a.tile(it) })
+// thumbView はサムネイルを読み、届いたら出す。まだなければ種類の札を出し、コアに生成を頼む。返すのはサムネイルが出ているか。
+func (a *App) thumbView(it *Item, side float32, ask func(*Item)) (shown func() bool) {
+	return a.thumbPic(it, side, ask, false, func() { a.tile(it) })
 }
 
 // thumbPic はサムネイルを長い辺が side の枠に合う大きさで読んで出し、読めるまでは none を出す。contain なら項目の指定によらず全体を収める。
-func (a *App) thumbPic(it *Item, side float32, ask func(*Item), contain bool, none func()) {
+func (a *App) thumbPic(it *Item, side float32, ask func(*Item), contain bool, none func()) (shown func() bool) {
 	src := ui.NewMemo(func() string { return a.thumbSource(it, it.Data.Get()) })
 	c := ui.Current()
 	px := thumbSide(c, side)
@@ -446,16 +456,26 @@ func (a *App) thumbPic(it *Item, side float32, ask func(*Item), contain bool, no
 		}
 		pics.add(a.thumbs.Load(path, px, a.post, pics.add))
 	})
-	fits := func() bool { return contain || it.Data.Get().Fit == "contain" }
+	fits := func() ui.Fit {
+		if contain {
+			return ui.Contain
+		}
+		return cardFit(it.Data.Get())
+	}
 	ui.Show(pics.shown, func() {
-		ui.DynamicOn(fits, func(c bool) {
-			fit := ui.Cover
-			if c {
-				fit = ui.Contain
-			}
+		ui.DynamicOn(fits, func(fit ui.Fit) {
 			ui.Box().Style(fill, picIn).Children(func() { pics.view(func(*ui.Bitmap) ui.Fit { return fit }) })
 		})
 	}, none)
+	return pics.shown
+}
+
+// cardFit はカードでのサムネイルの収め方。大きさのわからない画像はカードの縦横比と合わないので、切らずに全体を出す。
+func cardFit(d core.Item) ui.Fit {
+	if d.Fit == "contain" || kindOf(d) == KindImage && d.Width == 0 {
+		return ui.Contain
+	}
+	return ui.Cover
 }
 
 func kindIcon(k Kind) *ui.SVG {
@@ -468,6 +488,8 @@ func kindIcon(k Kind) *ui.SVG {
 		return icAudio
 	case KindNote:
 		return icNote
+	case KindFolder:
+		return icFolder
 	}
 	return icFile
 }
@@ -502,7 +524,7 @@ func (a *App) cellBadge(it *Item) {
 		case KindAudio:
 			ui.Row().Style(badge).Children(func() { ui.Icon(icAudio).Style(s.FontSize(11)) })
 		case KindImage:
-			if strings.EqualFold(it.Data.Peek().Ext, "gif") {
+			if isGIF(it.Data.Peek()) {
 				ui.Row().Style(badge).Children(func() { ui.Text("GIF") })
 			}
 		}

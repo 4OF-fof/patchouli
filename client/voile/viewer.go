@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"math"
@@ -12,6 +13,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
+
+	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
 var (
@@ -349,13 +352,14 @@ func (a *App) media(it *Item, vs *viewerState) {
 }
 
 // mediaFrame は元の縦横比のまま項目の置き場所に収めた枠を返す。bottom は枠の下に空ける高さ。
-func (vs *viewerState) mediaFrame(it *Item, bottom float32) func() ui.Rect {
+// seen は項目の大きさがわからないときに使う、届いた画像の縦横比。まだなければ 0。
+func (vs *viewerState) mediaFrame(it *Item, bottom float32, seen func() float32) func() ui.Rect {
 	aspect := ui.NewMemo(func() float32 {
 		d := it.Data.Get()
 		if d.Width > 0 && d.Height > 0 {
 			return float32(d.Width) / float32(d.Height)
 		}
-		return aspectOf(d)
+		return cmp.Or(seen(), aspectOf(d))
 	})
 	return func() ui.Rect {
 		st := vs.stage.Get()
@@ -377,21 +381,29 @@ func (a *App) mediaBox(it *Item, frame func() ui.Rect, view func()) {
 }
 
 // fitFrame は frame とほぼ同じ縦横比の画像なら枠いっぱいに出す。サムネイルと元の画像で縦横比の端数が違っても、入れ替わるときに 1 画素もずれない。
-func fitFrame(frame func() ui.Rect) func(*ui.Bitmap) ui.Fit {
-	return func(b *ui.Bitmap) ui.Fit {
-		r := ui.Untrack(frame)
-		w, h := b.Size()
-		if r.H <= 0 || h == 0 || math.Abs(float64(r.W/r.H)/(float64(w)/float64(h))-1) > 0.02 {
-			return ui.Contain
-		}
-		return ui.FillBox
+func fitFrame(frame func() ui.Rect, shape float32) ui.Fit {
+	if r := ui.Untrack(frame); r.H <= 0 || !sameShape(r.W/r.H, shape) {
+		return ui.Contain
 	}
+	return ui.FillBox
+}
+
+// shapeOf は縦横比。大きさがなければ 0。
+func shapeOf(w, h int) float32 {
+	if h == 0 {
+		return 0
+	}
+	return float32(w) / float32(h)
+}
+
+func sameShape(a, b float32) bool {
+	return a > 0 && b > 0 && math.Abs(float64(a/b)-1) <= 0.02
 }
 
 // landing は開いた項目や前後へ送った項目が置き場所に着くまでの時間。着くまでは大きな画像に入れ替えず、動きを止めない。
 var landing = springFly.Spring.Duration
 
-// imageView は元のファイルを読み、読み終えるまではサムネイルを同じ枠に出す。
+// imageView は元の画像を読み、読み終えるまではサムネイルを同じ枠に出す。GIF は置き場所に着いてから動かす。
 func (a *App) imageView(it *Item, vs *viewerState) {
 	type full struct {
 		src  string
@@ -399,14 +411,17 @@ func (a *App) imageView(it *Item, vs *viewerState) {
 	}
 	thumb := ui.NewMemo(func() string { return a.thumbSource(it, it.Data.Get()) })
 	first, _ := a.nearThumb(thumb.Peek(), 0)
-	frame := vs.mediaFrame(it, 0)
+	seen := ui.NewSignal(float32(0))
+	frame := vs.mediaFrame(it, 0, seen.Get)
 	file := ui.NewMemo(func() full {
-		r := frame()
-		f := full{side: fullSide(vs.ctx, max(r.W, r.H))}
-		if d := it.Data.Get(); containsFold(decodable, d.Ext) {
-			f.src = a.fileSource(it, d)
+		d, r := it.Data.Get(), frame()
+		side := max(r.W, r.H)
+		if d.Width == 0 && seen.Get() == 0 {
+			// 縦横比がわかると枠が広がりうるので、読み直さずに済む大きさで読む
+			st := vs.stage.Get()
+			side = max(st.Width, st.Height)
 		}
-		return f
+		return full{src: a.fullSource(it, d), side: fullSide(vs.ctx, side)}
 	})
 	if f := file.Peek(); f.src != "" {
 		if b := a.thumbs.Get(f.src, f.side); b != nil {
@@ -414,33 +429,65 @@ func (a *App) imageView(it *Item, vs *viewerState) {
 		}
 	}
 	pics := newPictures(vs.ctx, first)
+	ui.Watch(pics.shape, func(r, _ float32) {
+		if r > 0 && !sameShape(seen.Peek(), r) {
+			seen.Set(r)
+		}
+	})
 	ui.Watch(thumb.Get, func(src, _ string) {
 		if src != "" && pics.last() == nil {
 			pics.sharper(a.thumbs.Load(src, thumbSides[len(thumbSides)-1], a.post, pics.sharper))
 		}
 	})
-	landed := false
+	landed := ui.NewSignal(false)
 	var held *ui.Bitmap
 	ui.OnCleanup(vs.ctx.After(landing, func() {
-		landed = true
+		landed.Set(true)
 		pics.sharper(held)
 	}))
 	show := func(b *ui.Bitmap) {
 		if b != nil && it.Entry != nil {
 			it.Entry.sized(it, b)
 		}
-		if !landed && pics.last() != nil {
+		if !landed.Peek() && pics.last() != nil {
 			held = b
 			return
 		}
 		pics.sharper(b)
 	}
-	ui.Watch(file.Get, func(f, _ full) {
-		if f.src != "" {
-			show(a.thumbs.Load(f.src, f.side, a.post, show))
+	failed := ui.NewSignal(false)
+	ui.Watch(file.Get, func(f, was full) {
+		if f.src == "" || f.src == was.src && f.side <= was.side {
+			return
+		}
+		show(a.thumbs.Load(f.src, f.side, a.post, func(b *ui.Bitmap) {
+			failed.Set(b == nil)
+			show(b)
+		}))
+	})
+	moving := ui.NewSignal[*ui.VideoPlayer](nil)
+	ui.Watch(func() string {
+		if d := it.Data.Get(); landed.Get() && isGIF(d) {
+			return a.fileSource(it, d)
+		}
+		return ""
+	}, func(src, _ string) {
+		if src != "" {
+			ui.OnCleanup(a.openGIF(src, moving.Set))
 		}
 	})
-	a.mediaBox(it, frame, func() { pics.view(fitFrame(frame)) })
+	a.mediaBox(it, frame, func() {
+		pics.view(func(b *ui.Bitmap) ui.Fit { return fitFrame(frame, shapeOf(b.Size())) })
+		// 一覧で札だったカードは、届くまで札のまま飛ばす
+		ui.Show(func() bool { return !pics.shown() && (failed.Get() || thumb.Get() == "") }, func() { a.tile(it) })
+		ui.DynamicOn(moving.Get, func(p *ui.VideoPlayer) {
+			if p != nil {
+				ui.OnCleanup(p.Close)
+				fit := ui.Untrack(func() ui.Fit { return fitFrame(frame, shapeOf(p.Size())) })
+				ui.Video(p).Fit(fit).Style(absFill, gifGround)
+			}
+		})
+	})
 }
 
 func fitIn(sz ui.Size, r float32) (x, y, w, h float32) {
@@ -468,10 +515,49 @@ func (a *App) openMedia(it *Item) (*ui.VideoPlayer, error) {
 	}
 }
 
+func isGIF(d core.Item) bool { return strings.EqualFold(d.Ext, "gif") }
+
+// gifGround は動いている GIF の地。下の静止画が透明なところから見えないように隠す。
+var gifGround = s.Background(cCard)
+
+// openGIF は GIF を裏で読み、くり返し再生するものを主スレッドで done に渡す。動かない GIF では呼ばない。返した関数で取りやめる。
+func (a *App) openGIF(src string, done func(*ui.VideoPlayer)) (cancel func()) {
+	live := true
+	go func() {
+		data, err := a.readSource(src)
+		if err != nil {
+			return
+		}
+		d, err := ui.NewGIFDecoder(data)
+		if err != nil || !hasFrames(d, 2) {
+			return
+		}
+		a.post(func() {
+			if !live {
+				return
+			}
+			if p, err := ui.NewVideoPlayer(d); err == nil {
+				done(p.SetLoop(true))
+			}
+		})
+	}()
+	return func() { live = false }
+}
+
+// hasFrames は d に n コマ以上あるか。確かめたら初めに戻す。
+func hasFrames(d ui.VideoDecoder, n int) bool {
+	for range n {
+		if _, err := d.Next(); err != nil {
+			return false
+		}
+	}
+	return d.Rewind() == nil
+}
+
 // playerView は動画と音声。置き場所に着くまではサムネイルだけを飛ばし、着いてからファイルを開いて映像を上に重ねる。
 func (a *App) playerView(it *Item, vs *viewerState) {
 	audio := kindOf(it.Data.Peek()) == KindAudio
-	frame := vs.mediaFrame(it, hTransport+12)
+	frame := vs.mediaFrame(it, hTransport+12, func() float32 { return 0 })
 	if audio {
 		full := frame
 		frame = func() ui.Rect {
