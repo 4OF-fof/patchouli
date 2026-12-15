@@ -550,17 +550,28 @@ func (a *App) loadLib(l *Lib) {
 			l.Count.Set(len(l.items))
 			l.Loaded.Set(true)
 			l.Changed.Set(l.Changed.Peek() + 1)
+			go a.refreshTrash(id)
 			go a.refreshSide(id)
 		})
 	}()
 }
 
-// refreshSide はサイドバーの件数（未整理・削除済み・タグ）をコアに問い合わせ直す。
+// refreshTrash は削除済みの数をコアに問い合わせ直す。
+// コアは 1 つの接続の問い合わせを順に答え、大きいライブラリでは変更の直後の未整理の数に時間がかかるので、その後ろに並ばないように分けて先に送る
+func (a *App) refreshTrash(lib string) {
+	var trash []core.Trashed
+	err := a.call("trash.list", map[string]any{"library": lib}, &trash)
+	a.post(func() {
+		if l := a.lib(lib); err == nil && l != nil && l.Loaded.Peek() {
+			l.Trash.Set(len(trash))
+		}
+	})
+}
+
+// refreshSide はサイドバーの件数（未整理・タグ）をコアに問い合わせ直す。
 func (a *App) refreshSide(lib string) {
 	var unsorted []string
 	errU := a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": conditionOf(Where{Kind: PlaceUnsorted})}), &unsorted)
-	var trash []core.Trashed
-	errT := a.call("trash.list", map[string]any{"library": lib}, &trash)
 	var tags []TagCount
 	errG := a.call("tags.list", map[string]any{"library": lib}, &tags)
 	a.post(func() {
@@ -570,9 +581,6 @@ func (a *App) refreshSide(lib string) {
 		}
 		if errU == nil {
 			l.Unsorted.Set(len(unsorted))
-		}
-		if errT == nil {
-			l.Trash.Set(len(trash))
 		}
 		if errG == nil {
 			slices.SortStableFunc(tags, func(x, y TagCount) int { return y.Count - x.Count })
@@ -713,7 +721,7 @@ func (a *App) onEvent(e core.Event) {
 			if w.Lib != lib {
 				return
 			}
-			go a.refreshSide(lib)
+			go a.refreshTrash(lib)
 			if w.Kind == PlaceTrash {
 				a.relist(a.listKey())
 			}
@@ -771,6 +779,14 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 	}
 	for _, id := range ch.Removed {
 		delete(l.items, id)
+	}
+	// 一覧の順を問い合わせ直すまで待たずに、消えた項目をすぐ外す
+	if len(ch.Removed) > 0 && a.where.Peek().Lib == lib {
+		gone := func(it *Item) bool { return !it.Trashed && l.items[it.ID] == nil }
+		if o := a.order.Peek(); slices.ContainsFunc(o, gone) {
+			a.order.Set(slices.DeleteFunc(slices.Clone(o), gone))
+			a.prunePicks()
+		}
 	}
 	if ch.Folders != nil {
 		l.folders = ch.Folders
