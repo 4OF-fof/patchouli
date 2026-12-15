@@ -77,7 +77,7 @@ func (a *App) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
 	ui.Shortcut(ui.Cmd, ui.KeyO, a.pickImport)
 	ui.Shortcut(ui.Cmd, ui.KeyB, a.toggleSidebar)
-	a.travelKeys()
+	travelKeys(a.travel)
 
 	var cancel func()
 	ui.Watch(func() listKey {

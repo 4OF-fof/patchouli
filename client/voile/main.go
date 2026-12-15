@@ -16,6 +16,9 @@ func main() {
 	}
 	a := newApp()
 	a.listenLinks()
+	if err := servePlayer(); err != nil {
+		log.Printf("YouTube のプレーヤーの準備に失敗しました：%v", err)
+	}
 	mygo.App.WhenReady(func() {
 		mainWindow = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "Voile",

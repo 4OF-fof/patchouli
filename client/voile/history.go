@@ -140,9 +140,12 @@ func (a *App) travelTo(d int) int {
 	return -1
 }
 
-// travel は履歴を 1 つ戻る（d が -1）・進む（d が 1）。ビューアを開いているあいだは何もしない。
+// travel は履歴を 1 つ戻る（d が -1）・進む（d が 1）。ビューアを開いているあいだは、出しているページの履歴を動かす。
 func (a *App) travel(d int) {
 	if a.viewer.Peek() != "" {
+		if a.main.web != nil {
+			a.main.web.travel(d)
+		}
 		return
 	}
 	if i := a.travelTo(d); i >= 0 {
@@ -153,8 +156,8 @@ func (a *App) travel(d int) {
 }
 
 // travelKeys は戻る・進むのショートカット。マウスの戻る・進むボタンは KeyBack と KeyForward で届く。
-func (a *App) travelKeys() {
-	back, forward := func() { a.travel(-1) }, func() { a.travel(1) }
+func travelKeys(travel func(int)) {
+	back, forward := func() { travel(-1) }, func() { travel(1) }
 	ui.Shortcut(0, ui.KeyBack, back)
 	ui.Shortcut(0, ui.KeyForward, forward)
 	if runtime.GOOS == "darwin" {
@@ -166,11 +169,15 @@ func (a *App) travelKeys() {
 	}
 }
 
-func (a *App) travelButtons() {
-	back, forward := "戻る（Alt ←）", "進む（Alt →）"
+func travelTips() (back, forward string) {
 	if runtime.GOOS == "darwin" {
-		back, forward = "戻る（Cmd [）", "進む（Cmd ]）"
+		return "戻る（Cmd [）", "進む（Cmd ]）"
 	}
+	return "戻る（Alt ←）", "進む（Alt →）"
+}
+
+func (a *App) travelButtons() {
+	back, forward := travelTips()
 	a.travelButton(icChevL, back, -1)
 	a.travelButton(icChevR, forward, 1)
 }

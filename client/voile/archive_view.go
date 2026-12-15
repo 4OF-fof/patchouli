@@ -9,14 +9,14 @@ import (
 	"github.com/4OF-fof/patchouli/sdk/go/core"
 )
 
-// arcHead はアーカイブの中の階層と件数の行の高さ。
-const arcHead = 36
+// hStageHead は項目の上に付ける行の高さ。アーカイブでは階層と件数、ページではアドレスを出す。
+const hStageHead = 36
 
 var (
 	arcCrumb = s.Of(rowC, s.Height(24), s.Padding(0, 6), s.Radius(rSm), s.MinWidth(0), s.Shrink(1), s.FontSize(fsControl),
 		s.TextColor(cMuted), pressFace, oneLine)
-	arcHere = s.Of(s.Padding(0, 6), s.MinWidth(0), s.Shrink(1), s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), oneLine)
-	arcNote = s.Of(s.Padding(8, 14), s.Radius(8), s.MaxWidth(560), s.FontSize(fsControl), s.TextColor(cInk), s.Background(cOverlay),
+	arcHere   = s.Of(s.Padding(0, 6), s.MinWidth(0), s.Shrink(1), s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), oneLine)
+	stageNote = s.Of(s.Padding(8, 14), s.Radius(8), s.MaxWidth(560), s.FontSize(fsControl), s.TextColor(cInk), s.Background(cOverlay),
 		s.LineHeight(1.5), fadeSwap)
 )
 
@@ -32,7 +32,7 @@ func (a *App) archiveView(it *Item, vs *viewerState) {
 			vs.arc = nil
 		}
 	})
-	ui.Watch(vs.stage.Get, func(v, _ ui.Size) { ar.inner.stage.Set(ui.Size{Width: v.Width, Height: v.Height - arcHead}) })
+	ui.Watch(vs.stage.Get, func(v, _ ui.Size) { ar.inner.stage.Set(ui.Size{Width: v.Width, Height: v.Height - hStageHead}) })
 	ar.follow()
 	ar.followThumbs()
 	ui.DialogFor(ar.ask, ar.askDialog)
@@ -45,7 +45,7 @@ func (a *App) archiveView(it *Item, vs *viewerState) {
 			ui.Show(func() bool { return ar.at.Get().open != nil }, ar.layer)
 			ui.Show(func() bool { return ar.note.Get() != "" }, func() {
 				ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(16), center).PassThrough(true).Children(func() {
-					ui.Text(ar.note).Style(arcNote)
+					ui.Text(ar.note).Style(stageNote)
 				})
 			})
 		})
@@ -83,7 +83,7 @@ func (ar *archive) page(p arcPlace) {
 
 // head は見ている場所の階層と件数。いちばん外側では上の帯にアーカイブの名前があるので、件数だけを出す。
 func (ar *archive) head() {
-	ui.Row().Style(rowC, s.Height(arcHead), s.NoShrink(true), s.Padding(0, ar.vs.pad.x), s.Gap(4)).Children(func() {
+	ui.Row().Style(rowC, s.Height(hStageHead), s.NoShrink(true), s.Padding(0, ar.vs.pad.x), s.Gap(4)).Children(func() {
 		headRow(ar.at.Get, func(at arcAt) {
 			trail := at.trail()
 			if len(trail) > 1 {

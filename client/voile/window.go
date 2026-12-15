@@ -44,6 +44,7 @@ func (a *App) openWindow(it *Item) {
 
 func (a *App) newViewerWindow(it *Item) *viewerWindow {
 	w := &viewerWindow{a: a, vs: newViewerState(stagePad{x: 12, bottom: 12}), cur: ui.NewSignal(it), list: slices.Clone(a.order.Peek())}
+	w.vs.window = func() *mygo.Window { return w.win }
 	w.vs.open = func(id string) {
 		if it := a.item(id); it != nil {
 			w.vs.dir.Set(0)
@@ -71,6 +72,12 @@ func windowSize(d core.Item) (w, h int) {
 		return int(fw) + 24, int(fh) + hToolbar + 12
 	case KindNote:
 		return 840, 820
+	}
+	if isShortcut(d) && canOpen(d.URL) {
+		if youtubeID(d.URL) != "" {
+			return 1120 + 24, 630 + hToolbar + 12
+		}
+		return 1120, 820
 	}
 	return 640, 560
 }
@@ -148,6 +155,11 @@ func (w *viewerWindow) view() {
 		})
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { w.win.Close() })
+	travelKeys(func(d int) {
+		if w.vs.web != nil {
+			w.vs.web.travel(d)
+		}
+	})
 	root.Focus()
 }
 

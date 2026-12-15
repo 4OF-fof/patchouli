@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
@@ -108,6 +109,10 @@ type viewerState struct {
 	player *ui.VideoPlayer
 	// arc は出しているアーカイブの中身。ほかの項目を出していれば nil
 	arc *archive
+	// web は出しているページ。ほかの項目を出していれば nil
+	web *webPage
+	// window はビューアを出しているウィンドウ。WebView はここに作る
+	window func() *mygo.Window
 }
 
 // stagePad は項目の置き場所の余白。x は左右
@@ -122,6 +127,7 @@ func newViewerState(pad stagePad) *viewerState {
 func (a *App) viewerLayer() {
 	vs := a.main
 	vs.open = a.openViewer
+	vs.window = func() *mygo.Window { return mainWindow }
 	onKey := func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) }
 	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(onKey)
 	a.viewerEl = root
@@ -290,6 +296,9 @@ func (a *App) media(it *Item, vs *viewerState) {
 			enter = s.Enter(s.Opacity(0))
 		}
 	}
+	if it.Entry == nil && isShortcut(d) {
+		pad = s.Padding(0, vs.pad.x, vs.pad.bottom)
+	}
 	wrap := ui.Box().Style(absFill, pad, center,
 		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}), enter)
 	wrap.Children(func() {
@@ -311,6 +320,8 @@ func (a *App) media(it *Item, vs *viewerState) {
 				it.Entry.box.ar.fileView(it, card)
 			case isArchive(it):
 				a.archiveView(it, vs)
+			case isShortcut(d):
+				a.webView(it, vs, card)
 			default:
 				card()
 			}
