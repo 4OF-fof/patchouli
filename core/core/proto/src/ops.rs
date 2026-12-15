@@ -537,7 +537,7 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "asset.read",
         reach: Reach::Library,
-        summary: "プラグインが表示できる形にした素材（Base64）",
+        summary: "アプリが表示できる PNG にした素材（Base64）",
         params: &[ID],
     },
     Op {

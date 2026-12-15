@@ -83,16 +83,17 @@ fn details(core: &Core, id: String, fetch: bool) -> Result<Details, String> {
     })
 }
 
+/// アプリが表示できる PNG にした素材。view のあるプラグインがなければ、画像は本体と OS の機能で読む。
 pub fn item_decoded(core: &Core, id: String) -> Result<Vec<u8>, String> {
     let cur = core.current();
     let t = Target::of(cur, &id)?;
-    let keep = t
-        .plugins
-        .keeps_decoded(&t.ext)
-        .and_then(|(plugin, format)| {
-            let dir = thumb::decoded_dir(&t.thumbs, plugin, format);
-            thumb::path_for(&dir, &t.id, &t.path, &Reads::new())
-        });
+    let Some((plugin, format)) = t.plugins.keeps_decoded(&t.ext) else {
+        // 動画のような大きなファイルを丸ごと読まないよう、先に画像かを確かめる
+        crate::library::image_size(&t.path).ok_or("画像として読み取れません")?;
+        return thumb::shrink(&t.path, u32::MAX);
+    };
+    let dir = thumb::decoded_dir(&t.thumbs, plugin, format);
+    let keep = thumb::path_for(&dir, &t.id, &t.path, &Reads::new());
     if let Some(png) = keep.as_ref().and_then(|p| crate::store::read(p).ok()) {
         return Ok(png);
     }
