@@ -53,8 +53,18 @@ type Item struct {
 	Fit               string   `json:"fit"`
 	Media             string   `json:"media"`
 
+	// CustomThumb は利用者が設定したサムネイル。なければ nil
+	CustomThumb *CustomThumb `json:"customThumb"`
+
 	// 名前空間ごとのアプリの値。使う名前空間だけをアプリの型に読む
 	Custom map[string]json.RawMessage `json:"custom"`
+}
+
+type CustomThumb struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+	// Jacket は音声のジャケットにも使うか
+	Jacket bool `json:"jacket"`
 }
 
 type Row struct {
@@ -123,16 +133,17 @@ type Changed struct {
 }
 
 type Thumbnail struct {
-	ID            string `json:"id"`
-	Thumb         string `json:"thumb"`
-	StandardThumb string `json:"standardThumb"`
-	Width         int    `json:"width"`
-	Height        int    `json:"height"`
-	Failed        bool   `json:"failed"`
-	Name          string `json:"name"`
-	Ext           string `json:"ext"`
-	Fit           string `json:"fit"`
-	Media         string `json:"media"`
+	ID            string       `json:"id"`
+	Thumb         string       `json:"thumb"`
+	StandardThumb string       `json:"standardThumb"`
+	Custom        *CustomThumb `json:"custom"`
+	Width         int          `json:"width"`
+	Height        int          `json:"height"`
+	Failed        bool         `json:"failed"`
+	Name          string       `json:"name"`
+	Ext           string       `json:"ext"`
+	Fit           string       `json:"fit"`
+	Media         string       `json:"media"`
 }
 
 type Trashed struct {

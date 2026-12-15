@@ -46,6 +46,9 @@ func (a *App) itemMenu(m *ui.Menu) {
 	m.Item("タグを追加…").Shortcut(0, ui.KeyT).OnClick(func() { a.openTagsHere(items) })
 	m.Item("フォルダへ移動…").Shortcut(0, ui.KeyM).OnClick(func() { a.openMove(items) })
 	m.Item("名前を変更").Shortcut(0, ui.KeyF2).OnClick(func() { a.openRename(items) })
+	if !it.Data.Peek().Note {
+		m.Submenu("サムネイルを変更", a.thumbMenu(it))
+	}
 	m.Separator()
 	m.Item("コピー").Shortcut(ui.Cmd, ui.KeyC).Disabled(path == "").OnClick(func() { a.copyFiles(items) })
 	m.Item("ファイルのパスをコピー").Disabled(path == "").OnClick(func() { mygo.Clipboard.WriteText(path) })

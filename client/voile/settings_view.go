@@ -9,7 +9,7 @@ import (
 
 var appearances = []Appearance{AppearanceSystem, AppearanceLight, AppearanceDark}
 
-// settingsDialog は Voile の設定。配色と表示だけを持ち、ライブラリ・AI 機能・接続は Patchouli のウィンドウで行う。
+// settingsDialog は Voile の設定。ライブラリ・AI 機能・接続は Patchouli のウィンドウで行う。
 func (a *App) settingsDialog() {
 	ui.Dialog(a.settingsOpen, func(panel ui.Element) {
 		panel.Label("設定").Style(dlgPanel, s.Width(440), s.Gap(16))
@@ -33,6 +33,13 @@ func (a *App) settingsDialog() {
 			ui.Slider(a.rowHeight, 80, 320).Label("カードの高さ")
 		})
 		ui.Watch(a.rowHeight.Get, func(_, _ float64) { a.persist() })
+
+		ui.Column().Style(s.Gap(4)).Children(func() {
+			ui.Checkbox(a.thumbAsJacket, "サムネイルをジャケットとして適用")
+			ui.Text("音声のサムネイルを変更すると、ジャケットにも適用します。.mp3 と .flac はファイルのタグに画像を書き込みます。").
+				Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.LineHeight(1.5), s.PaddingLeft(24))
+		})
+		ui.Watch(a.thumbAsJacket.Get, func(_, _ bool) { a.persist() })
 
 		ui.Box().Style(s.Height(1), s.Background(cLine))
 		ui.Row().Style(rowC, s.Gap(8)).Children(func() {

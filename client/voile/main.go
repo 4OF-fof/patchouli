@@ -10,7 +10,12 @@ import (
 var mainWindow *mygo.Window
 
 func main() {
+	mygo.App.SetName(appName())
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
 	a := newApp()
+	a.listenLinks()
 	mygo.App.WhenReady(func() {
 		mainWindow = mygo.NewWindow(mygo.WindowOptions{
 			Title:          "Voile",

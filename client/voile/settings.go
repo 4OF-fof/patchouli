@@ -24,6 +24,8 @@ type State struct {
 	Detail      bool       `json:"detail"`
 	Sidebar     bool       `json:"sidebar"`
 	LastLibrary string     `json:"lastLibrary"`
+	// ThumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
+	ThumbAsJacket bool `json:"thumbAsJacket"`
 	// Folded は右の列で畳んだ節の題名
 	Folded []string `json:"folded,omitempty"`
 	// Pins はライブラリの ID ごとのサイドバーのピン留め。保存するときは秘匿ライブラリの分を外す
@@ -33,7 +35,15 @@ type State struct {
 }
 
 func defaultState() State {
-	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true}
+	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true, ThumbAsJacket: true}
+}
+
+// appName は状態の置き場・二重起動の判定・リンクのスキームに使う名前。開発版は本番と分ける。
+func appName() string {
+	if core.Pipe == "patchouli-core-debug" {
+		return "Voile-debug"
+	}
+	return "Voile"
 }
 
 func statePath() string {
@@ -41,11 +51,7 @@ func statePath() string {
 	if err != nil {
 		return ""
 	}
-	name := "Voile"
-	if core.Pipe == "patchouli-core-debug" {
-		name = "Voile-debug"
-	}
-	return filepath.Join(dir, name, "state.json")
+	return filepath.Join(dir, appName(), "state.json")
 }
 
 func loadState() State {

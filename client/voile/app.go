@@ -332,6 +332,10 @@ type App struct {
 	sort         *ui.Signal[string]
 	appearance   *ui.Signal[Appearance]
 	settingsOpen *ui.Signal[bool]
+	// thumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
+	thumbAsJacket *ui.Signal[bool]
+	// link は開くのを待っているリンク。待っていなければ空
+	link itemLink
 
 	thumbs   *bitmapCache
 	scrollTo func(id string)
@@ -360,42 +364,43 @@ type App struct {
 func newApp() *App {
 	st := loadState()
 	return &App{
-		state:        st,
-		phase:        ui.NewSignal(PhaseConnecting),
-		problem:      ui.NewSignal(""),
-		version:      ui.NewSignal(""),
-		libs:         ui.NewSignalFunc[[]*Lib](nil, slices.Equal),
-		libByID:      map[string]*Lib{},
-		where:        ui.NewSignal(Where{}),
-		query:        ui.NewSignal(""),
-		order:        ui.NewSignalFunc[[]*Item](nil, slices.Equal),
-		orderOf:      ui.NewSignal(gridOf{}),
-		total:        ui.NewSignal(0),
-		filter:       ui.NewSignal[*Filter](nil),
-		filterOpen:   ui.NewSignal(false),
-		listing:      ui.NewSignal(false),
-		selected:     ui.NewSignal(""),
-		picks:        newPicks(),
-		viewer:       ui.NewSignal(""),
-		navDir:       ui.NewSignal(0),
-		stage:        ui.NewSignal(ui.Size{}),
-		detail:       ui.NewSignal(st.Detail),
-		sidebarOpen:  ui.NewSignal(st.Sidebar),
-		folds:        map[string]*ui.Signal[bool]{},
-		pins:         ui.NewSignalFunc[[]Pin](nil, slices.Equal),
-		rowHeight:    ui.NewSignal(st.RowHeight),
-		sort:         ui.NewSignal(st.Sort),
-		appearance:   ui.NewSignal(st.Appearance),
-		settingsOpen: ui.NewSignal(false),
-		thumbs:       newBitmapCache(),
-		scrollTo:     func(string) {},
-		cellEls:      map[string]ui.Element{},
-		dlg:          newDialogs(),
-		opened:       map[string]picks{},
-		busy:         ui.NewSignal(""),
-		tagOpen:      ui.NewSignal(false),
-		tagAt:        ui.NewSignal(ui.Rect{}),
-		recents:      ui.NewSignalFunc(st.RecentTags, nil),
+		state:         st,
+		phase:         ui.NewSignal(PhaseConnecting),
+		problem:       ui.NewSignal(""),
+		version:       ui.NewSignal(""),
+		libs:          ui.NewSignalFunc[[]*Lib](nil, slices.Equal),
+		libByID:       map[string]*Lib{},
+		where:         ui.NewSignal(Where{}),
+		query:         ui.NewSignal(""),
+		order:         ui.NewSignalFunc[[]*Item](nil, slices.Equal),
+		orderOf:       ui.NewSignal(gridOf{}),
+		total:         ui.NewSignal(0),
+		filter:        ui.NewSignal[*Filter](nil),
+		filterOpen:    ui.NewSignal(false),
+		listing:       ui.NewSignal(false),
+		selected:      ui.NewSignal(""),
+		picks:         newPicks(),
+		viewer:        ui.NewSignal(""),
+		navDir:        ui.NewSignal(0),
+		stage:         ui.NewSignal(ui.Size{}),
+		detail:        ui.NewSignal(st.Detail),
+		sidebarOpen:   ui.NewSignal(st.Sidebar),
+		folds:         map[string]*ui.Signal[bool]{},
+		pins:          ui.NewSignalFunc[[]Pin](nil, slices.Equal),
+		rowHeight:     ui.NewSignal(st.RowHeight),
+		sort:          ui.NewSignal(st.Sort),
+		appearance:    ui.NewSignal(st.Appearance),
+		settingsOpen:  ui.NewSignal(false),
+		thumbAsJacket: ui.NewSignal(st.ThumbAsJacket),
+		thumbs:        newBitmapCache(),
+		scrollTo:      func(string) {},
+		cellEls:       map[string]ui.Element{},
+		dlg:           newDialogs(),
+		opened:        map[string]picks{},
+		busy:          ui.NewSignal(""),
+		tagOpen:       ui.NewSignal(false),
+		tagAt:         ui.NewSignal(ui.Rect{}),
+		recents:       ui.NewSignalFunc(st.RecentTags, nil),
 	}
 }
 
@@ -422,6 +427,7 @@ func (a *App) persist() {
 	a.state.Sort = a.sort.Peek()
 	a.state.Detail = a.detail.Peek()
 	a.state.Sidebar = a.sidebarOpen.Peek()
+	a.state.ThumbAsJacket = a.thumbAsJacket.Peek()
 	if w := a.where.Peek(); w.Lib != "" {
 		a.state.LastLibrary = w.Lib
 	}
@@ -525,11 +531,15 @@ func (a *App) connect() {
 		a.paths = hello.Paths
 		a.version.Set(hello.Version)
 		a.phase.Set(PhaseReady)
+		link := a.link
 		a.setLibraries(hello.Libraries)
 		if l := a.lib(a.where.Peek().Lib); l != nil {
 			a.loadLib(l)
-		} else {
+		} else if a.lib(link.lib) == nil {
 			a.chooseDefault()
+		}
+		if link != (itemLink{}) {
+			a.openLink(link)
 		}
 	})
 }
@@ -630,6 +640,7 @@ func (a *App) choose(w Where) {
 	if prev.Lib != w.Lib {
 		a.pickOne("")
 		a.undos = nil
+		a.link = itemLink{}
 		a.viewer.Set("")
 		a.clearFilter()
 		if old := a.lib(prev.Lib); old != nil {
@@ -691,6 +702,9 @@ func (a *App) loadLib(l *Lib) {
 			l.Changed.Set(l.Changed.Peek() + 1)
 			go a.refreshTrash(id)
 			go a.refreshSide(id)
+			if a.link.lib == id {
+				a.followLink()
+			}
 		})
 	}()
 }
@@ -1004,6 +1018,7 @@ func (a *App) applyThumbnail(lib string, t core.Thumbnail) {
 	case t.Thumb != "":
 		d.Thumb = t.Thumb
 		d.ThumbPath = ""
+		d.CustomThumb = t.Custom
 		if t.StandardThumb != "" {
 			d.StandardThumb = t.StandardThumb
 			d.StandardThumbPath = ""
