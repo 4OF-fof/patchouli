@@ -35,6 +35,9 @@ func (a *App) view() {
 		}
 	})
 	c.Root().Style(s.Background(cPaper))
+	ui.ToastViewport(func(v ui.Element) {
+		v.Style(s.Position(s.Absolute), s.Top(hToolbar+12), s.Right(16), s.Align(s.End), s.Reverse(true))
+	})
 
 	viewing := ui.NewMemo(func() bool { return a.viewer.Get() != "" })
 	a.staged = ui.NewMemo(func() string {
