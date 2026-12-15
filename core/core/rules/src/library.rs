@@ -2,7 +2,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 /// 項目。規則が使う欄だけを持つ。
@@ -61,15 +60,66 @@ pub trait Library {
     fn tag_covers(&self) -> impl Iterator<Item = (&str, bool)>;
 }
 
-/// ほかの素材と print が同じ素材の ID。
-pub fn dups<'a>(items: impl IntoIterator<Item = &'a Item>) -> HashSet<&'a str> {
-    let mut by: IndexMap<&str, Vec<&str>> = IndexMap::new();
-    for it in items {
-        if let Some(p) = it.print.as_deref().filter(|p| !p.is_empty()) {
-            by.entry(p).or_default().push(&it.id);
+/// ほかの素材と print が同じ素材。素材を足し引きするたびに、その print の分だけ直す。
+#[derive(Debug, Clone, Default)]
+pub struct Dups {
+    by_print: HashMap<String, HashSet<String>>,
+    dups: HashSet<String>,
+}
+
+impl Dups {
+    pub fn of<'a>(items: impl IntoIterator<Item = &'a Item>) -> Dups {
+        let mut d = Dups::default();
+        for it in items {
+            d.add(it);
+        }
+        d
+    }
+
+    pub fn add(&mut self, it: &Item) {
+        let Some(p) = print_of(it) else { return };
+        let ids = self.by_print.entry(p.to_owned()).or_default();
+        if !ids.insert(it.id.clone()) {
+            return;
+        }
+        match ids.len() {
+            1 => {}
+            2 => self.dups.extend(ids.iter().cloned()),
+            _ => {
+                self.dups.insert(it.id.clone());
+            }
         }
     }
-    by.into_values().filter(|l| l.len() > 1).flatten().collect()
+
+    pub fn remove(&mut self, it: &Item) {
+        let Some(p) = print_of(it) else { return };
+        let Some(ids) = self.by_print.get_mut(p) else {
+            return;
+        };
+        if !ids.remove(&it.id) {
+            return;
+        }
+        self.dups.remove(&it.id);
+        match ids.len() {
+            0 => {
+                self.by_print.remove(p);
+            }
+            1 => {
+                if let Some(last) = ids.iter().next() {
+                    self.dups.remove(last);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn contains(&self, id: &str) -> bool {
+        self.dups.contains(id)
+    }
+}
+
+fn print_of(it: &Item) -> Option<&str> {
+    it.print.as_deref().filter(|p| !p.is_empty())
 }
 
 /// フォルダの ID の表。重なる ID は後のものを使う。

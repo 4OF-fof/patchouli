@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use patchouli_rules::condition::{self, Facts, Today};
+use patchouli_rules::library::Dups;
 use patchouli_rules::search::{self as rsearch, Filter};
 use patchouli_rules::sort::{Sort, sorter};
 use patchouli_rules::{Folder, Item, Library};
@@ -13,21 +14,155 @@ use serde_json::{Value, json};
 
 use crate::Core;
 use crate::library::StoredItem;
-use crate::library::cache::{Cache, Rows};
+use crate::library::cache::{Cache, ItemFilter, Rows};
 use crate::session::with_session;
 
 const DAY_MS: f64 = 86_400_000.0;
 
-/// 書き換えの番号・時間帯・今日の日付。どれかが変わるまで Base を作り直さない。
+/// 書き換えの番号・時間帯・今日の日付。どれかが変わったら Base を合わせ直す。
 type Key = (u64, u64, i64);
 
-/// 項目から作る規則の表。10 万件あると作るのに時間がかかるので、Session に置いて使い回す。
+/// 項目から作る規則の表。10 万件あると作るのに時間がかかるので、Session に置き、変わった項目だけを差し替えて使い回す。
+#[derive(Clone)]
 struct Base {
     key: Key,
-    items: Vec<Item>,
+    /// 作ったときの行。変わっていない行は次に読んだ行でも同じ Arc なので、並びを差分で直せる。
+    rows: Arc<Rows>,
+    /// 項目の置き場。消えた項目の置き場は free に入れて使い回す。
+    slots: Vec<Item>,
+    free: Vec<usize>,
+    /// 行の順に並べた、項目の置き場の番号。
+    order: Vec<usize>,
     by_id: HashMap<String, usize>,
-    dups: HashSet<String>,
+    dups: Dups,
     filters: HashMap<String, Vec<(String, String, String)>>,
+}
+
+impl Base {
+    fn build(key: Key, rows: &Arc<Rows>, cache: &Cache, now: f64, offset: f64) -> Base {
+        let slots: Vec<Item> = rows.items().map(|it| item_of(it, now, offset)).collect();
+        let by_id = slots
+            .iter()
+            .enumerate()
+            .map(|(i, it)| (it.id.clone(), i))
+            .collect();
+        let filters = cache
+            .item_filters(None)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, fs)| (id, filters_of(fs)))
+            .collect();
+        Base {
+            key,
+            rows: Arc::clone(rows),
+            order: (0..slots.len()).collect(),
+            dups: Dups::of(&slots),
+            slots,
+            free: Vec::new(),
+            by_id,
+            filters,
+        }
+    }
+
+    /// changed の項目だけを差し替えて rows に合わせる。前の行と rows の並びが合わなければ false を返す。
+    fn update(
+        &mut self,
+        key: Key,
+        rows: &Arc<Rows>,
+        changed: &[String],
+        cache: &Cache,
+        now: f64,
+        offset: f64,
+    ) -> bool {
+        let changed: HashSet<&str> = changed.iter().map(String::as_str).collect();
+        let mut gone = vec![false; self.slots.len()];
+        for id in &changed {
+            if let Some(&i) = self.by_id.get(*id) {
+                gone[i] = true;
+                self.dups.remove(&self.slots[i]);
+                self.filters.remove(*id);
+            }
+        }
+        let old = self.rows.shared();
+        let mut at = 0;
+        let mut order = Vec::with_capacity(rows.len());
+        let mut kept: Vec<String> = Vec::new();
+        for row in rows.shared() {
+            while at < old.len() && gone[self.order[at]] {
+                at += 1;
+            }
+            if at < old.len() && Arc::ptr_eq(&old[at], row) {
+                order.push(self.order[at]);
+                at += 1;
+                continue;
+            }
+            let id = &row.item.id;
+            if !changed.contains(id.as_str()) {
+                return false;
+            }
+            let it = item_of(&row.item, now, offset);
+            let i = match self.by_id.get(id) {
+                Some(&i) => {
+                    self.slots[i] = it;
+                    i
+                }
+                None => {
+                    let i = match self.free.pop() {
+                        Some(i) => {
+                            self.slots[i] = it;
+                            i
+                        }
+                        None => {
+                            self.slots.push(it);
+                            self.slots.len() - 1
+                        }
+                    };
+                    self.by_id.insert(id.clone(), i);
+                    i
+                }
+            };
+            self.dups.add(&self.slots[i]);
+            order.push(i);
+            kept.push(id.clone());
+        }
+        while at < old.len() && gone[self.order[at]] {
+            at += 1;
+        }
+        if at < old.len() {
+            return false;
+        }
+        let left: HashSet<&str> = kept.iter().map(String::as_str).collect();
+        for id in changed.difference(&left) {
+            if let Some(i) = self.by_id.remove(*id) {
+                self.free.push(i);
+            }
+        }
+        for (id, fs) in cache.item_filters(Some(&kept)).unwrap_or_default() {
+            if !fs.is_empty() {
+                self.filters.insert(id, filters_of(fs));
+            }
+        }
+        if (key.1, key.2) != (self.key.1, self.key.2) {
+            for &i in &order {
+                let it = &mut self.slots[i];
+                it.moved = days_ago(it.mtime, now, offset);
+            }
+        }
+        self.order = order;
+        self.rows = Arc::clone(rows);
+        self.key = key;
+        true
+    }
+
+    fn items(&self) -> impl Iterator<Item = &Item> {
+        self.order.iter().map(|&i| &self.slots[i])
+    }
+}
+
+fn filters_of(fs: Vec<ItemFilter>) -> Vec<(String, String, String)> {
+    fs.into_iter()
+        .map(|f| (f.plugin, f.label, f.value))
+        .collect()
 }
 
 /// 最後に作った Base。
@@ -51,11 +186,11 @@ fn kind_label(it: &Item) -> String {
 
 impl Library for Lib {
     fn items(&self) -> impl Iterator<Item = &Item> {
-        self.base.items.iter()
+        self.base.items()
     }
 
     fn item(&self, id: &str) -> Option<&Item> {
-        self.base.by_id.get(id).map(|&i| &self.base.items[i])
+        self.base.by_id.get(id).map(|&i| &self.base.slots[i])
     }
 
     fn folders(&self) -> impl Iterator<Item = &Folder> {
@@ -144,14 +279,13 @@ fn load(core: &Core, p: &Value) -> Result<Lib, String> {
     let key = (snapshot.rows.generation(), offset.to_bits(), today);
     let base = {
         let mut held = table.0.lock().unwrap_or_else(PoisonError::into_inner);
-        match held.as_ref().filter(|b| b.key == key) {
-            Some(b) => Arc::clone(b),
-            None => {
-                let b = Arc::new(base_of(key, &snapshot.rows, &cache, now, offset));
-                *held = Some(Arc::clone(&b));
-                b
-            }
-        }
+        let b = match held.take() {
+            Some(b) if b.key == key => b,
+            Some(b) => Arc::new(refresh(b, key, &snapshot.rows, &cache, now, offset)),
+            None => Arc::new(Base::build(key, &snapshot.rows, &cache, now, offset)),
+        };
+        *held = Some(Arc::clone(&b));
+        b
     };
     let folders: Vec<Folder> = snapshot
         .folders
@@ -183,36 +317,20 @@ fn load(core: &Core, p: &Value) -> Result<Lib, String> {
     })
 }
 
-fn base_of(key: Key, rows: &Rows, cache: &Cache, now: f64, offset: f64) -> Base {
-    let items: Vec<Item> = rows.items().map(|it| item_of(it, now, offset)).collect();
-    let by_id = items
-        .iter()
-        .enumerate()
-        .map(|(i, it)| (it.id.clone(), i))
-        .collect();
-    let dups = patchouli_rules::library::dups(&items)
-        .into_iter()
-        .map(str::to_owned)
-        .collect();
-    let filters = cache
-        .item_filters(None)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|(id, fs)| {
-            let fs = fs
-                .into_iter()
-                .map(|f| (f.plugin, f.label, f.value))
-                .collect();
-            (id, fs)
-        })
-        .collect();
-    Base {
-        key,
-        items,
-        by_id,
-        dups,
-        filters,
+/// b を key に合わせる。前に作ったときから変わった項目が分からなければ作り直す。
+fn refresh(b: Arc<Base>, key: Key, rows: &Arc<Rows>, cache: &Cache, now: f64, offset: f64) -> Base {
+    let changed = if b.key.0 == key.0 {
+        Some(Vec::new())
+    } else {
+        cache.changed_since(b.key.0).1
+    };
+    if let Some(changed) = changed {
+        let mut b = Arc::unwrap_or_clone(b);
+        if b.update(key, rows, &changed, cache, now, offset) {
+            return b;
+        }
     }
+    Base::build(key, rows, cache, now, offset)
 }
 
 fn chips_of(p: &Value) -> Vec<Filter> {
@@ -260,7 +378,7 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             let Some(loose) = q.typing.or_else(|| q.loose.into_iter().last()) else {
                 return Ok(json!([]));
             };
-            let found = rsearch::candidates(&lib, &loose, &chips_of(p), lib.base.items.len());
+            let found = rsearch::candidates(&lib, &loose, &chips_of(p), lib.base.order.len());
             Ok(json!(found))
         }
         "items.match" => {
@@ -271,7 +389,7 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
                 .and_then(|s| serde_json::from_value(s.clone()).ok())
                 .unwrap_or_default();
             let ok = condition::matcher(&c, &lib, today_of(p));
-            let mut hits: Vec<&Item> = lib.base.items.iter().filter(|it| ok(it)).collect();
+            let mut hits: Vec<&Item> = lib.base.items().filter(|it| ok(it)).collect();
             let by = sorter(sort, kind_label);
             hits.sort_by(|a, b| by(a, b));
             Ok(json!(hits.iter().map(|it| &it.id).collect::<Vec<_>>()))
@@ -300,7 +418,7 @@ pub fn listed(core: &Core, p: &Value) -> Result<Vec<String>, String> {
             .and_then(|s| serde_json::from_value(s.clone()).ok())
             .unwrap_or_default();
         let by = sorter(sort, kind_label);
-        let mut all: Vec<&Item> = lib.base.items.iter().collect();
+        let mut all: Vec<&Item> = lib.base.items().collect();
         all.sort_by(|a, b| by(a, b));
         all.into_iter().map(|it| it.id.clone()).collect()
     } else {

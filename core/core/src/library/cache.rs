@@ -153,6 +153,11 @@ impl Rows {
         self.iter().map(|r| &r.item)
     }
 
+    /// 行の並び。変わっていない行は、前に読んだ Rows と同じ Arc を持つ。
+    pub fn shared(&self) -> &[Arc<Row>] {
+        &self.list
+    }
+
     pub fn len(&self) -> usize {
         self.list.len()
     }
@@ -489,22 +494,40 @@ impl Cache {
             Some(r) => self.changed_since(r.generation),
             None => (self.generation(), None),
         };
-        let mut list = match (memo.as_ref(), changed) {
+        let list = match (memo.as_ref(), changed) {
             (Some(r), Some(ids)) if ids.is_empty() => return Ok(Arc::clone(r)),
             (Some(r), Some(ids)) => {
                 let changed: HashSet<&str> = ids.iter().map(String::as_str).collect();
-                let mut list: Vec<Arc<Row>> = r
+                let kept: Vec<Arc<Row>> = r
                     .list
                     .iter()
                     .filter(|row| !changed.contains(row.item.id.as_str()))
                     .cloned()
                     .collect();
-                list.extend(self.rows_by_id(&ids)?.into_iter().map(Arc::new));
+                let mut fresh = self.rows_by_id(&ids)?;
+                fresh.sort_by(|a, b| a.item.file.cmp(&b.item.file));
+                // 残した行は file の順のままなので、読み直した行の場所だけを二分探索で探して差し込む
+                let at: Vec<usize> = fresh
+                    .iter()
+                    .map(|row| kept.partition_point(|x| x.item.file <= row.item.file))
+                    .collect();
+                let mut list = Vec::with_capacity(kept.len() + fresh.len());
+                let mut old = kept.into_iter();
+                let mut taken = 0;
+                for (row, at) in fresh.into_iter().zip(at) {
+                    list.extend(old.by_ref().take(at - taken));
+                    taken = at;
+                    list.push(Arc::new(row));
+                }
+                list.extend(old);
                 list
             }
-            _ => self.rows()?.into_values().map(Arc::new).collect(),
+            _ => {
+                let mut list: Vec<Arc<Row>> = self.rows()?.into_values().map(Arc::new).collect();
+                list.sort_by(|a, b| a.item.file.cmp(&b.item.file));
+                list
+            }
         };
-        list.sort_by(|a, b| a.item.file.cmp(&b.item.file));
         let rows = Arc::new(Rows {
             generation: now,
             list,
