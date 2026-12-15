@@ -74,7 +74,7 @@ func (a *App) blankMenu(m *ui.Menu) {
 		return
 	}
 	m.Item("取り込む…").Shortcut(ui.Cmd, ui.KeyO).OnClick(a.pickImport)
-	m.Item("貼り付け").Shortcut(ui.Cmd, ui.KeyV).OnClick(a.pasteFiles)
+	m.Item("貼り付け").Shortcut(ui.Cmd, ui.KeyV).OnClick(a.paste)
 	m.Separator()
 	if a.query.Peek() == "" {
 		m.Submenu("並び順", a.sortMenu)
@@ -122,18 +122,6 @@ func (a *App) pickImport() {
 		}
 		a.post(func() { a.importPaths(lib, folder, paths) })
 	}()
-}
-
-func (a *App) pasteFiles() {
-	lib, folder := a.importPlace()
-	if lib == "" || a.where.Peek().Kind == PlaceTrash {
-		return
-	}
-	paths, err := mygo.Clipboard.ReadFiles()
-	if err != nil || len(paths) == 0 {
-		return
-	}
-	a.importPaths(lib, folder, paths)
 }
 
 func openDefault(path string) {

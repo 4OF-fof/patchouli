@@ -604,7 +604,7 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[jrow]) bool {
 		}
 	case ui.KeyV:
 		if ev.Mods&ui.Cmd != 0 {
-			a.pasteFiles()
+			a.paste()
 			return true
 		}
 	case ui.KeyEscape:

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -55,7 +56,7 @@ func (a *App) undoStep(id int) {
 }
 
 func (a *App) fail(what string, err error) {
-	if err == nil || err == core.ErrLost {
+	if err == nil || err == core.ErrLost || err == errCanceled {
 		return
 	}
 	a.ctx.Toast(what + "：" + err.Error())
@@ -68,7 +69,11 @@ func nameOrCount(items []*Item) string {
 	return fmt.Sprintf("%s 件", countText(len(items)))
 }
 
-// confirmed は削除済みに同じ名前があって確かめを求められたとき、利用者に聞いてから purgeTrashed を付けて送り直す。主スレッドから呼ばない。
+// errCanceled は確かめのダイアログで利用者が取りやめたこと。
+var errCanceled = errors.New("取り消されました")
+
+// confirmed は削除済みに同じ名前があって確かめを求められたとき、利用者に聞いてから purgeTrashed を付けて送り直す。
+// 取りやめたら done に errCanceled を渡す。主スレッドから呼ばない。
 func (a *App) confirmed(send func(purge bool) error, done func(error)) {
 	err := send(false)
 	if c, ok := core.ConfirmOf(err); ok && c.Kind == "trashed" {
@@ -79,6 +84,7 @@ func (a *App) confirmed(send func(purge bool) error, done func(error)) {
 					a.post(func() { done(err) })
 				}()
 			})
+			a.dlg.alertCancel = func() { done(errCanceled) }
 		})
 		return
 	}

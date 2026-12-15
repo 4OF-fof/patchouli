@@ -21,6 +21,8 @@ type dialogs struct {
 	alertText  *ui.Signal[string]
 	alertOK    *ui.Signal[string]
 	alertRun   func()
+	// alertCancel は確かめを取りやめたときに呼ぶ。1 度呼んだら nil に戻す
+	alertCancel func()
 
 	move   *ui.Signal[*moveReq]
 	rename *ui.Signal[*renameReq]
@@ -68,7 +70,7 @@ func (a *App) alert(title, text, ok string, run func()) {
 	d.alertTitle.Set(title)
 	d.alertText.Set(text)
 	d.alertOK.Set(ok)
-	a.dlg.alertRun = run
+	d.alertRun, d.alertCancel = run, nil
 	d.alertOpen.Set(true)
 }
 

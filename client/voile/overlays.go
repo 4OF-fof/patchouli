@@ -42,6 +42,12 @@ func dropMenu(el ui.Element, side ui.Side, align s.Alignment, build func(m *ui.M
 func (a *App) confirmDialog() {
 	d := a.dlg
 	close := func() { d.alertOpen.Set(false) }
+	ui.Watch(d.alertOpen.Get, func(open, _ bool) {
+		if fn := d.alertCancel; !open && fn != nil {
+			d.alertCancel = nil
+			fn()
+		}
+	})
 	ui.Dialog(d.alertOpen, func(panel ui.Element) {
 		title, text := d.alertTitle.Peek(), d.alertText.Peek()
 		panel.Role(ui.RoleAlertDialog).Label(title).Style(dlgPanel, s.Width(420))
@@ -50,9 +56,10 @@ func (a *App) confirmDialog() {
 		ui.Row().Style(dlgFoot).Children(func() {
 			ui.PrimaryButton("キャンセル").OnClick(close).Focus()
 			ui.Button(d.alertOK.Peek()).Style(s.TextColor(cDanger)).OnClick(func() {
+				d.alertCancel = nil
 				close()
-				if a.dlg.alertRun != nil {
-					a.dlg.alertRun()
+				if d.alertRun != nil {
+					d.alertRun()
 				}
 			})
 		})
