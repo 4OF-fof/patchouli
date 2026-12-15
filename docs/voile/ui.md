@@ -39,7 +39,7 @@
 | `gapGrid` | 8 | カードの間 |
 | `padGrid` | 16 | 一覧の外の余白 |
 | `cardMin` | 240 | フォルダのカードの最小の幅。間は横 12・縦 16 |
-| `tagColW` | 240 | タグの段の列の幅。間 24。行の高さ 26・見出しの高さ 30・段の間 20 |
+| `tagColW` | 240 | タグの段の列の幅。最大 4 列、間 24 |
 | `rSm`・`rMd`・`rLg`・`rDialog` | 4・6・10・12 | 角丸。カードとボタンは `rMd` |
 
 文字の大きさは `fsTiny` 11・`fsMeta` 12・`fsControl` 13・`fsBody` 14・`fsTitle` 15・`fsName` 17。

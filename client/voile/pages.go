@@ -12,18 +12,13 @@ import (
 )
 
 const (
-	cardMin      = 240
-	cardGapX     = 12
-	cardGapY     = 16
-	padPage      = 16
-	tagColW      = 240
-	tagColGap    = 24
-	tagHeadH     = 30
-	tagHeadGap   = 4
-	tagLineH     = 26
-	tagGroupGap  = 20
-	tagPadTop    = 20
-	tagPadBottom = 24
+	cardMin   = 240
+	cardGapX  = 12
+	cardGapY  = 16
+	padPage   = 16
+	tagColW   = 240
+	tagColGap = 24
+	tagCols   = 4
 )
 
 var (
@@ -33,9 +28,9 @@ var (
 	cardDrop = s.Of(s.BorderWidth(2), s.BorderColor(cAccent))
 	indexKey = s.Of(s.Height(24), s.MinWidth(24), s.Padding(0, 6), s.Radius(rSm), center, s.FontSize(fsMeta), s.FontWeight(s.Medium),
 		s.TextColor(cInk2), s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)))
-	tagHead = s.Of(rowC, s.Height(tagHeadH), s.Margin(0, 0, tagHeadGap), s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cAccentInk),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
-	tagLineRow = s.Of(rowC, s.Height(tagLineH), s.Gap(8), s.Padding(0, 6), s.Radius(rSm), s.Cursor(s.CursorPointer),
+	tagHead = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cAccentInk), s.Padding(0, 0, 4),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine), s.Margin(0, 0, 4))
+	tagLineRow = s.Of(rowC, s.Height(26), s.Gap(8), s.Padding(0, 6), s.Radius(rSm), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(cHover)))
 )
 
@@ -283,97 +278,119 @@ func tagGroups(counts map[string]int, pins []Pin) []tagGroup {
 	return out
 }
 
-// tagPiece は列に入れる段のひとかたまり。段が列の下に収まらないときは、続きを次の列の先頭に置く。
-type tagPiece struct {
+// tagBlock は上位のタグ 1 つとそのサブタグ。列はこの切れ目で分け、段の見出しは最初のかたまりに付ける。
+type tagBlock struct {
 	Letter string
 	Head   bool
 	Lines  []tagLine
 }
 
-// flowTags は段を上から下へ詰め、height を超えるところで次の列へ送る。見出しは最初の行と同じ列に置く。
-func flowTags(groups []tagGroup, height float32) [][]tagPiece {
-	var cols [][]tagPiece
-	var col []tagPiece
-	var used float32
-	next := func() {
-		if len(col) > 0 {
-			cols = append(cols, col)
-		}
-		col, used = nil, 0
-	}
+func tagBlocks(groups []tagGroup) []tagBlock {
+	var out []tagBlock
 	for _, g := range groups {
-		lines, head := g.Lines, true
-		for len(lines) > 0 {
-			var top float32
-			if len(col) > 0 {
-				top = tagGroupGap
+		for i := 0; i < len(g.Lines); {
+			j := i + 1
+			for j < len(g.Lines) && g.Lines[j].Depth > 0 {
+				j++
 			}
-			if head {
-				top += tagHeadH + tagHeadGap
-			}
-			room := int((height - used - top) / tagLineH)
-			if room < 1 && len(col) > 0 {
-				next()
-				continue
-			}
-			n := min(max(room, 1), len(lines))
-			col = append(col, tagPiece{Letter: g.Letter, Head: head, Lines: lines[:n]})
-			used += top + float32(n)*tagLineH
-			lines, head = lines[n:], false
-			if len(lines) > 0 {
-				next()
-			}
+			out = append(out, tagBlock{Letter: g.Letter, Head: i == 0, Lines: g.Lines[i:j]})
+			i = j
 		}
 	}
-	next()
-	return cols
+	return out
 }
 
-// tagsPage はすべてのタグを、名前の先頭の文字で分けた段に並べる。段は上から下へ詰めて列を送り、横にスクロールする。上の索引で段へ移る。
+// joinBlocks は列の中で続く同じ段のかたまりを 1 つにまとめる。
+func joinBlocks(col []tagBlock) []tagBlock {
+	var out []tagBlock
+	for _, b := range col {
+		if n := len(out); n > 0 && out[n-1].Letter == b.Letter {
+			out[n-1].Lines = slices.Concat(out[n-1].Lines, b.Lines)
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
+// balance は並びを保ったまま xs を k 列以下に分け、いちばん高い列ができるだけ低くなる高さを二分探索で探す。列は前から詰める。
+func balance[T any](xs []T, weight func(T) int, k int) [][]T {
+	if len(xs) == 0 {
+		return nil
+	}
+	ws := make([]int, len(xs))
+	lo, hi := 0, 0
+	for i, x := range xs {
+		ws[i] = weight(x)
+		lo = max(lo, ws[i])
+		hi += ws[i]
+	}
+	split := func(h int) [][]T {
+		var out [][]T
+		from, sum := 0, 0
+		for i, w := range ws {
+			if sum+w > h && i > from {
+				out = append(out, xs[from:i])
+				from, sum = i, 0
+			}
+			sum += w
+		}
+		return append(out, xs[from:])
+	}
+	for lo < hi {
+		if mid := (lo + hi) / 2; len(split(mid)) <= k {
+			hi = mid
+		} else {
+			lo = mid + 1
+		}
+	}
+	return split(lo)
+}
+
+// tagsPage はすべてのタグを、名前の先頭の文字で分けた段に並べる。長い段は次の列へ続け、列の高さをそろえる。上の索引で段へ移る。
 func (a *App) tagsPage(l *Lib) {
 	if l == nil {
 		return
 	}
 	groups := ui.NewMemoFunc(func() []tagGroup { return tagGroups(l.tagCounts(), a.pins.Get()) }, nil)
+	heads := map[string]ui.Element{}
 	ui.Column().Style(absFill).Children(func() {
 		ui.Show(func() bool { return len(groups.Get()) == 0 }, func() {
 			a.message(icTag, "タグはまだありません", "", "", nil)
 		}, func() {
-			scroll := ui.NewScrollState()
-			var columns *ui.Memo[[][]tagPiece]
 			ui.Row().Style(s.Wrap(true), s.Gap(2), s.Padding(12, padPage, 8), s.NoShrink(true), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine)).
 				Label("索引").Children(func() {
 				ui.For(groups.Get, func(g tagGroup) string { return g.Letter }, func(g tagGroup) {
 					ui.Box().Style(indexKey).OnClick(func() {
-						for i, col := range columns.Peek() {
-							if slices.ContainsFunc(col, func(p tagPiece) bool { return p.Head && p.Letter == g.Letter }) {
-								anim := springGlide
-								scroll.ScrollTo(float32(i)*(tagColW+tagColGap), 0, anim)
-								return
-							}
+						if el, ok := heads[g.Letter]; ok && el.Valid() {
+							anim := springGlide
+							el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, Animation: &anim})
 						}
 					}).Children(func() { ui.Text(g.Letter) })
 				})
 			})
-			area := ui.ScrollView()
+			area := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0))
 			size := area.Size()
-			columns = ui.NewMemoFunc(func() [][]tagPiece {
-				return flowTags(groups.Get(), size.Get().Height-tagPadTop-tagPadBottom)
+			fit := ui.NewMemo(func() int {
+				w := size.Get().Width - 2*padPage
+				return max(1, min(tagCols, int((w+tagColGap)/(tagColW+tagColGap))))
+			})
+			columns := ui.NewMemoFunc(func() [][]tagBlock {
+				// 見出しと段の間の分を行 2 つ分の高さとして数える
+				return balance(tagBlocks(groups.Get()), func(b tagBlock) int {
+					if b.Head {
+						return len(b.Lines) + 2
+					}
+					return len(b.Lines)
+				}, fit.Get())
 			}, nil)
-			// 縦のホイールでも横に送る。横に動かす指の操作とホイールはそのまま渡す
-			area.Style(s.Overflow(s.ScrollX), s.Grow(1), s.MinHeight(0)).TrackScroll(scroll).OnScroll(func(ev ui.ScrollEvent) bool {
-				if ev.DX != 0 || ev.DY == 0 || ev.Mods&ui.Shift != 0 {
-					return false
-				}
-				scroll.ScrollTo(min(max(scroll.X()+ev.DY, 0), scroll.MaxX()), 0)
-				return true
-			}).Children(func() {
-				ui.Row().Style(s.Align(s.Start), s.Gap(tagColGap), s.Padding(tagPadTop, padPage, tagPadBottom)).Children(func() {
+			area.Children(func() {
+				ui.Row().Style(s.Justify(s.Center), s.Align(s.Start), s.Gap(tagColGap), s.Padding(20, padPage, 32)).Children(func() {
 					ui.Dynamic(func() {
 						for _, col := range columns.Get() {
-							ui.Column().Style(s.Width(tagColW), s.NoShrink(true)).Children(func() {
-								for i, p := range col {
-									a.tagPiece(l, p, i > 0)
+							ui.Column().Style(s.Width(tagColW), s.NoShrink(true), s.Gap(20)).Children(func() {
+								for _, b := range joinBlocks(col) {
+									a.tagSection(l, b, heads)
 								}
 							})
 						}
@@ -384,16 +401,12 @@ func (a *App) tagsPage(l *Lib) {
 	})
 }
 
-func (a *App) tagPiece(l *Lib, p tagPiece, gap bool) {
-	col := ui.Column()
-	if gap {
-		col.Style(s.Margin(tagGroupGap, 0, 0))
-	}
-	col.Label(p.Letter).Children(func() {
-		if p.Head {
-			ui.Row().Style(tagHead).Children(func() { ui.Text(p.Letter) })
+func (a *App) tagSection(l *Lib, b tagBlock, heads map[string]ui.Element) {
+	ui.Column().Label(b.Letter).Children(func() {
+		if b.Head {
+			heads[b.Letter] = ui.Text(b.Letter).Style(tagHead)
 		}
-		for _, t := range p.Lines {
+		for _, t := range b.Lines {
 			w := Where{Lib: l.ID, Kind: PlaceTag, ID: t.Tag}
 			ui.Row().Style(tagLineRow, s.Padding(0, 6, 0, float32(6+t.Depth*16))).Label(t.Tag).
 				OnClick(func() { a.choose(w) }).
