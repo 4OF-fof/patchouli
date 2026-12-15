@@ -33,8 +33,9 @@ var (
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover)))
 	tagMark = s.Of(s.Width(14), s.Height(14), s.NoShrink(true), center)
 	tagDot  = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.Background(cFaint))
-	tagKids = s.Of(s.FontSize(14), s.TextColor(cAccentInk), s.Radius(rSm), s.Hover(s.Background(cHover)),
-		ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
+	// 押せる範囲は 24 角に広げ、並びの幅は点と同じ 14 に保つ
+	tagKids = s.Of(s.Width(24), s.Height(24), s.Margin(0, -5), s.NoShrink(true), center, s.FontSize(14), s.TextColor(cAccentInk),
+		s.Radius(rSm), s.Hover(s.Background(cHover)), ui.Animate(&ui.Transition{Animation: springLift, Pose: true}))
 	tagBand = s.Of(s.Gap(2), s.Margin(2, 0, 4), s.Padding(6, 8), s.Radius(rMd), s.Background(cHover), s.Overflow(s.Clip),
 		ui.Animate(&ui.Transition{Animation: springSoft, Height: true, Opacity: true}),
 		s.Enter(s.Height(0), s.Opacity(0)), s.Exit(s.Height(0), s.Opacity(0)))
@@ -298,7 +299,7 @@ func (o tagOpen) has(letter, tag string) bool {
 }
 
 // tagsPage はすべてのタグを名前の先頭の文字の段に分け、段ごとに見出しを置いて上位のタグを格子に並べる。
-// サブタグのあるタグは押すと下に子を展開し、展開しているときにもう一度押すとそのタグを開く。
+// 名前を押すとそのタグを開き、サブタグのあるタグは左の矢印を押すと下に子を展開する。
 func (a *App) tagsPage(l *Lib) {
 	if l == nil {
 		return
@@ -400,11 +401,7 @@ func (a *App) tagCell(l *Lib, x tagIndex, letter, t string, open *ui.Signal[tagO
 	}
 	ui.Row().Style(tagCell, s.When(on, s.Background(cAccentSoft))).Label(t).
 		OnClick(func() {
-			if !kids || open.Peek().has(letter, t) {
-				a.choose(w)
-				return
-			}
-			toggle()
+			a.choose(w)
 		}).
 		ContextMenu(func(m *ui.Menu) {
 			m.Item("開く").OnClick(func() { a.choose(w) })
@@ -412,7 +409,7 @@ func (a *App) tagCell(l *Lib, x tagIndex, letter, t string, open *ui.Signal[tagO
 		}).
 		Children(func() {
 			if kids {
-				ui.Box().Style(tagMark, tagKids, s.When(on, s.Rotate(90))).
+				ui.Box().Style(tagKids, s.When(on, s.Rotate(90))).
 					Tooltip(func() string {
 						if on() {
 							return "サブタグを閉じる"
