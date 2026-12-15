@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -11,6 +12,9 @@ var mainWindow *mygo.Window
 
 func main() {
 	mygo.App.SetName(appName())
+	if code, ok := installStep(os.Args[1:]); ok {
+		os.Exit(code)
+	}
 	if !mygo.App.RequestSingleInstanceLock() {
 		return
 	}

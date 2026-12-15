@@ -29,7 +29,11 @@ func (a *App) listenLinks() {
 	if err := mygo.App.RegisterURLScheme(linkScheme()); err != nil {
 		log.Printf("リンクの登録に失敗しました：%v", err)
 	}
-	mygo.App.OnSecondInstance(func([]string, string) {
+	mygo.App.OnSecondInstance(func(args []string, _ string) {
+		if asksQuit(args) {
+			mygo.App.Quit()
+			return
+		}
 		if mainWindow == nil {
 			return
 		}

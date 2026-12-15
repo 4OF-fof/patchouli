@@ -41,6 +41,8 @@ ${StrLoc}
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${IDENTIFIER}"
 !define MANUPRODUCTKEY "Software\${MANUFACTURER}\${IDENTIFIER}"
 !define COREBINARY "patchouli-core.exe"
+!define VOILENAME "Voile"
+!define VOILEBINARY "Voile.exe"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
 
@@ -360,6 +362,7 @@ FunctionEnd
   !include "{{this}}"
 {{/each}}
 LangString coreRunning ${LANG_JAPANESE} "動いている ${PRODUCTNAME} を止められませんでした。トレイのメニューから終了してから、もう一度お試しください。"
+LangString voileRunning ${LANG_JAPANESE} "動いている ${VOILENAME} を止められませんでした。${VOILENAME} のウィンドウを閉じてから、もう一度お試しください。"
 
 !macro SetContext
   !if "${INSTALLMODE}" == "currentUser"
@@ -443,9 +446,15 @@ SectionEnd
 {{unescape_newlines preinstall_section}}
 {{/if}}
 
-; 動いているコアと窓を、入っているコアに止めさせる。名前で探して止めると、0.2.0 や開発版の patchouli.exe まで止めてしまう。
+; 動いている Voile・コア・窓を、入っている実行ファイルに止めさせる。名前で探して止めると、0.2.0 や開発版まで止めてしまう。
 ; arg が --uninstall なら、実行ファイルを指す登録も外す。終了コード 2 は止められなかったとき
-!macro StopCore arg
+!macro StopApps arg
+  ${If} ${FileExists} "$INSTDIR\${VOILEBINARY}"
+    ExecWait '"$INSTDIR\${VOILEBINARY}" ${arg}' $R0
+    ${If} $R0 == 2
+      Abort "$(voileRunning)"
+    ${EndIf}
+  ${EndIf}
   ${If} ${FileExists} "$INSTDIR\${COREBINARY}"
     ExecWait '"$INSTDIR\${COREBINARY}" ${arg}' $R0
     ${If} $R0 == 2
@@ -457,7 +466,7 @@ SectionEnd
 Section Install
   SetOutPath $INSTDIR
 
-  !insertmacro StopCore "--quit"
+  !insertmacro StopApps "--quit"
 
   ; Copy main executable
   File "${MAINBINARYSRCPATH}"
@@ -533,6 +542,9 @@ Section Install
       Call CreateStartMenuShortcut
   shortcuts_done:
 
+  ; voile:// のリンクは、Voile を一度も開いていなくても使えるようにする
+  ExecWait '"$INSTDIR\${VOILEBINARY}" --register'
+
   ; 常駐するので、入れたらすぐ起こす。起きたコアがスタートアップとコアの場所を登録する
   Exec '"$INSTDIR\${COREBINARY}"'
 
@@ -564,7 +576,7 @@ Function un.onInit
 FunctionEnd
 
 Section Uninstall
-  !insertmacro StopCore "--uninstall"
+  !insertmacro StopApps "--uninstall"
 
   ; Delete the app directory and its content from disk
   ; Copy main executable
@@ -606,10 +618,12 @@ Section Uninstall
   ; Remove start menu shortcut
   !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
   Delete "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk"
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\${VOILENAME}.lnk"
   RMDir "$SMPROGRAMS\$AppStartMenuFolder"
 
   ; Remove desktop shortcuts
   Delete "$DESKTOP\${PRODUCTNAME}.lnk"
+  Delete "$DESKTOP\${VOILENAME}.lnk"
 
   ; Remove registry information for add/remove programs
   !if "${INSTALLMODE}" == "both"
@@ -652,10 +666,12 @@ FunctionEnd
 Function CreateDesktopShortcut
   CreateShortcut "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
   ApplicationID::Set "$DESKTOP\${PRODUCTNAME}.lnk" "${IDENTIFIER}"
+  CreateShortcut "$DESKTOP\${VOILENAME}.lnk" "$INSTDIR\${VOILEBINARY}"
 FunctionEnd
 
 Function CreateStartMenuShortcut
   CreateDirectory "$SMPROGRAMS\$AppStartMenuFolder"
   CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
   ApplicationID::Set "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "${IDENTIFIER}"
+  CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\${VOILENAME}.lnk" "$INSTDIR\${VOILEBINARY}"
 FunctionEnd

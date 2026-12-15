@@ -1,5 +1,5 @@
-// コア・CLI・コアの窓を本番の設定でビルドし、cargo-packager で Windows のインストーラーを作る。
-// 版は app/package.json から入れる。cargo-packager は `cargo install cargo-packager --locked` で入れておく。
+// コア・CLI・コアの窓・Voile を本番の設定でビルドし、cargo-packager で Windows のインストーラーを作る。
+// 版は app/package.json から入れる。Go と cargo-packager（`cargo install cargo-packager --locked`）を入れておく。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -7,17 +7,28 @@ import path from 'node:path'
 const app = path.resolve(import.meta.dirname, '..', 'app')
 const core = path.resolve(import.meta.dirname, '..', 'core')
 const windowCrate = path.join(core, 'window')
+const voile = path.resolve(import.meta.dirname, '..', 'client', 'voile')
 const release = path.join(core, 'target', 'release')
+const voileOut = path.join(core, 'target', 'voile')
 const out = path.join(core, 'target', 'package')
 
 const IDENTIFIER = 'dev.4of.patchouli.core'
 
-const run = (cmd: string, args: string[], cwd: string) => execFileSync(cmd, args, { cwd, stdio: 'inherit' })
+const run = (cmd: string, args: string[], cwd: string, env: Record<string, string> = {}) =>
+  execFileSync(cmd, args, { cwd, stdio: 'inherit', env: { ...process.env, ...env } })
+
+const version: string = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')).version
 
 run('cargo', ['build', '--release'], core)
 run('cargo', ['build', '--release'], windowCrate)
+// mygo build はタグの引数を持たず、GOFLAGS のタグを使う
+run(
+  'go',
+  ['tool', 'mygo', 'build', '-platform', 'windows/amd64', '-skip-installer', '-version', version, '-o', voileOut],
+  voile,
+  { GOFLAGS: '-tags=release' },
+)
 
-const version: string = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')).version
 // 配布物に入れる llama.cpp の共有ライブラリ。core の build.rs が本番のビルドのときに置く
 const llama = path.join(core, 'target', 'llama')
 const dlls = fs.readdirSync(llama).filter((f) => f.endsWith('.dll'))
@@ -30,13 +41,14 @@ const config = {
   version,
   identifier: IDENTIFIER,
   publisher: '4OF',
-  description: 'Patchouli のコア',
+  description: 'Patchouli のコアと Voile',
   outDir: out,
   binariesDir: release,
   binaries: [
     { path: path.join(windowCrate, 'target', 'release', 'patchouli'), main: true },
     { path: 'patchouli-core' },
     { path: 'patchouli-cli' },
+    { path: path.join(voileOut, 'windows-amd64', 'Voile') },
   ],
   resources: dlls.map((f) => ({ src: path.join(llama, f), target: f })),
   formats: ['nsis'],
@@ -44,7 +56,7 @@ const config = {
     template: path.join(core, 'installer', 'installer.nsi'),
     installerIcon: path.join(core, 'icons', 'icon.ico'),
     languages: ['Japanese'],
-    appdataPaths: [`$APPDATA/${IDENTIFIER}`, `$LOCALAPPDATA/${IDENTIFIER}`],
+    appdataPaths: [`$APPDATA/${IDENTIFIER}`, `$LOCALAPPDATA/${IDENTIFIER}`, '$APPDATA/Voile', '$LOCALAPPDATA/Voile'],
   },
 }
 fs.mkdirSync(out, { recursive: true })
