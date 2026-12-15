@@ -2,9 +2,11 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -25,6 +27,8 @@ type dialogs struct {
 
 	move   *ui.Signal[*moveReq]
 	rename *ui.Signal[*renameReq]
+	// moveOpen はライブラリの ID ごとの、移動先の木で開いているフォルダ。Voile を閉じるまで覚える
+	moveOpen map[string]picks
 }
 
 func newDialogs() dialogs {
@@ -35,6 +39,7 @@ func newDialogs() dialogs {
 		alertOK:    ui.NewSignal(""),
 		move:       ui.NewSignal[*moveReq](nil),
 		rename:     ui.NewSignal[*renameReq](nil),
+		moveOpen:   map[string]picks{},
 	}
 }
 
@@ -147,29 +152,49 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			a.moveItems(r.items, t)
 		}
 	}
-	rows := ui.NewMemoFunc(func() []folderRow {
-		q := strings.ToLower(strings.TrimSpace(query.Get()))
-		var out []folderRow
+	words := func() string { return strings.ToLower(strings.TrimSpace(query.Get())) }
+	found := ui.NewMemoFunc(func() []Folder {
+		q := words()
+		if q == "" {
+			return nil
+		}
+		var out []Folder
 		for _, fr := range folderTree(l.Folders.Get(), nil) {
-			if q == "" || strings.Contains(strings.ToLower(fr.F.Name), q) {
-				if q != "" {
-					fr.Depth = 0
-				}
-				out = append(out, fr)
+			if strings.Contains(strings.ToLower(fr.F.Name), q) {
+				out = append(out, fr.F)
 			}
 		}
 		return out
 	}, nil)
+	tree := a.newMoveTree(l, r.items, target, run)
+	// 探して選んだフォルダも、木に戻ったときに見えるようにする
+	ui.Watch(words, func(q, _ string) {
+		if q == "" {
+			tree.reveal(target.Peek())
+		}
+	})
+	made := ui.NewSignal("")
+	ui.Watch(func() bool { _, ok := tree.index.Get().byID[made.Get()]; return ok }, func(ok, _ bool) {
+		if ok {
+			id := made.Peek()
+			made.Set("")
+			target.Set(id)
+			query.Set("")
+			tree.reveal(id)
+		}
+	})
 
 	ui.Text(title).Style(dlgTitle)
 	ui.SearchField(query).Placeholder("フォルダを検索").Label("フォルダを検索").Style(s.Height(hControl), s.FontSize(fsControl)).Focus()
-	ui.ScrollView().Style(s.Height(300), s.Margin(0, -8)).Children(func() {
-		ui.Column().Style(s.Padding(0, 8)).Children(func() {
-			ui.Show(func() bool { return query.Get() == "" }, func() {
-				a.targetRow(target, "", "フォルダなし", 0, icGrid, run)
-			})
-			ui.For(rows.Get, func(fr folderRow) string { return fr.F.ID }, func(fr folderRow) {
-				a.targetRow(target, fr.F.ID, fr.F.Name, fr.Depth, icFolder, run)
+	ui.Show(func() bool { return words() != "" }, func() {
+		ui.List(found.Get, func(f Folder) string { return f.ID }, func(f Folder, _ ui.ListRow) {
+			targetRow(target, targetOf{id: f.ID, parent: parentPath(f), name: func() string { return f.Name }, icon: icFolder}, run)
+		}).RowHeight(hSideRow).RowStyle(s.Padding(0, 8)).Style(s.Height(moveListH), s.Margin(0, -8))
+	}, func() {
+		ui.ScrollView().Style(s.Height(moveListH), s.Margin(0, -8)).Children(func() {
+			ui.Column().Style(s.Padding(0, 8)).Children(func() {
+				targetRow(target, targetOf{name: func() string { return "フォルダなし" }, icon: icGrid, mark: noTwist}, run)
+				tree.rows("", 0)
 			})
 		})
 	})
@@ -180,7 +205,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 				parent = ""
 			}
 			a.createFolder(lib, parent, newName.Peek(), func(f core.Folder) {
-				target.Set(f.ID)
+				made.Set(f.ID)
 				making.Set(false)
 				newName.Set("")
 			})
@@ -212,23 +237,165 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 	})
 }
 
-func (a *App) targetRow(target *ui.Signal[string], id, name string, depth int, icon *ui.SVG, run func()) {
-	on := func() bool { return target.Get() == id }
-	ui.Row().Style(pickRow, s.Padding(0, 8, 0, float32(8+depth*14)), s.When(on, sideRowOn)).Label(name).
+const moveListH = 300
+
+// targetOf は移動先の行。mark は行の頭に置くもので、検索の結果では nil。
+type targetOf struct {
+	id, parent string
+	name       func() string
+	depth      int
+	icon       *ui.SVG
+	mark       func()
+}
+
+func targetRow(target *ui.Signal[string], t targetOf, run func()) ui.Element {
+	on := func() bool { return target.Get() == t.id }
+	return ui.Row().Style(pickRow, s.Padding(0, 8, 0, float32(8+t.depth*14)), s.When(on, sideRowOn)).
+		Label(func() string { return t.parent + t.name() }).
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerPress && ev.Button == 0 {
-				target.Set(id)
+				target.Set(t.id)
 				if ev.Clicks >= 2 {
 					run()
 				}
 			}
 		}).OnClick(func() {}).Children(func() {
+		if t.mark != nil {
+			t.mark()
+		}
 		color := cFolder
-		if id == "" {
+		if t.id == "" {
 			color = cMuted
 		}
-		ui.Icon(icon).Style(sideIcon, s.TextColor(color))
-		ui.Text(name).Style(s.Grow(1), oneLine)
+		ui.Icon(t.icon).Style(sideIcon, s.TextColor(color))
+		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.MinWidth(0)).Children(func() {
+			if t.parent != "" {
+				ui.Text(t.parent).Style(s.TextColor(cMuted), s.MinWidth(0), s.Shrink(1), oneLine)
+			}
+			ui.Text(t.name).Style(s.MinWidth(0), s.Shrink(1), oneLine)
+		})
+	})
+}
+
+func noTwist() { ui.Box().Style(tagMark) }
+
+type folderIndex struct {
+	kids map[string][]string
+	byID map[string]Folder
+}
+
+// moveTree は移動先を選ぶフォルダの木。子のあるフォルダは行の頭の矢印で開閉する。
+type moveTree struct {
+	a      *App
+	lib    string
+	index  *ui.Memo[folderIndex]
+	open   *ui.Signal[picks]
+	target *ui.Signal[string]
+	run    func()
+	els    map[string]ui.Element
+}
+
+func (a *App) newMoveTree(l *Lib, items []*Item, target *ui.Signal[string], run func()) *moveTree {
+	t := &moveTree{a: a, lib: l.ID, target: target, run: run, els: map[string]ui.Element{}}
+	t.index = ui.NewMemoFunc(func() folderIndex {
+		x := folderIndex{kids: map[string][]string{}, byID: map[string]Folder{}}
+		for _, f := range l.Folders.Get() {
+			x.kids[f.Parent] = append(x.kids[f.Parent], f.ID)
+			x.byID[f.ID] = f
+		}
+		return x
+	}, nil)
+	at := items[0].Data.Peek().Folder
+	if slices.ContainsFunc(items, func(it *Item) bool { return it.Data.Peek().Folder != at }) {
+		at = ""
+	}
+	t.open = ui.NewSignalFunc(a.dlg.moveOpen[l.ID].with(t.outer(at)), nil)
+	a.dlg.moveOpen[l.ID] = t.open.Peek()
+	return t
+}
+
+// with は ids を足した写しを返す。
+func (p picks) with(ids []string) picks {
+	out := make(picks, len(p)+len(ids))
+	maps.Copy(out, p)
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out
+}
+
+// outer は id のフォルダの外側のフォルダを、内側から順に返す。
+func (t *moveTree) outer(id string) []string {
+	var out []string
+	byID := t.index.Peek().byID
+	for p := byID[id].Parent; p != ""; p = byID[p].Parent {
+		out = append(out, p)
+	}
+	return out
+}
+
+func (t *moveTree) setOpen(p picks) {
+	t.open.Set(p)
+	t.a.dlg.moveOpen[t.lib] = p
+}
+
+func (t *moveTree) toggle(id string) {
+	now := t.open.Peek()
+	if !now[id] {
+		t.setOpen(now.with([]string{id}))
+		return
+	}
+	p := maps.Clone(now)
+	delete(p, id)
+	t.setOpen(p)
+	// 選んでいるフォルダがたたまれて見えなくなるときは、たたんだフォルダを選び直す
+	if slices.Contains(t.outer(t.target.Peek()), id) {
+		t.target.Set(id)
+	}
+}
+
+// reveal は id のフォルダまでの親を開き、見える所まで送る。
+func (t *moveTree) reveal(id string) {
+	if _, ok := t.index.Peek().byID[id]; !ok {
+		return
+	}
+	t.setOpen(t.open.Peek().with(t.outer(id)))
+	show := func() {
+		if el := t.els[id]; el.Valid() {
+			anim := springGlide
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &anim, NearestContainer: true})
+		}
+	}
+	// 開いている途中は送れる範囲がまだ短いので、開き終わるころにもう一度送る
+	t.a.ctx.After(16*time.Millisecond, show)
+	t.a.ctx.After(springSoft.Spring.Duration, show)
+}
+
+func (t *moveTree) rows(parent string, depth int) {
+	ui.For(func() []string { return t.index.Get().kids[parent] }, func(id string) string { return id }, func(id string) {
+		kids := func() bool { return len(t.index.Get().kids[id]) > 0 }
+		on := func() bool { return t.open.Get()[id] }
+		ui.Column().Style(foldIn).Children(func() {
+			t.els[id] = targetRow(t.target, targetOf{
+				id: id, name: func() string { return t.index.Get().byID[id].Name }, depth: depth, icon: icFolder,
+				mark: func() {
+					ui.Show(kids, func() {
+						ui.Box().Style(tagKids, s.When(on, s.Rotate(90))).
+							Tooltip(func() string {
+								if on() {
+									return "子のフォルダを閉じる"
+								}
+								return "子のフォルダを表示"
+							}).
+							OnPointer(func(ui.PointerEvent) {}).
+							OnClick(func() { t.toggle(id) }).Children(func() { ui.Icon(icChevR) })
+					}, noTwist)
+				},
+			}, t.run)
+			ui.Show(func() bool { return on() && kids() }, func() {
+				ui.Column().Style(foldIn).Children(func() { t.rows(id, depth+1) })
+			})
+		})
 	})
 }
 
