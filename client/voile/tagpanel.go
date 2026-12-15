@@ -15,7 +15,9 @@ import (
 const (
 	wTagPanel = 520
 	hTagPanel = 350
-	wTagSide  = 216
+	// tagRoomLeast は下に出すのに要る高さ。これだけ空いていれば、上のほうが広くても縮めて下に出す
+	tagRoomLeast = 200
+	wTagSide     = 216
 	// panelPartTags は、一部の項目だけに付いたタグを札で並べる数。超えた分は右の一覧で見る
 	panelPartTags = 24
 	// suggestMost は推奨タグを尋ねる項目の数。コアは 1 件ずつ求めるので、多く選んだときは先頭だけにする
@@ -163,7 +165,7 @@ func (a *App) tagPanel(items []*Item) {
 		}
 		return out
 	}, nil)
-	ui.Row().Style(s.Height(hTagPanel)).Children(func() {
+	ui.Row().Style(s.Dynamic(func() s.Attr { return s.Height(a.tagRoom()) })).Children(func() {
 		ui.ScrollView().Style(s.Width(wTagSide), s.Height(s.Fill), s.NoShrink(true), s.Background(cSide), s.Radius(8, 0, 0, 8),
 			s.BorderWidth(0, 1, 0, 0), s.BorderColor(cLine)).Children(func() {
 			ui.Column().Style(s.Padding(8, 12)).Children(func() { a.tagSide(l, items, own, have) })

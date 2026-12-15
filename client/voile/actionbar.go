@@ -64,36 +64,32 @@ func barAction(icon *ui.SVG, label, key string, fn func()) ui.Element {
 	})
 }
 
-// openTags はタグの追加と削除のポップオーバーを開く。操作の帯があればそのタグのボタン、なければ選んでいるカードに付ける。
+// openTags はタグの追加と削除のポップオーバーを開く。操作の帯があればそのタグのボタン、なければ選んでいるカードに付ける。カードが見えていなければ上の帯の下の中央に出す。
 func (a *App) openTags() {
 	items := liveItems(a.targets())
 	if len(items) == 0 {
 		return
 	}
-	at := a.barTagEl
-	if !at.Valid() || len(items) < 2 {
-		at = a.cellEls[a.selected.Peek()]
+	at := ui.Rect{X: (a.ctx.Size().Peek().Width - wTagPanel) / 2, Y: hToolbar}
+	if bar := a.barTagEl; bar.Valid() && len(items) > 1 {
+		at = bar.Bounds()
+	} else if card := a.cellEls[a.selected.Peek()]; card.Valid() {
+		c, g := card.Bounds(), a.gridEl.Bounds()
+		if top, bottom := max(c.Y, g.Y), min(c.Y+c.H, g.Y+g.H); top < bottom {
+			at = ui.Rect{X: c.X, Y: top, W: c.W, H: bottom - top}
+		}
 	}
-	if !at.Valid() {
-		at = a.gridEl
-	}
-	a.openTagsAt(tagAnchor{at, ui.SideTop}, items)
+	a.openTagsAt(at, items)
 }
 
 // openTagsHere は右クリックしたところにタグのポップオーバーを開く。
 func (a *App) openTagsHere(items []*Item) {
-	a.tagSpot.Set(a.menuAt)
-	a.openTagsAt(tagAnchor{a.tagSpotEl, ui.SideBottom}, items)
+	a.openTagsAt(ui.Rect{X: a.menuAt.X, Y: a.menuAt.Y, W: 1, H: 1}, items)
 }
 
-// tagAnchor はタグのポップオーバーを付ける部品と、そのどちら側に出すか。
-type tagAnchor struct {
-	el   ui.Element
-	side ui.Side
-}
-
-func (a *App) openTagsAt(at tagAnchor, items []*Item) {
-	if !at.el.Valid() || len(items) == 0 {
+// openTagsAt は at の下にタグのポップオーバーを開く。at は開いたときの場所で、タグが増えて押したボタンが動いても、ポップオーバーは動かない。
+func (a *App) openTagsAt(at ui.Rect, items []*Item) {
+	if len(items) == 0 {
 		return
 	}
 	a.tagItems = items
@@ -102,20 +98,31 @@ func (a *App) openTagsAt(at tagAnchor, items []*Item) {
 	a.ctx.After(16*time.Millisecond, func() { a.tagOpen.Set(true) })
 }
 
+// tagGap はタグのポップオーバーと付ける場所の間、tagEdge はウィンドウの端との間。
+const (
+	tagGap  = 8
+	tagEdge = 4
+)
+
 func (a *App) tagPopover() {
-	a.tagSpotEl = ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Width(1), s.Height(1), s.Dynamic(func() s.Attr {
-		p := a.tagSpot.Get()
-		return s.Of(s.Left(p.X), s.Top(p.Y))
+	spot := ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
+		at := a.tagAt.Get()
+		return s.Of(s.Left(at.X), s.Top(at.Y), s.Width(at.W), s.Height(at.H))
 	}))
-	ui.DynamicOn(a.tagAt.Get, func(at tagAnchor) {
-		if !at.el.Valid() {
-			return
-		}
-		ui.Popover(at.el, a.tagOpen, func(panel ui.Element) {
-			panel.Label("タグを編集").Style(s.Width(wTagPanel), s.Padding(0), popupIn(at.side))
-			a.tagPanel(a.tagItems)
-		}, ui.Placement{Side: at.side, Offset: 8})
-	})
+	ui.Popover(spot, a.tagOpen, func(panel ui.Element) {
+		panel.Label("タグを編集").Style(s.Width(wTagPanel), s.Padding(0), popupIn(ui.SideBottom))
+		a.tagPanel(a.tagItems)
+	}, ui.Placement{Side: ui.SideBottom, Offset: tagGap, EdgeMargin: tagEdge})
+}
+
+// tagRoom はタグのポップオーバーの枠の内側の高さ。下に収まらなければ縮め、tagRoomLeast も空いていなければ、広いほうに出るようにする。上に出すときは上の帯にかからない高さまでにする。
+func (a *App) tagRoom() float32 {
+	at, h := a.tagAt.Get(), a.ctx.Size().Get().Height
+	room := h - (at.Y + at.H) - tagGap - tagEdge
+	if room < tagRoomLeast {
+		room = max(room, at.Y-tagGap-hToolbar)
+	}
+	return min(room, hTagPanel) - 2
 }
 
 // trashPlace は削除済みの項目が入っていたフォルダの道筋。

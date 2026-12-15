@@ -341,13 +341,12 @@ type App struct {
 	undos []undoStep
 	dlg   dialogs
 	// opened は階層の一覧で開いている行。鍵は一覧ごと・ライブラリごとに分ける
-	opened    map[string]picks
-	busy      *ui.Signal[string]
-	tagOpen   *ui.Signal[bool]
-	tagAt     *ui.Signal[tagAnchor]
-	tagSpot   *ui.Signal[ui.Point]
-	tagSpotEl ui.Element
-	tagItems  []*Item
+	opened  map[string]picks
+	busy    *ui.Signal[string]
+	tagOpen *ui.Signal[bool]
+	// tagAt はタグのポップオーバーを付ける場所
+	tagAt    *ui.Signal[ui.Rect]
+	tagItems []*Item
 	// recents はライブラリの ID ごとの最近使用したタグ
 	recents  *ui.Signal[map[string][]string]
 	barTagEl ui.Element
@@ -393,8 +392,7 @@ func newApp() *App {
 		opened:       map[string]picks{},
 		busy:         ui.NewSignal(""),
 		tagOpen:      ui.NewSignal(false),
-		tagAt:        ui.NewSignal(tagAnchor{}),
-		tagSpot:      ui.NewSignal(ui.Point{}),
+		tagAt:        ui.NewSignal(ui.Rect{}),
 		recents:      ui.NewSignalFunc(st.RecentTags, nil),
 	}
 }

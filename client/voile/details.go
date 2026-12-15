@@ -280,7 +280,7 @@ func (a *App) tagFact(items func() []*Item, tags func() []tally) {
 	fact("タグ", func() {
 		ui.Row().Style(factChips).Children(func() {
 			var add ui.Element
-			panel := func() { a.openTagsAt(tagAnchor{add, ui.SideTop}, items()) }
+			panel := func() { a.openTagsAt(add.Bounds(), items()) }
 			rest := a.tagMarks(items, list, partTags)
 			ui.Show(func() bool { return rest() > 0 }, func() {
 				ui.Row().Style(addChip).OnClick(func() { panel() }).Children(func() {
