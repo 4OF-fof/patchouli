@@ -64,6 +64,8 @@ pub fn mime_of(p: &Path) -> &'static str {
         Some("webp") => "image/webp",
         Some("gif") => "image/gif",
         Some("avif") => "image/avif",
+        Some("heic") => "image/heic",
+        Some("tif" | "tiff") => "image/tiff",
         Some("bmp") => "image/bmp",
         Some("mp4" | "m4v") => "video/mp4",
         Some("webm") => "video/webm",

@@ -306,6 +306,8 @@ fn mime(name: &str) -> &'static str {
         "gif" => "image/gif",
         "webp" => "image/webp",
         "avif" => "image/avif",
+        "heic" => "image/heic",
+        "tif" | "tiff" => "image/tiff",
         "bmp" => "image/bmp",
         "svg" => "image/svg+xml",
         "mp4" | "m4v" => "video/mp4",

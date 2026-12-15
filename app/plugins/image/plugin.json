@@ -6,7 +6,7 @@
   "icon": "image",
   "types": {
     "item": {
-      "files": ["jpg", "jpeg", "png", "webp", "gif", "avif", "bmp"]
+      "files": ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "tif", "tiff", "bmp"]
     }
   }
 }

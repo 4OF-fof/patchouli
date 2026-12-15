@@ -1010,6 +1010,8 @@ fn ext_of_type(kind: &str) -> Option<&'static str> {
         "image/gif" => "gif",
         "image/webp" => "webp",
         "image/avif" => "avif",
+        "image/heic" => "heic",
+        "image/tiff" => "tiff",
         "image/bmp" => "bmp",
         "image/svg+xml" => "svg",
         "video/mp4" => "mp4",
