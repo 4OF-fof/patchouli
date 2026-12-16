@@ -209,7 +209,7 @@ pub fn prepare_content_search(core: &Core) -> Result<(), String> {
 pub fn search_content(core: &Core, query: String) -> Result<Vec<search::Hit>, String> {
     let cur = core.current();
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
-    search::search(&thumbs, &query)
+    search::search(&thumbs, &query, search::MAX_HITS, |_| true)
 }
 
 /// 項目に内容が近い項目。AI 検索を使わない設定のときは空にする。

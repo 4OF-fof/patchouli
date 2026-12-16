@@ -332,6 +332,7 @@ pub const OPS: &[Op] = &[
         summary: "AI 検索で、内容の近い項目を検索。AI 機能と AI 検索が有効なときだけ使用できます",
         params: &[
             arg("query", Kind::Text, "検索する内容"),
+            opt("ids", "id", Kind::List, "検索の対象にする項目の ID"),
             opt("limit", "limit", Kind::Int, "最大件数。既定は 20 件"),
         ],
     },

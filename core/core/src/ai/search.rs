@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::ai::{embed, vectors};
 
-const MAX_HITS: usize = 20;
+pub const MAX_HITS: usize = 20;
 /// 区間の多い素材は、どの言葉にも近い区間が 1 つは出やすいので、区間の数で割り引く。
 const PER_PARTS: f32 = 0.01;
 
@@ -25,9 +25,16 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 }
 
 /// 項目ごとに、いちばん近い区間の点数を取る。文章は、ノートや中身を読めなかったものにだけ使う。
-pub fn search(thumbs: &Path, query: &str) -> Result<Vec<Hit>, String> {
+/// keep に当てはまる項目だけから、近い順に limit 件まで返す。
+pub fn search(
+    thumbs: &Path,
+    query: &str,
+    limit: usize,
+    keep: impl Fn(&str) -> bool,
+) -> Result<Vec<Hit>, String> {
     let mut hits = score_all(thumbs, query)?;
-    hits.truncate(MAX_HITS);
+    hits.retain(|h| keep(&h.id));
+    hits.truncate(limit);
     Ok(hits)
 }
 

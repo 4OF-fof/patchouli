@@ -126,6 +126,8 @@ Go のアプリは `sdk/go/note` を使う。つなぎ直し・送る順番・�
 
 `items.search`・`items.candidates`・`items.match` は、日の区切りに `tzOffset`（UTC からのずれ、分）と `today`（`{ weekday, day }`）を受け取る。渡さなければ UTC で数える。
 
+`search.content`（`{ query, ids?, limit? }`）は内容が `query` に近い項目を近い順に返す。項目には `score` と、動画と音声では当たった区間の始まり `at`（秒）が付く。`ids` を渡すとその項目の中だけから探す。AI モデルが止まっていれば起動を待ってから答え、待つあいだも同じ接続のほかの要求に答える。AI 機能か AI 検索が無効なら失敗する。`search.near`（`{ id, limit? }`）は `id` の項目に内容が近い項目の `{ id, score }` を 6 件まで返し、無効なら空を返す。
+
 ## 中身の読み方
 
 素材とサムネイルの中身は hello が返した `content` に続けた URL から GET で読む。秘匿ライブラリも同じ URL で読める。ライブラリの ID と項目の ID は URL エンコードする。

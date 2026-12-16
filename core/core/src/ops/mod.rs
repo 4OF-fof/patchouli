@@ -896,10 +896,14 @@ fn search_content(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     let query = text(p, "query")?;
     embed::warm()?;
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
-    let hits = serde_json::to_value(search::search(&thumbs, &query)?).map_err(|e| e.to_string())?;
     let (items, _) = all(cur)?;
     let items: HashMap<&str, &StoredItem> = items.items().map(|i| (i.id.as_str(), i)).collect();
-    let limit = number(p, "limit").unwrap_or(20);
+    let only: Option<HashSet<String>> = p.get("ids").map(|_| texts(p, "ids").into_iter().collect());
+    let limit = number(p, "limit").unwrap_or(search::MAX_HITS);
+    let hits = search::search(&thumbs, &query, limit, |id| {
+        items.contains_key(id) && only.as_ref().is_none_or(|o| o.contains(id))
+    })?;
+    let hits = serde_json::to_value(hits).map_err(|e| e.to_string())?;
     let found: Vec<Value> = hits
         .as_array()
         .into_iter()
@@ -913,7 +917,6 @@ fn search_content(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
             }
             Some(v)
         })
-        .take(limit)
         .collect();
     Ok(json!(found))
 }

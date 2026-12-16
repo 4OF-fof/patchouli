@@ -80,7 +80,7 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
 }
 
 /// 長くかかる読み取り。同じ接続のほかの要求（archive.stop など）を待たせないよう別のスレッドで動かし、終わったものから答える。
-const APART: [&str; 7] = [
+const APART: [&str; 8] = [
     "archive.entries",
     "archive.extract",
     "archive.thumbnails",
@@ -88,6 +88,7 @@ const APART: [&str; 7] = [
     "items.export",
     "links.page",
     "links.thumbnail",
+    "search.content",
 ];
 
 fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
