@@ -310,10 +310,13 @@ func (a *App) shownCond() *Cond {
 	word := strings.TrimSpace(a.query.Peek())
 	w := a.where.Peek()
 	if c := ui.Untrack(a.condNow); c != nil {
-		if a.draft.Peek() == nil && word == "" {
+		switch {
+		case word != "":
+			return c.also(wordRule(word))
+		case a.draft.Peek() == nil:
 			return nil
 		}
-		return &Cond{Word: strings.TrimSpace(c.Word + " " + word), Match: c.Match, Rules: c.Rules}
+		return c
 	}
 	f := a.filter.Peek()
 	if f == nil && word == "" || !ui.Untrack(a.canFilter) {
@@ -323,7 +326,10 @@ func (a *App) shownCond() *Cond {
 	if r, ok := placeRule(w); ok && w.Kind != PlaceRecent {
 		rules = append([]Rule{r}, rules...)
 	}
-	return &Cond{Word: word, Match: opAll, Rules: rules}
+	if word != "" {
+		rules = append(rules, wordRule(word))
+	}
+	return &Cond{Match: opAll, Rules: rules}
 }
 
 func (a *App) newSmart() {

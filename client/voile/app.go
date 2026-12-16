@@ -925,16 +925,10 @@ func within(ids, set []string) []string {
 	return out
 }
 
-// matchCond は条件 c に当てはまる項目の ID を sort の順に返す。items.match は検索の語を受けないので、当たりを別に聞いて重なりを取る。
+// matchCond は条件 c に当てはまる項目の ID を sort の順に返す。
 func (a *App) matchCond(lib string, c *Cond, sort string) (ids []string, err error) {
-	if err = a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": c.core(), "sort": sort}), &ids); err != nil {
-		return nil, err
-	}
-	if word := strings.TrimSpace(c.Word); word != "" {
-		hits, err := a.searched(lib, word, nil)
-		return within(ids, hits), err
-	}
-	return ids, nil
+	err = a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": c.core(), "sort": sort}), &ids)
+	return
 }
 
 // matched は k に当てはまる項目の ID を一覧の順でコアに問い合わせる。total はフィルタをかける前の件数。

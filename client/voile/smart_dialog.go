@@ -19,22 +19,34 @@ type smartReq struct {
 
 var matches = []string{opAll, opAny}
 
-// ruleDraft は編集中の条件の 1 行。
+// ruleDraft は編集中の条件の 1 行。検索の語の行は values の代わりに word を使う。
 type ruleDraft struct {
-	field, op *ui.Signal[string]
-	values    *ui.Signal[[]string]
+	field, op, word *ui.Signal[string]
+	values          *ui.Signal[[]string]
 }
 
 func newRuleDraft(r Rule) *ruleDraft {
-	return &ruleDraft{
+	d := &ruleDraft{
 		field:  ui.NewSignal(cmp.Or(r.Field, fieldTag)),
 		op:     ui.NewSignal(cmp.Or(r.Op, opAny)),
+		word:   ui.NewSignal(""),
 		values: ui.NewSignalFunc(r.Values, slices.Equal),
 	}
+	if r.Field == fieldWord {
+		d.word.Set(strings.Join(r.Values, " "))
+		d.values.Set(nil)
+	}
+	return d
 }
 
+func (d *ruleDraft) isWord() bool { return d.field.Get() == fieldWord }
+
 func (d *ruleDraft) rule() Rule {
-	return Rule{Field: d.field.Get(), Op: d.op.Get(), Values: d.values.Get()}
+	r := Rule{Field: d.field.Get(), Op: d.op.Get(), Values: d.values.Get()}
+	if w := strings.TrimSpace(d.word.Get()); w != "" && d.isWord() {
+		r.Values = []string{w}
+	}
+	return r
 }
 
 // setField は比べる対象を変える。値は引き継がない。
@@ -43,6 +55,7 @@ func (d *ruleDraft) setField(field string) {
 		return
 	}
 	d.values.Set(nil)
+	d.word.Set("")
 	d.field.Set(field)
 	if !slices.Contains(opsOf(field), d.op.Peek()) {
 		d.op.Set(opAny)
@@ -68,7 +81,6 @@ func newEntryDraft(r Rule) *entryDraft {
 }
 
 type condDraft struct {
-	word    *ui.Signal[string]
 	match   *ui.Signal[int]
 	entries *ui.Signal[[]*entryDraft]
 }
@@ -85,7 +97,6 @@ func newCondDraft(c *Cond) *condDraft {
 		entries = append(entries, newEntryDraft(Rule{}))
 	}
 	return &condDraft{
-		word:    ui.NewSignal(c.Word),
 		match:   ui.NewSignal(max(slices.Index(matches, c.Match), 0)),
 		entries: ui.NewSignalFunc(entries, slices.Equal),
 	}
@@ -104,7 +115,7 @@ func (d *condDraft) cond() *Cond {
 		}
 		rules = append(rules, g)
 	}
-	return &Cond{Word: strings.TrimSpace(d.word.Get()), Match: matches[d.match.Get()], Rules: pruned(rules)}
+	return &Cond{Match: matches[d.match.Get()], Rules: pruned(rules)}
 }
 
 // pluginFields はプラグインの段ごとの、値と当てはまる項目の数。
@@ -181,6 +192,8 @@ type condEditor struct {
 	a       *App
 	l       *Lib
 	plugins *ui.Signal[pluginFields]
+	// save はダイアログの内容を保存して閉じる
+	save func()
 }
 
 func (a *App) smartDialog(r *smartReq, panel ui.Element) {
@@ -206,22 +219,14 @@ func (a *App) smartDialog(r *smartReq, panel ui.Element) {
 		close()
 		a.saveSmart(l, r.id, strings.TrimSpace(name.Peek()), ui.Untrack(d.cond))
 	}
-	e := &condEditor{a: a, l: l, plugins: ui.NewSignalFunc[pluginFields](nil, nil)}
+	e := &condEditor{a: a, l: l, plugins: ui.NewSignalFunc[pluginFields](nil, nil), save: run}
 	a.loadPluginFields(l.ID, e.plugins)
 
 	ui.Text(title).Style(dlgTitle)
-	ui.Row().Style(s.Gap(12)).Children(func() {
-		field := func(label string, value *ui.Signal[string]) *ui.TextInputElement {
-			var in *ui.TextInputElement
-			ui.Column().Style(s.Gap(6), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				ui.Text(label).Style(dlgLabel)
-				in = ui.TextInput(value).OnSubmit(run)
-				in.Label(label).Style(s.Height(hControl), s.FontSize(fsControl))
-			})
-			return in
-		}
-		in := field("名前", name)
-		field("検索の語", d.word)
+	ui.Column().Style(s.Gap(6)).Children(func() {
+		ui.Text("名前").Style(dlgLabel)
+		in := ui.TextInput(name).OnSubmit(run)
+		in.Label("名前").Style(s.Height(hControl), s.FontSize(fsControl))
 		if r.id == "" {
 			in.SetTextSelection(0, len([]rune(r.name)))
 			in.Focus()
@@ -337,6 +342,7 @@ func (e *condEditor) group(g *entryDraft, remove func()) {
 }
 
 func (e *condEditor) rule(d *ruleDraft, remove func()) {
+	picked := false
 	ui.Row().Style(ruleRow).Children(func() {
 		selectMenu("対象", 124, func() string { return fieldLabel(d.field.Get()) }, func(m *ui.Menu) { e.fieldMenu(m, d) })
 		selectMenu("比較方法", 148, func() string { return opLabel(d.field.Get(), d.op.Get()) }, func(m *ui.Menu) {
@@ -345,7 +351,17 @@ func (e *condEditor) rule(d *ruleDraft, remove func()) {
 				m.Item(opLabel(field, op)).Radio(d.op.Peek() == op).OnClick(func() { d.op.Set(op) })
 			}
 		})
-		e.values(d)
+		ui.Show(d.isWord, func() {
+			in := ui.TextInput(d.word).OnSubmit(e.save)
+			in.Label("検索の語").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(hControl), s.FontSize(fsControl))
+			// 対象を検索の語に変えたときだけ、続けて入力できるようにする
+			if picked {
+				in.Focus()
+			}
+		}, func() {
+			picked = true
+			e.values(d)
+		})
 		removeButton("条件を削除", remove)
 	})
 }

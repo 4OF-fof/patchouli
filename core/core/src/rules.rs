@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use patchouli_rules::condition::{self, Facts, Today};
+use patchouli_rules::condition::{self, Condition, Facts, Today};
 use patchouli_rules::library::Dups;
 use patchouli_rules::search::{self as rsearch, Filter};
 use patchouli_rules::sort::{Sort, sorter};
@@ -174,6 +174,20 @@ struct Lib {
     folders: Vec<Folder>,
     parents: HashMap<String, Option<String>>,
     covers: Vec<(String, bool)>,
+    /// 条件の検索の語ごとの、当たった項目の ID。
+    words: HashMap<String, HashSet<String>>,
+}
+
+impl Lib {
+    /// c の検索の語の当たりを調べておく。c を使う matcher より先に呼ぶ。
+    fn find_words(&mut self, core: &Core, c: &Condition) -> Result<(), String> {
+        for word in condition::words_in(c) {
+            let hits = crate::library::api::search_items(core, word.to_owned(), Vec::new())?;
+            let ids = hits.into_iter().map(|h| h.id).collect();
+            self.words.insert(word.to_owned(), ids);
+        }
+        Ok(())
+    }
 }
 
 fn kind_label(it: &Item) -> String {
@@ -237,6 +251,10 @@ impl Facts for Lib {
             .filter(|(p, l, _)| p == plugin && l == label)
             .map(|(_, _, v)| v.clone())
             .collect()
+    }
+
+    fn has_word(&self, it: &Item, word: &str) -> bool {
+        self.words.get(word).is_some_and(|ids| ids.contains(&it.id))
     }
 }
 
@@ -314,6 +332,7 @@ fn load(core: &Core, p: &Value) -> Result<Lib, String> {
         folders,
         parents,
         covers,
+        words: HashMap::new(),
     })
 }
 
@@ -382,8 +401,9 @@ pub fn call(core: &Core, method: &str, p: &Value) -> Result<Value, String> {
             Ok(json!(found))
         }
         "items.match" => {
-            let lib = load(core, p)?;
+            let mut lib = load(core, p)?;
             let c = condition::condition_of(p.get("condition").unwrap_or(&Value::Null));
+            lib.find_words(core, &c)?;
             let sort: Sort = p
                 .get("sort")
                 .and_then(|s| serde_json::from_value(s.clone()).ok())
@@ -406,7 +426,7 @@ pub fn note_name(core: &Core, p: &Value, name: Option<&str>) -> Result<String, S
 
 /// items.list の項目の ID の並び。query があれば検索バーと同じ当たりと順位、なければ sort の順。condition があれば絞る。
 pub fn listed(core: &Core, p: &Value) -> Result<Vec<String>, String> {
-    let lib = load(core, p)?;
+    let mut lib = load(core, p)?;
     let query = p
         .get("query")
         .and_then(Value::as_str)
@@ -433,6 +453,7 @@ pub fn listed(core: &Core, p: &Value) -> Result<Vec<String>, String> {
     };
     if let Some(c) = p.get("condition").filter(|c| !c.is_null()) {
         let c = condition::condition_of(c);
+        lib.find_words(core, &c)?;
         let ok = condition::matcher(&c, &lib, today_of(p));
         ids.retain(|id| lib.item(id).is_some_and(&ok));
     }

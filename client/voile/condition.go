@@ -14,6 +14,7 @@ const (
 
 // 条件の段の名前。プラグインの段は「<プラグイン ID>:<行の見出し>」
 const (
+	fieldWord   = "word"
 	fieldKind   = "kind"
 	fieldTag    = "tag"
 	fieldFolder = "folder"
@@ -37,9 +38,13 @@ type Rule struct {
 
 func (r Rule) group() bool { return r.Match != "" }
 
-// Cond はスマートフォルダの条件。Word は検索の語で、Match に関係なく全体にかかる。書き換えずに作り直す。
+// wordRule は検索の語 word に当たる行。
+func wordRule(word string) Rule {
+	return Rule{Field: fieldWord, Op: opAny, Values: []string{word}}
+}
+
+// Cond はスマートフォルダの条件。書き換えずに作り直す。
 type Cond struct {
-	Word  string `json:"word,omitempty"`
 	Match string `json:"match"`
 	Rules []Rule `json:"rules"`
 }
@@ -62,7 +67,7 @@ func pruned(rules []Rule) []Rule {
 }
 
 // narrows は項目を絞り込む条件か。
-func (c *Cond) narrows() bool { return strings.TrimSpace(c.Word) != "" || len(pruned(c.Rules)) > 0 }
+func (c *Cond) narrows() bool { return len(pruned(c.Rules)) > 0 }
 
 // condParts は条件を、フィルタの札で表せる filter と、ほかの行 rest に分けたもの。
 // fixed なら全体がグループを含む「いずれか」で、札の条件を足すとグループが 2 重になるので、札では変えられない。
@@ -100,13 +105,36 @@ func (c *Cond) without(i int) *Cond {
 }
 
 func (c *Cond) join(f *Filter, rest []Rule) *Cond {
-	return &Cond{Word: c.Word, Match: opAll, Rules: append(f.rules(), rest...)}
+	return &Cond{Match: opAll, Rules: append(f.rules(), rest...)}
+}
+
+// also は c と r の両方に当てはまる条件を作る。
+// グループを含む「いずれか」はグループに入れられないので、行ごとに r を重ねた「すべて」のグループにする。
+func (c *Cond) also(r Rule) *Cond {
+	p := c.parts()
+	if !p.fixed {
+		return c.join(p.filter, append(slices.Clone(p.rest), r))
+	}
+	var rules []Rule
+	for _, e := range pruned(c.Rules) {
+		each := [][]Rule{{e}}
+		switch e.Match {
+		case opAll:
+			each = [][]Rule{e.Rules}
+		case opAny:
+			each = slices.Collect(slices.Chunk(e.Rules, 1))
+		}
+		for _, in := range each {
+			rules = append(rules, Rule{Match: opAll, Rules: append(slices.Clone(in), r)})
+		}
+	}
+	return &Cond{Match: opAny, Rules: rules}
 }
 
 // equal は同じ項目を集める条件か。値の並びの違いは見ない。
 func (c *Cond) equal(o *Cond) bool {
 	p, q := c.parts(), o.parts()
-	return strings.TrimSpace(c.Word) == strings.TrimSpace(o.Word) && p.filter.equal(q.filter) && equalRules(p.rest, q.rest)
+	return p.filter.equal(q.filter) && equalRules(p.rest, q.rest)
 }
 
 func equalRules(p, q []Rule) bool {
@@ -119,7 +147,7 @@ func sameValues(p, q []string) bool {
 	return len(p) == len(q) && !slices.ContainsFunc(p, func(v string) bool { return !slices.Contains(q, v) })
 }
 
-// core はコアの条件の形。検索の語は入らないので、items.search の当たりと重ねる。
+// core はコアの条件の形。
 func (c *Cond) core() map[string]any { return conditionMap(c.Match, c.Rules) }
 
 func conditionMap(match string, rules []Rule) map[string]any {
@@ -157,14 +185,16 @@ func (c *Cond) retag(from, to string) *Cond {
 	if !changed {
 		return c
 	}
-	return &Cond{Word: c.Word, Match: c.Match, Rules: pruned(rules)}
+	return &Cond{Match: c.Match, Rules: pruned(rules)}
 }
 
 // coreFields はプラグインに関係なく使える段。
-var coreFields = []string{fieldKind, fieldTag, fieldFolder, fieldAge, fieldState}
+var coreFields = []string{fieldWord, fieldKind, fieldTag, fieldFolder, fieldAge, fieldState}
 
 func fieldLabel(field string) string {
 	switch field {
+	case fieldWord:
+		return "検索の語"
 	case fieldKind:
 		return "種類"
 	case fieldTag:
@@ -180,10 +210,10 @@ func fieldLabel(field string) string {
 	return label
 }
 
-// opsOf は field で選べる比べ方。「すべて」は、1 つの項目が複数の値を持てる段だけで選べる。
+// opsOf は field で選べる比べ方。「すべて」は、1 つの項目が複数の値を持てる段だけで選べる。検索の語は 1 行に 1 つなので選べない。
 func opsOf(field string) []string {
 	switch field {
-	case fieldKind, fieldFolder, fieldAge:
+	case fieldWord, fieldKind, fieldFolder, fieldAge:
 		return []string{opAny, opNone}
 	}
 	return []string{opAny, opAll, opNone}
@@ -192,6 +222,10 @@ func opsOf(field string) []string {
 func opLabel(field, op string) string {
 	many := slices.Contains(opsOf(field), opAll)
 	switch {
+	case field == fieldWord && op == opNone:
+		return "含まない"
+	case field == fieldWord:
+		return "含む"
 	case op == opAll:
 		return "すべてを含む"
 	case op == opNone && many:

@@ -144,7 +144,7 @@ pub struct Marks {
 /// 当たった項目。並べ方は、score が同じものを画面が最近開いた順などで決める。
 #[derive(Debug, Serialize)]
 pub struct Hit {
-    id: String,
+    pub(crate) id: String,
     score: f64,
     /// フォルダの道筋。外側から順に並べたフォルダの名前を「 / 」でつないだもの。
     #[serde(skip_serializing_if = "Option::is_none")]

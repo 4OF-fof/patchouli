@@ -19,6 +19,8 @@ pub enum Field {
     Folder,
     Age,
     State,
+    /// 検索の語。値は検索バーと同じ書き方の語で、当たりはアプリの検索が決める。
+    Word,
     /// プラグインが details と inspect の詳細欄の行に付けた値の段。
     Plugin {
         plugin: String,
@@ -54,6 +56,7 @@ impl Field {
             "folder" => Some(Field::Folder),
             "age" => Some(Field::Age),
             "state" => Some(Field::State),
+            "word" => Some(Field::Word),
             _ => None,
         }
     }
@@ -64,7 +67,10 @@ impl Field {
 
     /// 1 つの項目が複数の値を持てる段。「すべて」を選べる。
     pub fn multi_valued(&self) -> bool {
-        matches!(self, Field::Tag | Field::State | Field::Plugin { .. })
+        matches!(
+            self,
+            Field::Tag | Field::State | Field::Word | Field::Plugin { .. }
+        )
     }
 
     /// 段で選べる比べ方。
@@ -85,6 +91,7 @@ impl fmt::Display for Field {
             Field::Folder => f.write_str("folder"),
             Field::Age => f.write_str("age"),
             Field::State => f.write_str("state"),
+            Field::Word => f.write_str("word"),
             Field::Plugin { plugin, label } => write!(f, "{plugin}:{label}"),
         }
     }
@@ -212,6 +219,8 @@ pub trait Facts {
     fn folders_of(&self, it: &Item) -> Vec<String>;
     /// 項目がプラグインの段で持つ値。
     fn plugin_values(&self, it: &Item, plugin: &str, label: &str) -> Vec<String>;
+    /// 項目が検索の語に当たるか。
+    fn has_word(&self, it: &Item, word: &str) -> bool;
 }
 
 /// フォルダにもタグにも入っていない。
@@ -241,7 +250,7 @@ pub fn age_of(it: &Item, today: Today) -> Age {
     }
 }
 
-/// 項目がその段で持つ値。タグは付いているものだけで、上の階層は含めない。
+/// 項目がその段で持つ値。タグは付いているものだけで、上の階層は含めない。検索の語は値を並べられないので空。
 pub fn values_of(f: &Field, it: &Item, facts: &(impl Facts + ?Sized), today: Today) -> Vec<String> {
     match f {
         Field::Plugin { plugin, label } => facts.plugin_values(it, plugin, label),
@@ -254,6 +263,7 @@ pub fn values_of(f: &Field, it: &Item, facts: &(impl Facts + ?Sized), today: Tod
             .into_iter()
             .map(|s| s.as_str().to_owned())
             .collect(),
+        Field::Word => Vec::new(),
     }
 }
 
@@ -267,8 +277,22 @@ fn has_value(f: &Field, v: &str, it: &Item, facts: &(impl Facts + ?Sized), today
             "dup" => facts.is_dup(it),
             _ => false,
         },
+        Field::Word => facts.has_word(it, v),
         _ => values_of(f, it, facts, today).iter().any(|x| x == v),
     }
+}
+
+/// 条件に出てくる検索の語。
+pub fn words_in(c: &Condition) -> IndexSet<&str> {
+    c.rules
+        .iter()
+        .flat_map(|e| match e {
+            Entry::Rule(r) => std::slice::from_ref(r),
+            Entry::Group(g) => g.rules.as_slice(),
+        })
+        .filter(|r| r.field == Field::Word)
+        .flat_map(|r| r.values.iter().map(String::as_str))
+        .collect()
 }
 
 /// 値のない行と、行のないまとまりを除く。
@@ -357,7 +381,7 @@ pub fn fields_in(s: &Simple) -> Vec<Field> {
 }
 
 /// 普段の列で表せるなら、その形にする。全体が「すべて」で、段ごとに「いずれか」の行が 1 つまでのとき表せる。
-/// 行が 1 つのまとまりと、値が 1 つの「すべて」は、同じ意味の行として扱う。「いずれでもない」の行があると表せない。
+/// 行が 1 つのまとまりと、値が 1 つの「すべて」は、同じ意味の行として扱う。「いずれでもない」か検索の語の行があると表せない。
 pub fn simple_of(c: &Condition) -> Option<Simple> {
     let Condition { r#match, rules, .. } = pruned(c);
     if r#match == Match::Any && rules.len() > 1 {
@@ -371,6 +395,7 @@ pub fn simple_of(c: &Condition) -> Option<Simple> {
             Entry::Rule(r) => r,
         };
         if r.op == Op::None
+            || r.field == Field::Word
             || (r.op == Op::All && r.values.len() > 1)
             || !picked_in(&s, &r.field).is_empty()
         {

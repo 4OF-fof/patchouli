@@ -430,14 +430,14 @@ func (a *App) dupChip() {
 }
 
 type restChip struct {
-	// at は条件の行の番号。検索の語なら -1
+	// at は条件の行の番号
 	at   int
 	text string
-	// whole は検索の語を除く条件の全体を 1 つにまとめた札か。解除のボタンは付けない
+	// whole は条件の全体を 1 つにまとめた札か。解除のボタンは付けない
 	whole bool
 }
 
-// restChips は見ているスマートフォルダの条件のうち、フィルタの札で表せない検索の語と行。押すと条件のダイアログを開く。
+// restChips は見ているスマートフォルダの条件のうち、フィルタの札で表せない行。押すと条件のダイアログを開く。
 func (a *App) restChips() {
 	chips := func() []restChip {
 		c, l := a.condNow(), a.curLib()
@@ -445,9 +445,6 @@ func (a *App) restChips() {
 			return nil
 		}
 		var out []restChip
-		if c.Word != "" {
-			out = append(out, restChip{at: -1, text: "検索の語：" + c.Word})
-		}
 		folders := byFolderID(l.Folders.Get())
 		p := c.parts()
 		for i, r := range p.rest {
@@ -463,12 +460,7 @@ func (a *App) restChips() {
 			}
 			ui.Text(r.text).Style(facetValue)
 			a.chipClose("「"+r.text+"」を解除", func() {
-				c := ui.Untrack(a.condNow)
-				switch {
-				case c == nil:
-				case r.at < 0:
-					a.setDraft(&Cond{Match: c.Match, Rules: c.Rules})
-				case r.at < len(c.parts().rest):
+				if c := ui.Untrack(a.condNow); c != nil && r.at < len(c.parts().rest) {
 					a.setDraft(c.without(r.at))
 				}
 			})
