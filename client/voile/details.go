@@ -302,15 +302,9 @@ func (a *App) suggestions(it *Item) {
 	one := []*Item{it}
 	found := a.suggested(one, func(t string) bool { return slices.Contains(it.Data.Get().Tags, t) })
 	ui.Show(func() bool { return len(found.Get()) > 0 }, func() {
-		ui.Column().Style(foldIn, s.Padding(0, 0, 4, 84)).Children(func() {
-			ui.Row().Style(rowC, s.Gap(4), s.Padding(6, 0), s.FontSize(fsTiny), s.TextColor(cMuted)).Children(func() {
-				ui.Icon(icSpark).Style(s.FontSize(12), s.TextColor(cAccentInk))
-				ui.Text("推奨タグ")
-			})
-			ui.Row().Style(factChips).Children(func() {
-				ui.For(found.Get, func(t tally) string { return t.name }, func(t tally) {
-					a.newTag(func() []*Item { return one }, t.name, "")
-				})
+		ui.Row().Style(factChips, foldIn, s.Padding(4, 0, 4, 84)).Children(func() {
+			ui.For(found.Get, func(t tally) string { return t.name }, func(t tally) {
+				a.newTag(func() []*Item { return one }, t.name, "")
 			})
 		})
 	})
