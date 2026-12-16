@@ -196,11 +196,15 @@ func facetOuter(x facet, value string, folders map[string]Folder) []string {
 	return out
 }
 
+// ready は見ているライブラリの中身を読み終えているか。
+func (a *App) ready() bool {
+	l := a.lib(a.where.Get().Lib)
+	return a.phase.Get() == PhaseReady && l != nil && l.Loaded.Get() && !l.Info.Get().Locked
+}
+
 // canFilter はフィルタが働く場所か。削除済みと、フォルダやタグを並べるページでは働かない。
 func (a *App) canFilter() bool {
-	w := a.where.Get()
-	l := a.lib(w.Lib)
-	return a.phase.Get() == PhaseReady && l != nil && l.Loaded.Get() && !l.Info.Get().Locked && w.Kind != PlaceTrash && !a.indexShown()
+	return a.ready() && a.where.Get().Kind != PlaceTrash && !a.indexShown()
 }
 
 // kindLabel はコアの条件の種類の値。
@@ -471,6 +475,8 @@ func (a *App) restChips() {
 // facetLoad は x の段の候補を求めて done に渡す。見る所・検索の語と、ほかの段の条件をかけた中で数える。
 func (a *App) facetLoad(x facet, done func([]treeNode)) {
 	k := a.listKey()
+	// フィルタは中のフォルダの項目にもかかるので、格納した一覧からは数えない
+	k.nest = false
 	l := a.lib(k.where.Lib)
 	if l == nil {
 		return

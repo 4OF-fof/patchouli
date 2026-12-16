@@ -372,9 +372,11 @@ type App struct {
 	// folds は右の列の節の題名ごとの開閉。畳んだものは state.Folded に覚える
 	folds map[string]*ui.Signal[bool]
 	// pins は見ているライブラリのサイドバーのピン留め。ライブラリごとの分は state.Pins に持つ
-	pins         *ui.Signal[[]Pin]
-	rowHeight    *ui.Signal[float64]
-	sort         *ui.Signal[string]
+	pins      *ui.Signal[[]Pin]
+	rowHeight *ui.Signal[float64]
+	sort      *ui.Signal[string]
+	// flat はフォルダを展開し、中のフォルダや項目もまとめて並べるか
+	flat         *ui.Signal[bool]
 	appearance   *ui.Signal[Appearance]
 	settingsOpen *ui.Signal[bool]
 	// thumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
@@ -448,6 +450,7 @@ func newApp() *App {
 		pins:          ui.NewSignalFunc[[]Pin](nil, slices.Equal),
 		rowHeight:     ui.NewSignal(st.RowHeight),
 		sort:          ui.NewSignal(st.Sort),
+		flat:          ui.NewSignal(st.Flat),
 		appearance:    ui.NewSignal(st.Appearance),
 		settingsOpen:  ui.NewSignal(false),
 		thumbAsJacket: ui.NewSignal(st.ThumbAsJacket),
@@ -493,6 +496,7 @@ func (a *App) persist() {
 	a.state.Appearance = a.appearance.Peek()
 	a.state.RowHeight = a.rowHeight.Peek()
 	a.state.Sort = a.sort.Peek()
+	a.state.Flat = a.flat.Peek()
 	a.state.Detail = a.detail.Peek()
 	a.state.Sidebar = a.sidebarOpen.Peek()
 	a.state.ThumbAsJacket = a.thumbAsJacket.Peek()
@@ -891,7 +895,9 @@ type listKey struct {
 	// cond は見ているスマートフォルダの条件。ほかの場所では nil
 	cond *Cond
 	// near は出している AI の結果。名前・タグ・メモの結果を出していれば nil
-	near    *nearby
+	near *nearby
+	// nest はフォルダを格納して並べるか
+	nest    bool
 	changed int
 }
 
@@ -1031,12 +1037,12 @@ func (a *App) relist(k listKey) {
 			} else {
 				out = make([]*Item, 0, len(ids))
 				for _, id := range ids {
-					if it := l.items[id]; it != nil {
+					if it := l.items[id]; it != nil && (!k.nest || it.Data.Peek().Folder == k.where.ID) {
 						out = append(out, it)
 					}
 				}
 			}
-			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond, near: k.near})
+			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond, near: k.near, nest: k.nest})
 			a.listed = k
 			a.total.Set(total)
 			a.order.Set(out)
@@ -1051,7 +1057,7 @@ func (a *App) listKey() listKey {
 	if l := a.lib(w.Lib); l != nil {
 		ch = l.Changed.Peek()
 	}
-	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), cond: ui.Untrack(a.condNow), near: ui.Untrack(a.nearNow), changed: ch}
+	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), cond: ui.Untrack(a.condNow), near: ui.Untrack(a.nearNow), nest: ui.Untrack(a.nested), changed: ch}
 }
 
 func (a *App) onEvent(e core.Event) {

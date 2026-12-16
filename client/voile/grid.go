@@ -98,6 +98,56 @@ func justify(items []*Item, left, width, target float32) flow[jrow] {
 	return out
 }
 
+// gridCard は格子で項目の上に並べるカード。
+type gridCard interface{ cardID() string }
+
+// gridRow は格子の 1 行。cards があればカードの行、なければ項目の行。
+type gridRow[C gridCard] struct {
+	jrow
+	left, w float32
+	cards   []C
+}
+
+func (r gridRow[C]) ids() []string {
+	if r.cards == nil {
+		return r.jrow.ids()
+	}
+	out := make([]string, len(r.cards))
+	for i, c := range r.cards {
+		out[i] = c.cardID()
+	}
+	return out
+}
+
+// place はカードの行に view のカードを並べる。
+func (r gridRow[C]) place(view func(C) ui.Element) {
+	gap := r.left
+	for _, c := range r.cards {
+		view(c).Style(s.Margin(0, 0, cardGapY-gapGrid, gap), s.Width(r.w))
+		gap = cardGapX
+	}
+}
+
+// withCards は項目の並び items の上に、cards を幅のそろった列に並べた行を足す。left と width は justify に渡したものと同じ。
+func withCards[C gridCard](cards []C, items flow[jrow], left, width float32) flow[gridRow[C]] {
+	out := flow[gridRow[C]]{rows: []gridRow[C]{{jrow: items.rows[0]}}, at: map[string]int{}}
+	n := max(1, int((width+cardGapX)/(cardMin+cardGapX)))
+	w := (width - float32(n-1)*cardGapX) / float32(n)
+	for i := 0; i < len(cards); i += n {
+		part := cards[i:min(i+n, len(cards))]
+		out.rows = append(out.rows, gridRow[C]{jrow: jrow{key: "card:" + part[0].cardID()}, left: left, w: w, cards: part})
+	}
+	for _, r := range items.rows[1:] {
+		out.rows = append(out.rows, gridRow[C]{jrow: r})
+	}
+	for i, r := range out.rows {
+		for _, id := range r.ids() {
+			out.at[id] = i
+		}
+	}
+	return out
+}
+
 var (
 	cellBox = s.Of(s.Radius(rMd), s.Cursor(s.CursorPointer), s.NoShrink(true),
 		s.Pressed(s.Scale(0.985)),
@@ -175,18 +225,27 @@ var marquee = s.Of(s.Position(s.Absolute), s.Radius(rSm), s.BorderWidth(1), s.Bo
 
 func (a *App) grid(of gridOf, live func() bool) {
 	wrap := ui.Column().Style(paneStill)
-	lay := whileLive(live, func() flow[jrow] {
-		if l := a.lib(of.where.Lib); l != nil {
-			l.Shapes.Get()
+	lib := a.lib(of.where.Lib)
+	cards := ui.NewMemoFunc(func() []folderCard {
+		if lib == nil || !of.nest {
+			return nil
+		}
+		return folderCards(lib, of)
+	}, nil)
+	lay := whileLive(live, func() flow[folderLine] {
+		if lib != nil {
+			lib.Shapes.Get()
 		}
 		at := a.paneBox()
-		l := justify(a.order.Get(), at.left, at.width-2*padGrid-wScrollbar, float32(a.rowHeight.Get()))
+		width := at.width - 2*padGrid - wScrollbar
+		l := withCards(cards.Get(), justify(a.order.Get(), at.left, width, float32(a.rowHeight.Get())), at.left, width)
 		l.where = of.where
 		return l
 	})
-	rows := func() []jrow { return lay.Get().rows }
+	rows := func() []folderLine { return lay.Get().rows }
 
 	ask, lift := a.thumbAsker(), a.lifter()
+	folders := map[string]ui.Element{}
 
 	box := ui.NewSignal(ui.Rect{})
 	var start ui.Point
@@ -231,11 +290,15 @@ func (a *App) grid(of gridOf, live func() bool) {
 		}).
 		ContextMenu(a.blankMenu).
 		Children(func() {
-			list := ui.List(rows, func(r jrow) string { return r.key }, func(r jrow, _ ui.ListRow) {
+			list := ui.List(rows, func(r folderLine) string { return r.key }, func(r folderLine, _ ui.ListRow) {
 				if r.pad > 0 {
 					ui.Box().Style(s.Height(r.pad))
 					return
 				}
+				r.place(func(c folderCard) ui.Element {
+					folders[c.F.ID] = a.folderCardView(of, c, ask)
+					return folders[c.F.ID]
+				})
 				end := float32(0)
 				for _, p := range r.cells {
 					a.cell(p, p.x-end, r.h, ask, lift)
@@ -247,7 +310,12 @@ func (a *App) grid(of gridOf, live func() bool) {
 					list.ScrollTo(i, 0, springGlide)
 				}
 			}
-			flowRows(list, lay, func(id string) ui.Element { return a.cellEls[id] })
+			flowRows(list, lay, func(id string) ui.Element {
+				if el, ok := folders[id]; ok {
+					return el
+				}
+				return a.cellEls[id]
+			})
 			ui.Show(func() bool { return box.Get().W > 0 || box.Get().H > 0 }, func() {
 				ui.Box().Style(marquee, s.Dynamic(func() s.Attr {
 					r := box.Get()
@@ -532,7 +600,7 @@ func (a *App) cellBadge(it *Item) {
 }
 
 // gridKey は矢印で選択を動かし、Space と Enter でビューアを開く。Shift 付きの矢印で範囲を選ぶ。
-func (a *App) gridKey(ev ui.KeyEvent, lay flow[jrow]) bool {
+func (a *App) gridKey(ev ui.KeyEvent, lay flow[folderLine]) bool {
 	if ev.Mods&ui.Alt != 0 {
 		return false
 	}
@@ -618,7 +686,7 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[jrow]) bool {
 			step = -1
 		}
 		next := r + step
-		if next < 0 || next >= len(lay.rows) || lay.rows[next].pad > 0 {
+		if next < 0 || next >= len(lay.rows) || len(lay.rows[next].cells) == 0 {
 			return true
 		}
 		best, dist := "", float32(math.MaxFloat32)

@@ -83,6 +83,8 @@ type gridOf struct {
 	filter *Filter
 	cond   *Cond
 	near   *nearby
+	// nest はフォルダを格納し、場所のすぐ中のフォルダのカードと、どのカードにも入っていない項目を並べているか
+	nest bool
 }
 
 // flow は幅に合わせて行に詰めた部品の並び。at は部品の ID のある行で、where は一覧の場所（フォルダのページでは空）。

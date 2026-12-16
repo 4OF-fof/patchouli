@@ -18,12 +18,14 @@ const (
 
 // Voile の状態。ライブラリには置かず、利用者の設定フォルダに置く。秘匿ライブラリの分は、ID と暗号化したものだけを持つ。
 type State struct {
-	Appearance  Appearance `json:"appearance"`
-	RowHeight   float64    `json:"rowHeight"`
-	Sort        string     `json:"sort"`
-	Detail      bool       `json:"detail"`
-	Sidebar     bool       `json:"sidebar"`
-	LastLibrary string     `json:"lastLibrary"`
+	Appearance Appearance `json:"appearance"`
+	RowHeight  float64    `json:"rowHeight"`
+	Sort       string     `json:"sort"`
+	// Flat はフォルダを展開し、中のフォルダや項目もまとめて並べるか
+	Flat        bool   `json:"flat"`
+	Detail      bool   `json:"detail"`
+	Sidebar     bool   `json:"sidebar"`
+	LastLibrary string `json:"lastLibrary"`
 	// ThumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
 	ThumbAsJacket bool     `json:"thumbAsJacket"`
 	Playback      Playback `json:"playback"`

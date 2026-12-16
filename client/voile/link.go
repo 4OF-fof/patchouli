@@ -67,7 +67,7 @@ func (a *App) openLink(ln itemLink) {
 	a.followLink()
 }
 
-// followLink は待っているリンクの項目をビューアで開く。見ている一覧にない項目なら「すべて」に移る。
+// followLink は待っているリンクの項目をビューアで開く。見ている一覧にない項目なら「すべて」に移る。フォルダを格納していれば、項目の入っているフォルダに移る。
 func (a *App) followLink() {
 	ln := a.link
 	l := a.lib(ln.lib)
@@ -75,14 +75,19 @@ func (a *App) followLink() {
 		return
 	}
 	a.link = itemLink{}
-	if l.items[ln.item] == nil {
+	it := l.items[ln.item]
+	if it == nil {
 		a.ctx.Toast("リンクの項目が見つかりません")
 		return
 	}
 	if !slices.ContainsFunc(a.order.Peek(), func(it *Item) bool { return it.ID == ln.item && !it.Trashed }) {
 		a.query.Set("")
 		a.clearFilter()
-		a.choose(Where{Lib: ln.lib, Kind: PlaceAll})
+		to := Where{Lib: ln.lib, Kind: PlaceAll}
+		if f := it.Data.Peek().Folder; f != "" && !a.flat.Peek() {
+			to.Kind, to.ID = PlaceFolder, f
+		}
+		a.choose(to)
 	}
 	a.openViewer(ln.item)
 }

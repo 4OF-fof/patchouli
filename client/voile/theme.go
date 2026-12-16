@@ -282,6 +282,8 @@ var (
 	icCode      = svgIcon(`<path d="m8 7-5 5 5 5M16 7l5 5-5 5"/>`)
 	icSort      = svgIcon(`<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>`)
 	icFilter    = svgIcon(`<path d="M21 4H3l7.2 8.5V19l3.6 1.8v-8.3z"/>`)
+	icUnfold    = svgIcon(`<path d="M12 22v-6M12 8V2M4 12H2M10 12H8M16 12h-2M22 12h-2"/><path d="m15 19-3 3-3-3M15 5l-3-3-3 3"/>`)
+	icFold      = svgIcon(`<path d="M12 22v-6M12 8V2M4 12H2M10 12H8M16 12h-2M22 12h-2"/><path d="m15 19-3-3-3 3M15 5l-3 3-3-3"/>`)
 	icPin       = svgIcon(`<path d="M12 17v5"/><path ` + pinHead)
 	icPinOn     = svgIcon(`<path d="M12 17v5"/><path fill="currentColor" ` + pinHead)
 )

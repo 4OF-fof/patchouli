@@ -89,6 +89,7 @@ func (a *App) toolbar() {
 		a.newSuggest().attach(a.searchEl)
 		a.sortButton()
 		a.filterButton()
+		a.nestButton()
 		a.detailButton()
 	})
 	ui.Watch(a.sort.Get, func(v, prev string) {
@@ -207,6 +208,47 @@ func (a *App) sortButton() {
 	btn.Style(s.When(open.Get, iconButtonOn)).Children(func() { ui.Icon(icSort).Style(s.FontSize(16)) })
 }
 
+// canNest はフォルダを展開・格納できる場所か。検索とフィルタの結果は、いつも中のフォルダの項目も含めて並べる。
+func (a *App) canNest() bool {
+	if a.query.Get() != "" || !a.ready() {
+		return false
+	}
+	switch a.where.Get().Kind {
+	case PlaceFolders:
+		return true
+	case PlaceAll, PlaceFolder:
+		return a.filter.Get() == nil
+	}
+	return false
+}
+
+// nested は見ている場所でフォルダを格納して並べるか。
+func (a *App) nested() bool { return a.canNest() && !a.flat.Get() }
+
+// nestButton はフォルダの展開と格納の切り替え。アイコンとツールチップは、押したときにすることを出す。
+func (a *App) nestButton() {
+	label := func() string {
+		if a.flat.Get() {
+			return "フォルダを格納"
+		}
+		return "フォルダを展開"
+	}
+	ui.Box().Style(iconButton).Label(label).Tooltip(label).
+		Disabled(func() bool { return !a.canNest() }).
+		OnClick(func() {
+			a.flat.Set(!a.flat.Peek())
+			a.persist()
+		}).
+		Children(func() {
+			ui.Icon(func() *ui.SVG {
+				if a.flat.Get() {
+					return icFold
+				}
+				return icUnfold
+			}).Style(s.FontSize(16)).ContentTransition(swapText)
+		})
+}
+
 // detailButton は右の列の切り替え。一覧の帯とビューアーの同じ位置に置き、列の開閉のあいだも出したままにする
 func (a *App) detailButton() {
 	index := func() bool { return a.indexShown() && a.viewer.Get() == "" }
@@ -227,7 +269,7 @@ func (a *App) toggleDetail() {
 	a.persist()
 }
 
-// shownCount は帯の件数。フォルダのページではフォルダの数、タグのページでは上位のタグの数。
+// shownCount は帯の件数。フォルダのページではフォルダの数、タグのページでは上位のタグの数。フォルダを格納していても、中の分を含む。
 func (a *App) shownCount() int {
 	if a.indexShown() {
 		l := a.lib(a.where.Get().Lib)
@@ -241,6 +283,9 @@ func (a *App) shownCount() int {
 			return len(l.Orphans.Get())
 		}
 		return topTagCount(l.Tags.Get())
+	}
+	if a.orderOf.Get().nest {
+		return a.total.Get()
 	}
 	return len(a.order.Get())
 }

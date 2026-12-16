@@ -144,23 +144,9 @@ type arcCard struct {
 	it  *Item
 }
 
-// arcRow は格子の 1 行。cards があればカードの行、なければファイルの行。
-type arcRow struct {
-	jrow
-	w     float32
-	cards []arcCard
-}
+func (c arcCard) cardID() string { return c.id }
 
-func (r arcRow) ids() []string {
-	if r.cards == nil {
-		return r.jrow.ids()
-	}
-	out := make([]string, len(r.cards))
-	for i, c := range r.cards {
-		out[i] = c.id
-	}
-	return out
-}
+type arcRow = gridRow[arcCard]
 
 func (d *arcDir) layout(width, target float32) flow[arcRow] {
 	var cards []arcCard
@@ -170,23 +156,7 @@ func (d *arcDir) layout(width, target float32) flow[arcRow] {
 	for _, it := range d.nested {
 		cards = append(cards, arcCard{id: it.ID, it: it})
 	}
-	files := justify(d.files, 0, width, target).rows
-	out := flow[arcRow]{rows: []arcRow{{jrow: files[0]}}, at: map[string]int{}}
-	n := max(1, int((width+cardGapX)/(cardMin+cardGapX)))
-	w := (width - float32(n-1)*cardGapX) / float32(n)
-	for i := 0; i < len(cards); i += n {
-		part := cards[i:min(i+n, len(cards))]
-		out.rows = append(out.rows, arcRow{jrow: jrow{key: "card:" + part[0].id}, w: w, cards: part})
-	}
-	for _, r := range files[1:] {
-		out.rows = append(out.rows, arcRow{jrow: r})
-	}
-	for i, r := range out.rows {
-		for _, id := range r.ids() {
-			out.at[id] = i
-		}
-	}
-	return out
+	return withCards(cards, justify(d.files, 0, width, target), 0, width)
 }
 
 type arcKey struct {
@@ -206,11 +176,10 @@ func (ar *archive) grid(d *arcDir) {
 			ui.Box().Style(s.Height(r.pad))
 			return
 		}
-		gap := float32(0)
-		for _, c := range r.cards {
-			ar.cells[c.id] = ar.card(c).Style(s.Margin(0, 0, cardGapY-gapGrid, gap), s.Width(r.w), moveFrom(arcKey{box, c.id}))
-			gap = cardGapX
-		}
+		r.place(func(c arcCard) ui.Element {
+			ar.cells[c.id] = ar.card(c).Style(moveFrom(arcKey{box, c.id}))
+			return ar.cells[c.id]
+		})
 		end := float32(0)
 		for _, p := range r.cells {
 			ar.cell(p, p.x-end, r.h, lift)

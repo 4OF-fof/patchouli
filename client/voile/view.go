@@ -90,7 +90,7 @@ func (a *App) view() {
 		if l := a.lib(w.Lib); l != nil {
 			ch = l.Changed.Get()
 		}
-		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), cond: a.condNow(), near: a.nearNow(), changed: ch}
+		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), cond: a.condNow(), near: a.nearNow(), nest: a.nested(), changed: ch}
 	}, func(k, prev listKey) {
 		if cancel != nil {
 			cancel()
@@ -126,7 +126,7 @@ const (
 	screenWarming
 )
 
-// page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧と、項目がないときの条件で、検索・並び順・フィルタを変えたときも入れ替わる。
+// page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧とフォルダのページと、項目がないときの条件で、検索・並び順・フィルタ・フォルダの展開を変えたときも入れ替わる。
 type page struct {
 	sc    screen
 	phase Phase
@@ -149,7 +149,7 @@ func (a *App) pageNow() (p page, ok bool) {
 	case !l.Loaded.Get() && w.Kind != PlaceTrash:
 		return page{sc: screenLoading, where: Where{Lib: w.Lib}}, true
 	case w.Kind == PlaceFolders && a.query.Get() == "":
-		return page{sc: screenFolders, where: w}, true
+		return page{sc: screenFolders, where: w, of: gridOf{where: w, nest: a.nested()}}, true
 	case w.Kind == PlaceTags && a.query.Get() == "":
 		return page{sc: screenTags, where: w}, true
 	case w.Kind == PlaceOrphans && a.query.Get() == "":
@@ -162,7 +162,7 @@ func (a *App) pageNow() (p page, ok bool) {
 		return page{sc: screenWarming, where: w}, true
 	case of.where != w || of.near != near:
 		return page{}, false
-	case len(a.order.Get()) == 0:
+	case len(a.order.Get()) == 0 && !(of.nest && l.hasInner(w.ID)):
 		return page{sc: screenEmpty, where: w, of: of}, true
 	}
 	return page{sc: screenGrid, where: w, of: of}, true
@@ -204,7 +204,7 @@ func (a *App) pageView(p page, live func() bool) {
 	case screenGrid:
 		a.grid(p.of, live)
 	case screenFolders:
-		a.foldersPage(a.lib(p.where.Lib), live)
+		a.foldersPage(p.of, live)
 	case screenTags:
 		a.tagsPage(a.lib(p.where.Lib), live)
 	case screenOrphans:
