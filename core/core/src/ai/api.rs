@@ -19,6 +19,8 @@ pub struct AutoTag {
     size: u64,
     /// そのうち、これからダウンロードする大きさ
     need: u64,
+    /// 最後のダウンロードに失敗した理由
+    failed: Option<String>,
     /// AI が使える GPU。空なら CPU で動かす。入れる前は None
     gpus: Option<Vec<String>>,
     /// 選んでいる GPU。auto は AI エンジンに任せ、cpu は GPU を使わない。ほかは gpus の名前
@@ -42,6 +44,7 @@ pub fn auto_tag(core: &Core) -> Result<AutoTag, String> {
             downloading: embed::install::downloading(),
             size: embed::install::size(),
             need: embed::install::need(),
+            failed: embed::install::failed(),
             gpus,
             gpu: settings::ai_gpu(core)?,
             suggest: settings::tag_suggest(core)?,

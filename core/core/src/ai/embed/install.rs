@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 pub use crate::download::Progress;
 use crate::download::{self, Asset};
@@ -25,9 +26,22 @@ const MODELS: [Asset<'static>; 2] = [
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 static CANCEL: AtomicBool = AtomicBool::new(false);
+static FAILED: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn downloading() -> bool {
     BUSY.load(Ordering::Relaxed)
+}
+
+/// 最後のダウンロードに失敗した理由。中止したときは None。
+pub fn failed() -> Option<String> {
+    FAILED
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+fn set_failed(e: Option<String>) {
+    *FAILED.lock().unwrap_or_else(PoisonError::into_inner) = e;
 }
 
 pub fn cancel() {
@@ -68,16 +82,27 @@ pub fn begin() -> Option<Job> {
         return None;
     }
     CANCEL.store(false, Ordering::Relaxed);
+    set_failed(None);
     Some(Job(()))
 }
 
 impl Job {
     /// ないものをダウンロードする。
     pub fn run(self, progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
-        download::check_room(&dir(), need())?;
-        for (to, a) in missing() {
-            download::download(a, &to, &CANCEL, progress)?;
+        let r = fetch(progress);
+        if let Err(e) = &r
+            && !CANCEL.load(Ordering::Relaxed)
+        {
+            set_failed(Some(e.clone()));
         }
-        Ok(())
+        r
     }
+}
+
+fn fetch(progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
+    download::check_room(&dir(), need())?;
+    for (to, a) in missing() {
+        download::download(a, &to, &CANCEL, progress)?;
+    }
+    Ok(())
 }

@@ -259,6 +259,8 @@ pub struct Ai {
     pub size: f64,
     /// そのうち、これからダウンロードする大きさ（バイト）。
     pub need: f64,
+    /// 最後のダウンロードに失敗した理由。始め直すと null に戻る。
+    pub failed: Option<String>,
     /// AI が使える GPU の名前。空なら CPU で動く。モデルを入れる前は null。
     pub gpus: Option<Vec<String>>,
     /// 選んでいる GPU：auto・cpu か gpus の名前。

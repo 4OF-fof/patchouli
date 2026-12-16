@@ -474,7 +474,7 @@ pub fn error_banner(text: impl Into<SharedString>, c: &Colors) -> Div {
         .bg(c.danger_soft)
         .text_size(theme::FS_CONTROL)
         .text_color(c.danger)
-        .child(text.into())
+        .child(div().flex_1().min_w_0().child(text.into()))
 }
 
 /// 取り消せない操作を行う前に、その行の下に出す確かめ。

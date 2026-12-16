@@ -212,7 +212,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.plugin.logs` | `{ id }` | `[{ at, level, text }]` |
 | `core.plugin.clearLogs` | `{ id }` | |
 | `core.plugin.choose` | `{ key, plugin }` | 重なったときに使うプラグイン |
-| `core.ai` | | `{ enabled, installed, downloading, size, need, gpus, gpu, suggest, search }`。`size` はモデル全体の大きさ、`need` はそのうちまだダウンロードしていない大きさ（どちらもバイト）。`suggest` は `confirm`・`off`。`gpu` は `auto`（AI エンジンに任せる）・`cpu`（GPU を使わない）か `gpus` の名前 |
+| `core.ai` | | `{ enabled, installed, downloading, size, need, failed, gpus, gpu, suggest, search }`。`size` はモデル全体の大きさ、`need` はそのうちまだダウンロードしていない大きさ（どちらもバイト）。`failed` は最後のダウンロードに失敗した理由で、中止したときと始め直したときは null。`suggest` は `confirm`・`off`。`gpu` は `auto`（AI エンジンに任せる）・`cpu`（GPU を使わない）か `gpus` の名前 |
 | `core.ai.set` | `{ enabled?, suggest?, search?, gpu? }` | |
 | `core.ai.download` | | |
 | `core.ai.cancelDownload` | | |

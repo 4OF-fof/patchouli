@@ -212,7 +212,8 @@ pub fn render(
                         .child(model_state)
                         .child(model_action),
                 )
-                .when(ai.downloading, |d| d.child(download_progress(ai, c))),
+                .when(ai.downloading, |d| d.child(download_progress(ai, c)))
+                .when_some(ai.failed.clone(), |d, e| d.child(ui::error_banner(e, c))),
         )
         .when_some(gpu_control(ai, held("gpu"), c, cx), |d, g| {
             d.child(ui::field(t("ai.gpu"), None, g, c))
