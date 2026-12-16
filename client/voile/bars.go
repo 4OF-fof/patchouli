@@ -3,7 +3,8 @@ package main
 import (
 	"cmp"
 	"fmt"
-	"strings"
+	"math"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,50 +16,105 @@ var (
 	toolbarBox = s.Of(rowC, s.Height(hToolbar), s.NoShrink(true), s.Gap(4), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
 	titleText  = s.Of(s.FontSize(fsTitle), s.FontWeight(s.Bold), s.TextColor(cInk), oneLine)
 	crumbText  = s.Of(s.FontSize(fsControl), s.TextColor(cMuted), oneLine)
+	// crumbBox はパンくずの 1 段。ドロップ先の線を出しても動かないよう、線の幅をいつも取る。縮めても「…」が入る幅は残す
+	crumbBox = s.Of(rowC, s.Height(24), s.Padding(0, 5), s.BorderWidth(1), s.BorderColor(s.Transparent), s.Radius(rSm), s.MinWidth(26), s.Shrink(1),
+		s.FontSize(fsControl), s.TextColor(cMuted), oneLine)
+	crumbOver = s.Of(chosenFace, s.TextColor(cAccentInk), s.BorderColor(cAccent))
 	// shrinkFirst は足りない幅をすべて引き受ける。隣の名前がわずかでも縮むと省略されるので、比べものにならない大きさにしてある
 	shrinkFirst = s.Of(s.MinWidth(0), s.Shrink(1e9))
 )
 
 var sortNames = map[string]string{"moved": "更新順", "name": "名前順", "kind": "種類順"}
 
-func (a *App) placeTitle(w Where) (title, crumb string) {
+var placeNames = map[PlaceKind]string{
+	PlaceAll:      "すべて",
+	PlaceUnsorted: "未整理",
+	PlaceRecent:   "最近",
+	PlaceTrash:    "削除済み",
+	PlaceFolders:  "すべてのフォルダ",
+	PlaceTags:     "すべてのタグ",
+	PlaceOrphans:  "ファイルのない情報",
+}
+
+// crumb はパンくずの 1 段。
+type crumb struct {
+	where Where
+	name  string
+}
+
+// outerCrumb は見ている場所より外側の段。up は見ている場所から数えた段の数。
+type outerCrumb struct {
+	crumb
+	up int
+}
+
+// room は幅が足りないときの縮め方。外側の段から順に縮めて消し、見ている場所のすぐ外側の 2 段は「…」と区切りの印の幅を残す。
+// 隣の名前がわずかでも縮むと省略されるので、縮む割合は 1 段ごとに比べものにならない大きさにする。
+func (c outerCrumb) room() s.Attr {
+	least := float32(0)
+	if c.up <= 2 {
+		least = 40
+	}
+	return s.Of(s.Shrink(math.Pow(1e6, float64(min(c.up, 5)))), s.MinWidth(least), s.Overflow(s.Clip))
+}
+
+// crumbs は外側から w まで並べたパンくず。top はフォルダのいちばん外側の段に置く場所。
+func (a *App) crumbs(w Where, top PlaceKind) []crumb {
 	l := a.lib(w.Lib)
 	if l == nil {
-		return "Voile", ""
+		return []crumb{{w, "Voile"}}
 	}
-	lib := l.Info.Get().Name
+	page := func(k PlaceKind) crumb { return crumb{Where{Lib: w.Lib, Kind: k}, placeNames[k]} }
 	switch w.Kind {
-	case PlaceUnsorted:
-		return "未整理", lib
-	case PlaceRecent:
-		return "最近", lib
-	case PlaceTrash:
-		return "削除済み", lib
-	case PlaceFolders:
-		return "すべてのフォルダ", lib
-	case PlaceTags:
-		return "すべてのタグ", lib
-	case PlaceOrphans:
-		return "ファイルのない情報", lib
+	case PlaceFolder:
+		folders := byFolderID(l.Folders.Get())
+		var out []crumb
+		for f, ok := folders[w.ID]; ok; f, ok = folders[f.Parent] {
+			out = append(out, crumb{Where{Lib: w.Lib, Kind: PlaceFolder, ID: f.ID}, f.Name})
+		}
+		if len(out) == 0 {
+			return []crumb{{where: w}}
+		}
+		out = append(out, page(top))
+		slices.Reverse(out)
+		return out
 	case PlaceTag:
-		return w.ID, lib
+		return []crumb{page(PlaceTags), {w, w.ID}}
 	case PlaceSmart:
 		if sm := l.smart(w.ID); sm != nil {
-			return sm.Name, lib
+			return []crumb{{w, sm.Name}}
 		}
-		return "", lib
-	case PlaceFolder:
-		for _, f := range l.Folders.Get() {
-			if f.ID == w.ID {
-				if len(f.Path) > 1 {
-					return f.Name, lib + " › " + strings.Join(f.Path[:len(f.Path)-1], " › ")
-				}
-				return f.Name, lib
-			}
-		}
-		return "", lib
+		return []crumb{{where: w}}
 	}
-	return lib, ""
+	return []crumb{page(w.Kind)}
+}
+
+// crumbButton はパンくずの、押すとその段へ移る名前。
+func crumbButton(name string, open func()) ui.Element {
+	return ui.Box().Style(crumbBox, pressFace).Label(name).TooltipTruncated().OnClick(open).Children(func() { ui.Text(name).Style(oneLine) })
+}
+
+func crumbMark() {
+	ui.Icon(icChevR).Style(s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true))
+}
+
+// crumbDrop は w がフォルダかライブラリの直下なら、ドロップしたものをそこへ移す。
+func (a *App) crumbDrop(el ui.Element, w Where) {
+	switch w.Kind {
+	case PlaceAll, PlaceFolders, PlaceFolder:
+		over := ui.NewSignal(false)
+		el.Style(s.When(over, crumbOver))
+		a.folderDrop(el, w.Lib, w.ID, over)
+	}
+}
+
+// openCrumb は w へ移る。検索しているあいだに見ている場所を押したら、検索だけをやめる。
+func (a *App) openCrumb(w Where) {
+	if a.where.Peek() == w {
+		a.query.Set("")
+		return
+	}
+	a.choose(w)
 }
 
 // indexShown はフォルダやタグを並べるページを出しているか。検索中はライブラリ全体の検索結果を出す。
@@ -111,19 +167,46 @@ type headKey struct {
 	search bool
 }
 
-// placeHead は上の帯の左の、見ている場所の名前・ピン・道筋・件数。
+// placeHead は上の帯の左の、見ている場所のパンくず・ピン・件数。
 func (a *App) placeHead() {
 	headRow(func() headKey { return headKey{a.where.Get(), a.query.Get() != ""} }, a.headText)
 }
 
 func (a *App) headText(k headKey) {
-	ui.Text(func() string {
-		if k.search {
-			return "「" + a.query.Get() + "」の検索結果"
+	top := trail.top(k.where.Lib)
+	steps := ui.NewMemoFunc(func() []crumb { return a.crumbs(k.where, top) }, slices.Equal)
+	// 名前の左の余白のぶんだけ戻し、文字を帯の左端にそろえる
+	ui.Row().Style(rowC, s.Gap(2), s.MinWidth(0), s.Margin(0, 0, 0, -6)).Children(func() {
+		ui.For(func() []outerCrumb {
+			list := steps.Get()
+			if !k.search {
+				list = list[:len(list)-1]
+			}
+			out := make([]outerCrumb, len(list))
+			for i, c := range list {
+				out[i] = outerCrumb{c, len(list) - i}
+			}
+			return out
+		}, func(c outerCrumb) outerCrumb { return c }, func(c outerCrumb) {
+			ui.Row().Style(rowC, s.Gap(2), c.room()).Children(func() {
+				a.crumbDrop(crumbButton(c.name, func() { a.openCrumb(c.where) }), c.where)
+				crumbMark()
+			})
+		})
+		here := ui.Box().Style(crumbBox, slide)
+		if !k.search {
+			a.crumbDrop(here, k.where)
 		}
-		t, _ := a.placeTitle(k.where)
-		return t
-	}).Style(titleText, s.MinWidth(0), s.Padding(0, 4, 0, 0)).ContentTransition(swapText)
+		here.Children(func() {
+			ui.Text(func() string {
+				if k.search {
+					return "「" + a.query.Get() + "」の検索結果"
+				}
+				c := steps.Get()
+				return c[len(c)-1].name
+			}).Style(titleText).ContentTransition(swapText)
+		})
+	})
 	if !k.search && (k.where.Kind == PlaceFolder || k.where.Kind == PlaceTag) {
 		a.pinButton(Pin{Kind: k.where.Kind, ID: k.where.ID})
 		a.placeButton(k.where)
@@ -134,16 +217,6 @@ func (a *App) headText(k headKey) {
 	if !k.search && k.where.Kind == PlaceTrash {
 		a.purgeButton(k.where.Lib)
 	}
-	ui.Text(func() string {
-		t, cr := a.placeTitle(k.where)
-		if k.search {
-			if cr == "" {
-				return t
-			}
-			return cr + " › " + t
-		}
-		return cr
-	}).Style(crumbText, slide, shrinkFirst).ContentTransition(swapText)
 	ui.Text(func() string {
 		if a.phase.Get() != PhaseReady || k.where.Lib == "" {
 			return ""
@@ -242,9 +315,9 @@ func (a *App) nestButton() {
 		Children(func() {
 			ui.Icon(func() *ui.SVG {
 				if a.flat.Get() {
-					return icFold
+					return icFolder
 				}
-				return icUnfold
+				return icOpenDir
 			}).Style(s.FontSize(16)).ContentTransition(swapText)
 		})
 }

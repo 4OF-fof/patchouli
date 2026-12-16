@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -83,9 +84,52 @@ func (a *App) dropArea(el ui.Element) {
 	})
 }
 
-// folderDrop はピン留めのフォルダの行とフォルダのカードで、カードとファイルのドロップを受ける。
+// folderDrag はドラッグしているフォルダ。
+type folderDrag struct {
+	lib *Lib
+	f   Folder
+}
+
+// dragFolder は el をつかんで id のフォルダを動かせるようにする。
+func dragFolder(el ui.Element, l *Lib, id string) {
+	// 指につく写しも薄くなり、下にあるドロップ先が透けて見える
+	held := ui.NewSignal(false)
+	el.Style(s.When(held, s.Opacity(0.5))).OnDragging(held.Set).DragFrom(func() any {
+		if f, ok := byFolderID(l.Folders.Peek())[id]; ok {
+			return folderDrag{l, f}
+		}
+		return nil
+	})
+}
+
+// fits は to のフォルダ（空ならライブラリの直下）へ移せるか。今の場所と、自分とその中へは移せない。
+func (d folderDrag) fits(lib, to string) bool {
+	if d.lib.ID != lib || to == d.f.Parent {
+		return false
+	}
+	folders := byFolderID(d.lib.Folders.Peek())
+	for id := to; id != ""; id = folders[id].Parent {
+		if id == d.f.ID {
+			return false
+		}
+	}
+	return true
+}
+
+// folderDrop は folder（空ならライブラリの直下）を表す部品で、フォルダとカードとファイルのドロップを受ける。
 func (a *App) folderDrop(el ui.Element, lib, folder string, over *ui.Signal[bool]) {
-	el.OnFileDragOver(func(on bool) { over.Set(on) }).
+	// 一覧のカードは、ほかの場所にあるものを含むときだけ受ける
+	takes := func() bool {
+		return a.dragging == nil || slices.ContainsFunc(a.dragging, func(it *Item) bool { return it.Data.Peek().Folder != folder })
+	}
+	el.OnDragOver(func(d folderDrag, on bool) { over.Set(on && d.fits(lib, folder)) }).
+		OnDrop(func(d folderDrag, _ ui.Point) {
+			over.Set(false)
+			if d.fits(lib, folder) {
+				a.moveFolder(d.lib, d.f, folder)
+			}
+		})
+	el.OnFileDragOver(func(on bool) { over.Set(on && takes()) }).
 		OnFileDrop(func(files []string) {
 			over.Set(false)
 			if a.dragging != nil {
@@ -94,7 +138,7 @@ func (a *App) folderDrop(el ui.Element, lib, folder string, over *ui.Signal[bool
 			}
 			a.importPaths(lib, folder, files)
 		}).
-		OnDataDragOver(func(_ transfer.Offer, on bool) { over.Set(on) }).
+		OnDataDragOver(func(_ transfer.Offer, on bool) { over.Set(on && takes()) }).
 		OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{itemsFormat}}, func(d transfer.Drop) {
 			over.Set(false)
 			a.dropItems(a.droppedItems(d), lib, folder)

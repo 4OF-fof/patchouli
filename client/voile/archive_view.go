@@ -13,8 +13,6 @@ import (
 const hStageHead = 36
 
 var (
-	arcCrumb = s.Of(rowC, s.Height(24), s.Padding(0, 6), s.Radius(rSm), s.MinWidth(0), s.Shrink(1), s.FontSize(fsControl),
-		s.TextColor(cMuted), pressFace, oneLine)
 	arcHere   = s.Of(s.Padding(0, 6), s.MinWidth(0), s.Shrink(1), s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), oneLine)
 	stageNote = s.Of(s.Padding(8, 14), s.Radius(8), s.MaxWidth(560), s.FontSize(fsControl), s.TextColor(cInk), s.Background(cOverlay),
 		s.LineHeight(1.5), fadeSwap)
@@ -90,15 +88,12 @@ func (ar *archive) head() {
 				ui.Box().Style(iconButton, s.Width(24), s.Height(24)).Label("上の階層へ戻る").Tooltip("上の階層へ戻る（Esc）").
 					OnClick(func() { ar.back() }).Children(func() { ui.Icon(icChevL) })
 				for i, t := range trail[:len(trail)-1] {
-					if i > 0 {
-						ui.Icon(icChevR).Style(s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true))
-					}
-					ui.Box().Style(arcCrumb).Label(t.name).OnClick(func() {
+					crumbButton(t.name, func() {
 						ar.from = trail[i+1].card
 						ar.move(t.at)
-					}).Children(func() { ui.Text(t.name).Style(oneLine) })
+					})
+					crumbMark()
 				}
-				ui.Icon(icChevR).Style(s.FontSize(12), s.TextColor(cFaint), s.NoShrink(true))
 				ui.Text(trail[len(trail)-1].name).Style(arcHere)
 			}
 			ui.Text(func() string {

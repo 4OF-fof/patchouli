@@ -29,7 +29,7 @@ var (
 	cardCover = s.Of(cardFrame, s.Columns(s.Repeat(2, s.Fr(1))), s.Rows(s.Repeat(2, s.Fr(1))), s.Gap(2))
 	cardName  = s.Of(s.FontSize(fsControl), s.FontWeight(s.Medium), s.TextColor(cInk), s.MinWidth(0), s.Shrink(1), oneLine)
 	cardNote  = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
-	cardDrop  = s.Of(s.BorderWidth(2), s.BorderColor(cAccent))
+	cardDrop  = s.Of(s.BorderWidth(2), s.BorderColor(cAccent), s.GroupHover(s.BorderColor(cAccent)))
 	indexKey  = s.Of(s.Height(24), s.MinWidth(24), s.Padding(0, 6), s.Radius(rSm), center, s.FontSize(fsMeta), s.FontWeight(s.Medium),
 		s.TextColor(cInk2), pressFace)
 	tagSect = s.Of(s.Gap(2), s.Padding(14, 0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(cLine))
@@ -147,6 +147,9 @@ func (a *App) folderCardView(of gridOf, c folderCard, ask func(*Item)) ui.Elemen
 		OnClick(func() { a.choose(w) }).
 		ContextMenu(a.placeMenu(w))
 	a.folderDrop(card, w.Lib, c.F.ID, over)
+	if l := a.lib(w.Lib); l != nil {
+		dragFolder(card, l, c.F.ID)
+	}
 	card.Children(func() {
 		a.cover(c.Covers, ask).Style(s.When(over, cardDrop))
 		ui.Row().Style(rowC, s.Gap(6), s.MinWidth(0)).Children(func() {

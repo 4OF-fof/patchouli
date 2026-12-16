@@ -130,6 +130,16 @@ func (h *history) land(of Where, at map[string]int) int {
 	return row
 }
 
+// top は lib のフォルダのパンくずの先頭に置く場所。「すべて」と「すべてのフォルダ」のうち、最後に見ていたほう。
+func (h *history) top(lib string) PlaceKind {
+	for i := min(h.at, len(h.visits)-1); i >= 0 && h.visits[i].where.Lib == lib; i-- {
+		if k := h.visits[i].where.Kind; k == PlaceAll || k == PlaceFolders {
+			return k
+		}
+	}
+	return PlaceAll
+}
+
 // travelTo は今の場所から d の向きにある、いま開ける最も近い場所の番号。なければ -1。
 func (a *App) travelTo(d int) int {
 	trail.changed.Get()
