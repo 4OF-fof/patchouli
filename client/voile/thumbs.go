@@ -2,10 +2,13 @@ package main
 
 import (
 	"container/list"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,18 +25,29 @@ import (
 type bitmapCache struct {
 	read    func(src string) ([]byte, error)
 	mu      sync.Mutex
-	entries map[string]*list.Element
+	entries map[picKey]*list.Element
 	lru     *list.List
 	// held は持っている画像の画素のバイト数
-	held     int
-	inflight map[string][]func(*ui.Bitmap)
-	sem      chan struct{}
+	held int
+	// jobs は読み終えていない画像、queue はそのうち始めるのを待っているもの
+	jobs  map[picKey]*loading
+	queue []*loading
+	// ahead はビューアごとの、これから先読みする画像。先に見せるものから並べる
+	ahead map[any][]picKey
+	// loads と aheads は動いている読み込みと先読みの数
+	loads, aheads int
 	// drawn は SVG に書いてある大きさ。ビットマップは読む大きさに広げて描くので、元の大きさがわからなくなる
 	drawn map[string]ui.Size
 }
 
+// picKey は画像の読み元と、読む大きさ。長い辺を side 以下にする。
+type picKey struct {
+	src  string
+	side int
+}
+
 type cached struct {
-	key string
+	key picKey
 	bmp *ui.Bitmap
 }
 
@@ -42,28 +56,56 @@ func (c *cached) bytes() int {
 	return w * h * 4
 }
 
-// cacheLimit は bitmapCache が持つ画素のバイト数の上限
-const cacheLimit = 640 << 20
+// loading は読み終えていない画像。先読みで、まだ見せる所がなければ waiters は空。
+type loading struct {
+	key     picKey
+	waiters []waiter
+	started bool
+}
+
+type waiter struct {
+	ctx  context.Context
+	post func(func())
+	done func(*ui.Bitmap)
+}
+
+// wanted は読み終えるのを待っている所がまだあるか。
+func (j *loading) wanted() bool {
+	return slices.ContainsFunc(j.waiters, func(w waiter) bool { return w.ctx.Err() == nil })
+}
+
+const (
+	// cacheLimit は bitmapCache が持つ画素のバイト数の上限
+	cacheLimit = 640 << 20
+	// loadsMost は見せる画像を同時に読む数
+	loadsMost = 6
+)
+
+// aheadsMost は先読みを同時に行う数。画面を描く分の余力を残す。
+var aheadsMost = max(2, min(runtime.NumCPU()/2, 8))
 
 var httpClient = &http.Client{Timeout: 30 * time.Second}
 
 func newBitmapCache(read func(src string) ([]byte, error)) *bitmapCache {
 	return &bitmapCache{
-		read:     read,
-		entries:  map[string]*list.Element{},
-		lru:      list.New(),
-		inflight: map[string][]func(*ui.Bitmap){},
-		sem:      make(chan struct{}, 6),
-		drawn:    map[string]ui.Size{},
+		read:    read,
+		entries: map[picKey]*list.Element{},
+		lru:     list.New(),
+		jobs:    map[picKey]*loading{},
+		ahead:   map[any][]picKey{},
+		drawn:   map[string]ui.Size{},
 	}
 }
-
-func cacheKey(src string, side int) string { return fmt.Sprintf("%d|%s", side, src) }
 
 func (c *bitmapCache) Get(src string, side int) *ui.Bitmap {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if e := c.entries[cacheKey(src, side)]; e != nil {
+	return c.touch(picKey{src, side})
+}
+
+// touch は持っている画像を返し、手放す順のいちばん後ろに回す。
+func (c *bitmapCache) touch(key picKey) *ui.Bitmap {
+	if e := c.entries[key]; e != nil {
 		c.lru.MoveToFront(e)
 		return e.Value.(*cached).bmp
 	}
@@ -74,45 +116,112 @@ func (c *bitmapCache) Get(src string, side int) *ui.Bitmap {
 // なければ nil を返し、読み終えたら post で主スレッドに戻して done に渡す。失敗したら nil を渡す。
 // done をその場で呼ばないので、描画の途中から呼んでも signal を書かない。
 func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*ui.Bitmap)) *ui.Bitmap {
-	if src == "" {
+	return c.LoadWhile(context.Background(), picKey{src, side}, post, done)
+}
+
+// LoadWhile は Load と同じように読む。読み始める前に ctx が終わったら読まず、done も呼ばない。
+func (c *bitmapCache) LoadWhile(ctx context.Context, key picKey, post func(func()), done func(*ui.Bitmap)) *ui.Bitmap {
+	if key.src == "" {
 		return nil
 	}
-	if b := c.Get(src, side); b != nil {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if b := c.touch(key); b != nil {
 		return b
 	}
-	key := cacheKey(src, side)
-	c.mu.Lock()
-	waiting, busy := c.inflight[key]
-	c.inflight[key] = append(waiting, done)
-	c.mu.Unlock()
-	if busy {
-		return nil
+	j := c.jobs[key]
+	if j == nil {
+		j = &loading{key: key}
+		c.jobs[key] = j
+		c.queue = append(c.queue, j)
 	}
+	j.waiters = append(j.waiters, waiter{ctx, post, done})
+	c.pump()
+	return nil
+}
+
+// Ahead は owner が先読みする画像を keys に入れ替える。前に渡したもののうち、始めていないものはやめる。
+func (c *bitmapCache) Ahead(owner any, keys []picKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, key := range slices.Backward(keys) {
+		c.touch(key)
+	}
+	c.ahead[owner] = keys
+	c.pump()
+}
+
+// pump は空いている分だけ読み始める。先読みは数を別に数え、見せる画像を待たせない。
+func (c *bitmapCache) pump() {
+	for len(c.queue) > 0 && c.loads < loadsMost {
+		j := c.queue[0]
+		c.queue = c.queue[1:]
+		switch {
+		case j.started:
+		case j.wanted():
+			c.start(j, &c.loads)
+		default:
+			delete(c.jobs, j.key)
+		}
+	}
+	for c.aheads < aheadsMost {
+		j := c.nextAhead()
+		if j == nil {
+			return
+		}
+		c.start(j, &c.aheads)
+	}
+}
+
+// nextAhead は次に先読みする画像。読み終えたものと読んでいるものは飛ばし、なければ nil。
+func (c *bitmapCache) nextAhead() *loading {
+	for owner, keys := range c.ahead {
+		for i, key := range keys {
+			j := c.jobs[key]
+			if c.entries[key] != nil || j != nil && j.started {
+				continue
+			}
+			if j == nil {
+				j = &loading{key: key}
+				c.jobs[key] = j
+			}
+			c.ahead[owner] = keys[i+1:]
+			return j
+		}
+		delete(c.ahead, owner)
+	}
+	return nil
+}
+
+// start は j を裏で読む。running は j を数える先。
+func (c *bitmapCache) start(j *loading, running *int) {
+	j.started = true
+	*running++
 	go func() {
-		c.sem <- struct{}{}
-		b := c.decode(src, side)
-		<-c.sem
+		b := c.decode(j.key.src, j.key.side)
 		c.mu.Lock()
 		if b != nil {
-			e := &cached{key, b}
-			c.entries[key] = c.lru.PushFront(e)
-			c.held += e.bytes()
-			for c.held > cacheLimit && c.lru.Len() > 1 {
-				old := c.lru.Remove(c.lru.Back()).(*cached)
-				delete(c.entries, old.key)
-				c.held -= old.bytes()
-			}
+			c.put(j.key, b)
 		}
-		fns := c.inflight[key]
-		delete(c.inflight, key)
+		delete(c.jobs, j.key)
+		*running--
+		c.pump()
 		c.mu.Unlock()
-		post(func() {
-			for _, fn := range fns {
-				fn(b)
-			}
-		})
+		for _, w := range j.waiters {
+			w.post(func() { w.done(b) })
+		}
 	}()
-	return nil
+}
+
+func (c *bitmapCache) put(key picKey, b *ui.Bitmap) {
+	e := &cached{key, b}
+	c.entries[key] = c.lru.PushFront(e)
+	c.held += e.bytes()
+	for c.held > cacheLimit && c.lru.Len() > 1 {
+		old := c.lru.Remove(c.lru.Back()).(*cached)
+		delete(c.entries, old.key)
+		c.held -= old.bytes()
+	}
 }
 
 // sizeOf は src から読んだ b の元の大きさ。縮めて読んだビットマップでは、縮めたあとの大きさになる。
@@ -129,6 +238,9 @@ func (c *bitmapCache) sizeOf(src string, b *ui.Bitmap) (w, h float32) {
 // decodedSrc はコアに PNG にしてもらう読み元の頭。「ライブラリ/更新日時/項目」を続ける。
 const decodedSrc = "decoded:"
 
+// fileSrc は元の画像のファイルの読み元の頭。「更新日時/パス」を続け、先読みしたあとにファイルが変わったら読み直す。
+const fileSrc = "file:"
+
 // pageSrc はコアに作ってもらうページの画像の読み元の頭。「ライブラリ/URL」を続ける。
 const pageSrc = "page:"
 
@@ -139,6 +251,10 @@ func (a *App) readSource(src string) ([]byte, error) {
 		var r core.Bytes
 		err := a.call("items.decoded", map[string]any{"library": lib, "id": id}, &r)
 		return r.Data, err
+	}
+	if rest, ok := strings.CutPrefix(src, fileSrc); ok {
+		_, path, _ := strings.Cut(rest, "/")
+		return os.ReadFile(path)
 	}
 	if rest, ok := strings.CutPrefix(src, pageSrc); ok {
 		lib, link, _ := strings.Cut(rest, "/")
@@ -215,6 +331,9 @@ func (a *App) fullSource(it *Item, d core.Item) string {
 	case kindOf(d) != KindImage:
 		return ""
 	case containsFold(decodable, d.Ext):
+		if d.FilePath != "" {
+			return fmt.Sprintf("%s%.0f/%s", fileSrc, d.Mtime, d.FilePath)
+		}
 		return a.fileSource(it, d)
 	case it.Entry != nil || it.Trashed:
 		return ""

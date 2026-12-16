@@ -153,6 +153,10 @@ func (w *viewerWindow) view() {
 			w.win.SetTitle(name)
 		}
 	})
+	a.readAhead(w.vs, func() ([]*Item, int) {
+		cur := w.cur.Get()
+		return w.list, slices.IndexFunc(w.list, func(it *Item) bool { return it.ID == cur.ID })
+	})
 	root := ui.Column().Style(fill, s.Background(cStage)).Focusable().FocusRing(false).OnKey(w.key)
 	w.vs.home = root
 	root.Children(func() {

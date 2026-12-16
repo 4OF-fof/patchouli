@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math"
 	"slices"
@@ -178,6 +179,10 @@ func (a *App) viewerLayer() {
 		}
 		return s.Of(s.Top(hToolbar), s.Right(0))
 	})).Group().Focusable().FocusRing(false).OnKey(onKey)
+	a.readAhead(vs, func() ([]*Item, int) {
+		shown, id := a.order.Get(), a.viewer.Get()
+		return shown, slices.IndexFunc(shown, func(it *Item) bool { return it.ID == id })
+	})
 	vs.fill(stage, a.step, func() {
 		ui.DynamicOn(a.viewer.Get, func(id string) {
 			if it := a.item(id); it != nil {
@@ -411,10 +416,6 @@ var landing = springFly.Spring.Duration
 
 // imageView は元の画像を読み、読み終えるまではサムネイルを同じ枠に出す。GIF は置き場所に着いてから動かす。stage は拡大の操作を受ける面。
 func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
-	type full struct {
-		src  string
-		side int
-	}
 	thumb := ui.NewMemo(func() string { return a.thumbSource(it, it.Data.Get()) })
 	first, _ := a.nearThumb(thumb.Peek(), 0)
 	seen := ui.NewSignal(float32(0))
@@ -434,18 +435,12 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 	})
 	z.listen(stage)
 	frame := z.frame
-	file := ui.NewMemo(func() full {
-		d, r := it.Data.Get(), frame()
-		side := max(r.W, r.H)
+	file := ui.NewMemo(func() picKey {
 		if z.zoomed() {
-			return full{src: a.fullSource(it, d), side: zoomSide(vs.ctx, side, d.Ext)}
+			d, r := it.Data.Get(), frame()
+			return picKey{a.fullSource(it, d), zoomSide(vs.ctx, max(r.W, r.H), d.Ext)}
 		}
-		if d.Width == 0 && seen.Get() == 0 {
-			// 縦横比がわかると枠が広がりうるので、読み直さずに済む大きさで読む
-			st := vs.stage.Get()
-			side = max(st.Width, st.Height)
-		}
-		return full{src: a.fullSource(it, d), side: fullSide(vs.ctx, side)}
+		return a.wholeKey(it, vs, seen.Get())
 	})
 	if f := file.Peek(); f.src != "" {
 		if b := a.thumbs.Get(f.src, f.side); b != nil {
@@ -453,6 +448,9 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 		}
 	}
 	pics := newPictures(vs.ctx, first)
+	// 続けて送ったときに、通り過ぎた画像を読むのをやめて今の画像を待たせない
+	staying, leave := context.WithCancel(context.Background())
+	ui.OnCleanup(leave)
 	ui.Watch(pics.shape, func(r, _ float32) {
 		if r > 0 && !sameShape(seen.Peek(), r) {
 			seen.Set(r)
@@ -460,7 +458,7 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 	})
 	ui.Watch(thumb.Get, func(src, _ string) {
 		if src != "" && pics.last() == nil {
-			pics.sharper(a.thumbs.Load(src, thumbSides[len(thumbSides)-1], a.post, pics.sharper))
+			pics.sharper(a.thumbs.LoadWhile(staying, picKey{src, thumbSides[len(thumbSides)-1]}, a.post, pics.sharper))
 		}
 	})
 	landed := ui.NewSignal(false)
@@ -480,7 +478,7 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 		pics.sharper(b)
 	}
 	failed := ui.NewSignal(false)
-	ui.Watch(file.Get, func(f, was full) {
+	ui.Watch(file.Get, func(f, was picKey) {
 		if f.src == "" || f.src == was.src && f.side <= was.side {
 			return
 		}
@@ -491,7 +489,7 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 			}
 			show(b)
 		}
-		got(a.thumbs.Load(f.src, f.side, a.post, func(b *ui.Bitmap) {
+		got(a.thumbs.LoadWhile(staying, f, a.post, func(b *ui.Bitmap) {
 			failed.Set(b == nil)
 			got(b)
 		}))
