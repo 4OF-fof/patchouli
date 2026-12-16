@@ -2,6 +2,8 @@
 
 Voile の実行ファイルに入っている、ほかの作者の部品とライセンス。版は `go.mod` と `figure/js/package.json` にある。部品を足したり外したりしたら、この表も直す。
 
+配布物には `scripts/licenses.ts` が集めた全文の `LICENSES.txt` をコアの部品の分と合わせて入れる。Go のモジュールは自動で集まる。`figure/` の部品やアイコンのようにファイルで入れているものは `voileAssets` に書き足す。
+
 ## 数式と図
 
 `figure/js/` で束ね、`figure/*.min.js` として入れている。
@@ -34,5 +36,5 @@ Voile の実行ファイルに入っている、ほかの作者の部品とラ�
 
 | 部品 | ライセンス | 著作権 |
 | --- | --- | --- |
-| [Lucide](https://lucide.dev/)（`theme.go` のアイコンの一部） | ISC | Copyright (c) 2026 Lucide Icons and Contributors |
-| [Feather](https://feathericons.com/)（Lucide の元になったアイコン） | MIT | Copyright (c) 2013-present Cole Bemis |
+| [Lucide](https://lucide.dev/)（`theme.go` のアイコンの一部） | ISC（[全文](icons.LICENSE)） | Copyright (c) 2026 Lucide Icons and Contributors |
+| [Feather](https://feathericons.com/)（Lucide の元になったアイコン） | MIT（[全文](icons.LICENSE)） | Copyright (c) 2013-present Cole Bemis |

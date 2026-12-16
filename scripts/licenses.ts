@@ -1,20 +1,19 @@
-import { execSync } from 'node:child_process'
+// インストーラーに入れるプログラム（コア・CLI・窓・標準プラグイン・Voile）が使っているほかの作者の部品を集め、
+// ライセンスの文面を 1 つのテキストにまとめる。scripts/package.ts が呼ぶ。
+// 使い方: node scripts/licenses.ts <書き出すファイル>
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
-const app = path.resolve(import.meta.dirname, '..', 'app')
-const out = path.join(app, 'src', 'notices', 'third-party.json')
-const target =
-  process.argv[2] ??
-  // tauri build から呼ばれたときは、ビルド先に合わせて数え直す
-  process.env.TAURI_ENV_TARGET_TRIPLE ??
-  /^host: (.+)$/m.exec(execSync('rustc -vV', { encoding: 'utf8' }))?.[1] ??
-  (() => {
-    throw new Error('ビルド先のターゲットがわからない')
-  })()
+const root = path.resolve(import.meta.dirname, '..')
+const voile = path.join(root, 'client', 'voile')
+const out = process.argv[2]
+if (!out) throw new Error('書き出すファイルを指定する')
+const target = 'x86_64-pc-windows-msvc'
 
 interface Notice {
   kind?: string
+  raw: string
   copyright: string[]
   body: string
 }
@@ -29,7 +28,7 @@ interface Entry {
 
 /**
  * ライセンスごとの、アプリに入れて配るときの義務の重さ。0 は権利表示が要らない。
- * 載っていないものは重いとみなし、文面をすべて載せる。
+ * 載っていないものは重いとみなす。
  */
 const WEIGHT: Record<string, number> = {
   '0BSD': 0,
@@ -47,6 +46,7 @@ const WEIGHT: Record<string, number> = {
   'Unicode-3.0': 1,
   'Unicode-DFS-2016': 1,
   'CDLA-Permissive-2.0': 1,
+  'bzip2-1.0.6': 1,
   'Apache-2.0': 2,
   'OFL-1.1': 2,
   'MPL-2.0': 3,
@@ -57,9 +57,12 @@ const weightOf = (id: string) => WEIGHT[id] ?? UNKNOWN
 const KIND_OF_TEXT: [string, RegExp][] = [
   ['MIT', /Permission is hereby granted, free of charge/i],
   ['Apache-2.0', /Apache License[\s\S]*Version 2\.0/i],
+  ['BSD-3-Clause', /Redistribution and use in source and binary forms[\s\S]*Neither the name/i],
   ['BSD-2-Clause', /Redistribution and use in source and binary forms/i],
-  ['BSD-3-Clause', /Redistribution and use in source and binary forms/i],
-  ['ISC', /Permission to use, copy, modify, and(\/or)? distribute this software/i],
+  [
+    'ISC',
+    /Permission to use, copy, modify, and(\/or)? distribute this software for any[\s/]+purpose with or without fee/i,
+  ],
   ['Unicode-3.0', /UNICODE LICENSE|Unicode, Inc/i],
   ['Unicode-DFS-2016', /UNICODE LICENSE|Unicode, Inc/i],
   ['MPL-2.0', /Mozilla Public License/i],
@@ -67,15 +70,18 @@ const KIND_OF_TEXT: [string, RegExp][] = [
   ['CDLA-Permissive-2.0', /Community Data License Agreement - Permissive/i],
 ]
 
+/** OR で選べるものは、義務の軽いほうを選ぶ */
 function choose(expr: string): string[] {
   const s = expr.replaceAll(/[()]/g, ' ').replaceAll('/', ' OR ').trim()
-  return s.split(/\s+AND\s+/).flatMap((clause) => {
-    const options = clause.split(/\s+OR\s+/).map((o) => o.trim().replaceAll(/\s+/g, ' '))
-    return [options.reduce((a, b) => (weightOf(b) < weightOf(a) ? b : a))]
-  })
+  return s.split(/\s+AND\s+/).map((clause) =>
+    clause
+      .split(/\s+OR\s+/)
+      .map((o) => o.trim().replaceAll(/\s+/g, ' '))
+      .reduce((a, b) => (weightOf(b) < weightOf(a) ? b : a)),
+  )
 }
 
-const NOTICE_FILE = /^(licen[cs]e|copying|notice)/i
+const NOTICE_FILE = /^(licen[cs]e|copying|notice)(?!.*\.(rs|go|cmake)$)/i
 const COPYRIGHT = /^(copyright\b|\(c\)|©|all rights reserved)/i
 const COPYRIGHT_IN_BODY = /^(copyright\s*(\(c\)|©|\d)|\(c\)\s*\d|©\s*\d)/i
 const RESERVED = /^all rights reserved\.?$/i
@@ -83,24 +89,13 @@ const TITLE = /^(the )?mit license( \(mit\))?\s*/i
 
 const readText = (file: string) => fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n').trim()
 
-/** OFL の文面の書き出し。フォントによっては、前に「Copyright」で始まらない権利者の行だけを置くので、ここより前をすべて権利表示とする。 */
-const OFL_START = /^This Font Software is licensed under the SIL Open Font License/m
-
+/** 同じ文面を 1 つにまとめられるよう、権利者の行を文面から分ける */
 function split(raw: string, kind?: string): Notice {
-  const start = kind === 'OFL-1.1' ? raw.search(OFL_START) : -1
-  if (start > 0) {
-    const copyright = raw
-      .slice(0, start)
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean)
-    return { kind, copyright, body: raw.slice(start).trim() }
-  }
   const lines = raw.split('\n')
   const copyright: string[] = []
   let i = 0
   for (; i < lines.length; i++) {
-    const l = lines[i].trim().replace(TITLE, '')
+    const l = (lines[i] ?? '').trim().replace(TITLE, '')
     if (COPYRIGHT.test(l)) copyright.push(l)
     else if (l) break
   }
@@ -112,55 +107,32 @@ function split(raw: string, kind?: string): Notice {
     if (after) copyright.push(l)
     else body.push(line)
   }
-  return { kind, copyright, body: body.join('\n').trim() }
+  return { kind, raw, copyright, body: body.join('\n').trim() }
 }
 
-const shape = (body: string) => body.toLowerCase().replaceAll(/[^a-z0-9]/g, '')
+const kindOf = (text: string, among?: string[]) =>
+  KIND_OF_TEXT.find(([id, re]) => (!among || among.includes(id)) && re.test(text))?.[0]
 
-function noticesIn(dir: string, chosen: string[]): Notice[] {
-  if (!fs.existsSync(dir)) return []
-  const files = fs
-    .readdirSync(dir)
-    .filter((f) => NOTICE_FILE.test(f) && fs.statSync(path.join(dir, f)).isFile())
-    .toSorted()
-    .map((f) => ({ f, t: readText(path.join(dir, f)) }))
-  const kindOf = (t: string) => KIND_OF_TEXT.find(([id, re]) => chosen.includes(id) && re.test(t))?.[0]
-  const wanted = files.filter(({ f, t }) => (/^notice/i.test(f) && chosen.includes('Apache-2.0')) || kindOf(t))
-  return (wanted.length ? wanted : files).map(({ f, t }) => split(t, /^notice/i.test(f) ? undefined : kindOf(t)))
-}
-
-function entry(name: string, version: string, license: string, dir: string, url?: string): Entry[] {
-  const chosen = choose(license)
-  if (chosen.every((id) => weightOf(id) === 0)) return []
-  return [{ name, version, license: chosen.toSorted().join(' AND '), url, notices: noticesIn(dir, chosen) }]
-}
-
-const run = (cmd: string) => execSync(cmd, { cwd: app, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
-
-/** JS も CSS もフォントもない（型だけの）パッケージは、アプリに入らない。 */
-const shipped = (dir: string): boolean =>
+const noticeFiles = (dir: string) =>
   fs
     .readdirSync(dir, { withFileTypes: true })
-    .some((d) =>
-      d.isDirectory()
-        ? d.name !== 'node_modules' && shipped(path.join(dir, d.name))
-        : /\.((c|m)?js|css|woff2?)$/.test(d.name),
-    )
+    .filter((f) => f.isFile() && NOTICE_FILE.test(f.name))
+    .map((f) => path.join(dir, f.name))
+    .toSorted()
 
-function npm(): Entry[] {
-  const list: Record<
-    string,
-    { name: string; versions: string[]; paths: string[]; license: string; homepage?: string }[]
-  > = JSON.parse(run('pnpm licenses list --prod --json'))
-  return Object.values(list)
-    .flat()
-    .flatMap((p) =>
-      p.versions.flatMap((v, i) => {
-        const dir = p.paths[i] ?? ''
-        return shipped(dir) ? entry(p.name, v, p.license, dir, p.homepage) : []
-      }),
-    )
+/** 選んだライセンスの文面と NOTICE だけにする。見分けられる文面がなければ、すべて載せる */
+function noticesOf(files: string[], chosen: string[]): Notice[] {
+  const read = files.map((f) => {
+    const text = readText(f)
+    const isNotice = /^notice/i.test(path.basename(f))
+    return { text, isNotice, kind: isNotice ? undefined : kindOf(text, chosen) }
+  })
+  const wanted = read.filter((r) => r.kind || (r.isNotice && chosen.includes('Apache-2.0')))
+  return (wanted.length ? wanted : read).map((r) => split(r.text, r.kind))
 }
+
+const run = (cmd: string, args: string[], cwd: string, env: Record<string, string> = {}) =>
+  execFileSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, env: { ...process.env, ...env } })
 
 interface CargoPackage {
   id: string
@@ -169,6 +141,8 @@ interface CargoPackage {
   license: string | null
   repository: string | null
   homepage: string | null
+  /** 手元のクレートは null */
+  source: string | null
   manifest_path: string
   targets: { kind: string[] }[]
 }
@@ -177,88 +151,227 @@ interface CargoNode {
   deps: { pkg: string; dep_kinds: { kind: string | null }[] }[]
 }
 
+/** クレートの中に文面がなければ、git のリポジトリの中を上にたどって探す */
+function crateFiles(p: CargoPackage): string[] {
+  let dir = path.dirname(p.manifest_path)
+  let files = noticeFiles(dir)
+  while (!files.length && p.source?.startsWith('git+') && !fs.existsSync(path.join(dir, '.git'))) {
+    dir = path.dirname(dir)
+    files = noticeFiles(dir)
+  }
+  return files
+}
+
+/** llama.cpp は、クレートの中に元のリポジトリごと入っている */
+function llama(dir: string): Entry[] {
+  const at = path.join(dir, 'llama.cpp')
+  const entry = (name: string, file: string, url: string): Entry => ({
+    name,
+    version: '',
+    license: 'MIT',
+    url,
+    notices: [split(readText(path.join(at, file)), 'MIT')],
+  })
+  return [
+    entry('llama.cpp', 'LICENSE', 'https://github.com/ggml-org/llama.cpp'),
+    entry('JSON for Modern C++', 'licenses/LICENSE-jsonhpp', 'https://github.com/nlohmann/json'),
+  ]
+}
+
+/** ビルドのときだけ使うクレートとマクロを除いて、実行ファイルに入るクレートを集める */
 function cargo(manifest: string, platform: string): Entry[] {
   const meta: {
     packages: CargoPackage[]
     workspace_members: string[]
-    resolve: { root: string | null; nodes: CargoNode[] }
-  } = JSON.parse(run(`cargo metadata --format-version 1 --filter-platform ${platform} --manifest-path ${manifest}`))
-  const pkgs = new Map(meta.packages.map((p) => [p.id, p]))
+    resolve: { nodes: CargoNode[] }
+  } = JSON.parse(
+    run(
+      'cargo',
+      ['metadata', '--format-version', '1', '--filter-platform', platform, '--manifest-path', manifest],
+      root,
+    ),
+  )
+  const packages = new Map(meta.packages.map((p) => [p.id, p]))
   const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]))
   const seen = new Set<string>()
   const walk = (id: string) => {
     for (const d of nodes.get(id)?.deps ?? []) {
       if (seen.has(d.pkg) || !d.dep_kinds.some((k) => k.kind === null)) continue
-      if (pkgs.get(d.pkg)?.targets.every((t) => t.kind.includes('proc-macro'))) continue
+      if (packages.get(d.pkg)?.targets.every((t) => t.kind.includes('proc-macro'))) continue
       seen.add(d.pkg)
       walk(d.pkg)
     }
   }
-  for (const root of meta.resolve.root ? [meta.resolve.root] : meta.workspace_members) walk(root)
-  return [...seen].flatMap((id) => {
-    const p = pkgs.get(id)
-    if (!p) return []
+  meta.workspace_members.forEach(walk)
+  return [...seen].flatMap((id): Entry[] => {
+    const p = packages.get(id)
+    if (!p?.source) return []
+    const chosen = choose(p.license ?? '不明')
+    const extra = p.name === 'llama-cpp-sys-2' ? llama(path.dirname(p.manifest_path)) : []
+    if (chosen.every((c) => weightOf(c) === 0)) return extra
+    const license = chosen.toSorted().join(' AND ')
     const url = p.repository ?? p.homepage ?? undefined
-    return entry(p.name, p.version, p.license ?? '不明', path.dirname(p.manifest_path), url)
+    return [{ name: p.name, version: p.version, license, url, notices: noticesOf(crateFiles(p), chosen) }, ...extra]
   })
 }
 
-const byName = (a: Entry, b: Entry) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version)
-const own = new Set(['patchouli', 'patchouli-plugin-image', 'patchouli-plugin-video', 'patchouli-plugin-audio'])
-const unique = (es: Entry[]) => [...new Map(es.map((e) => [`${e.name}@${e.version}`, e])).values()]
-const all = unique([
-  ...npm(),
-  ...cargo('../core/Cargo.toml', target),
-  ...cargo('plugins/Cargo.toml', 'wasm32-wasip2'),
-])
-  .filter((e) => !own.has(e.name))
-  .toSorted(byName)
-
-function standards(es: Entry[]) {
-  const forms = new Map<string, Map<string, { body: string; n: number }>>()
-  for (const { kind, body } of es.flatMap((e) => e.notices)) {
-    if (!kind) continue
-    const of = forms.get(kind) ?? new Map<string, { body: string; n: number }>()
-    forms.set(kind, of)
-    const f = of.get(shape(body)) ?? { body, n: 0 }
-    of.set(shape(body), { ...f, n: f.n + 1 })
-  }
-  return new Map([...forms].map(([kind, of]) => [kind, [...of.values()].reduce((a, b) => (b.n > a.n ? b : a)).body]))
+interface GoPackage {
+  Dir: string
+  Module?: { Path: string; Version?: string; Dir: string; Main?: boolean; Replace?: object }
 }
 
-const texts = standards(all)
-const isStandard = (n: Notice) => !!n.kind && shape(n.body) === shape(texts.get(n.kind) ?? '')
-
-const repoUrl = (url: string) =>
-  /^(?:git\+)?(https?:\/\/[^/]+\/[^/?#]+\/[^/?#]+?)(?:\.git)?(?:[/?#].*)?$/.exec(url)?.[1] ?? url
-
-function group(es: Entry[]) {
-  const groups = new Map<string, object[]>()
-  for (const { license, notices, url, ...e } of es) {
-    const entries = groups.get(license) ?? []
-    groups.set(license, entries)
-    // 標準と違う文面の著作権の行は、先で文面と一緒に読めるので抜き出さない
-    const linked = !notices.length || !notices.every(isStandard)
-    entries.push({
-      ...e,
-      copyright: [...new Set(notices.filter(isStandard).flatMap((n) => n.copyright))],
-      ...(linked && url ? { url: repoUrl(url) } : {}),
+/** 使っているパッケージのフォルダからモジュールの根元までにある文面を集める。goja のように、中のフォルダに別の文面を持つものがある */
+function goModules(dir: string): Entry[] {
+  const env = { GOFLAGS: '-tags=release', GOOS: 'windows', GOARCH: 'amd64' }
+  const list = run('go', ['list', '-deps', '-json=Dir,Module', '.'], dir, env)
+  const packages: GoPackage[] = JSON.parse(`[${list.trim().replaceAll(/^}\n{/gm, '},\n{')}]`)
+  const modules = new Map<string, { version: string; files: Set<string> }>()
+  for (const { Dir, Module: m } of packages) {
+    if (!m || m.Main || m.Replace) continue
+    const of = modules.get(m.Path) ?? { version: m.Version ?? '', files: new Set<string>() }
+    modules.set(m.Path, of)
+    for (let at = Dir; at.startsWith(m.Dir); at = path.dirname(at)) for (const f of noticeFiles(at)) of.files.add(f)
+  }
+  const [goroot = '', goversion = ''] = run('go', ['env', 'GOROOT', 'GOVERSION'], dir).trim().split(/\r?\n/)
+  const entry = (name: string, version: string, files: string[]): Entry => {
+    const notices = files.toSorted().map((f) => {
+      const text = readText(f)
+      return split(text, kindOf(text))
     })
+    const license = [...new Set(notices.map((n) => n.kind ?? '独自の許諾文'))].toSorted().join(' AND ')
+    return { name, version, license: license || '不明', url: `https://${name}`, notices }
   }
-  return [...groups]
-    .map(([license, entries]) => ({ license, entries }))
-    .toSorted((a, b) => b.entries.length - a.entries.length || a.license.localeCompare(b.license))
+  return [
+    { ...entry('go.dev', goversion, noticeFiles(goroot)), name: 'Go の標準ライブラリ' },
+    ...[...modules].map(([name, { version, files }]) => entry(name, version, [...files])),
+  ]
 }
 
-const self = { name: 'Patchouli', license: 'MIT', text: readText(path.join(app, '..', 'LICENSE')) }
-const groups = group(all)
-fs.mkdirSync(path.dirname(out), { recursive: true })
-fs.writeFileSync(out, JSON.stringify({ self, target, texts: Object.fromEntries(texts), groups }) + '\n')
-run(`pnpm exec vp fmt ${path.relative(app, out)}`)
-const raw = all.filter((e) => e.notices.some((n) => !isStandard(n)))
-console.log(`${target}: ${all.length} 件、${groups.length} グループ、標準の文面 ${texts.size} 種類`)
-if (raw.length) console.log(`標準と違う文面なので、先を出すもの: ${raw.map((e) => `${e.name}@${e.version}`).join(', ')}`)
-const missing = all.filter((e) => !e.notices.length)
-if (missing.length) console.log(`文面を同梱していないので、先を出すもの: ${missing.map((e) => `${e.name}@${e.version}`).join(', ')}`)
-const unknown = all.filter((e) => e.license.split(' AND ').some((id) => weightOf(id) === UNKNOWN))
-if (unknown.length) console.warn(`扱いを決めていないライセンス: ${unknown.map((e) => `${e.name} (${e.license})`).join(', ')}`)
+/** Go のモジュールのほかに Voile に入っているもの */
+function voileAssets(): Entry[] {
+  const of = (name: string, license: string, url: string, file: string, copyright?: string): Entry => {
+    const notice = split(readText(path.join(voile, file)), license)
+    return { name, version: '', license, url, notices: [copyright ? { ...notice, copyright: [copyright] } : notice] }
+  }
+  return [
+    of(
+      'MathJax',
+      'Apache-2.0',
+      'https://github.com/mathjax/MathJax-src',
+      'figure/math.LICENSE',
+      'Copyright (c) 2009-2022 The MathJax Consortium',
+    ),
+    of(
+      'mhchemParser',
+      'Apache-2.0',
+      'https://github.com/mhchem/mhchemParser',
+      'figure/math.LICENSE',
+      'Copyright (c) 2015-2023 Martin Hensel',
+    ),
+    of('pele', 'MIT', 'https://www.npmjs.com/package/pele', 'figure/diagram.LICENSE'),
+    { ...of('Lucide', 'ISC', 'https://lucide.dev', 'icons.LICENSE'), license: 'ISC AND MIT' },
+    {
+      name: 'Public Suffix List',
+      version: '',
+      license: 'MPL-2.0',
+      url: 'https://publicsuffix.org/list/public_suffix_list.dat',
+      notices: [
+        split(
+          [
+            'This Source Code Form is subject to the terms of the Mozilla Public',
+            'License, v. 2.0. If a copy of the MPL was not distributed with this',
+            'file, You can obtain one at https://mozilla.org/MPL/2.0/.',
+          ].join('\n'),
+          'MPL-2.0',
+        ),
+      ],
+    },
+  ]
+}
+
+const idOf = (e: Entry) => `${e.name} ${e.version}`.trim()
+const all = [
+  ...new Map(
+    [
+      ...cargo('core/Cargo.toml', target),
+      ...cargo('core/window/Cargo.toml', target),
+      ...cargo('core/plugins/Cargo.toml', 'wasm32-wasip2'),
+      ...goModules(voile),
+      ...voileAssets(),
+    ].map((e) => [idOf(e), e]),
+  ).values(),
+].toSorted((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
+
+/** 改行や記号の違いだけの文面を同じものとみなす */
+const shape = (body: string) => body.toLowerCase().replaceAll(/[^a-z0-9]/g, '')
+
+interface Text {
+  kind?: string
+  body: string
+  /** 同じ文面の元のファイル。1 つだけなら、権利者の行を分けずにそのまま載せる */
+  raws: string[]
+  users: { entry: Entry; copyright: string[] }[]
+}
+const texts = new Map<string, Text>()
+for (const entry of all)
+  for (const { kind, raw, copyright, body } of entry.notices) {
+    const text = texts.get(shape(body)) ?? { kind, body, raws: [], users: [] }
+    texts.set(shape(body), text)
+    text.raws.push(raw)
+    const user = text.users.find((u) => u.entry === entry)
+    if (user) user.copyright.push(...copyright)
+    else text.users.push({ entry, copyright: [...copyright] })
+  }
+const sorted = [...texts.values()].toSorted((a, b) => b.users.length - a.users.length)
+
+// 文面を同梱していない部品は、同じライセンスでいちばん多く使われている文面に入れる
+const bare: Entry[] = []
+for (const entry of all.filter((e) => !e.notices.length))
+  for (const id of entry.license.split(' AND ')) {
+    const text = sorted.find((t) => t.kind === id)
+    if (text) text.users.push({ entry, copyright: [] })
+    else bare.push(entry)
+  }
+if (bare.length)
+  throw new Error(`文面が見つからない部品がある：${bare.map((e) => `${idOf(e)} (${e.license})`).join('、')}`)
+const unknown = all.filter((e) =>
+  e.license.split(' AND ').some((id) => weightOf(id) === UNKNOWN && id !== '独自の許諾文'),
+)
+if (unknown.length)
+  throw new Error(`扱いを決めていないライセンスがある：${unknown.map((e) => `${idOf(e)} (${e.license})`).join('、')}`)
+
+const rule = '='.repeat(80)
+function section({ kind, body, raws, users }: Text) {
+  const own = raws.length === 1
+  return [
+    rule,
+    kind ?? '許諾文',
+    rule,
+    '',
+    ...users
+      .toSorted((a, b) => a.entry.name.localeCompare(b.entry.name))
+      .flatMap(({ entry, copyright }) => [
+        `* ${idOf(entry)}${entry.url ? ` - ${entry.url}` : ''}`,
+        ...(own ? [] : [...new Set(copyright)].map((c) => `    ${c}`)),
+      ]),
+    '',
+    own ? raws[0] : body,
+    '',
+  ].join('\n')
+}
+
+const head = [
+  'Patchouli のライセンスと、使っているほかの作者の部品のライセンスです。',
+  '部品は同じ文面ごとにまとめ、名前と著作権の表示のあとに文面を載せています。',
+  '',
+  rule,
+  'Patchouli',
+  rule,
+  '',
+  readText(path.join(root, 'LICENSE')),
+  '',
+].join('\n')
+fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true })
+// メモ帳でも文字化けしないよう、BOM と CRLF で書く
+fs.writeFileSync(out, `﻿${[head, ...sorted.map(section)].join('\n')}`.replaceAll('\n', '\r\n'))
+console.log(`部品 ${all.length} 件、文面 ${sorted.length} 種類を ${out} に書いた`)
