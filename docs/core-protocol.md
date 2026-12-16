@@ -203,7 +203,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない |
 | `core.work.cancel` | `{ id }` | 実行中で `cancelable` のものを止める |
 | `core.work.retry` | `{ id }` | 履歴で `retry` のものを、失敗した項目についてやり直す |
-| `core.plugins` | | `[{ id, name, version, enabled, settings, commands, conflicts }]`。`commands` は使う外部ツールで `[{ name, description?, optional, path?, fixed?, version?, problem? }]`。`path` は見つかった場所、`fixed` は指定した場所、`problem` は未検出や古いバージョンの知らせ（`{ level, text }`）。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |
+| `core.plugins` | | `[{ id, name, version, description, builtin, dev, enabled, settings, commands, conflicts }]`。`builtin` は組み込みのプラグインで、`core.plugin.remove` はエラーになる。`dev` は開発用のフォルダから読んだプラグインで、`core.plugin.remove` は無効にするだけになる。`commands` は使う外部ツールで `[{ name, description?, optional, path?, fixed?, version?, problem? }]`。`path` は見つかった場所、`fixed` は指定した場所、`problem` は未検出や古いバージョンの知らせ（`{ level, text }`）。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |
 | `core.plugin.install` | `{ zip }` | プラグイン |
 | `core.plugin.enable` | `{ id, on }` | |
 | `core.plugin.remove` | `{ id }` | |
@@ -212,7 +212,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.plugin.logs` | `{ id }` | `[{ at, level, text }]` |
 | `core.plugin.clearLogs` | `{ id }` | |
 | `core.plugin.choose` | `{ key, plugin }` | 重なったときに使うプラグイン |
-| `core.ai` | | `{ enabled, installed, downloading, need, gpus, gpu, suggest, search }`。`suggest` は `confirm`・`off`。`gpu` は `auto`（AI エンジンに任せる）・`cpu`（GPU を使わない）か `gpus` の名前 |
+| `core.ai` | | `{ enabled, installed, downloading, size, need, gpus, gpu, suggest, search }`。`size` はモデル全体の大きさ、`need` はそのうちまだダウンロードしていない大きさ（どちらもバイト）。`suggest` は `confirm`・`off`。`gpu` は `auto`（AI エンジンに任せる）・`cpu`（GPU を使わない）か `gpus` の名前 |
 | `core.ai.set` | `{ enabled?, suggest?, search?, gpu? }` | |
 | `core.ai.download` | | |
 | `core.ai.cancelDownload` | | |

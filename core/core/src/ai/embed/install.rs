@@ -48,24 +48,36 @@ pub fn need() -> u64 {
     missing().iter().map(|(to, a)| download::need(a, to)).sum()
 }
 
-struct Busy;
+/// モデル全体の大きさ。
+pub fn size() -> u64 {
+    MODELS.iter().map(|m| m.size).sum()
+}
 
-impl Drop for Busy {
+/// 1 回分のダウンロード。持っているあいだは downloading が true になる。
+pub struct Job(());
+
+impl Drop for Job {
     fn drop(&mut self) {
         BUSY.store(false, Ordering::Relaxed);
     }
 }
 
-/// ないものをダウンロードする。
-pub fn install(progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
+/// ダウンロードを始める。すでに始まっていれば None。
+pub fn begin() -> Option<Job> {
     if BUSY.swap(true, Ordering::Relaxed) {
-        return Err("現在ダウンロード中です".into());
+        return None;
     }
-    let _busy = Busy;
     CANCEL.store(false, Ordering::Relaxed);
-    download::check_room(&dir(), need())?;
-    for (to, a) in missing() {
-        download::download(a, &to, &CANCEL, progress)?;
+    Some(Job(()))
+}
+
+impl Job {
+    /// ないものをダウンロードする。
+    pub fn run(self, progress: &mut dyn FnMut(Progress)) -> Result<(), String> {
+        download::check_room(&dir(), need())?;
+        for (to, a) in missing() {
+            download::download(a, &to, &CANCEL, progress)?;
+        }
+        Ok(())
     }
-    Ok(())
 }

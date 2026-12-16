@@ -1422,6 +1422,11 @@ impl Registry {
         let mut plugins: Vec<PluginStatus> =
             (0..self.plugins.len()).map(|i| self.status(i)).collect();
         plugins.extend(self.others.iter().cloned());
+        let order = builtin::ids();
+        plugins.sort_by_cached_key(|p| {
+            let at = order.iter().position(|id| p.builtin && *id == p.id);
+            (at.unwrap_or(order.len()), p.id.clone())
+        });
         PluginReport {
             plugins,
             conflicts: self.conflicts.clone(),

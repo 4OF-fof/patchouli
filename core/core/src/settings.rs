@@ -32,8 +32,7 @@ pub enum TagSuggest {
 /// 設定のファイル。
 pub fn file(core: &Core) -> PathBuf {
     if cfg!(debug_assertions) {
-        return PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../../example/dev-settings.json");
+        return PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../example/dev-settings.json");
     }
     core.paths().config.join(FILE)
 }

@@ -187,10 +187,7 @@ impl StoredItem {
 
 /// サムネイルなどの版。場所は中身の版ごとに変わるので場所から決め、同じ場所に置き直すものは stamp で分ける。
 pub fn content_version(path: &Path, stamp: f64) -> String {
-    let h = crate::thumb::fnv(&[
-        path.as_os_str().as_encoded_bytes(),
-        &stamp.to_le_bytes(),
-    ]);
+    let h = crate::thumb::fnv(&[path.as_os_str().as_encoded_bytes(), &stamp.to_le_bytes()]);
     format!("{h:016x}")
 }
 

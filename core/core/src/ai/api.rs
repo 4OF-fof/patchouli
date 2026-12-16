@@ -15,7 +15,9 @@ pub struct AutoTag {
     enabled: bool,
     installed: bool,
     downloading: bool,
-    /// これからダウンロードする大きさ
+    /// モデル全体の大きさ
+    size: u64,
+    /// そのうち、これからダウンロードする大きさ
     need: u64,
     /// AI が使える GPU。空なら CPU で動かす。入れる前は None
     gpus: Option<Vec<String>>,
@@ -38,6 +40,7 @@ pub fn auto_tag(core: &Core) -> Result<AutoTag, String> {
             enabled: settings::auto_tag(core)?,
             installed,
             downloading: embed::install::downloading(),
+            size: embed::install::size(),
             need: embed::install::need(),
             gpus,
             gpu: settings::ai_gpu(core)?,
@@ -64,7 +67,8 @@ pub fn set_auto_tag(core: &Core, on: bool) -> Result<(), String> {
             return Ok(());
         }
         if !embed::installed() {
-            embed::install::install(&mut |p| {
+            let job = embed::install::begin().ok_or("現在ダウンロード中です")?;
+            job.run(&mut |p| {
                 core.emit(
                     patchouli_proto::event::AI_CHANGED,
                     DownloadProgress {
@@ -145,12 +149,15 @@ pub fn set(core: &Core, p: &serde_json::Value) -> Result<(), String> {
 
 /// モデルを裏でダウンロードする。進み具合は ai.changed で知らせる。
 pub fn download(core: &Core) -> Result<(), String> {
-    if embed::installed() || embed::install::downloading() {
+    if embed::installed() {
         return Ok(());
     }
+    let Some(job) = embed::install::begin() else {
+        return Ok(());
+    };
     let core = core.whole();
     std::thread::spawn(move || {
-        let r = embed::install::install(&mut |p| {
+        let r = job.run(&mut |p| {
             core.emit(
                 patchouli_proto::event::AI_CHANGED,
                 DownloadProgress {
