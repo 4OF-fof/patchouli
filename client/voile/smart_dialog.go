@@ -26,17 +26,16 @@ type ruleDraft struct {
 }
 
 func newRuleDraft(r Rule) *ruleDraft {
-	d := &ruleDraft{
+	word, values := "", r.Values
+	if r.Field == fieldWord {
+		word, values = strings.Join(values, " "), nil
+	}
+	return &ruleDraft{
 		field:  ui.NewSignal(cmp.Or(r.Field, fieldTag)),
 		op:     ui.NewSignal(cmp.Or(r.Op, opAny)),
-		word:   ui.NewSignal(""),
-		values: ui.NewSignalFunc(r.Values, slices.Equal),
+		word:   ui.NewSignal(word),
+		values: ui.NewSignalFunc(values, slices.Equal),
 	}
-	if r.Field == fieldWord {
-		d.word.Set(strings.Join(r.Values, " "))
-		d.values.Set(nil)
-	}
-	return d
 }
 
 func (d *ruleDraft) isWord() bool { return d.field.Get() == fieldWord }
