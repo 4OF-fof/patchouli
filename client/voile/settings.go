@@ -52,25 +52,11 @@ func appName() string {
 	return "Voile"
 }
 
-func statePath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, appName(), "state.json")
-}
+const stateFile = "state.json"
 
 func loadState() State {
 	st := defaultState()
-	p := statePath()
-	if p == "" {
-		return st
-	}
-	data, err := os.ReadFile(p)
-	if err != nil {
-		return st
-	}
-	_ = json.Unmarshal(data, &st)
+	loadJSON(stateFile, &st)
 	if st.RowHeight < 80 || st.RowHeight > 360 {
 		st.RowHeight = rowTarget
 	}
@@ -78,18 +64,33 @@ func loadState() State {
 	return st
 }
 
-func saveState(st State) {
-	p := statePath()
-	if p == "" {
-		return
-	}
-	data, err := json.MarshalIndent(st, "", "  ")
+func saveState(st State) { _ = saveJSON(stateFile, st) }
+
+// loadJSON は利用者の設定フォルダの name を v に読む。なければ v のままにする。
+func loadJSON(name string, v any) {
+	dir, err := os.UserConfigDir()
 	if err != nil {
 		return
 	}
+	if data, err := os.ReadFile(filepath.Join(dir, appName(), name)); err == nil {
+		_ = json.Unmarshal(data, v)
+	}
+}
+
+func saveJSON(name string, v any) error {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	p := filepath.Join(dir, appName(), name)
 	_ = os.MkdirAll(filepath.Dir(p), 0o755)
 	tmp := p + ".tmp"
-	if os.WriteFile(tmp, data, 0o644) == nil {
-		_ = os.Rename(tmp, p)
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return err
 	}
+	return os.Rename(tmp, p)
 }

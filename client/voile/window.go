@@ -103,10 +103,7 @@ func (w *viewerWindow) place(width, height int) (mygo.Point, bool) {
 		return mygo.Point{}, false
 	}
 	step := 32 * (len(w.a.windows) % 8)
-	return mygo.Point{
-		X: max(area.X, min(m.X+(m.Width-width)/2+step, area.X+area.Width-width)),
-		Y: max(area.Y, min(m.Y+(m.Height-height)/2+step, area.Y+area.Height-height)),
-	}, true
+	return inside(area, mygo.Rectangle{X: m.X + (m.Width-width)/2 + step, Y: m.Y + (m.Height-height)/2 + step, Width: width, Height: height}), true
 }
 
 func (w *viewerWindow) step(d int) {

@@ -24,21 +24,21 @@ func main() {
 	if err := servePlayer(); err != nil {
 		log.Printf("YouTube のプレーヤーの準備に失敗しました：%v", err)
 	}
+	place := loadPlace()
+	mygo.App.SetWindowStateStore(place)
 	mygo.App.WhenReady(func() {
-		mainWindow = newWindow(mygo.WindowOptions{
+		mainWindow = newWindow(place.options(mygo.WindowOptions{
 			Title:     "Voile",
 			Width:     1280,
 			Height:    820,
 			MinWidth:  880,
 			MinHeight: 560,
-			StateKey:  "main",
 			Content:   ui.View(a.view),
-		})
+		}))
+		place.follow(mainWindow)
 		mainWindow.OnClose(func(*mygo.CloseEvent) { a.flushNotes() })
 		mainWindow.OnClosed(a.closeWindows)
 		followFull(mainWindow, a.main.viewHost)
-		// 全画面のまま終えると次も全画面で開くが、一覧には全画面を終える操作がない
-		mainWindow.SetFullScreen(false)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
