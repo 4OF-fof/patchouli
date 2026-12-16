@@ -25,16 +25,14 @@ func main() {
 		log.Printf("YouTube のプレーヤーの準備に失敗しました：%v", err)
 	}
 	mygo.App.WhenReady(func() {
-		mainWindow = mygo.NewWindow(mygo.WindowOptions{
-			Title:          "Voile",
-			Width:          1280,
-			Height:         820,
-			MinWidth:       880,
-			MinHeight:      560,
-			StateKey:       "main",
-			TitleBarStyle:  mygo.TitleBarHidden,
-			TitleBarHeight: hToolbar,
-			Content:        ui.View(a.view),
+		mainWindow = newWindow(mygo.WindowOptions{
+			Title:     "Voile",
+			Width:     1280,
+			Height:    820,
+			MinWidth:  880,
+			MinHeight: 560,
+			StateKey:  "main",
+			Content:   ui.View(a.view),
 		})
 		mainWindow.OnClose(func(*mygo.CloseEvent) { a.flushNotes() })
 		mainWindow.OnClosed(a.closeWindows)
