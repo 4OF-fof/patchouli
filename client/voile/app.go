@@ -986,7 +986,7 @@ func (a *App) relist(k listKey) {
 		var trashed []core.Trashed
 		var err error
 		if k.where.Kind == PlaceTrash {
-			err = a.call("trash.list", map[string]any{"library": k.where.Lib}, &trashed)
+			err = a.call("trash.list", map[string]any{"library": k.where.Lib, "query": strings.TrimSpace(k.query)}, &trashed)
 		} else {
 			ids, total, err = a.matched(k)
 		}

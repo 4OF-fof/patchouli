@@ -73,7 +73,7 @@ func (a *App) trashMenu(m *ui.Menu, items []*Item) {
 func (a *App) blankMenu(m *ui.Menu) {
 	w := a.where.Peek()
 	if w.Kind == PlaceTrash {
-		m.Item("すべて完全に削除…").Danger().Disabled(len(a.order.Peek()) == 0).OnClick(func() { a.askPurge(w.Lib, nil) })
+		m.Item("すべて完全に削除…").Danger().Disabled(a.query.Peek() != "" || len(a.order.Peek()) == 0).OnClick(func() { a.askPurge(w.Lib, nil) })
 		return
 	}
 	m.Item("新しいノートを作成").Shortcut(ui.Cmd, ui.KeyN).OnClick(a.createNote)

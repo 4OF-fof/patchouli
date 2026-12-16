@@ -321,8 +321,12 @@ pub const OPS: &[Op] = &[
         cli: &["trash"],
         permission: "item.read",
         reach: Reach::Library,
-        summary: "削除済みの項目の一覧を表示",
-        params: &[],
+        summary: "削除済みの項目の一覧を、削除した日時の新しい順に表示",
+        params: &[opt_arg(
+            "query",
+            Kind::Str,
+            "検索する語。#タグ・@フォルダ・.拡張子・-除く語も使えます",
+        )],
     },
     Op {
         method: "search.content",

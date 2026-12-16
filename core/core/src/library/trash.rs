@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::{
-    ID_KEY, Library, NOTE_EXT, folder, logged, meta_path, name_of, new_id, read_json, write_json,
+    ID_KEY, Library, NOTE_EXT, folder, logged, meta_path, name_of, new_id, read_file, read_json,
+    write_json,
 };
 use crate::background::{Kind, Policy, Scene};
 use crate::store;
@@ -82,6 +83,34 @@ pub struct Trashed {
     pub file: PathBuf,
     /// 削除した日時（RFC 3339）
     pub at: String,
+}
+
+/// 削除済みの項目が持つ、名前のほかに検索で探す値。
+#[derive(Default)]
+pub struct Words {
+    pub aliases: Vec<String>,
+    pub tags: Vec<String>,
+    pub memo: String,
+    /// ノートの本文
+    pub body: Option<String>,
+}
+
+impl Trashed {
+    /// 検索で探す値をファイルから読む。読めなければ空にし、名前だけで探せるようにする。
+    pub fn words(&self) -> Words {
+        match read_file(&self.file, self.note) {
+            Ok(r) => Words {
+                aliases: r.aliases.unwrap_or_default(),
+                tags: r.tags,
+                memo: r.memo,
+                body: r.body,
+            },
+            Err(e) => {
+                log::warn!("{}: {e}", self.file.display());
+                Words::default()
+            }
+        }
+    }
 }
 
 pub fn deleted_at(m: &Map<String, Value>) -> Option<&str> {

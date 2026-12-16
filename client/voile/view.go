@@ -233,13 +233,13 @@ func notice(icon *ui.SVG, head, body, action string, fn func()) {
 func (a *App) emptyList(of gridOf) {
 	w := of.where
 	switch {
-	case w.Kind == PlaceTrash:
+	case w.Kind == PlaceTrash && of.query == "":
 		a.message(icTrash, "削除済みの項目はありません", "", "", nil)
 	case w.Kind == PlaceSmart && of.query == "" && a.draft.Peek() != nil:
 		a.message(icSmart, "条件に合う項目がありません", "", "条件の変更を元に戻す", func() { a.draft.Set(nil) })
 	case w.Kind == PlaceSmart && of.query == "":
 		a.message(icSmart, "条件に合う項目がありません", "", "条件を編集", a.editSmartHere)
-	case w.Kind != PlaceSmart && of.filter != nil:
+	case w.Kind != PlaceSmart && w.Kind != PlaceTrash && of.filter != nil:
 		a.message(icFilter, "条件に合う項目がありません", "", "フィルタを解除", a.clearFilter)
 	case of.near != nil:
 		a.message(icSpark, "内容が近い項目がありません", "", "", nil)

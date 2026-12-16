@@ -504,6 +504,9 @@ fn show(op: &Op, p: &Value, v: &Value) {
     let ids = strs(p, "ids").len();
     match (op.method, v) {
         ("items.delete", _) => println!("{ids} 件を削除済みに移しました"),
+        ("trash.list", Value::Array(a)) if a.is_empty() && !str_of(p, "query").is_empty() => {
+            println!("一致する項目がありません");
+        }
         ("trash.list", Value::Array(a)) if a.is_empty() => println!("削除済みの項目はありません"),
         ("trash.list", Value::Array(a)) => {
             for t in a {

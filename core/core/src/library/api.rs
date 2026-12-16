@@ -1026,8 +1026,17 @@ pub fn delete_items(core: &Core, ids: Vec<String>) -> Result<Vec<Deleted>, Strin
     Ok(done)
 }
 
-pub fn trash_list(core: &Core) -> Result<Vec<Trashed>, String> {
-    trash::list(&*with(core.current(), |l| Ok(l.cache()))?)
+/// 削除済みを、削除した日時の新しい順に返す。query があれば、検索バーと同じ当たりで絞る。
+pub fn trash_list(core: &Core, query: &str) -> Result<Vec<Trashed>, String> {
+    let (index, cache, plugins) = with_session(core.current(), |s| {
+        Ok((Arc::clone(&s.search), s.lib.cache(), Arc::clone(&s.plugins)))
+    })?;
+    let mut list = trash::list(&cache)?;
+    if !query.trim().is_empty() {
+        let hits = search::search_trash(&index, &cache, &plugins, query, &list)?;
+        list.retain(|t| hits.contains(&t.id));
+    }
+    Ok(list)
 }
 
 /// 削除済みから戻し、画面に知らせる。戻せなかったものがあれば、ほかを戻してから失敗にする。

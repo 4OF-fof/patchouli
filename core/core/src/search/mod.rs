@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::cache::{Cache, Row};
 use crate::library::text;
+use crate::library::trash::Trashed;
 use crate::ops::Refs;
 use crate::plugin::Registry;
 
@@ -33,7 +34,23 @@ struct Doc {
     f: Folded,
 }
 
+impl Doc {
+    fn folded(self) -> Doc {
+        let f = Folded {
+            name: fold(&self.name),
+            aliases: self.aliases.iter().map(|a| fold(a)).collect(),
+            tags: self.tags.iter().map(|t| fold(t)).collect(),
+            memo: fold(&self.memo),
+            body: fold(&self.plain),
+            ext: fold(&self.ext),
+            inspect: self.inspect.iter().map(|(_, t)| fold(t)).collect(),
+        };
+        Doc { f, ..self }
+    }
+}
+
 /// 探す欄をそろえたもの。
+#[derive(Default)]
 struct Folded {
     name: String,
     aliases: Vec<String>,
@@ -48,33 +65,36 @@ type Texts = HashMap<String, Vec<(String, String)>>;
 
 fn doc_of(r: Row, texts: &mut Texts) -> (String, Doc) {
     let it = r.item;
-    let plain = it.body.as_deref().map(text::plain_text).unwrap_or_default();
-    let aliases = it.aliases.unwrap_or_default();
-    let inspect = texts.remove(&it.id).unwrap_or_default();
-    let f = Folded {
-        name: fold(&it.name),
-        aliases: aliases.iter().map(|a| fold(a)).collect(),
-        tags: it.tags.iter().map(|t| fold(t)).collect(),
-        memo: fold(&it.memo),
-        body: fold(&plain),
-        ext: fold(&it.ext),
-        inspect: inspect.iter().map(|(_, t)| fold(t)).collect(),
+    let doc = Doc {
+        note: it.note,
+        name: it.name,
+        aliases: it.aliases.unwrap_or_default(),
+        tags: it.tags,
+        memo: it.memo,
+        plain: it.body.as_deref().map(text::plain_text).unwrap_or_default(),
+        folder: it.folder,
+        ext: it.ext,
+        inspect: texts.remove(&it.id).unwrap_or_default(),
+        f: Folded::default(),
     };
-    (
-        it.id,
-        Doc {
-            note: it.note,
-            name: it.name,
-            aliases,
-            tags: it.tags,
-            memo: it.memo,
-            plain,
-            folder: it.folder,
-            ext: it.ext,
-            inspect,
-            f,
-        },
-    )
+    (it.id, doc.folded())
+}
+
+fn trashed_doc(t: &Trashed) -> Doc {
+    let w = t.words();
+    Doc {
+        note: t.note,
+        name: t.name.clone(),
+        aliases: w.aliases,
+        tags: w.tags,
+        memo: w.memo,
+        plain: w.body.as_deref().map(text::plain_text).unwrap_or_default(),
+        folder: t.parent.clone(),
+        ext: t.ext.clone(),
+        inspect: Vec::new(),
+        f: Folded::default(),
+    }
+    .folded()
 }
 
 /// 開いているライブラリの検索の索引。
@@ -82,6 +102,8 @@ fn doc_of(r: Row, texts: &mut Texts) -> (String, Doc) {
 pub struct Index {
     generation: Option<u64>,
     docs: HashMap<String, Doc>,
+    /// 削除済みの項目。写しに値が残らないので、探すときにファイルから読み、同じものは使い回す。
+    trash: HashMap<String, (Trashed, Doc)>,
 }
 
 pub type Shared = Arc<Mutex<Index>>;
@@ -114,6 +136,17 @@ impl Index {
         }
         self.generation = Some(now);
         Ok(())
+    }
+
+    fn refresh_trash(&mut self, list: &[Trashed]) {
+        let mut was = std::mem::take(&mut self.trash);
+        for t in list {
+            let doc = match was.remove(&t.id) {
+                Some((old, doc)) if old == *t => doc,
+                _ => trashed_doc(t),
+            };
+            self.trash.insert(t.id.clone(), (t.clone(), doc));
+        }
     }
 }
 
@@ -300,6 +333,31 @@ pub fn search(
 ) -> Result<Vec<Hit>, String> {
     let mut index = index.lock().unwrap_or_else(PoisonError::into_inner);
     index.refresh(cache)?;
+    find(index.docs.iter(), cache, plugins, q, chips)
+}
+
+/// 削除済みの list から、search と同じ当たりで探し、当たったものの ID を返す。
+pub fn search_trash(
+    index: &Shared,
+    cache: &Cache,
+    plugins: &Registry,
+    q: &str,
+    list: &[Trashed],
+) -> Result<HashSet<String>, String> {
+    let mut index = index.lock().unwrap_or_else(PoisonError::into_inner);
+    index.refresh_trash(list);
+    let docs = index.trash.iter().map(|(id, (_, d))| (id, d));
+    let hits = find(docs, cache, plugins, q, &[])?;
+    Ok(hits.into_iter().map(|h| h.id).collect())
+}
+
+fn find<'a>(
+    docs: impl Iterator<Item = (&'a String, &'a Doc)>,
+    cache: &Cache,
+    plugins: &Registry,
+    q: &str,
+    chips: &[Chip],
+) -> Result<Vec<Hit>, String> {
     let q: Query = parse_query(q);
     let mark_terms = q.mark_terms();
     let folders = cache.folders()?;
@@ -347,7 +405,7 @@ pub fn search(
         })
         .collect();
     let mut found = Vec::new();
-    for (id, d) in &index.docs {
+    for (id, d) in docs {
         let place = d.folder.as_deref().and_then(|fid| places.get(fid));
         let place_f = place.map_or("", |p| p.1.as_str());
         let chip_ok = chips.iter().all(|c| match c {
