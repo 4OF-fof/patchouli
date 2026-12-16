@@ -500,7 +500,7 @@ func (a *App) tile(it *Item) {
 		ui.Dynamic(func() {
 			d := it.Data.Get()
 			k := kindOf(d)
-			ui.Icon(kindIcon(k)).Style(s.FontSize(20), s.TextColor(cMuted))
+			ui.Icon(kindIcon(k)).Style(s.AlignSelf(s.Start), s.FontSize(20), s.TextColor(cMuted))
 			if k == KindNote && d.Excerpt != "" {
 				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
 					ui.Text(d.Excerpt).Style(s.NoShrink(true), s.FontSize(fsMeta), s.TextColor(cInk3), s.LineHeight(1.5))
