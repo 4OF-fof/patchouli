@@ -76,6 +76,7 @@ func (a *App) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyComma, func() { a.settingsOpen.Set(true) })
 	ui.Shortcut(ui.Cmd, ui.KeyZ, a.undo)
 	ui.Shortcut(ui.Cmd, ui.KeyN, a.createNote)
+	ui.Shortcut(ui.Cmd|ui.Shift, ui.KeyN, a.newFolderHere)
 	ui.Shortcut(ui.Cmd, ui.KeyO, a.pickImport)
 	ui.Shortcut(ui.Cmd, ui.KeyB, a.toggleSidebar)
 	travelKeys(a.travel)
@@ -232,6 +233,8 @@ func (a *App) emptyList(of gridOf) {
 		a.message(icSearch, "一致する項目がありません", "「"+of.query+"」に一致する項目がありません。", "", nil)
 	case w.Kind == PlaceUnsorted:
 		a.message(icInbox, "未整理の項目はありません", "フォルダにもタグにも入っていない項目がここに表示されます。", "", nil)
+	case w.Kind == PlaceRecent:
+		a.message(icClock, "最近の項目はありません", "この 7 日に追加または更新した項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceFolder:
 		a.message(icFolder, "このフォルダは空です", "ファイルをドラッグして追加できます。", "", nil)
 	default:

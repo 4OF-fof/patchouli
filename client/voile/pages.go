@@ -112,9 +112,11 @@ func (a *App) foldersPage(l *Lib, live func() bool) {
 	})
 	ask := a.thumbAsker()
 	els := map[string]ui.Element{}
-	ui.Column().Style(paneStill).Children(func() {
+	ui.Column().Style(paneStill).ContextMenu(func(m *ui.Menu) {
+		m.Item("新しいフォルダを作成…").Shortcut(ui.Cmd|ui.Shift, ui.KeyN).OnClick(a.newFolderHere)
+	}).Children(func() {
 		ui.Show(func() bool { return len(cards.Get()) == 0 }, func() {
-			a.message(icFolder, "フォルダはまだありません", "", "", nil)
+			a.message(icFolder, "フォルダはまだありません", "", "新しいフォルダを作成", a.newFolderHere)
 		}, func() {
 			list := ui.List(func() []cardRow { return lay.Get().rows }, func(r cardRow) string { return r.key }, func(r cardRow, _ ui.ListRow) {
 				if r.pad {
@@ -147,10 +149,7 @@ func (a *App) folderCardView(l *Lib, c folderCard, ask func(*Item)) ui.Element {
 	card := ui.Column().Style(cardBox, moveFrom(folderKey(c.F.ID))).
 		Group().Label(c.F.Name).
 		OnClick(func() { a.choose(w) }).
-		ContextMenu(func(m *ui.Menu) {
-			m.Item("開く").OnClick(func() { a.choose(w) })
-			a.pinMenuItem(m, Pin{Kind: PlaceFolder, ID: c.F.ID})
-		})
+		ContextMenu(a.placeMenu(w))
 	a.folderDrop(card, l.ID, c.F.ID, over)
 	card.Children(func() {
 		a.cover(c.Covers, ask).Style(s.When(over, cardDrop))
@@ -421,10 +420,7 @@ func (a *App) tagCell(l *Lib, x tagIndex, letter, t string, open *ui.Signal[tagO
 		OnClick(func() {
 			a.choose(w)
 		}).
-		ContextMenu(func(m *ui.Menu) {
-			m.Item("開く").OnClick(func() { a.choose(w) })
-			a.pinMenuItem(m, Pin{Kind: PlaceTag, ID: t})
-		}).
+		ContextMenu(a.placeMenu(w)).
 		Children(func() {
 			if kids {
 				twist(on, kidTags, toggle)

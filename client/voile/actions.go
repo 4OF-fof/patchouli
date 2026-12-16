@@ -357,16 +357,29 @@ func (a *App) createFolder(lib, parent, name string, done func(id string)) {
 		err := a.call("folders.create", withFolder(map[string]any{"library": lib, "name": name}, parent), &f)
 		a.post(func() {
 			a.fail("フォルダの作成に失敗しました", err)
+			if err == nil {
+				// 作ったあとに入れた項目は残す
+				a.pushUndo(lib, func() error {
+					return a.call("folders.delete", map[string]any{"library": lib, "id": f.ID, "contents": "keep"}, nil)
+				})
+			}
 			done(f.ID)
 		})
 	}()
 }
 
 func (a *App) renameFolder(lib, id, name string, done func(ok bool)) {
+	old := a.folderName(lib, id)
+	rename := func(name string) error {
+		return a.call("folders.rename", map[string]any{"library": lib, "id": id, "name": name}, nil)
+	}
 	go func() {
-		err := a.call("folders.rename", map[string]any{"library": lib, "id": id, "name": name}, nil)
+		err := rename(name)
 		a.post(func() {
 			a.fail("フォルダの名前の変更に失敗しました", err)
+			if err == nil {
+				a.pushUndo(lib, func() error { return rename(old) })
+			}
 			done(err == nil)
 		})
 	}()

@@ -13,8 +13,9 @@ type Pin struct {
 	ID   string    `json:"id"`
 }
 
-func (a *App) setPins(p []Pin) {
-	lib := a.where.Peek().Lib
+func (a *App) setPins(p []Pin) { a.setPinsOf(a.where.Peek().Lib, p) }
+
+func (a *App) setPinsOf(lib string, p []Pin) {
 	if lib == "" {
 		return
 	}
@@ -26,7 +27,9 @@ func (a *App) setPins(p []Pin) {
 	} else {
 		a.state.Pins[lib] = p
 	}
-	a.pins.Set(p)
+	if a.where.Peek().Lib == lib {
+		a.pins.Set(p)
+	}
 	a.persist()
 }
 
@@ -123,7 +126,7 @@ func (a *App) pinRowView(l *Lib, r pinRow) {
 	over := ui.NewSignal(false)
 	row := ui.Row().Style(sideRow, popIn, s.When(on, sideRowOn), s.When(over, dropRow)).Label(r.Name).
 		OnClick(func() { a.choose(w) }).
-		ContextMenu(func(m *ui.Menu) { m.Item("ピン留めを外す").OnClick(func() { a.togglePin(r.Pin) }) })
+		ContextMenu(a.placeMenu(w))
 	icon := icTag
 	if r.Kind == PlaceFolder {
 		icon = icFolder

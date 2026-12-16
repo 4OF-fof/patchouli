@@ -275,6 +275,7 @@ type PlaceKind string
 const (
 	PlaceAll      PlaceKind = "all"
 	PlaceUnsorted PlaceKind = "unsorted"
+	PlaceRecent   PlaceKind = "recent"
 	PlaceTrash    PlaceKind = "trash"
 	PlaceFolder   PlaceKind = "folder"
 	PlaceTag      PlaceKind = "tag"
@@ -729,11 +730,13 @@ func (a *App) loadLib(l *Lib) {
 			for _, it := range l.items {
 				l.addTags(it.Data.Peek().Tags, 1)
 			}
+			was := l.folders
 			l.folders = snap.Folders
 			l.setFolders()
 			l.Orphans.Set(snap.Orphans)
 			l.Count.Set(len(l.items))
 			l.Loaded.Set(true)
+			a.leaveGone(l, was)
 			l.Changed.Set(l.Changed.Peek() + 1)
 			go a.refreshTrash(id)
 			go a.refreshSide(id)
@@ -791,6 +794,8 @@ func conditionOf(w Where, f *Filter) map[string]any {
 	switch w.Kind {
 	case PlaceUnsorted:
 		rules = append(rules, map[string]any{"field": "state", "op": "any", "values": []string{"unsorted"}})
+	case PlaceRecent:
+		rules = append(rules, map[string]any{"field": "age", "op": "any", "values": []string{"week"}})
 	case PlaceFolder:
 		rules = append(rules, map[string]any{"field": "folder", "op": "any", "values": []string{w.ID}})
 	case PlaceTag:
@@ -820,7 +825,12 @@ type listKey struct {
 // matched は k に当てはまる項目の ID を一覧の順でコアに問い合わせる。total はフィルタをかける前の件数。
 func (a *App) matched(k listKey) (ids []string, total int, err error) {
 	match := func(w Where, f *Filter) (out []string, err error) {
-		err = a.call("items.match", a.withToday(map[string]any{"library": k.where.Lib, "condition": conditionOf(w, f), "sort": k.sort}), &out)
+		p := a.withToday(map[string]any{"library": k.where.Lib, "condition": conditionOf(w, f), "sort": k.sort})
+		if w.Kind == PlaceRecent {
+			// コアの week は月曜からの今週なので、今日を日曜として渡し、今日を含む 7 日にする
+			p["today"].(map[string]any)["weekday"] = int(time.Sunday)
+		}
+		err = a.call("items.match", p, &out)
 		return
 	}
 	if strings.TrimSpace(k.query) == "" {
@@ -1040,10 +1050,12 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 			a.prunePicks()
 		}
 	}
+	was := l.folders
 	if ch.Folders != nil {
 		l.folders = ch.Folders
 	}
 	l.setFolders()
+	a.leaveGone(l, was)
 	l.Count.Set(len(l.items))
 	if l.refresh != nil {
 		l.refresh()

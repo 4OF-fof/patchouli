@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strconv"
@@ -11,7 +12,39 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-type moveReq struct{ items []*Item }
+// moveReq は移動先のフォルダを選ぶダイアログ。項目とフォルダの移動で使う。
+type moveReq struct {
+	lib, title string
+	// at は今入っているフォルダ。ばらばらなら空
+	at string
+	// root はいちばん外側の行の名前
+	root string
+	// except は移動するフォルダ。その中も含めて移動先に出さない
+	except string
+	run    func(folder string)
+}
+
+// folders は移動先にできるフォルダ。except の中のフォルダは、外側がないので木をたどっても出てこない。
+func (r *moveReq) folders(l *Lib) []Folder {
+	all := l.Folders.Get()
+	if r.except == "" {
+		return all
+	}
+	return slices.DeleteFunc(slices.Clone(all), func(f Folder) bool { return f.ID == r.except })
+}
+
+// nameReq は名前を 1 つ入力するダイアログ。check は入力した名前の補足とボタンの文字を決める。
+type nameReq struct {
+	title, label, value string
+	check               func(name string) nameCheck
+	run                 func(name string)
+}
+
+// nameCheck の bad は、その名前では進められないか。
+type nameCheck struct {
+	note, ok string
+	bad      bool
+}
 
 type renameReq struct{ items []*Item }
 
@@ -25,7 +58,9 @@ type dialogs struct {
 	alertCancel func()
 
 	move   *ui.Signal[*moveReq]
+	name   *ui.Signal[*nameReq]
 	rename *ui.Signal[*renameReq]
+	merge  *ui.Signal[*mergeReq]
 }
 
 func newDialogs() *dialogs {
@@ -35,7 +70,9 @@ func newDialogs() *dialogs {
 		alertText:  ui.NewSignal(""),
 		alertOK:    ui.NewSignal(""),
 		move:       ui.NewSignal[*moveReq](nil),
+		name:       ui.NewSignal[*nameReq](nil),
 		rename:     ui.NewSignal[*renameReq](nil),
+		merge:      ui.NewSignal[*mergeReq](nil),
 	}
 }
 
@@ -51,18 +88,14 @@ var (
 	checkBoxOn = s.Of(s.Background(cAccent), s.BorderColor(cAccent))
 )
 
-// dialogsView は確かめ・移動・名前の変更のダイアログを置く。
+// dialogsView は確かめ・移動・名前の変更・タグの統合のダイアログを置く。
 func (a *App) dialogsView() {
 	d := a.dlg
 	a.confirmDialog()
 	ui.DialogFor(d.move, func(r *moveReq, panel ui.Element) { a.moveDialog(r, panel) })
-	ui.DialogFor(d.rename, func(r *renameReq, panel ui.Element) {
-		if len(r.items) == 1 {
-			a.renameDialog(r.items[0], panel)
-		} else {
-			a.batchRenameDialog(r.items, panel)
-		}
-	})
+	ui.DialogFor(d.name, func(r *nameReq, panel ui.Element) { a.nameDialog(r, panel) })
+	ui.DialogFor(d.rename, func(r *renameReq, panel ui.Element) { a.batchRenameDialog(r.items, panel) })
+	ui.DialogFor(d.merge, func(r *mergeReq, panel ui.Element) { a.mergeDialog(r, panel) })
 }
 
 func (a *App) alert(title, text, ok string, run func()) {
@@ -111,27 +144,43 @@ func (a *App) askPurgeSame(names []string, then func()) {
 
 func (a *App) openMove(items []*Item) {
 	items = slices.DeleteFunc(slices.Clone(items), func(it *Item) bool { return it.Trashed })
-	if len(items) > 0 {
-		a.dlg.move.Set(&moveReq{items: items})
+	if len(items) == 0 {
+		return
 	}
+	at := items[0].Data.Peek().Folder
+	if slices.ContainsFunc(items, func(it *Item) bool { return it.Data.Peek().Folder != at }) {
+		at = ""
+	}
+	a.dlg.move.Set(&moveReq{lib: items[0].Lib, title: nameOrCount(items) + "をフォルダへ移動", at: at, root: "フォルダなし",
+		run: func(folder string) { a.moveItems(items, folder) }})
 }
 
 func (a *App) openRename(items []*Item) {
 	items = slices.DeleteFunc(slices.Clone(items), func(it *Item) bool { return it.Trashed })
-	if len(items) > 0 {
-		a.dlg.rename.Set(&renameReq{items: items})
+	if len(items) == 0 {
+		return
 	}
+	if len(items) > 1 {
+		a.dlg.rename.Set(&renameReq{items: items})
+		return
+	}
+	d, note := items[0].Data.Peek(), ""
+	if d.Ext != "" && !d.Note {
+		note = "拡張子（." + d.Ext + "）は変わりません。"
+	}
+	a.dlg.name.Set(&nameReq{title: "名前を変更", label: "名前", value: d.Name,
+		check: func(string) nameCheck { return nameCheck{note: note, ok: "変更"} },
+		run:   func(name string) { a.renameItems(items, []string{name}) }})
 }
 
 const noTarget = "\x00"
 
 func (a *App) moveDialog(r *moveReq, panel ui.Element) {
-	lib := r.items[0].Lib
+	lib, title := r.lib, r.title
 	l := a.lib(lib)
 	if l == nil {
 		return
 	}
-	title := nameOrCount(r.items) + "をフォルダへ移動"
 	panel.Label(title).Style(dlgPanel, s.Width(440))
 	query := ui.NewSignal("")
 	target := ui.NewSignal(noTarget)
@@ -139,7 +188,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 	run := func() {
 		if t := target.Peek(); t != noTarget {
 			close()
-			a.moveItems(r.items, t)
+			r.run(t)
 		}
 	}
 	words := func() string { return searchWords(query) }
@@ -149,14 +198,14 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			return nil
 		}
 		var out []Folder
-		for _, fr := range folderTree(l.Folders.Get(), nil) {
+		for _, fr := range folderTree(r.folders(l), nil) {
 			if strings.Contains(strings.ToLower(fr.F.Name), q) {
 				out = append(out, fr.F)
 			}
 		}
 		return out
 	}, nil)
-	tree := a.newMoveTree(l, r.items, target, run)
+	tree := a.newMoveTree(l, r, target, run)
 	// 探して選んだフォルダも、木に戻ったときに見えるようにする
 	ui.Watch(words, func(q, _ string) {
 		if q == "" {
@@ -198,7 +247,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 	}, func() {
 		ui.ScrollView().Style(s.Height(moveListH), moveEdge).Children(func() {
 			ui.Column().Style(moveRoom).Children(func() {
-				targetRow(target, targetOf{name: func() string { return "フォルダなし" }, icon: icGrid, mark: noTwist}, run)
+				targetRow(target, targetOf{name: func() string { return r.root }, icon: icGrid, mark: noTwist}, run)
 				tree.rows("", 0)
 			})
 		})
@@ -217,7 +266,7 @@ func (a *App) moveDialog(r *moveReq, panel ui.Element) {
 			case noTarget:
 				return "移動"
 			case "":
-				return "フォルダなしに移動"
+				return r.root + "に移動"
 			}
 			return "「" + shorten(tree.name(t), 15) + "」に移動"
 		}).Disabled(func() bool { return target.Get() == noTarget }).OnClick(run).Style(s.NoShrink(true), oneLine)
@@ -244,7 +293,7 @@ const moveListH = 300
 // 移動先の行の地は見出しより 8 だけ左右へ広げる
 var (
 	moveEdge = s.Margin(0, -padDialog, 0, -8)
-	moveRoom = s.Padding(0, padDialog-8, 0, 8)
+	moveRoom = s.Padding(0, padDialog-8, 0, 0)
 )
 
 // targetOf は移動先の行。mark は行の頭に置くもので、検索の結果では nil。title は名前の代わりに置くもので、なければ name を出す。
@@ -315,20 +364,17 @@ type naming struct {
 	typing   bool
 }
 
-func (a *App) newMoveTree(l *Lib, items []*Item, target *ui.Signal[string], run func()) *moveTree {
+func (a *App) newMoveTree(l *Lib, r *moveReq, target *ui.Signal[string], run func()) *moveTree {
 	t := &moveTree{a: a, lib: l.ID, target: target, naming: ui.NewSignal(naming{}), run: run, els: map[string]ui.Element{}}
 	t.index = ui.NewMemoFunc(func() folderIndex {
-		x := folderIndex{kids: map[string][]string{}, byID: byFolderID(l.Folders.Get())}
-		for _, f := range l.Folders.Get() {
+		all := r.folders(l)
+		x := folderIndex{kids: map[string][]string{}, byID: byFolderID(all)}
+		for _, f := range all {
 			x.kids[f.Parent] = append(x.kids[f.Parent], f.ID)
 		}
 		return x
 	}, nil)
-	at := items[0].Data.Peek().Folder
-	if slices.ContainsFunc(items, func(it *Item) bool { return it.Data.Peek().Folder != at }) {
-		at = ""
-	}
-	t.open = a.openRows("move/"+l.ID, t.outer(at))
+	t.open = a.openRows("move/"+l.ID, t.outer(r.at))
 	return t
 }
 
@@ -461,25 +507,38 @@ func folderTree(folders []Folder, open map[string]bool) []folderRow {
 	return out
 }
 
-func (a *App) renameDialog(it *Item, panel ui.Element) {
-	panel.Label("名前を変更").Style(dlgPanel, s.Width(400))
-	name := ui.NewSignal(it.Data.Peek().Name)
-	close := func() { a.dlg.rename.Set(nil) }
+func (a *App) nameDialog(r *nameReq, panel ui.Element) {
+	panel.Label(r.title).Style(dlgPanel, s.Width(400))
+	name := ui.NewSignal(r.value)
+	now := ui.NewMemo(func() nameCheck {
+		v := strings.TrimSpace(name.Get())
+		c := r.check(v)
+		c.bad = c.bad || v == ""
+		return c
+	})
+	close := func() { a.dlg.name.Set(nil) }
 	run := func() {
-		close()
-		a.renameItems([]*Item{it}, []string{name.Peek()})
+		if !now.Peek().bad {
+			close()
+			r.run(strings.TrimSpace(name.Peek()))
+		}
 	}
-	ui.Text("名前を変更").Style(dlgTitle)
+	ui.Text(r.title).Style(dlgTitle, s.LineHeight(1.5))
 	in := ui.TextInput(name).OnSubmit(run)
-	in.Label("名前").Style(s.Height(hControl), s.FontSize(fsControl))
+	in.Label(r.label).Style(s.Height(hControl), s.FontSize(fsControl))
 	in.SetTextSelection(0, len([]rune(name.Peek())))
 	in.Focus()
-	if ext := it.Data.Peek().Ext; ext != "" && !it.Data.Peek().Note {
-		ui.Text("拡張子（."+ext+"）は変わりません。").Style(s.FontSize(fsMeta), s.TextColor(cMuted))
-	}
+	ui.Show(func() bool { return now.Get().note != "" }, func() {
+		// 消えていくあいだは最後の文字のまま出す
+		note := now.Peek().note
+		ui.Text(func() string {
+			note = cmp.Or(now.Get().note, note)
+			return note
+		}).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.LineHeight(1.6), foldIn)
+	})
 	ui.Row().Style(dlgFoot).Children(func() {
 		ui.Button("キャンセル").OnClick(close)
-		ui.PrimaryButton("変更").Disabled(func() bool { return strings.TrimSpace(name.Get()) == "" }).OnClick(run)
+		ui.PrimaryButton(func() string { return now.Get().ok }).Disabled(func() bool { return now.Get().bad }).OnClick(run)
 	})
 }
 

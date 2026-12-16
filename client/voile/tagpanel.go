@@ -126,15 +126,19 @@ func (a *App) suggested(items []*Item, has func(tag string) bool) *ui.Memo[[]tal
 
 // useTags は lib で付けたタグを、最近使用したタグの先頭に置く。
 func (a *App) useTags(lib string, tags []string) {
+	list := slices.Clone(a.recents.Peek()[lib])
+	for _, t := range tags {
+		list = append([]string{t}, slices.DeleteFunc(list, func(o string) bool { return o == t })...)
+	}
+	a.setRecents(lib, list[:min(len(list), recentKept)])
+}
+
+func (a *App) setRecents(lib string, list []string) {
 	all := maps.Clone(a.recents.Peek())
 	if all == nil {
 		all = map[string][]string{}
 	}
-	list := slices.Clone(all[lib])
-	for _, t := range tags {
-		list = append([]string{t}, slices.DeleteFunc(list, func(o string) bool { return o == t })...)
-	}
-	all[lib] = list[:min(len(list), recentKept)]
+	all[lib] = list
 	a.recents.Set(all)
 	a.persist()
 }
@@ -240,32 +244,39 @@ func (a *App) tagSide(l *Lib, items []*Item, own *ui.Memo[[]tally], have *ui.Mem
 	})
 }
 
+// tagPicks は first と now のタグのうち skip でないものを、first の数の多い順に並べた候補。
+func tagPicks(first, now map[string]int, skip func(tag string) bool) pickTree {
+	var nodes []treeNode
+	add := func(t string) {
+		if skip(t) {
+			return
+		}
+		up, leaf := splitTag(t)
+		if up == "" {
+			up = treeTop
+		}
+		nodes = append(nodes, treeNode{value: t, up: up, label: leaf, path: t, n: now[t]})
+	}
+	for t := range first {
+		add(t)
+	}
+	for t := range now {
+		if _, ok := first[t]; !ok {
+			add(t)
+		}
+	}
+	slices.SortFunc(nodes, func(p, q treeNode) int {
+		return cmp.Or(cmp.Compare(first[q.value], first[p.value]), cmp.Compare(p.path, q.path))
+	})
+	return newPickTree(nodes)
+}
+
 // tagTree はすべてのタグの階層。押すたびに、すべてに追加とすべてから削除を切り替える。
 func (a *App) tagTree(l *Lib, items []*Item, own *ui.Memo[[]tally], have *ui.Memo[map[string]int]) {
 	// 選ぶたびに数が変わっても行が動かないよう、開いたときの数の順に並べ、付いた項目がなくなったタグも残す
 	first := maps.Clone(l.tagN)
 	tree := ui.NewMemoFunc(func() pickTree {
-		now := l.tagCounts()
-		var nodes []treeNode
-		add := func(t string) {
-			up, leaf := splitTag(t)
-			if up == "" {
-				up = treeTop
-			}
-			nodes = append(nodes, treeNode{value: t, up: up, label: leaf, path: t, n: now[t]})
-		}
-		for t := range first {
-			add(t)
-		}
-		for t := range now {
-			if _, ok := first[t]; !ok {
-				add(t)
-			}
-		}
-		slices.SortFunc(nodes, func(p, q treeNode) int {
-			return cmp.Or(cmp.Compare(first[q.value], first[p.value]), cmp.Compare(p.path, q.path))
-		})
-		return newPickTree(nodes)
+		return tagPicks(first, l.tagCounts(), func(string) bool { return false })
 	}, nil)
 	open := a.openRows("tags/"+l.ID, nil)
 	ui.WatchFunc(own.Get, func(now, prev []tally) {

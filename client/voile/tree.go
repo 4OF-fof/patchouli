@@ -181,12 +181,13 @@ func searchWords(q *ui.Signal[string]) string {
 	return strings.ToLower(strings.TrimSpace(q.Get()))
 }
 
-// treeView は候補を階層のまま並べ、続けて選べる一覧。kids は子の呼び名。
+// treeView は候補を階層のまま並べた一覧。kids は子の呼び名。続けて選べる一覧は mark で行に印を付け、1 つだけ選ぶ一覧は one で選んでいる候補を返す。
 type treeView struct {
 	rows *ui.Memo[[]treeRow]
 	open *openRows
 	kids string
 	mark func(v string) checked
+	one  func() string
 	note func(v string) string
 	pick func(v string)
 }
@@ -201,12 +202,20 @@ var treeIn = s.Of(ui.Animate(&ui.Transition{Animation: springLift, Colors: true,
 // list は一覧。行の右には、スクロールバーの場所として room を空ける。
 func (v treeView) list(room float32) *ui.ListElement[treeRow, string] {
 	return ui.List(v.rows.Get, func(r treeRow) string { return r.value }, func(r treeRow, _ ui.ListRow) {
-		state := func() checked { return v.mark(r.value) }
+		state := func() checked {
+			if v.one == nil {
+				return v.mark(r.value)
+			}
+			if v.one() == r.value {
+				return checkOn
+			}
+			return checkNone
+		}
 		left := float32(8)
 		if r.deep {
 			left = float32(6 + r.depth*14)
 		}
-		ui.Row().Style(pickRow, treeIn, s.Padding(0, 8, 0, left)).Label(r.path).
+		ui.Row().Style(pickRow, treeIn, s.Padding(0, 8, 0, left), s.When(func() bool { return v.one != nil && state() == checkOn }, sideRowOn)).Label(r.path).
 			Checked(func() bool { return state() == checkOn }).OnClick(func() { v.pick(r.value) }).Children(func() {
 			switch {
 			case r.kids:
@@ -214,7 +223,9 @@ func (v treeView) list(room float32) *ui.ListElement[treeRow, string] {
 			case r.deep:
 				noTwist()
 			}
-			checkMark(state)
+			if v.one == nil {
+				checkMark(state)
+			}
 			ui.Text(r.label).Style(s.Grow(1), s.MinWidth(0), oneLine)
 			ui.Text(func() string { return v.note(r.value) }).Style(sideCount)
 		})

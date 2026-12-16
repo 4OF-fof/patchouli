@@ -77,6 +77,7 @@ func (a *App) blankMenu(m *ui.Menu) {
 		return
 	}
 	m.Item("新しいノートを作成").Shortcut(ui.Cmd, ui.KeyN).OnClick(a.createNote)
+	m.Item("新しいフォルダを作成…").Shortcut(ui.Cmd|ui.Shift, ui.KeyN).OnClick(a.newFolderHere)
 	m.Item("取り込む…").Shortcut(ui.Cmd, ui.KeyO).OnClick(a.pickImport)
 	m.Item("貼り付け").Shortcut(ui.Cmd, ui.KeyV).OnClick(a.paste)
 	m.Separator()

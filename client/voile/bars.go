@@ -30,6 +30,8 @@ func (a *App) placeTitle(w Where) (title, crumb string) {
 	switch w.Kind {
 	case PlaceUnsorted:
 		return "未整理", lib
+	case PlaceRecent:
+		return "最近", lib
 	case PlaceTrash:
 		return "削除済み", lib
 	case PlaceFolders:
@@ -117,6 +119,7 @@ func (a *App) headText(k headKey) {
 	}).Style(titleText, s.MinWidth(0), s.Padding(0, 4, 0, 0)).ContentTransition(swapText)
 	if !k.search && (k.where.Kind == PlaceFolder || k.where.Kind == PlaceTag) {
 		a.pinButton(Pin{Kind: k.where.Kind, ID: k.where.ID})
+		a.placeButton(k.where)
 	}
 	ui.Text(func() string {
 		t, cr := a.placeTitle(k.where)
@@ -157,6 +160,17 @@ func (a *App) headText(k headKey) {
 			})
 		})
 	})
+}
+
+// placeButton は見ているフォルダかタグのメニューのボタン。
+func (a *App) placeButton(w Where) {
+	label := "フォルダの操作"
+	if w.Kind == PlaceTag {
+		label = "タグの操作"
+	}
+	btn := ui.Box().Style(pinBox).Label(label).Tooltip(label)
+	open := dropMenu(btn, ui.SideBottom, s.Start, a.placeMenu(w))
+	btn.Style(s.When(open.Get, iconButtonOn)).Children(func() { ui.Icon(icMore).Style(s.FontSize(14)) })
 }
 
 // canSort は並び順を選べる場所か。検索の結果は当たりの強い順、削除済みは削除した順に並ぶ。
