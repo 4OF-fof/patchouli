@@ -975,7 +975,7 @@ fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         return Err("取り込むファイルかフォルダのパスを指定してください".into());
     }
     let r = import_paths(core, cur.cur, cur.root, &paths, &place(p))?;
-    if !r.folders.is_empty() {
+    if !r.folders.is_empty() || r.canceled {
         let folders = with(cur, |l| l.cache().folders())?;
         emit(
             core,
@@ -991,6 +991,7 @@ fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         "folders": r.folders.iter().map(|f| json!({ "id": f.id, "name": f.name })).collect::<Vec<_>>(),
         "skipped": r.skipped,
         "failed": r.failed,
+        "canceled": r.canceled,
     }))
 }
 

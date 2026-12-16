@@ -432,6 +432,9 @@ func (e *noteEditor) importFiles(paths []string) {
 		p["paths"] = rest
 		var r core.Imported
 		err := e.a.call("items.import", p, &r)
+		if err == nil && r.Canceled {
+			return nil, errCanceled
+		}
 		for _, it := range own {
 			r.Items = append(r.Items, it.Data.Peek())
 		}

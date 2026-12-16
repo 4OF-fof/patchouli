@@ -115,6 +115,9 @@ struct Run {
     counted: bool,
     done: usize,
     total: usize,
+    /// 容量でも数えるときの、済んだ大きさと全体の大きさ（バイト）
+    done_bytes: u64,
+    total_bytes: u64,
     /// やり直すときに使う、失敗した項目の ID
     failed: Vec<String>,
     /// 失敗した数と、最初の失敗の理由
@@ -134,6 +137,8 @@ impl Run {
             counted,
             done: 0,
             total,
+            done_bytes: 0,
+            total_bytes: 0,
             failed: Vec::new(),
             faults: 0,
             error: None,
@@ -167,6 +172,8 @@ impl Run {
             "library": self.library,
             "done": self.done,
             "total": self.total,
+            "doneBytes": self.done_bytes,
+            "totalBytes": self.total_bytes,
             "state": state,
             "error": self.error_text(),
             "at": at,
@@ -265,6 +272,27 @@ impl Task {
 
     pub fn advance(&self, n: usize) {
         self.edit(|r| r.done += n);
+    }
+
+    pub fn add_bytes(&self, n: u64) {
+        self.edit(|r| r.total_bytes += n);
+    }
+
+    pub fn advance_bytes(&self, n: u64) {
+        self.edit(|r| r.done_bytes += n);
+    }
+
+    /// 残りを途中で止められない段に入る。これより前にコアの窓から止めていたら false。
+    pub fn settle(&self) -> bool {
+        let go = with_track(|t| {
+            let r = t.runs.get_mut(&self.seq)?;
+            if !r.canceled {
+                r.stop = None;
+            }
+            Some(!r.canceled)
+        });
+        crate::news::work_changed();
+        go.unwrap_or(true)
     }
 
     /// items の数を総数に足し、1 つずつ渡す。次を取りに来たら、前のものを済んだ数に入れる。
@@ -399,18 +427,14 @@ pub fn cancel(core: &Core, id: &str) -> Result<(), String> {
     let missing = || format!("処理「{id}」はありません");
     let seq = seq_of(id).ok_or_else(missing)?;
     let (library, kind, counted, stop) = with_track(|t| {
-        let r = t.runs.get(&seq)?;
+        let r = t.runs.get_mut(&seq)?;
+        r.canceled |= r.counted && r.stop.is_some();
         Some((r.library.clone(), r.kind, r.counted, r.stop.clone()))
     })
     .ok_or_else(missing)?;
     if counted {
-        let stop = stop.ok_or("この処理は中止できません")?;
-        with_track(|t| {
-            if let Some(r) = t.runs.get_mut(&seq) {
-                r.canceled = true;
-            }
-        });
-        stop.store(true, Ordering::Relaxed);
+        stop.ok_or("この処理は中止できません")?
+            .store(true, Ordering::Relaxed);
     } else {
         if let Some(at) = core.opened(&library) {
             match kind {

@@ -29,13 +29,16 @@ pub struct Library {
 }
 
 #[derive(Clone, Default, Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Work {
     pub id: Value,
     pub kind: String,
     pub library: Option<String>,
     pub done: f64,
     pub total: f64,
+    pub done_bytes: f64,
+    /// 0 なら容量では数えない
+    pub total_bytes: f64,
     pub state: String,
     pub error: Option<String>,
     pub at: Value,
@@ -43,6 +46,16 @@ pub struct Work {
     pub cancelable: bool,
     /// 失敗したものをやり直せる
     pub retry: bool,
+}
+
+impl Work {
+    /// 済んだ割合。容量で数えるものは容量で求める。総数が分からなければ None。
+    pub fn fraction(&self) -> Option<f32> {
+        [(self.done_bytes, self.total_bytes), (self.done, self.total)]
+            .into_iter()
+            .find(|(_, total)| *total > 0.0)
+            .map(|(done, total)| (done / total) as f32)
+    }
 }
 
 #[derive(Clone, Default, Deserialize)]

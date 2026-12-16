@@ -200,8 +200,8 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.client.audit` | `{ key }` | `[{ at, library, method, ids }]` |
 | `core.asks` | | 確かめを待っているもの |
 | `core.ask.answer` | `{ id, allow, libraries?, password?, remember? }` | |
-| `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない |
-| `core.work.cancel` | `{ id }` | 実行中で `cancelable` のものを止める |
+| `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, doneBytes, totalBytes, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない。`doneBytes` と `totalBytes` は容量で数えた進み具合（バイト）で、数えない処理では `totalBytes` が 0 |
+| `core.work.cancel` | `{ id }` | 実行中で `cancelable` のものを止める。取り込みは取り込む前に戻し、`items.import` は `canceled` を `true` にして返す |
 | `core.work.retry` | `{ id }` | 履歴で `retry` のものを、失敗した項目についてやり直す |
 | `core.plugins` | | `[{ id, name, version, description, builtin, dev, enabled, settings, commands, conflicts }]`。`builtin` は組み込みのプラグインで、`core.plugin.remove` はエラーになる。`dev` は開発用のフォルダから読んだプラグインで、`core.plugin.remove` は無効にするだけになる。`commands` は使う外部ツールで `[{ name, description?, optional, path?, fixed?, version?, problem? }]`。`path` は見つかった場所、`fixed` は指定した場所、`problem` は未検出や古いバージョンの知らせ（`{ level, text }`）。`conflicts` は `[{ key, plugins, chosen }]` で、`key` は `core.plugin.choose` に渡す |
 | `core.plugin.install` | `{ zip }` | プラグイン |

@@ -235,9 +235,10 @@ type Page struct {
 }
 
 type Imported struct {
-	Items   []Item   `json:"items"`
-	Skipped int      `json:"skipped"`
-	Failed  []string `json:"failed"`
+	Items    []Item   `json:"items"`
+	Skipped  int      `json:"skipped"`
+	Failed   []string `json:"failed"`
+	Canceled bool     `json:"canceled"`
 }
 
 type Confirm struct {

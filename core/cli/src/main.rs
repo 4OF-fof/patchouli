@@ -554,6 +554,9 @@ fn show(op: &Op, p: &Value, v: &Value) {
             let total = v.get("total").and_then(Value::as_u64).unwrap_or(0);
             println!("{total} 件中 {} 件を表示", items.len());
         }
+        ("items.import", _) if v.get("canceled") == Some(&Value::Bool(true)) => {
+            println!("取り込みを中止しました");
+        }
         ("items.import", _) => {
             for it in v
                 .get("items")

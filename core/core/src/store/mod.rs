@@ -477,6 +477,16 @@ pub fn remove_file(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// 空のフォルダを消す。中に何かあれば失敗にする。
+pub fn remove_dir(path: &Path) -> io::Result<()> {
+    let Some((_, p)) = place(path)? else {
+        return fs::remove_dir(path);
+    };
+    fs::remove_dir(&p)?;
+    remove_companions(&p);
+    Ok(())
+}
+
 pub fn remove_dir_all(path: &Path) -> io::Result<()> {
     let Some((_, p)) = place(path)? else {
         return fs::remove_dir_all(path);
@@ -487,16 +497,146 @@ pub fn remove_dir_all(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// 写している途中で、新しく写した大きさを渡して呼ぶもの。false を返すと、写すのをやめて失敗にする。
+pub type Step<'a> = &'a mut dyn FnMut(u64) -> bool;
+
+fn stopped() -> io::Error {
+    io::Error::other("コピーを中止しました")
+}
+
+/// 読んだ大きさを、GAP ごとにまとめて step に渡す。
+struct Stepped<'a, R> {
+    inner: R,
+    step: Step<'a>,
+    held: u64,
+}
+
+impl<'a, R: Read> Stepped<'a, R> {
+    const GAP: u64 = 1 << 20;
+
+    fn new(inner: R, step: Step<'a>) -> Self {
+        Stepped {
+            inner,
+            step,
+            held: 0,
+        }
+    }
+}
+
+impl<R: Read> Read for Stepped<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.held += n as u64;
+        if (n == 0 || self.held >= Self::GAP) && !(self.step)(std::mem::take(&mut self.held)) {
+            return Err(stopped());
+        }
+        Ok(n)
+    }
+}
+
+/// 秘匿ライブラリの外どうしか、暗号化したままのものを写す。
+#[cfg(windows)]
+fn copy_plain(from: &Path, to: &Path, step: Step) -> io::Result<u64> {
+    use std::ffi::c_void;
+    use windows_sys::Win32::Foundation::{ERROR_REQUEST_ABORTED, HANDLE};
+    use windows_sys::Win32::Storage::FileSystem::{CopyFileExW, PROGRESS_CANCEL};
+    const PROGRESS_CONTINUE: u32 = 0;
+
+    struct State<'a> {
+        step: Step<'a>,
+        done: u64,
+    }
+    unsafe extern "system" fn moved(
+        _total: i64,
+        done: i64,
+        _stream_total: i64,
+        _stream_done: i64,
+        _stream: u32,
+        _reason: u32,
+        _from: HANDLE,
+        _to: HANDLE,
+        state: *const c_void,
+    ) -> u32 {
+        // copy_plain が終わるまで、ほかから触らない
+        let s = unsafe { &mut *state.cast_mut().cast::<State>() };
+        let done = done.cast_unsigned();
+        let n = done.saturating_sub(s.done);
+        s.done = done;
+        if (s.step)(n) {
+            PROGRESS_CONTINUE
+        } else {
+            PROGRESS_CANCEL
+        }
+    }
+
+    let (src, dest) = (verbatim(from)?, verbatim(to)?);
+    let mut state = State { step, done: 0 };
+    let ok = unsafe {
+        CopyFileExW(
+            src.as_ptr(),
+            dest.as_ptr(),
+            Some(moved),
+            (&raw mut state).cast(),
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if ok == 0 {
+        let e = io::Error::last_os_error();
+        return Err(
+            if e.raw_os_error() == Some(ERROR_REQUEST_ABORTED.cast_signed()) {
+                stopped()
+            } else {
+                e
+            },
+        );
+    }
+    Ok(state.done)
+}
+
+/// 260 文字を超えるパスも渡せる形。
+#[cfg(windows)]
+fn verbatim(path: &Path) -> io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+    let path = std::path::absolute(path)?;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+    let starts = |s: &str| wide.iter().copied().take(s.len()).eq(s.encode_utf16());
+    let (head, rest) = if starts(r"\\?\") || starts(r"\\.\") {
+        ("", &wide[..])
+    } else if starts(r"\\") {
+        (r"\\?\UNC\", &wide[2..])
+    } else {
+        (r"\\?\", &wide[..])
+    };
+    Ok(head
+        .encode_utf16()
+        .chain(rest.iter().copied())
+        .chain([0])
+        .collect())
+}
+
+/// OS の速い写し方（ブロックの共有など）を使うため、写している途中では呼ばない。
+#[cfg(not(windows))]
+fn copy_plain(from: &Path, to: &Path, step: Step) -> io::Result<u64> {
+    let n = fs::copy(from, to)?;
+    if step(n) { Ok(n) } else { Err(stopped()) }
+}
+
 /// to が秘匿ライブラリの中なら、暗号化して写す。from が中なら、復号して写す。
 pub fn copy(from: &Path, to: &Path) -> io::Result<u64> {
+    copy_with(from, to, &mut |_| true)
+}
+
+/// copy と同じで、写している途中で step を呼ぶ。失敗したときに書きかけが残っていれば、呼ぶ側が消す。
+pub fn copy_with(from: &Path, to: &Path, step: Step) -> io::Result<u64> {
     match (vault::check(from)?, vault::check(to)?) {
-        (None, None) => fs::copy(from, to),
+        (None, None) => copy_plain(from, to, step),
         (Some(a), Some(b)) if Arc::ptr_eq(&a, &b) => {
             let src = a.physical(from)?;
             let n = metadata(from)?.len();
             let dest = b.physical_for_write(to)?;
             let tmp = vault::temp_beside(&dest);
-            fs::copy(&src, &tmp)
+            copy_plain(&src, &tmp, step)
                 .and_then(|_| fs::rename(&tmp, &dest))
                 .inspect_err(|_| {
                     let _ = fs::remove_file(&tmp);
@@ -504,11 +644,11 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<u64> {
             Ok(n)
         }
         (_, Some(b)) => {
-            let src = open(from)?;
+            let src = Stepped::new(open(from)?, step);
             b.write(&b.physical_for_write(to)?, src)
         }
         (Some(_), None) => {
-            let mut src = open(from)?;
+            let mut src = Stepped::new(open(from)?, step);
             let mut out = File::create(to)?;
             io::copy(&mut src, &mut out)
         }
@@ -517,16 +657,34 @@ pub fn copy(from: &Path, to: &Path) -> io::Result<u64> {
 
 /// フォルダを中身ごと写す。
 pub fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
+    copy_dir_with(from, to, &mut |_| true)
+}
+
+/// copy_dir と同じで、写している途中で step を呼ぶ。
+pub fn copy_dir_with(from: &Path, to: &Path, step: Step) -> io::Result<()> {
     create_dir_all(to)?;
     for e in read_dir(from)? {
         let dest = to.join(&e.name);
         if e.is_dir() {
-            copy_dir(&e.path, &dest)?;
+            copy_dir_with(&e.path, &dest, step)?;
         } else {
-            copy(&e.path, &dest)?;
+            copy_with(&e.path, &dest, step)?;
         }
     }
     Ok(())
+}
+
+/// ファイルか、フォルダの中身すべての大きさ。読めないものは数えない。
+pub fn size_of(path: &Path) -> u64 {
+    if is_dir(path) {
+        read_dir(path)
+            .unwrap_or_default()
+            .iter()
+            .map(|e| size_of(&e.path))
+            .sum()
+    } else {
+        metadata(path).map_or(0, |m| m.len())
+    }
 }
 
 /// 秘匿ライブラリの内と外のあいだでは、写してから元を消す。

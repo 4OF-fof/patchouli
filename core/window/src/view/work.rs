@@ -52,7 +52,6 @@ fn title(w: &Work, core: &Core, c: &'static Colors) -> impl IntoElement {
 fn running_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>) -> AnyElement {
     let key = id_key(&w.id);
     let busy = core.busy(&format!("work:{key}:cancel"));
-    let fraction = (w.total > 0.0).then(|| (w.done / w.total) as f32);
     let id = w.id.clone();
     ui::row(c)
         .child(
@@ -68,7 +67,7 @@ fn running_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>
                         .flex()
                         .items_center()
                         .gap(theme::SPACE_12)
-                        .child(div().flex_1().child(ui::progress(fraction, c)))
+                        .child(div().flex_1().child(ui::progress(w.fraction(), c)))
                         .when(w.total > 0.0, |d| {
                             d.child(
                                 div()

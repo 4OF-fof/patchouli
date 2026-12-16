@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -140,6 +141,8 @@ pub struct Imported {
     pub folders: Vec<StoredFolder>,
     pub skipped: usize,
     pub failed: Vec<String>,
+    /// 途中で中止し、取り込む前に戻した
+    pub canceled: bool,
 }
 
 /// フォルダの中のものと、フォルダかどうか。リンク先がフォルダのシンボリックリンクは、輪になることがあるので入れない。
@@ -304,11 +307,11 @@ fn folder(path: PathBuf) -> Folder {
 }
 
 /// フォルダは中身ごと写す。
-fn copy_any(from: &Path, to: &Path) -> std::io::Result<()> {
+fn copy_any(from: &Path, to: &Path, step: store::Step) -> std::io::Result<()> {
     if store::is_dir(from) {
-        store::copy_dir(from, to)
+        store::copy_dir_with(from, to, step)
     } else {
-        store::copy(from, to).map(drop)
+        store::copy_with(from, to, step).map(drop)
     }
 }
 
@@ -320,14 +323,31 @@ fn remove_any(p: &Path) -> std::io::Result<()> {
     }
 }
 
-/// うまくいかなかったものは out.failed に入れる。
-pub fn stage(p: &mut Planned, task: &Task) -> Vec<Staged> {
+/// うまくいかなかったものは out.failed に入れる。stop が立ったら、そこまでのものを返す。
+pub fn stage(p: &mut Planned, task: &Task, stop: &AtomicBool) -> Vec<Staged> {
+    let jobs: Vec<(Job, u64)> = std::mem::take(&mut p.jobs)
+        .into_iter()
+        .map(|job| {
+            let size = store::size_of(&job.src);
+            (job, size)
+        })
+        .collect();
+    task.add_bytes(jobs.iter().map(|(_, size)| size).sum());
     let mut staged = Vec::new();
-    for job in task.steps(std::mem::take(&mut p.jobs)) {
+    for (job, mut left) in task.steps(jobs) {
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
         let tmp = job.dir.join(tmp_name(&job.src));
         writing().insert(tmp.clone());
         // フォルダの更新日時は中のものから決まるので、触らない
-        let put = copy_any(&job.src, &tmp).and_then(|()| {
+        let put = copy_any(&job.src, &tmp, &mut |n| {
+            let n = n.min(left);
+            left -= n;
+            task.advance_bytes(n);
+            !stop.load(Ordering::Relaxed)
+        })
+        .and_then(|()| {
             if store::is_dir(&tmp) {
                 Ok(())
             } else {
@@ -344,9 +364,13 @@ pub fn stage(p: &mut Planned, task: &Task) -> Vec<Staged> {
             Err(e) => {
                 let _ = remove_any(&tmp);
                 writing().remove(&tmp);
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
                 p.out.failed.push(format!("{}: {e}", job.src.display()));
             }
         }
+        task.advance_bytes(left);
     }
     staged
 }
@@ -458,6 +482,38 @@ impl Library {
         self.remember_all(&rows);
         self.reprint(p.dirs);
         Ok(out)
+    }
+
+    /// 中止した取り込みで作ったフォルダを消す。取り込む間にほかのものが入ったフォルダと、動かしたか削除したフォルダは残す。
+    pub fn undo_import(&mut self, p: Planned) -> Result<Imported, String> {
+        if p.root != self.root() {
+            return Err("取り込み中にライブラリが切り替わりました".into());
+        }
+        let mut folders = self.cache.folders()?;
+        for made in p.out.folders.iter().rev() {
+            let Some(i) = folders
+                .iter()
+                .position(|f| f.id == made.id && f.dir == made.dir)
+            else {
+                continue;
+            };
+            if store::remove_dir(&made.dir).is_err() {
+                continue;
+            }
+            let meta = meta_path(&made.dir);
+            if let Err(e) = store::remove_file(&meta) {
+                log::warn!("{}: {e}", meta.display());
+            }
+            self.mark(&made.dir);
+            self.mark(&meta);
+            folders.remove(i);
+        }
+        self.cache.replace_folders(&folders)?;
+        self.reprint(p.dirs);
+        Ok(Imported {
+            canceled: true,
+            ..Imported::default()
+        })
     }
 
     fn put_in_row(

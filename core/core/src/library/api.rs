@@ -382,8 +382,10 @@ pub fn import_paths(
     paths: &[PathBuf],
     place: &Place,
 ) -> Result<import::Imported, String> {
-    let task = crate::work::begin(core, crate::work::Kind::Import, 0, None);
-    let r = import_found(cur, root, import::gather(paths, root), place, &task);
+    let stop = Arc::new(AtomicBool::new(false));
+    let task = crate::work::begin(core, crate::work::Kind::Import, 0, Some(Arc::clone(&stop)));
+    let found = import::gather(paths, root);
+    let r = import_found(cur, root, found, place, &task, &stop);
     match &r {
         Ok(out) => {
             for e in &out.failed {
@@ -401,6 +403,7 @@ fn import_found(
     found: import::Gathered,
     place: &Place,
     task: &crate::work::Task,
+    stop: &AtomicBool,
 ) -> Result<import::Imported, String> {
     let mut plan = with_session(cur, |s| {
         if s.lib.root() != root {
@@ -408,7 +411,11 @@ fn import_found(
         }
         s.lib.plan_import(found, place)
     })?;
-    let mut staged = import::stage(&mut plan, task);
+    let mut staged = import::stage(&mut plan, task, stop);
+    if !task.settle() {
+        import::unstage(staged);
+        return with_session(cur, |s| s.lib.undo_import(plan));
+    }
     let r = with_session(cur, |s| s.lib.finish_import(plan, &mut staged));
     import::unstage(staged);
     r

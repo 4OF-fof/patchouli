@@ -69,7 +69,7 @@ func nameOrCount(items []*Item) string {
 	return fmt.Sprintf("%s 件", countText(len(items)))
 }
 
-// errCanceled は確かめのダイアログで利用者が取りやめたこと。
+// errCanceled は利用者が確かめのダイアログで取りやめたか、取り込みを中止したこと。
 var errCanceled = errors.New("取り消されました")
 
 // confirmed は削除済みに同じ名前があって確かめを求められたとき、利用者に聞いてから purgeTrashed を付けて送り直す。
@@ -409,6 +409,10 @@ func (a *App) importPaths(lib, folder string, paths []string) {
 }
 
 func (a *App) imported(lib string, r core.Imported) {
+	if r.Canceled {
+		a.ctx.Toast("取り込みを中止しました")
+		return
+	}
 	ids := idsOfData(r.Items)
 	if len(ids) > 0 {
 		a.pushUndo(lib, func() error {
