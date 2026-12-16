@@ -1,14 +1,14 @@
-// インストーラーに入れるプログラム（コア・CLI・窓・標準プラグイン・Voile）が使っているほかの作者の部品を集め、
-// ライセンスの文面を 1 つのテキストにまとめる。scripts/package.ts が呼ぶ。
-// 使い方: node scripts/licenses.ts <書き出すファイル>
+// インストーラーに入れるプログラムが使っているほかの作者の部品を集め、ライセンスの文面を 1 つのテキストにまとめる。
+// core はコア・CLI・窓・標準プラグイン、voile は Voile の分。scripts/package.ts が呼ぶ。
+// 使い方: node scripts/licenses.ts <core | voile> <書き出すファイル>
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const root = path.resolve(import.meta.dirname, '..')
 const voile = path.join(root, 'client', 'voile')
-const out = process.argv[2]
-if (!out) throw new Error('書き出すファイルを指定する')
+const [part, out] = process.argv.slice(2)
+if ((part !== 'core' && part !== 'voile') || !out) throw new Error('core か voile と、書き出すファイルを指定する')
 const target = 'x86_64-pc-windows-msvc'
 
 interface Notice {
@@ -292,13 +292,14 @@ function voileAssets(): Entry[] {
 const idOf = (e: Entry) => `${e.name} ${e.version}`.trim()
 const all = [
   ...new Map(
-    [
-      ...cargo('core/Cargo.toml', target),
-      ...cargo('core/window/Cargo.toml', target),
-      ...cargo('core/plugins/Cargo.toml', 'wasm32-wasip2'),
-      ...goModules(voile),
-      ...voileAssets(),
-    ].map((e) => [idOf(e), e]),
+    (part === 'core'
+      ? [
+          ...cargo('core/Cargo.toml', target),
+          ...cargo('core/window/Cargo.toml', target),
+          ...cargo('core/plugins/Cargo.toml', 'wasm32-wasip2'),
+        ]
+      : [...goModules(voile), ...voileAssets()]
+    ).map((e) => [idOf(e), e]),
   ).values(),
 ].toSorted((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
 

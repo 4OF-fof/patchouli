@@ -56,8 +56,9 @@
 
 ## 配布物
 
-- Windows のインストーラーは `node scripts/package.ts` で `core/target/package/` に作る（Go と `cargo install cargo-packager --locked` が必要）。Voile も同じインストーラーに入れる。NSIS のひな形は `core/installer/installer.nsi`。
-- 使っているほかの作者の部品のライセンスは `scripts/licenses.ts` が集め、`LICENSES.txt` としてインストール先に置く。扱いを決めていないライセンスの部品が増えると止まるので、`WEIGHT` に書き足す。
+- Windows のインストーラーは `node scripts/package.ts` で `core/target/package/` に作る（Go と `cargo install cargo-packager --locked` が必要）。両方入りの `patchouli_<版>_x64-setup.exe`・コアだけの `patchouli-core_…`・Voile だけの `voile_…` の 3 つができ、引数に `core` か `voile` を付けるとその 1 つだけを作る。
+- 3 つとも NSIS のひな形は `core/installer/installer.nsi` で、同じフォルダに入れる。「設定 > アプリ」の登録とアンインストーラーはコアと Voile で別に持つため、入れるファイルの名前を重ねない。
+- 使っているほかの作者の部品のライセンスは `scripts/licenses.ts` が集め、コアの分を `LICENSES.txt`、Voile の分を `LICENSES-Voile.txt` としてインストール先に置く。扱いを決めていないライセンスの部品が増えると止まるので、`WEIGHT` に書き足す。
 
 ## コミット
 

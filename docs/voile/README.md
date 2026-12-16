@@ -28,7 +28,7 @@ Voile は Patchouli の素材管理クライアント。画面だけを持ち、
 | AI 検索 | 候補のいちばん下の行から始め、頼んだときだけモデルを動かす。結果はふつうの検索と混ぜず、一覧の上で切り替える。無効のときも行は出し、押したら設定へ案内する |
 | 似ている項目 | 右の列の節に出す |
 | 写しから読む | 0.3.0 のあとにリモートと一緒に作る。読んでいるあいだは一覧の上に帯を出し続ける |
-| 配り方 | コアと同じインストーラーに入れる |
+| 配り方 | コアと両方入りのインストーラーと Voile だけのインストーラーを作る。どちらもコアと同じフォルダに入れ、Voile だけを外せる |
 | ウィンドウ | 一覧のウィンドウは 1 つだけにし、タブと画面の分割は作らない。項目は別ウィンドウのビューアでいくつでも開ける。別ウィンドウのビューアは項目と前後の移動だけにし、詳細の列は置かない |
 | 複数のライブラリ | 一度に 1 つだけを扱い、サイドバーの下端の行で切り替える。許されたライブラリだけを出し、見せない接続では秘匿ライブラリの存在も出さない。ライブラリの作成や名前の変更は Patchouli のウィンドウで行い、Voile からは `window.show` で開く |
 | 設定 | ダイアログで出す。Voile の設定は配色と表示、サムネイルをジャケットにも使うかで、ほかは Patchouli のウィンドウで行う |
@@ -55,7 +55,7 @@ go run .
 
 - 開発版のコアを先にビルドしておく（`core/target/debug/patchouli-core.exe`）。動いていなければ Voile が起こす。
 - `PATCHOULI_CORE` でコアの実行ファイルを、`PATCHOULI_PIPE` でパイプの名前を指定できる。
-- 本番のコアにつなぐときは `-tags release` でビルドする。配るものは `node scripts/package.ts` がコアと同じインストーラーに入れ、版は `core/Cargo.toml` の `[workspace.package]` の `version` になる。
+- 本番のコアにつなぐときは `-tags release` でビルドする。Voile だけのインストーラーは `node scripts/package.ts voile` で `core/target/package/` に作り、版は `core/Cargo.toml` の `[workspace.package]` の `version` になる。
 - インストーラーは Voile に引数を渡して呼ぶ。`--register` は `voile://` のリンクを登録し、`--quit` は動いている Voile を閉じて終わるまで待ち、`--uninstall` は閉じてからリンクの登録を外す。
 - 数式と図を描く JavaScript は `client/voile/figure/js/` にあり、`figure/*.min.js` に束ねたものを実行ファイルに入れる。変えたら `figure/js/` で `pnpm install` と `pnpm build` を実行する。
 - 実行ファイルに入っているほかの作者の部品とライセンスは [THIRD_PARTY.md](../../client/voile/THIRD_PARTY.md) に書く。

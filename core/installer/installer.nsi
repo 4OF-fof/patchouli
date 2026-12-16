@@ -36,15 +36,47 @@ ${StrLoc}
 !define PLUGINSPATH "{{additional_plugins_path}}"
 !define ALLOWDOWNGRADES "{{allow_downgrades}}"
 !define DISPLAYLANGUAGESELECTOR "{{display_language_selector}}"
-; cargo-packager の既定のひな形を写して変えたもの。登録のキーとインストール先は、製品名でなく識別子で決める。
-; 製品名で決めると、同じ名前の 0.2.0（%LOCALAPPDATA%\Patchouli）を前の版とみなして上書きしてしまう
-!define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${IDENTIFIER}"
-!define MANUPRODUCTKEY "Software\${MANUFACTURER}\${IDENTIFIER}"
-!define COREBINARY "patchouli-core.exe"
-!define VOILENAME "Voile"
-!define VOILEBINARY "Voile.exe"
 !define UNINSTALLERSIGNCOMMAND "{{uninstaller_sign_cmd}}"
 !define ESTIMATEDSIZE "{{estimated_size}}"
+
+; cargo-packager の既定のひな形を写して変えたもの。登録のキーとインストール先は、製品名でなく識別子で決める。
+; 製品名で決めると、同じ名前の 0.2.0（%LOCALAPPDATA%\Patchouli）を前の版とみなして上書きしてしまう。
+;
+; このひな形から、コアだけ・Voile だけ・両方の 3 つのインストーラーを作る。どれも同じフォルダに入れ、
+; 「アプリ」の登録とアンインストーラーはコアと Voile で別に持つ。両方のインストーラーは、
+; 片方だけのビルドで作ったアンインストーラーを resources で受け取って入れる
+!define COREID "dev.4of.patchouli.core"
+!define CORENAME "Patchouli Core"
+!define COREMAIN "patchouli.exe"
+!define COREBINARY "patchouli-core.exe"
+!define COREUNINSTALLER "uninstall.exe"
+!define COREKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${COREID}"
+!define VOILEID "dev.4of.patchouli.voile"
+!define VOILENAME "Voile"
+!define VOILEBINARY "Voile.exe"
+!define VOILEUNINSTALLER "uninstall-voile.exe"
+!define VOILEKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${VOILEID}"
+; インストール先・スタートメニューのフォルダ・言語を覚えるキー。どのインストーラーも同じものを使う
+!define MANUPRODUCTKEY "Software\${MANUFACTURER}\${COREID}"
+!define STARTMENUVALUE "Start Menu Folder"
+
+!if "${IDENTIFIER}" == "${COREID}"
+  !define WITHCORE
+  !define ONLY "${CORENAME}"
+  !define UNINSTKEY "${COREKEY}"
+  !define UNINSTALLER "${COREUNINSTALLER}"
+  !define OTHERKEY "${VOILEKEY}"
+!else if "${IDENTIFIER}" == "${VOILEID}"
+  !define WITHVOILE
+  !define ONLY "${VOILENAME}"
+  !define UNINSTKEY "${VOILEKEY}"
+  !define UNINSTALLER "${VOILEUNINSTALLER}"
+  !define OTHERKEY "${COREKEY}"
+!else
+  !define WITHCORE
+  !define WITHVOILE
+  !define UNINSTKEY "${COREKEY}"
+!endif
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -64,6 +96,11 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 
 !if "${UNINSTALLERSIGNCOMMAND}" != ""
   !uninstfinalize '${UNINSTALLERSIGNCOMMAND}'
+!endif
+
+; 両方のインストーラーに入れる分を、packager.json の outDir に残す
+!ifdef ONLY
+  !uninstfinalize 'copy /y "%1" "..\..\..\${UNINSTALLER}"' = 0
 !endif
 
 ; Handle install mode, `perUser`, `perMachine` or `both`
@@ -134,6 +171,12 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; 4. Custom page to ask user if he wants to reinstall/uninstall
 ;    only if a previous installtion was detected
 Var ReinstallPageCheck
+; 入っているものの登録のキー。両方入っていればコアのもの
+Var InstalledKey
+!macro FindInstalled key
+  ReadRegStr $R0 SHCTX "${key}" "UninstallString"
+  ${IfThen} $R0 != "" ${|} StrCpy $InstalledKey "${key}" ${|}
+!macroend
 Page custom PageReinstall PageLeaveReinstall
 Function PageReinstall
   ; Uninstall previous WiX installation if exists.
@@ -165,9 +208,14 @@ Function PageReinstall
   wix_done:
 
   ; Check if there is an existing installation, if not, abort the reinstall page
-  ReadRegStr $R0 SHCTX "${UNINSTKEY}" ""
-  ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
-  ${IfThen} "$R0$R1" == "" ${|} Abort ${|}
+  StrCpy $InstalledKey ""
+  !ifdef WITHVOILE
+    !insertmacro FindInstalled "${VOILEKEY}"
+  !endif
+  !ifdef WITHCORE
+    !insertmacro FindInstalled "${COREKEY}"
+  !endif
+  ${IfThen} $InstalledKey == "" ${|} Abort ${|}
 
   ; Compare this installar version with the existing installation
   ; and modify the messages presented to the user accordingly
@@ -176,7 +224,7 @@ Function PageReinstall
   ${If} $R7 == "wix"
     ReadRegStr $R0 HKLM "$R6" "DisplayVersion"
   ${Else}
-    ReadRegStr $R0 SHCTX "${UNINSTKEY}" "DisplayVersion"
+    ReadRegStr $R0 SHCTX "$InstalledKey" "DisplayVersion"
   ${EndIf}
   ${IfThen} $R0 == "" ${|} StrCpy $R4 "$(unknown)" ${|}
 
@@ -252,6 +300,28 @@ Function PageReinstallUpdateSelection
     StrCpy $ReinstallPageCheck 2
   ${EndIf}
 FunctionEnd
+; $0 が 0 のときだけ key のアンインストーラーを動かし、終了コードを $0 に入れる。外したあとも binary が残っていれば 2 にする
+!macro UninstallInstalled key binary
+  ${If} $0 = 0
+    ReadRegStr $R1 SHCTX "${key}" "UninstallString"
+    ${If} $R1 != ""
+      ReadRegStr $4 SHCTX "${key}" "InstallLocation"
+      StrCpy $4 $4 -1 1 ; Strip quotes
+      ClearErrors
+      ExecWait '$R1 /P _?=$4' $0
+      ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
+      ${If} $0 = 0
+        ${If} ${FileExists} "$4\${binary}"
+          StrCpy $0 2
+        ${Else}
+          StrCpy $R1 $R1 -1 1 ; Strip quotes from UninstallString
+          Delete $R1
+          RMDir $4
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
 Function PageLeaveReinstall
   ${NSD_GetState} $R2 $R1
 
@@ -266,23 +336,25 @@ Function PageLeaveReinstall
 
   reinst_uninstall:
     HideWindow
-    ClearErrors
 
     ${If} $R7 == "wix"
+      ClearErrors
       ReadRegStr $R1 HKLM "$R6" "UninstallString"
       ExecWait '$R1' $0
+      ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
     ${Else}
-      ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
-      ReadRegStr $R1 SHCTX "${UNINSTKEY}" "UninstallString"
-      ExecWait '$R1 /P _?=$4' $0
+      StrCpy $0 0
+      !ifdef WITHVOILE
+        !insertmacro UninstallInstalled "${VOILEKEY}" "${VOILEBINARY}"
+      !endif
+      !ifdef WITHCORE
+        !insertmacro UninstallInstalled "${COREKEY}" "${COREMAIN}"
+      !endif
     ${EndIf}
 
     BringToFront
 
-    ${IfThen} ${Errors} ${|} StrCpy $0 2 ${|} ; ExecWait failed, set fake exit code
-
     ${If} $0 <> 0
-    ${OrIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
       ${If} $0 = 1 ; User aborted uninstaller?
         StrCmp $R5 "2" 0 +2 ; Is the existing install the same version?
           Quit ; ...yes, already installed, we are done
@@ -290,21 +362,20 @@ Function PageLeaveReinstall
       ${EndIf}
       MessageBox MB_ICONEXCLAMATION "$(unableToUninstall)"
       Abort
-    ${Else}
-      StrCpy $0 $R1 1
-      ${IfThen} $0 == '"' ${|} StrCpy $R1 $R1 -1 1 ${|} ; Strip quotes from UninstallString
-      Delete $R1
-      RMDir $INSTDIR
     ${EndIf}
   reinst_done:
 FunctionEnd
 
 ; 5. Choose install directoy page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+!define MUI_STARTMENUPAGE_DEFAULTFOLDER "${CORENAME}"
+!define MUI_STARTMENUPAGE_REGISTRY_ROOT "HKCU"
+!define MUI_STARTMENUPAGE_REGISTRY_KEY "${MANUPRODUCTKEY}"
+!define MUI_STARTMENUPAGE_REGISTRY_VALUENAME "${STARTMENUVALUE}"
 Var AppStartMenuFolder
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
 
@@ -325,6 +396,7 @@ Var AppStartMenuFolder
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH
 
+!ifdef ONLY
 ; Uninstaller Pages
 ; 1. Confirm uninstall page
 {{#if appdata_paths}}
@@ -352,6 +424,7 @@ FunctionEnd
 
 ; 2. Uninstalling Page
 !insertmacro MUI_UNPAGE_INSTFILES
+!endif
 
 ;Languages
 {{#each languages}}
@@ -361,8 +434,12 @@ FunctionEnd
 {{#each language_files}}
   !include "{{this}}"
 {{/each}}
-LangString coreRunning ${LANG_JAPANESE} "動いている ${PRODUCTNAME} を止められませんでした。トレイのメニューから終了してから、もう一度お試しください。"
-LangString voileRunning ${LANG_JAPANESE} "動いている ${VOILENAME} を止められませんでした。${VOILENAME} のウィンドウを閉じてから、もう一度お試しください。"
+!ifdef WITHCORE
+  LangString coreRunning ${LANG_JAPANESE} "動いている ${CORENAME} を止められませんでした。トレイのメニューから終了してから、もう一度お試しください。"
+!endif
+!ifdef WITHVOILE
+  LangString voileRunning ${LANG_JAPANESE} "動いている ${VOILENAME} を止められませんでした。${VOILENAME} のウィンドウを閉じてから、もう一度お試しください。"
+!endif
 
 !macro SetContext
   !if "${INSTALLMODE}" == "currentUser"
@@ -410,7 +487,7 @@ Function .onInit
       ${EndIf}
     !else if "${INSTALLMODE}" == "currentUser"
       ; %LOCALAPPDATA%\<識別子> はコアのデータの置き場なので、Programs の下に入れる
-      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${IDENTIFIER}"
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${COREID}"
     !endif
 
     Call RestorePreviousInstallLocation
@@ -449,18 +526,35 @@ SectionEnd
 ; 動いている Voile・コア・窓を、入っている実行ファイルに止めさせる。名前で探して止めると、0.2.0 や開発版まで止めてしまう。
 ; arg が --uninstall なら、実行ファイルを指す登録も外す。終了コード 2 は止められなかったとき
 !macro StopApps arg
-  ${If} ${FileExists} "$INSTDIR\${VOILEBINARY}"
-    ExecWait '"$INSTDIR\${VOILEBINARY}" ${arg}' $R0
-    ${If} $R0 == 2
-      Abort "$(voileRunning)"
+  !ifdef WITHVOILE
+    ${If} ${FileExists} "$INSTDIR\${VOILEBINARY}"
+      ExecWait '"$INSTDIR\${VOILEBINARY}" ${arg}' $R0
+      ${If} $R0 == 2
+        Abort "$(voileRunning)"
+      ${EndIf}
     ${EndIf}
-  ${EndIf}
-  ${If} ${FileExists} "$INSTDIR\${COREBINARY}"
-    ExecWait '"$INSTDIR\${COREBINARY}" ${arg}' $R0
-    ${If} $R0 == 2
-      Abort "$(coreRunning)"
+  !endif
+  !ifdef WITHCORE
+    ${If} ${FileExists} "$INSTDIR\${COREBINARY}"
+      ExecWait '"$INSTDIR\${COREBINARY}" ${arg}' $R0
+      ${If} $R0 == 2
+        Abort "$(coreRunning)"
+      ${EndIf}
     ${EndIf}
-  ${EndIf}
+  !endif
+!macroend
+
+; Registry information for add/remove programs
+!macro RegisterPart key name binary uninstaller size
+  WriteRegStr SHCTX "${key}" "DisplayName" "${name}"
+  WriteRegStr SHCTX "${key}" "DisplayIcon" "$\"$INSTDIR\${binary}$\""
+  WriteRegStr SHCTX "${key}" "DisplayVersion" "${VERSION}"
+  WriteRegStr SHCTX "${key}" "Publisher" "${MANUFACTURER}"
+  WriteRegStr SHCTX "${key}" "InstallLocation" "$\"$INSTDIR$\""
+  WriteRegStr SHCTX "${key}" "UninstallString" "$\"$INSTDIR\${uninstaller}$\""
+  WriteRegDWORD SHCTX "${key}" "NoModify" "1"
+  WriteRegDWORD SHCTX "${key}" "NoRepair" "1"
+  WriteRegDWORD SHCTX "${key}" "EstimatedSize" "${size}"
 !macroend
 
 Section Install
@@ -502,7 +596,9 @@ Section Install
   {{/each}}
 
   ; Create uninstaller
-  WriteUninstaller "$INSTDIR\uninstall.exe"
+  !ifdef ONLY
+    WriteUninstaller "$INSTDIR\${UNINSTALLER}"
+  !endif
 
   ; Save $INSTDIR in registry for future installations
   WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
@@ -513,16 +609,16 @@ Section Install
     WriteRegStr SHCTX "${UNINSTKEY}" $MultiUser.InstallMode 1
   !endif
 
-  ; Registry information for add/remove programs
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "${PRODUCTNAME}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayIcon" "$\"$INSTDIR\${MAINBINARYNAME}.exe$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "Publisher" "${MANUFACTURER}"
-  WriteRegStr SHCTX "${UNINSTKEY}" "InstallLocation" "$\"$INSTDIR$\""
-  WriteRegStr SHCTX "${UNINSTKEY}" "UninstallString" "$\"$INSTDIR\uninstall.exe$\""
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoModify" "1"
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "NoRepair" "1"
-  WriteRegDWORD SHCTX "${UNINSTKEY}" "EstimatedSize" "${ESTIMATEDSIZE}"
+  ; 両方のときの ESTIMATEDSIZE は合わせた大きさなので、Voile の分をコアから引く
+  StrCpy $1 0
+  !ifdef WITHVOILE
+    ${GetSize} "$INSTDIR" "/M=${VOILEBINARY} /S=0K /G=0" $1 $2 $3
+    !insertmacro RegisterPart "${VOILEKEY}" "${VOILENAME}" "${VOILEBINARY}" "${VOILEUNINSTALLER}" "$1"
+  !endif
+  !ifdef WITHCORE
+    IntOp $1 ${ESTIMATEDSIZE} - $1
+    !insertmacro RegisterPart "${COREKEY}" "${CORENAME}" "${COREMAIN}" "${COREUNINSTALLER}" "$1"
+  !endif
 
   ; Create start menu shortcut (GUI)
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
@@ -542,11 +638,15 @@ Section Install
       Call CreateStartMenuShortcut
   shortcuts_done:
 
-  ; voile:// のリンクは、Voile を一度も開いていなくても使えるようにする
-  ExecWait '"$INSTDIR\${VOILEBINARY}" --register'
+  !ifdef WITHVOILE
+    ; voile:// のリンクは、Voile を一度も開いていなくても使えるようにする
+    ExecWait '"$INSTDIR\${VOILEBINARY}" --register'
+  !endif
 
-  ; 常駐するので、入れたらすぐ起こす。起きたコアがスタートアップとコアの場所を登録する
-  Exec '"$INSTDIR\${COREBINARY}"'
+  !ifdef WITHCORE
+    ; 常駐するので、入れたらすぐ起こす。起きたコアがスタートアップとコアの場所を登録する
+    Exec '"$INSTDIR\${COREBINARY}"'
+  !endif
 
   ; Auto close this page for passive mode
   ${IfThen} $PassiveMode == 1 ${|} SetAutoClose true ${|}
@@ -565,6 +665,7 @@ Function .onInstSuccess
   run_done:
 FunctionEnd
 
+!ifdef ONLY
 Function un.onInit
   !insertmacro SetContext
 
@@ -608,7 +709,7 @@ Section Uninstall
   {{/each}}
 
   ; Delete uninstaller
-  Delete "$INSTDIR\uninstall.exe"
+  Delete "$INSTDIR\${UNINSTALLER}"
 
   {{#each resources_dirs}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
@@ -617,13 +718,11 @@ Section Uninstall
 
   ; Remove start menu shortcut
   !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk"
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\${VOILENAME}.lnk"
+  Delete "$SMPROGRAMS\$AppStartMenuFolder\${ONLY}.lnk"
   RMDir "$SMPROGRAMS\$AppStartMenuFolder"
 
   ; Remove desktop shortcuts
-  Delete "$DESKTOP\${PRODUCTNAME}.lnk"
-  Delete "$DESKTOP\${VOILENAME}.lnk"
+  Delete "$DESKTOP\${ONLY}.lnk"
 
   ; Remove registry information for add/remove programs
   !if "${INSTALLMODE}" == "both"
@@ -634,9 +733,13 @@ Section Uninstall
     DeleteRegKey HKCU "${UNINSTKEY}"
   !endif
 
-  ; インストール先と言語を覚えているキー。発行元のキーはほかのアプリと共有しているので、空のときだけ消す
-  DeleteRegKey HKCU "${MANUPRODUCTKEY}"
-  DeleteRegKey /ifempty HKCU "Software\${MANUFACTURER}"
+  ; もう片方が残っていれば、インストール先などを覚えているキーはそちらが使う。
+  ; 発行元のキーはほかのアプリと共有しているので、空のときだけ消す
+  ReadRegStr $R0 SHCTX "${OTHERKEY}" "UninstallString"
+  ${If} $R0 == ""
+    DeleteRegKey HKCU "${MANUPRODUCTKEY}"
+    DeleteRegKey /ifempty HKCU "Software\${MANUFACTURER}"
+  ${EndIf}
 
   ; Delete app data
   {{#if appdata_paths}}
@@ -652,6 +755,7 @@ Section Uninstall
   IfErrors +2 0
     SetAutoClose true
 SectionEnd
+!endif
 
 Function RestorePreviousInstallLocation
   ReadRegStr $4 SHCTX "${MANUPRODUCTKEY}" ""
@@ -663,15 +767,30 @@ Function SkipIfPassive
   ${IfThen} $PassiveMode == 1  ${|} Abort ${|}
 FunctionEnd
 
+; もう片方が入っていれば、同じフォルダに入れるので聞かない
+Function SkipDirectory
+  Call SkipIfPassive
+  !ifdef OTHERKEY
+    ReadRegStr $R0 SHCTX "${OTHERKEY}" "UninstallString"
+    ${IfThen} $R0 != "" ${|} Abort ${|}
+  !endif
+FunctionEnd
+
+!macro CreateShortcuts dir
+  !ifdef WITHCORE
+    CreateShortcut "${dir}\${CORENAME}.lnk" "$INSTDIR\${COREMAIN}"
+    ApplicationID::Set "${dir}\${CORENAME}.lnk" "${COREID}"
+  !endif
+  !ifdef WITHVOILE
+    CreateShortcut "${dir}\${VOILENAME}.lnk" "$INSTDIR\${VOILEBINARY}"
+  !endif
+!macroend
+
 Function CreateDesktopShortcut
-  CreateShortcut "$DESKTOP\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
-  ApplicationID::Set "$DESKTOP\${PRODUCTNAME}.lnk" "${IDENTIFIER}"
-  CreateShortcut "$DESKTOP\${VOILENAME}.lnk" "$INSTDIR\${VOILEBINARY}"
+  !insertmacro CreateShortcuts "$DESKTOP"
 FunctionEnd
 
 Function CreateStartMenuShortcut
   CreateDirectory "$SMPROGRAMS\$AppStartMenuFolder"
-  CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
-  ApplicationID::Set "$SMPROGRAMS\$AppStartMenuFolder\${PRODUCTNAME}.lnk" "${IDENTIFIER}"
-  CreateShortcut "$SMPROGRAMS\$AppStartMenuFolder\${VOILENAME}.lnk" "$INSTDIR\${VOILEBINARY}"
+  !insertmacro CreateShortcuts "$SMPROGRAMS\$AppStartMenuFolder"
 FunctionEnd
