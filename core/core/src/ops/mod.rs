@@ -13,7 +13,7 @@ use crate::archive::{Failed, api as archive};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::cache::Rows;
 use crate::library::merge::Writer;
-use crate::library::trash::{self, Deleted};
+use crate::library::trash;
 use crate::library::{
     Changes, CustomPatch, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder,
     shortcut,
@@ -141,14 +141,19 @@ pub fn run(
     }
 }
 
-/// p の ids を 1 つずつ id にして f に渡し、結果を並べる。
-fn each(p: &Value, mut f: impl FnMut(&Value) -> Result<Value, String>) -> Result<Value, String> {
+/// p の ids。空なら失敗にする。
+fn given_ids(p: &Value) -> Result<Vec<String>, String> {
     let ids = texts(p, "ids");
     if ids.is_empty() {
         return Err("「ids」を指定してください".into());
     }
+    Ok(ids)
+}
+
+/// p の ids を 1 つずつ id にして f に渡し、結果を並べる。
+fn each(p: &Value, mut f: impl FnMut(&Value) -> Result<Value, String>) -> Result<Value, String> {
     let mut out = Vec::new();
-    for id in ids {
+    for id in given_ids(p)? {
         let mut one = p.clone();
         if let Some(m) = one.as_object_mut() {
             m.remove("ids");
@@ -311,7 +316,8 @@ fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value
             lib::discard_meta(core, PathBuf::from(text(p, "meta")?))?;
             Ok(Value::Null)
         }
-        "items.update" | "items.move" | "items.delete" => {
+        "items.delete" => lib::delete_items(core, &given_ids(p)?).map(|()| Value::Null),
+        "items.update" | "items.move" => {
             // 1 件ずつ書くので、途中で断ると前の項目だけが書き換わる。メモを付けられない項目は先に断る
             if method == "items.update" && opt_text(p, "memo").is_some() {
                 let at = At::of(core)?;
@@ -450,21 +456,11 @@ fn exec(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value, Stri
             let to = place(p);
             let it = with(cur, |l| l.move_item(&id, &to))?;
             if before.folder != it.folder {
-                changed(core, vec![it.clone()], vec![]);
+                changed(core, vec![it.clone()]);
             }
             Ok(it.outgoing())
         }
         "tags.rename" => rename_tag(core, cur, p),
-        "items.delete" => {
-            let id = text(p, "id")?;
-            let done = with(cur, |l| Ok(l.delete_items(std::slice::from_ref(&id))))?;
-            if let Some(Deleted::Failed { error, .. }) = done.into_iter().next() {
-                return Err(error);
-            }
-            changed(core, vec![], vec![id]);
-            core.emit(patchouli_proto::event::TRASH_CHANGED, ());
-            Ok(Value::Null)
-        }
         "items.create" => {
             let at = place(p);
             let it = with(cur, |l| {
@@ -592,7 +588,7 @@ fn set_tags(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         l.stored(&id)
     })?
     .ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
-    changed(core, vec![it.clone()], vec![]);
+    changed(core, vec![it.clone()]);
     Ok(it.outgoing())
 }
 
@@ -615,7 +611,7 @@ fn write_inside(
         }
         make_thumbs(core, &plugins, &cache, jobs);
     }
-    changed(core, items, vec![]);
+    changed(core, items);
     Ok(Value::Null)
 }
 
@@ -649,7 +645,7 @@ fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     if !jobs.is_empty() {
         make_thumbs(core, &plugins, &cache, jobs);
     }
-    changed(core, items.clone(), vec![]);
+    changed(core, items.clone());
     Ok(items[0].outgoing())
 }
 
@@ -775,12 +771,11 @@ fn emit(core: &Core, c: Changes) {
     }
 }
 
-fn changed(core: &Core, items: Vec<StoredItem>, removed: Vec<String>) {
+fn changed(core: &Core, items: Vec<StoredItem>) {
     emit(
         core,
         Changes {
             items,
-            removed,
             ..Changes::default()
         },
     );
@@ -959,7 +954,7 @@ fn added(
     if !jobs.is_empty() {
         make_thumbs(core, &plugins, &cache, jobs);
     }
-    changed(core, items.clone(), vec![]);
+    changed(core, items.clone());
     Ok(items)
 }
 
@@ -1176,7 +1171,7 @@ fn write_note(core: &Core, cur: At, id: &str, body: &str) -> Result<Value, Strin
         l.stored(id)
     })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
-    changed(core, vec![it.clone()], vec![]);
+    changed(core, vec![it.clone()]);
     crate::notes::refresh(core, &[id.to_owned()]);
     Ok(it.outgoing())
 }
@@ -1212,7 +1207,7 @@ fn update(core: &Core, cur: At, space: &str, p: &Value) -> Result<Value, String>
         Ok((conflict, l.stored(&id)?))
     })?;
     let it = it.ok_or_else(|| format!("ID「{id}」の項目が見つかりません"))?;
-    changed(core, vec![it.clone()], vec![]);
+    changed(core, vec![it.clone()]);
     if patch.url.is_some() {
         relinked(core, cur.cur, &id)?;
     }
@@ -1236,7 +1231,7 @@ fn rename(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
     })?;
     renamed.retain(|x| x.id != it.id);
     renamed.push(it.clone());
-    changed(core, renamed, vec![]);
+    changed(core, renamed);
     Ok(it.outgoing())
 }
 

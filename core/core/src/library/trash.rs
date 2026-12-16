@@ -58,14 +58,6 @@ pub fn asking<T>(purge: bool, f: impl FnOnce() -> T) -> (T, Vec<String>) {
     (r, ASKED.take())
 }
 
-/// 削除した 1 件の結果。
-#[derive(Serialize)]
-#[serde(untagged)]
-pub enum Deleted {
-    Done { id: String },
-    Failed { id: String, error: String },
-}
-
 /// 削除済みの 1 件。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -216,26 +208,21 @@ impl Library {
         }
     }
 
-    /// 項目を削除済みにし、ライブラリから外す。ids の順に結果を返す。キャッシュはまとめて書く。
-    pub fn delete_items(&mut self, ids: &[String]) -> Vec<Deleted> {
-        let mut gone = Vec::new();
-        let mut found = Vec::new();
-        let mut out = Vec::with_capacity(ids.len());
+    /// 項目を削除済みにし、ライブラリから外す。外した項目の ID と、外せなかった理由を返す。キャッシュはまとめて書く。
+    pub fn delete_items(&mut self, ids: &[String]) -> (Vec<String>, Vec<String>) {
+        let (mut found, mut problems) = (Vec::new(), Vec::new());
         for id in ids {
-            let id = id.clone();
-            out.push(match self.trash_item(&id) {
-                Ok(t) => {
-                    gone.push(t.file.clone());
-                    found.push(t);
-                    Deleted::Done { id }
-                }
-                Err(error) => Deleted::Failed { id, error },
-            });
+            match self.trash_item(id) {
+                Ok(t) => found.push(t),
+                Err(e) => problems.push(e),
+            }
         }
+        let removed = found.iter().map(|t| t.id.clone()).collect();
+        let gone: Vec<PathBuf> = found.iter().map(|t| t.file.clone()).collect();
         self.reprint(gone.iter().filter_map(|p| p.parent().map(Path::to_owned)));
         logged(self.cache.update(&[], &gone));
         self.edit_trashed(|l| l.extend(found));
-        out
+        (removed, problems)
     }
 
     /// 戻したときに同じ ID で読めるよう、ID をメタ情報に書いてから印を付ける。キャッシュは書かない。

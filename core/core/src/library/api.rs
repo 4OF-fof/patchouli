@@ -14,7 +14,7 @@ use crate::background;
 use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
-use crate::library::trash::{self, Deleted, Trashed};
+use crate::library::trash::{self, Trashed};
 use crate::library::{self, ItemPatch, Library, Place, StoredFolder, StoredItem, import};
 use crate::plugin::api::{dev_places, installed_dir, plugin_home};
 use crate::plugin::{Registry, Runner};
@@ -1021,14 +1021,23 @@ pub fn search_items(
     search::search(&index, &cache, &plugins, &query, &chips)
 }
 
-/// まとめて削除済みにし、ids の順に結果を返す。
-pub fn delete_items(core: &Core, ids: Vec<String>) -> Result<Vec<Deleted>, String> {
-    let cur = core.current();
-    let done = with(cur, |l| Ok(l.delete_items(&ids)))?;
-    if done.iter().any(|d| matches!(d, Deleted::Done { .. })) {
+/// まとめて削除済みにし、画面に 1 回で知らせる。1 件ずつ知らせると、画面がそのたびに並べ直す。
+/// 削除できなかったものがあれば、ほかを削除してから失敗にする。
+pub fn delete_items(core: &Core, ids: &[String]) -> Result<(), String> {
+    let (removed, problems) = with(core.current(), |l| Ok(l.delete_items(ids)))?;
+    if !removed.is_empty() {
+        let changes = library::Changes {
+            removed,
+            ..library::Changes::default()
+        };
+        core.emit(patchouli_proto::event::LIBRARY_CHANGED, &changes);
         core.emit(patchouli_proto::event::TRASH_CHANGED, ());
     }
-    Ok(done)
+    if problems.is_empty() {
+        Ok(())
+    } else {
+        Err(problems.join("\n"))
+    }
 }
 
 /// 削除済みを、削除した日時の新しい順に返す。query があれば、検索バーと同じ当たりで絞る。
