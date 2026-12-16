@@ -286,24 +286,22 @@ func (a *App) condCount(l *Lib, now *ui.Memo[*Cond]) func() string {
 			count.Set(-1)
 			return
 		}
-		time.AfterFunc(200*time.Millisecond, func() {
-			a.post(func() {
-				if n != asked {
-					return
-				}
-				go func() {
-					ids, err := a.matchCond(l.ID, c, "")
-					a.post(func() {
-						switch {
-						case n != asked:
-						case err != nil:
-							count.Set(-1)
-						default:
-							count.Set(len(ids))
-						}
-					})
-				}()
-			})
+		a.ctx.After(200*time.Millisecond, func() {
+			if n != asked {
+				return
+			}
+			go func() {
+				ids, err := a.matchCond(l.ID, c, "")
+				a.post(func() {
+					switch {
+					case n != asked:
+					case err != nil:
+						count.Set(-1)
+					default:
+						count.Set(len(ids))
+					}
+				})
+			}()
 		})
 	}
 	ui.WatchFunc(now.Get, func(c, _ *Cond) { look(c) }, (*Cond).equal)

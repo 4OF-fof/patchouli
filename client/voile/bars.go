@@ -86,6 +86,7 @@ func (a *App) toolbar() {
 		a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
 		a.searchEl.Label("検索")
 		a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 4, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
+		a.newSuggest().attach(a.searchEl)
 		a.sortButton()
 		a.filterButton()
 		a.detailButton()
