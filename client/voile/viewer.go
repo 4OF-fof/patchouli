@@ -298,7 +298,7 @@ func (vs *viewerState) stopWriting(ev ui.KeyEvent) bool {
 
 // itemKey は出している項目が先に受けるキー。
 func (vs *viewerState) itemKey(ev ui.KeyEvent) bool {
-	return vs.fullKey(ev) || vs.playerKey(ev) || vs.zoomKey(ev) || vs.arc != nil && vs.arc.key(ev)
+	return vs.fullKey(ev) || vs.player.key(ev) || vs.zoomKey(ev) || vs.arc != nil && vs.arc.key(ev)
 }
 
 func (a *App) media(it *Item, vs *viewerState) {
@@ -612,7 +612,7 @@ func (a *App) noteRead(it *Item, vs *viewerState) {
 			ui.Show(func() bool { return failed.Get() != "" }, func() {
 				ui.Text(func() string { return "ノートの読み込みに失敗しました：" + failed.Get() }).Style(stateBody)
 			}, func() {
-				a.noteBody(body, vs)
+				a.noteBody(it, body, vs)
 			})
 		})
 	})

@@ -398,7 +398,7 @@ func (ar *archive) key(ev ui.KeyEvent) bool {
 	if ev.Mods&(ui.Alt|ui.Cmd|ui.Shift) != 0 {
 		return false
 	}
-	if ar.inner.playerKey(ev) {
+	if ar.inner.player.key(ev) {
 		return true
 	}
 	at := ar.at.Peek()

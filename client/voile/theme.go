@@ -58,6 +58,7 @@ var (
 	cFolderInk  = both(func(p palette) s.Color { return p.folder.MixOklab(p.ink, 0.64) })
 	cScrim      = both(func(p palette) s.Color { return p.scrim })
 	cOverlay    = both(func(p palette) s.Color { return p.stage.Alpha(0.72) })
+	cOverVideo  = both(func(p palette) s.Color { return p.stage.Alpha(0.9) })
 )
 
 const (

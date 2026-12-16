@@ -226,6 +226,14 @@ type Bytes struct {
 	Data []byte `json:"data"`
 }
 
+// Page は links.page が返すページの情報。
+type Page struct {
+	URL         string `json:"url"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Image       string `json:"image"`
+}
+
 type Imported struct {
 	Items   []Item   `json:"items"`
 	Skipped int      `json:"skipped"`

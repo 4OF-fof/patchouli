@@ -88,6 +88,7 @@ type noteEditor struct {
 
 	menu *noteMenu
 	bar  *noteBar
+	host *noteHost
 	// dropAt はファイルをドロップする位置。なければ -1
 	dropAt int
 }
@@ -95,6 +96,7 @@ type noteEditor struct {
 func (a *App) newNoteEditor(d *noteDoc, vs *viewerState) *noteEditor {
 	e := &noteEditor{a: a, d: d, vs: vs, dropAt: -1, tables: map[int]ui.Element{}, shown: ui.NewSignal(0)}
 	e.menu, e.bar = newNoteMenu(e), newNoteBar(e)
+	e.host = a.newNoteHost(d.lib, vs, d.item, e.open)
 	e.st = &editor.State{
 		Buffer: d.buf, Font: noteFont, LineHeight: noteLeading, Theme: noteTheme(ui.Untrack(ui.Current().Theme)), Label: "ノートの本文",
 		SoftWrap: true, FitContent: true, NoScrollbars: true, LineNumbers: editor.LineNumbersOff, GutterPadding: -1, Whitespace: editor.WhitespaceNone,
@@ -681,18 +683,12 @@ func (e *noteEditor) paintOver(p *ui.Painter, r ui.Rect) {
 // pictures は行の下か行の代わりに並べる埋め込み。クリックすると行にカーソルを置き、Ctrl を押しながらなら項目を開く。
 func (e *noteEditor) pictures(el ui.Element, n int, pics []notePic, indent float32) {
 	// 幅を決めておかないと、編集の部品が高さを測るときに画像の幅の上限（%）が効かない
-	el.Style(s.Width(s.Percent(100)), s.Direction(s.Horizontal), s.Wrap(true), s.Align(s.Start), s.Gap(8), s.Padding(6, 0, 6, indent)).Children(func() {
+	el.Style(embedRow, s.Padding(6, 0, 6, indent)).Children(func() {
 		for _, pic := range pics {
-			e.a.embed(e.d, pic).OnPointer(func(ev ui.PointerEvent) {
-				switch {
-				case ev.Kind != ui.PointerPress:
-				case ev.Button == 2 || ev.Button == 0 && ev.Mods&ui.Cmd != 0:
-					e.open(pic.dest)
-				default:
-					if in := e.insetAt(n); in != nil {
-						e.st.Select(in.from, in.from)
-						e.focus()
-					}
+			e.host.embed(pic, func() {
+				if in := e.insetAt(n); in != nil {
+					e.st.Select(in.from, in.from)
+					e.focus()
 				}
 			})
 		}
@@ -725,7 +721,7 @@ func (e *noteEditor) table(el ui.Element, n int, body string, indent float32) {
 			if e.vs.ctx.Modifiers()&ui.Cmd != 0 {
 				e.open(dest)
 			}
-		})
+		}, nil)
 	})
 	e.tables[n] = el
 	ui.OnCleanup(func() {
@@ -893,6 +889,7 @@ func (a *App) noteEdit(d *noteDoc, vs *viewerState) {
 		})
 	})
 	e.acceptFiles(e.page)
+	e.host.sounds()
 	a.noteStatus(d)
 	if a.writing == d.id {
 		a.writing = ""

@@ -129,12 +129,21 @@ func (c *bitmapCache) sizeOf(src string, b *ui.Bitmap) (w, h float32) {
 // decodedSrc はコアに PNG にしてもらう読み元の頭。「ライブラリ/更新日時/項目」を続ける。
 const decodedSrc = "decoded:"
 
+// pageSrc はコアに作ってもらうページの画像の読み元の頭。「ライブラリ/URL」を続ける。
+const pageSrc = "page:"
+
 func (a *App) readSource(src string) ([]byte, error) {
 	if rest, ok := strings.CutPrefix(src, decodedSrc); ok {
 		lib, rest, _ := strings.Cut(rest, "/")
 		_, id, _ := strings.Cut(rest, "/")
 		var r core.Bytes
 		err := a.call("items.decoded", map[string]any{"library": lib, "id": id}, &r)
+		return r.Data, err
+	}
+	if rest, ok := strings.CutPrefix(src, pageSrc); ok {
+		lib, link, _ := strings.Cut(rest, "/")
+		var r core.Bytes
+		err := a.call("links.thumbnail", map[string]any{"library": lib, "url": link}, &r)
 		return r.Data, err
 	}
 	if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") {

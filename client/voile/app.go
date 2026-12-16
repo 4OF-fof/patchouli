@@ -367,13 +367,17 @@ type App struct {
 	// link は開くのを待っているリンク。待っていなければ空
 	link itemLink
 
-	thumbs   *bitmapCache
-	figures  *figures
-	scrollTo func(id string)
-	gridEl   ui.Element
-	viewerEl ui.Element
-	searchEl *ui.TextInputElement
-	cellEls  map[string]ui.Element
+	thumbs  *bitmapCache
+	figures *figures
+	// pages はノートに埋め込んだ URL のページ。pagesAsked は調べているもの。変わると pagesAt を増やす
+	pages      map[string]*pageInfo
+	pagesAsked map[string]bool
+	pagesAt    *ui.Signal[int]
+	scrollTo   func(id string)
+	gridEl     ui.Element
+	viewerEl   ui.Element
+	searchEl   *ui.TextInputElement
+	cellEls    map[string]ui.Element
 
 	undos []undoStep
 	dlg   *dialogs
@@ -425,6 +429,9 @@ func newApp() *App {
 		playback:      ui.NewSignal(st.Playback),
 		playbackSave:  func() {},
 		waved:         ui.NewSignal[*waved](nil),
+		pages:         map[string]*pageInfo{},
+		pagesAsked:    map[string]bool{},
+		pagesAt:       ui.NewSignal(0),
 		scrollTo:      func(string) {},
 		cellEls:       map[string]ui.Element{},
 		passwords:     map[passwordKey]string{},

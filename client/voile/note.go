@@ -39,18 +39,22 @@ func (a *App) openNoteLink(dest string, vs *viewerState, anchor func(name string
 }
 
 // noteBody は読むだけのノートの本文。
-func (a *App) noteBody(body *ui.Signal[string], vs *viewerState) {
+func (a *App) noteBody(it *Item, body *ui.Signal[string], vs *viewerState) {
 	var view *markdown.ViewElement
-	view = a.noteMarkdown(body, func(dest string) {
+	open := func(dest string) {
 		a.openNoteLink(dest, vs, func(anchor string) { view.ScrollToAnchor(anchor) })
-	})
+	}
+	h := a.newNoteHost(it.Lib, vs, a.item, open)
+	view = a.noteMarkdown(body, open, h.block)
+	h.sounds()
 }
 
-// noteMarkdown は Markdown を読んだときの形で出す。リンクをクリックすると open を呼ぶ。
-func (a *App) noteMarkdown(body *ui.Signal[string], open func(dest string)) *markdown.ViewElement {
+// noteMarkdown は Markdown を読んだときの形で出す。リンクをクリックすると open を呼び、block が true を返した段落は block の描いたものにする。
+func (a *App) noteMarkdown(body *ui.Signal[string], open func(dest string), block func(d *parser.Document, i int) bool) *markdown.ViewElement {
 	return markdown.View(func() string { return a.noteShown(body.Get()) }, &markdown.Options{
 		Extensions: parser.Default | noteSyntax,
 		OnLink:     open,
+		Block:      block,
 		InlineMath: a.inlineMath,
 		Math:       func(tex string) { a.figure(figureMath, func() string { return strings.TrimSpace(tex) }, false) },
 		CodeBlock: func(b *markdown.CodeBlockView) {

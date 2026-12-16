@@ -74,11 +74,15 @@ type player struct {
 	loop *ui.Signal[bool]
 }
 
-// newPlayer は p に共通の音量と速度を合わせ、位置を追う。消音は音量を 0 にして行う。
-// SetMuted を使うと、動きを減らす設定の PC で映像が止まる。
 func (a *App) newPlayer(p *ui.VideoPlayer) *player {
-	pl := &player{a: a, p: p, seek: ui.NewSignal(ui.Untrack(p.Position).Seconds()), loop: ui.NewSignal(false)}
-	ui.Watch(a.playback.Get, func(v, _ Playback) { p.SetVolume(v.loud()).SetRate(v.Rate) })
+	return &player{a: a, p: p, seek: ui.NewSignal(0.0), loop: ui.NewSignal(false)}
+}
+
+// follow は共通の音量と速度を合わせ、位置を追う。消音は音量を 0 にして行う。
+// SetMuted を使うと、動きを減らす設定の PC で映像が止まる。
+func (pl *player) follow() {
+	p := pl.p
+	ui.Watch(pl.a.playback.Get, func(v, _ Playback) { p.SetVolume(v.loud()).SetRate(v.Rate) })
 	ui.Watch(pl.loop.Get, func(on, _ bool) { p.SetLoop(on) })
 	ui.Watch(func() float64 { return p.Position().Seconds() }, func(v, _ float64) { pl.seek.Set(v) })
 	// 音声では再生中に位置の知らせが来ないので、読みに行く
@@ -100,7 +104,6 @@ func (a *App) newPlayer(p *ui.VideoPlayer) *player {
 			p.Seek(time.Duration(v * float64(time.Second)))
 		}
 	})
-	return pl
 }
 
 func (pl *player) toggle() { togglePlay(pl.p) }
@@ -115,11 +118,13 @@ func togglePlay(p *ui.VideoPlayer) {
 
 func (pl *player) now() string { return clock(time.Duration(pl.seek.Get() * float64(time.Second))) }
 
+// time は「今の位置 / 長さ」。
+func (pl *player) time() string { return pl.now() + " / " + clock(pl.p.Duration()) }
+
 func (pl *player) length() float64 { return max(pl.p.Duration().Seconds(), 0.001) }
 
-// playerKey は動画か音声を出しているときの再生のキー。
-func (vs *viewerState) playerKey(ev ui.KeyEvent) bool {
-	pl := vs.player
+// key は再生のキー。
+func (pl *player) key(ev ui.KeyEvent) bool {
 	if pl == nil || ev.Mods != 0 {
 		return false
 	}
@@ -218,14 +223,21 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 		}
 		return s.Of(s.Left(pad.x), s.Right(pad.x), s.Bottom(pad.bottom))
 	})).Children(func() {
-		ui.Show(func() bool { return failed.Get() != "" }, func() {
-			ui.Text(func() string { return "再生に失敗しました：" + failed.Get() }).Style(stateBody, fadeSwap)
+		problem := func() string {
+			if p := shown.Get(); p != nil && p.Err() != nil {
+				return p.Err().Error()
+			}
+			return failed.Get()
+		}
+		ui.Show(func() bool { return problem() != "" }, func() {
+			ui.Text(func() string { return "再生に失敗しました：" + problem() }).Style(stateBody, fadeSwap)
 		}, func() {
 			ui.DynamicOn(shown.Get, func(p *ui.VideoPlayer) {
 				if p == nil {
 					return
 				}
 				pl := a.newPlayer(p)
+				pl.follow()
 				vs.player = pl
 				ui.OnCleanup(func() {
 					if vs.player == pl {
@@ -260,20 +272,18 @@ func soundOnly(p *ui.VideoPlayer) {
 	ui.Video(p).Style(s.Position(s.Absolute), s.Width(1), s.Height(1), s.Opacity(0)).PassThrough(true)
 }
 
-// floatPlayer は全画面の映像に重ねる操作の帯。
-var floatPlayer = s.Of(s.Height(hTransport+12), s.Padding(0, 12), s.Radius(rLg), s.Background(cOverlay))
+// floatPlayer は映像に重ねる操作の帯。
+var floatPlayer = s.Of(s.Height(hTransport+12), s.Padding(0, 12), s.Radius(rLg), s.Background(cOverVideo))
 
 // transport は再生の操作。音声の位置は波形で動かすので、スライダーは動画だけに出す。
 func (pl *player) transport(vs *viewerState, audio bool) {
 	p := pl.p
-	playButton(p, 34)
+	playButton(p.IsPlaying, pl.toggle, 34)
 	if audio {
-		ui.Text(func() string { return pl.now() + " / " + clock(p.Duration()) }).Style(crumbText, s.NoShrink(true))
+		ui.Text(pl.time).Style(crumbText, s.NoShrink(true))
 		ui.Spacer()
 	} else {
-		ui.Text(pl.now).Style(crumbText, s.NoShrink(true))
-		ui.Dynamic(func() { ui.Slider(pl.seek, 0, pl.length()).Label("再生位置").Style(s.Grow(1)) })
-		ui.Text(func() string { return clock(p.Duration()) }).Style(crumbText, s.NoShrink(true))
+		pl.seekLine()
 	}
 	ui.Row().Style(rowC, s.Gap(4), s.NoShrink(true)).Children(func() {
 		pl.a.volumeControl()
@@ -292,11 +302,19 @@ func (pl *player) transport(vs *viewerState, audio bool) {
 	})
 }
 
-func playButton(p *ui.VideoPlayer, side float32) {
+// seekLine は動画の今の位置・スライダー・長さ。
+func (pl *player) seekLine() {
+	ui.Text(pl.now).Style(crumbText, s.NoShrink(true))
+	ui.Dynamic(func() { ui.Slider(pl.seek, 0, pl.length()).Label("再生位置").Style(s.Grow(1), s.MinWidth(0)) })
+	ui.Text(func() string { return clock(pl.p.Duration()) }).Style(crumbText, s.NoShrink(true))
+}
+
+// playButton は再生と一時停止のボタン。on は再生しているか。
+func playButton(on func() bool, run func(), side float32) {
 	ui.Box().Style(playKnob, s.Width(side), s.Height(side), s.Radius(side/2)).Label("再生 / 一時停止").Tooltip("再生 / 一時停止（Space）").
-		OnClick(func() { togglePlay(p) }).Children(func() {
+		OnClick(run).Children(func() {
 		ui.Icon(func() *ui.SVG {
-			if p.IsPlaying() {
+			if on() {
 				return icPause
 			}
 			return icPlay
@@ -336,9 +354,14 @@ func (a *App) volumeControl() {
 	ui.Slider(level, 0, 1).Label("音量").Style(s.Width(72), s.NoShrink(true))
 }
 
-// wave は再生した所まで色を付ける波形。クリックとドラッグで再生位置を動かす。bar と gap は棒の幅と間。
+// wave は波形で再生位置を出す。クリックとドラッグで動かせる。
 func (pl *player) wave(data func() []byte, bar, gap float32) ui.Element {
-	el := ui.SliderBase(pl.seek, 0, pl.length).Label("再生位置").Style(s.Cursor(s.CursorPointer))
+	return drawWave(ui.SliderBase(pl.seek, 0, pl.length).Label("再生位置").Style(s.Cursor(s.CursorPointer)), data, bar, gap,
+		func() float64 { return pl.seek.Get() / pl.length() })
+}
+
+// drawWave は el に波形を描き、done の割合まで色を付ける。bar と gap は棒の幅と間。
+func drawWave(el ui.Element, data func() []byte, bar, gap float32, done func() float64) ui.Element {
 	var levels []float32
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if n := max(1, int((r.W+gap)/(bar+gap))); n != len(levels) {
@@ -352,15 +375,15 @@ func (pl *player) wave(data func() []byte, bar, gap float32) ui.Element {
 			}
 		}
 		bars(cLineStrong)
-		done := r
-		done.W *= float32(min(pl.seek.Peek()/max(ui.Untrack(pl.length), 0.001), 1))
-		p.Clip(done, 0, func() { bars(cAccent) })
+		past := r
+		past.W *= float32(min(ui.Untrack(done), 1))
+		p.Clip(past, 0, func() { bars(cAccent) })
 	})
 	ui.Watch(func() int { return len(data()) }, func(int, int) {
 		levels = nil
 		el.Repaint()
 	})
-	ui.Watch(func() float64 { return pl.seek.Get() / pl.length() }, func(float64, float64) { el.Repaint() })
+	ui.Watch(done, func(float64, float64) { el.Repaint() })
 	return el
 }
 
