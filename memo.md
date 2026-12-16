@@ -16,7 +16,9 @@
 選んだ答えは Artifact のページ（下の「決まっていないこと」）に保存してある。ここには前提になるものを写す。
 
 - 識別子は `dev.4of.patchouli.core`。設定・データ・パイプ・スタートアップの登録を 0.2.0 と分ける。
-- 版は全体で 1 つ、0.3.0 から。リポジトリはコアと素材管理を 1 つにし、ComfyUI は別。直下に、コアを `core/`、素材管理のクライアント Voile を `client/voile/` に置く。
+- 版は全体で 1 つ、0.3.0 から。リポジトリはコアと素材管理を 1 つにし、ComfyUI は別。直下に、コアを `core/`、素材管理のクライアント Voile を `client/voile/` に置く。標準プラグインは `core/plugins/`、SDK は `sdk/`（Go のライブラリは `sdk/go/`、プラグインは `sdk/plugin/`）に置く。
+- 版は `core/Cargo.toml` の `[workspace.package]` に持ち、Voile・インストーラー・CI・テンプレートもここを読む。
+- 使っている部品のライセンスは全文を `LICENSES.txt` にまとめ、インストール先に置く。アプリには表示しない。
 - 口の版は、メジャーが違えば接続を断る。マイナーだけが違うときは、使える操作を確かめて動くならそのまま動かす。
 - ライブラリの形式は今の形を土台に見直す。`.meta` はそのままにし、タブや履歴などライブラリに要らなくなるものは外す。
 - 作る順番はコアが先。OS は Windows を先にし、ほかの OS に備える。
@@ -163,7 +165,7 @@ Artifact「リモートのコアを決める」（https://claude.ai/artifact/EW2
 
 どのアプリから使っても同じ結果になるべきものはコアに、見せ方と操作の流れはアプリに置く。
 
-| 区分 | 機能 | 今の場所 |
+| 区分 | 機能 | 0.2.0 の場所 |
 | --- | --- | --- |
 | コア | ライブラリ（開く・切り替え・名前の変更・一覧から外す・秘匿） | `open_library`・`switch_library`・`rename_library`・`forget_library`・`unlock_library` |
 | コア | 項目の読み書き（取り込み・保存・名前・移動・削除・ノートの本文・フォルダ・タグ・タグの表紙・メタデータの付け直し） | `commands/library.rs` |
@@ -199,7 +201,7 @@ Artifact「リモートのコアを決める」（https://claude.ai/artifact/EW2
 
 今は画面側の TypeScript にあり、コアの `search_items` は当たりを返すだけで順位付けや絞り込みは画面が行っている。これをコアに移して外部の口で結果を返し、どのアプリと CLI でも同じ結果にする。アプリは先に画面へ反映してから保存してよいが、正しい値はコアが決める。
 
-| 規則 | 今の場所 |
+| 規則 | 0.2.0 の場所 |
 | --- | --- |
 | 検索の解釈・順位付け・候補の札 | `model/search.ts`（`parseQuery`・`rankHits`・`candidates`） |
 | 絞り込みの条件とスマートフォルダの判定（未分類・重複あり・期間・プラグインの値） | `model/condition.ts`（`matcher`） |
@@ -268,7 +270,7 @@ WIT のプラグインはライブラリの解釈だけにする。今の解釈�
 2. 外部の口を画面アプリが使える大きさにする。今の操作（items・notes・tags・folders・search・export）に画面が使う操作を足し、通知の購読（`library-changed`・`trash-changed`・`thumbnail`・`plugin-jobs`・`work` など）を足す。ライブラリの規則をコアに移す。CLI とクリッパー（Native Messaging）を合わせる。
 3. プラグイン機構を解釈だけにする（上の節）。
 4. 画面アプリを作り直す。素材管理（今の `app/src` は 32,699 行、`app/packages` は 7,445 行）と ComfyUI（TS 28,699 行・Rust 3,438 行）。ComfyUI の WASM の処理（ComfyUI の起動・WebSocket・学習）はアプリの中で書く。見た目は `docs/design.md` のトークンを GPUI か myGo の側で作り直す。
-5. 片付け。`app/` の SolidJS の画面・`app/packages`・Storybook・`scripts/check-css.ts`・`docs/design.md` を消す。`app/src/dev/samples/spec.ts` から動作確認用ライブラリを作る仕組みは画面から切り離して残す。AGENTS.md・版の置き場と CI を書き直す。
+5. 片付け（2026-12-16 に済み）。`app/` の SolidJS の画面・`app/packages`・Storybook・`scripts/check-css.ts`・`docs/design.md` を消した。動作確認用ライブラリの定義は `scripts/dev-library-spec.ts` に移した。`sdk/plugin/` の変更は、段階 6 で `scripts/plugin-sdk.ts` を走らせてテンプレートに写す。
 6. 仕上げ。ほかがすべて終わってから、ドキュメントサイト・移行ツール・プラグインのテンプレートを直し、テンプレートを 0.3 としてリリースする。
 
 ## 決まっていないこと
@@ -281,7 +283,6 @@ WIT のプラグインはライブラリの解釈だけにする。今の解釈�
 - コアの最低限の画面。Tauri を残して設定の窓だけ WebView にするか、tray-icon などで作るか。接続の許可の確認・トースト・設定をどう出すか。
 - 別アプリへの受け渡し。素材管理の右クリックから ComfyUI の欄へ渡すような連携を、コアの仲立ちで作るか。
 - 別アプリのデータの置き場。ComfyUI のプリセット・辞書・学習セットは、今はライブラリの拡張フォルダ（`comfyui/preset` など）とプラグインのデータ（`get-data`・`set-data`）にある。
-- リポジトリの分け方と版。版は今 `app/package.json` の 1 か所で、`scripts/check-version.sh` と CI もそこを見ている。コアとアプリのあいだの口の版も決める。
 - 大きな一覧を渡す形式（JSON のままか、ほかの形式や分割か）と、読み取りが書き込みを待たないロックの作り。
 - Windows のサービスをどのアカウントで動かすか。keyring とファイルの持ち主が変わるので、サービスを作るときに試して決める。
 - Tailscale を組み込む別プロセスのメモリを常駐中の目安（30 MB 以下）に含めるか。測ってから決める。
