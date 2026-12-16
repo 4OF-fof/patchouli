@@ -203,6 +203,18 @@ fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value
     use crate::library::api as lib;
     match method {
         "library.open" | "library.info" => library_info(core),
+        "library.seal" | "library.unseal" => {
+            let at = At::of(core)?;
+            let vault = crate::store::vault::find(&at.root)
+                .ok_or("秘匿ライブラリではないため、暗号化できません")?;
+            let t = text(p, "text")?;
+            let out = if method == "library.seal" {
+                vault.seal_text(space, &t)
+            } else {
+                vault.open_text(space, &t)
+            };
+            Ok(json!({ "text": out.map_err(|e| e.to_string())? }))
+        }
         "items.snapshot" => snapshot(core),
         "items.search" | "items.candidates" | "items.match" => crate::rules::call(core, method, p),
         "trash.list" => {

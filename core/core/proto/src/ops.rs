@@ -164,6 +164,27 @@ pub const OPS: &[Op] = &[
         params: &[],
     },
     Op {
+        method: "library.seal",
+        cli: &[],
+        permission: "item.read",
+        reach: Reach::Library,
+        summary: "アプリがライブラリの外に置く文を、秘匿ライブラリの鍵で暗号化",
+        params: &[need("text", "text", Kind::Text, "暗号化する文")],
+    },
+    Op {
+        method: "library.unseal",
+        cli: &[],
+        permission: "item.read",
+        reach: Reach::Library,
+        summary: "library.seal の暗号文を元の文に戻す。戻せるのは、暗号化したアプリだけです",
+        params: &[need(
+            "text",
+            "text",
+            Kind::Text,
+            "library.seal が返した暗号文",
+        )],
+    },
+    Op {
         method: "items.snapshot",
         cli: &[],
         permission: "item.read",

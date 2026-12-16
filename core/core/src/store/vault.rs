@@ -77,6 +77,38 @@ impl Vault {
         String::from_utf8(plain).ok()
     }
 
+    /// space のアプリが預ける文の鍵。名前や中身の鍵とも、ほかのアプリの鍵とも違う。
+    fn texts(&self, space: &str) -> Aes256Siv {
+        let secret = self.identity.to_string();
+        let mut h = Sha512::new();
+        h.update(b"patchouli-text\0");
+        h.update(secret.expose_secret().as_bytes());
+        h.update(b"\0");
+        h.update(space.as_bytes());
+        Aes256Siv::new_from_slice(&h.finalize()).expect("64 バイトの鍵")
+    }
+
+    /// アプリがライブラリの外に置く文を暗号化する。同じ文でも毎回違う暗号文にする。
+    pub fn seal_text(&self, space: &str, text: &str) -> io::Result<String> {
+        let nonce = uuid::Uuid::new_v4().into_bytes();
+        let sealed = self
+            .texts(space)
+            .encrypt([&nonce[..]], text.as_bytes())
+            .map_err(|_| invalid("文を暗号化できません"))?;
+        Ok(URL_SAFE_NO_PAD.encode([&nonce[..], &sealed].concat()))
+    }
+
+    pub fn open_text(&self, space: &str, sealed: &str) -> io::Result<String> {
+        let wrong = || broken("暗号文が正しくありません");
+        let bytes = URL_SAFE_NO_PAD.decode(sealed).map_err(|_| wrong())?;
+        let (nonce, body) = bytes.split_at_checked(16).ok_or_else(wrong)?;
+        let plain = self
+            .texts(space)
+            .decrypt([nonce], body)
+            .map_err(|_| wrong())?;
+        String::from_utf8(plain).map_err(|_| wrong())
+    }
+
     /// 置き場所の名前。長いときは、ハッシュの名前と、隣に置く暗号文。
     fn physical_name(&self, name: &OsStr) -> io::Result<(String, Option<String>)> {
         let name = name
