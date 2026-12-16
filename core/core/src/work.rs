@@ -244,7 +244,7 @@ pub struct Task {
     seq: u64,
 }
 
-/// core のライブラリで kind の処理を一覧に出す。total は分かっている数で、あとから add で足せる。
+/// core のライブラリで kind の処理を一覧に出す。total は分かっている数で、あとから add と steps で足せる。
 /// stop を渡すと、コアの窓から止められる。処理の側で stop を見て終える。
 pub fn begin(core: &Core, kind: Kind, total: usize, stop: Option<Arc<AtomicBool>>) -> Task {
     let library = core.library_id().unwrap_or_default().to_owned();
@@ -265,6 +265,21 @@ impl Task {
 
     pub fn advance(&self, n: usize) {
         self.edit(|r| r.done += n);
+    }
+
+    /// items の数を総数に足し、1 つずつ渡す。次を取りに来たら、前のものを済んだ数に入れる。
+    pub fn steps<'a, T: 'a>(&'a self, items: Vec<T>) -> impl Iterator<Item = T> + 'a {
+        self.add(items.len());
+        let mut items = items.into_iter();
+        let mut given = false;
+        std::iter::from_fn(move || {
+            if given {
+                self.advance(1);
+            }
+            let item = items.next();
+            given = item.is_some();
+            item
+        })
     }
 
     /// 失敗した。id は、やり直すときに使う項目の ID。

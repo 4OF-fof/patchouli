@@ -382,13 +382,10 @@ pub fn import_paths(
     paths: &[PathBuf],
     place: &Place,
 ) -> Result<import::Imported, String> {
-    let found = import::gather(paths, root);
-    let total = found.count();
-    let task = crate::work::begin(core, crate::work::Kind::Import, total, None);
-    let r = import_found(cur, root, found, place);
+    let task = crate::work::begin(core, crate::work::Kind::Import, 0, None);
+    let r = import_found(cur, root, import::gather(paths, root), place, &task);
     match &r {
         Ok(out) => {
-            task.advance(total);
             for e in &out.failed {
                 task.fail(None, e);
             }
@@ -403,6 +400,7 @@ fn import_found(
     root: &Path,
     found: import::Gathered,
     place: &Place,
+    task: &crate::work::Task,
 ) -> Result<import::Imported, String> {
     let mut plan = with_session(cur, |s| {
         if s.lib.root() != root {
@@ -410,7 +408,7 @@ fn import_found(
         }
         s.lib.plan_import(found, place)
     })?;
-    let mut staged = import::stage(&mut plan);
+    let mut staged = import::stage(&mut plan, task);
     let r = with_session(cur, |s| s.lib.finish_import(plan, &mut staged));
     import::unstage(staged);
     r

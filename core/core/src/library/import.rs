@@ -13,6 +13,7 @@ use crate::library::{
     folder as kinds, listed, meta_path, numbered, read_json, write_json,
 };
 use crate::store::{self, DirItem};
+use crate::work::Task;
 
 const TMP_END: &str = ".importing";
 
@@ -258,13 +259,6 @@ impl Drop for Staged {
 
 /// 取り込みは gather・plan_import・stage・finish_import の順に行う。
 /// ファイルを読む・動かす gather と stage はライブラリのロックの外で呼べる。
-impl Gathered {
-    /// 取り込むファイルの数。
-    pub fn count(&self) -> usize {
-        self.files.len()
-    }
-}
-
 pub fn gather(paths: &[PathBuf], root: &Path) -> Gathered {
     let mut g = Gathered {
         root: root.to_owned(),
@@ -327,9 +321,9 @@ fn remove_any(p: &Path) -> std::io::Result<()> {
 }
 
 /// うまくいかなかったものは out.failed に入れる。
-pub fn stage(p: &mut Planned) -> Vec<Staged> {
+pub fn stage(p: &mut Planned, task: &Task) -> Vec<Staged> {
     let mut staged = Vec::new();
-    for job in std::mem::take(&mut p.jobs) {
+    for job in task.steps(std::mem::take(&mut p.jobs)) {
         let tmp = job.dir.join(tmp_name(&job.src));
         writing().insert(tmp.clone());
         // フォルダの更新日時は中のものから決まるので、触らない

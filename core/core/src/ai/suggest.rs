@@ -17,6 +17,7 @@ use crate::background::{self, Kind, Policy, Scene};
 use crate::library::StoredItem;
 use crate::session::root_of;
 use crate::store;
+use crate::work::Task;
 
 const STOP: &[&str] = &[
     "img", "dsc", "image", "download", "untitled", "copy", "final", "rec", "audio", "sound",
@@ -542,12 +543,15 @@ impl Model {
     /// タグのない、まだ確認していない項目の候補。どこにも入っていないもの、フォルダに入っているもの、
     /// 候補の出ないものの順に、それぞれ自信の高い順に並べる。近いタグ付きの項目がなく、フォルダの候補もないものは出さない。
     /// stale になったら、残りは見ない。
-    fn suggest(&self, stale: impl Fn() -> bool) -> HashMap<String, Suggestion> {
-        let mut found: Vec<_> = self
+    fn suggest(&self, task: &Task, stale: impl Fn() -> bool) -> HashMap<String, Suggestion> {
+        let todo: Vec<_> = self
             .entries
             .iter()
             .enumerate()
             .filter(|(_, e)| e.tags.is_empty() && (e.content.is_some() || e.text.is_some()))
+            .collect();
+        let mut found: Vec<_> = task
+            .steps(todo)
             .take_while(|_| !stale())
             .filter_map(|(i, e)| {
                 let places = self.places(i);
@@ -879,7 +883,7 @@ pub fn refresh(
         let gone = || stale(&root, run) || stop.load(Ordering::Relaxed);
         match build(&root, &thumbs, &source, &tops, generation, run) {
             Ok(Some(m)) => {
-                let mut s = m.suggest(gone);
+                let mut s = m.suggest(&task, gone);
                 if gone() {
                     stop.store(true, Ordering::Relaxed);
                     return;
