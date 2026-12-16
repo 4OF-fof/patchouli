@@ -12,7 +12,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// typing は検索欄の最後の語。at は語の始まりまでの文字数で、mark は種類を絞る記号。記号がなければ空。
+// typing は検索欄の語。at は語の始まりまでの文字数で、mark は種類を絞る記号。記号がなければ空。
 type typing struct {
 	at         int
 	mark, text string
@@ -26,42 +26,54 @@ var queryMarks = map[string]string{"#": fieldTag, "@": fieldFolder, ".": fieldKi
 // suggestFields は候補を並べる順の段
 var suggestFields = []string{"#", "@", "."}
 
-// typingOf は検索欄で打っている途中の語。語を打ち終えて空白があれば ok は false。
-func typingOf(q string) (t typing, ok bool) {
+// wordsOf は検索欄の文字を語に分ける。open は最後の語を打っている途中か。
+func wordsOf(q string) (words []typing, open bool) {
 	src := strings.Map(func(r rune) rune {
 		if strings.ContainsRune("“”„＂", r) {
 			return '"'
 		}
 		return r
 	}, q)
-	all := queryToken.FindAllStringSubmatchIndex(src, -1)
-	if len(all) == 0 {
+	for _, m := range queryToken.FindAllStringSubmatchIndex(src, -1) {
+		whole := src[m[0]:m[1]]
+		quoted := m[4] >= 0
+		t := typing{at: utf8.RuneCountInString(src[:m[0]])}
+		head, size := utf8.DecodeRuneInString(whole)
+		if quoted {
+			head, size = utf8.DecodeRuneInString(src[m[2]:m[3]])
+		}
+		mark := norm.NFKC.String(string(head))
+		if _, known := queryMarks[mark]; size > 0 && (known || mark == "-") {
+			t.mark = mark
+		}
+		switch {
+		case quoted:
+			t.text = src[m[4]:m[5]]
+		case t.mark != "":
+			t.text = whole[size:]
+		default:
+			t.text = whole
+		}
+		words, open = append(words, t), m[1] == len(src)
+	}
+	return words, open
+}
+
+// typingOf は検索欄で打っている途中の語。語を打ち終えて空白があれば ok は false。
+func typingOf(q string) (t typing, ok bool) {
+	words, open := wordsOf(q)
+	if !open {
 		return t, false
 	}
-	m := all[len(all)-1]
-	whole := src[m[0]:m[1]]
-	quoted := m[4] >= 0
-	if m[1] != len(src) {
-		return t, false
-	}
-	t.at = utf8.RuneCountInString(src[:m[0]])
-	head, size := utf8.DecodeRuneInString(whole)
-	if quoted {
-		head, size = utf8.DecodeRuneInString(src[m[2]:m[3]])
-	}
-	mark := norm.NFKC.String(string(head))
-	if _, known := queryMarks[mark]; size > 0 && (known || mark == "-") {
-		t.mark = mark
-	}
-	switch {
-	case quoted:
-		t.text = src[m[4]:m[5]]
-	case t.mark != "":
-		t.text = whole[size:]
-	default:
-		t.text = whole
-	}
+	t = words[len(words)-1]
 	return t, t.mark != "" || strings.TrimSpace(t.text) != ""
+}
+
+// plainWords は検索欄の文字が、記号の付いた語のない文か。
+func plainWords(q string) bool {
+	words, _ := wordsOf(q)
+	return slices.ContainsFunc(words, func(t typing) bool { return strings.TrimSpace(t.text) != "" }) &&
+		!slices.ContainsFunc(words, func(t typing) bool { return t.mark != "" })
 }
 
 // foldedSpan は label の中で text に当たるところの範囲（バイト）。大文字と小文字、ひらがなとカタカナ、全角と半角は区別しない。
@@ -100,7 +112,9 @@ type suggest struct {
 	a    *App
 	open *ui.Signal[bool]
 	list *ui.Signal[[]candidate]
-	// at は選んでいる候補の番号。どれも選んでいなければ -1
+	// near はいちばん下に AI 検索の行を出すか。番号は候補の続き
+	near *ui.Signal[bool]
+	// at は選んでいる行の番号。どれも選んでいなければ -1
 	at *ui.Signal[int]
 	// of は list を求めた語
 	of *ui.Signal[typing]
@@ -116,6 +130,7 @@ func (a *App) newSuggest() *suggest {
 		a:      a,
 		open:   ui.NewSignal(false),
 		list:   ui.NewSignalFunc[[]candidate](nil, slices.Equal),
+		near:   ui.NewSignal(false),
 		at:     ui.NewSignal(-1),
 		of:     ui.NewSignal(typing{}),
 		cancel: func() {},
@@ -134,7 +149,9 @@ func (g *suggest) ask(wait time.Duration) {
 	w := a.where.Peek()
 	l := a.lib(w.Lib)
 	t, ok := typingOf(a.query.Peek())
-	if !ok || t.mark == "-" || l == nil || !l.Loaded.Peek() || l.Info.Peek().Locked || w.Kind == PlaceTrash {
+	ok = ok && t.mark != "-"
+	near := plainWords(a.query.Peek())
+	if !ok && !near || l == nil || !l.Loaded.Peek() || l.Info.Peek().Locked || w.Kind == PlaceTrash {
 		g.close()
 		return
 	}
@@ -142,19 +159,23 @@ func (g *suggest) ask(wait time.Duration) {
 	g.asked++
 	n := g.asked
 	g.cancel = a.ctx.After(wait, func() {
+		if !ok {
+			g.take(l, t, nil, near)
+			return
+		}
 		go func() {
 			list, err := a.candidates(l.ID, t)
 			a.post(func() {
 				if n != g.asked || err != nil {
 					return
 				}
-				g.take(l, t, list)
+				g.take(l, t, list, near)
 			})
 		}()
 	})
 }
 
-func (g *suggest) take(l *Lib, t typing, list []candidate) {
+func (g *suggest) take(l *Lib, t typing, list []candidate, near bool) {
 	for i, c := range list {
 		if c.field == fieldTag {
 			list[i].n = l.tagN[c.value]
@@ -162,12 +183,19 @@ func (g *suggest) take(l *Lib, t typing, list []candidate) {
 	}
 	g.of.Set(t)
 	g.list.Set(list)
+	g.near.Set(near)
 	g.at.Set(min(len(list), 1) - 1)
 	g.open.Set(g.rows() > 0)
 }
 
 // rows は選べる行の数。
-func (g *suggest) rows() int { return len(g.list.Get()) }
+func (g *suggest) rows() int {
+	n := len(g.list.Get())
+	if g.near.Get() {
+		n++
+	}
+	return n
+}
 
 // candidates は語 t の候補をコアに問い合わせる。記号がなければ、タグ・フォルダ・種類を順に並べる。
 func (a *App) candidates(lib string, t typing) ([]candidate, error) {
@@ -283,11 +311,15 @@ func (g *suggest) key(k ui.TextKey) bool {
 
 // run は i 番目の行を選んだときの動き。どれも選んでいなければ閉じる。
 func (g *suggest) run(i int, open bool) {
-	if i < 0 {
+	switch {
+	case i < 0:
 		g.close()
-		return
+	case i < len(g.list.Peek()):
+		g.pick(i, open)
+	case plainWords(g.a.query.Peek()):
+		g.close()
+		g.a.searchNear()
 	}
-	g.pick(i, open)
 }
 
 var (
@@ -351,14 +383,29 @@ func (g *suggest) view() {
 			})
 		}
 	})
-	ui.Box().Style(suggestLine)
-	ui.Row().Style(suggestFoot).Children(func() {
-		ui.Text("Enter 絞り込み")
-		ui.Text("Ctrl Enter 開く")
+	found := func() bool { return len(g.list.Get()) > 0 }
+	ui.Show(g.near.Get, func() {
+		ui.Show(found, func() { ui.Box().Style(suggestLine) })
+		g.line(func() int { return len(g.list.Get()) }, "内容が近い項目を AI で検索", func() {
+			ui.Icon(icSpark).Style(s.FontSize(15), s.TextColor(cMuted), s.NoShrink(true))
+			ui.Row().Style(rowC, s.Grow(1), s.MinWidth(0)).Children(func() {
+				ui.Text("内容が「").Style(s.NoShrink(true))
+				ui.Text(func() string { return strings.TrimSpace(g.a.query.Get()) }).Style(s.MinWidth(0), s.Shrink(1), oneLine)
+				ui.Text("」に近い項目を検索").Style(s.NoShrink(true))
+			})
+			aiBadge()
+		})
+	})
+	ui.Show(found, func() {
+		ui.Box().Style(suggestLine)
+		ui.Row().Style(suggestFoot).Children(func() {
+			ui.Text("Enter 絞り込み")
+			ui.Text("Ctrl Enter 開く")
+		})
 	})
 }
 
-// line は候補の 1 行。index は行の番号。
+// line は選べる 1 行。index は行の番号。
 func (g *suggest) line(index func() int, label string, body func()) {
 	on := func() bool { return index() == g.at.Get() }
 	row := ui.Row().Style(pickRow, s.When(on, sideRowOn)).Role(ui.RoleOption).Label(label).Checked(on)

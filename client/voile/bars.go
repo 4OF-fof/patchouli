@@ -145,7 +145,7 @@ func (a *App) headText(k headKey) {
 			return ""
 		}
 		n := numberText(a.shownCount())
-		if k.where.Kind != PlaceSmart && a.canFilter() && a.filter.Get() != nil {
+		if k.where.Kind != PlaceSmart && a.canFilter() && a.filter.Get() != nil && a.nearNow() == nil {
 			return n + " / " + numberText(a.total.Get()) + " 件"
 		}
 		return n + " 件"

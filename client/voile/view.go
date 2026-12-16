@@ -47,6 +47,7 @@ func (a *App) view() {
 			a.toolbar()
 			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+					a.nearBar()
 					a.filterBar()
 					area := ui.Box().Style(s.Grow(1), s.MinHeight(0))
 					area.Children(func() {
@@ -81,6 +82,7 @@ func (a *App) view() {
 	ui.Shortcut(ui.Cmd, ui.KeyB, a.toggleSidebar)
 	travelKeys(a.travel)
 
+	a.followNear()
 	var cancel func()
 	ui.Watch(func() listKey {
 		w := a.where.Get()
@@ -88,7 +90,7 @@ func (a *App) view() {
 		if l := a.lib(w.Lib); l != nil {
 			ch = l.Changed.Get()
 		}
-		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), cond: a.condNow(), changed: ch}
+		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), cond: a.condNow(), near: a.nearNow(), changed: ch}
 	}, func(k, prev listKey) {
 		if cancel != nil {
 			cancel()
@@ -121,6 +123,7 @@ const (
 	screenFolders
 	screenTags
 	screenOrphans
+	screenWarming
 )
 
 // page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧と、項目がないときの条件で、検索・並び順・フィルタを変えたときも入れ替わる。
@@ -153,8 +156,11 @@ func (a *App) pageNow() (p page, ok bool) {
 		return page{sc: screenOrphans, where: w}, true
 	}
 	of := a.orderOf.Get()
+	near := a.nearNow()
 	switch {
-	case of.where != w:
+	case near != nil && !near.done && a.nearSlow.Get():
+		return page{sc: screenWarming, where: w}, true
+	case of.where != w || of.near != near:
 		return page{}, false
 	case len(a.order.Get()) == 0:
 		return page{sc: screenEmpty, where: w, of: of}, true
@@ -191,6 +197,8 @@ func (a *App) pageView(p page, live func() bool) {
 		a.message(icLock, "このライブラリはロックされています", "秘匿ライブラリの解除は Patchouli のウィンドウで行います。", "Patchouli のウィンドウを開く", func() { a.showCoreWindow("libraries") })
 	case screenLoading:
 		a.skeleton()
+	case screenWarming:
+		a.warming()
 	case screenEmpty:
 		a.emptyList(p.of)
 	case screenGrid:
@@ -233,6 +241,8 @@ func (a *App) emptyList(of gridOf) {
 		a.message(icSmart, "条件に合う項目がありません", "", "条件を編集", a.editSmartHere)
 	case w.Kind != PlaceSmart && of.filter != nil:
 		a.message(icFilter, "条件に合う項目がありません", "", "フィルタを解除", a.clearFilter)
+	case of.near != nil:
+		a.message(icSpark, "内容が近い項目がありません", "", "", nil)
 	case of.query != "":
 		a.message(icSearch, "一致する項目がありません", "「"+of.query+"」に一致する項目がありません。", "", nil)
 	case w.Kind == PlaceUnsorted:

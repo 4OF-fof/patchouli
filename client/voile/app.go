@@ -336,6 +336,13 @@ type App struct {
 	filterOpen *ui.Signal[bool]
 	// draft は見ているスマートフォルダの、変えて保存していない条件。変えていなければ nil
 	draft *ui.Signal[*Cond]
+	// near は今の検索の語で行った AI 検索。行っていなければ nil。side は一覧に出している結果で、words は名前・タグ・メモの結果の件数
+	near  *ui.Signal[*nearby]
+	side  *ui.Signal[int]
+	words *ui.Signal[int]
+	// nearSlow は AI の答えが遅れているか
+	nearSlow *ui.Signal[bool]
+	nearRest func()
 	// choosing は開いている条件の候補の数
 	choosing int
 
@@ -425,6 +432,11 @@ func newApp() *App {
 		filter:        ui.NewSignal[*Filter](nil),
 		filterOpen:    ui.NewSignal(false),
 		draft:         ui.NewSignal[*Cond](nil),
+		near:          ui.NewSignal[*nearby](nil),
+		side:          ui.NewSignal(sideWords),
+		words:         ui.NewSignal(0),
+		nearSlow:      ui.NewSignal(false),
+		nearRest:      func() {},
 		listing:       ui.NewSignal(false),
 		selected:      ui.NewSignal(""),
 		picks:         newPicks(),
@@ -877,7 +889,9 @@ type listKey struct {
 	sort   string
 	filter *Filter
 	// cond は見ているスマートフォルダの条件。ほかの場所では nil
-	cond    *Cond
+	cond *Cond
+	// near は出している AI の結果。名前・タグ・メモの結果を出していれば nil
+	near    *nearby
 	changed int
 }
 
@@ -986,6 +1000,15 @@ func (a *App) relist(k listKey) {
 			if a.listKey() != k {
 				return
 			}
+			if err == nil {
+				a.words.Set(len(ids))
+			}
+			if k.near != nil {
+				if !k.near.done {
+					return
+				}
+				ids, total, err = k.near.ids(), len(k.near.hits), nil
+			}
 			a.listing.Set(false)
 			if err != nil {
 				if !errors.Is(err, core.ErrLost) {
@@ -1019,7 +1042,7 @@ func (a *App) relist(k listKey) {
 					}
 				}
 			}
-			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond})
+			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond, near: k.near})
 			a.listed = k
 			a.total.Set(total)
 			a.order.Set(out)
@@ -1034,7 +1057,7 @@ func (a *App) listKey() listKey {
 	if l := a.lib(w.Lib); l != nil {
 		ch = l.Changed.Peek()
 	}
-	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), cond: ui.Untrack(a.condNow), changed: ch}
+	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), cond: ui.Untrack(a.condNow), near: ui.Untrack(a.nearNow), changed: ch}
 }
 
 func (a *App) onEvent(e core.Event) {

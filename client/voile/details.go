@@ -253,6 +253,7 @@ func (a *App) details(id string) {
 		})
 		if it.Data.Peek().Note {
 			a.linkSection(l, it)
+			a.nearSection(l, it)
 			return
 		}
 		rows := ui.NewMemoFunc(func() []core.Row { return kindRows(known().Rows) }, slices.Equal)
@@ -263,6 +264,7 @@ func (a *App) details(id string) {
 				})
 			})
 		})
+		a.nearSection(l, it)
 	})
 }
 

@@ -155,6 +155,19 @@ func (a *App) openMedia(it *Item) (*ui.VideoPlayer, error) {
 	}
 }
 
+// startAt は読み込めたところで at へ送る。読み込む前に送ると届かないことがある。
+func startAt(p *ui.VideoPlayer, at time.Duration) {
+	if at <= 0 {
+		return
+	}
+	ui.Watch(func() bool { return p.Duration() > 0 }, func(loaded, _ bool) {
+		if loaded && at > 0 {
+			p.Seek(at)
+			at = 0
+		}
+	})
+}
+
 // playerView は動画と音声。置き場所に着くまではサムネイルだけを飛ばし、着いてからファイルを開いて映像を上に重ねる。
 // 全画面の動画は画面いっぱいに出し、操作を上に重ねる。
 func (a *App) playerView(it *Item, vs *viewerState) {
@@ -190,6 +203,9 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 		if err != nil {
 			failed.Set(err.Error())
 			return
+		}
+		if vs == a.main {
+			startAt(p, a.hitTime(it.ID))
 		}
 		shown.Set(p)
 	})
