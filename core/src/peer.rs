@@ -43,7 +43,7 @@ fn same(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// コアの窓の実行ファイル。コアの隣に置く。開発版は窓のクレートのビルドを使う（コアの隣には Tauri 版の古いビルドが残っていることがある）。
+/// コアの窓の実行ファイル。コアの隣に置く。開発版は窓のクレートのビルドを使う。
 pub fn window_exe() -> Option<PathBuf> {
     let exe = if cfg!(debug_assertions) {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))

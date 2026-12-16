@@ -117,7 +117,7 @@ impl Index {
     }
 }
 
-/// 確定した絞り込み。app/src/model/search.ts の Filter と合わせる。
+/// 確定した絞り込み。
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Chip {

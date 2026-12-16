@@ -1,5 +1,4 @@
-//! 配色と寸法。値は `docs/design.md` と `app/packages/ui/tokens.css` のトークンに合わせ、
-//! 派生する色は tokens.css と同じく `color-mix(in oklch, …)` の計算で作る。
+//! 配色と寸法。派生する色は CSS の `color-mix(in oklch, …)` と同じ計算で作る。
 
 use std::sync::LazyLock;
 

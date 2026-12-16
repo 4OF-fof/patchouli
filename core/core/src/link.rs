@@ -29,7 +29,7 @@ pub struct Page {
     pub icon: Option<String>,
 }
 
-/// サイトアイコンの PNG の一辺。画面はこの大きさのサムネイルをサイトアイコンとして出す（app/src/plugins/links.ts の isSiteIcon）。
+/// サイトアイコンの PNG の一辺。アプリはこの大きさのサムネイルをサイトアイコンとして出す。
 pub const SITE_ICON: u32 = 128;
 
 /// 持っておくページの数。超えたら忘れる。

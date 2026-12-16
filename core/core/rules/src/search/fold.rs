@@ -102,7 +102,7 @@ pub struct FoldMap {
     pub to: Vec<u32>,
 }
 
-/// fold_map の位置を UTF-16 で数えたもの。app/src/model/search.ts の foldMap と同じ形。
+/// fold_map の位置を UTF-16 で数えたもの。
 pub fn fold_map_utf16(s: &str) -> FoldMap {
     let mut text = String::with_capacity(s.len());
     let mut from = Vec::with_capacity(s.len());

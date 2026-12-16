@@ -1,4 +1,4 @@
-//! 規則が使う項目とフォルダの形と、ライブラリへの問い合わせ。app/src/model/library.ts の Item と Library のうち、規則に要るところだけを持つ。
+//! 規則が使う項目とフォルダの形と、ライブラリへの問い合わせ。規則に要るところだけを持つ。
 
 use std::collections::{HashMap, HashSet};
 

@@ -1,4 +1,4 @@
-//! 窓で使う部品。見た目は `docs/design.md` の「部品の型」に合わせる。
+//! 窓で使う部品。
 
 use std::rc::Rc;
 use std::sync::Arc;

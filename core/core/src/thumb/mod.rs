@@ -406,7 +406,7 @@ pub fn draw_wave(wave: &[u8], ratio: f64) -> Result<Vec<u8>, String> {
     } else {
         ((f64::from(edge()) * ratio).round() as u32, edge())
     };
-    // 背景は透かし、暗い地にも明るい地にも見える中間の灰色（tokens.css の --muted）で描く
+    // 背景は透かし、暗い地にも明るい地にも見える中間の灰色で描く
     let [r, g, b] = [0x8e, 0x92, 0x9a];
     let mut img = image::RgbaImage::new(w, h);
     let bars = bar_levels(wave, WAVE_BARS);
