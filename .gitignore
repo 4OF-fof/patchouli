@@ -1,22 +1,17 @@
 .claude/
 /todo.md
 
-# 動作確認用のライブラリと、例のプラグインを入れた置き場（scripts/dev-library.ts で作る）
+# 動作確認用のライブラリ（scripts/dev-library.ts で作る）と、開発中のコアのプラグインの保存先
 /example/dev-library/
 /example/dev-plugins/
-/example/dev-zips/
-# 開発中のアプリの設定と、開いていたタブとサイドバーのピン
+# 開発中の設定と状態
 /example/dev-settings.json
 /example/dev-state.sqlite*
 # 負荷を調べるための大きなライブラリ（scripts/dev-library.ts --stress で作る）
 /example/stress-library/
-# 自動分類のモデル
+# 開発中のコアが使う AI 機能のモデルと、プラグインの作業フォルダ
 /example/dev-embed/
 /example/dev-plugin-work/
-# 例のプラグインのビルド
-/example/target/
-/example/*/dist/
-/example/*/*.zip
 
 # 自動分類の試験用（モデルと llama.cpp、負荷試験の素材）
 /.experiment/

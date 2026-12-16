@@ -2,9 +2,8 @@ import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { zipDir as zipFiles } from '../app/plugins/sdk/cli.ts'
-import { PROJECT_KIND, type SpecItem, TODAY, sampleSpec, stressSpec } from '../app/src/dev/samples/spec.ts'
+import { zipDir as zipFiles } from '../sdk/plugin/cli.ts'
+import { type SpecItem, TODAY, sampleSpec, stressSpec } from './dev-library-spec.ts'
 
 const ID_KEY = 'patchouli-id'
 const ADDED_KEY = 'patchouli-added'
@@ -16,7 +15,6 @@ const stress = process.argv.includes('--stress')
 const example = path.resolve(import.meta.dirname, '..', 'example')
 const root = path.join(example, stress ? 'stress-library' : 'dev-library')
 const pluginDir = path.join(example, 'dev-plugins')
-const zipDir = path.join(example, 'dev-zips')
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'patchouli-dev-library-'))
 
 const FONTS = [
@@ -112,7 +110,17 @@ function ffmpegArgs(it: SpecItem, out: string): string[] {
   const codec =
     it.ext === 'webm'
       ? ['-c:v', 'libvpx-vp9', '-b:v', rate ?? '1M', '-deadline', 'realtime', '-cpu-used', '8', '-c:a', 'libopus']
-      : ['-c:v', 'libx264', '-preset', 'veryfast', ...(rate ? ['-b:v', rate] : []), '-c:a', 'aac', '-movflags', '+faststart']
+      : [
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          ...(rate ? ['-b:v', rate] : []),
+          '-c:a',
+          'aac',
+          '-movflags',
+          '+faststart',
+        ]
   const vf = label(it, h, font ? clock : '')
   // 重いものは、動きの多い絵にする
   const picture = it.heavy
@@ -130,7 +138,18 @@ function ffmpegArgs(it: SpecItem, out: string): string[] {
 function customThumbArgs(it: SpecItem, out: string) {
   const c0 = hex(it.hue + 180, 70, 58)
   const c1 = hex(it.hue + 220, 70, 24)
-  return ['-v', 'error', '-y', '-f', 'lavfi', '-i', `gradients=s=800x800:c0=${c0}:c1=${c1}:n=2:seed=${it.hue}`, '-frames:v', '1', out]
+  return [
+    '-v',
+    'error',
+    '-y',
+    '-f',
+    'lavfi',
+    '-i',
+    `gradients=s=800x800:c0=${c0}:c1=${c1}:n=2:seed=${it.hue}`,
+    '-frames:v',
+    '1',
+    out,
+  ]
 }
 
 function run(args: string[], cmd = 'ffmpeg', cwd = tmp) {
@@ -156,14 +175,11 @@ function markdown(it: SpecItem) {
 
 const json = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`
 
-// アプリ（core/core/src/library/cover.rs）と同じ形。説明は .md、ほかは .json、中身のないカードは並びにだけ書く
-function writeCards(dir: string, cards: ({ id: string; type: string } & Record<string, unknown>)[]) {
+// コア（core/core/src/library/cover.rs）と同じ形
+function writeTagText(dir: string, text: string) {
   fs.mkdirSync(dir, { recursive: true })
-  for (const { id, ...card } of cards) {
-    if (card.type === 'desc') fs.writeFileSync(path.join(dir, `${id}.md`), String(card.text))
-    else if (Object.keys(card).length > 1) fs.writeFileSync(path.join(dir, `${id}.json`), json(card))
-  }
-  fs.writeFileSync(path.join(dir, 'layout.json'), json(cards.map((c) => c.id)))
+  fs.writeFileSync(path.join(dir, 'c1.md'), text)
+  fs.writeFileSync(path.join(dir, 'layout.json'), json(['c1']))
 }
 
 const spec = stress ? stressSpec() : sampleSpec()
@@ -187,8 +203,8 @@ while (pending.length) {
   fs.writeFileSync(`${dir}.meta`, json({ [ID_KEY]: f.id }))
 }
 
-const tagIds = Object.fromEntries([...spec.tagCovers.keys()].map((t, i) => [t, `t${i + 1}`]))
-for (const [t, cover] of spec.tagCovers) writeCards(path.join(state, 'tags', tagIds[t] ?? t), cover)
+const tagIds = Object.fromEntries([...spec.tagTexts.keys()].map((t, i) => [t, `t${i + 1}`]))
+for (const [t, text] of spec.tagTexts) writeTagText(path.join(state, 'tags', tagIds[t] ?? t), text)
 fs.mkdirSync(path.join(state, 'tags'), { recursive: true })
 fs.writeFileSync(path.join(state, 'tags', 'index.json'), json(tagIds))
 
@@ -200,21 +216,7 @@ fs.writeFileSync(
     format: 1,
   }),
 )
-// タブとサイドバーのピンは、アプリ側の SQLite にライブラリの ID ごとに持つ（core/src/workspace.rs）
-const db = new DatabaseSync(path.join(example, 'dev-state.sqlite'))
-db.exec('CREATE TABLE IF NOT EXISTS tabs (library TEXT PRIMARY KEY, tabs TEXT NOT NULL);')
-db.prepare('INSERT OR REPLACE INTO tabs (library, tabs) VALUES (?, ?)').run(
-  spec.library.id,
-  JSON.stringify({ tabs: [], current: 0, pins: spec.sidebarPins }),
-)
-db.close()
-for (const d of [pluginDir, zipDir]) fs.rmSync(d, { recursive: true, force: true })
-// プロジェクトの概要のカードは、プロジェクトのプラグインのデータ（プラグインの保存先の data/<ID>.json）に書く
-if (spec.projectCards.size) {
-  const data = Object.fromEntries([...spec.projectCards].map(([id, cards]) => [`cards:${id}`, JSON.stringify(cards)]))
-  fs.mkdirSync(path.join(pluginDir, 'data'), { recursive: true })
-  fs.writeFileSync(path.join(pluginDir, 'data', `${PROJECT_KIND.split('/')[0]}.json`), json({ data }))
-}
+fs.rmSync(pluginDir, { recursive: true, force: true })
 
 const now = Date.now()
 const addedMeta = (days?: number) =>
