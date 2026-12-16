@@ -55,24 +55,14 @@ impl State {
 }
 
 fn uninstall(this: &mut MainView, id: String, cx: &mut Context<MainView>) {
-    let task = this.core.update(cx, |core, cx| {
-        core.act(
-            SECTION,
-            format!("plugin:{id}:remove"),
-            "core.plugin.remove",
-            json!({ "id": id }),
-            cx,
-        )
-    });
-    cx.spawn(async move |this, cx| {
-        task.await;
-        this.update(cx, |this, cx| {
-            this.plugins.confirm.take_if(|x| *x == id);
-            cx.notify();
-        })
-        .ok();
-    })
-    .detach();
+    this.confirmed(
+        SECTION,
+        format!("plugin:{id}:remove"),
+        "core.plugin.remove",
+        json!({ "id": id }),
+        |v| &mut v.plugins.confirm,
+        cx,
+    );
 }
 
 fn input_key(id: &str, key: &str) -> String {

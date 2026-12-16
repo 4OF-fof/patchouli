@@ -17,12 +17,15 @@ const SECTION: Section = Section::Clients;
 #[derive(Default)]
 pub struct State {
     selected: Option<String>,
+    /// 許可を削除するか確かめているアプリの鍵。
+    confirm: Option<String>,
 }
 
 impl State {
     pub fn select(&mut self, key: String, core: &Entity<Core>, cx: &mut Context<MainView>) {
         core.update(cx, |c, cx| c.load_audit(&key, cx));
         self.selected = Some(key);
+        self.confirm = None;
     }
 
     pub fn keep(&self, core: &Entity<Core>, cx: &mut Context<MainView>) {
@@ -39,6 +42,39 @@ pub fn permission_text(p: &str) -> SharedString {
 
 fn kind_label(kind: &str) -> SharedString {
     try_t(&format!("clients.kind.{kind}")).unwrap_or_else(|| SharedString::from(kind.to_owned()))
+}
+
+fn name(conn: &Conn) -> String {
+    if conn.name.is_empty() {
+        conn.key.clone()
+    } else {
+        conn.name.clone()
+    }
+}
+
+fn cut(this: &mut MainView, key: &str, cx: &mut Context<MainView>) {
+    this.core
+        .update(cx, |core, cx| {
+            core.act(
+                SECTION,
+                format!("client:{key}:cut"),
+                "core.client.cut",
+                json!({ "key": key }),
+                cx,
+            )
+        })
+        .detach();
+}
+
+fn forget(this: &mut MainView, key: &str, cx: &mut Context<MainView>) {
+    this.confirmed(
+        SECTION,
+        format!("client:{key}:forget"),
+        "core.client.forget",
+        json!({ "key": key }),
+        |v| &mut v.clients.confirm,
+        cx,
+    );
 }
 
 fn set(this: &mut MainView, key: &str, patch: Value, cx: &mut Context<MainView>) {
@@ -88,11 +124,7 @@ fn list_row(conn: &Conn, selected: bool, c: &'static Colors, cx: &Context<MainVi
                         .text_size(theme::FS_CONTROL)
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(if selected { c.accent_ink } else { c.ink })
-                        .child(if conn.name.is_empty() {
-                            conn.key.clone()
-                        } else {
-                            conn.name.clone()
-                        }),
+                        .child(name(conn)),
                 )
                 .when(!conn.allowed, |d| {
                     d.child(badge(t("clients.denied_badge"), Mark::Danger, c))
@@ -205,27 +237,17 @@ fn library_rows(
         .into_any_element()
 }
 
-fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) -> AnyElement {
+fn detail(
+    conn: &Conn,
+    core: &Core,
+    confirming: bool,
+    c: &'static Colors,
+    cx: &Context<MainView>,
+) -> AnyElement {
     let key = conn.key.clone();
     let busy = core.busy(&format!("client:{key}:set"));
     let libraries = core.libraries.data.clone().unwrap_or_default();
-    let simple = |what: &'static str, method: &'static str| {
-        let key = key.clone();
-        cx.listener(move |this: &mut MainView, _, _, cx| {
-            let key = key.clone();
-            this.core
-                .update(cx, |core, cx| {
-                    core.act(
-                        SECTION,
-                        format!("client:{key}:{what}"),
-                        method,
-                        json!({ "key": key }),
-                        cx,
-                    )
-                })
-                .detach();
-        })
-    };
+    let (cut_key, ask_key) = (key.clone(), key.clone());
     let permissions = PERMISSIONS.iter().map(|p| {
         let on = conn.permissions.iter().any(|x| x == p);
         let current = conn.permissions.clone();
@@ -317,11 +339,7 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
                         .truncate()
                         .text_size(theme::FS_TITLE)
                         .font_weight(FontWeight::BOLD)
-                        .child(if conn.name.is_empty() {
-                            conn.key.clone()
-                        } else {
-                            conn.name.clone()
-                        }),
+                        .child(name(conn)),
                 )
                 .when(conn.connected, |d| {
                     d.child(
@@ -331,7 +349,7 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
                         )
                         .small()
                         .busy(core.busy(&format!("client:{key}:cut")))
-                        .on_click(simple("cut", "core.client.cut")),
+                        .on_click(cx.listener(move |this, _, _, cx| cut(this, &cut_key, cx))),
                     )
                 })
                 .child(
@@ -341,10 +359,27 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
                     )
                     .small()
                     .danger()
-                    .busy(core.busy(&format!("client:{key}:forget")))
-                    .on_click(simple("forget", "core.client.forget")),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.clients.confirm = Some(ask_key.clone());
+                        cx.notify();
+                    })),
                 ),
         )
+        .when(confirming, |d| {
+            let key = key.clone();
+            d.child(ui::confirm(
+                &conn.key,
+                tf("clients.forget_confirm", &[("name", &name(conn))]),
+                t("clients.forget"),
+                core.busy(&format!("client:{key}:forget")),
+                cx.listener(|this, _, _, cx| {
+                    this.clients.confirm = None;
+                    cx.notify();
+                }),
+                cx.listener(move |this, _, _, cx| forget(this, &key, cx)),
+                c,
+            ))
+        })
         .when_some(model::time(&conn.last), |d, at| {
             d.child(ui::note(tf("clients.last", &[("at", &at)]), c))
         })
@@ -431,7 +466,10 @@ pub fn render(
                         })),
                 )
                 .child(match selected {
-                    Some(conn) => detail(conn, core, c, cx),
+                    Some(conn) => {
+                        let confirming = this.clients.confirm.as_deref() == Some(&conn.key);
+                        detail(conn, core, confirming, c, cx)
+                    }
                     None => div()
                         .flex_1()
                         .child(ui::empty(t("clients.select"), c))

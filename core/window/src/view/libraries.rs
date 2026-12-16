@@ -141,24 +141,14 @@ fn add(this: &mut MainView, path: PathBuf, _: &mut Window, cx: &mut Context<Main
 }
 
 fn forget(this: &mut MainView, id: String, cx: &mut Context<MainView>) {
-    let task = this.core.update(cx, |core, cx| {
-        core.act(
-            SECTION,
-            format!("lib:{id}:forget"),
-            "core.library.forget",
-            json!({ "id": id }),
-            cx,
-        )
-    });
-    cx.spawn(async move |this, cx| {
-        task.await;
-        this.update(cx, |this, cx| {
-            this.libraries.confirm.take_if(|x| *x == id);
-            cx.notify();
-        })
-        .ok();
-    })
-    .detach();
+    this.confirmed(
+        SECTION,
+        format!("lib:{id}:forget"),
+        "core.library.forget",
+        json!({ "id": id }),
+        |v| &mut v.libraries.confirm,
+        cx,
+    );
 }
 
 fn submit(this: &mut MainView, cx: &mut Context<MainView>) {

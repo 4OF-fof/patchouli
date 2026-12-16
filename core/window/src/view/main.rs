@@ -4,6 +4,7 @@ use gpui::{
     AnyElement, Context, Entity, FontWeight, IntoElement, Render, SharedString, Subscription,
     Window, div, prelude::*,
 };
+use serde_json::Value;
 
 use crate::core::{Core, Link, Section};
 use crate::i18n::{t, tf};
@@ -50,6 +51,35 @@ impl MainView {
             Section::Plugins => self.plugins.keep(&self.core, cx),
             _ => {}
         }
+    }
+
+    /// `ui::confirm` で確かめた操作を送る。確かめは済むまで出しておき、済んだら閉じる。
+    /// confirm は、確かめている項目を持つ欄。
+    pub(super) fn confirmed(
+        &mut self,
+        section: Section,
+        busy: String,
+        method: &str,
+        params: Value,
+        confirm: fn(&mut MainView) -> &mut Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let asked = confirm(self).clone();
+        let task = self
+            .core
+            .update(cx, |core, cx| core.act(section, busy, method, params, cx));
+        cx.spawn(async move |this, cx| {
+            task.await;
+            this.update(cx, |this, cx| {
+                let now = confirm(this);
+                if *now == asked {
+                    *now = None;
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// コアの `window.open` の target。所ごとに、対象の項目を選ぶ。
