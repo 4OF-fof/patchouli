@@ -9,7 +9,7 @@ wit_bindgen::generate!({
             include patchouli:plugin/waveform-role@0.23.0;
         }
     ",
-    path: "../sdk/wit",
+    path: "../../../sdk/plugin/wit",
     world: "local:audio/audio",
     generate_all,
 });

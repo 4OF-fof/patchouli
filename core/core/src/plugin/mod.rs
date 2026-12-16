@@ -273,7 +273,7 @@ struct RulesJson {
 pub fn rules() -> &'static Rules {
     static R: std::sync::OnceLock<Rules> = std::sync::OnceLock::new();
     R.get_or_init(|| {
-        let j: RulesJson = serde_json::from_str(include_str!("../../../../app/plugins/sdk/rules.json"))
+        let j: RulesJson = serde_json::from_str(include_str!("../../../../sdk/plugin/rules.json"))
             .expect("SDK の rules.json が読めない");
         let re = |s: &str| regex::Regex::new(s).expect("SDK の rules.json の正規表現が正しくない");
         Rules {

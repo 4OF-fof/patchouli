@@ -1,6 +1,6 @@
 [package]
 name = "patchouli-rules"
-version = "0.1.0"
+version.workspace = true
 description = "Patchouli のライブラリの規則（検索・絞り込み・並べ替え・タグ・ノートのリンク）"
 license = "MIT"
 edition = "2024"

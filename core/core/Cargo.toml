@@ -1,6 +1,6 @@
 [package]
 name = "patchouli-core"
-version = "0.1.0"
+version.workspace = true
 description = "Patchouli のライブラリ・プラグイン・サムネイル・アーカイブ・AI"
 license = "MIT"
 edition = "2024"
@@ -32,9 +32,9 @@ fs4 = "1.1.0"
 encoding_rs = "0.8"
 lofty = { version = "0.25.5" }
 url = "2.5.8"
-patchouli-media = { version = "0.1.0", path = "media" }
-patchouli-proto = { version = "0.1.0", path = "proto" }
-patchouli-rules = { version = "0.1.0", path = "rules" }
+patchouli-media = { path = "media" }
+patchouli-proto = { path = "proto" }
+patchouli-rules = { path = "rules" }
 keyring = "4.2.0"
 similar = "3.2.1"
 notify = "8.2.2"

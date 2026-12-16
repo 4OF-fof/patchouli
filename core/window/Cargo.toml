@@ -1,6 +1,5 @@
 [package]
 name = "patchouli-window"
-version = "0.1.0"
 description = "Patchouli のトレイとコアの窓"
 license = "MIT"
 edition = "2024"

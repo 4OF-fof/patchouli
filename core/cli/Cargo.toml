@@ -1,6 +1,6 @@
 [package]
 name = "patchouli-cli"
-version = "0.1.0"
+version.workspace = true
 description = "動いている Patchouli のコアを操作する CLI と、拡張機能の Native Messaging のホスト"
 license = "MIT"
 edition = "2024"
@@ -11,5 +11,5 @@ name = "patchouli-cli"
 path = "src/main.rs"
 
 [dependencies]
-patchouli-proto = { version = "0.1.0", path = "../core/proto" }
+patchouli-proto = { path = "../core/proto" }
 serde_json = { version = "1.0", features = ["preserve_order"] }

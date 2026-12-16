@@ -7,7 +7,7 @@ wit_bindgen::generate!({
             include patchouli:plugin/link-details-role@0.23.0;
         }
     ",
-    path: "../sdk/wit",
+    path: "../../../sdk/plugin/wit",
     world: "local:youtube/youtube",
     generate_all,
 });

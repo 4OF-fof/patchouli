@@ -11,31 +11,31 @@ type Builtin = (
 
 const ALL: [Builtin; 5] = [
     (
-        include_str!("../../../../app/plugins/image/plugin.json"),
+        include_str!("../../../plugins/image/plugin.json"),
         include_bytes!(concat!(env!("OUT_DIR"), "/image.wasm")),
         &[],
     ),
     (
-        include_str!("../../../../app/plugins/video/plugin.json"),
+        include_str!("../../../plugins/video/plugin.json"),
         include_bytes!(concat!(env!("OUT_DIR"), "/video.wasm")),
         &[],
     ),
     (
-        include_str!("../../../../app/plugins/audio/plugin.json"),
+        include_str!("../../../plugins/audio/plugin.json"),
         include_bytes!(concat!(env!("OUT_DIR"), "/audio.wasm")),
         &[],
     ),
     (
-        include_str!("../../../../app/plugins/archive/plugin.json"),
+        include_str!("../../../plugins/archive/plugin.json"),
         include_bytes!(concat!(env!("OUT_DIR"), "/archive.wasm")),
         &[],
     ),
     (
-        include_str!("../../../../app/plugins/youtube/plugin.json"),
+        include_str!("../../../plugins/youtube/plugin.json"),
         include_bytes!(concat!(env!("OUT_DIR"), "/youtube.wasm")),
         &[(
             "youtube.svg",
-            include_bytes!("../../../../app/plugins/youtube/youtube.svg"),
+            include_bytes!("../../../plugins/youtube/youtube.svg"),
         )],
     ),
 ];

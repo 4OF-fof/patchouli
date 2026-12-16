@@ -98,22 +98,13 @@ function squareSvg(text: string) {
   return v.length === 4 && v.every(Number.isFinite) && v[2] > 0 && v[2] === v[3]
 }
 
-/** アプリ本体のアイコン名。scripts/plugin-sdk.ts がプラグインに写すときに書き出すので、本体のリポジトリでは空になる。 */
-function hostIcons(): string[] {
-  const file = path.join(import.meta.dirname, 'icons.json')
-  const names: unknown = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : []
-  return Array.isArray(names) ? names.filter((n): n is string => typeof n === 'string') : []
-}
-
 /** icons の SVG を確かめて out に写す。 */
 function copyIcons(dir: string, m: Manifest, out: string) {
-  const host = new Set(hostIcons())
   const errors: string[] = []
   for (const [name, file] of Object.entries(m.icons ?? {})) {
     const from = path.join(dir, file)
     const body = fs.existsSync(from) ? fs.readFileSync(from) : undefined
-    if (host.has(name)) errors.push(`icons の「${name}」はアプリ本体のアイコン名と重複しています`)
-    else if (!body) errors.push(`icons の「${name}」の ${file} が見つかりません`)
+    if (!body) errors.push(`icons の「${name}」の ${file} が見つかりません`)
     else if (body.length > ICON_MAX) errors.push(`icons の「${name}」の ${file} が 16 KB を超えています`)
     else if (!squareSvg(body.toString('utf8')))
       errors.push(`icons の「${name}」（${file}）のルート要素が、正方形の viewBox を持つ <svg> ではありません`)
@@ -124,8 +115,6 @@ function copyIcons(dir: string, m: Manifest, out: string) {
     }
   }
   const at = path.join(dir, 'plugin.json')
-  if (m.icon && host.size && !host.has(m.icon) && !m.icons?.[m.icon])
-    console.warn(`${at}: icon の「${m.icon}」は icons にもアプリ本体のアイコン名にもありません`)
   if (errors.length) throw new Error(errors.map((e) => `${at}: ${e}`).join('\n'))
 }
 

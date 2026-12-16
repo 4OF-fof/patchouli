@@ -1,4 +1,4 @@
-# master への PR で、元のブランチと版（app/package.json の version）を確かめる。master の保護ルールはこの check を必須にする
+# master への PR で、元のブランチと版（core/Cargo.toml）を確かめる。master の保護ルールはこの check を必須にする
 name: version
 on:
   pull_request:

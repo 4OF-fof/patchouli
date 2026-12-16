@@ -24,7 +24,7 @@ use std::time::Duration;
 
 use patchouli_core::Core;
 
-pub const VERSION: &str = env!("PATCHOULI_VERSION");
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// ログインと同時に起動したときに付ける引数。スタートアップの処理が落ち着くまで、ライブラリを読むのを待つ。
 pub const STARTUP_ARG: &str = "--startup";

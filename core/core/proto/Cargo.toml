@@ -1,6 +1,6 @@
 [package]
 name = "patchouli-proto"
-version = "0.1.0"
+version.workspace = true
 description = "Patchouli のコアとアプリ・CLI・コアの窓をつなぐ口の決まり"
 license = "MIT"
 edition = "2024"

@@ -25,7 +25,7 @@ use crate::{library, store, thumb};
 // 役割ごとの export は WASM によってあったりなかったりするので、world 全体の型と import だけを使い、export は名前で呼ぶ
 wasmtime::component::bindgen!({
     world: "full",
-    path: "../../app/plugins/sdk/wit",
+    path: "../../sdk/plugin/wit",
 });
 
 use patchouli::plugin::commands::{CommandArg, CommandOutput};

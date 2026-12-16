@@ -8,7 +8,7 @@ wit_bindgen::generate!({
             include patchouli:plugin/archive-role@0.23.0;
         }
     ",
-    path: "../sdk/wit",
+    path: "../../../sdk/plugin/wit",
     world: "local:archive/archive",
     generate_all,
 });

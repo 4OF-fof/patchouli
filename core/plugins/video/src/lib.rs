@@ -8,7 +8,7 @@ wit_bindgen::generate!({
             include patchouli:plugin/excerpt-role@0.23.0;
         }
     ",
-    path: "../sdk/wit",
+    path: "../../../sdk/plugin/wit",
     world: "local:video/video",
     generate_all,
 });

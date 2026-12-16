@@ -2866,7 +2866,7 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "patchouli"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "dirs",
@@ -2884,7 +2884,7 @@ dependencies = [
 
 [[package]]
 name = "patchouli-cli"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "patchouli-proto",
  "serde_json",
@@ -2892,7 +2892,7 @@ dependencies = [
 
 [[package]]
 name = "patchouli-core"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "aes-siv",
  "age",
@@ -2932,7 +2932,7 @@ dependencies = [
 
 [[package]]
 name = "patchouli-media"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "objc2",
  "objc2-av-foundation",
@@ -2947,7 +2947,7 @@ dependencies = [
 
 [[package]]
 name = "patchouli-proto"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "interprocess",
  "serde",
@@ -2957,7 +2957,7 @@ dependencies = [
 
 [[package]]
 name = "patchouli-rules"
-version = "0.1.0"
+version = "0.3.0"
 dependencies = [
  "icu_collator",
  "icu_locale_core",

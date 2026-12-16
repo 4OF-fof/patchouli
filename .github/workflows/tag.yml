@@ -1,4 +1,4 @@
-# master に入ったら、app/package.json の version で vX.Y.Z のタグを打つ
+# master に入ったら、core/Cargo.toml の版で vX.Y.Z のタグを打つ
 name: tag
 on:
   push:
@@ -11,6 +11,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          v="v$(node -p 'require("./app/package.json").version')"
+          v="v$(node scripts/version.mjs)"
           git tag "$v"
           git push origin "$v"

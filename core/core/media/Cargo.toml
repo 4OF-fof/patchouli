@@ -1,6 +1,6 @@
 [package]
 name = "patchouli-media"
-version = "0.1.0"
+version.workspace = true
 description = "Patchouli の画像と動画のフレームと音声のデコード。OS のメディア機能を使う"
 license = "MIT"
 edition = "2024"
