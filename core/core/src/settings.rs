@@ -294,12 +294,45 @@ pub struct RemoteClient {
     /// 最後につないできた時刻（ミリ秒）
     #[serde(default)]
     pub last: f64,
-    /// 見せるライブラリの ID
+    /// 見せるライブラリ
     #[serde(default)]
-    pub libraries: Vec<String>,
+    pub libraries: LibraryScope,
     /// libraries のうち、見せる秘匿ライブラリの ID
     #[serde(default)]
     pub secret: Vec<String>,
+    /// 見せないと決めたライブラリの ID。求められても聞かない
+    #[serde(default)]
+    pub declined: Vec<String>,
+}
+
+/// 口に見せるライブラリ。JSON では ID の並びか "*"。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LibraryScope {
+    Only(Vec<String>),
+    /// あとから追加するものも含めたすべて
+    All(Star),
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum Star {
+    #[serde(rename = "*")]
+    Star,
+}
+
+impl Default for LibraryScope {
+    fn default() -> Self {
+        Self::Only(Vec::new())
+    }
+}
+
+impl LibraryScope {
+    pub fn has(&self, id: &str) -> bool {
+        match self {
+            Self::Only(ids) => ids.iter().any(|x| x == id),
+            Self::All(_) => true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

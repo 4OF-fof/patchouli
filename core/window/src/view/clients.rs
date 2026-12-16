@@ -174,7 +174,11 @@ fn library_rows(
     cx: &Context<MainView>,
 ) -> AnyElement {
     let all = conn.all_libraries();
-    let ids: Vec<String> = libraries.iter().map(|l| l.id.clone()).collect();
+    let ids: Vec<String> = libraries
+        .iter()
+        .filter(|l| !l.secret || conn.shows_secret(&l.id))
+        .map(|l| l.id.clone())
+        .collect();
     let key = conn.key.clone();
     let current = model::ids(&conn.libraries);
     let secret_ids = model::ids(&conn.secret);

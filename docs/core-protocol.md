@@ -35,7 +35,7 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 | `library` | params に `library` がないときに使うライブラリの ID。許可も求める |
 | `paths` | `true` なら秘匿でないライブラリの中身をディスクの場所から直接読む（「中身の読み方」） |
 
-初めての口と、まだ許していないライブラリを求めた口には、コアの窓で確かめてから答える（答えるまで待つ）。`window` はコアがつないできたプロセスの実行ファイルを調べ、インストールした窓（`patchouli.exe`）でなければ断る。
+初めての口と、許すかどうかをまだ決めていないライブラリを求めた口には、コアの窓で確かめてから答える（答えるまで待つ）。利用者は許すライブラリを選べる。選ばなかったライブラリはコアが覚え、次に求められても確かめず、許していないものとして扱う。1 つも選ばずに許したときは、`libraries` が空になる。`window` はコアがつないできたプロセスの実行ファイルを調べ、インストールした窓（`patchouli.exe`）でなければ断る。
 
 返すもの：
 
@@ -193,13 +193,13 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.library.forget` | `{ id }` | 一覧から外す |
 | `core.library.reveal` | `{ id }` | エクスプローラーで開く |
 | `core.library.unlock` | `{ id, password, remember }` | |
-| `core.clients` | | `[{ key, name, kind, allowed, permissions, libraries, secret, connected, last }]` |
-| `core.client.set` | `{ key, allowed?, libraries?, secret? }` | |
+| `core.clients` | | `[{ key, name, kind, allowed, permissions, libraries, secret, declined, connected, last }]`。`libraries` は許したライブラリの ID の並びか `"*"`（あとから追加するものも含めたすべて）、`secret` はそのうち見せる秘匿ライブラリの ID、`declined` は許さないと決めたライブラリの ID |
+| `core.client.set` | `{ key, allowed?, libraries?, secret? }` | 形は `core.clients` と同じ。外したライブラリは `declined` に入る |
 | `core.client.cut` | `{ key }` | 今の接続を切る |
 | `core.client.forget` | `{ key }` | 許可を忘れる |
 | `core.client.audit` | `{ key }` | `[{ at, library, method, ids }]` |
 | `core.asks` | | 確かめを待っているもの |
-| `core.ask.answer` | `{ id, allow, secret?, password?, remember? }` | |
+| `core.ask.answer` | `{ id, allow, libraries?, password?, remember? }` | |
 | `core.work` | | `{ running, history }`。どちらも `[{ id, kind, library, done, total, state, error, at, cancelable, retry }]`。`kind` は `thumbnail`・`waveform`・`inspect`・`vector`・`suggest`・`import`・`trash`・`check`、`state` は `running`・`done`・`failed`・`canceled`。`total` が 0 なら総数は分からない |
 | `core.work.cancel` | `{ id }` | 実行中で `cancelable` のものを止める |
 | `core.work.retry` | `{ id }` | 履歴で `retry` のものを、失敗した項目についてやり直す |
@@ -233,4 +233,4 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 { "id": 4, "kind": "unlock", "library": { "id": "<ID>", "name": "秘密" }, "by": "素材管理" }
 ```
 
-`connect` はまとめて許すか断るかを答え、`secret` に見せる秘匿ライブラリの ID を入れる。`unlock` は `password` と `remember` を付けて答える。窓に届く知らせは、上の表に加えて `ask`・`ask.closed`・`window.open`（`{ section, target? }`）・`popup`・`clients.changed`・`plugins.changed`・`ai.changed`・`settings.changed`。
+`connect` の `libraries` は、求められたうち許すかどうかをまだ決めていないもの。許すか断るかを答え、`libraries` に許すライブラリの ID を入れる。`unlock` は `password` と `remember` を付けて答える。窓に届く知らせは、上の表に加えて `ask`・`ask.closed`・`window.open`（`{ section, target? }`）・`popup`・`clients.changed`・`plugins.changed`・`ai.changed`・`settings.changed`。

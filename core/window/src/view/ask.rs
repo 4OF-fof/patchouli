@@ -1,4 +1,4 @@
-//! 確かめの窓。答えるまで閉じない。`connect` はまとめて許可か拒否、`unlock` はパスワードを聞く。
+//! 確かめの窓。答えるまで閉じない。`connect` は見せるライブラリを選んで許可か拒否、`unlock` はパスワードを聞く。
 
 use std::collections::HashSet;
 
@@ -23,11 +23,20 @@ pub fn size_for(ask: &Ask) -> Size<Pixels> {
     let height = match ask.kind.as_str() {
         "unlock" => 300.,
         _ => {
-            let rows = ask.permissions.len() + ask.libraries.len();
-            (260. + rows as f32 * 26.).min(620.)
+            let rows = ask.permissions.len() as f32 * 26. + ask.libraries.len() as f32 * 28.;
+            (260. + rows).min(620.)
         }
     };
     size(px(WIDTH), px(height))
+}
+
+/// 初めに選んでおくライブラリ。秘匿ライブラリは選ばずに出す。
+fn preset(ask: &Ask) -> HashSet<String> {
+    ask.libraries
+        .iter()
+        .filter(|l| !l.secret)
+        .map(|l| l.id.clone())
+        .collect()
 }
 
 pub struct AskView {
@@ -35,7 +44,8 @@ pub struct AskView {
     ask: Ask,
     password: Entity<TextInput>,
     remember: bool,
-    secret: HashSet<String>,
+    /// 許すライブラリの ID。
+    libraries: HashSet<String>,
     error: Option<SharedString>,
     _subs: Vec<Subscription>,
 }
@@ -57,7 +67,7 @@ impl AskView {
             ask: ask.clone(),
             password,
             remember: false,
-            secret: HashSet::new(),
+            libraries: preset(&ask),
             error: None,
             _subs: subs,
         };
@@ -69,7 +79,7 @@ impl AskView {
         let same = self.ask.id == ask.id && self.ask.kind == ask.kind;
         if !same {
             self.remember = false;
-            self.secret.clear();
+            self.libraries = preset(&ask);
             self.error = None;
             self.password.update(cx, |i, cx| i.clear(cx));
         }
@@ -101,16 +111,7 @@ impl AskView {
                 }
                 json!({ "id": id, "allow": true, "password": password, "remember": self.remember })
             }
-            _ => {
-                let secret: Vec<&String> = self
-                    .ask
-                    .libraries
-                    .iter()
-                    .filter(|l| l.secret && self.secret.contains(&l.id))
-                    .map(|l| &l.id)
-                    .collect();
-                json!({ "id": id, "allow": true, "secret": secret })
-            }
+            _ => json!({ "id": id, "allow": true, "libraries": self.libraries }),
         };
         self.error = None;
         let task = self.core.update(cx, |core, cx| core.answer(params, cx));
@@ -132,7 +133,6 @@ impl AskView {
     }
 
     fn connect_body(&self, c: &'static theme::Colors, cx: &Context<Self>) -> gpui::AnyElement {
-        let any_secret = self.ask.libraries.iter().any(|l| l.secret);
         div()
             .flex()
             .flex_col()
@@ -145,45 +145,34 @@ impl AskView {
             .when(!self.ask.libraries.is_empty(), |d| {
                 d.child(ui::heading(t("ask.libraries"), c).pt(theme::SPACE_12))
                     .children(self.ask.libraries.iter().map(|lib| {
-                        let row = div()
+                        let id = lib.id.clone();
+                        div()
                             .flex()
                             .items_center()
                             .gap(theme::SPACE_8)
-                            .min_h(px(22.))
-                            .text_size(theme::FS_CONTROL);
-                        if lib.secret {
-                            let id = lib.id.clone();
-                            row.child(
+                            .child(
                                 checkbox(
-                                    SharedString::from(format!("ask-secret-{}", lib.id)),
-                                    self.secret.contains(&lib.id),
+                                    SharedString::from(format!("ask-library-{}", lib.id)),
+                                    self.libraries.contains(&lib.id),
                                     lib.name.clone(),
                                 )
                                 .busy(self.busy(cx))
                                 .on_toggle(cx.listener(
                                     move |this, on: &bool, _, cx| {
                                         if *on {
-                                            this.secret.insert(id.clone());
+                                            this.libraries.insert(id.clone());
                                         } else {
-                                            this.secret.remove(&id);
+                                            this.libraries.remove(&id);
                                         }
                                         cx.notify();
                                     },
                                 )),
                             )
-                            .child(badge(
-                                t("library.secret_badge"),
-                                Mark::Warn,
-                                c,
-                            ))
-                        } else {
-                            row.child(div().size(px(4.)).rounded_full().bg(c.ink_3))
-                                .child(lib.name.clone())
-                        }
+                            .when(lib.secret, |d| {
+                                d.child(badge(t("library.secret_badge"), Mark::Warn, c))
+                            })
                     }))
-                    .when(any_secret, |d| {
-                        d.child(ui::note(t("ask.secret_note"), c).pt(theme::SPACE_4))
-                    })
+                    .child(ui::note(t("ask.libraries_note"), c).pt(theme::SPACE_4))
             })
             .into_any_element()
     }

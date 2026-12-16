@@ -15,8 +15,8 @@ use crate::window;
 #[serde(default)]
 pub struct Answer {
     pub allow: bool,
-    /// 見せる秘匿ライブラリの ID
-    pub secret: Vec<String>,
+    /// 見せるライブラリの ID
+    pub libraries: Vec<String>,
     pub password: Option<String>,
     pub remember: bool,
 }

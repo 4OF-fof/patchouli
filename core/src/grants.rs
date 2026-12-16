@@ -1,4 +1,4 @@
-//! 口ごとの許可。許した権限と、触れてよいライブラリの ID と、見せる秘匿ライブラリの ID を持つ。
+//! 口ごとの許可。許した権限と、触れてよいライブラリと、見せる秘匿ライブラリと、見せないと決めたライブラリを持つ。
 //! 保存は設定の remote.clients。知らせを配るたびに引くので、メモリにも写しを持つ。
 
 use std::collections::HashMap;
@@ -6,8 +6,8 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use patchouli_core::Core;
-use patchouli_core::library::api as libraries;
-use patchouli_core::settings::{self, RemoteClient};
+use patchouli_core::library::api::{self as libraries, KnownLibrary};
+use patchouli_core::settings::{self, LibraryScope, RemoteClient};
 use patchouli_proto::{event, known_permissions};
 use serde_json::json;
 
@@ -67,8 +67,45 @@ pub fn update<T>(
 pub fn sees(key: &str, library: &str) -> bool {
     let Some(c) = get(key) else { return false };
     c.allowed
-        && c.libraries.iter().any(|l| l == library)
+        && c.libraries.has(library)
         && (!libraries::is_secret(library) || c.secret.iter().any(|l| l == library))
+}
+
+/// c に l を許しているか。すべてのライブラリを許していても、秘匿ライブラリは見せると決めたものだけ。
+fn chosen(c: &RemoteClient, l: &KnownLibrary) -> bool {
+    match &c.libraries {
+        LibraryScope::Only(ids) => ids.contains(&l.id),
+        LibraryScope::All(_) => !l.secret || c.secret.contains(&l.id),
+    }
+}
+
+/// c に l を許すかどうかを決めてあるか。決めてあれば、求められても聞かない。
+fn decided(c: &RemoteClient, l: &KnownLibrary) -> bool {
+    chosen(c, l) || c.declined.contains(&l.id)
+}
+
+/// 許すライブラリを f で書き換える。前に決めたものと asked（いま聞いたもの）のうち、許さなかったものを覚えておく。
+pub fn choose(
+    c: &mut RemoteClient,
+    known: &[KnownLibrary],
+    asked: &[&KnownLibrary],
+    f: impl FnOnce(&mut RemoteClient),
+) {
+    let settled: Vec<&KnownLibrary> = known
+        .iter()
+        .filter(|l| decided(c, l) || asked.iter().any(|a| a.id == l.id))
+        .collect();
+    f(c);
+    for l in known {
+        if chosen(c, l) {
+            c.declined.retain(|id| id != &l.id);
+        }
+    }
+    for l in settled {
+        if !decided(c, l) {
+            c.declined.push(l.id.clone());
+        }
+    }
 }
 
 /// key の口に permission を許しているか。
@@ -76,7 +113,7 @@ pub fn permits(key: &str, permission: &str) -> bool {
     get(key).is_some_and(|c| c.allowed && c.permissions.iter().any(|p| p == permission))
 }
 
-/// 名乗った口に許したもの。初めての口と、まだ許していないライブラリを求めた口は、コアの窓で確かめる。
+/// 名乗った口に許したもの。初めての口と、許すかどうかをまだ決めていないライブラリを求めた口は、コアの窓で確かめる。
 /// wanted が None ならライブラリを新しく求めない。Some(空) ならすべてのライブラリを求める。
 pub fn grant(
     core: &Core,
@@ -94,23 +131,23 @@ pub fn grant(
     );
     let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
     let known = libraries::known(core)?;
-    let wanted: Vec<String> = match wanted {
-        Some(w) if w.is_empty() => known.iter().map(|l| l.id.clone()).collect(),
-        Some(w) => w
-            .into_iter()
-            .filter(|id| known.iter().any(|l| &l.id == id))
-            .collect(),
-        None => Vec::new(),
-    };
     let permissions = known_permissions(&permissions);
     let now = now();
     let prev = get(&who.key);
+    let asked: Vec<&KnownLibrary> = known
+        .iter()
+        .filter(|l| {
+            wanted
+                .as_ref()
+                .is_some_and(|w| w.is_empty() || w.contains(&l.id))
+        })
+        .filter(|l| !prev.as_ref().is_some_and(|c| decided(c, l)))
+        .collect();
     if let Some(c) = &prev {
         if !c.allowed {
             return Err(format!("「{}」からの接続は拒否されています", c.name));
         }
-        let more = wanted.iter().any(|w| !c.libraries.contains(w))
-            || permissions.iter().any(|p| !c.permissions.contains(p));
+        let more = !asked.is_empty() || permissions.iter().any(|p| !c.permissions.contains(p));
         if !more {
             return update(core, hub, |list| {
                 let c = list
@@ -122,9 +159,8 @@ pub fn grant(
             });
         }
     }
-    let shown: Vec<_> = wanted
+    let shown: Vec<_> = asked
         .iter()
-        .filter_map(|id| known.iter().find(|l| &l.id == id))
         .map(|l| json!({ "id": l.id, "name": l.name, "secret": l.secret }))
         .collect();
     let answer = asks::ask(
@@ -157,16 +193,18 @@ pub fn grant(
                 }
             }
             c.permissions = known_permissions(&c.permissions);
-            for l in &wanted {
-                if !c.libraries.contains(l) {
-                    c.libraries.push(l.clone());
+            choose(&mut c, &known, &asked, |c| {
+                for l in asked.iter().filter(|l| answer.libraries.contains(&l.id)) {
+                    if let LibraryScope::Only(ids) = &mut c.libraries
+                        && !ids.contains(&l.id)
+                    {
+                        ids.push(l.id.clone());
+                    }
+                    if l.secret && !c.secret.contains(&l.id) {
+                        c.secret.push(l.id.clone());
+                    }
                 }
-            }
-            for s in answer.secret.iter().filter(|s| wanted.contains(s)) {
-                if !c.secret.contains(s) {
-                    c.secret.push(s.clone());
-                }
-            }
+            });
         } else if prev.is_none() {
             c.allowed = false;
         }

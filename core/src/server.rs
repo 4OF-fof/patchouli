@@ -401,15 +401,15 @@ fn dispatch(
                 .unwrap_or_default();
             let c = grants::get(&who.key).unwrap_or_default();
             grants::grant(core, hub, &who, c.permissions, Some(wanted))
-                .map(|c| {
-                    let shown: Vec<&String> = c
-                        .libraries
-                        .iter()
-                        .filter(|l| grants::sees(&who.key, l))
-                        .collect();
-                    json!(shown)
-                })
-                .map_err(|e| RpcError::new(code::DENIED, e))
+                .map_err(|e| RpcError::new(code::DENIED, e))?;
+            Ok(json!(
+                libraries::known(core)
+                    .map_err(fail)?
+                    .into_iter()
+                    .filter(|l| grants::sees(&who.key, &l.id))
+                    .map(|l| l.id)
+                    .collect::<Vec<_>>()
+            ))
         }
         "subscribe" => {
             let events: Vec<String> = p

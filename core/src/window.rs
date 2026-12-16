@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use patchouli_core::library::api as libraries;
-use patchouli_core::{Core, plugin, settings};
+use patchouli_core::settings::{self, LibraryScope};
+use patchouli_core::{Core, plugin};
 use patchouli_proto::{RpcError, code, event, locate};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -114,7 +115,7 @@ fn libraries_changed(hub: &Hub) {
 struct ClientPatch {
     key: String,
     allowed: Option<bool>,
-    libraries: Option<Vec<String>>,
+    libraries: Option<LibraryScope>,
     secret: Option<Vec<String>>,
 }
 
@@ -241,6 +242,8 @@ pub fn call(
         }
         "core.client.set" => {
             let patch: ClientPatch = get(p)?;
+            let known = libraries::known(core).map_err(fail)?;
+            let shown = patch.libraries.is_some() || patch.secret.is_some();
             grants::update(core, hub, |list| {
                 let c = list
                     .iter_mut()
@@ -249,15 +252,20 @@ pub fn call(
                 if let Some(a) = patch.allowed {
                     c.allowed = a;
                 }
-                if let Some(ls) = patch.libraries {
-                    c.libraries = ls;
-                }
-                if let Some(s) = patch.secret {
-                    c.secret = s;
-                }
+                grants::choose(c, &known, &[], |c| {
+                    if let Some(ls) = patch.libraries {
+                        c.libraries = ls;
+                    }
+                    if let Some(s) = patch.secret {
+                        c.secret = s;
+                    }
+                });
                 Ok(())
             })
             .map_err(fail)?;
+            if shown {
+                libraries_changed(hub);
+            }
             Ok(Value::Null)
         }
         "core.client.cut" => {
