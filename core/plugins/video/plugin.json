@@ -2,7 +2,7 @@
   "id": "patchouli.video",
   "name": "動画",
   "version": "0.8.0",
-  "description": "動画のサムネイルと再生、解像度と再生時間",
+  "description": "動画のサムネイル生成と解像度・再生時間の読み取り",
   "icon": "video",
   "types": {
     "item": {

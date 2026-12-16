@@ -2,7 +2,7 @@
   "id": "patchouli.image",
   "name": "画像",
   "version": "0.8.0",
-  "description": "写真やイラストのサムネイルと表示",
+  "description": "写真やイラストのサムネイル生成と解像度の読み取り",
   "icon": "image",
   "types": {
     "item": {

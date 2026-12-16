@@ -2,7 +2,7 @@
   "id": "patchouli.audio",
   "name": "音声",
   "version": "0.9.0",
-  "description": "音声のジャケットと波形、再生、長さと BPM",
+  "description": "音声のジャケット・波形の読み取りと BPM・再生時間・ビットレートの解析",
   "icon": "audio",
   "types": {
     "item": {

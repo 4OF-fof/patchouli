@@ -2,7 +2,7 @@
   "id": "patchouli.archive",
   "name": "アーカイブ",
   "version": "0.2.0",
-  "description": "ZIP・7z・RAR・tar などのアーカイブの内容表示",
+  "description": "ZIP・7z・RAR・tar などのアーカイブの内容の読み取り",
   "icon": "fileArchive",
   "types": {
     "item": {
