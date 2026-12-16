@@ -4,7 +4,7 @@ use gpui::{AnyElement, Context, Entity, FontWeight, SharedString, div, prelude::
 use patchouli_proto::{PERMISSIONS, known_permissions, permission_label};
 use serde_json::{Value, json};
 
-use crate::core::{Core, Section};
+use crate::core::{Busy, Core, Section};
 use crate::i18n::{t, tf, try_t};
 use crate::model::{self, Conn, Library};
 use crate::theme::{self, Colors};
@@ -23,6 +23,12 @@ impl State {
     pub fn select(&mut self, key: String, core: &Entity<Core>, cx: &mut Context<MainView>) {
         core.update(cx, |c, cx| c.load_audit(&key, cx));
         self.selected = Some(key);
+    }
+
+    pub fn keep(&self, core: &Entity<Core>, cx: &mut Context<MainView>) {
+        if let Some(key) = &self.selected {
+            core.update(cx, |c, cx| c.keep_audit(key, cx));
+        }
     }
 }
 
@@ -113,7 +119,7 @@ fn list_row(conn: &Conn, selected: bool, c: &'static Colors, cx: &Context<MainVi
 fn library_rows(
     conn: &Conn,
     libraries: &[Library],
-    busy: bool,
+    busy: Busy,
     c: &'static Colors,
     cx: &Context<MainView>,
 ) -> AnyElement {
@@ -132,7 +138,7 @@ fn library_rows(
                 all,
                 t("clients.all_libraries"),
             )
-            .disabled(busy)
+            .busy(busy)
             .on_toggle(cx.listener({
                 let key = key.clone();
                 let ids = ids.clone();
@@ -162,7 +168,8 @@ fn library_rows(
                         has,
                         lib.name.clone(),
                     )
-                    .disabled(busy || all)
+                    .disabled(all)
+                    .busy(busy)
                     .on_toggle(cx.listener(move |this, on: &bool, _, cx| {
                         let mut list = current.clone();
                         list.retain(|x| x != &lib_id);
@@ -180,7 +187,8 @@ fn library_rows(
                                 shows,
                                 t("clients.secret"),
                             )
-                            .disabled(busy || !has)
+                            .disabled(!has)
+                            .busy(busy)
                             .on_toggle(cx.listener(
                                 move |this, on: &bool, _, cx| {
                                     let mut list = secret_ids.clone();
@@ -199,7 +207,7 @@ fn library_rows(
 
 fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) -> AnyElement {
     let key = conn.key.clone();
-    let busy = core.is_busy(&format!("client:{key}:set"));
+    let busy = core.busy(&format!("client:{key}:set"));
     let libraries = core.libraries.data.clone().unwrap_or_default();
     let simple = |what: &'static str, method: &'static str| {
         let key = key.clone();
@@ -228,7 +236,7 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
             on,
             permission_text(&p),
         )
-        .disabled(busy)
+        .busy(busy)
         .on_toggle(cx.listener(move |this, on: &bool, _, cx| {
             let mut list = current.clone();
             list.retain(|x| x != &p);
@@ -280,7 +288,7 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
                         .into_any_element()
                 }))
                 .into_any_element(),
-            None if load.loading => ui::empty(t("common.loading"), c).into_any_element(),
+            None if load.slow => ui::empty(t("common.loading"), c).into_any_element(),
             None => load
                 .error
                 .clone()
@@ -322,7 +330,7 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
                             t("clients.cut"),
                         )
                         .small()
-                        .disabled(core.is_busy(&format!("client:{key}:cut")))
+                        .busy(core.busy(&format!("client:{key}:cut")))
                         .on_click(simple("cut", "core.client.cut")),
                     )
                 })
@@ -333,7 +341,7 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
                     )
                     .small()
                     .danger()
-                    .disabled(core.is_busy(&format!("client:{key}:forget")))
+                    .busy(core.busy(&format!("client:{key}:forget")))
                     .on_click(simple("forget", "core.client.forget")),
                 ),
         )
@@ -344,7 +352,7 @@ fn detail(conn: &Conn, core: &Core, c: &'static Colors, cx: &Context<MainView>) 
             t("clients.allowed"),
             Some(t("clients.allowed_desc")),
             switch(SharedString::from(format!("client-allowed-{key}")), allowed)
-                .disabled(busy)
+                .busy(busy)
                 .on_toggle(cx.listener(move |this, on: &bool, _, cx| {
                     set(this, &allow_key, json!({ "allowed": *on }), cx);
                 })),
@@ -382,7 +390,7 @@ pub fn render(
             .flex()
             .flex_col()
             .children(banner)
-            .when(core.clients.loading, |d| {
+            .when(core.clients.slow, |d| {
                 d.child(ui::empty(t("common.loading"), c))
             })
             .into_any_element();

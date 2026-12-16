@@ -4,11 +4,11 @@ use std::collections::HashMap;
 
 use gpui::{
     AnyElement, AppContext as _, Context, Entity, Focusable as _, PathPromptOptions, SharedString,
-    Subscription, Window, div, prelude::*, px,
+    Subscription, Task, Window, div, prelude::*, px,
 };
 use serde_json::{Value, json};
 
-use crate::core::{Core, Section};
+use crate::core::{Busy, Core, Section};
 use crate::i18n::{t, tf};
 use crate::input::{InputEvent, TextInput};
 use crate::model;
@@ -18,7 +18,6 @@ use crate::ui::{self, Mark, badge, button, segmented, switch};
 use super::main::MainView;
 
 const SECTION: Section = Section::Settings;
-const SET: &str = "settings:set";
 
 // `core.settings` の欄の名前。
 const STARTUP: &str = "startup";
@@ -110,18 +109,29 @@ fn sync(this: &mut MainView, core: &Entity<Core>, window: &mut Window, cx: &mut 
     }
 }
 
-fn patch(this: &mut MainView, patch: Value, cx: &mut Context<MainView>) {
-    this.core
-        .update(cx, |core, cx| {
-            core.act(
-                SECTION,
-                SET,
-                "core.settings.set",
-                json!({ "patch": patch }),
-                cx,
-            )
-        })
-        .detach();
+fn held(core: &Core, key: &str) -> Busy {
+    core.busy(&set_key(key))
+}
+
+fn set_key(key: &str) -> String {
+    format!("settings:set:{key}")
+}
+
+fn set(
+    this: &mut MainView,
+    key: &str,
+    value: Value,
+    cx: &mut Context<MainView>,
+) -> Task<Option<Value>> {
+    this.core.update(cx, |core, cx| {
+        core.act(
+            SECTION,
+            set_key(key),
+            "core.settings.set",
+            json!({ "patch": { key: value } }),
+            cx,
+        )
+    })
 }
 
 fn save_number(this: &mut MainView, key: &'static str, cx: &mut Context<MainView>) {
@@ -131,8 +141,18 @@ fn save_number(this: &mut MainView, key: &'static str, cx: &mut Context<MainView
     let text = input.read(cx).text().trim().to_owned();
     match text.parse::<u64>() {
         Ok(n) => {
-            this.settings.synced.remove(key);
-            patch(this, json!({ key: n }), cx);
+            let saved = set(this, key, json!(n), cx);
+            cx.spawn(async move |this, cx| {
+                if saved.await.is_none() {
+                    return;
+                }
+                this.update(cx, |this, cx| {
+                    this.settings.synced.remove(key);
+                    this.core.update(cx, |_, cx| cx.notify());
+                })
+                .ok();
+            })
+            .detach();
         }
         Err(_) => this.core.update(cx, |core, cx| {
             core.set_error(SECTION, t("error.number"), cx)
@@ -202,26 +222,40 @@ fn choice(
     key: &'static str,
     options: &'static [(&'static str, &'static str)],
     current: Option<&str>,
-    busy: bool,
+    core: &Core,
     cx: &Context<MainView>,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let labels = options.iter().map(|(_, label)| t(label)).collect();
     let selected = current.and_then(|v| options.iter().position(|(x, _)| *x == v));
     segmented(id, labels, selected)
-        .disabled(busy)
+        .busy(held(core, key))
         .on_select(cx.listener(move |this, i: &usize, _, cx| {
             if let Some((v, _)) = options.get(*i) {
-                patch(this, json!({ key: v }), cx);
+                set(this, key, json!(v), cx).detach();
             }
+        }))
+}
+
+fn toggle(
+    id: &'static str,
+    key: &'static str,
+    on: bool,
+    core: &Core,
+    cx: &Context<MainView>,
+) -> impl IntoElement + use<> {
+    switch(id, on)
+        .busy(held(core, key))
+        .on_toggle(cx.listener(move |this, on: &bool, _, cx| {
+            set(this, key, json!(*on), cx).detach();
         }))
 }
 
 fn number(
     this: &MainView,
     key: &'static str,
-    busy: bool,
+    core: &Core,
     cx: &Context<MainView>,
-) -> impl IntoElement {
+) -> impl IntoElement + use<> {
     let input = this.settings.numbers.get(key).cloned();
     div()
         .flex()
@@ -231,7 +265,7 @@ fn number(
         .child(
             button(SharedString::from(format!("save-{key}")), t("common.save"))
                 .small()
-                .disabled(busy)
+                .busy(held(core, key))
                 .on_click(cx.listener(move |this, _, _, cx| save_number(this, key, cx))),
         )
 }
@@ -241,7 +275,7 @@ fn list_rows(
     items: Vec<String>,
     empty: SharedString,
     c: &'static Colors,
-    busy: bool,
+    busy: Busy,
     on_remove: impl Fn(&mut MainView, String, &mut Context<MainView>) + Clone + 'static,
     cx: &Context<MainView>,
 ) -> AnyElement {
@@ -275,7 +309,7 @@ fn list_rows(
                     button((prefix, i), t("common.remove"))
                         .small()
                         .ghost()
-                        .disabled(busy)
+                        .busy(busy)
                         .on_click(
                             cx.listener(move |this, _, _, cx| remove(this, value.clone(), cx)),
                         ),
@@ -297,7 +331,6 @@ pub fn render(
         .or(core.settings.error.clone())
         .or(core.setup.error.clone());
     let banner = error.map(|e| div().mt(theme::SPACE_12).child(ui::error_banner(e, c)));
-    let busy = core.is_busy(SET);
     let general: AnyElement = match &core.settings.data {
         Some(s) => {
             let flag = |key: &str| s.get(key).and_then(Value::as_bool);
@@ -311,21 +344,13 @@ pub fn render(
                 .child(ui::field(
                     t("settings.startup"),
                     Some(t("settings.startup_desc")),
-                    switch("set-startup", startup)
-                        .disabled(busy)
-                        .on_toggle(cx.listener(|this, on: &bool, _, cx| {
-                            patch(this, json!({ STARTUP: *on }), cx)
-                        })),
+                    toggle("set-startup", STARTUP, startup, core, cx),
                     c,
                 ))
                 .child(ui::field(
                     t("settings.keep_logs"),
                     Some(t("settings.keep_logs_desc")),
-                    switch("set-keep-logs", keep)
-                        .disabled(busy)
-                        .on_toggle(cx.listener(|this, on: &bool, _, cx| {
-                            patch(this, json!({ KEEP_LOGS: *on }), cx)
-                        })),
+                    toggle("set-keep-logs", KEEP_LOGS, keep, core, cx),
                     c,
                 ))
                 .child(ui::field(
@@ -336,7 +361,7 @@ pub fn render(
                         LOG_LEVEL,
                         &LOG_LEVELS,
                         s.get(LOG_LEVEL).and_then(Value::as_str),
-                        busy,
+                        core,
                         cx,
                     ),
                     c,
@@ -349,7 +374,7 @@ pub fn render(
                         POPUP,
                         &POPUP_MODES,
                         s.get(POPUP).and_then(Value::as_str),
-                        busy,
+                        core,
                         cx,
                     ),
                     c,
@@ -357,7 +382,7 @@ pub fn render(
                 .child(ui::field(
                     t("settings.thumb_threads"),
                     Some(t("settings.thumb_threads_desc")),
-                    number(this, THUMB_THREADS, busy, cx),
+                    number(this, THUMB_THREADS, core, cx),
                     c,
                 ))
                 .child(ui::field(
@@ -368,7 +393,7 @@ pub fn render(
                         THUMB_SIZE,
                         &THUMB_SIZES,
                         s.get(THUMB_SIZE).and_then(Value::as_str),
-                        busy,
+                        core,
                         cx,
                     ),
                     c,
@@ -376,12 +401,11 @@ pub fn render(
                 .child(ui::field(
                     t("settings.note_delay"),
                     Some(t("settings.note_delay_desc")),
-                    number(this, NOTE_DELAY, busy, cx),
+                    number(this, NOTE_DELAY, core, cx),
                     c,
                 ))
                 .into_any_element()
         }
-        None if core.settings.loading => ui::empty(t("common.loading"), c).into_any_element(),
         None => div().into_any_element(),
     };
     let integration: AnyElement = match &core.setup.data {
@@ -391,9 +415,9 @@ pub fn render(
             } else {
                 s.command.clone()
             };
-            let path_busy = core.is_busy("setup:path");
-            let skill_busy = core.is_busy("setup:skill");
-            let ext_busy = core.is_busy("setup:extension");
+            let path_busy = core.busy("setup:path");
+            let skill_busy = core.busy("setup:skill");
+            let ext_busy = core.busy("setup:extension");
             div()
                 .flex()
                 .flex_col()
@@ -401,7 +425,7 @@ pub fn render(
                     t("settings.cli_path"),
                     Some(tf("settings.cli_path_desc", &[("command", &command)])),
                     switch("setup-path", s.path)
-                        .disabled(path_busy)
+                        .busy(path_busy)
                         .on_toggle(cx.listener(|this, on: &bool, _, cx| {
                             setup(
                                 this,
@@ -440,7 +464,7 @@ pub fn render(
                                 .child(
                                     button("setup-skill-add", t("settings.skill_add"))
                                         .small()
-                                        .disabled(skill_busy)
+                                        .busy(skill_busy)
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             pick_skill_dir(this, window, cx)
                                         })),
@@ -504,7 +528,7 @@ pub fn render(
                                 .child(
                                     button("setup-ext-add", t("settings.extension_add"))
                                         .small()
-                                        .disabled(ext_busy)
+                                        .busy(ext_busy)
                                         .on_click(
                                             cx.listener(|this, _, _, cx| add_extension(this, cx)),
                                         ),
@@ -513,7 +537,6 @@ pub fn render(
                 )
                 .into_any_element()
         }
-        None if core.setup.loading => ui::empty(t("common.loading"), c).into_any_element(),
         None => div().into_any_element(),
     };
     let about = core.status.data.as_ref().map(|st| {
@@ -538,6 +561,15 @@ pub fn render(
             c,
         )
     });
+    // 2 つの読み込みの片方だけで描くと、もう片方が届いたときに下へずれる
+    let loading = banner.is_none() && (core.settings.data.is_none() || core.setup.data.is_none());
+    if loading {
+        return div()
+            .when(core.settings.slow || core.setup.slow, |d| {
+                d.child(ui::empty(t("common.loading"), c))
+            })
+            .into_any_element();
+    }
     div()
         .flex()
         .flex_col()

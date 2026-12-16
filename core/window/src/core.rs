@@ -1,8 +1,9 @@
 //! コアとの接続と、窓に出す状態。要求はコアの応答を待つので裏のスレッドで送り、結果をこの entity に戻す。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::time::Duration;
 
+use futures::channel::oneshot;
 use gpui::{App, Context, SharedString, Task};
 use patchouli_proto::client::Client;
 use patchouli_proto::{Event, HELLO, RpcError, code, event, locate, protocol_text};
@@ -59,12 +60,36 @@ pub enum Link {
     Failed(SharedString),
 }
 
+/// 待ちがこれより長いときだけ、待っていることを画面に出す。すぐ済む操作で、出した表示がすぐ消えてちらつくのを防ぐ。
+const SLOW: Duration = Duration::from_millis(300);
+
+/// 操作が応答を待っているか。部品の `busy` に渡す。
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum Busy {
+    #[default]
+    Idle,
+    /// 待ち始めたところ。押しても受けないが、見た目は変えない。
+    Waiting,
+    /// 待ちが長い。見た目にも出す。
+    Slow,
+}
+
+struct Held {
+    seq: u64,
+    slow: bool,
+}
+
 /// 1 つの操作の結果。読み込み中か、最後の値か、失敗した理由を持つ。
 pub struct Load<T> {
     pub data: Option<T>,
     pub error: Option<SharedString>,
-    pub loading: bool,
-    pub stale: bool,
+    loading: bool,
+    /// 読み始めた回数。
+    round: u64,
+    /// 最初の値を待っていて、待ちが長い。
+    pub slow: bool,
+    /// 読み始めたあとに変わった。読み直すまで前の値を出しておく。
+    stale: bool,
 }
 
 impl<T> Default for Load<T> {
@@ -73,15 +98,42 @@ impl<T> Default for Load<T> {
             data: None,
             error: None,
             loading: false,
+            round: 0,
+            slow: false,
             stale: false,
         }
     }
 }
 
+/// 何回目の読み込みかで、読み直しが済んだかを見る。
+/// 知らせが続くと読み直しも続くので、読み込み中でなくなるのを待つと終わらないことがある。
+trait Reading {
+    /// いまの内容を映す最初の回。
+    fn fresh(&self) -> u64;
+    fn reached(&self, round: u64) -> bool;
+}
+
+impl<T> Reading for Load<T> {
+    fn fresh(&self) -> u64 {
+        self.round + u64::from(self.loading && self.stale)
+    }
+
+    fn reached(&self, round: u64) -> bool {
+        !self.loading || self.round > round
+    }
+}
+
 impl<T> Load<T> {
+    fn start(&mut self) {
+        self.round += 1;
+        self.loading = true;
+        self.slow = false;
+        self.stale = false;
+    }
+
     fn set(&mut self, r: Result<T, SharedString>) {
         self.loading = false;
-        self.stale = false;
+        self.slow = false;
         match r {
             Ok(d) => {
                 self.data = Some(d);
@@ -145,8 +197,21 @@ pub struct Core {
     popup_seq: u64,
     /// 所ごとの、最後に失敗した操作の理由。
     pub errors: HashMap<Section, SharedString>,
-    /// 応答を待っている操作。ボタンを押せなくする。
-    pub busy: HashSet<String>,
+    /// 応答を待っている操作。
+    held: HashMap<String, Held>,
+    held_seq: u64,
+    waiters: Vec<Waiter>,
+}
+
+/// 所の読み直しが済むのを待っているもの。
+struct Waiter {
+    section: Section,
+    rounds: Vec<u64>,
+    tx: oneshot::Sender<()>,
+}
+
+fn ask_key(id: &Value) -> String {
+    format!("ask:{}", model::plain(id))
 }
 
 pub fn describe(e: &RpcError) -> SharedString {
@@ -207,7 +272,9 @@ impl Core {
             popups: Vec::new(),
             popup_seq: 0,
             errors: HashMap::new(),
-            busy: HashSet::new(),
+            held: HashMap::new(),
+            held_seq: 0,
+            waiters: Vec::new(),
         }
     }
 
@@ -300,7 +367,8 @@ impl Core {
         }
         self.link = Link::Lost;
         self.asks.clear();
-        self.busy.clear();
+        self.held.clear();
+        self.waiters.clear();
         self.quit_pending = None;
         cx.notify();
         false
@@ -324,10 +392,26 @@ impl Core {
         &mut self,
         method: &'static str,
         params: Value,
-        field: fn(&mut Core) -> &mut Load<T>,
+        field: impl Fn(&mut Core) -> &mut Load<T> + Clone + 'static,
         cx: &mut Context<Self>,
     ) {
-        field(self).loading = true;
+        let load = field(self);
+        load.start();
+        if load.data.is_none() {
+            let field = field.clone();
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SLOW).await;
+                this.update(cx, |this, cx| {
+                    let load = field(this);
+                    if load.loading && load.data.is_none() {
+                        load.slow = true;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .detach();
+        }
         let task = self.request(method, params, cx);
         cx.spawn(async move |this, cx| {
             let r = task.await.and_then(|v| {
@@ -336,11 +420,54 @@ impl Core {
             });
             this.update(cx, |this, cx| {
                 field(this).set(r);
+                if this.visible {
+                    this.refresh(this.section, cx);
+                }
+                this.wake();
                 cx.notify();
             })
             .ok();
         })
         .detach();
+    }
+
+    fn readings(&self, section: Section) -> Vec<&dyn Reading> {
+        match section {
+            Section::Libraries => vec![&self.libraries],
+            Section::Work => vec![&self.work],
+            Section::Clients => vec![&self.clients],
+            Section::Plugins => vec![&self.plugins],
+            Section::Ai => vec![&self.ai],
+            Section::Settings => vec![&self.settings, &self.setup, &self.status],
+        }
+    }
+
+    /// 所のいまの内容を読み終えたら届く。
+    fn settled(&mut self, section: Section) -> oneshot::Receiver<()> {
+        let (tx, done) = oneshot::channel();
+        let rounds = self.readings(section).iter().map(|r| r.fresh()).collect();
+        self.waiters.push(Waiter {
+            section,
+            rounds,
+            tx,
+        });
+        self.wake();
+        done
+    }
+
+    fn wake(&mut self) {
+        for w in std::mem::take(&mut self.waiters) {
+            let reached = self
+                .readings(w.section)
+                .iter()
+                .zip(&w.rounds)
+                .all(|(r, round)| r.reached(*round));
+            if reached {
+                let _ = w.tx.send(());
+            } else {
+                self.waiters.push(w);
+            }
+        }
     }
 
     pub fn load_libraries(&mut self, cx: &mut Context<Self>) {
@@ -376,41 +503,43 @@ impl Core {
     }
 
     pub fn load_audit(&mut self, key: &str, cx: &mut Context<Self>) {
-        let entry = self.audit.entry(key.to_owned()).or_default();
-        entry.loading = true;
-        let task = self.request("core.client.audit", json!({ "key": key }), cx);
+        let params = json!({ "key": key });
         let key = key.to_owned();
-        cx.spawn(async move |this, cx| {
-            let r = task.await.and_then(|v| {
-                serde_json::from_value(v).map_err(|e| tf("error.read", &[("e", &e.to_string())]))
-            });
-            this.update(cx, |this, cx| {
-                this.audit.entry(key).or_default().set(r);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
+        self.fetch(
+            "core.client.audit",
+            params,
+            move |c| c.audit.entry(key.clone()).or_default(),
+            cx,
+        );
     }
 
     pub fn load_plugin_logs(&mut self, id: &str, cx: &mut Context<Self>) {
-        let entry = self.plugin_logs.entry(id.to_owned()).or_default();
-        entry.loading = true;
-        let task = self.request("core.plugin.logs", json!({ "id": id }), cx);
+        let params = json!({ "id": id });
         let id = id.to_owned();
-        cx.spawn(async move |this, cx| {
-            let r = task.await.and_then(|v| {
-                serde_json::from_value(v).map_err(|e| tf("error.read", &[("e", &e.to_string())]))
-            });
-            this.update(cx, |this, cx| {
-                this.plugin_logs.entry(id).or_default().set(r);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
+        self.fetch(
+            "core.plugin.logs",
+            params,
+            move |c| c.plugin_logs.entry(id.clone()).or_default(),
+            cx,
+        );
+    }
+
+    /// 画面に出している操作の記録が、古いか読んでいなければ読む。
+    pub fn keep_audit(&mut self, key: &str, cx: &mut Context<Self>) {
+        if self.following() && self.audit.entry(key.to_owned()).or_default().needs() {
+            self.load_audit(key, cx);
+        }
+    }
+
+    /// 画面に出しているログが、古いか読んでいなければ読む。
+    pub fn keep_plugin_logs(&mut self, id: &str, cx: &mut Context<Self>) {
+        if self.following() && self.plugin_logs.entry(id.to_owned()).or_default().needs() {
+            self.load_plugin_logs(id, cx);
+        }
+    }
+
+    fn following(&self) -> bool {
+        self.visible && self.client.is_some()
     }
 
     fn load_asks(&mut self, cx: &mut Context<Self>) {
@@ -546,6 +675,7 @@ impl Core {
     }
 
     /// 操作を送る。失敗したら所にエラーを出し、成功したら所を読み直す。結果は Some で返す。
+    /// 読み直した値が届くまでを busy の待ちとし、そのあいだに同じ busy で送ったものは捨てる。
     pub fn act(
         &mut self,
         section: Section,
@@ -555,34 +685,69 @@ impl Core {
         cx: &mut Context<Self>,
     ) -> Task<Option<Value>> {
         let busy = busy.into();
-        self.busy.insert(busy.clone());
-        self.errors.remove(&section);
-        cx.notify();
+        if self.held.contains_key(&busy) {
+            return Task::ready(None);
+        }
+        let seq = self.hold(&busy, cx);
         let task = self.request(method, params, cx);
         cx.spawn(async move |this, cx| {
-            let r = task.await;
-            this.update(cx, |this, cx| {
-                this.busy.remove(&busy);
-                let out = match r {
-                    Ok(v) => {
-                        this.reload(section, cx);
-                        Some(v)
-                    }
-                    Err(e) => {
-                        this.errors.insert(section, e);
-                        None
-                    }
-                };
-                cx.notify();
-                out
-            })
-            .ok()
-            .flatten()
+            let out = match task.await {
+                Ok(v) => {
+                    let settled = this
+                        .update(cx, |this, cx| {
+                            this.errors.remove(&section);
+                            this.reload(section, cx);
+                            this.settled(section)
+                        })
+                        .ok()?;
+                    settled.await.ok();
+                    Some(v)
+                }
+                Err(e) => {
+                    this.update(cx, |this, _| this.errors.insert(section, e))
+                        .ok()?;
+                    None
+                }
+            };
+            this.update(cx, |this, cx| this.release(&busy, seq, cx))
+                .ok()?;
+            out
         })
     }
 
-    pub fn is_busy(&self, key: &str) -> bool {
-        self.busy.contains(key)
+    fn hold(&mut self, key: &str, cx: &mut Context<Self>) -> u64 {
+        self.held_seq += 1;
+        let seq = self.held_seq;
+        self.held.insert(key.to_owned(), Held { seq, slow: false });
+        let key = key.to_owned();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SLOW).await;
+            this.update(cx, |this, cx| {
+                if let Some(h) = this.held.get_mut(&key).filter(|h| h.seq == seq) {
+                    h.slow = true;
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+        cx.notify();
+        seq
+    }
+
+    fn release(&mut self, key: &str, seq: u64, cx: &mut Context<Self>) {
+        if self.held.get(key).is_some_and(|h| h.seq == seq) {
+            self.held.remove(key);
+        }
+        cx.notify();
+    }
+
+    pub fn busy(&self, key: &str) -> Busy {
+        match self.held.get(key) {
+            None => Busy::Idle,
+            Some(h) if h.slow => Busy::Slow,
+            Some(_) => Busy::Waiting,
+        }
     }
 
     pub fn set_error(&mut self, section: Section, e: SharedString, cx: &mut Context<Self>) {
@@ -609,12 +774,12 @@ impl Core {
             }
             event::CLIENTS_CHANGED => {
                 self.clients.stale = true;
-                self.audit.clear();
+                self.audit.values_mut().for_each(|l| l.stale = true);
                 true
             }
             event::PLUGINS_CHANGED => {
                 self.plugins.stale = true;
-                self.plugin_logs.clear();
+                self.plugin_logs.values_mut().for_each(|l| l.stale = true);
                 true
             }
             event::AI_CHANGED => {
@@ -653,10 +818,13 @@ impl Core {
         cx: &mut Context<Self>,
     ) -> Task<Result<(), SharedString>> {
         let id = params.get("id").cloned().unwrap_or(Value::Null);
+        let busy = ask_key(&id);
+        let seq = self.hold(&busy, cx);
         let task = self.request("core.ask.answer", params, cx);
         cx.spawn(async move |this, cx| {
             let r = task.await;
             this.update(cx, |this, cx| {
+                this.release(&busy, seq, cx);
                 if r.is_ok() {
                     this.asks.retain(|a| a.id != id);
                     cx.notify();
@@ -666,6 +834,11 @@ impl Core {
             .ok();
             r.map(|_| ())
         })
+    }
+
+    /// 確かめへの答えが応答を待っているか。
+    pub fn answering(&self, id: &Value) -> Busy {
+        self.busy(&ask_key(id))
     }
 
     /// 知らせを Popup の列に積む。同じものはまとめて件数を出す。積んだら true。

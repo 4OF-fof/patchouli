@@ -8,6 +8,8 @@ use gpui::{
     prelude::*, px, relative,
 };
 
+use crate::core::Busy;
+use crate::i18n::t;
 use crate::theme::{self, Colors, colors};
 
 type OnClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -17,6 +19,23 @@ type OnSelect = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// 一覧の行ごとの部品の ID。
 pub fn id(prefix: &str, key: &str) -> ElementId {
     ElementId::Name(SharedString::from(format!("{prefix}-{key}")))
+}
+
+/// 部品を操作できるか。
+#[derive(Clone, Copy, Default)]
+struct Gate {
+    disabled: bool,
+    busy: Busy,
+}
+
+impl Gate {
+    fn dim(self) -> bool {
+        self.disabled || self.busy == Busy::Slow
+    }
+
+    fn accepts(self) -> bool {
+        !self.disabled && self.busy == Busy::Idle
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -32,7 +51,7 @@ pub struct Button {
     id: ElementId,
     label: SharedString,
     tone: Tone,
-    disabled: bool,
+    gate: Gate,
     small: bool,
     on_click: Option<OnClick>,
 }
@@ -42,7 +61,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         id: id.into(),
         label: label.into(),
         tone: Tone::Normal,
-        disabled: false,
+        gate: Gate::default(),
         small: false,
         on_click: None,
     }
@@ -71,7 +90,12 @@ impl Button {
     }
 
     pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+        self.gate.disabled = disabled;
+        self
+    }
+
+    pub fn busy(mut self, busy: Busy) -> Self {
+        self.gate.busy = busy;
         self
     }
 
@@ -113,14 +137,14 @@ impl RenderOnce for Button {
             .text_size(theme::FS_CONTROL)
             .font_weight(FontWeight::MEDIUM)
             .whitespace_nowrap()
-            .when(self.disabled, |d| d.opacity(0.5))
-            .when(!self.disabled, |d| {
+            .when(self.gate.dim(), |d| d.opacity(0.5))
+            .when(!self.gate.dim(), |d| {
                 d.cursor_pointer()
                     .when(primary, |d| d.hover(|s| s.opacity(0.9)))
                     .when(!primary, |d| d.hover(move |s| s.bg(hover)))
-                    .when_some(self.on_click, |d, f| {
-                        d.on_click(move |e, w, cx| f(e, w, cx))
-                    })
+            })
+            .when_some(self.on_click.filter(|_| self.gate.accepts()), |d, f| {
+                d.on_click(move |e, w, cx| f(e, w, cx))
             })
             .child(self.label)
     }
@@ -130,7 +154,7 @@ impl RenderOnce for Button {
 pub struct Switch {
     id: ElementId,
     on: bool,
-    disabled: bool,
+    gate: Gate,
     on_toggle: Option<OnToggle>,
 }
 
@@ -138,14 +162,19 @@ pub fn switch(id: impl Into<ElementId>, on: bool) -> Switch {
     Switch {
         id: id.into(),
         on,
-        disabled: false,
+        gate: Gate::default(),
         on_toggle: None,
     }
 }
 
 impl Switch {
     pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+        self.gate.disabled = disabled;
+        self
+    }
+
+    pub fn busy(mut self, busy: Busy) -> Self {
+        self.gate.busy = busy;
         self
     }
 
@@ -170,11 +199,10 @@ impl RenderOnce for Switch {
             .rounded_full()
             .bg(if on { c.accent } else { c.line_strong })
             .when(on, |d| d.justify_end())
-            .when(self.disabled, |d| d.opacity(0.5))
-            .when(!self.disabled, |d| {
-                d.cursor_pointer().when_some(self.on_toggle, |d, f| {
-                    d.on_click(move |_, w, cx| f(&!on, w, cx))
-                })
+            .when(self.gate.dim(), |d| d.opacity(0.5))
+            .when(!self.gate.dim(), |d| d.cursor_pointer())
+            .when_some(self.on_toggle.filter(|_| self.gate.accepts()), |d, f| {
+                d.on_click(move |_, w, cx| f(&!on, w, cx))
             })
             .child(
                 div()
@@ -190,7 +218,7 @@ pub struct Checkbox {
     id: ElementId,
     checked: bool,
     label: SharedString,
-    disabled: bool,
+    gate: Gate,
     on_toggle: Option<OnToggle>,
 }
 
@@ -203,14 +231,19 @@ pub fn checkbox(
         id: id.into(),
         checked,
         label: label.into(),
-        disabled: false,
+        gate: Gate::default(),
         on_toggle: None,
     }
 }
 
 impl Checkbox {
     pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+        self.gate.disabled = disabled;
+        self
+    }
+
+    pub fn busy(mut self, busy: Busy) -> Self {
+        self.gate.busy = busy;
         self
     }
 
@@ -232,11 +265,10 @@ impl RenderOnce for Checkbox {
             .min_h(theme::H_SM)
             .text_size(theme::FS_CONTROL)
             .text_color(c.ink)
-            .when(self.disabled, |d| d.opacity(0.5))
-            .when(!self.disabled, |d| {
-                d.cursor_pointer().when_some(self.on_toggle, |d, f| {
-                    d.on_click(move |_, w, cx| f(&!checked, w, cx))
-                })
+            .when(self.gate.dim(), |d| d.opacity(0.5))
+            .when(!self.gate.dim(), |d| d.cursor_pointer())
+            .when_some(self.on_toggle.filter(|_| self.gate.accepts()), |d, f| {
+                d.on_click(move |_, w, cx| f(&!checked, w, cx))
             })
             .child(
                 div()
@@ -263,7 +295,7 @@ pub struct Segmented {
     id: ElementId,
     options: Vec<SharedString>,
     selected: Option<usize>,
-    disabled: bool,
+    busy: Busy,
     on_select: Option<OnSelect>,
 }
 
@@ -276,14 +308,14 @@ pub fn segmented(
         id: id.into(),
         options,
         selected,
-        disabled: false,
+        busy: Busy::Idle,
         on_select: None,
     }
 }
 
 impl Segmented {
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
+    pub fn busy(mut self, busy: Busy) -> Self {
+        self.busy = busy;
         self
     }
 
@@ -297,6 +329,10 @@ impl RenderOnce for Segmented {
     fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
         let c = colors(window.appearance());
         let id = self.id.clone();
+        let gate = Gate {
+            disabled: false,
+            busy: self.busy,
+        };
         div()
             .id(self.id)
             .flex()
@@ -307,10 +343,10 @@ impl RenderOnce for Segmented {
             .rounded(theme::RADIUS_MD)
             .border_1()
             .border_color(c.line_strong)
-            .when(self.disabled, |d| d.opacity(0.5))
+            .when(gate.dim(), |d| d.opacity(0.5))
             .children(self.options.into_iter().enumerate().map(|(i, label)| {
                 let selected = self.selected == Some(i);
-                let on_select = self.on_select.clone();
+                let on_select = self.on_select.clone().filter(|_| gate.accepts());
                 let hover = c.hover;
                 div()
                     .id(ElementId::NamedChild(
@@ -327,7 +363,7 @@ impl RenderOnce for Segmented {
                     .when(selected, |d| {
                         d.bg(c.accent_soft).font_weight(FontWeight::MEDIUM)
                     })
-                    .when(!selected && !self.disabled, |d| {
+                    .when(!selected && !gate.dim(), |d| {
                         d.cursor_pointer()
                             .hover(move |s| s.bg(hover))
                             .when_some(on_select, |d, f| d.on_click(move |_, w, cx| f(&i, w, cx)))
@@ -439,6 +475,46 @@ pub fn error_banner(text: impl Into<SharedString>, c: &Colors) -> Div {
         .text_size(theme::FS_CONTROL)
         .text_color(c.danger)
         .child(text.into())
+}
+
+/// 取り消せない操作を行う前に、その行の下に出す確かめ。
+pub fn confirm(
+    key: &str,
+    text: impl Into<SharedString>,
+    submit: impl Into<SharedString>,
+    busy: Busy,
+    on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_submit: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    c: &Colors,
+) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::SPACE_8)
+        .my(theme::SPACE_8)
+        .p(theme::SPACE_12)
+        .rounded(theme::RADIUS_MD)
+        .bg(c.danger_soft)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(theme::FS_CONTROL)
+                .child(text.into()),
+        )
+        .child(
+            button(id("confirm-cancel", key), t("common.cancel"))
+                .small()
+                .ghost()
+                .on_click(on_cancel),
+        )
+        .child(
+            button(id("confirm-submit", key), submit)
+                .small()
+                .danger()
+                .busy(busy)
+                .on_click(on_submit),
+        )
 }
 
 pub fn empty(text: impl Into<SharedString>, c: &Colors) -> Div {

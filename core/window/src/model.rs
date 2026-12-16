@@ -121,6 +121,10 @@ pub struct Plugin {
     pub name: String,
     pub version: String,
     pub enabled: bool,
+    /// コアの実行ファイルに入っている標準プラグイン。
+    pub builtin: bool,
+    /// 開発中のフォルダから読んだもの。
+    pub dev: bool,
     pub description: String,
     pub settings: Value,
     pub commands: Vec<PluginCommand>,
@@ -156,6 +160,11 @@ pub struct PluginField {
 }
 
 impl Plugin {
+    /// アンインストールできるか。ZIP から入れたものだけを外せる。
+    pub fn removable(&self) -> bool {
+        !self.builtin && !self.dev
+    }
+
     pub fn fields(&self) -> Vec<PluginField> {
         match &self.settings {
             Value::Array(a) => a
@@ -246,7 +255,9 @@ pub struct Ai {
     /// モデルを手元に持っているか。
     pub installed: bool,
     pub downloading: bool,
-    /// これからダウンロードする大きさ（バイト）。
+    /// モデル全体の大きさ（バイト）。
+    pub size: f64,
+    /// そのうち、これからダウンロードする大きさ（バイト）。
     pub need: f64,
     /// AI が使える GPU の名前。空なら CPU で動く。モデルを入れる前は null。
     pub gpus: Option<Vec<String>>,

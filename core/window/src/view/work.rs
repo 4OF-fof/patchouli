@@ -51,7 +51,7 @@ fn title(w: &Work, core: &Core, c: &'static Colors) -> impl IntoElement {
 
 fn running_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>) -> AnyElement {
     let key = id_key(&w.id);
-    let busy = core.is_busy(&format!("work:{key}:cancel"));
+    let busy = core.busy(&format!("work:{key}:cancel"));
     let fraction = (w.total > 0.0).then(|| (w.done / w.total) as f32);
     let id = w.id.clone();
     ui::row(c)
@@ -90,7 +90,7 @@ fn running_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>
             d.child(
                 button(ui::id("work-cancel", &key), t("work.cancel"))
                     .small()
-                    .disabled(busy)
+                    .busy(busy)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let id = id.clone();
                         let key = format!("work:{}:cancel", id_key(&id));
@@ -114,7 +114,7 @@ fn history_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>
         other => (SharedString::from(other.to_owned()), Mark::Neutral),
     };
     let retry = w.state == "failed" && w.retry;
-    let busy = core.is_busy(&format!("work:{key}:retry"));
+    let busy = core.busy(&format!("work:{key}:retry"));
     let id = w.id.clone();
     ui::row(c)
         .child(
@@ -154,7 +154,7 @@ fn history_row(w: &Work, core: &Core, c: &'static Colors, cx: &Context<MainView>
             d.child(
                 button(ui::id("work-retry", &key), t("work.retry"))
                     .small()
-                    .disabled(busy)
+                    .busy(busy)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let id = id.clone();
                         let key = format!("work:{}:retry", id_key(&id));
@@ -187,7 +187,7 @@ pub fn render(
             .when_some(error, |d, e| {
                 d.child(div().mt(theme::SPACE_12).child(ui::error_banner(e, c)))
             })
-            .when(core.work.loading, |d| {
+            .when(core.work.slow, |d| {
                 d.child(ui::empty(t("common.loading"), c))
             })
             .into_any_element();

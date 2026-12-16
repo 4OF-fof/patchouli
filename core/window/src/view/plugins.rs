@@ -46,6 +46,33 @@ impl State {
     pub fn expand(&mut self, id: String) {
         self.expanded = Some((id, Tab::Settings));
     }
+
+    pub fn keep(&self, core: &Entity<Core>, cx: &mut Context<MainView>) {
+        if let Some((id, Tab::Logs)) = &self.expanded {
+            core.update(cx, |c, cx| c.keep_plugin_logs(id, cx));
+        }
+    }
+}
+
+fn uninstall(this: &mut MainView, id: String, cx: &mut Context<MainView>) {
+    let task = this.core.update(cx, |core, cx| {
+        core.act(
+            SECTION,
+            format!("plugin:{id}:remove"),
+            "core.plugin.remove",
+            json!({ "id": id }),
+            cx,
+        )
+    });
+    cx.spawn(async move |this, cx| {
+        task.await;
+        this.update(cx, |this, cx| {
+            this.plugins.confirm.take_if(|x| *x == id);
+            cx.notify();
+        })
+        .ok();
+    })
+    .detach();
 }
 
 fn input_key(id: &str, key: &str) -> String {
@@ -104,8 +131,12 @@ fn open_tab(
     cx.notify();
 }
 
+fn setting_key(id: &str, key: &str) -> String {
+    format!("plugin:{id}:setting:{key}")
+}
+
 fn set_setting(this: &mut MainView, id: &str, key: &str, value: Value, cx: &mut Context<MainView>) {
-    let busy = format!("plugin:{id}:setting");
+    let busy = setting_key(id, key);
     let params = json!({ "id": id, "key": key, "value": value });
     this.core
         .update(cx, |core, cx| {
@@ -214,7 +245,7 @@ fn command_row(
     c: &'static Colors,
     cx: &Context<MainView>,
 ) -> AnyElement {
-    let busy = core.is_busy(&format!("plugin:command:{}", cmd.name));
+    let busy = core.busy(&format!("plugin:command:{}", cmd.name));
     let place = match (&cmd.fixed, &cmd.path) {
         (Some(p), _) => tf("plugins.command_fixed", &[("path", p)]),
         (None, Some(p)) => tf("plugins.command_found", &[("path", p)]),
@@ -287,7 +318,7 @@ fn command_row(
                         )
                         .small()
                         .ghost()
-                        .disabled(busy)
+                        .busy(busy)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             set_command(this, &clear_name, None, cx);
                         })),
@@ -299,7 +330,7 @@ fn command_row(
                         t("plugins.command_pick"),
                     )
                     .small()
-                    .disabled(busy)
+                    .busy(busy)
                     .on_click(cx.listener(move |_, _, window, cx| {
                         let name = pick_name.clone();
                         let prompt = tf("plugins.command_prompt", &[("name", &name)]);
@@ -323,7 +354,7 @@ fn settings_panel(
     if fields.is_empty() && p.commands.is_empty() {
         return ui::empty(t("plugins.no_settings"), c).into_any_element();
     }
-    let busy = core.is_busy(&format!("plugin:{}:setting", p.id));
+    let held = |key: &str| core.busy(&setting_key(&p.id, key));
     let commands = (!p.commands.is_empty()).then(|| {
         div()
             .flex()
@@ -342,9 +373,10 @@ fn settings_panel(
         .children(fields.into_iter().map(|f| {
             let id = p.id.clone();
             let key = f.key.clone();
+            let busy = held(&key);
             let control: AnyElement = if let Value::Bool(on) = f.value {
                 switch(SharedString::from(format!("ps-{id}-{key}")), on)
-                    .disabled(busy)
+                    .busy(busy)
                     .on_toggle(cx.listener(move |this, on: &bool, _, cx| {
                         set_setting(this, &id, &key, json!(*on), cx);
                     }))
@@ -362,7 +394,7 @@ fn settings_panel(
                     labels,
                     selected,
                 )
-                .disabled(busy)
+                .busy(busy)
                 .on_select(cx.listener(move |this, i: &usize, _, cx| {
                     if let Some(v) = values.get(*i) {
                         set_setting(this, &id, &key, v.clone(), cx);
@@ -382,7 +414,7 @@ fn settings_panel(
                             t("common.save"),
                         )
                         .small()
-                        .disabled(busy)
+                        .busy(busy)
                         .on_click(
                             cx.listener(move |this, _, _, cx| save(this, &id, &key, numeric, cx)),
                         ),
@@ -448,7 +480,7 @@ fn logs_panel(p: &Plugin, core: &Core, c: &'static Colors, cx: &Context<MainView
                         )
                 }))
                 .into_any_element(),
-            None if load.loading => ui::empty(t("common.loading"), c).into_any_element(),
+            None if load.slow => ui::empty(t("common.loading"), c).into_any_element(),
             None => load
                 .error
                 .clone()
@@ -484,7 +516,7 @@ fn logs_panel(p: &Plugin, core: &Core, c: &'static Colors, cx: &Context<MainView
                         t("plugins.clear_logs"),
                     )
                     .small()
-                    .disabled(core.is_busy(&format!("plugin:{id}:clearLogs")))
+                    .busy(core.busy(&format!("plugin:{id}:clearLogs")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let id = id.clone();
                         let core = this.core.clone();
@@ -585,27 +617,27 @@ fn plugin_row(
                 )
                 .child(tab_button(t("plugins.settings"), Tab::Settings))
                 .child(tab_button(t("plugins.logs"), Tab::Logs))
-                .child(
-                    button(
-                        SharedString::from(format!("plugin-remove-{id}")),
-                        t("plugins.uninstall"),
-                    )
-                    .small()
-                    .danger()
-                    .on_click(cx.listener({
-                        let id = id.clone();
-                        move |this, _, _, cx| {
+                .when(p.removable(), |d| {
+                    let id = id.clone();
+                    d.child(
+                        button(
+                            SharedString::from(format!("plugin-remove-{id}")),
+                            t("plugins.uninstall"),
+                        )
+                        .small()
+                        .danger()
+                        .on_click(cx.listener(move |this, _, _, cx| {
                             this.plugins.confirm = Some(id.clone());
                             cx.notify();
-                        }
-                    })),
-                )
+                        })),
+                    )
+                })
                 .child(
                     switch(
                         SharedString::from(format!("plugin-enabled-{id}")),
                         p.enabled,
                     )
-                    .disabled(core.is_busy(&format!("plugin:{id}:enable")))
+                    .busy(core.busy(&format!("plugin:{id}:enable")))
                     .on_toggle(cx.listener(move |this, on: &bool, _, cx| {
                         let id = enable_id.clone();
                         let params = json!({ "id": id, "on": *on });
@@ -623,54 +655,20 @@ fn plugin_row(
                     })),
                 ),
         )
-        .when(confirming, |d| {
+        .when(confirming && p.removable(), |d| {
             let id = id.clone();
-            d.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(theme::SPACE_8)
-                    .mb(theme::SPACE_8)
-                    .p(theme::SPACE_12)
-                    .rounded(theme::RADIUS_MD)
-                    .bg(c.danger_soft)
-                    .child(
-                        div()
-                            .flex_1()
-                            .text_size(theme::FS_CONTROL)
-                            .child(tf("plugins.uninstall_confirm", &[("name", &name)])),
-                    )
-                    .child(
-                        button("plugin-remove-cancel", t("common.cancel"))
-                            .small()
-                            .ghost()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.plugins.confirm = None;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        button("plugin-remove-ok", t("plugins.uninstall"))
-                            .small()
-                            .danger()
-                            .disabled(core.is_busy(&format!("plugin:{id}:remove")))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.plugins.confirm = None;
-                                let id = id.clone();
-                                this.core
-                                    .update(cx, |core, cx| {
-                                        core.act(
-                                            SECTION,
-                                            format!("plugin:{id}:remove"),
-                                            "core.plugin.remove",
-                                            json!({ "id": id }),
-                                            cx,
-                                        )
-                                    })
-                                    .detach();
-                            })),
-                    ),
-            )
+            d.child(ui::confirm(
+                &p.id,
+                tf("plugins.uninstall_confirm", &[("name", &name)]),
+                t("plugins.uninstall"),
+                core.busy(&format!("plugin:{id}:remove")),
+                cx.listener(|this, _, _, cx| {
+                    this.plugins.confirm = None;
+                    cx.notify();
+                }),
+                cx.listener(move |this, _, _, cx| uninstall(this, id.clone(), cx)),
+                c,
+            ))
         })
         .when_some(expanded, |d, tab| {
             d.child(
@@ -740,7 +738,7 @@ fn conflict_panel(
                 let selected = chosen
                     .as_ref()
                     .and_then(|ch| plugins.iter().position(|p| p == ch));
-                let busy = core.is_busy(&format!("plugin:choose:{key}"));
+                let busy = core.busy(&format!("plugin:choose:{key}"));
                 let k = key.clone();
                 ui::field(
                     tf("plugins.conflict_key", &[("key", &key)]),
@@ -750,7 +748,7 @@ fn conflict_panel(
                         labels,
                         selected,
                     )
-                    .disabled(busy)
+                    .busy(busy)
                     .on_select(cx.listener(move |this, i: &usize, _, cx| {
                         let Some(plugin) = plugins.get(*i).cloned() else {
                             return;
@@ -775,6 +773,15 @@ fn conflict_panel(
     )
 }
 
+/// 一覧の組の見出しと、入れるもの。入れるものがない組は出さない。
+type Group = (&'static str, fn(&Plugin) -> bool);
+
+const GROUPS: [Group; 3] = [
+    ("plugins.builtin", |p| p.builtin),
+    ("plugins.installed", Plugin::removable),
+    ("plugins.dev", |p| p.dev),
+];
+
 pub fn render(
     this: &mut MainView,
     core: &Core,
@@ -789,26 +796,34 @@ pub fn render(
         .or(core.plugins.error.clone());
     let actions = div().flex().gap(theme::SPACE_8).pt(theme::SPACE_8).child(
         button("plugin-install", t("plugins.install"))
-            .disabled(core.is_busy("plugin:install"))
+            .busy(core.busy("plugin:install"))
             .on_click(cx.listener(|this, _, window, cx| install(this, window, cx))),
     );
     let body: AnyElement = match &core.plugins.data {
-        None if core.plugins.loading => ui::empty(t("common.loading"), c).into_any_element(),
+        None if core.plugins.slow => ui::empty(t("common.loading"), c).into_any_element(),
         None => div().into_any_element(),
         Some(list) if list.is_empty() => ui::empty(t("plugins.empty"), c).into_any_element(),
         Some(list) => div()
             .flex()
             .flex_col()
             .children(conflict_panel(list, core, c, cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .mt(theme::SPACE_16)
-                    .border_t_1()
-                    .border_color(c.line)
-                    .children(list.iter().map(|p| plugin_row(this, p, core, c, cx))),
-            )
+            .children(GROUPS.into_iter().filter_map(|(title, has)| {
+                let rows: Vec<AnyElement> = list
+                    .iter()
+                    .filter(|p| has(p))
+                    .map(|p| plugin_row(this, p, core, c, cx))
+                    .collect();
+                (!rows.is_empty()).then(|| {
+                    div().child(ui::heading(t(title), c)).child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .border_t_1()
+                            .border_color(c.line)
+                            .children(rows),
+                    )
+                })
+            }))
             .into_any_element(),
     };
     div()

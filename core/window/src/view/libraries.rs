@@ -8,7 +8,7 @@ use gpui::{
 };
 use serde_json::json;
 
-use crate::core::{Core, Section};
+use crate::core::{Busy, Core, Section};
 use crate::i18n::{t, tf};
 use crate::input::{InputEvent, TextInput};
 use crate::model::{self, Library};
@@ -27,6 +27,8 @@ pub enum Form {
 
 pub struct State {
     form: Option<Form>,
+    /// 一覧から削除するか確かめているライブラリの ID。
+    confirm: Option<String>,
     name: Entity<TextInput>,
     password: Entity<TextInput>,
     password_again: Entity<TextInput>,
@@ -54,6 +56,7 @@ impl State {
         }
         State {
             form: None,
+            confirm: None,
             name,
             password,
             password_again,
@@ -135,6 +138,27 @@ fn add(this: &mut MainView, path: PathBuf, _: &mut Window, cx: &mut Context<Main
             )
         })
         .detach();
+}
+
+fn forget(this: &mut MainView, id: String, cx: &mut Context<MainView>) {
+    let task = this.core.update(cx, |core, cx| {
+        core.act(
+            SECTION,
+            format!("lib:{id}:forget"),
+            "core.library.forget",
+            json!({ "id": id }),
+            cx,
+        )
+    });
+    cx.spawn(async move |this, cx| {
+        task.await;
+        this.update(cx, |this, cx| {
+            this.libraries.confirm.take_if(|x| *x == id);
+            cx.notify();
+        })
+        .ok();
+    })
+    .detach();
 }
 
 fn submit(this: &mut MainView, cx: &mut Context<MainView>) {
@@ -250,7 +274,7 @@ fn form_panel(
 ) -> Option<AnyElement> {
     let s = &this.libraries;
     let form = s.form.as_ref()?;
-    let busy = core.is_busy("lib:form");
+    let busy = core.busy("lib:form");
     let (title, submit_label, show_name, show_password, show_again, note): (
         SharedString,
         SharedString,
@@ -383,7 +407,7 @@ fn form_panel(
                     .child(
                         button("lib-form-submit", submit_label)
                             .primary()
-                            .disabled(busy)
+                            .busy(busy)
                             .on_click(cx.listener(|this, _, _, cx| submit(this, cx))),
                     ),
             )
@@ -395,11 +419,13 @@ fn library_row(
     lib: &Library,
     core: &Core,
     highlight: bool,
+    confirming: bool,
     c: &'static Colors,
     cx: &Context<MainView>,
 ) -> AnyElement {
     let id = lib.id.clone();
-    let busy = |what: &str| core.is_busy(&format!("lib:{}:{what}", lib.id));
+    let busy = |what: &str| core.busy(&format!("lib:{}:{what}", lib.id));
+    let opening = lib.opening && busy("open") != Busy::Waiting;
     let mut meta: Vec<String> = Vec::new();
     if let Some(n) = lib.count {
         meta.push(tf("library.count", &[("count", &model::count(n))]).to_string());
@@ -445,11 +471,12 @@ fn library_row(
         ))
     } else if lib.open {
         button(ui::id("lib-close", &lib.id), t("library.close"))
-            .disabled(busy("close"))
+            .busy(busy("close"))
             .on_click(act("close", "core.library.close"))
     } else {
         button(ui::id("lib-open", &lib.id), t("library.open"))
-            .disabled(busy("open") || lib.opening)
+            .disabled(opening)
+            .busy(busy("open"))
             .on_click(act("open", "core.library.open"))
     };
     let reveal_label = if cfg!(windows) {
@@ -458,8 +485,12 @@ fn library_row(
         t("library.reveal_other")
     };
     let (rid, rname) = (lib.id.clone(), lib.name.clone());
-    ui::row(c)
-        .when(highlight, |d| d.bg(c.accent_soft))
+    let ask_id = lib.id.clone();
+    let row = div()
+        .flex()
+        .items_center()
+        .gap(theme::SPACE_12)
+        .min_h(theme::H_LG)
         .child(
             div()
                 .flex()
@@ -485,7 +516,7 @@ fn library_row(
                         .when(lib.open, |d| {
                             d.child(badge(t("library.open_badge"), Mark::Accent, c))
                         })
-                        .when(lib.opening, |d| {
+                        .when(opening, |d| {
                             d.child(badge(t("library.opening_badge"), Mark::Neutral, c))
                         })
                         .when(lib.secret && lib.locked, |d| {
@@ -511,7 +542,7 @@ fn library_row(
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap(theme::SPACE_4)
+                .gap(theme::SPACE_8)
                 .child(
                     button(ui::id("lib-rename", &lib.id), t("library.rename"))
                         .ghost()
@@ -536,13 +567,44 @@ fn library_row(
                 )
                 .child(
                     button(ui::id("lib-forget", &lib.id), t("library.forget"))
-                        .ghost()
+                        .danger()
                         .small()
-                        .disabled(busy("forget"))
-                        .on_click(act("forget", "core.library.forget")),
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.libraries.confirm = Some(ask_id.clone());
+                            cx.notify();
+                        })),
                 )
                 .child(main_action),
+        );
+    let confirm = confirming.then(|| {
+        let id = lib.id.clone();
+        let text = if lib.secret {
+            "library.forget_secret_confirm"
+        } else {
+            "library.forget_confirm"
+        };
+        ui::confirm(
+            &lib.id,
+            tf(text, &[("name", &lib.name)]),
+            t("library.forget"),
+            busy("forget"),
+            cx.listener(|this, _, _, cx| {
+                this.libraries.confirm = None;
+                cx.notify();
+            }),
+            cx.listener(move |this, _, _, cx| forget(this, id.clone(), cx)),
+            c,
         )
+    });
+    div()
+        .flex()
+        .flex_col()
+        .py(theme::SPACE_8)
+        .border_b_1()
+        .border_color(c.line)
+        .when(highlight, |d| d.bg(c.accent_soft))
+        .child(row)
+        .children(confirm)
         .into_any_element()
 }
 
@@ -560,7 +622,7 @@ pub fn render(
         .pt(theme::SPACE_8)
         .child(
             button("lib-add", t("library.add"))
-                .disabled(core.is_busy("lib:add"))
+                .busy(core.busy("lib:add"))
                 .on_click(cx.listener(|_, _, window, cx| {
                     pick_folder(t("library.pick_add"), window, cx, add)
                 })),
@@ -605,7 +667,7 @@ pub fn render(
         .cloned()
         .or(core.libraries.error.clone());
     let list: AnyElement = match &core.libraries.data {
-        None if core.libraries.loading => ui::empty(t("common.loading"), c).into_any_element(),
+        None if core.libraries.slow => ui::empty(t("common.loading"), c).into_any_element(),
         None => div().into_any_element(),
         Some(list) if list.is_empty() => ui::empty(t("library.empty"), c).into_any_element(),
         Some(list) => div()
@@ -616,7 +678,8 @@ pub fn render(
             .border_color(c.line)
             .children(list.iter().map(|lib| {
                 let highlight = this.libraries.highlight.as_deref() == Some(lib.id.as_str());
-                library_row(lib, core, highlight, c, cx)
+                let confirming = this.libraries.confirm.as_deref() == Some(lib.id.as_str());
+                library_row(lib, core, highlight, confirming, c, cx)
             }))
             .into_any_element(),
     };

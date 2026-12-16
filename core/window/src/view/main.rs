@@ -24,7 +24,10 @@ pub struct MainView {
 impl MainView {
     pub fn new(core: Entity<Core>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut subs = vec![
-            cx.observe(&core, |_, _, cx| cx.notify()),
+            cx.observe(&core, |this, _, cx| {
+                this.keep_details(cx);
+                cx.notify();
+            }),
             cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
         ];
         let libraries = libraries::State::new(&mut subs, window, cx);
@@ -37,6 +40,15 @@ impl MainView {
             plugins,
             settings,
             _subs: subs,
+        }
+    }
+
+    /// 開いている項目の記録とログを、コアの知らせに合わせて読み直す。
+    fn keep_details(&self, cx: &mut Context<Self>) {
+        match self.core.read(cx).section {
+            Section::Clients => self.clients.keep(&self.core, cx),
+            Section::Plugins => self.plugins.keep(&self.core, cx),
+            _ => {}
         }
     }
 

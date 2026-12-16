@@ -3,28 +3,42 @@
 use gpui::{AnyElement, Context, FontWeight, SharedString, div, prelude::*};
 use serde_json::{Value, json};
 
-use crate::core::{Core, Section};
+use crate::core::{Busy, Core, Section};
 use crate::i18n::{t, tf};
+use crate::model::Ai;
 use crate::theme::{self, Colors};
 use crate::ui::{self, Mark, badge, button, segmented, switch};
 
 use super::main::MainView;
 
 const SECTION: Section = Section::Ai;
-const SET: &str = "ai:set";
 
-fn set(this: &mut MainView, patch: Value, cx: &mut Context<MainView>) {
+fn set_key(key: &str) -> String {
+    format!("ai:set:{key}")
+}
+
+fn set(this: &mut MainView, key: &str, value: Value, cx: &mut Context<MainView>) {
     this.core
         .update(cx, |core, cx| {
-            core.act(SECTION, SET, "core.ai.set", patch, cx)
+            core.act(
+                SECTION,
+                set_key(key),
+                "core.ai.set",
+                json!({ key: value }),
+                cx,
+            )
         })
         .detach();
 }
 
+fn megabytes(bytes: f64) -> String {
+    format!("{:.0}", bytes.max(0.0) / 1_000_000.0)
+}
+
 /// GPU の選び方。モデルを入れる前は、使える GPU が分からないので出さない。
 fn gpu_control(
-    ai: &crate::model::Ai,
-    busy: bool,
+    ai: &Ai,
+    busy: Busy,
     c: &'static Colors,
     cx: &Context<MainView>,
 ) -> Option<AnyElement> {
@@ -43,14 +57,33 @@ fn gpu_control(
     let selected = values.iter().position(|v| *v == ai.gpu);
     Some(
         segmented("ai-gpu", labels, selected)
-            .disabled(busy)
+            .busy(busy)
             .on_select(cx.listener(move |this, i: &usize, _, cx| {
                 if let Some(v) = values.get(*i) {
-                    set(this, json!({ "gpu": v }), cx);
+                    set(this, "gpu", json!(v), cx);
                 }
             }))
             .into_any_element(),
     )
+}
+
+/// モデルのダウンロードの進み具合。前に中止したときの続きから数える。
+fn download_progress(ai: &Ai, c: &'static Colors) -> AnyElement {
+    let done = (ai.size - ai.need).max(0.0);
+    let fraction = (ai.size > 0.0).then(|| (done / ai.size) as f32);
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::SPACE_12)
+        .child(div().flex_1().child(ui::progress(fraction, c)))
+        .child(ui::note(
+            tf(
+                "ai.progress",
+                &[("done", &megabytes(done)), ("total", &megabytes(ai.size))],
+            ),
+            c,
+        ))
+        .into_any_element()
 }
 
 pub fn render(
@@ -66,28 +99,25 @@ pub fn render(
             .flex()
             .flex_col()
             .children(banner)
-            .when(core.ai.loading, |d| {
-                d.child(ui::empty(t("common.loading"), c))
-            })
+            .when(core.ai.slow, |d| d.child(ui::empty(t("common.loading"), c)))
             .into_any_element();
     };
-    let busy = core.is_busy(SET);
+    let held = |key: &str| core.busy(&set_key(key));
     let enabled = ai.enabled;
     let model_state = match (ai.downloading, ai.installed) {
         (true, _) => badge(t("ai.downloading"), Mark::Accent, c),
         (false, true) => badge(t("ai.model_ready"), Mark::Ok, c),
         (false, false) => badge(t("ai.model_missing"), Mark::Neutral, c),
     };
-    let model_text = if ai.installed || ai.need <= 0.0 {
+    let model_text = if ai.installed || ai.downloading || ai.need <= 0.0 {
         t("ai.model_name")
     } else {
-        let mb = format!("{:.0}", ai.need / 1_000_000.0);
-        tf("ai.model_size", &[("size", &mb)])
+        tf("ai.model_size", &[("size", &megabytes(ai.need))])
     };
     let model_action: AnyElement = match ai.downloading {
         true => button("ai-cancel-download", t("ai.cancel_download"))
             .small()
-            .disabled(core.is_busy("ai:cancel"))
+            .busy(core.busy("ai:cancel"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.core
                     .update(cx, |core, cx| {
@@ -105,7 +135,7 @@ pub fn render(
         false if !ai.installed => button("ai-download", t("ai.download"))
             .small()
             .primary()
-            .disabled(core.is_busy("ai:download"))
+            .busy(core.busy("ai:download"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.core
                     .update(cx, |core, cx| {
@@ -125,19 +155,22 @@ pub fn render(
         .child(ui::field(
             t("ai.enabled"),
             Some(t("ai.enabled_desc")),
-            switch("ai-enabled", enabled).disabled(busy).on_toggle(
-                cx.listener(|this, on: &bool, _, cx| set(this, json!({ "enabled": *on }), cx)),
-            ),
+            switch("ai-enabled", enabled)
+                .busy(held("enabled"))
+                .on_toggle(
+                    cx.listener(|this, on: &bool, _, cx| set(this, "enabled", json!(*on), cx)),
+                ),
             c,
         ))
         .child(ui::field(
             t("ai.suggest"),
             Some(t("ai.suggest_desc")),
             switch("ai-suggest", ai.suggest != "off")
-                .disabled(busy || !enabled)
+                .disabled(!enabled)
+                .busy(held("suggest"))
                 .on_toggle(cx.listener(|this, on: &bool, _, cx| {
                     let mode = if *on { "confirm" } else { "off" };
-                    set(this, json!({ "suggest": mode }), cx);
+                    set(this, "suggest", json!(mode), cx);
                 })),
             c,
         ))
@@ -145,9 +178,10 @@ pub fn render(
             t("ai.content"),
             Some(t("ai.content_desc")),
             switch("ai-content", ai.search)
-                .disabled(busy || !enabled)
+                .disabled(!enabled)
+                .busy(held("search"))
                 .on_toggle(
-                    cx.listener(|this, on: &bool, _, cx| set(this, json!({ "search": *on }), cx)),
+                    cx.listener(|this, on: &bool, _, cx| set(this, "search", json!(*on), cx)),
                 ),
             c,
         ))
@@ -178,9 +212,9 @@ pub fn render(
                         .child(model_state)
                         .child(model_action),
                 )
-                .when(ai.downloading, |d| d.child(ui::progress(None, c))),
+                .when(ai.downloading, |d| d.child(download_progress(ai, c))),
         )
-        .when_some(gpu_control(ai, busy, c, cx), |d, g| {
+        .when_some(gpu_control(ai, held("gpu"), c, cx), |d, g| {
             d.child(ui::field(t("ai.gpu"), None, g, c))
         })
         .child(ui::heading(t("ai.vectors"), c))
@@ -210,7 +244,8 @@ pub fn render(
                                 t("ai.rebuild_submit"),
                             )
                             .small()
-                            .disabled(!enabled || core.is_busy(&key))
+                            .disabled(!enabled)
+                            .busy(core.busy(&key))
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     let id = id.clone();

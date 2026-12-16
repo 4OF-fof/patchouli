@@ -8,7 +8,7 @@ use gpui::{
 };
 use serde_json::json;
 
-use crate::core::Core;
+use crate::core::{Busy, Core};
 use crate::i18n::{t, tf};
 use crate::input::{InputEvent, TextInput};
 use crate::model::Ask;
@@ -37,7 +37,6 @@ pub struct AskView {
     remember: bool,
     secret: HashSet<String>,
     error: Option<SharedString>,
-    busy: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -60,7 +59,6 @@ impl AskView {
             remember: false,
             secret: HashSet::new(),
             error: None,
-            busy: false,
             _subs: subs,
         };
         view.set_ask(ask, window, cx);
@@ -73,7 +71,6 @@ impl AskView {
             self.remember = false;
             self.secret.clear();
             self.error = None;
-            self.busy = false;
             self.password.update(cx, |i, cx| i.clear(cx));
         }
         window.resize(size_for(&ask));
@@ -84,8 +81,12 @@ impl AskView {
         cx.notify();
     }
 
+    fn busy(&self, cx: &Context<Self>) -> Busy {
+        self.core.read(cx).answering(&self.ask.id)
+    }
+
     fn respond(&mut self, allow: bool, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.busy(cx) != Busy::Idle {
             return;
         }
         let id = self.ask.id.clone();
@@ -111,13 +112,11 @@ impl AskView {
                 json!({ "id": id, "allow": true, "secret": secret })
             }
         };
-        self.busy = true;
         self.error = None;
         let task = self.core.update(cx, |core, cx| core.answer(params, cx));
         cx.spawn(async move |this, cx| {
             let r = task.await;
             this.update(cx, |this, cx| {
-                this.busy = false;
                 if let Err(e) = r {
                     this.error = Some(e);
                     if this.ask.kind == "unlock" {
@@ -169,7 +168,7 @@ impl AskView {
                                     self.secret.contains(&lib.id),
                                     lib.name.clone(),
                                 )
-                                .disabled(self.busy)
+                                .busy(self.busy(cx))
                                 .on_toggle(cx.listener(
                                     move |this, on: &bool, _, cx| {
                                         if *on {
@@ -209,7 +208,7 @@ impl AskView {
             .child(self.password.clone())
             .child(
                 checkbox("ask-remember", self.remember, t("library.remember"))
-                    .disabled(self.busy)
+                    .busy(self.busy(cx))
                     .on_toggle(cx.listener(|this, on: &bool, _, cx| {
                         this.remember = *on;
                         cx.notify();
@@ -305,7 +304,7 @@ impl Render for AskView {
                                 ))
                             }))
                             .child(
-                                button("ask-no", no).disabled(self.busy).on_click(
+                                button("ask-no", no).busy(self.busy(cx)).on_click(
                                     cx.listener(|this, _, _, cx| this.respond(false, cx)),
                                 ),
                             )
@@ -313,7 +312,7 @@ impl Render for AskView {
                                 d.child(
                                     button("ask-yes", yes)
                                         .primary()
-                                        .disabled(self.busy)
+                                        .busy(self.busy(cx))
                                         .on_click(
                                             cx.listener(|this, _, _, cx| this.respond(true, cx)),
                                         ),
