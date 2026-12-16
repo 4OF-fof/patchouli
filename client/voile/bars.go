@@ -130,6 +130,9 @@ func (a *App) headText(k headKey) {
 	if !k.search && k.where.Kind == PlaceSmart {
 		a.placeButton(k.where)
 	}
+	if !k.search && k.where.Kind == PlaceTrash {
+		a.purgeButton(k.where.Lib)
+	}
 	ui.Text(func() string {
 		t, cr := a.placeTitle(k.where)
 		if k.search {
@@ -150,12 +153,6 @@ func (a *App) headText(k headKey) {
 		}
 		return n + " 件"
 	}).Style(crumbText, slide, s.Padding(0, 0, 0, 6), s.NoShrink(true)).ContentTransition(rollText)
-	if k.where.Kind == PlaceTrash {
-		ui.Row().Style(rowC, slide, s.Height(24), s.Margin(0, 0, 0, 6), s.Padding(0, 8), s.Radius(rSm), s.NoShrink(true),
-			s.FontSize(fsMeta), s.TextColor(cDanger), pressFace, s.Hover(s.TextColor(cDanger))).
-			OnClick(func() { a.askPurge(k.where.Lib, nil) }).
-			Disabled(func() bool { l := a.lib(k.where.Lib); return l == nil || l.Trash.Get() == 0 }).Children(func() { ui.Text("すべて完全に削除…") })
-	}
 	ui.Show(func() bool { return a.listing.Get() || a.busy.Get() != "" }, func() {
 		ui.Row().Style(rowC, s.Gap(6), s.Margin(0, 0, 0, 6), s.NoShrink(true), fadeSwap).Children(func() {
 			ui.Spinner().Style(s.Width(12), s.Height(12), s.NoShrink(true))
@@ -183,6 +180,15 @@ func (a *App) placeButton(w Where) {
 	btn := ui.Box().Style(pinBox).Label(label).Tooltip(label)
 	open := dropMenu(btn, ui.SideBottom, s.Start, a.placeMenu(w))
 	btn.Style(s.When(open.Get, iconButtonOn)).Children(func() { ui.Icon(icMore).Style(s.FontSize(14)) })
+}
+
+// purgeButton は削除済みの項目をすべて完全に削除するボタン。
+func (a *App) purgeButton(lib string) {
+	label := "すべて完全に削除…"
+	ui.Box().Style(pinBox, s.TextColor(cDanger), s.Hover(s.TextColor(cDanger))).Label(label).Tooltip(label).
+		Disabled(func() bool { l := a.lib(lib); return l == nil || l.Trash.Get() == 0 }).
+		OnClick(func() { a.askPurge(lib, nil) }).
+		Children(func() { ui.Icon(icTrash).Style(s.FontSize(14)) })
 }
 
 // canSort は並び順を選べる場所か。検索の結果は当たりの強い順、削除済みは削除した順に並ぶ。
