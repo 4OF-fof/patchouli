@@ -125,6 +125,7 @@ allowed_desc = "無効にすると、このアプリからの接続を拒否し�
 denied_badge = "拒否"
 last = "最終接続：{at}"
 permissions = "権限"
+permissions_empty = "許可した権限はありません"
 libraries = "ライブラリ"
 all_libraries = "すべてのライブラリ"
 secret = "秘匿ライブラリを表示"

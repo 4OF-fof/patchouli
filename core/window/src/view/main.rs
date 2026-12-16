@@ -294,6 +294,8 @@ impl Render for MainView {
             Some(state) => state,
             None => self.section(core, c, window, cx),
         };
+        // アプリの所は、一覧と詳細が自分でスクロールする。
+        let split = section == Section::Clients && core.ready();
         let reload = core.ready().then(|| {
             button("reload", t("common.reload"))
                 .ghost()
@@ -347,9 +349,8 @@ impl Render for MainView {
                             .id("section-body")
                             .flex_1()
                             .min_h_0()
-                            .overflow_y_scroll()
                             .px(theme::PAD_PAGE)
-                            .pb(theme::SPACE_32)
+                            .when(!split, |d| d.overflow_y_scroll().pb(theme::SPACE_32))
                             .child(body),
                     ),
             )

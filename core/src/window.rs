@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use patchouli_core::library::api as libraries;
 use patchouli_core::{Core, plugin, settings};
-use patchouli_proto::{RpcError, code, event, known_permissions, locate};
+use patchouli_proto::{RpcError, code, event, locate};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -114,7 +114,6 @@ fn libraries_changed(hub: &Hub) {
 struct ClientPatch {
     key: String,
     allowed: Option<bool>,
-    permissions: Option<Vec<String>>,
     libraries: Option<Vec<String>>,
     secret: Option<Vec<String>>,
 }
@@ -249,9 +248,6 @@ pub fn call(
                     .ok_or_else(|| format!("接続先「{}」が見つかりません", patch.key))?;
                 if let Some(a) = patch.allowed {
                     c.allowed = a;
-                }
-                if let Some(ps) = patch.permissions {
-                    c.permissions = known_permissions(&ps);
                 }
                 if let Some(ls) = patch.libraries {
                     c.libraries = ls;

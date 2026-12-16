@@ -1,7 +1,7 @@
-//! アプリ：つないだ口の一覧、権限を見る・変える、秘匿ライブラリを見せるか、切る、忘れる、行った操作の記録。
+//! アプリ：つないだ口の一覧、許した権限、触れてよいライブラリ、秘匿ライブラリを見せるか、切る、忘れる、行った操作の記録。
 
-use gpui::{AnyElement, Context, Entity, FontWeight, SharedString, div, prelude::*, px};
-use patchouli_proto::{PERMISSIONS, known_permissions, permission_label};
+use gpui::{AnyElement, Context, Div, Entity, FontWeight, SharedString, div, prelude::*, px};
+use patchouli_proto::permission_label;
 use serde_json::{Value, json};
 
 use crate::core::{Busy, Core, Section};
@@ -35,9 +35,27 @@ impl State {
     }
 }
 
-pub fn permission_text(p: &str) -> SharedString {
+fn permission_text(p: &str) -> SharedString {
     try_t(&format!("permission.{p}"))
         .unwrap_or_else(|| SharedString::from(permission_label(p).to_owned()))
+}
+
+/// 権限の並び。接続の許可の窓でも使う。
+pub fn permission_list(permissions: &[String], c: &Colors) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(theme::SPACE_4)
+        .children(permissions.iter().map(|p| {
+            div()
+                .flex()
+                .items_center()
+                .gap(theme::SPACE_8)
+                .min_h(px(22.))
+                .text_size(theme::FS_CONTROL)
+                .child(div().flex_none().size(px(4.)).rounded_full().bg(c.ink_3))
+                .child(permission_text(p))
+        }))
 }
 
 fn kind_label(kind: &str) -> SharedString {
@@ -248,31 +266,6 @@ fn detail(
     let busy = core.busy(&format!("client:{key}:set"));
     let libraries = core.libraries.data.clone().unwrap_or_default();
     let (cut_key, ask_key) = (key.clone(), key.clone());
-    let permissions = PERMISSIONS.iter().map(|p| {
-        let on = conn.permissions.iter().any(|x| x == p);
-        let current = conn.permissions.clone();
-        let key = key.clone();
-        let p = (*p).to_owned();
-        checkbox(
-            SharedString::from(format!("perm-{key}-{p}")),
-            on,
-            permission_text(&p),
-        )
-        .busy(busy)
-        .on_toggle(cx.listener(move |this, on: &bool, _, cx| {
-            let mut list = current.clone();
-            list.retain(|x| x != &p);
-            if *on {
-                list.push(p.clone());
-            }
-            set(
-                this,
-                &key,
-                json!({ "permissions": known_permissions(&list) }),
-                cx,
-            );
-        }))
-    });
     let audit: AnyElement = match core.audit.get(&key) {
         Some(load) => match &load.data {
             Some(list) if list.is_empty() => {
@@ -324,8 +317,6 @@ fn detail(
     div()
         .flex()
         .flex_col()
-        .flex_1()
-        .min_w_0()
         .child(
             div()
                 .flex()
@@ -394,13 +385,11 @@ fn detail(
             c,
         ))
         .child(ui::heading(t("clients.permissions"), c))
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(theme::SPACE_4)
-                .children(permissions),
-        )
+        .child(if conn.permissions.is_empty() {
+            ui::note(t("clients.permissions_empty"), c)
+        } else {
+            permission_list(&conn.permissions, c)
+        })
         .child(ui::heading(t("clients.libraries"), c))
         .child(library_rows(conn, &libraries, busy, c, cx))
         .child(ui::heading(t("clients.audit"), c))
@@ -443,35 +432,49 @@ pub fn render(
         .selected
         .as_deref()
         .and_then(|k| list.iter().find(|x| x.key == k));
+    let pane = |id: SharedString| {
+        div()
+            .id(id)
+            .min_h_0()
+            .overflow_y_scroll()
+            .pt(theme::SPACE_16)
+            .pb(theme::SPACE_32)
+    };
     div()
         .flex()
         .flex_col()
-        .children(banner)
+        .size_full()
+        .children(banner.map(|b| b.flex_none()))
         .child(
             div()
                 .flex()
-                .items_start()
+                .flex_1()
+                .min_h_0()
                 .gap(theme::SPACE_24)
-                .pt(theme::SPACE_16)
                 .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_none()
-                        .w(px(240.))
-                        .gap(theme::SPACE_2)
-                        .children(list.iter().map(|conn| {
-                            let on = selected.is_some_and(|s| s.key == conn.key);
-                            list_row(conn, on, c, cx)
-                        })),
+                    pane("client-list".into()).flex_none().w(px(240.)).child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(theme::SPACE_2)
+                            .children(list.iter().map(|conn| {
+                                let on = selected.is_some_and(|s| s.key == conn.key);
+                                list_row(conn, on, c, cx)
+                            })),
+                    ),
                 )
                 .child(match selected {
                     Some(conn) => {
                         let confirming = this.clients.confirm.as_deref() == Some(&conn.key);
-                        detail(conn, core, confirming, c, cx)
+                        pane(format!("client-detail-{}", conn.key).into())
+                            .flex_1()
+                            .min_w_0()
+                            .child(detail(conn, core, confirming, c, cx))
+                            .into_any_element()
                     }
                     None => div()
                         .flex_1()
+                        .pt(theme::SPACE_16)
                         .child(ui::empty(t("clients.select"), c))
                         .into_any_element(),
                 }),

@@ -15,7 +15,7 @@ use crate::model::Ask;
 use crate::theme::{self, colors};
 use crate::ui::{self, Mark, badge, button, checkbox};
 
-use super::clients::permission_text;
+use super::clients::permission_list;
 
 const WIDTH: f32 = 460.;
 
@@ -140,16 +140,7 @@ impl AskView {
             .child(ui::note(t("ask.connect_body"), c))
             .when(!self.ask.permissions.is_empty(), |d| {
                 d.child(ui::heading(t("ask.permissions"), c).pt(theme::SPACE_12))
-                    .children(self.ask.permissions.iter().map(|p| {
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(theme::SPACE_8)
-                            .min_h(px(22.))
-                            .text_size(theme::FS_CONTROL)
-                            .child(div().size(px(4.)).rounded_full().bg(c.ink_3))
-                            .child(permission_text(p))
-                    }))
+                    .child(permission_list(&self.ask.permissions, c))
             })
             .when(!self.ask.libraries.is_empty(), |d| {
                 d.child(ui::heading(t("ask.libraries"), c).pt(theme::SPACE_12))

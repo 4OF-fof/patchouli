@@ -194,7 +194,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.library.reveal` | `{ id }` | エクスプローラーで開く |
 | `core.library.unlock` | `{ id, password, remember }` | |
 | `core.clients` | | `[{ key, name, kind, allowed, permissions, libraries, secret, connected, last }]` |
-| `core.client.set` | `{ key, allowed?, permissions?, libraries?, secret? }` | |
+| `core.client.set` | `{ key, allowed?, libraries?, secret? }` | |
 | `core.client.cut` | `{ key }` | 今の接続を切る |
 | `core.client.forget` | `{ key }` | 許可を忘れる |
 | `core.client.audit` | `{ key }` | `[{ at, library, method, ids }]` |
