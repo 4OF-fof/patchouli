@@ -136,7 +136,7 @@ func (a *App) newArchive(it *Item, vs *viewerState) *archive {
 		cells:    map[string]ui.Element{},
 		scrollTo: func(string) {},
 	}
-	ar.inner.ctx = vs.ctx
+	ar.inner.viewHost = vs.viewHost
 	ar.inner.open = func(id string) { vs.open(id) }
 	b := ar.box(it.ID, titleOf(it.Data.Peek()), arcAt{})
 	ar.at = ui.NewSignal(arcAt{box: b})
@@ -392,6 +392,9 @@ func (ar *archive) reach(d *arcDir) []*Item {
 }
 
 func (ar *archive) key(ev ui.KeyEvent) bool {
+	if ar.inner.zoomKey(ev) {
+		return true
+	}
 	if ev.Mods&(ui.Alt|ui.Cmd|ui.Shift) != 0 {
 		return false
 	}

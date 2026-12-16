@@ -25,7 +25,8 @@ type State struct {
 	Sidebar     bool       `json:"sidebar"`
 	LastLibrary string     `json:"lastLibrary"`
 	// ThumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
-	ThumbAsJacket bool `json:"thumbAsJacket"`
+	ThumbAsJacket bool     `json:"thumbAsJacket"`
+	Playback      Playback `json:"playback"`
 	// Folded は右の列で畳んだ節の題名
 	Folded []string `json:"folded,omitempty"`
 	// Pins はライブラリの ID ごとのサイドバーのピン留め。保存するときは秘匿ライブラリの分を外す
@@ -35,7 +36,7 @@ type State struct {
 }
 
 func defaultState() State {
-	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true, ThumbAsJacket: true}
+	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true, ThumbAsJacket: true, Playback: defaultPlayback}
 }
 
 // appName は状態の置き場・二重起動の判定・リンクのスキームに使う名前。開発版は本番と分ける。
@@ -68,6 +69,7 @@ func loadState() State {
 	if st.RowHeight < 80 || st.RowHeight > 360 {
 		st.RowHeight = rowTarget
 	}
+	st.Playback = st.Playback.checked()
 	return st
 }
 

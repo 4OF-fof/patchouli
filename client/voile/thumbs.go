@@ -20,11 +20,12 @@ import (
 
 // bitmapCache は読み込んだ画像を読み元と大きさごとに持ち、古いものから手放す。読み込みは裏で並べて行う。
 type bitmapCache struct {
-	read     func(src string) ([]byte, error)
-	mu       sync.Mutex
-	entries  map[string]*list.Element
-	lru      *list.List
-	limit    int
+	read    func(src string) ([]byte, error)
+	mu      sync.Mutex
+	entries map[string]*list.Element
+	lru     *list.List
+	// held は持っている画像の画素のバイト数
+	held     int
 	inflight map[string][]func(*ui.Bitmap)
 	sem      chan struct{}
 	// drawn は SVG に書いてある大きさ。ビットマップは読む大きさに広げて描くので、元の大きさがわからなくなる
@@ -36,6 +37,14 @@ type cached struct {
 	bmp *ui.Bitmap
 }
 
+func (c *cached) bytes() int {
+	w, h := c.bmp.Size()
+	return w * h * 4
+}
+
+// cacheLimit は bitmapCache が持つ画素のバイト数の上限
+const cacheLimit = 640 << 20
+
 var httpClient = &http.Client{Timeout: 30 * time.Second}
 
 func newBitmapCache(read func(src string) ([]byte, error)) *bitmapCache {
@@ -43,7 +52,6 @@ func newBitmapCache(read func(src string) ([]byte, error)) *bitmapCache {
 		read:     read,
 		entries:  map[string]*list.Element{},
 		lru:      list.New(),
-		limit:    900,
 		inflight: map[string][]func(*ui.Bitmap){},
 		sem:      make(chan struct{}, 6),
 		drawn:    map[string]ui.Size{},
@@ -86,11 +94,13 @@ func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*u
 		<-c.sem
 		c.mu.Lock()
 		if b != nil {
-			c.entries[key] = c.lru.PushFront(&cached{key, b})
-			for c.lru.Len() > c.limit {
-				old := c.lru.Back()
-				c.lru.Remove(old)
-				delete(c.entries, old.Value.(*cached).key)
+			e := &cached{key, b}
+			c.entries[key] = c.lru.PushFront(e)
+			c.held += e.bytes()
+			for c.held > cacheLimit && c.lru.Len() > 1 {
+				old := c.lru.Remove(c.lru.Back()).(*cached)
+				delete(c.entries, old.key)
+				c.held -= old.bytes()
 			}
 		}
 		fns := c.inflight[key]
@@ -123,9 +133,7 @@ func (a *App) readSource(src string) ([]byte, error) {
 	if rest, ok := strings.CutPrefix(src, decodedSrc); ok {
 		lib, rest, _ := strings.Cut(rest, "/")
 		_, id, _ := strings.Cut(rest, "/")
-		var r struct {
-			Data []byte `json:"data"`
-		}
+		var r core.Bytes
 		err := a.call("items.decoded", map[string]any{"library": lib, "id": id}, &r)
 		return r.Data, err
 	}

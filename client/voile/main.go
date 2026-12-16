@@ -38,6 +38,9 @@ func main() {
 		})
 		mainWindow.OnClose(func(*mygo.CloseEvent) { a.flushNotes() })
 		mainWindow.OnClosed(a.closeWindows)
+		followFull(mainWindow, a.main.viewHost)
+		// 全画面のまま終えると次も全画面で開くが、一覧には全画面を終える操作がない
+		mainWindow.SetFullScreen(false)
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)

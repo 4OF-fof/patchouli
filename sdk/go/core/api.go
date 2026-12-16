@@ -221,6 +221,11 @@ type WorkEvent struct {
 	Inspections     Work `json:"inspections"`
 }
 
+// Bytes は items.decoded や items.waveform のように、ファイルの中身を返す操作の返事。
+type Bytes struct {
+	Data []byte `json:"data"`
+}
+
 type Imported struct {
 	Items   []Item   `json:"items"`
 	Skipped int      `json:"skipped"`

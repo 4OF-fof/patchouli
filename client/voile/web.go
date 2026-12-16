@@ -74,7 +74,7 @@ func (a *App) webView(it *Item, vs *viewerState, none func()) {
 		if id != "" {
 			frame = playerFrame(vs)
 		}
-		a.mediaBox(it, frame, func() {
+		a.mediaBox(it, vs, frame, nil, func() {
 			r := ui.Untrack(frame)
 			a.thumbPic(it, max(r.W, r.H), nil, id == "", func() { a.tile(it) })
 			p.show()

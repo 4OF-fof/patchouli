@@ -360,6 +360,10 @@ type App struct {
 	settingsOpen *ui.Signal[bool]
 	// thumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
 	thumbAsJacket *ui.Signal[bool]
+	playback      *ui.Signal[Playback]
+	playbackSave  func()
+	// waved は最後に波形を作り終えた項目
+	waved *ui.Signal[*waved]
 	// link は開くのを待っているリンク。待っていなければ空
 	link itemLink
 
@@ -418,6 +422,9 @@ func newApp() *App {
 		appearance:    ui.NewSignal(st.Appearance),
 		settingsOpen:  ui.NewSignal(false),
 		thumbAsJacket: ui.NewSignal(st.ThumbAsJacket),
+		playback:      ui.NewSignal(st.Playback),
+		playbackSave:  func() {},
+		waved:         ui.NewSignal[*waved](nil),
 		scrollTo:      func(string) {},
 		cellEls:       map[string]ui.Element{},
 		passwords:     map[passwordKey]string{},
@@ -460,6 +467,7 @@ func (a *App) persist() {
 	if w := a.where.Peek(); w.Lib != "" {
 		a.state.LastLibrary = w.Lib
 	}
+	a.state.Playback = a.playback.Peek()
 	a.state.RecentTags = a.recents.Peek()
 	st := a.state
 	st.Pins = savable(a, a.state.Pins)
@@ -553,7 +561,7 @@ func (a *App) connect() {
 		return
 	}
 	_ = c.Call("subscribe", map[string]any{"events": append([]string{
-		"library.changed", "libraries.changed", "trash.changed", "thumbnail", "notice", "core.stopping",
+		"library.changed", "libraries.changed", "trash.changed", "thumbnail", "work", "notice", "core.stopping",
 	}, note.Events...)}, nil)
 	a.post(func() {
 		a.content = hello.Content
@@ -963,6 +971,11 @@ func (a *App) onEvent(e core.Event) {
 			})
 		case t.ID != "":
 			a.post(func() { a.applyThumbnail(e.Library, t) })
+		}
+	case "work":
+		var w core.WorkEvent
+		if json.Unmarshal(e.Data, &w) == nil && len(w.Waveforms.Removed) > 0 {
+			a.post(func() { a.waved.Set(&waved{e.Library, w.Waveforms.Removed}) })
 		}
 	case "trash.changed":
 		lib := e.Library

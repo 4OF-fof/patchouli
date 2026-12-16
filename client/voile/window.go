@@ -38,6 +38,7 @@ func (a *App) openWindow(it *Item) {
 	w.win.OnClosed(func() {
 		a.windows = slices.DeleteFunc(a.windows, func(o *viewerWindow) bool { return o == w })
 	})
+	followFull(w.win, w.vs.viewHost)
 	a.windows = append(a.windows, w)
 	a.requestWork(it.Lib, []string{it.ID}, "high")
 }
@@ -45,6 +46,7 @@ func (a *App) openWindow(it *Item) {
 func (a *App) newViewerWindow(it *Item) *viewerWindow {
 	w := &viewerWindow{a: a, vs: newViewerState(stagePad{x: 12, bottom: 12}), cur: ui.NewSignal(it), list: slices.Clone(a.order.Peek())}
 	w.vs.window = func() *mygo.Window { return w.win }
+	w.vs.current = w.cur.Get
 	w.vs.open = func(id string) {
 		if it := a.item(id); it != nil {
 			w.vs.dir.Set(0)
@@ -149,7 +151,7 @@ func (w *viewerWindow) view() {
 	root := ui.Column().Style(fill, s.Background(cStage)).Focusable().FocusRing(false).OnKey(w.key)
 	w.vs.home = root
 	root.Children(func() {
-		w.bar()
+		ui.Show(func() bool { return !w.vs.bare() }, w.bar)
 		stage := ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip)).Group()
 		w.vs.fill(stage, w.step, func() {
 			ui.DynamicOn(w.cur.Get, func(it *Item) { a.media(it, w.vs) })
