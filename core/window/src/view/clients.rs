@@ -454,7 +454,7 @@ pub fn render(
                 .flex()
                 .flex_1()
                 .min_h_0()
-                .gap(theme::SPACE_24)
+                .gap(theme::SPACE_16)
                 .child(
                     pane("client-list".into()).flex_none().w(px(240.)).child(
                         div()
@@ -467,6 +467,7 @@ pub fn render(
                             })),
                     ),
                 )
+                .child(div().flex_none().w(px(1.)).mt(theme::SPACE_16).bg(c.line))
                 .child(match selected {
                     Some(conn) => {
                         let confirming = this.clients.confirm.as_deref() == Some(&conn.key);
