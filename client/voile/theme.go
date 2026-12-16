@@ -222,6 +222,7 @@ var (
 	icMore      = svgIcon(`<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>`)
 	icTrash     = svgIcon(`<path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>`)
 	icFolder    = svgIcon(`<path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9l-.8-1.2A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/>`)
+	icSmart     = svgIcon(`<path d="M3 6h6l2 2h10v4M3 6v13h8"/><circle cx="17" cy="17" r="2.2"/><path d="M17 12.5v2M17 19.5v2M12.8 17h1.8M19.4 17h1.8M14 14l1.3 1.3M18.7 18.7 20 20M20 14l-1.3 1.3M15.3 18.7 14 20"/>`)
 	icTag       = svgIcon(`<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.5"/>`)
 	icLock      = svgIcon(`<rect x="4.5" y="11" width="15" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`)
 	icChevR     = svgIcon(`<path d="m9 18 6-6-6-6"/>`)

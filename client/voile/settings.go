@@ -16,7 +16,7 @@ const (
 	AppearanceDark   Appearance = "dark"
 )
 
-// Voile の状態。ライブラリには置かず、利用者の設定フォルダに置く。秘匿ライブラリの分は ID だけを持つ。
+// Voile の状態。ライブラリには置かず、利用者の設定フォルダに置く。秘匿ライブラリの分は、ID と暗号化したものだけを持つ。
 type State struct {
 	Appearance  Appearance `json:"appearance"`
 	RowHeight   float64    `json:"rowHeight"`
@@ -33,6 +33,9 @@ type State struct {
 	Pins map[string][]Pin `json:"pins,omitempty"`
 	// RecentTags はライブラリの ID ごとの最近使用したタグ。新しい順に並べ、保存するときは秘匿ライブラリの分を外す
 	RecentTags map[string][]string `json:"recentTags,omitempty"`
+	// Smarts はライブラリの ID ごとのスマートフォルダ。秘匿ライブラリの分は入れず、SealedSmarts にコアで暗号化したものを持つ
+	Smarts       map[string][]Smart `json:"smarts,omitempty"`
+	SealedSmarts map[string]string  `json:"sealedSmarts,omitempty"`
 }
 
 func defaultState() State {

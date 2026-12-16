@@ -88,7 +88,7 @@ func (a *App) view() {
 		if l := a.lib(w.Lib); l != nil {
 			ch = l.Changed.Get()
 		}
-		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), changed: ch}
+		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), cond: a.condNow(), changed: ch}
 	}, func(k, prev listKey) {
 		if cancel != nil {
 			cancel()
@@ -227,7 +227,11 @@ func (a *App) emptyList(of gridOf) {
 	switch {
 	case w.Kind == PlaceTrash:
 		a.message(icTrash, "削除済みの項目はありません", "", "", nil)
-	case of.filter != nil:
+	case w.Kind == PlaceSmart && of.query == "" && a.draft.Peek() != nil:
+		a.message(icSmart, "条件に合う項目がありません", "", "条件の変更を元に戻す", func() { a.draft.Set(nil) })
+	case w.Kind == PlaceSmart && of.query == "":
+		a.message(icSmart, "条件に合う項目がありません", "", "条件を編集", a.editSmartHere)
+	case w.Kind != PlaceSmart && of.filter != nil:
 		a.message(icFilter, "条件に合う項目がありません", "", "フィルタを解除", a.clearFilter)
 	case of.query != "":
 		a.message(icSearch, "一致する項目がありません", "「"+of.query+"」に一致する項目がありません。", "", nil)

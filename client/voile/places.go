@@ -49,7 +49,7 @@ func (a *App) tagMenu(m *ui.Menu, l *Lib, tag string) {
 	m.Item("削除").Danger().OnClick(func() { a.deleteTag(l, tag) })
 }
 
-// placeMenu は場所 w がフォルダかタグなら、そのメニューを出す。
+// placeMenu は場所 w がフォルダ・タグ・スマートフォルダなら、そのメニューを出す。
 func (a *App) placeMenu(w Where) func(m *ui.Menu) {
 	return func(m *ui.Menu) {
 		l := a.lib(w.Lib)
@@ -59,6 +59,8 @@ func (a *App) placeMenu(w Where) func(m *ui.Menu) {
 			a.folderMenu(m, l, w.ID)
 		case w.Kind == PlaceTag:
 			a.tagMenu(m, l, w.ID)
+		case w.Kind == PlaceSmart:
+			a.smartMenu(m, l, w.ID)
 		}
 	}
 }
@@ -180,8 +182,13 @@ func (a *App) deleteFolder(l *Lib, f Folder) {
 }
 
 // leaveGone は見ているフォルダがなくなっていたら、残っている外側のフォルダか、すべてのフォルダのページへ移る。was は変わる前のフォルダ。
+// 見ているスマートフォルダがなくなっていたら「すべて」へ移る。
 func (a *App) leaveGone(l *Lib, was []core.Folder) {
 	w := a.where.Peek()
+	if w.Lib == l.ID && w.Kind == PlaceSmart && smartIndex(l.Smarts.Peek(), w.ID) < 0 {
+		a.choose(Where{Lib: l.ID, Kind: PlaceAll})
+		return
+	}
 	if w.Lib != l.ID || w.Kind != PlaceFolder {
 		return
 	}
@@ -295,7 +302,7 @@ func (l *Lib) tagChanges(from, to string) []*tagChange {
 }
 
 // retag は from とそのサブタグの名前を、付いているすべての項目で to に変える。to がすでにあれば統合になり、空なら削除になる。
-// ピン留めと最近使用したタグも合わせ、見ているタグなら変えた先へ移る。元に戻すときは、変わった項目だけを変わる前のタグに戻す。
+// ピン留め・最近使用したタグ・スマートフォルダの条件も合わせ、見ているタグなら変えた先へ移る。元に戻すときは、変わった項目だけを変わる前のタグに戻す。
 func (a *App) retag(l *Lib, from, to string) {
 	if from == to {
 		return
@@ -365,6 +372,7 @@ func (a *App) followTag(l *Lib, from, to string) (back func()) {
 	used := a.recents.Peek()[l.ID]
 	newUsed := retagged(used, from, to)
 	a.setRecents(l.ID, newUsed)
+	smartsBack := a.followSmarts(l, from, to)
 
 	at := a.where.Peek()
 	moved := at
@@ -382,6 +390,7 @@ func (a *App) followTag(l *Lib, from, to string) (back func()) {
 		if slices.Equal(a.recents.Peek()[l.ID], newUsed) {
 			a.setRecents(l.ID, used)
 		}
+		smartsBack()
 		if moved != at && a.where.Peek() == moved {
 			a.choose(at)
 		}

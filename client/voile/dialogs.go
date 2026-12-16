@@ -61,6 +61,7 @@ type dialogs struct {
 	name   *ui.Signal[*nameReq]
 	rename *ui.Signal[*renameReq]
 	merge  *ui.Signal[*mergeReq]
+	smart  *ui.Signal[*smartReq]
 }
 
 func newDialogs() *dialogs {
@@ -73,6 +74,7 @@ func newDialogs() *dialogs {
 		name:       ui.NewSignal[*nameReq](nil),
 		rename:     ui.NewSignal[*renameReq](nil),
 		merge:      ui.NewSignal[*mergeReq](nil),
+		smart:      ui.NewSignal[*smartReq](nil),
 	}
 }
 
@@ -88,7 +90,7 @@ var (
 	checkBoxOn = s.Of(s.Background(cAccent), s.BorderColor(cAccent))
 )
 
-// dialogsView は確かめ・移動・名前の変更・タグの統合のダイアログを置く。
+// dialogsView は確かめ・移動・名前の変更・タグの統合・スマートフォルダの条件のダイアログを置く。
 func (a *App) dialogsView() {
 	d := a.dlg
 	a.confirmDialog()
@@ -96,6 +98,7 @@ func (a *App) dialogsView() {
 	ui.DialogFor(d.name, func(r *nameReq, panel ui.Element) { a.nameDialog(r, panel) })
 	ui.DialogFor(d.rename, func(r *renameReq, panel ui.Element) { a.batchRenameDialog(r.items, panel) })
 	ui.DialogFor(d.merge, func(r *mergeReq, panel ui.Element) { a.mergeDialog(r, panel) })
+	ui.DialogFor(d.smart, func(r *smartReq, panel ui.Element) { a.smartDialog(r, panel) })
 }
 
 func (a *App) alert(title, text, ok string, run func()) {

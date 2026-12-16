@@ -81,6 +81,7 @@ type gridOf struct {
 	query  string
 	sort   string
 	filter *Filter
+	cond   *Cond
 }
 
 // flow は幅に合わせて行に詰めた部品の並び。at は部品の ID のある行で、where は一覧の場所（フォルダのページでは空）。

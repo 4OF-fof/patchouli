@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -143,6 +144,9 @@ type Lib struct {
 	Facts *ui.Signal[int]
 	// Known は known が変わるたびに増える
 	Known *ui.Signal[int]
+	// Smarts はスマートフォルダ。SmartN は ID ごとの件数
+	Smarts *ui.Signal[[]Smart]
+	SmartN *ui.Signal[map[string]int]
 
 	items map[string]*Item
 	known map[string]known
@@ -151,6 +155,10 @@ type Lib struct {
 	folders []core.Folder
 	loading bool
 	refresh func()
+	// smartsReady は保存したスマートフォルダを読み終えたか。sealing は暗号化を頼んだ回数、counting は件数を数え始めた回数
+	smartsReady bool
+	sealing     int
+	counting    atomic.Int64
 }
 
 // Folder はコアのフォルダに、外側から並べた名前の道筋と、子のフォルダの分を含む項目の数を足したもの。
@@ -267,6 +275,7 @@ func (l *Lib) unload() {
 	l.Count.Set(0)
 	l.Unsorted.Set(0)
 	l.Trash.Set(0)
+	l.dropSmarts()
 	l.Loaded.Set(false)
 }
 
@@ -282,6 +291,7 @@ const (
 	PlaceFolders  PlaceKind = "folders"
 	PlaceTags     PlaceKind = "tags"
 	PlaceOrphans  PlaceKind = "orphans"
+	PlaceSmart    PlaceKind = "smart"
 )
 
 // isIndex はフォルダやタグを並べるページ。検索の語があるときはライブラリ全体の検索結果を出す。
@@ -321,9 +331,11 @@ type App struct {
 	listed listKey
 	// total はフィルタをかける前の件数
 	total *ui.Signal[int]
-	// filter は場所を移ってもかけたままにし、ライブラリを切り替えると外す。保存はしない
+	// filter は場所を移ってもかけたままにし、ライブラリを切り替えると外す。保存はしない。スマートフォルダを見ているあいだは働かない
 	filter     *ui.Signal[*Filter]
 	filterOpen *ui.Signal[bool]
+	// draft は見ているスマートフォルダの、変えて保存していない条件。変えていなければ nil
+	draft *ui.Signal[*Cond]
 	// choosing は開いている条件の候補の数
 	choosing int
 
@@ -412,6 +424,7 @@ func newApp() *App {
 		total:         ui.NewSignal(0),
 		filter:        ui.NewSignal[*Filter](nil),
 		filterOpen:    ui.NewSignal(false),
+		draft:         ui.NewSignal[*Cond](nil),
 		listing:       ui.NewSignal(false),
 		selected:      ui.NewSignal(""),
 		picks:         newPicks(),
@@ -479,6 +492,8 @@ func (a *App) persist() {
 	st := a.state
 	st.Pins = savable(a, a.state.Pins)
 	st.RecentTags = savable(a, a.state.RecentTags)
+	st.Smarts = savable(a, a.state.Smarts)
+	st.SealedSmarts = maps.Clone(a.state.SealedSmarts)
 	go saveState(st)
 }
 
@@ -631,6 +646,8 @@ func (a *App) setLibraries(list []core.Library) {
 				Shapes:   ui.NewSignal(0),
 				Facts:    ui.NewSignal(0),
 				Known:    ui.NewSignal(0),
+				Smarts:   ui.NewSignalFunc[[]Smart](nil, slices.Equal),
+				SmartN:   ui.NewSignalFunc[map[string]int](nil, maps.Equal),
 				items:    map[string]*Item{},
 				known:    map[string]known{},
 				tagN:     map[string]int{},
@@ -641,6 +658,11 @@ func (a *App) setLibraries(list []core.Library) {
 			l.Info.Set(info)
 			if info.Locked {
 				maps.DeleteFunc(a.passwords, func(k passwordKey, _ string) bool { return k.lib == info.ID })
+				l.dropSmarts()
+				if l.ID == a.where.Peek().Lib {
+					a.draft.Set(nil)
+					a.dlg.smart.Set(nil)
+				}
 			}
 			if wasLocked && !info.Locked && l.ID == a.where.Peek().Lib {
 				a.loadLib(l)
@@ -700,9 +722,8 @@ func (a *App) choose(w Where) {
 		go func() { _ = a.call("library.open", map[string]any{"library": lib}, nil) }()
 		a.pins.Set(a.state.Pins[w.Lib])
 	}
-	if prev.Lib != w.Lib || prev.Kind != w.Kind || prev.ID != w.ID {
-		a.query.Set("")
-	}
+	a.query.Set("")
+	a.draft.Set(nil)
 	a.where.Set(w)
 	if !l.Loaded.Peek() {
 		a.loadLib(l)
@@ -717,9 +738,18 @@ func (a *App) loadLib(l *Lib) {
 	}
 	l.loading = true
 	id := l.ID
+	smarts, sealed := a.state.Smarts[id], ""
+	if l.Info.Peek().Secret {
+		smarts, sealed = nil, a.state.SealedSmarts[id]
+	}
+	unseal := sealed != "" && !l.smartsReady
 	go func() {
 		var snap core.Snapshot
 		err := a.call("items.snapshot", map[string]any{"library": id}, &snap)
+		var smartsErr error
+		if err == nil && unseal {
+			smarts, smartsErr = a.unsealSmarts(id, sealed)
+		}
 		a.post(func() {
 			l.loading = false
 			if a.where.Peek().Lib != id {
@@ -750,6 +780,9 @@ func (a *App) loadLib(l *Lib) {
 			l.setFolders()
 			l.Orphans.Set(snap.Orphans)
 			l.Count.Set(len(l.items))
+			if !l.smartsReady && !l.Info.Peek().Locked {
+				a.takeSmarts(l, smarts, smartsErr)
+			}
 			l.Loaded.Set(true)
 			a.leaveGone(l, was)
 			l.Changed.Set(l.Changed.Peek() + 1)
@@ -774,7 +807,7 @@ func (a *App) refreshTrash(lib string) {
 	})
 }
 
-// refreshSide はサイドバーの件数（未整理・タグ）をコアに問い合わせ直す。
+// refreshSide はサイドバーの件数（未整理・タグ・スマートフォルダ）をコアに問い合わせ直す。
 func (a *App) refreshSide(lib string) {
 	var unsorted []string
 	errU := a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": conditionOf(Where{Kind: PlaceUnsorted}, nil)}), &unsorted)
@@ -792,6 +825,7 @@ func (a *App) refreshSide(lib string) {
 			slices.SortStableFunc(tags, func(x, y TagCount) int { return y.Count - x.Count })
 			l.Tags.Set(tags)
 		}
+		a.countSmarts(l)
 	})
 }
 
@@ -806,17 +840,25 @@ func (a *App) withToday(p map[string]any) map[string]any {
 // conditionOf は見る所 w とフィルタ f をコアの条件にする。
 func conditionOf(w Where, f *Filter) map[string]any {
 	rules := f.rules()
+	if r, ok := placeRule(w); ok {
+		rules = append(rules, r)
+	}
+	return conditionMap(opAll, rules)
+}
+
+// placeRule は見る所 w に出す項目の条件。ライブラリのすべてを出す所なら ok は false。
+func placeRule(w Where) (r Rule, ok bool) {
 	switch w.Kind {
 	case PlaceUnsorted:
-		rules = append(rules, map[string]any{"field": "state", "op": "any", "values": []string{"unsorted"}})
+		return Rule{Field: fieldState, Op: opAny, Values: []string{stateUnsorted}}, true
 	case PlaceRecent:
-		rules = append(rules, map[string]any{"field": "age", "op": "any", "values": []string{"week"}})
+		return Rule{Field: fieldAge, Op: opAny, Values: []string{"week"}}, true
 	case PlaceFolder:
-		rules = append(rules, map[string]any{"field": "folder", "op": "any", "values": []string{w.ID}})
+		return Rule{Field: fieldFolder, Op: opAny, Values: []string{w.ID}}, true
 	case PlaceTag:
-		rules = append(rules, map[string]any{"field": "tag", "op": "any", "values": []string{w.ID}})
+		return Rule{Field: fieldTag, Op: opAny, Values: []string{w.ID}}, true
 	}
-	return map[string]any{"name": "", "match": "all", "rules": rules}
+	return Rule{}, false
 }
 
 func chipsOf(w Where) []map[string]any {
@@ -830,15 +872,68 @@ func chipsOf(w Where) []map[string]any {
 }
 
 type listKey struct {
-	where   Where
-	query   string
-	sort    string
-	filter  *Filter
+	where  Where
+	query  string
+	sort   string
+	filter *Filter
+	// cond は見ているスマートフォルダの条件。ほかの場所では nil
+	cond    *Cond
 	changed int
+}
+
+// searched は query に当たる項目の ID を、当たりの強い順でコアに問い合わせる。
+func (a *App) searched(lib, query string, chips []map[string]any) ([]string, error) {
+	var hits []struct {
+		ID string `json:"id"`
+	}
+	if err := a.call("items.search", a.withToday(map[string]any{"library": lib, "query": query, "chips": chips}), &hits); err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(hits))
+	for i, h := range hits {
+		ids[i] = h.ID
+	}
+	return ids, nil
+}
+
+// within は ids のうち set にもあるものを、ids の順に返す。
+func within(ids, set []string) []string {
+	in := make(map[string]bool, len(set))
+	for _, id := range set {
+		in[id] = true
+	}
+	var out []string
+	for _, id := range ids {
+		if in[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// matchCond は条件 c に当てはまる項目の ID を sort の順に返す。items.match は検索の語を受けないので、当たりを別に聞いて重なりを取る。
+func (a *App) matchCond(lib string, c *Cond, sort string) (ids []string, err error) {
+	if err = a.call("items.match", a.withToday(map[string]any{"library": lib, "condition": c.core(), "sort": sort}), &ids); err != nil {
+		return nil, err
+	}
+	if word := strings.TrimSpace(c.Word); word != "" {
+		hits, err := a.searched(lib, word, nil)
+		return within(ids, hits), err
+	}
+	return ids, nil
 }
 
 // matched は k に当てはまる項目の ID を一覧の順でコアに問い合わせる。total はフィルタをかける前の件数。
 func (a *App) matched(k listKey) (ids []string, total int, err error) {
+	if k.cond != nil {
+		ids, err = a.matchCond(k.where.Lib, k.cond, k.sort)
+		if q := strings.TrimSpace(k.query); q != "" && err == nil {
+			var hits []string
+			hits, err = a.searched(k.where.Lib, q, nil)
+			ids = within(hits, ids)
+		}
+		return ids, len(ids), err
+	}
 	match := func(w Where, f *Filter) (out []string, err error) {
 		p := a.withToday(map[string]any{"library": k.where.Lib, "condition": conditionOf(w, f), "sort": k.sort})
 		if w.Kind == PlaceRecent {
@@ -855,36 +950,20 @@ func (a *App) matched(k listKey) (ids []string, total int, err error) {
 		all, err := match(k.where, nil)
 		return ids, len(all), err
 	}
-	var hits []struct {
-		ID string `json:"id"`
+	hits, err := a.searched(k.where.Lib, k.query, chipsOf(k.where))
+	if err != nil || k.filter == nil {
+		return hits, len(hits), err
 	}
-	if err = a.call("items.search", a.withToday(map[string]any{"library": k.where.Lib, "query": k.query, "chips": chipsOf(k.where)}), &hits); err != nil {
-		return nil, 0, err
-	}
-	var fits map[string]bool
-	if k.filter != nil {
-		// items.search は条件を受けないので、条件に合う項目を別に聞いて重なりを取る
-		within, err := match(Where{}, k.filter)
-		if err != nil {
-			return nil, 0, err
-		}
-		fits = make(map[string]bool, len(within))
-		for _, id := range within {
-			fits[id] = true
-		}
-	}
-	for _, h := range hits {
-		if fits == nil || fits[h.ID] {
-			ids = append(ids, h.ID)
-		}
-	}
-	return ids, len(hits), nil
+	// items.search は条件を受けないので、条件に合う項目を別に聞いて重なりを取る
+	fits, err := match(Where{}, k.filter)
+	return within(hits, fits), len(hits), err
 }
 
 // relist は見る所・検索の語・並び順・フィルタから一覧の順をコアに問い合わせる。並べ方と当たりの判定はコアが決める。
 func (a *App) relist(k listKey) {
 	l := a.lib(k.where.Lib)
-	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash || k.where.Kind.isIndex() && strings.TrimSpace(k.query) == "" {
+	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash || k.where.Kind.isIndex() && strings.TrimSpace(k.query) == "" ||
+		k.where.Kind == PlaceSmart && k.cond == nil {
 		a.listing.Set(false)
 		a.orderOf.Set(gridOf{})
 		a.listed = listKey{}
@@ -940,7 +1019,7 @@ func (a *App) relist(k listKey) {
 					}
 				}
 			}
-			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter})
+			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond})
 			a.listed = k
 			a.total.Set(total)
 			a.order.Set(out)
@@ -955,7 +1034,7 @@ func (a *App) listKey() listKey {
 	if l := a.lib(w.Lib); l != nil {
 		ch = l.Changed.Peek()
 	}
-	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), changed: ch}
+	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), cond: ui.Untrack(a.condNow), changed: ch}
 }
 
 func (a *App) onEvent(e core.Event) {

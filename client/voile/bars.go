@@ -42,6 +42,11 @@ func (a *App) placeTitle(w Where) (title, crumb string) {
 		return "ファイルのない情報", lib
 	case PlaceTag:
 		return w.ID, lib
+	case PlaceSmart:
+		if sm := l.smart(w.ID); sm != nil {
+			return sm.Name, lib
+		}
+		return "", lib
 	case PlaceFolder:
 		for _, f := range l.Folders.Get() {
 			if f.ID == w.ID {
@@ -121,6 +126,9 @@ func (a *App) headText(k headKey) {
 		a.pinButton(Pin{Kind: k.where.Kind, ID: k.where.ID})
 		a.placeButton(k.where)
 	}
+	if !k.search && k.where.Kind == PlaceSmart {
+		a.placeButton(k.where)
+	}
 	ui.Text(func() string {
 		t, cr := a.placeTitle(k.where)
 		if k.search {
@@ -136,7 +144,7 @@ func (a *App) headText(k headKey) {
 			return ""
 		}
 		n := numberText(a.shownCount())
-		if a.canFilter() && a.filter.Get() != nil {
+		if k.where.Kind != PlaceSmart && a.canFilter() && a.filter.Get() != nil {
 			return n + " / " + numberText(a.total.Get()) + " 件"
 		}
 		return n + " 件"
@@ -162,11 +170,14 @@ func (a *App) headText(k headKey) {
 	})
 }
 
-// placeButton は見ているフォルダかタグのメニューのボタン。
+// placeButton は見ているフォルダ・タグ・スマートフォルダのメニューのボタン。
 func (a *App) placeButton(w Where) {
 	label := "フォルダの操作"
-	if w.Kind == PlaceTag {
+	switch w.Kind {
+	case PlaceTag:
 		label = "タグの操作"
+	case PlaceSmart:
+		label = "スマートフォルダの操作"
 	}
 	btn := ui.Box().Style(pinBox).Label(label).Tooltip(label)
 	open := dropMenu(btn, ui.SideBottom, s.Start, a.placeMenu(w))

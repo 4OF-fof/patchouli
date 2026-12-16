@@ -70,7 +70,7 @@ func (a *App) enter(w Where) {
 	h.changed.Set(h.changed.Peek() + 1)
 }
 
-// gone は v のフォルダかタグがもうないか。中身を読んでいないあいだは、離れたときに確かめた結果を使う。
+// gone は v のフォルダ・タグ・スマートフォルダがもうないか。中身を読んでいないあいだは、離れたときに確かめた結果を使う。
 func (l *Lib) gone(v visit) bool {
 	if !l.Loaded.Get() {
 		return v.gone
@@ -82,6 +82,8 @@ func (l *Lib) gone(v visit) bool {
 		return l.tagCounts()[v.where.ID] == 0
 	case PlaceOrphans:
 		return len(l.Orphans.Get()) == 0
+	case PlaceSmart:
+		return l.smart(v.where.ID) == nil
 	}
 	return false
 }
