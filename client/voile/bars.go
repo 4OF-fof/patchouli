@@ -298,7 +298,7 @@ func (a *App) canNest() bool {
 // nested は見ている場所でフォルダを格納して並べるか。
 func (a *App) nested() bool { return a.canNest() && !a.flat.Get() }
 
-// nestButton はフォルダの展開と格納の切り替え。アイコンとツールチップは、押したときにすることを出す。
+// nestButton はフォルダの展開と格納の切り替え。アイコンは今の状態、ツールチップは押したときにすることを出す。
 func (a *App) nestButton() {
 	label := func() string {
 		if a.flat.Get() {
@@ -315,9 +315,9 @@ func (a *App) nestButton() {
 		Children(func() {
 			ui.Icon(func() *ui.SVG {
 				if a.flat.Get() {
-					return icFolder
+					return icOpenDir
 				}
-				return icOpenDir
+				return icFolder
 			}).Style(s.FontSize(16)).ContentTransition(swapText)
 		})
 }
