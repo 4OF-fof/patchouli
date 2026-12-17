@@ -376,7 +376,7 @@ func (a *App) editSmartHere() {
 }
 
 func (a *App) askSmartName(l *Lib, sm Smart) {
-	a.dlg.name.Set(&nameReq{title: "スマートフォルダの名前を変更", label: "スマートフォルダの名前", value: sm.Name,
+	a.dlg.name.Set(&nameReq{title: "スマートフォルダ名を変更", label: "スマートフォルダ名", value: sm.Name,
 		check: func(name string) nameCheck {
 			if l.smartTaken(name, sm.ID) {
 				return nameCheck{note: smartTakenText, ok: "変更", bad: true}

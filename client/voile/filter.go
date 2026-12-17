@@ -226,7 +226,7 @@ func facetNode(x facet, value string, folders map[string]Folder) treeNode {
 	case x == facetFolder && value == "":
 		n.label = "フォルダなし"
 	case x == facetFolder:
-		n.label = "削除したフォルダ"
+		n.label = "削除済みのフォルダ"
 		if f, ok := folders[value]; ok {
 			n.label = f.Name
 			n.path = parentPath(f) + f.Name
@@ -379,7 +379,7 @@ func (a *App) facetChip(x facet) {
 			text += " ほか " + numberText(len(v)-len(names)) + " 件"
 		}
 		if x == facetTag && len(v) > 1 && f.everyTag() {
-			text += " のすべて"
+			text += "（すべて）"
 		}
 		return text
 	}
@@ -426,7 +426,7 @@ func (a *App) dupChip() {
 	toggle := func() { a.setFilter(ui.Untrack(a.filterNow).edit(func(n *Filter) { n.dup = !n.dup })) }
 	draft := a.drafted(func(now, was *Filter) bool { return now.dups() == was.dups() })
 	ui.Row().Style(facetChip, s.When(on, facetChipOn), s.When(draft, facetChipDraft)).Label("重複あり").Checked(on).
-		Tooltip("同じ内容の項目がほかにもある項目を表示").OnClick(toggle).Children(func() {
+		Tooltip("同じ内容のファイルが重複している項目を表示").OnClick(toggle).Children(func() {
 		ui.Show(func() bool { return !on() }, func() { ui.Icon(icPlus).Style(s.FontSize(11)) })
 		ui.Text("重複あり")
 		ui.Show(on, func() { a.chipClose("重複ありの条件を解除", toggle) })

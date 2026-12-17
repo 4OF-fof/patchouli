@@ -69,7 +69,7 @@ func noTwist() { ui.Box().Style(tagMark) }
 
 // twist に渡す子の呼び名
 const (
-	kidFolders = "子のフォルダ"
+	kidFolders = "サブフォルダ"
 	kidTags    = "サブタグ"
 )
 

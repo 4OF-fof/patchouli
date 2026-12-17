@@ -194,7 +194,7 @@ var coreFields = []string{fieldWord, fieldKind, fieldTag, fieldFolder, fieldAge,
 func fieldLabel(field string) string {
 	switch field {
 	case fieldWord:
-		return "検索の語"
+		return "キーワード"
 	case fieldKind:
 		return "種類"
 	case fieldTag:
@@ -296,7 +296,7 @@ func ruleText(r Rule, folders map[string]Folder) string {
 	case r.Op == opNone:
 		text += " 以外"
 	case r.Op == opAll && len(names) > 1:
-		text += " のすべて"
+		text += "（すべて）"
 	}
 	return text
 }

@@ -329,9 +329,9 @@ func (a *App) detailButton() {
 		Disabled(index).
 		Tooltip(func() string {
 			if a.detail.Get() {
-				return "右の列を隠す（I）"
+				return "詳細パネルを隠す（I）"
 			}
-			return "右の列を表示（I）"
+			return "詳細パネルを表示（I）"
 		}).
 		OnClick(a.toggleDetail).
 		Children(func() { ui.Icon(icInfo).Style(s.FontSize(16)) })

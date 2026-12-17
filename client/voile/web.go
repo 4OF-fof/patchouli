@@ -145,7 +145,7 @@ func (p *webPage) listen(page *mygo.Page) {
 	page.OnDidFinishLoad(drawn)
 	page.OnRenderProcessGone(func(string) {
 		p.drawn.Set(false)
-		p.problem.Set("ページの処理が停止しました")
+		p.problem.Set("ページの表示処理が停止しました")
 	})
 	page.OnWillNavigate(func(e *mygo.NavigateEvent) {
 		if !canOpen(e.URL) && !strings.HasPrefix(e.URL, "blob:") {

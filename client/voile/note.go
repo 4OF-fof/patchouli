@@ -88,7 +88,7 @@ func (a *App) noteImage(dest string) (ui.ImageSource, error) {
 	id, ok := noteTarget(dest)
 	if !ok {
 		if !strings.HasPrefix(dest, "http://") && !strings.HasPrefix(dest, "https://") {
-			return nil, errors.New("開けない画像です")
+			return nil, errors.New("画像を読み込めません")
 		}
 		data, err := a.readSource(dest)
 		if err != nil {

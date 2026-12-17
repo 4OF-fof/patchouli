@@ -194,7 +194,7 @@ func (a *App) pageView(p page, live func() bool) {
 	case screenNoLibrary:
 		a.message(icFolder, "利用できるライブラリがありません", "Patchouli のウィンドウでライブラリを作成または追加すると、ここに表示されます。", "ライブラリを管理", func() { a.showCoreWindow("libraries") })
 	case screenLocked:
-		a.message(icLock, "このライブラリはロックされています", "秘匿ライブラリの解除は Patchouli のウィンドウで行います。", "Patchouli のウィンドウを開く", func() { a.showCoreWindow("libraries") })
+		a.message(icLock, "このライブラリはロックされています", "秘匿ライブラリのロック解除は Patchouli のウィンドウで行います。", "Patchouli のウィンドウを開く", func() { a.showCoreWindow("libraries") })
 	case screenLoading:
 		a.skeleton()
 	case screenWarming:
@@ -246,9 +246,9 @@ func (a *App) emptyList(of gridOf) {
 	case of.query != "":
 		a.message(icSearch, "一致する項目がありません", "「"+of.query+"」に一致する項目がありません。", "", nil)
 	case w.Kind == PlaceUnsorted:
-		a.message(icInbox, "未整理の項目はありません", "フォルダにもタグにも入っていない項目がここに表示されます。", "", nil)
+		a.message(icInbox, "未整理の項目はありません", "フォルダに分類されておらず、タグも付いていない項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceRecent:
-		a.message(icClock, "最近の項目はありません", "この 7 日に追加または更新した項目がここに表示されます。", "", nil)
+		a.message(icClock, "最近の項目はありません", "過去 7 日間に追加または更新された項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceFolder:
 		a.message(icFolder, "このフォルダは空です", "ファイルをドラッグして追加できます。", "", nil)
 	default:
@@ -271,7 +271,7 @@ func (a *App) stateScreen(p Phase) {
 			case PhaseWaiting:
 				pulseRing()
 				ui.Text("接続の許可を待っています").Style(stateHead)
-				ui.Text("Patchouli のウィンドウに「Voile」からの接続の確認を表示しています。").Style(stateBody)
+				ui.Text("Patchouli のウィンドウに「Voile」からの接続確認を表示しています。").Style(stateBody)
 			case PhaseStopped:
 				ui.Box().Style(stateIcon, s.TextColor(cFolder)).Children(func() { ui.Icon(icPlug) })
 				ui.Text("コアが停止しています").Style(stateHead)

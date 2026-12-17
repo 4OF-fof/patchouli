@@ -182,7 +182,7 @@ func removeButton(label string, fn func()) {
 
 func matchSwitch(match *ui.Signal[int]) {
 	ui.Text("次の")
-	ui.Segmented(match, matchLabel(opAll), matchLabel(opAny)).Label("条件の組み合わせ方")
+	ui.Segmented(match, matchLabel(opAll), matchLabel(opAny)).Label("条件の一致方法")
 	ui.Text("に一致")
 }
 
@@ -352,7 +352,7 @@ func (e *condEditor) rule(d *ruleDraft, remove func()) {
 		})
 		ui.Show(d.isWord, func() {
 			in := ui.TextInput(d.word).OnSubmit(e.save)
-			in.Label("検索の語").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(hControl), s.FontSize(fsControl))
+			in.Label("キーワード").Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(hControl), s.FontSize(fsControl))
 			// 対象を検索の語に変えたときだけ、続けて入力できるようにする
 			if picked {
 				in.Focus()

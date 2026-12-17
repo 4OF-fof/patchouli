@@ -462,7 +462,7 @@ func (t *moveTree) title(id string, name func() string) {
 		// 入力の中を押しても、行の選択と、ダブルクリックでの移動を起こさない
 		ui.Box().Style(s.Grow(1), s.MinWidth(0)).OnPointer(func(ui.PointerEvent) {}).Children(func() {
 			in := ui.TextInput(d.text).OnTextKey(d.key)
-			in.Label("フォルダの名前").Style(inlineEdit, s.Margin(0, 0, 0, -7), s.Width(s.Fill), s.Height(24), s.FontSize(fsControl)).OnFocus(d.focus)
+			in.Label("フォルダ名").Style(inlineEdit, s.Margin(0, 0, 0, -7), s.Width(s.Fill), s.Height(24), s.FontSize(fsControl)).OnFocus(d.focus)
 			in.SetTextSelection(0, len([]rune(d.text.Peek())))
 			in.Focus()
 		})
@@ -584,9 +584,9 @@ func (a *App) batchRenameDialog(items []*Item, panel ui.Element) {
 
 	ui.Text(title).Style(dlgTitle)
 	ui.Column().Style(s.Gap(6)).Children(func() {
-		ui.Text("名前の形").Style(dlgLabel)
+		ui.Text("名前の形式").Style(dlgLabel)
 		in := ui.TextInput(pattern).OnSubmit(run)
-		in.Label("名前の形").Style(s.Height(hControl), s.FontSize(fsControl))
+		in.Label("名前の形式").Style(s.Height(hControl), s.FontSize(fsControl))
 		in.Focus()
 		ui.Row().Style(rowC, s.Gap(6)).Children(func() {
 			ui.Text("挿入").Style(s.FontSize(fsTiny), s.TextColor(cMuted))
@@ -601,8 +601,8 @@ func (a *App) batchRenameDialog(items []*Item, panel ui.Element) {
 	})
 	ui.Row().Style(s.Gap(16)).Children(func() {
 		ui.Column().Style(s.Gap(6)).Children(func() {
-			ui.Text("番号の始まり").Style(dlgLabel)
-			ui.TextInput(startText).Label("番号の始まり").Style(s.Width(100), s.Height(hControl), s.FontSize(fsControl))
+			ui.Text("開始番号").Style(dlgLabel)
+			ui.TextInput(startText).Label("開始番号").Style(s.Width(100), s.Height(hControl), s.FontSize(fsControl))
 		})
 		ui.Column().Style(s.Gap(6)).Children(func() {
 			ui.Text("桁数").Style(dlgLabel)

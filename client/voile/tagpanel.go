@@ -184,7 +184,7 @@ func (a *App) tagSide(l *Lib, items []*Item, own *ui.Memo[[]tally], have *ui.Mem
 	every := func() []*Item { return items }
 	has := func(t string) bool { return have.Get()[t] > 0 }
 	ui.Column().Style(tagBlock).Children(func() {
-		ui.Row().Style(tagHead).Children(func() { ui.Text("付いているタグ") })
+		ui.Row().Style(tagHead).Children(func() { ui.Text("設定済みのタグ") })
 		ui.Row().Style(factChips).Children(func() {
 			rest := a.tagMarks(every, own, panelPartTags)
 			ui.Show(func() bool { return rest() > 0 }, func() {

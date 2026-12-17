@@ -26,7 +26,7 @@ var (
 	choiceFace = s.Of(s.Width(s.Fill), s.Height(hChoice), center, s.Background(cCard), s.Radius(rMd))
 )
 
-var orphanKinds = map[string]string{"asset": "素材", "folderItem": "フォルダの素材", "group": "フォルダ"}
+var orphanKinds = map[string]string{"asset": "素材", "folderItem": "フォルダ素材", "group": "フォルダ"}
 
 // orphanPage はファイルのない情報のページの状態。行は見えているあいだだけ作るので、選んだ先と検索の語はここに持つ。
 type orphanPage struct {
@@ -59,7 +59,7 @@ func (a *App) orphansPage(l *Lib, live func() bool) {
 			ui.Column().Style(fill, center).Children(func() { notice(icCheck, "ファイルのない情報はありません", "", "", nil) })
 		}, func() {
 			ui.Text(func() string {
-				text := "アプリの外部で名前を変更または削除された項目の、タグやメモなどの情報です。変更後の項目に再リンクするか、削除します。"
+				text := "アプリの外部で名前変更や削除が行われた項目の、タグやメモなどの情報です。変更後の項目に再リンクするか、削除できます。"
 				if l.Info.Get().Secret {
 					return text
 				}

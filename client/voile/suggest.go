@@ -362,7 +362,7 @@ func (g *suggest) attach(in *ui.TextInputElement) {
 	})
 	ui.Show(g.open, func() {
 		ui.AttachTo(in.Element, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 6}, func(panel ui.Element) {
-			panel.KeepFocus().Role(ui.RoleListBox).Label("検索の候補").Style(suggestBox)
+			panel.KeepFocus().Role(ui.RoleListBox).Label("検索候補").Style(suggestBox)
 			g.view()
 		})
 	})

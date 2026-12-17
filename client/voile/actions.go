@@ -161,7 +161,7 @@ func (a *App) purge(lib string, ids []string, label string) {
 		err := a.call("trash.purge", p, nil)
 		a.post(func() {
 			if err != nil {
-				a.fail("完全な削除に失敗しました", err)
+				a.fail("完全に削除できませんでした", err)
 				return
 			}
 			a.ctx.Toast(label + "を完全に削除しました")
@@ -376,7 +376,7 @@ func (a *App) renameFolder(lib, id, name string, done func(ok bool)) {
 	go func() {
 		err := rename(name)
 		a.post(func() {
-			a.fail("フォルダの名前の変更に失敗しました", err)
+			a.fail("フォルダ名の変更に失敗しました", err)
 			if err == nil {
 				a.pushUndo(lib, func() error { return rename(old) })
 			}

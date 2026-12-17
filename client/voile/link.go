@@ -57,7 +57,7 @@ func (a *App) openLink(ln itemLink) {
 	}
 	if a.lib(ln.lib) == nil {
 		a.link = itemLink{}
-		a.ctx.Toast("リンクのライブラリが見つかりません")
+		a.ctx.Toast("リンク先のライブラリが見つかりません")
 		return
 	}
 	if a.where.Peek().Lib != ln.lib {
@@ -77,7 +77,7 @@ func (a *App) followLink() {
 	a.link = itemLink{}
 	it := l.items[ln.item]
 	if it == nil {
-		a.ctx.Toast("リンクの項目が見つかりません")
+		a.ctx.Toast("リンク先の項目が見つかりません")
 		return
 	}
 	if !slices.ContainsFunc(a.order.Peek(), func(it *Item) bool { return it.ID == ln.item && !it.Trashed }) {

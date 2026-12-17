@@ -275,7 +275,7 @@ func (m *noteMenu) slashes(query string) []noteChoice {
 		{"図（Mermaid）", "mermaid diagram zu ず", icDiagram, func() { e.insertBlock("```mermaid\n\n```", 11) }},
 		{"区切り線", "hr rule divider line くぎりせん", icMinus, func() { e.insertBlock("---\n", 4) }},
 		{"リンク", "link rinku", icLink, func() { m.begin("[[") }},
-		{"素材を埋め込み", "embed image video audio umekomi うめこみ そざい", icImage, func() { m.begin("![[") }},
+		{"素材の埋め込み", "embed image video audio umekomi うめこみ そざい", icImage, func() { m.begin("![[") }},
 	}
 	fold := func(v string) string { return strings.ToLower(foldKana(v)) }
 	q := fold(query)

@@ -22,7 +22,7 @@ func (a *App) itemMenu(m *ui.Menu) {
 	if len(items) > 1 {
 		m.Item(countText(len(items)) + " 件").Disabled(true)
 		m.Separator()
-		m.Item("タグを追加…").Shortcut(0, ui.KeyT).OnClick(func() { a.openTagsHere(items) })
+		m.Item("タグを編集…").Shortcut(0, ui.KeyT).OnClick(func() { a.openTagsHere(items) })
 		m.Item("フォルダへ移動…").Shortcut(0, ui.KeyM).OnClick(func() { a.openMove(items) })
 		m.Item("名前をまとめて変更…").Shortcut(0, ui.KeyF2).OnClick(func() { a.openRename(items) })
 		m.Separator()
@@ -45,7 +45,7 @@ func (a *App) itemMenu(m *ui.Menu) {
 	})
 	m.Item("ファイルの場所を開く").Disabled(path == "").OnClick(func() { mygo.Shell.ShowItemInFolder(path) })
 	m.Separator()
-	m.Item("タグを追加…").Shortcut(0, ui.KeyT).OnClick(func() { a.openTagsHere(items) })
+	m.Item("タグを編集…").Shortcut(0, ui.KeyT).OnClick(func() { a.openTagsHere(items) })
 	m.Item("フォルダへ移動…").Shortcut(0, ui.KeyM).OnClick(func() { a.openMove(items) })
 	m.Item("名前を変更").Shortcut(0, ui.KeyF2).OnClick(func() { a.openRename(items) })
 	if !it.Data.Peek().Note {

@@ -24,7 +24,7 @@ func (a *App) folderMenu(m *ui.Menu, l *Lib, id string) {
 		m.Item("開く").OnClick(func() { a.choose(w) })
 		m.Separator()
 	}
-	create := m.Item("中にフォルダを作成…").OnClick(func() { a.askNewFolder(l.ID, id) })
+	create := m.Item("サブフォルダを作成…").OnClick(func() { a.askNewFolder(l.ID, id) })
 	if here {
 		create.Shortcut(ui.Cmd|ui.Shift, ui.KeyN)
 	}
@@ -96,7 +96,7 @@ func (a *App) askNewFolder(lib, parent string) {
 	if up := a.folderName(lib, parent); up != "" {
 		title = "「" + up + "」の中に新しいフォルダを作成"
 	}
-	a.dlg.name.Set(&nameReq{title: title, label: "フォルダの名前", value: "新しいフォルダ",
+	a.dlg.name.Set(&nameReq{title: title, label: "フォルダ名", value: "新しいフォルダ",
 		check: func(name string) nameCheck {
 			if l.folderNamed(parent, name, "") {
 				return nameCheck{note: "「" + name + "」はすでに存在するため、名前の後ろに番号を付けます。", ok: "作成"}
@@ -117,7 +117,7 @@ func (a *App) askNewFolder(lib, parent string) {
 }
 
 func (a *App) askFolderName(l *Lib, f Folder) {
-	a.dlg.name.Set(&nameReq{title: "フォルダの名前を変更", label: "フォルダの名前", value: f.Name,
+	a.dlg.name.Set(&nameReq{title: "フォルダ名を変更", label: "フォルダ名", value: f.Name,
 		check: func(name string) nameCheck {
 			if l.folderNamed(f.Parent, name, f.ID) {
 				return nameCheck{note: "「" + name + "」はすでに存在します。", ok: "変更", bad: true}
@@ -164,7 +164,7 @@ func (a *App) moveFolder(l *Lib, f Folder, to string) {
 func (a *App) deleteFolder(l *Lib, f Folder) {
 	text := "「" + f.Name + "」を削除しました"
 	if f.Count > 0 {
-		text = "「" + f.Name + "」と中の " + countText(f.Count) + " 件の項目を削除しました"
+		text = "「" + f.Name + "」とフォルダ内の " + countText(f.Count) + " 件の項目を削除しました"
 	}
 	go func() {
 		err := a.call("folders.delete", map[string]any{"library": l.ID, "id": f.ID, "contents": "delete"}, nil)
@@ -260,7 +260,7 @@ func cleanTag(v string) string {
 }
 
 func (a *App) askTagName(l *Lib, tag string) {
-	a.dlg.name.Set(&nameReq{title: "タグの名前を変更", label: "タグの名前", value: tag,
+	a.dlg.name.Set(&nameReq{title: "タグ名を変更", label: "タグ名", value: tag,
 		check: func(v string) nameCheck {
 			to := cleanTag(v)
 			if to == "" {
@@ -432,7 +432,7 @@ func (a *App) mergeDialog(r *mergeReq, panel ui.Element) {
 				if searchWords(query) != "" {
 					return "一致するタグがありません"
 				}
-				return "ほかのタグはまだありません"
+				return "ほかのタグはありません"
 			}).Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(6, 8))
 		}, func() {
 			v.list(padDialog - 8).Style(fill)
