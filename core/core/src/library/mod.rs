@@ -702,6 +702,8 @@ impl Library {
             }
         }
         self.entries = entries;
+        // 動かしたものは、前の場所からは消えても同じ ID で残っている
+        changes.removed.retain(|id| !self.entries.contains_key(id));
 
         let was = was_folders;
         let mut folders: Vec<StoredFolder> = scan

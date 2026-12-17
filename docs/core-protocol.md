@@ -76,7 +76,7 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 `trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, filePath, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。`query` を渡すと、`items.search` と同じ書き方と当たりで絞り、並びは変えない。中身ごと削除したフォルダは、フォルダの名前と場所だけで探す。`trash.restore` と `trash.purge` はこの `id` で受ける。
 
-項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。素材とサムネイルの中身は「中身の読み方」の URL から読む。
+項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。`removed` はライブラリからなくなった項目の ID で、フォルダの移動などで場所が変わっただけの項目は `items` だけに入る。素材とサムネイルの中身は「中身の読み方」の URL から読む。
 
 `orphans` は本体のファイルやフォルダが見つからない `.meta`。1 件は `{ meta, name, place, kind, candidates }` で、`place` はライブラリからのフォルダの並びを `/` でつないだもの（直下なら null）、`kind` は `asset`・`folderItem`（フォルダの素材）・`group`（フォルダ）、`candidates` は同じ場所にある付け直せる先の名前。どのアプリも `meta` を `orphans.relink`（`to` は `candidates` のどれか）か `orphans.discard` に渡して片付けられる。
 
