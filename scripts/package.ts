@@ -29,6 +29,8 @@ interface Part {
   identifier: string
   productName: string
   description: string
+  /** インストーラーのアイコン（.ico） */
+  icon: string
   /** 初めのものを、インストーラーの終わりに開く */
   binaries: string[]
   resources: { src: string; target: string }[]
@@ -56,7 +58,7 @@ function pack(name: string, part: Part) {
     formats: ['nsis'],
     nsis: {
       template: path.join(core, 'installer', 'installer.nsi'),
-      installerIcon: path.join(core, 'icons', 'icon.ico'),
+      installerIcon: part.icon,
       languages: ['Japanese'],
       appdataPaths: part.appdataPaths,
     },
@@ -89,6 +91,7 @@ function buildCore(): Part {
     identifier,
     productName: 'Patchouli Core',
     description: 'Patchouli のコア',
+    icon: path.join(core, 'icons', 'icon.ico'),
     binaries: [path.join(windowCrate, 'target', 'release', 'patchouli'), 'patchouli-core', 'patchouli-cli'],
     resources: [
       ...dlls.map((f) => ({ src: path.join(llama, f), target: f })),
@@ -110,6 +113,7 @@ function buildVoile(): Part {
     identifier: 'dev.4of.patchouli.voile',
     productName: 'Voile',
     description: 'Patchouli の素材管理アプリ',
+    icon: path.join(voile, 'icon.ico'),
     binaries: [path.join(voileOut, 'windows-amd64', 'Voile')],
     // 同じフォルダに入るコアの LICENSES.txt と重ねない
     resources: [licenses('voile', 'voile', 'LICENSES-Voile.txt')],
@@ -129,6 +133,7 @@ if (corePart && voilePart) {
     identifier: 'dev.4of.patchouli',
     productName: corePart.productName,
     description: 'Patchouli のコアと Voile',
+    icon: corePart.icon,
     binaries: [...corePart.binaries, ...voilePart.binaries],
     resources: [
       ...corePart.resources,
