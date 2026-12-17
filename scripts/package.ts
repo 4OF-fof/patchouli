@@ -89,7 +89,7 @@ function buildCore(): Part {
   const identifier = 'dev.4of.patchouli.core'
   return {
     identifier,
-    productName: 'Patchouli Core',
+    productName: 'Patchouli',
     description: 'Patchouli のコア',
     icon: path.join(core, 'icons', 'icon.ico'),
     binaries: [path.join(windowCrate, 'target', 'release', 'patchouli'), 'patchouli-core', 'patchouli-cli'],

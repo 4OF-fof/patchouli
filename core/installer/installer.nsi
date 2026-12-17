@@ -46,7 +46,7 @@ ${StrLoc}
 ; 「アプリ」の登録とアンインストーラーはコアと Voile で別に持つ。両方のインストーラーは、
 ; 片方だけのビルドで作ったアンインストーラーを resources で受け取って入れる
 !define COREID "dev.4of.patchouli.core"
-!define CORENAME "Patchouli Core"
+!define CORENAME "Patchouli"
 !define COREMAIN "patchouli.exe"
 !define COREBINARY "patchouli-core.exe"
 !define COREUNINSTALLER "uninstall.exe"
@@ -56,9 +56,8 @@ ${StrLoc}
 !define VOILEBINARY "Voile.exe"
 !define VOILEUNINSTALLER "uninstall-voile.exe"
 !define VOILEKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${VOILEID}"
-; インストール先・スタートメニューのフォルダ・言語を覚えるキー。どのインストーラーも同じものを使う
+; インストール先と言語を覚えるキー。どのインストーラーも同じものを使う
 !define MANUPRODUCTKEY "Software\${MANUFACTURER}\${COREID}"
-!define STARTMENUVALUE "Start Menu Folder"
 
 !if "${IDENTIFIER}" == "${COREID}"
   !define WITHCORE
@@ -370,19 +369,10 @@ FunctionEnd
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectory
 !insertmacro MUI_PAGE_DIRECTORY
 
-; 6. Start menu shortcut page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!define MUI_STARTMENUPAGE_DEFAULTFOLDER "${CORENAME}"
-!define MUI_STARTMENUPAGE_REGISTRY_ROOT "HKCU"
-!define MUI_STARTMENUPAGE_REGISTRY_KEY "${MANUPRODUCTKEY}"
-!define MUI_STARTMENUPAGE_REGISTRY_VALUENAME "${STARTMENUVALUE}"
-Var AppStartMenuFolder
-!insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
-
-; 7. Installation page
+; 6. Installation page
 !insertmacro MUI_PAGE_INSTFILES
 
-; 8. Finish page
+; 7. Finish page
 ;
 ; Don't auto jump to finish page after installation page,
 ; because the installation page has useful info that can be used debug any issues with the installer.
@@ -620,16 +610,12 @@ Section Install
     !insertmacro RegisterPart "${COREKEY}" "${CORENAME}" "${COREMAIN}" "${COREUNINSTALLER}" "$1"
   !endif
 
-  ; Create start menu shortcut (GUI)
-  !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
-    Call CreateStartMenuShortcut
-  !insertmacro MUI_STARTMENU_WRITE_END
-
   ; Create shortcuts for silent and passive installers, which
   ; can be disabled by passing `/NS` flag
-  ; GUI installer has buttons for users to control creating them
+  ; GUI installer has a button for users to control creating the desktop one
   IfSilent check_ns_flag 0
   ${IfThen} $PassiveMode == 1 ${|} Goto check_ns_flag ${|}
+  Call CreateStartMenuShortcut
   Goto shortcuts_done
   check_ns_flag:
     ${GetOptions} $CMDLINE "/NS" $R0
@@ -637,6 +623,8 @@ Section Install
       Call CreateDesktopShortcut
       Call CreateStartMenuShortcut
   shortcuts_done:
+  ; 同じ場所の実行ファイルを置き換えても、エクスプローラーは覚えている前のアイコンを出し続けるので、読み直させる
+  ${RefreshShellIcons}
 
   !ifdef WITHVOILE
     ; voile:// のリンクは、Voile を一度も開いていなくても使えるようにする
@@ -717,9 +705,7 @@ Section Uninstall
   RMDir "$INSTDIR"
 
   ; Remove start menu shortcut
-  !insertmacro MUI_STARTMENU_GETFOLDER Application $AppStartMenuFolder
-  Delete "$SMPROGRAMS\$AppStartMenuFolder\${ONLY}.lnk"
-  RMDir "$SMPROGRAMS\$AppStartMenuFolder"
+  Delete "$SMPROGRAMS\${ONLY}.lnk"
 
   ; Remove desktop shortcuts
   Delete "$DESKTOP\${ONLY}.lnk"
@@ -791,6 +777,5 @@ Function CreateDesktopShortcut
 FunctionEnd
 
 Function CreateStartMenuShortcut
-  CreateDirectory "$SMPROGRAMS\$AppStartMenuFolder"
-  !insertmacro CreateShortcuts "$SMPROGRAMS\$AppStartMenuFolder"
+  !insertmacro CreateShortcuts "$SMPROGRAMS"
 FunctionEnd
