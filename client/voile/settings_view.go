@@ -25,15 +25,6 @@ func (a *App) settingsDialog() {
 			ui.Segmented(mode, "OS に合わせる", "ライト", "ダーク").FillEqually().Label("配色")
 		})
 
-		ui.Column().Style(s.Gap(8)).Children(func() {
-			ui.Row().Style(rowC).Children(func() {
-				ui.Text("カードの高さ").Style(s.FontSize(fsControl), s.FontWeight(s.Medium), s.Grow(1))
-				ui.Text(func() string { return countText(int(a.rowHeight.Get())) + " px" }).Style(s.FontSize(fsMeta), s.TextColor(cMuted))
-			})
-			ui.Slider(a.rowHeight, 80, 320).Label("カードの高さ")
-		})
-		ui.Watch(a.rowHeight.Get, func(_, _ float64) { a.persist() })
-
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			ui.Checkbox(a.thumbAsJacket, "サムネイルをジャケットとして適用")
 			ui.Text("音声のサムネイルを変更すると、ジャケットにも適用します。.mp3 と .flac はファイルのタグに画像を書き込みます。").

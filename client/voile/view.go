@@ -106,9 +106,7 @@ func (a *App) view() {
 }
 
 func (a *App) zoom(d int) {
-	h := a.rowHeight.Peek() + float64(d)*30
-	a.rowHeight.Set(math.Max(80, math.Min(h, 320)))
-	a.persist()
+	a.rowHeight.Set(rowSnap(a.rowHeight.Peek() + float64(d)*rowStep))
 }
 
 type screen int

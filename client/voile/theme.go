@@ -70,6 +70,11 @@ const (
 	// wScrollbar は一覧の右の端で、スクロールバーのために空ける幅
 	wScrollbar = 6
 	rowTarget  = 140
+	// 一覧の行の高さは rowLeast〜rowMost を rowStep ずつ変える
+	rowLeast   = 80
+	rowMost    = 320
+	rowStep    = 30
+	wRowSlider = 160
 	gapGrid    = 8
 	padGrid    = 16
 	// padPanel と padDialog はポップオーバーとダイアログの余白。中で送る一覧は右の余白まで広げ、スクロールバーを面の右端に出す。

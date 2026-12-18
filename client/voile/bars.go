@@ -139,20 +139,34 @@ func (a *App) toolbar() {
 			}
 			return s.Margin(0, 0, 0, left)
 		})).Children(a.placeHead)
-		a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
-		a.searchEl.Label("検索")
-		a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 4, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
-		a.newSuggest().attach(a.searchEl)
-		a.sortButton()
-		a.filterButton()
-		a.nestButton()
-		a.detailButton()
+		a.rowSlider()
+		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.Justify(s.End)).Children(func() {
+			a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
+			a.searchEl.Label("検索")
+			a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 4, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
+			a.newSuggest().attach(a.searchEl)
+			a.sortButton()
+			a.filterButton()
+			a.nestButton()
+			a.detailButton()
+		})
 	})
 	ui.Watch(a.sort.Get, func(v, prev string) {
 		if prev != "" && v != prev {
 			a.persist()
 		}
 	})
+	ui.Watch(a.rowHeight.Get, func(v, prev float64) {
+		if prev != 0 && v != prev {
+			a.persist()
+		}
+	})
+}
+
+// rowSlider は帯の中央に置く、一覧の行の高さを段ごとに変えるスライダー。カードを並べないページでは薄くする。
+func (a *App) rowSlider() {
+	ui.StepSlider(a.rowHeight, rowLeast, rowMost, rowStep).Label("カードのサイズ").Tooltip("カードのサイズ（Ctrl ＋ / Ctrl −）").
+		Disabled(a.indexShown).Style(s.Width(wRowSlider), s.NoShrink(true), s.Margin(0, 12))
 }
 
 // headRow は帯の名前と、その後ろに続くもの。of が変わったらまとめてすぐ入れ替え、後ろの文字が長さの違う名前の上を滑らないようにする。

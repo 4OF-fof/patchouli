@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 
@@ -57,14 +58,20 @@ const stateFile = "state.json"
 func loadState() State {
 	st := defaultState()
 	loadJSON(stateFile, &st)
-	if st.RowHeight < 80 || st.RowHeight > 360 {
+	if st.RowHeight < rowLeast || st.RowHeight > rowMost {
 		st.RowHeight = rowTarget
 	}
+	st.RowHeight = rowSnap(st.RowHeight)
 	st.Playback = st.Playback.checked()
 	return st
 }
 
 func saveState(st State) { _ = saveJSON(stateFile, st) }
+
+// rowSnap は行の高さを rowLeast〜rowMost のいちばん近い段にする。
+func rowSnap(h float64) float64 {
+	return rowLeast + math.Round((min(max(h, rowLeast), rowMost)-rowLeast)/rowStep)*rowStep
+}
 
 // loadJSON は利用者の設定フォルダの name を v に読む。なければ v のままにする。
 func loadJSON(name string, v any) {
