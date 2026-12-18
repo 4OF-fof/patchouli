@@ -822,7 +822,13 @@ fn native(extension: &str, firefox: bool) -> ExitCode {
         if method == SUBSCRIBE {
             link.remember_subs(&params);
         }
-        let client = match link.ready(&hello) {
+        // 接続を断られていても許可を変えに行けるよう、window.show は名乗らずに送る
+        let client = if method == WINDOW_SHOW {
+            link.client()
+        } else {
+            link.ready(&hello)
+        };
+        let client = match client {
             Ok(c) => c,
             Err(e) => {
                 if to_browser(&reply(id, Err(e))).is_err() {
