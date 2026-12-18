@@ -8,8 +8,8 @@ use std::time::Duration;
 use patchouli_proto::client::Client;
 use patchouli_proto::ops::{self, Kind, OPS, Op, Param, Reach};
 use patchouli_proto::{
-    ClientKind, EVENT_METHOD, Event, HELLO, RpcError, WINDOW_SHOW, code, known_permissions, locate,
-    protocol_text,
+    ClientKind, EVENT_METHOD, Event, HELLO, RpcError, SUBSCRIBE, WINDOW_SHOW, code,
+    known_permissions, locate, protocol_text,
 };
 use serde_json::{Map, Value, json};
 
@@ -703,12 +703,13 @@ fn reply(id: Value, r: Result<Value, RpcError>) -> Value {
     }
 }
 
-/// 拡張機能のためのコアとの接続。切れていれば、次の要求でつなぎ直して名乗り直す。
+/// 拡張機能のためのコアとの接続。切れていれば、次の要求でつなぎ直して名乗り直し、購読し直す。
 /// 古い接続は読むスレッドが持ち続けるので、生きているあいだは同じ接続で名乗り直す。
 #[derive(Default)]
 struct Link {
     client: Option<Client>,
     greeted: bool,
+    subs: Vec<String>,
 }
 
 impl Link {
@@ -726,9 +727,23 @@ impl Link {
 
     fn greet(&mut self, hello: &Value) -> Result<Value, RpcError> {
         let c = self.client()?;
-        let r = greet(&c, hello.clone(), "拡張機能のプロトコルバージョン");
+        let r = greet(&c, hello.clone(), "拡張機能のプロトコルバージョン").and_then(|v| {
+            if !self.subs.is_empty() {
+                c.call(SUBSCRIBE, json!({ "events": self.subs }))?;
+            }
+            Ok(v)
+        });
         self.greeted = r.is_ok();
         r
+    }
+
+    fn remember_subs(&mut self, params: &Value) {
+        let events = params.get("events").and_then(Value::as_array);
+        for e in events.into_iter().flatten().filter_map(Value::as_str) {
+            if !self.subs.iter().any(|s| s == e) {
+                self.subs.push(e.to_owned());
+            }
+        }
     }
 
     /// 名乗り終えた接続。まだなら、拡張機能が最後に送った hello で名乗る。
@@ -784,6 +799,9 @@ fn native(extension: &str) -> ExitCode {
                 break;
             }
             continue;
+        }
+        if method == SUBSCRIBE {
+            link.remember_subs(&params);
         }
         let client = match link.ready(&hello) {
             Ok(c) => c,

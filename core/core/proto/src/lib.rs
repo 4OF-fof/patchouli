@@ -67,6 +67,7 @@ pub const WINDOW_SHOW: &str = "window.show";
 /// インストーラーが入れ替える前にコアを止める。hello の前でも受け付けるが、コアと同じ実行ファイルからの接続だけ。
 /// 裏の処理を止めて終え、コアと、つないでいる窓のプロセスの ID（`{ pid, windows }`）を返す。
 pub const STOP: &str = "core.stop";
+pub const SUBSCRIBE: &str = "subscribe";
 
 /// 名乗る口の種類。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
