@@ -1,7 +1,8 @@
 //! Popup。画面の右上に積む透明な窓 1 つに、知らせのカードを並べる。
 
 use gpui::{
-    Context, Entity, Pixels, SharedString, Size, Subscription, Window, div, prelude::*, px, size,
+    Context, Entity, Pixels, SharedString, Size, Subscription, TextOverflow, Window, div,
+    prelude::*, px, size,
 };
 
 use crate::core::Core;
@@ -12,6 +13,8 @@ use crate::ui;
 
 const CARD_W: f32 = 340.;
 const CARD_H: f32 = 64.;
+/// カードに出す文の行数。改行で分けた行も数える。
+const LINES: usize = 2;
 const GAP: f32 = 8.;
 /// カードの影が切れないよう、窓の内側に取る余白。
 const PAD: f32 = 16.;
@@ -87,7 +90,9 @@ impl Render for PopupView {
                             .min_w_0()
                             .pl(theme::SPACE_8)
                             .text_size(theme::FS_CONTROL)
-                            .line_clamp(2)
+                            .line_clamp(LINES)
+                            // 改行も 1 行と数えて LINES 行で切る。line_clamp だけでは折り返しの行しか数えない
+                            .text_overflow(TextOverflow::Truncate(SharedString::default()))
                             .child(p.text.clone()),
                     )
                     .when(p.count > 1, |d| {

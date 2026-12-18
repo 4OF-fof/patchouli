@@ -303,6 +303,9 @@ pub struct RemoteClient {
     /// 見せないと決めたライブラリの ID。求められても聞かない
     #[serde(default)]
     pub declined: Vec<String>,
+    /// 拡張機能が最後につないできたブラウザ
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<String>,
 }
 
 /// 口に見せるライブラリ。JSON では ID の並びか "*"。

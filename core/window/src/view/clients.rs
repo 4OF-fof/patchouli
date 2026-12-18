@@ -156,6 +156,9 @@ fn list_row(conn: &Conn, selected: bool, c: &'static Colors, cx: &Context<MainVi
                 .text_size(theme::FS_META)
                 .text_color(c.muted)
                 .child(kind_label(&conn.kind))
+                .when_some(conn.browser.clone().filter(|b| !b.is_empty()), |d, b| {
+                    d.child("·").child(b)
+                })
                 .child("·")
                 .child(if conn.connected {
                     div().text_color(c.ok).child(t("clients.connected"))

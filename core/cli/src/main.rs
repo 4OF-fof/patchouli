@@ -1,5 +1,7 @@
 //! Patchouli のコアを操作する CLI。ブラウザの拡張機能から呼ぶ Native Messaging のホストも兼ねる。
 
+mod browser;
+
 use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
@@ -25,10 +27,10 @@ fn main() -> ExitCode {
     // Chromium 系は拡張機能の origin を、Firefox はホストの記述のパスと拡張機能の ID を渡して起動する
     if let Some(first) = args.first() {
         if let Some(rest) = first.strip_prefix("chrome-extension://") {
-            return native(rest.trim_end_matches('/'));
+            return native(rest.trim_end_matches('/'), false);
         }
         if args.len() >= 2 && first.ends_with(".json") && Path::new(first).is_file() {
-            return native(&args[1]);
+            return native(&args[1], true);
         }
     }
     match args.first().map(String::as_str) {
@@ -281,6 +283,19 @@ fn call(op: &Op, mut params: Map<String, Value>, library: Option<&str>) -> Resul
             greet(&client, hello, "CLI のプロトコルバージョン").map_err(|e| e.message)?;
         if let Some(l) = library {
             params.insert("library".into(), json!(resolve(&greeting, l)?));
+        }
+        let granted = greeting.get("permissions").and_then(Value::as_array);
+        let missing: Vec<&str> = op
+            .params
+            .iter()
+            .filter(|p| !p.permission.is_empty() && params.contains_key(p.name))
+            .map(|p| p.permission)
+            .filter(|need| !granted.is_some_and(|g| g.iter().any(|x| x == need)))
+            .collect();
+        if !missing.is_empty() {
+            client
+                .call("permissions.request", json!({ "permissions": missing }))
+                .map_err(|e| e.message)?;
         }
     }
     client
@@ -757,12 +772,15 @@ impl Link {
 }
 
 /// ブラウザの拡張機能と、コアのあいだを取り持つ。拡張機能は最初に hello で名前と権限を名乗れる。
-fn native(extension: &str) -> ExitCode {
+/// firefox は Firefox の起動の引数の形で起動されたか。
+fn native(extension: &str, firefox: bool) -> ExitCode {
     let mut input = io::stdin().lock();
     let mut link = Link::default();
+    let browser = browser::detect(firefox);
     let mut hello = json!({
         "client": ClientKind::Extension,
         "extension": extension,
+        "browser": browser,
         "protocol": protocol_text(),
     });
     while let Ok(Some(msg)) = read_frame(&mut input) {
@@ -792,9 +810,10 @@ fn native(extension: &str) -> ExitCode {
                     hello[k.as_str()] = v;
                 }
             }
-            // 名乗る種類と拡張機能の ID は、ブラウザが渡したものに限る
+            // 名乗る種類・拡張機能の ID・ブラウザは、ブラウザが渡したものとホストが調べたものに限る
             hello["client"] = json!(ClientKind::Extension);
             hello["extension"] = json!(extension);
+            hello["browser"] = json!(browser);
             if to_browser(&reply(id, link.greet(&hello))).is_err() {
                 break;
             }

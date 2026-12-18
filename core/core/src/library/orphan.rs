@@ -24,19 +24,39 @@ const EDGE: u64 = 8 * 1024;
 pub fn print(path: &Path) -> Option<String> {
     let len = store::metadata(path).ok()?.len();
     let mut f = store::open(path).ok()?;
-    let mut h = Sha256::new();
-    let mut buf = vec![0; EDGE.min(len) as usize];
-    f.read_exact(&mut buf).ok()?;
-    h.update(&buf);
+    let mut head = vec![0; EDGE.min(len) as usize];
+    f.read_exact(&mut head).ok()?;
+    let mut tail = Vec::new();
     if len > EDGE {
-        f.seek(SeekFrom::Start(len.saturating_sub(EDGE).max(EDGE)))
-            .ok()?;
-        buf.clear();
-        f.read_to_end(&mut buf).ok()?;
-        h.update(&buf);
+        f.seek(SeekFrom::Start(tail_start(len))).ok()?;
+        f.read_to_end(&mut tail).ok()?;
     }
+    Some(digest(len, &head, &tail))
+}
+
+/// print と同じ値を、メモリにある中身から作る。
+pub fn print_bytes(bytes: &[u8]) -> String {
+    let len = bytes.len() as u64;
+    let head = &bytes[..EDGE.min(len) as usize];
+    let tail = if len > EDGE {
+        &bytes[tail_start(len) as usize..]
+    } else {
+        &[]
+    };
+    digest(len, head, tail)
+}
+
+/// 末尾の一部の始まり。先頭の一部と重ねない。
+fn tail_start(len: u64) -> u64 {
+    len.saturating_sub(EDGE).max(EDGE)
+}
+
+fn digest(len: u64, head: &[u8], tail: &[u8]) -> String {
+    let mut h = Sha256::new();
+    h.update(head);
+    h.update(tail);
     let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    Some(format!("{len}:{hex}"))
+    format!("{len}:{hex}")
 }
 
 /// 直下の項目とグループの ID を並べ替えてまとめたハッシュ。外で名前を変えたグループを見分けるのに使う。

@@ -1,9 +1,10 @@
-//! 確かめの窓。答えるまで閉じない。`connect` は見せるライブラリを選んで許可か拒否、`unlock` はパスワードを聞く。
+//! 確かめの窓。答えるまで閉じない。`connect` は見せるライブラリを選んで許可か拒否、`permission` は権限の追加を許可か拒否、
+//! `unlock` はパスワードを聞く。
 
 use std::collections::HashSet;
 
 use gpui::{
-    AppContext as _, Context, Entity, Focusable as _, FontWeight, Pixels, SharedString, Size,
+    AppContext as _, Context, Div, Entity, Focusable as _, FontWeight, Pixels, SharedString, Size,
     Subscription, Window, div, prelude::*, px, size,
 };
 use serde_json::json;
@@ -18,16 +19,65 @@ use crate::ui::{self, Mark, badge, button, checkbox};
 use super::clients::permission_list;
 
 const WIDTH: f32 = 460.;
+const MAX_HEIGHT: f32 = 620.;
 
 pub fn size_for(ask: &Ask) -> Size<Pixels> {
+    let source = source(ask).len() as f32;
+    let who = if source > 0. { 44. + source * 26. } else { 0. };
+    let permissions = ask.permissions.len() as f32 * 26.;
     let height = match ask.kind.as_str() {
         "unlock" => 300.,
-        _ => {
-            let rows = ask.permissions.len() as f32 * 26. + ask.libraries.len() as f32 * 28.;
-            (260. + rows).min(620.)
-        }
+        "permission" => (160. + who + permissions).min(MAX_HEIGHT),
+        _ => (260. + who + permissions + ask.libraries.len() as f32 * 28.).min(MAX_HEIGHT),
     };
     size(px(WIDTH), px(height))
+}
+
+/// 要求元の行（見出しと値）。拡張機能のほかはない。
+fn source(ask: &Ask) -> Vec<(SharedString, String)> {
+    [
+        ("ask.browser", &ask.browser),
+        ("ask.extension", &ask.extension),
+    ]
+    .into_iter()
+    .filter_map(|(label, v)| {
+        v.as_ref()
+            .filter(|v| !v.is_empty())
+            .map(|v| (t(label), v.clone()))
+    })
+    .collect()
+}
+
+/// 「要求元」の見出しと行。拡張機能のほかは出さない。
+fn source_rows(ask: &Ask, first: bool, c: &'static theme::Colors) -> Option<Div> {
+    let rows = source(ask);
+    if rows.is_empty() {
+        return None;
+    }
+    let pt = if first { px(0.) } else { theme::SPACE_12 };
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::SPACE_4)
+            .child(ui::heading(t("ask.source"), c).pt(pt))
+            .children(rows.into_iter().map(|(label, value)| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(theme::SPACE_12)
+                    .min_h(px(22.))
+                    .text_size(theme::FS_CONTROL)
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(96.))
+                            .text_color(c.muted)
+                            .child(label),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child(value))
+            })),
+    )
 }
 
 /// 初めに選んでおくライブラリ。秘匿ライブラリは選ばずに出す。
@@ -138,6 +188,7 @@ impl AskView {
             .flex_col()
             .gap(theme::SPACE_4)
             .child(ui::note(t("ask.connect_body"), c))
+            .children(source_rows(&self.ask, false, c))
             .when(!self.ask.permissions.is_empty(), |d| {
                 d.child(ui::heading(t("ask.permissions"), c).pt(theme::SPACE_12))
                     .child(permission_list(&self.ask.permissions, c))
@@ -177,6 +228,23 @@ impl AskView {
             .into_any_element()
     }
 
+    fn permission_body(&self, c: &'static theme::Colors) -> gpui::AnyElement {
+        let source = source_rows(&self.ask, true, c);
+        let first = source.is_none();
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::SPACE_4)
+            .children(source)
+            .child(ui::heading(t("ask.permissions"), c).pt(if first {
+                px(0.)
+            } else {
+                theme::SPACE_12
+            }))
+            .child(permission_list(&self.ask.permissions, c))
+            .into_any_element()
+    }
+
     fn unlock_body(&self, c: &'static theme::Colors, cx: &Context<Self>) -> gpui::AnyElement {
         div()
             .flex()
@@ -201,25 +269,25 @@ impl AskView {
 impl Render for AskView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = colors(window.appearance());
-        let unlock = self.ask.kind == "unlock";
-        let known = unlock || self.ask.kind == "connect";
+        let kind = self.ask.kind.as_str();
+        let unlock = kind == "unlock";
+        let known = matches!(kind, "unlock" | "connect" | "permission");
         let library = self
             .ask
             .library
             .as_ref()
             .map(|l| l.name.clone())
             .unwrap_or_default();
-        let title = if unlock {
-            tf("ask.unlock_title", &[("name", &library)])
-        } else if known {
-            let name = if self.ask.name.is_empty() {
-                &self.ask.key
-            } else {
-                &self.ask.name
-            };
-            tf("ask.connect_title", &[("name", name)])
+        let name = if self.ask.name.is_empty() {
+            &self.ask.key
         } else {
-            t("ask.unknown")
+            &self.ask.name
+        };
+        let title = match kind {
+            "unlock" => tf("ask.unlock_title", &[("name", &library)]),
+            "connect" => tf("ask.connect_title", &[("name", name)]),
+            "permission" => tf("ask.permission_title", &[("name", name)]),
+            _ => t("ask.unknown"),
         };
         let others = self.core.read(cx).asks.len().saturating_sub(1);
         let (yes, no) = if unlock {
@@ -227,12 +295,11 @@ impl Render for AskView {
         } else {
             (t("ask.allow"), t("ask.deny"))
         };
-        let body = if unlock {
-            self.unlock_body(c, cx)
-        } else if known {
-            self.connect_body(c, cx)
-        } else {
-            div().into_any_element()
+        let body = match kind {
+            "unlock" => self.unlock_body(c, cx),
+            "connect" => self.connect_body(c, cx),
+            "permission" => self.permission_body(c),
+            _ => div().into_any_element(),
         };
         div()
             .flex()

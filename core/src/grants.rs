@@ -113,6 +113,28 @@ pub fn permits(key: &str, permission: &str) -> bool {
     get(key).is_some_and(|c| c.allowed && c.permissions.iter().any(|p| p == permission))
 }
 
+fn turn(key: &str) -> Arc<Mutex<()>> {
+    Arc::clone(
+        TURNS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(key.to_owned())
+            .or_default(),
+    )
+}
+
+/// 確かめの窓に出す、求めてきた口。拡張機能はブラウザと ID も出す。
+fn asker(who: &Who, kind: &str) -> serde_json::Value {
+    json!({
+        "kind": kind,
+        "key": who.key,
+        "name": who.name,
+        "client": who.kind,
+        "browser": who.browser,
+        "extension": who.extension(),
+    })
+}
+
 /// 名乗った口に許したもの。初めての口と、許すかどうかをまだ決めていないライブラリを求めた口は、コアの窓で確かめる。
 /// wanted が None ならライブラリを新しく求めない。Some(空) ならすべてのライブラリを求める。
 pub fn grant(
@@ -122,13 +144,7 @@ pub fn grant(
     permissions: Vec<String>,
     wanted: Option<Vec<String>>,
 ) -> Result<RemoteClient, String> {
-    let turn = Arc::clone(
-        TURNS
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .entry(who.key.clone())
-            .or_default(),
-    );
+    let turn = turn(&who.key);
     let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
     let known = libraries::known(core)?;
     let permissions = known_permissions(&permissions);
@@ -155,6 +171,7 @@ pub fn grant(
                     .find(|c| c.key == who.key)
                     .ok_or("接続の許可が取り消されました")?;
                 c.last = now;
+                seen_on(c, who);
                 Ok(c.clone())
             });
         }
@@ -163,17 +180,10 @@ pub fn grant(
         .iter()
         .map(|l| json!({ "id": l.id, "name": l.name, "secret": l.secret }))
         .collect();
-    let answer = asks::ask(
-        hub,
-        json!({
-            "kind": "connect",
-            "key": who.key,
-            "name": who.name,
-            "client": who.kind,
-            "permissions": permissions,
-            "libraries": shown,
-        }),
-    );
+    let mut body = asker(who, "connect");
+    body["permissions"] = json!(permissions);
+    body["libraries"] = json!(shown);
+    let answer = asks::ask(hub, body);
     update(core, hub, |list| {
         let mut c = list
             .iter()
@@ -185,6 +195,7 @@ pub fn grant(
                 ..RemoteClient::default()
             });
         c.last = now;
+        seen_on(&mut c, who);
         if answer.allow {
             c.allowed = true;
             for p in &permissions {
@@ -218,5 +229,48 @@ pub fn grant(
         } else {
             Err(format!("「{}」からの接続は拒否されました", who.name))
         }
+    })
+}
+
+/// 拡張機能がつないできたブラウザを覚える。
+fn seen_on(c: &mut RemoteClient, who: &Who) {
+    if who.browser.is_some() {
+        c.browser.clone_from(&who.browser);
+    }
+}
+
+/// 名乗った口が求めた権限の追加。まだ許していない権限があれば、コアの窓で確かめる。断られたら変えない。
+/// 返すのは、その口に許した権限の全体。
+pub fn request(
+    core: &Core,
+    hub: &Hub,
+    who: &Who,
+    permissions: &[String],
+) -> Result<Vec<String>, String> {
+    let turn = turn(&who.key);
+    let _turn = turn.lock().unwrap_or_else(PoisonError::into_inner);
+    let c = get(&who.key)
+        .filter(|c| c.allowed)
+        .ok_or("接続の許可が取り消されました")?;
+    let more: Vec<String> = known_permissions(permissions)
+        .into_iter()
+        .filter(|p| !c.permissions.contains(p))
+        .collect();
+    if more.is_empty() {
+        return Ok(c.permissions);
+    }
+    let mut body = asker(who, "permission");
+    body["permissions"] = json!(more);
+    if !asks::ask(hub, body).allow {
+        return Ok(c.permissions);
+    }
+    update(core, hub, |list| {
+        let c = list
+            .iter_mut()
+            .find(|c| c.key == who.key)
+            .ok_or("接続の許可が取り消されました")?;
+        c.permissions.extend(more);
+        c.permissions = known_permissions(&c.permissions);
+        Ok(c.permissions.clone())
     })
 }

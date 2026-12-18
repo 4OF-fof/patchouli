@@ -18,11 +18,18 @@ pub struct Who {
     pub key: String,
     pub name: String,
     pub kind: ClientKind,
+    /// 拡張機能を動かしているブラウザ。拡張機能のホストが決める
+    pub browser: Option<String>,
 }
 
 impl Who {
     pub fn window(&self) -> bool {
         self.kind == ClientKind::Window
+    }
+
+    /// 拡張機能の ID。
+    pub fn extension(&self) -> Option<&str> {
+        self.key.strip_prefix("extension:")
     }
 
     /// 項目の custom の名前空間。アプリはアプリ名、ほかの口は key をそのまま使う。

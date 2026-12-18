@@ -128,6 +128,7 @@ pub fn run(
         "items.importData" | "items.importUrl" | "items.addLink" => {
             confirming(p, || clip::call(&at, by, method, p).map_err(RpcError::from))
         }
+        "items.duplicates" => clip::call(&at, by, method, p).map_err(RpcError::from),
         _ => confirming(p, || library_op(&at, by.space, method, p).map_err(failed)),
     }
 }

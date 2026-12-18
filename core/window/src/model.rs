@@ -80,6 +80,8 @@ pub struct Conn {
     pub secret: Value,
     pub connected: bool,
     pub last: Value,
+    /// 拡張機能が最後に接続してきたブラウザ
+    pub browser: Option<String>,
 }
 
 impl Conn {
@@ -364,7 +366,7 @@ pub struct AskLibrary {
     pub secret: bool,
 }
 
-/// 接続の許可（connect）と秘匿ライブラリの解除（unlock）の確かめ。
+/// 接続の許可（connect）・権限の追加（permission）・秘匿ライブラリの解除（unlock）の確かめ。
 #[derive(Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Ask {
@@ -376,6 +378,10 @@ pub struct Ask {
     pub libraries: Vec<AskLibrary>,
     pub library: Option<AskLibrary>,
     pub by: String,
+    /// 拡張機能を動かしているブラウザ
+    pub browser: Option<String>,
+    /// 拡張機能の ID
+    pub extension: Option<String>,
 }
 
 #[derive(Clone, Default, Deserialize)]

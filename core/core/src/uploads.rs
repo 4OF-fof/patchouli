@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -69,19 +69,42 @@ fn keep(map: &mut BTreeMap<String, Upload>, id: String, u: Upload) {
 
 /// conn のアップロードを始め、その ID を返す。
 pub fn begin(conn: u64) -> Result<String, Fail> {
+    let (id, ()) = fill(conn, |path| {
+        fs::File::create(path)
+            .map(drop)
+            .map_err(|e| format!("{}: {e}", path.display()).into())
+    })?;
+    Ok(id)
+}
+
+/// f が書いたファイルで conn のアップロードを始め、その ID と f の結果を返す。f が失敗したら何も残さない。
+/// 書いているあいだは一覧に入れないので、書き足しも片付けもされない。
+pub fn fill<T>(conn: u64, f: impl FnOnce(&Path) -> Result<T, Fail>) -> Result<(String, T), Fail> {
     let id = uuid::Uuid::new_v4().simple().to_string();
     let dir = dir();
     fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let path = dir.join(&id);
-    fs::File::create(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let written = f(&path).and_then(|out| {
+        let size = fs::metadata(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?
+            .len();
+        Ok((out, size))
+    });
+    let (out, size) = match written {
+        Ok(w) => w,
+        Err(e) => {
+            let _ = fs::remove_file(&path);
+            return Err(e);
+        }
+    };
     let u = Upload {
         conn,
         path,
-        size: 0,
+        size,
         touched: Instant::now(),
     };
     keep(&mut uploads(), id.clone(), u);
-    Ok(id)
+    Ok((id, out))
 }
 
 /// offset（今の大きさ）に data を書き足し、書き足したあとの大きさを返す。

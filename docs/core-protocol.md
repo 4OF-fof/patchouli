@@ -30,12 +30,13 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 | `client` | `app`・`cli`・`extension`・`window` |
 | `name` | `app` では必須。コアの窓に出す |
 | `extension` | `extension` のときの拡張機能の ID |
-| `permissions` | 求める権限。省くとすべて |
+| `browser` | `extension` のときのブラウザ。拡張機能のホスト（`patchouli-cli`）が、起動した親のプロセスから決めて入れる（拡張機能が送った値は使わない） |
+| `permissions` | 求める権限。省くと `cookie.send` のほかすべて。`cookie.send` は hello では求めても許さず、「権限の追加」で求める |
 | `libraries` | 求めるライブラリの ID。`"*"` ならすべて。省くと許可済みのものだけ |
 | `library` | params に `library` がないときに使うライブラリの ID。許可も求める |
 | `paths` | `true` なら秘匿でないライブラリの中身をディスクの場所から直接読む（「中身の読み方」） |
 
-初めての口と、許すかどうかをまだ決めていないライブラリを求めた口には、コアの窓で確かめてから答える（答えるまで待つ）。利用者は許すライブラリを選べる。選ばなかったライブラリはコアが覚え、次に求められても確かめず、許していないものとして扱う。1 つも選ばずに許したときは、`libraries` が空になる。`window` はコアがつないできたプロセスの実行ファイルを調べ、インストールした窓（`patchouli.exe`）でなければ断る。
+初めての口と、許すかどうかをまだ決めていないライブラリを求めた口には、コアの窓で確かめてから答える（答えるまで待つ）。利用者は許すライブラリを選べる。選ばなかったライブラリはコアが覚え、次に求められても確かめず、許していないものとして扱う。1 つも選ばずに許したときは、`libraries` が空になる。許可済みの口がまだ許していない権限を求めたときも確かめ、断られると hello が -32001 で失敗する。`window` はコアがつないできたプロセスの実行ファイルを調べ、インストールした窓（`patchouli.exe`）でなければ断る。
 
 返すもの：
 
@@ -53,6 +54,12 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 ```
 
 `libraries` には許可したライブラリだけを返す。`opening` は開いている途中で、写しがないと読み終えるまで長くかかる。`libraries.list` も同じ形で返す。秘匿ライブラリは、見せると決めた口にだけ返す。`connection` はこの接続の番号で、`note.update` などの `from` と比べて自分の送ったものを見分ける。`content` は中身を読む URL の頭で、この接続が切れると使えなくなる。`paths` はディスクの場所を渡すかで、`paths` を求めて `asset.read` を許された口だけ `true` になる。
+
+### 権限の追加
+
+`permissions.request`（`{ permissions }`）は、名乗ったあとに権限を足す。まだ許していない権限があればコアの窓で確かめ（`ask` の `kind` は `permission`）、許されたら口の記録に足す。断られても失敗にせず、変えずに返す。返すのは `{ permissions }`（この口に許した権限の全体）。
+
+`cookie.send` は `items.importUrl` と `uploads.fetch` に `cookie` を渡すための権限で、この権限のない口が `cookie` を渡すと -32001 で断る。使う前に `permissions.request` で求める。
 
 ## エラー
 
@@ -105,7 +112,7 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.decoded` は素材を元の大きさの PNG にする。形式を受け持つプラグインの `view` を使い、なければ画像を本体と OS の機能で読む。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
-1 つの接続の要求は送った順に処理して答える。`archive.entries`・`archive.extract`・`archive.thumbnails`・`items.addLink`・`items.decoded`・`items.export`・`items.importData`・`items.importUrl`・`links.page`・`links.thumbnail` は長くかかるので裏で動かし、あとの要求より答えが遅れることがある。
+1 つの接続の要求は送った順に処理して答える。`archive.entries`・`archive.extract`・`archive.thumbnails`・`items.addLink`・`items.decoded`・`items.export`・`items.importData`・`items.importUrl`・`links.page`・`links.thumbnail`・`search.content`・`uploads.fetch` は長くかかるので裏で動かし、あとの要求より答えが遅れることがある。
 
 `archive.entries` は `{ path, size, encrypted, unnamed?, executable }` の一覧を、`archive.extract` は `{ id, filePath }` を返す。`encrypted` のものを取り出すには `password` が要る。目次も暗号化したアーカイブは `archive.entries` から要る。`archive.thumbnails` は `password` がなければ `encrypted` のものを飛ばす。パスワードを使って取り出したものは、ライブラリを閉じるときとコアを終えるときに消す。
 
@@ -142,15 +149,19 @@ Go のアプリは `sdk/go/note` を使う。つなぎ直し・送る順番・�
 
 ### Web からの取り込み
 
-`items.importData` は `data`（Base64）か `upload` のどちらか 1 つで中身を受け取る。大きなファイルは `uploads` で分けて送ってから `upload` を渡す。
+`items.importData` は `data`（Base64）か `upload` のどちらか 1 つで中身を受け取る。大きなファイルは `uploads` で分けて送ってから `upload` を渡す。コアが取得したファイルも `uploads.fetch` で `upload` にでき、`items.duplicates` で保存先に同じ素材があるかを確かめてから取り込める。
 
 | 操作 | params | 返すもの |
 | --- | --- | --- |
 | `uploads.begin` | | `{ upload }` |
 | `uploads.append` | `{ upload, offset, data }`。`data` は Base64 で、1 回 8 MiB（デコード後）まで。`offset` が今の大きさと違えば失敗する | `{ size }` |
 | `uploads.cancel` | `{ upload }` | |
+| `uploads.fetch` | `{ url, page?, referer?, cookie?, userAgent?, accept? }`。`items.importUrl` と同じ決まりで取得する | `{ upload, final, type?, disposition? }`。`final` はリダイレクト後の URL、`type`・`disposition` は応答の Content-Type・Content-Disposition で、`items.importData` の同じ名前の引数に渡せる |
+| `items.duplicates` | `{ library, upload }` | `{ items }`。そのライブラリにある、`upload` と内容が同じ素材。`upload` は残す |
 
-`upload` は接続ごとに持ち、取り込んだとき・接続が切れたとき・10 分 `append` がないときに捨てる。取り込みに失敗したときは残る。合計は 2 GiB まで。権限は `asset.create`。
+`upload` は接続ごとに持ち、取り込んだとき・接続が切れたとき・10 分 `append` がないときに捨てる。取り込みに失敗したときは残る。合計は 2 GiB まで。権限は `asset.create`（`items.duplicates` は `item.read`）。
+
+内容が同じ素材は、1 つのファイルの素材のうち、項目の `print`（大きさと、先頭と末尾の 8 KiB のハッシュ）が同じもの。ノートとフォルダの素材は比べない。
 
 `items.importData` と `items.importUrl` に足せる引数：
 
@@ -164,6 +175,8 @@ Go のアプリは `sdk/go/note` を使う。つなぎ直し・送る順番・�
 | `url` | 項目の URL 欄。`items.importUrl` では取得するファイルの URL |
 | `page` | `items.importUrl` と `items.addLink` だけ。取得元のページの URL |
 | `userAgent`・`accept` | `items.importUrl` だけ（`userAgent` は `items.addLink` も）。送るヘッダー。User-Agent は省くと `Patchouli/<版>` |
+| `referer`・`cookie` | `items.importUrl` だけ。送るヘッダー。Cookie は求めた URL と同じホストにだけ送り、`cookie.send` の権限が要る |
+| `duplicate` | 保存先に内容が同じ素材があるときの扱い。`both`（省いたとき。取り込む）・`use`（取り込まずに、その素材に `tags` を足す）・`skip`（取り込まない）。取り込まなかったときは、その素材（複数あれば更新の新しいもの）に `duplicate: true` を付けて返し、`upload` は使い終えたものとして捨てる |
 
 拡張子は中身の先頭のバイトで決める。形式が分かれば拡張子をその形式に直し（`a.jpg` の中身が WebP なら `a.webp`）、分からず拡張子もなければ `type` から付ける。Web からのもの（`upload`・`file`・`final`・`url` のどれかがあるものと `items.importUrl`）は `.url` にせず、空なら `empty` で失敗する。`expect` があるときも、空なら `empty` で失敗する。名前から作るときは、使えない文字と制御文字を `_` にし、Windows の予約名には前に `_` を足す。
 
@@ -230,6 +243,8 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 
 `notice` を購読したアプリがあればアプリが出す。なければコアの窓に `popup` で送る。
 
+`notice.show`（`{ text, level? }`）は、コアの窓の Popup に出す。`text` の改行は行の区切りとして出す。Popup は幅 340 px（文の幅は約 280 px）・2 行までで、改行で分けた行も 1 行と数え、はみ出す分は出さない。
+
 ## コアの窓の操作
 
 窓（`client: "window"`）だけが使える。権限は見ない。
@@ -248,7 +263,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | `core.library.forget` | `{ id }` | 一覧から外す |
 | `core.library.reveal` | `{ id }` | エクスプローラーで開く |
 | `core.library.unlock` | `{ id, password, remember }` | |
-| `core.clients` | | `[{ key, name, kind, allowed, permissions, libraries, secret, declined, connected, last }]`。`libraries` は許したライブラリの ID の並びか `"*"`（あとから追加するものも含めたすべて）、`secret` はそのうち見せる秘匿ライブラリの ID、`declined` は許さないと決めたライブラリの ID |
+| `core.clients` | | `[{ key, name, kind, allowed, permissions, libraries, secret, declined, connected, last, browser? }]`。`browser` は拡張機能が最後に接続してきたブラウザ。`libraries` は許したライブラリの ID の並びか `"*"`（あとから追加するものも含めたすべて）、`secret` はそのうち見せる秘匿ライブラリの ID、`declined` は許さないと決めたライブラリの ID |
 | `core.client.set` | `{ key, allowed?, libraries?, secret? }` | 形は `core.clients` と同じ。外したライブラリは `declined` に入る |
 | `core.client.cut` | `{ key }` | 今の接続を切る |
 | `core.client.forget` | `{ key }` | 許可を忘れる |
@@ -284,8 +299,9 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 確かめ（`ask`）の形：
 
 ```json
-{ "id": 3, "kind": "connect", "key": "app:素材管理", "name": "素材管理", "permissions": ["item.read"], "libraries": [{ "id": "<ID>", "name": "素材", "secret": false }] }
+{ "id": 3, "kind": "connect", "key": "app:素材管理", "name": "素材管理", "client": "app", "browser": null, "extension": null, "permissions": ["item.read"], "libraries": [{ "id": "<ID>", "name": "素材", "secret": false }] }
+{ "id": 5, "kind": "permission", "key": "extension:<ID>", "name": "Web クリッパー", "client": "extension", "browser": "Firefox", "extension": "<ID>", "permissions": ["cookie.send"] }
 { "id": 4, "kind": "unlock", "library": { "id": "<ID>", "name": "秘密" }, "by": "素材管理" }
 ```
 
-`connect` の `libraries` は、求められたうち許すかどうかをまだ決めていないもの。許すか断るかを答え、`libraries` に許すライブラリの ID を入れる。`unlock` は `password` と `remember` を付けて答える。窓に届く知らせは、上の表に加えて `ask`・`ask.closed`・`window.open`（`{ section, target? }`）・`popup`・`clients.changed`・`plugins.changed`・`ai.changed`・`settings.changed`。
+`connect` の `libraries` は、求められたうち許すかどうかをまだ決めていないもの。許すか断るかを答え、`libraries` に許すライブラリの ID を入れる。`permission` は `permissions.request` の確かめで、`permissions` はまだ許していない権限。許すか断るかだけを答える。`browser` と `extension` は拡張機能のときだけ入り、窓は「要求元」に出す。`unlock` は `password` と `remember` を付けて答える。窓に届く知らせは、上の表に加えて `ask`・`ask.closed`・`window.open`（`{ section, target? }`）・`popup`・`clients.changed`・`plugins.changed`・`ai.changed`・`settings.changed`。

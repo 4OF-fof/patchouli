@@ -33,6 +33,8 @@ pub struct Param {
     /// CLI で、オプションの名前を付けずに順に渡す
     pub positional: bool,
     pub help: &'static str,
+    /// 渡すときに要る、操作の権限のほかの権限。空なら要らない
+    pub permission: &'static str,
 }
 
 pub struct Op {
@@ -54,6 +56,7 @@ const fn arg(name: &'static str, kind: Kind, help: &'static str) -> Param {
         required: true,
         positional: true,
         help,
+        permission: "",
     }
 }
 
@@ -72,6 +75,7 @@ const fn opt(name: &'static str, flag: &'static str, kind: Kind, help: &'static 
         required: false,
         positional: false,
         help,
+        permission: "",
     }
 }
 
@@ -130,6 +134,33 @@ const USER_AGENT: Param = opt(
     Kind::Str,
     "取得するときに送る User-Agent。指定しなければ Patchouli/<版>",
 );
+const REFERER: Param = opt(
+    "referer",
+    "referer",
+    Kind::Str,
+    "ダウンロードするときに送る Referer（取得元のページの URL）",
+);
+const COOKIE: Param = Param {
+    permission: "cookie.send",
+    ..opt(
+        "cookie",
+        "cookie",
+        Kind::Text,
+        "ダウンロードするときに送る Cookie。ダウンロード元と同じホストにだけ送ります。権限 cookie.send が要ります",
+    )
+};
+const ACCEPT: Param = opt(
+    "accept",
+    "accept",
+    Kind::Str,
+    "ダウンロードするときに送る Accept",
+);
+const DUPLICATE: Param = opt(
+    "duplicate",
+    "duplicate",
+    Kind::Str,
+    "保存先に内容が同じ素材があるときの扱い。both（取り込む。既定）・use（取り込まずに、その素材に tags を追加）・skip（取り込まない）。use と skip で取り込まなかったときは、その素材に duplicate: true を付けて返します",
+);
 const FALLBACK: Param = opt(
     "fallback",
     "fallback",
@@ -148,7 +179,12 @@ const CUSTOM: Param = opt(
     Kind::Json,
     "項目に付ける、この口の名前空間の値。items.update の custom と同じ",
 );
-const UPLOAD: Param = need("upload", "upload", Kind::Str, "uploads.begin が返した ID");
+const UPLOAD: Param = need(
+    "upload",
+    "upload",
+    Kind::Str,
+    "uploads.begin か uploads.fetch が返した ID",
+);
 const PURGE: Param = opt(
     "purgeTrashed",
     "purge-trashed",
@@ -177,6 +213,14 @@ pub const OPS: &[Op] = &[
             Kind::List,
             "ライブラリの ID。指定しなければ、すべてのライブラリ",
         )],
+    },
+    Op {
+        method: "permissions.request",
+        cli: &[],
+        permission: "",
+        reach: Reach::Outside,
+        summary: "権限の追加を求める。まだ許可していない権限があれば、コアの窓で確かめるまで待ちます。この接続に許可された権限を返します",
+        params: &[need("permissions", "permission", Kind::List, "求める権限")],
     },
     Op {
         method: "library.open",
@@ -429,27 +473,13 @@ pub const OPS: &[Op] = &[
             PLACE,
             TAGS,
             PAGE,
-            opt(
-                "referer",
-                "referer",
-                Kind::Str,
-                "ダウンロードするときに送る Referer（取得元のページの URL）",
-            ),
-            opt(
-                "cookie",
-                "cookie",
-                Kind::Text,
-                "ダウンロードするときに送る Cookie。ダウンロード元と同じホストにだけ送ります",
-            ),
+            REFERER,
+            COOKIE,
             USER_AGENT,
-            opt(
-                "accept",
-                "accept",
-                Kind::Str,
-                "ダウンロードするときに送る Accept",
-            ),
+            ACCEPT,
             FALLBACK,
             EXPECT,
+            DUPLICATE,
             CUSTOM,
             PURGE,
         ],
@@ -493,7 +523,7 @@ pub const OPS: &[Op] = &[
                 "upload",
                 "upload",
                 Kind::Str,
-                "data の代わりに、uploads.begin が返した ID。取り込んだら消えます",
+                "data の代わりに、uploads.begin か uploads.fetch が返した ID。取り込んだら消えます",
             ),
             PLACE,
             TAGS,
@@ -519,9 +549,18 @@ pub const OPS: &[Op] = &[
                 "応答の Content-Type。中身から形式が分からないときの拡張子に使います",
             ),
             EXPECT,
+            DUPLICATE,
             CUSTOM,
             PURGE,
         ],
+    },
+    Op {
+        method: "items.duplicates",
+        cli: &[],
+        permission: "item.read",
+        reach: Reach::Library,
+        summary: "uploads で送ったファイルと内容が同じ素材を返す。upload は消しません",
+        params: &[UPLOAD],
     },
     Op {
         method: "uploads.begin",
@@ -560,6 +599,21 @@ pub const OPS: &[Op] = &[
         reach: Reach::Outside,
         summary: "分けて送っているファイルを捨てる",
         params: &[UPLOAD],
+    },
+    Op {
+        method: "uploads.fetch",
+        cli: &[],
+        permission: "asset.create",
+        reach: Reach::Outside,
+        summary: "URL のファイルをダウンロードし、分けて送ったファイルと同じく upload として持つ。items.importUrl と同じ決まりで取得します。返すものには、リダイレクトをたどったあとの URL（final）と、応答の Content-Type（type）・Content-Disposition（disposition）を足します",
+        params: &[
+            arg("url", Kind::Str, "http か https の URL"),
+            PAGE,
+            REFERER,
+            COOKIE,
+            USER_AGENT,
+            ACCEPT,
+        ],
     },
     Op {
         method: "items.replace",

@@ -98,7 +98,7 @@ pub mod code {
 }
 
 /// 許せる権限。「対象.操作」で書く。並びは窓に出す順。
-pub const PERMISSIONS: [&str; 12] = [
+pub const PERMISSIONS: [&str; 13] = [
     "item.read",
     "note.read",
     "asset.read",
@@ -107,11 +107,15 @@ pub const PERMISSIONS: [&str; 12] = [
     "note.create",
     "note.write",
     "asset.create",
+    "cookie.send",
     "asset.write",
     "item.delete",
     "settings.read",
     "settings.write",
 ];
+
+/// hello では求めても許さず、permissions.request でだけ求められる権限。使うときに確かめる。
+pub const ON_REQUEST: [&str; 1] = ["cookie.send"];
 
 pub fn permission_label(p: &str) -> &str {
     match p {
@@ -123,6 +127,7 @@ pub fn permission_label(p: &str) -> &str {
         "note.create" => "ノートを作成",
         "note.write" => "ノートの本文を書き換え",
         "asset.create" => "素材を追加",
+        "cookie.send" => "ブラウザの Cookie でファイルを取得",
         "asset.write" => "素材のファイルを置き換え",
         "item.delete" => "項目・フォルダを削除",
         "settings.read" => "コアの設定を読み取り",

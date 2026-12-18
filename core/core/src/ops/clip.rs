@@ -7,10 +7,12 @@ use std::time::Duration;
 use base64::Engine;
 use serde_json::{Value, json};
 
-use super::{At, Caller, added, base64_of, custom, opt_text, place, text, texts, with};
+use super::{
+    At, Caller, added, base64_of, changed, custom, opt_text, outs, place, text, texts, with,
+};
 use crate::Core;
 use crate::fetch::{self, Fail, Reason};
-use crate::library::{CustomPatch, ItemPatch, StoredItem, shortcut};
+use crate::library::{CustomPatch, ItemPatch, ListDiff, StoredItem, folder, orphan, shortcut};
 use crate::net::{self, Url};
 use crate::sniff::{self, Sniffed};
 use crate::uploads;
@@ -30,6 +32,7 @@ pub(super) fn call(core: &Core, by: Caller, method: &str, p: &Value) -> Result<V
         "items.importData" => import_data(core, cur, by, p),
         "items.importUrl" => import_url(core, cur, by, p),
         "items.addLink" => add_link(core, cur, p),
+        "items.duplicates" => duplicates(cur, by, p),
         _ => Err(format!("操作「{method}」は存在しません").into()),
     }
 }
@@ -38,6 +41,18 @@ pub(super) fn call(core: &Core, by: Caller, method: &str, p: &Value) -> Result<V
 pub(super) fn uploads_call(conn: u64, method: &str, p: &Value) -> Result<Value, Fail> {
     match method {
         "uploads.begin" => Ok(json!({ "upload": uploads::begin(conn)? })),
+        "uploads.fetch" => {
+            let url = net::parse(&text(p, "url")?)?;
+            let (id, got) = uploads::fill(conn, |to| fetch_to(p, &url, to))?;
+            let mut v = json!({ "upload": id, "final": got.final_url });
+            if let Some(t) = got.kind {
+                v["type"] = json!(t);
+            }
+            if let Some(d) = got.disposition {
+                v["disposition"] = json!(d);
+            }
+            Ok(v)
+        }
         "uploads.append" => {
             let id = text(p, "upload")?;
             let offset = p
@@ -78,6 +93,86 @@ fn expects(p: &Value) -> Result<bool, Fail> {
     }
 }
 
+/// 保存先に内容が同じ素材があるときの扱い。
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Duplicate {
+    /// 取り込む
+    Both,
+    /// 取り込まずに、その素材にタグを追加する
+    Use,
+    /// 取り込まない
+    Skip,
+}
+
+fn duplicate_of(p: &Value) -> Result<Duplicate, Fail> {
+    match opt_text(p, "duplicate").as_deref() {
+        None | Some("" | "both") => Ok(Duplicate::Both),
+        Some("use") => Ok(Duplicate::Use),
+        Some("skip") => Ok(Duplicate::Skip),
+        Some(x) => Err(format!(
+            "duplicate は both・use・skip のいずれかを指定してください（指定：{x}）"
+        )
+        .into()),
+    }
+}
+
+/// cur にある、print が同じ 1 つのファイルの素材。新しい順。
+fn same_content(cur: At, print: &str) -> Result<Vec<StoredItem>, Fail> {
+    let rows = with(cur, |l| Ok(l.cache()))?.current_rows()?;
+    let mut found: Vec<StoredItem> = rows
+        .items()
+        .filter(|it| !it.note && !folder::is_item(&it.ext) && it.print.as_deref() == Some(print))
+        .cloned()
+        .collect();
+    found.sort_by(|a, b| b.mtime.total_cmp(&a.mtime));
+    Ok(found)
+}
+
+/// upload と内容が同じ素材。upload は残す。
+fn duplicates(cur: At, by: Caller, p: &Value) -> Result<Value, Fail> {
+    let t = uploads::take(by.conn, &text(p, "upload")?)?;
+    let print = orphan::print(t.path());
+    drop(t);
+    let print = print.ok_or("アップロードしたファイルの読み込みに失敗しました")?;
+    Ok(json!({ "items": outs(&same_content(cur, &print)?) }))
+}
+
+/// 内容が同じ素材に、取り込む項目に付けるはずだったタグを追加する。
+fn tagged(core: &Core, cur: At, it: StoredItem, tags: &[String]) -> Result<StoredItem, Fail> {
+    if tags.is_empty() {
+        return Ok(it);
+    }
+    let patch = ItemPatch {
+        tags: Some(ListDiff {
+            add: tags.to_vec(),
+            remove: vec![],
+        }),
+        ..ItemPatch::default()
+    };
+    let it = with(cur, |l| {
+        l.save_item(&it.id, &patch)?;
+        Ok(l.stored(&it.id)?.unwrap_or(it))
+    })?;
+    changed(core, vec![it.clone()]);
+    Ok(it)
+}
+
+/// 取り込んだ項目。duplicate なら、内容が同じ素材があったため取り込まずに、その素材を返した。
+struct Brought {
+    item: StoredItem,
+    duplicate: bool,
+}
+
+impl Brought {
+    fn outgoing(&self) -> Value {
+        let mut v = self.item.outgoing();
+        if self.duplicate {
+            v["duplicate"] = json!(true);
+        }
+        v
+    }
+}
+
 /// 名前を決める手がかり。
 #[derive(Default)]
 struct Hints {
@@ -95,6 +190,7 @@ struct Hints {
 fn import_data(core: &Core, cur: At, by: Caller, p: &Value) -> Result<Value, Fail> {
     let custom = custom(p, by.space)?;
     let expect = expects(p)?;
+    let duplicate = duplicate_of(p)?;
     let hints = Hints {
         disposition: given(p, "disposition"),
         final_url: given(p, "final"),
@@ -117,6 +213,7 @@ fn import_data(core: &Core, cur: At, by: Caller, p: &Value) -> Result<Value, Fai
         given: opt_text(p, "name"),
         hints,
         expect,
+        duplicate,
         web,
         url,
         mark,
@@ -136,15 +233,23 @@ fn import_data(core: &Core, cur: At, by: Caller, p: &Value) -> Result<Value, Fai
     Ok(it.outgoing())
 }
 
-fn import_url(core: &Core, cur: At, by: Caller, p: &Value) -> Result<Value, Fail> {
-    let url = net::parse(&text(p, "url")?)?;
-    let custom = custom(p, by.space)?;
-    let expect = expects(p)?;
+/// 取ってきたファイルの応答。
+struct Fetched {
+    /// リダイレクトをたどったあとの URL
+    final_url: String,
+    /// Content-Type
+    kind: Option<String>,
+    /// Content-Disposition
+    disposition: Option<String>,
+}
+
+/// url を to に取ってくる。送るヘッダーとページは p から読む。取り直し・同時に取る数・プライベートなアドレスの決まりは fetch に従う。
+fn fetch_to(p: &Value, url: &Url, to: &Path) -> Result<Fetched, Fail> {
     let page = given(p, "page");
     let (referer, cookie) = (given(p, "referer"), given(p, "cookie"));
     let (user_agent, accept) = (given(p, "userAgent"), given(p, "accept"));
     let got = fetch::open(&fetch::Ask {
-        url: &url,
+        url,
         referer: referer.as_deref(),
         cookie: cookie.as_deref(),
         user_agent: user_agent.as_deref(),
@@ -153,34 +258,50 @@ fn import_url(core: &Core, cur: At, by: Caller, p: &Value) -> Result<Value, Fail
         retry: true,
         within: None,
     })?;
-    let final_url = got.url.to_string();
-    let hints = Hints {
-        disposition: got.header("content-disposition"),
-        final_url: Some(final_url.clone()),
-        file: Some(url.to_string()),
-        fallback: given(p, "fallback"),
+    let fetched = Fetched {
+        final_url: got.url.to_string(),
         kind: got.header("content-type"),
+        disposition: got.header("content-disposition"),
     };
+    got.save(to, fetch::LIMIT)?;
+    Ok(fetched)
+}
+
+fn import_url(core: &Core, cur: At, by: Caller, p: &Value) -> Result<Value, Fail> {
+    let url = net::parse(&text(p, "url")?)?;
+    let custom = custom(p, by.space)?;
+    let expect = expects(p)?;
+    let duplicate = duplicate_of(p)?;
+    let page = given(p, "page");
     let dir = crate::store::work_dir(&format!("fetch-{}", uuid::Uuid::new_v4().simple()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let part = dir.join("download.part");
-    let r = got.save(&part, fetch::LIMIT).and_then(|_| {
+    let r = fetch_to(p, &url, &part).and_then(|got| {
+        let hints = Hints {
+            disposition: got.disposition,
+            final_url: Some(got.final_url.clone()),
+            file: Some(url.to_string()),
+            fallback: given(p, "fallback"),
+            kind: got.kind,
+        };
         let b = Bring {
             given: given(p, "name").map(|n| file_safe(&n)),
             hints,
             expect,
+            duplicate,
             web: true,
             url: Some(page.clone().unwrap_or_else(|| url.to_string())),
             mark: Some(Mark {
                 referrer: page,
-                host: Some(final_url.clone()),
+                host: Some(got.final_url.clone()),
             }),
             custom,
         };
-        bring(core, cur, p, Source::File(&part), b)
+        bring(core, cur, p, Source::File(&part), b).map(|it| (it, got.final_url))
     });
     let _ = std::fs::remove_dir_all(&dir);
-    let mut v = r?.outgoing();
+    let (it, final_url) = r?;
+    let mut v = it.outgoing();
     v["final"] = json!(final_url);
     Ok(v)
 }
@@ -226,6 +347,15 @@ impl Source<'_> {
             }
         }
     }
+
+    /// 素材の print と同じ照合用の値。
+    fn print(&self) -> Result<String, Fail> {
+        match self {
+            Source::Bytes(b) => Ok(orphan::print_bytes(b)),
+            Source::File(path) => orphan::print(path)
+                .ok_or_else(|| format!("{}: 読み込みに失敗しました", path.display()).into()),
+        }
+    }
 }
 
 /// インターネットから来た印に書く URL。
@@ -240,6 +370,7 @@ struct Bring {
     given: Option<String>,
     hints: Hints,
     expect: bool,
+    duplicate: Duplicate,
     /// Web から取ってきたもの
     web: bool,
     /// 項目の URL 欄
@@ -248,7 +379,7 @@ struct Bring {
     custom: Option<CustomPatch>,
 }
 
-fn bring(core: &Core, cur: At, p: &Value, src: Source, b: Bring) -> Result<StoredItem, Fail> {
+fn bring(core: &Core, cur: At, p: &Value, src: Source, b: Bring) -> Result<Brought, Fail> {
     let (head, empty) = src.peek()?;
     if empty && (b.web || b.expect) {
         return Err(Fail::new(Reason::Empty, "中身が空のため取り込めません"));
@@ -259,6 +390,18 @@ fn bring(core: &Core, cur: At, p: &Value, src: Source, b: Bring) -> Result<Store
             Reason::NotMedia,
             "画像・音声・動画ではないため取り込めません",
         ));
+    }
+    if b.duplicate != Duplicate::Both
+        && let Some(it) = same_content(cur, &src.print()?)?.into_iter().next()
+    {
+        let item = match b.duplicate {
+            Duplicate::Use => tagged(core, cur, it, &texts(p, "tags"))?,
+            _ => it,
+        };
+        return Ok(Brought {
+            item,
+            duplicate: true,
+        });
     }
     let name = name_of(b.given, &b.hints, sniffed, b.web);
     let at = place(p);
@@ -292,10 +435,11 @@ fn bring(core: &Core, cur: At, p: &Value, src: Source, b: Bring) -> Result<Store
         None => it,
     };
     let items = added(core, cur, vec![it], &texts(p, "tags"), b.url)?;
-    items
-        .into_iter()
-        .next()
-        .ok_or_else(|| "取り込みに失敗しました".into())
+    let item = items.into_iter().next().ok_or("取り込みに失敗しました")?;
+    Ok(Brought {
+        item,
+        duplicate: false,
+    })
 }
 
 /// 作業用のファイルを置く場所へ動かす。別のドライブなどで動かせなければ写す。

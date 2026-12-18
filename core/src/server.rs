@@ -9,8 +9,8 @@ use patchouli_core::Core;
 use patchouli_core::library::api as libraries;
 use patchouli_proto::ops::{self, Reach};
 use patchouli_proto::{
-    ClientKind, HELLO, PERMISSIONS, PROTOCOL, RpcError, STOP, WINDOW_METHODS, WINDOW_SHOW, code,
-    major_of, pipe_name, protocol_text,
+    ClientKind, HELLO, ON_REQUEST, PERMISSIONS, PROTOCOL, RpcError, STOP, WINDOW_METHODS,
+    WINDOW_SHOW, code, major_of, permission_label, pipe_name, protocol_text,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -81,7 +81,7 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
 }
 
 /// 長くかかる操作。同じ接続のほかの要求（archive.stop など）を待たせないよう別のスレッドで動かし、終わったものから答える。
-const APART: [&str; 11] = [
+const APART: [&str; 12] = [
     "archive.entries",
     "archive.extract",
     "archive.thumbnails",
@@ -93,6 +93,7 @@ const APART: [&str; 11] = [
     "links.page",
     "links.thumbnail",
     "search.content",
+    "uploads.fetch",
 ];
 
 fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
@@ -148,6 +149,9 @@ struct Hello {
     name: Option<String>,
     #[serde(default)]
     extension: Option<String>,
+    /// 拡張機能を動かしているブラウザ。拡張機能のホストが入れる
+    #[serde(default)]
+    browser: Option<String>,
     #[serde(default)]
     protocol: Option<String>,
     #[serde(default)]
@@ -200,10 +204,17 @@ fn identify(core: &Core, conn: &Conn, h: &Hello) -> Result<Who, RpcError> {
             ("window".to_owned(), "Patchouli".to_owned())
         }
     };
+    let browser = h
+        .browser
+        .as_deref()
+        .map(str::trim)
+        .filter(|b| !b.is_empty() && h.client == ClientKind::Extension)
+        .map(str::to_owned);
     Ok(Who {
         key,
         name,
         kind: h.client,
+        browser,
     })
 }
 
@@ -268,10 +279,13 @@ fn hello(core: &Core, hub: &Hub, conn: &Conn, p: &Value) -> Result<Value, RpcErr
             ));
         }
     };
-    let permissions = h
+    let permissions: Vec<String> = h
         .permissions
         .clone()
-        .unwrap_or_else(|| PERMISSIONS.iter().map(|s| (*s).to_owned()).collect());
+        .unwrap_or_else(|| PERMISSIONS.iter().map(|s| (*s).to_owned()).collect())
+        .into_iter()
+        .filter(|p| !ON_REQUEST.contains(&p.as_str()))
+        .collect();
     let wanted = match (wanted, &h.library) {
         (Some(mut w), Some(d)) if !w.is_empty() && !w.contains(d) => {
             w.push(d.clone());
@@ -351,13 +365,17 @@ fn dispatch(
         let c = grants::get(&who.key)
             .filter(|c| c.allowed)
             .ok_or_else(|| RpcError::new(code::DENIED, "接続の許可が取り消されました"))?;
-        if !op.permission.is_empty() && !c.permissions.iter().any(|g| g == op.permission) {
+        let lacks = |need: &&str| !need.is_empty() && !c.permissions.iter().any(|g| g == need);
+        let mut needed = std::iter::once(op.permission).chain(
+            op.params
+                .iter()
+                .filter(|x| given(p, x.name))
+                .map(|x| x.permission),
+        );
+        if let Some(need) = needed.find(lacks) {
             return Err(RpcError::new(
                 code::DENIED,
-                format!(
-                    "権限「{}」が許可されていません",
-                    patchouli_proto::permission_label(op.permission)
-                ),
+                format!("権限「{}」が許可されていません", permission_label(need)),
             ));
         }
     }
@@ -393,16 +411,7 @@ fn dispatch(
                 .collect::<Vec<_>>()
         )),
         "libraries.request" => {
-            let wanted = p
-                .get("libraries")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
+            let wanted = strings(p, "libraries");
             let c = grants::get(&who.key).unwrap_or_default();
             grants::grant(core, hub, &who, c.permissions, Some(wanted))
                 .map_err(|e| RpcError::new(code::DENIED, e))?;
@@ -415,18 +424,13 @@ fn dispatch(
                     .collect::<Vec<_>>()
             ))
         }
+        "permissions.request" => {
+            let permissions = grants::request(core, hub, &who, &strings(p, "permissions"))
+                .map_err(|e| RpcError::new(code::DENIED, e))?;
+            Ok(json!({ "permissions": permissions }))
+        }
         "subscribe" => {
-            let events: Vec<String> = p
-                .get("events")
-                .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(Value::as_str)
-                        .map(str::to_owned)
-                        .collect()
-                })
-                .unwrap_or_default();
-            conn.state().subs.extend(events);
+            conn.state().subs.extend(strings(p, "events"));
             Ok(Value::Null)
         }
         "notice.show" => {
@@ -462,6 +466,27 @@ fn dispatch(
         conn.shape(library.as_deref(), &mut v);
         v
     })
+}
+
+fn strings(p: &Value, key: &str) -> Vec<String> {
+    p.get(key)
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// 引数を渡したか。null と空白だけの文字列は渡していないものとする。
+fn given(p: &Value, key: &str) -> bool {
+    match p.get(key) {
+        None | Some(Value::Null) => false,
+        Some(Value::String(s)) => !s.trim().is_empty(),
+        Some(_) => true,
+    }
 }
 
 /// 書き込みと削除。接続ごとの記録に残す。分けて送るファイルはまだライブラリに書かないので残さない。
