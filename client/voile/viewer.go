@@ -266,6 +266,7 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 	if vs.writing() {
 		return vs.stopWriting(ev)
 	}
+	vs.held(ev)
 	if vs.itemKey(ev) {
 		return true
 	}
@@ -301,6 +302,13 @@ func (vs *viewerState) stopWriting(ev ui.KeyEvent) bool {
 	return true
 }
 
+// held は ← → を押しっぱなしにして送っているあいだ、項目を動きなしで入れ替える。動かすと消えていく項目が何枚も透けて重なる。
+func (vs *viewerState) held(ev ui.KeyEvent) {
+	if ev.Repeat && (ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight) {
+		vs.ctx.DisableAnimations()
+	}
+}
+
 // itemKey は出している項目が先に受けるキー。
 func (vs *viewerState) itemKey(ev ui.KeyEvent) bool {
 	return vs.fullKey(ev) || vs.player.key(ev) || vs.zoomKey(ev) || vs.arc != nil && vs.arc.key(ev)
@@ -325,9 +333,9 @@ func (a *App) media(it *Item, vs *viewerState) {
 	if it.Entry == nil && isShortcut(d) {
 		pad = s.Padding(0, vs.pad.x, vs.pad.bottom)
 	}
-	// Exit は置き場所の ChildExit を効かせるためのもの。向きは ChildExit が決める
+	// Exit は置き場所の ChildExit を効かせるためのもの。向きは ChildExit が決める。続けて送っても消えていく項目が重ならないよう、出ていく動きは短くする
 	wrap := ui.Box().Style(absFill, pad, center,
-		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}), enter, s.Exit(s.Opacity(0)))
+		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}), enter, s.Exit(s.Opacity(0)))
 	wrap.Children(func() {
 		switch kindOf(d) {
 		case KindImage:
@@ -379,6 +387,8 @@ func (vs *viewerState) mediaFrame(it *Item, bottom, seen func() float32) func() 
 // mediaBox は frame の枠に項目を置き、一覧のカードとのあいだを飛ばす。eased が真の間は、枠が変わったときもなめらかに動かす。
 func (a *App) mediaBox(it *Item, vs *viewerState, frame func() ui.Rect, eased func() bool, view func()) {
 	fly, glide := a.cellFly(it.ID), a.cellFly(it.ID)
+	// 飛んでいるあいだは着いたときの大きさで 1 度だけ並べて縮めて見せる。途中の大きさで並べ直すと、画像の縁がコマごとに画素へ丸められて震える
+	fly.ScaleContent = true
 	glide.Position, glide.Size = true, true
 	ui.Box().Style(fill).Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Radius(rMd), s.When(vs.bare, s.Radius(0)), s.Overflow(s.Clip), s.Background(cCard),

@@ -198,6 +198,7 @@ func (w *viewerWindow) key(ev ui.KeyEvent) bool {
 	if w.vs.writing() {
 		return w.vs.stopWriting(ev)
 	}
+	w.vs.held(ev)
 	if w.vs.itemKey(ev) {
 		return true
 	}
