@@ -325,8 +325,9 @@ func (a *App) media(it *Item, vs *viewerState) {
 	if it.Entry == nil && isShortcut(d) {
 		pad = s.Padding(0, vs.pad.x, vs.pad.bottom)
 	}
+	// Exit は置き場所の ChildExit を効かせるためのもの。向きは ChildExit が決める
 	wrap := ui.Box().Style(absFill, pad, center,
-		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}), enter)
+		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true}), enter, s.Exit(s.Opacity(0)))
 	wrap.Children(func() {
 		switch kindOf(d) {
 		case KindImage:
