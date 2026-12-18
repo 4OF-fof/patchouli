@@ -185,7 +185,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 | --- | --- | --- |
 | `core.status` | | `{ version, debug, startup, pending }` |
 | `core.quit` | `{ mode }`（`ask`・`wait`・`stop`） | `ask` で処理が残っていれば `{ pending }`（実行中の処理の数）を返して終えない |
-| `core.libraries` | | `[{ id, name, path, secret, open, opening, locked, count, size, lastOpened }]`。`opening` は開いている途中 |
+| `core.libraries` | | `[{ id, name, path, secret, open, opening, locked, count, size, lastOpened }]`。`opening` は開いている途中。`locked` は秘匿ライブラリで、鍵を開いておらずこの PC にも記憶していないもの |
 | `core.library.open` | `{ id }` | |
 | `core.library.close` | `{ id }` | 秘匿ライブラリは鍵も手放す |
 | `core.library.add` | `{ path }` | ライブラリ |

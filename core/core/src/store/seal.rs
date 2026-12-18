@@ -166,15 +166,22 @@ pub fn unlock(root: &Path, password: &str, keep: bool) -> Result<(), String> {
     mount(root, &h, key)
 }
 
+/// 覚えていて、このライブラリに合う鍵。
+fn remembered(root: &Path) -> Option<(Header, x25519::Identity)> {
+    let h = header(root).ok()??;
+    let secret = crate::secret::get_entry(&keyring_user(&h.id))?;
+    let key: x25519::Identity = secret.trim().parse().ok()?;
+    (key.to_public().to_string() == h.recipient).then_some((h, key))
+}
+
+/// 秘匿ライブラリで、鍵を開いておらず、この PC にも覚えていない。開くにはパスワードが要る。
+pub fn locked(root: &Path) -> bool {
+    is_secret(root) && !vault::mounted(root) && remembered(root).is_none()
+}
+
 /// 覚えていた鍵で開く。覚えていなければ false。
 pub fn unlock_remembered(root: &Path) -> Result<bool, String> {
-    let Some(h) = header(root)? else {
-        return Ok(false);
-    };
-    let Some(secret) = crate::secret::get_entry(&keyring_user(&h.id)) else {
-        return Ok(false);
-    };
-    let Ok(key) = secret.trim().parse::<x25519::Identity>() else {
+    let Some((h, key)) = remembered(root) else {
         return Ok(false);
     };
     mount(root, &h, key)?;

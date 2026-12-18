@@ -475,7 +475,7 @@ pub struct KnownLibrary {
     pub open: bool,
     /// 開いている途中
     pub opening: bool,
-    /// 秘匿ライブラリで、鍵を開いていない
+    /// 秘匿ライブラリで、鍵を開いておらず、この PC にも覚えていない
     pub locked: bool,
     pub last_opened: f64,
     /// 最後に数えた項目の数と、フォルダの大きさ（バイト）。まだ数えていなければ None
@@ -511,7 +511,7 @@ fn known_of(core: &Core, k: &settings::KnownEntry) -> KnownLibrary {
         secret,
         open,
         opening: !open && loading().contains(&k.id),
-        locked: secret && !vault::mounted(&k.path),
+        locked: secret && seal::locked(&k.path),
         last_opened: k.opened,
         count: k.count,
         size: k.size,
@@ -546,7 +546,7 @@ pub fn is_open(core: &Core, id: &str) -> bool {
 }
 
 pub fn is_locked(core: &Core, id: &str) -> bool {
-    library_path(core, id).is_ok_and(|p| seal::is_secret(&p) && !vault::mounted(&p))
+    library_path(core, id).is_ok_and(|p| seal::locked(&p))
 }
 
 /// 覚えているものに足す。同じ ID のものがあれば場所を書き換える。
@@ -900,8 +900,7 @@ pub fn reopen_remembered(core: &Core) {
         .map(|k| k.id)
         .collect();
     for l in list.iter().filter(|l| remembered.contains(&l.id)) {
-        if !l.exists || (l.secret && l.locked && !seal::unlock_remembered(&l.path).unwrap_or(false))
-        {
+        if !l.exists || l.locked {
             continue;
         }
         if let Err(e) = open_library(core, &l.id) {
