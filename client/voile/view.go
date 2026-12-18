@@ -229,28 +229,32 @@ func notice(icon *ui.SVG, head, body, action string, fn func()) {
 }
 
 func (a *App) emptyList(of gridOf) {
+	ui.Column().Style(a.paneFill(), center).ContextMenu(a.blankMenu).Children(func() { a.emptyNotice(of) })
+}
+
+func (a *App) emptyNotice(of gridOf) {
 	w := of.where
 	switch {
 	case w.Kind == PlaceTrash && of.query == "":
-		a.message(icTrash, "削除済みの項目はありません", "", "", nil)
+		notice(icTrash, "削除済みの項目はありません", "", "", nil)
 	case w.Kind == PlaceSmart && of.query == "" && a.draft.Peek() != nil:
-		a.message(icSmart, "条件に合う項目がありません", "", "条件の変更を元に戻す", func() { a.draft.Set(nil) })
+		notice(icSmart, "条件に合う項目がありません", "", "条件の変更を元に戻す", func() { a.draft.Set(nil) })
 	case w.Kind == PlaceSmart && of.query == "":
-		a.message(icSmart, "条件に合う項目がありません", "", "条件を編集", a.editSmartHere)
+		notice(icSmart, "条件に合う項目がありません", "", "条件を編集", a.editSmartHere)
 	case w.Kind != PlaceSmart && w.Kind != PlaceTrash && of.filter != nil:
-		a.message(icFilter, "条件に合う項目がありません", "", "フィルタを解除", a.clearFilter)
+		notice(icFilter, "条件に合う項目がありません", "", "フィルタを解除", a.clearFilter)
 	case of.near != nil:
-		a.message(icSpark, "内容が近い項目がありません", "", "", nil)
+		notice(icSpark, "内容が近い項目がありません", "", "", nil)
 	case of.query != "":
-		a.message(icSearch, "一致する項目がありません", "「"+of.query+"」に一致する項目がありません。", "", nil)
+		notice(icSearch, "一致する項目がありません", "「"+of.query+"」に一致する項目がありません。", "", nil)
 	case w.Kind == PlaceUnsorted:
-		a.message(icInbox, "未整理の項目はありません", "フォルダに分類されておらず、タグも付いていない項目がここに表示されます。", "", nil)
+		notice(icInbox, "未整理の項目はありません", "フォルダに分類されておらず、タグも付いていない項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceRecent:
-		a.message(icClock, "最近の項目はありません", "過去 7 日間に追加または更新された項目がここに表示されます。", "", nil)
+		notice(icClock, "最近の項目はありません", "過去 7 日間に追加または更新された項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceFolder:
-		a.message(icFolder, "このフォルダは空です", "ファイルをドラッグして追加できます。", "", nil)
+		notice(icFolder, "このフォルダは空です", "ファイルをドラッグして追加できます。", "", nil)
 	default:
-		a.message(icGrid, "まだ項目がありません", "ファイルをドラッグして追加できます。", "", nil)
+		notice(icGrid, "まだ項目がありません", "ファイルをドラッグして追加できます。", "", nil)
 	}
 }
 
