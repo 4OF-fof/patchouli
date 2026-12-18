@@ -74,7 +74,7 @@ const (
 	rowLeast   = 80
 	rowMost    = 320
 	rowStep    = 30
-	wRowSlider = 160
+	wRowSlider = 100
 	gapGrid    = 8
 	padGrid    = 16
 	// padPanel と padDialog はポップオーバーとダイアログの余白。中で送る一覧は右の余白まで広げ、スクロールバーを面の右端に出す。

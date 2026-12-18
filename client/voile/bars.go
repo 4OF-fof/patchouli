@@ -163,10 +163,29 @@ func (a *App) toolbar() {
 	})
 }
 
-// rowSlider は帯の中央に置く、一覧の行の高さを段ごとに変えるスライダー。カードを並べないページでは薄くする。
+// rowSlider は帯の中央に置く、一覧の行の高さを段ごとに変えるスライダー。両端の − と ＋ は 1 段ずつ変える。カードを並べないページでは薄くする。
 func (a *App) rowSlider() {
-	ui.StepSlider(a.rowHeight, rowLeast, rowMost, rowStep).Label("カードのサイズ").Tooltip("カードのサイズ（Ctrl ＋ / Ctrl −）").
-		Disabled(a.indexShown).Style(s.Width(wRowSlider), s.NoShrink(true), s.Margin(0, 12))
+	const knob, track float32 = 12, 3
+	// span はつまみの中心が動く幅。両端にはつまみの半分の余白を取り、つまみを線の端からはみ出させない
+	const span = wRowSlider - knob
+	at := func() float32 { return span * float32((a.rowHeight.Get()-rowLeast)/(rowMost-rowLeast)) }
+	ui.Row().Style(rowC, s.Gap(2), s.NoShrink(true), s.Margin(0, 12)).Disabled(a.indexShown).Children(func() {
+		rowStepButton(icMinus, "カードを縮小", "Ctrl −", func() { a.zoom(-1) })
+		ui.SliderBase(a.rowHeight, float64(rowLeast), float64(rowMost), ui.SliderOptions{Step: rowStep}).Label("カードのサイズ").
+			Style(s.Width(wRowSlider), s.Height(20), s.Padding(0, knob/2)).Children(func() {
+			line := s.Of(s.Position(s.Absolute), s.Left(knob/2), s.Top((20-track)/2), s.Height(track), s.Radius(track/2))
+			ui.Box().PassThrough(true).Style(line, s.Width(span), s.Background(cFaint))
+			ui.Box().PassThrough(true).Style(line, s.Background(cInk3), s.Dynamic(func() s.Attr { return s.Width(at()) }))
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Top((20-knob)/2), s.Width(knob), s.Height(knob), s.Radius(knob/2),
+				s.Background(cInk), s.Dynamic(func() s.Attr { return s.Left(at()) }))
+		})
+		rowStepButton(icPlus, "カードを拡大", "Ctrl ＋", func() { a.zoom(1) })
+	})
+}
+
+func rowStepButton(icon *ui.SVG, label, key string, run func()) {
+	ui.Box().Style(s.Width(20), s.Height(20), center, s.TextColor(cMuted), pressPart).Label(label).Tooltip(label + "（" + key + "）").OnClick(run).
+		Children(func() { ui.Icon(icon).Style(s.FontSize(12)) })
 }
 
 // headRow は帯の名前と、その後ろに続くもの。of が変わったらまとめてすぐ入れ替え、後ろの文字が長さの違う名前の上を滑らないようにする。
