@@ -413,7 +413,8 @@ func sameShape(a, b float32) bool {
 }
 
 // landing は開いた項目や前後へ送った項目が置き場所に着くまでの時間。着くまでは大きな画像に入れ替えず、動きを止めない。
-var landing = springFly.Spring.Duration
+// ばねの Duration は周期で、そのあともまだ動いているので、止まるまでの時間を使う。
+var landing = springFly.Spring.SettleTime()
 
 // imageView は元の画像を読み、読み終えるまではサムネイルを同じ枠に出す。GIF は置き場所に着いてから動かす。stage は拡大の操作を受ける面。
 func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
