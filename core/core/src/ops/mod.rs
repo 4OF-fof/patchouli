@@ -224,15 +224,7 @@ fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value
         "items.search" | "items.candidates" | "items.match" => crate::rules::call(core, method, p),
         "trash.list" => {
             let query = opt_text(p, "query").unwrap_or_default();
-            let mut list = json!(lib::trash_list(core, &query)?);
-            for t in list.as_array_mut().into_iter().flatten() {
-                if let Some(m) = t.as_object_mut()
-                    && let Some(f) = m.remove("file")
-                {
-                    m.insert("filePath".into(), f);
-                }
-            }
-            Ok(list)
+            Ok(Value::Array(lib::trash_list(core, &query)?))
         }
         "trash.restore" => {
             let items = lib::restore_trashed(core, texts(p, "ids"))?;

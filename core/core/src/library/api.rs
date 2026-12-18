@@ -14,7 +14,7 @@ use crate::background;
 use crate::framed::Raw;
 use crate::library::cache::{self, Cache};
 use crate::library::merge::{Synced, Writer};
-use crate::library::trash::{self, Trashed};
+use crate::library::trash;
 use crate::library::{self, ItemPatch, Library, Place, StoredFolder, StoredItem, import};
 use crate::plugin::api::{dev_places, installed_dir, plugin_home};
 use crate::plugin::{Registry, Runner};
@@ -23,7 +23,9 @@ use crate::session::{Current, Session, cache_dir, next_session, root_of, with, w
 use crate::settings;
 use crate::store::{self, seal, vault};
 use crate::thumb;
-use crate::thumb::api::{make_thumbs, plan_thumbs, spawn_thumbs};
+use crate::thumb::api::{
+    make_thumbs, plan_thumbs, spawn_thumbs, trashed_item, trashed_items,
+};
 
 /// 開いているライブラリのロック。ほかのアプリが同じライブラリを開いて、キャッシュやメタ情報を書き合わないようにする。
 static LOCKED: Mutex<Vec<(PathBuf, std::fs::File)>> = Mutex::new(Vec::new());
@@ -848,11 +850,25 @@ pub fn content_path(
     let at = core
         .opened(lib)
         .ok_or_else(|| format!("ID「{lib}」のライブラリは開かれていません"))?;
-    with_session(at.current(), |s| match kind {
-        Content::File => Ok(Some(s.lib.file(id)?.0.to_owned())),
-        Content::Thumb => Ok(s.lib.stored(id)?.and_then(|it| it.thumb)),
-        Content::StandardThumb => Ok(s.lib.stored(id)?.and_then(|it| it.standard_thumb)),
-    })
+    if matches!(kind, Content::File) {
+        return with_session(at.current(), |s| Ok(Some(s.lib.file(id)?.0.to_owned())));
+    }
+    let (stored, thumbs, plugins, cache) = with_session(at.current(), |s| {
+        Ok((
+            s.lib.stored(id)?,
+            s.thumbs.clone(),
+            Arc::clone(&s.plugins),
+            s.lib.cache(),
+        ))
+    })?;
+    let item = match stored {
+        Some(it) => Some(it),
+        None => trashed_item(&plugins, &thumbs, &cache, id)?,
+    };
+    Ok(item.and_then(|it| match kind {
+        Content::StandardThumb => it.standard_thumb,
+        _ => it.thumb,
+    }))
 }
 
 /// アーカイブ id の中の path のサムネイルの場所。
@@ -1039,17 +1055,30 @@ pub fn delete_items(core: &Core, ids: &[String]) -> Result<(), String> {
     }
 }
 
-/// 削除済みを、削除した日時の新しい順に返す。query があれば、検索バーと同じ当たりで絞る。
-pub fn trash_list(core: &Core, query: &str) -> Result<Vec<Trashed>, String> {
-    let (index, cache, plugins) = with_session(core.current(), |s| {
-        Ok((Arc::clone(&s.search), s.lib.cache(), Arc::clone(&s.plugins)))
+/// 削除済みを、削除した日時の新しい順に口へ出す形で返す。query があれば、検索バーと同じ当たりで絞る。
+pub fn trash_list(core: &Core, query: &str) -> Result<Vec<Value>, String> {
+    let (index, cache, plugins, thumbs) = with_session(core.current(), |s| {
+        Ok((
+            Arc::clone(&s.search),
+            s.lib.cache(),
+            Arc::clone(&s.plugins),
+            s.thumbs.clone(),
+        ))
     })?;
     let mut list = trash::list(&cache)?;
     if !query.trim().is_empty() {
         let hits = search::search_trash(&index, &cache, &plugins, query, &list)?;
         list.retain(|t| hits.contains(&t.id));
     }
-    Ok(list)
+    let shown: HashMap<String, StoredItem> = match trashed_items(&plugins, &thumbs, &cache, &list)
+    {
+        Ok((items, _)) => items.into_iter().map(|it| (it.id.clone(), it)).collect(),
+        Err(e) => {
+            log::warn!("{e}");
+            HashMap::new()
+        }
+    };
+    Ok(list.iter().map(|t| t.outgoing(shown.get(&t.id))).collect())
 }
 
 /// 削除済みから戻し、画面に知らせる。戻せなかったものがあれば、ほかを戻してから失敗にする。

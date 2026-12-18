@@ -74,7 +74,7 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 一覧と引数は `ops.rs` の `OPS`。ライブラリを扱う操作は、どれも params の `library` で対象を決める。開いていないライブラリへの操作は、コアがその操作のあいだだけ裏で開いて行う。裏で開いたものは監視・サムネイル・AI を動かさず、次の起動で開き直すこともない。
 
-`trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, filePath, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。`query` を渡すと、`items.search` と同じ書き方と当たりで絞り、並びは変えない。中身ごと削除したフォルダは、フォルダの名前と場所だけで探す。`trash.restore` と `trash.purge` はこの `id` で受ける。
+`trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, filePath, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。サムネイルは完全に削除するまで残し、作ってあれば項目と同じ欄（`thumb`・`thumbPath`・`standardThumb`・`standardThumbPath`・`waveThumb`・`customThumb`・`fit`・`media`・`width`・`height`）で添える。中身の読み口の `thumb` と `standardThumb` も、削除済みの `id` で読める。削除済みのサムネイルは新しくは作らない。`query` を渡すと、`items.search` と同じ書き方と当たりで絞り、並びは変えない。中身ごと削除したフォルダは、フォルダの名前と場所だけで探す。`trash.restore` と `trash.purge` はこの `id` で受ける。
 
 項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。`removed` はライブラリからなくなった項目の ID で、フォルダの移動などで場所が変わっただけの項目は `items` だけに入る。素材とサムネイルの中身は「中身の読み方」の URL から読む。
 

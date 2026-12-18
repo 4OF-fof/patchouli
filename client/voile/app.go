@@ -1026,7 +1026,11 @@ func (a *App) relist(k listKey) {
 			var out []*Item
 			if k.where.Kind == PlaceTrash {
 				for _, t := range trashed {
-					d := core.Item{ID: t.ID, Name: t.Name, Ext: t.Ext, Note: t.Note, FilePath: t.FilePath}
+					d := core.Item{
+						ID: t.ID, Name: t.Name, Ext: t.Ext, Note: t.Note, FilePath: t.FilePath,
+						Thumb: t.Thumb, ThumbPath: t.ThumbPath, StandardThumb: t.StandardThumb, StandardThumbPath: t.StandardThumbPath,
+						WaveThumb: t.WaveThumb, CustomThumb: t.CustomThumb, Fit: t.Fit, Media: t.Media, Width: t.Width, Height: t.Height,
+					}
 					if t.Folder {
 						d.Media = mediaFolder
 					}

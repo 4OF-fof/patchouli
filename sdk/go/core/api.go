@@ -199,6 +199,18 @@ type Trashed struct {
 	Parent   string `json:"parent"`
 	FilePath string `json:"filePath"`
 	At       string `json:"at"`
+
+	// 作ってあるサムネイル。Item の同じ名前の欄と同じ形で、なければ空
+	Thumb             string       `json:"thumb"`
+	ThumbPath         string       `json:"thumbPath"`
+	StandardThumb     string       `json:"standardThumb"`
+	StandardThumbPath string       `json:"standardThumbPath"`
+	WaveThumb         bool         `json:"waveThumb"`
+	CustomThumb       *CustomThumb `json:"customThumb"`
+	Fit               string       `json:"fit"`
+	Media             string       `json:"media"`
+	Width             int          `json:"width"`
+	Height            int          `json:"height"`
 }
 
 type Notice struct {

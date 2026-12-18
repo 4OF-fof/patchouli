@@ -334,6 +334,19 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
     Ok(c)
 }
 
+/// サムネイルの値を残す ID。ライブラリの項目と削除済みのもの。
+const SHOWN: &str = "SELECT id FROM items UNION SELECT json_extract(j.value, '$.id') FROM trashed, json_each(trashed.list) AS j";
+
+fn put_trashed(c: &Connection, list: &[Trashed]) -> Result<(), String> {
+    let json = serde_json::to_string(list).map_err(|e| e.to_string())?;
+    c.execute(
+        "INSERT OR REPLACE INTO trashed (id, list) VALUES (0, ?1)",
+        [json],
+    )
+    .map(|_| ())
+    .map_err(|e| e.to_string())
+}
+
 fn forget_thumb(c: &Connection, id: &str) -> Result<(), String> {
     for sql in [
         "DELETE FROM thumb_reads WHERE id = ?1",
@@ -665,17 +678,19 @@ impl Cache {
         rows: &[Row],
         folders: &[StoredFolder],
         tag_covers: &Map<String, Value>,
+        trashed: &[Trashed],
     ) -> Result<(), String> {
         self.with("書けない", |c| {
             let tx = c.transaction().map_err(|e| e.to_string())?;
             tx.execute_batch("DELETE FROM items; DELETE FROM folders;")
                 .map_err(|e| e.to_string())?;
             put_rows(&tx, rows)?;
-            tx.execute_batch(
-                "DELETE FROM thumb_reads WHERE id NOT IN (SELECT id FROM items);
-                DELETE FROM thumb_info WHERE id NOT IN (SELECT id FROM items);
-                DELETE FROM results WHERE id NOT IN (SELECT id FROM items);",
-            )
+            put_trashed(&tx, trashed)?;
+            tx.execute_batch(&format!(
+                "DELETE FROM thumb_reads WHERE id NOT IN ({SHOWN});
+                DELETE FROM thumb_info WHERE id NOT IN ({SHOWN});
+                DELETE FROM results WHERE id NOT IN (SELECT id FROM items);"
+            ))
             .map_err(|e| e.to_string())?;
             put_folders(&tx, folders)?;
             put_tag_covers(&tx, tag_covers)?;
@@ -686,6 +701,15 @@ impl Cache {
     }
 
     pub fn update(&self, rows: &[Row], gone: &[PathBuf]) -> Result<(), String> {
+        self.put(rows, gone, true)
+    }
+
+    /// 削除済みにしたものを外す。完全に削除するまでサムネイルを出し、戻したときに作り直さずに済むよう、サムネイルの値は残す。
+    pub fn trash(&self, gone: &[PathBuf]) -> Result<(), String> {
+        self.put(&[], gone, false)
+    }
+
+    fn put(&self, rows: &[Row], gone: &[PathBuf], forget: bool) -> Result<(), String> {
         if rows.is_empty() && gone.is_empty() {
             return Ok(());
         }
@@ -707,7 +731,9 @@ impl Cache {
                 tx.execute("DELETE FROM items WHERE path = ?1", [p.to_string_lossy()])
                     .map_err(|e| e.to_string())?;
                 if let Some(id) = id.as_deref().filter(|id| !kept.contains(id)) {
-                    forget_thumb(&tx, id)?;
+                    if forget {
+                        forget_thumb(&tx, id)?;
+                    }
                     tx.execute("DELETE FROM results WHERE id = ?1", [id])
                         .map_err(|e| e.to_string())?;
                 }
@@ -1025,15 +1051,7 @@ impl Cache {
     }
 
     pub fn put_trashed(&self, list: &[Trashed]) -> Result<(), String> {
-        let json = serde_json::to_string(list).map_err(|e| e.to_string())?;
-        self.with("書けない", |c| {
-            c.execute(
-                "INSERT OR REPLACE INTO trashed (id, list) VALUES (0, ?1)",
-                [json],
-            )
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-        })
+        self.with("書けない", |c| put_trashed(c, list))
     }
 
     pub fn set_thumb(

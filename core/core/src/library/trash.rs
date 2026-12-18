@@ -1,6 +1,7 @@
 //! 削除済み。削除した項目とフォルダは、その場所のまま .meta に削除の印（patchouli-deleted）と日時を書き、OS の隠す属性を付ける。
 //! 印の付いたフォルダの中は読まない。完全に削除するときに OS のごみ箱へ移し、秘匿ライブラリでは直接消す（store::trash）。
 //! 削除済みと同じ名前に置くときは、口の操作ごとに purgeTrashed で受けた扱い（asking）に従う。
+//! サムネイルは完全に削除するまで片付けず、一覧と中身の読み口で出す（thumb::api::trashed_items）。
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -13,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::{
-    ID_KEY, Library, NOTE_EXT, folder, logged, meta_path, name_of, new_id, read_file, read_json,
-    write_json,
+    ID_KEY, Library, NOTE_EXT, StoredItem, folder, logged, meta_path, name_of, new_id, read_file,
+    read_json, write_json,
 };
 use crate::background::{Kind, Policy, Scene};
 use crate::store;
@@ -87,7 +88,50 @@ pub struct Words {
     pub body: Option<String>,
 }
 
+/// 削除済みの 1 件に添える、項目と同じ名前のサムネイルの欄。
+const SHOWN_KEYS: [&str; 10] = [
+    "thumb",
+    "thumbPath",
+    "standardThumb",
+    "standardThumbPath",
+    "waveThumb",
+    "customThumb",
+    "fit",
+    "media",
+    "width",
+    "height",
+];
+
 impl Trashed {
+    /// サムネイルを探すための項目。ふつうのフォルダは項目にならないので None。
+    pub fn item(&self) -> Option<StoredItem> {
+        (!self.folder).then(|| StoredItem {
+            id: self.id.clone(),
+            note: self.note,
+            name: self.name.clone(),
+            ext: self.ext.clone(),
+            file: self.file.clone(),
+            ..StoredItem::default()
+        })
+    }
+
+    /// 口へ出す形。ディスクの場所は filePath に移し、shown があればそのサムネイルを項目と同じ欄で添える。
+    pub fn outgoing(&self, shown: Option<&StoredItem>) -> Value {
+        let mut v = serde_json::to_value(self).unwrap_or_default();
+        if let Some(m) = v.as_object_mut() {
+            m.remove("file");
+            m.insert("filePath".into(), json!(self.file));
+            if let Some(Value::Object(it)) = shown.map(StoredItem::outgoing) {
+                for k in SHOWN_KEYS {
+                    if let Some(x) = it.get(k) {
+                        m.insert(k.into(), x.clone());
+                    }
+                }
+            }
+        }
+        v
+    }
+
     /// 検索で探す値をファイルから読む。読めなければ空にし、名前だけで探せるようにする。
     pub fn words(&self) -> Words {
         match read_file(&self.file, self.note) {
@@ -220,7 +264,7 @@ impl Library {
         let removed = found.iter().map(|t| t.id.clone()).collect();
         let gone: Vec<PathBuf> = found.iter().map(|t| t.file.clone()).collect();
         self.reprint(gone.iter().filter_map(|p| p.parent().map(Path::to_owned)));
-        logged(self.cache.update(&[], &gone));
+        logged(self.cache.trash(&gone));
         self.edit_trashed(|l| l.extend(found));
         (removed, problems)
     }

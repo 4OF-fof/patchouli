@@ -79,7 +79,7 @@ pub fn image_size(path: &Path) -> Option<(u32, u32)> {
     Some(if turned { (h, w) } else { (w, h) })
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredItem {
     pub id: String,
@@ -614,11 +614,12 @@ impl Library {
     }
 
     pub fn opened(&self, scan: Scan) -> Opened {
-        logged(
-            self.cache
-                .replace(&scan.items, &scan.folders, &scan.tag_covers),
-        );
-        logged(self.cache.put_trashed(&scan.trashed));
+        logged(self.cache.replace(
+            &scan.items,
+            &scan.folders,
+            &scan.tag_covers,
+            &scan.trashed,
+        ));
         Opened {
             root: self.root.clone(),
             items: scan.items.into_iter().map(|r| r.item).collect(),

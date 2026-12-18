@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::Core;
 use crate::background;
 use crate::library::cache::Cache;
+use crate::library::trash::{self, Trashed};
 use crate::library::{Changes, CustomThumb, StoredItem, content_version, shortcut};
 use crate::link;
 use crate::plugin::{By, Fit, Media, Part, Reads, Registry, Runner};
@@ -70,25 +71,111 @@ impl Stats {
     }
 }
 
+/// サムネイルの場所を決めるのに使う、写しに残した値と利用者が設定したサムネイル。
+struct Known {
+    reads: HashMap<String, Reads>,
+    infos: HashMap<String, thumb::Info>,
+    customs: custom::Names,
+}
+
+impl Known {
+    /// 前に読んだ値が分からないと場所を決められないので、読めなければ Err にする。
+    fn all(cache: &Cache) -> Result<Known, String> {
+        let reads = cache.thumb_reads()?;
+        let infos = cache.thumb_infos().unwrap_or_else(|e| {
+            log::warn!("{e}");
+            HashMap::new()
+        });
+        Ok(Known {
+            reads,
+            infos,
+            customs: custom::Names::read(cache.library_root()),
+        })
+    }
+
+    fn of<'a>(cache: &Cache, ids: impl IntoIterator<Item = &'a str>) -> Result<Known, String> {
+        let (mut reads, mut infos) = (HashMap::new(), HashMap::new());
+        for id in ids {
+            if let Some(r) = cache.thumb_read(id)? {
+                reads.insert(id.to_owned(), r);
+            }
+            match cache.thumb_info(id) {
+                Ok(Some(i)) => {
+                    infos.insert(id.to_owned(), i);
+                }
+                Ok(None) => {}
+                Err(e) => log::warn!("{e}"),
+            }
+        }
+        Ok(Known {
+            reads,
+            infos,
+            customs: custom::Names::read(cache.library_root()),
+        })
+    }
+}
+
 pub fn plan_thumbs<'a>(
     plugins: &Registry,
     thumbs: &Path,
     cache: &Cache,
     items: impl IntoIterator<Item = &'a mut StoredItem>,
 ) -> (Vec<thumb::Job>, Vec<PathBuf>, bool) {
-    let reads = match cache.thumb_reads() {
-        Ok(reads) => reads,
-        // 前に読んだ値が分からないと場所を決められないので、写しにある場所のまま、作りも片付けもしない
+    let known = match Known::all(cache) {
+        Ok(known) => known,
+        // 写しにある場所のまま、作りも片付けもしない
         Err(e) => {
             log::warn!("{e}");
             return (Vec::new(), Vec::new(), false);
         }
     };
-    let infos = cache.thumb_infos().unwrap_or_else(|e| {
-        log::warn!("{e}");
-        HashMap::new()
-    });
-    let customs = custom::Names::read(cache.library_root());
+    let planned = look(plugins, thumbs, &known, items);
+    for j in planned.0.iter().filter(|j| j.work == thumb::Work::Thumbnail) {
+        thumb::start_making(&j.src);
+    }
+    planned
+}
+
+/// 削除済みの項目に、作ってあるサムネイルを添える。完全に削除するまで片付けずに出し、新しくは作らない。
+/// ふつうのフォルダは除く。2 つめはサムネイルの場所で、片付けるときに残すもの。
+pub fn trashed_items(
+    plugins: &Registry,
+    thumbs: &Path,
+    cache: &Cache,
+    list: &[Trashed],
+) -> Result<(Vec<StoredItem>, Vec<PathBuf>), String> {
+    let mut items: Vec<StoredItem> = list.iter().filter_map(Trashed::item).collect();
+    let known = Known::of(cache, items.iter().map(|it| it.id.as_str()))?;
+    let (_, current, _) = look(plugins, thumbs, &known, &mut items);
+    Ok((items, current))
+}
+
+/// 削除済みの id の項目に、作ってあるサムネイルを添えたもの。
+pub fn trashed_item(
+    plugins: &Registry,
+    thumbs: &Path,
+    cache: &Cache,
+    id: &str,
+) -> Result<Option<StoredItem>, String> {
+    let found: Vec<Trashed> = trash::list(cache)?
+        .into_iter()
+        .filter(|t| t.id == id)
+        .collect();
+    Ok(trashed_items(plugins, thumbs, cache, &found)?.0.pop())
+}
+
+/// 項目のサムネイルを探して入れ、ないものを作る仕事を返す。2 つめはいまのサムネイルの場所、3 つめはすべての場所を決められたか。
+fn look<'a>(
+    plugins: &Registry,
+    thumbs: &Path,
+    known: &Known,
+    items: impl IntoIterator<Item = &'a mut StoredItem>,
+) -> (Vec<thumb::Job>, Vec<PathBuf>, bool) {
+    let Known {
+        reads,
+        infos,
+        customs,
+    } = known;
     let mut made = Present::default();
     let mut stats = Stats::default();
     let mut jobs = Vec::new();
@@ -161,7 +248,6 @@ pub fn plan_thumbs<'a>(
         if it.thumb.is_none() && link {
             jobs.push(job(thumb::Work::Link));
         } else if (it.thumb.is_none() || ask) && by == Some(By::Wasm) {
-            thumb::start_making(&it.file);
             jobs.push(job(thumb::Work::Thumbnail));
         }
         if waves && thumb::wave_path_of(thumbs, &it.id, &src).is_some_and(|p| !made.has(&p)) {
@@ -390,12 +476,26 @@ pub fn spawn_thumbs(
     plugins: &Arc<Registry>,
     cache: &Arc<Cache>,
     thumbs: &Path,
-    (jobs, current, _): (Vec<thumb::Job>, Vec<PathBuf>, bool),
+    (jobs, mut current, _): (Vec<thumb::Job>, Vec<PathBuf>, bool),
     all_found: bool,
     since: std::time::SystemTime,
 ) {
     let dir = thumbs.to_owned();
+    let (p, c) = (Arc::clone(plugins), Arc::clone(cache));
     background::spawn(core, &thumb::WORK, move || {
+        let trashed =
+            trash::list(&c).and_then(|list| trashed_items(&p, &dir, &c, &list).map(|t| t.1));
+        // 削除済みのものが分からなければ、ライブラリにないものは片付けない
+        let all_found = match trashed {
+            Ok(t) => {
+                current.extend(t);
+                all_found
+            }
+            Err(e) => {
+                log::warn!("{e}");
+                false
+            }
+        };
         thumb::prune(&dir, &current, all_found, since);
     });
     make_thumbs(core, plugins, cache, jobs);
