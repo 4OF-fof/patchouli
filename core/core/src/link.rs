@@ -142,6 +142,8 @@ fn icon_bytes(src: &str) -> Option<Vec<u8>> {
 }
 
 fn decode_image(b: &[u8]) -> Option<DynamicImage> {
+    let s = imagesize::blob_size(b).ok()?;
+    thumb::check_size(s.width as u64, s.height as u64).ok()?;
     ImageReader::new(Cursor::new(b))
         .with_guessed_format()
         .ok()?

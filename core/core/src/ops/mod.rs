@@ -1,9 +1,10 @@
 //! ライブラリを操作する口。画面から操作したときと同じようにサムネイルを用意し、画面に変わったものを知らせる。
 
+mod clip;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use base64::Engine;
 use serde_json::{Map, Value, json};
@@ -16,17 +17,12 @@ use crate::library::merge::Writer;
 use crate::library::trash;
 use crate::library::{
     Changes, CustomPatch, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder,
-    shortcut,
 };
-use crate::net::{self, Url};
 use crate::plugin::api::call;
 use crate::session::{self, Current, Session};
 use crate::thumb::api::{make_thumbs, plan_thumbs};
 use crate::{Core, settings};
 use patchouli_proto::{CUSTOM_KEY, RpcError, code};
-
-const DOWNLOAD_LIMIT: u64 = 2 << 30;
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
 
 /// 操作するライブラリ。途中でほかのライブラリに切り替わったら、そちらには触らずに失敗する。
 #[derive(Clone, Copy)]
@@ -91,6 +87,9 @@ pub fn run(
                     .map(|()| Value::Null)
                     .map_err(failed)
             }
+            m if m.starts_with("uploads.") => {
+                clip::uploads_call(by.conn, m, p).map_err(RpcError::from)
+            }
             _ => Err(RpcError::new(
                 code::NOT_FOUND,
                 format!("操作「{method}」は存在しません"),
@@ -126,19 +125,27 @@ pub fn run(
             },
             Failed::Other(e) => failed(e),
         }),
-        _ => {
-            let purge = p.get("purgeTrashed").and_then(Value::as_bool) == Some(true);
-            let (r, names) = trash::asking(purge, || library_op(&at, by.space, method, p));
-            match r {
-                Err(e) if !names.is_empty() => Err(RpcError {
-                    code: code::CONFIRM,
-                    message: e,
-                    data: Some(json!({ "kind": "trashed", "names": names })),
-                }),
-                r => r.map_err(failed),
-            }
+        "items.importData" | "items.importUrl" | "items.addLink" => {
+            confirming(p, || clip::call(&at, by, method, p).map_err(RpcError::from))
         }
+        _ => confirming(p, || library_op(&at, by.space, method, p).map_err(failed)),
     }
+}
+
+/// 削除済みと同じ名前に置こうとして止めたら、確かめを求める失敗にする。
+fn confirming(p: &Value, f: impl FnOnce() -> Result<Value, RpcError>) -> Result<Value, RpcError> {
+    let purge = p.get("purgeTrashed").and_then(Value::as_bool) == Some(true);
+    let (r, names) = trash::asking(purge, f);
+    r.map_err(|e| {
+        if names.is_empty() {
+            return e;
+        }
+        RpcError {
+            code: code::CONFIRM,
+            message: e.message,
+            data: Some(json!({ "kind": "trashed", "names": names })),
+        }
+    })
 }
 
 /// p の ids。空なら失敗にする。
@@ -415,12 +422,6 @@ fn exec(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value, Stri
         "tags.list" => tags(cur),
         "search.content" => search_content(core, cur, p),
         "items.import" => import(core, cur, p),
-        "items.importUrl" => import_url(core, cur, p),
-        "items.addLink" => add_link(core, cur, p),
-        "items.importData" => {
-            let data = base64_of(p)?;
-            import_bytes(core, cur, p, &text(p, "name")?, &data, opt_text(p, "url"))
-        }
         "items.replace" => replace(core, cur, p),
         "items.setTags" => set_tags(core, cur, p),
         "notes.create" => create_note(core, cur, p),
@@ -980,153 +981,6 @@ fn import(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
         "failed": r.failed,
         "canceled": r.canceled,
     }))
-}
-
-fn import_bytes(
-    core: &Core,
-    cur: At,
-    p: &Value,
-    name: &str,
-    bytes: &[u8],
-    url: Option<String>,
-) -> Result<Value, String> {
-    let at = place(p);
-    let it = with(cur, |l| l.import_data(name, bytes, &at))?;
-    let items = added(core, cur, vec![it], &texts(p, "tags"), url)?;
-    items
-        .first()
-        .map(|it| it.outgoing())
-        .ok_or_else(|| "取り込みに失敗しました".into())
-}
-
-/// URL などから作ったファイル名を、規則でファイル名に使える形にする。隠しファイルにならないよう先頭の . を外し、長さを 120 文字までにする。
-fn file_safe(name: &str) -> String {
-    let s = patchouli_rules::note::file_safe(name);
-    let s = s.trim_start_matches('.');
-    patchouli_rules::note::file_safe(&s.chars().take(120).collect::<String>())
-}
-
-fn ext_of_type(kind: &str) -> Option<&'static str> {
-    let kind = kind.split(';').next()?.trim().to_ascii_lowercase();
-    Some(match kind.as_str() {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/gif" => "gif",
-        "image/webp" => "webp",
-        "image/avif" => "avif",
-        "image/heic" => "heic",
-        "image/tiff" => "tiff",
-        "image/bmp" => "bmp",
-        "image/svg+xml" => "svg",
-        "video/mp4" => "mp4",
-        "video/webm" => "webm",
-        "video/quicktime" => "mov",
-        "audio/mpeg" => "mp3",
-        "audio/wav" | "audio/x-wav" => "wav",
-        "audio/ogg" => "ogg",
-        "audio/flac" => "flac",
-        "application/pdf" => "pdf",
-        "text/plain" => "txt",
-        _ => return None,
-    })
-}
-
-fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%'
-            && let Some(v) = s
-                .get(i + 1..i + 3)
-                .and_then(|h| u8::from_str_radix(h, 16).ok())
-        {
-            out.push(v);
-            i += 3;
-            continue;
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn import_url(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
-    let url = net::parse(&text(p, "url")?)?;
-    let referer = opt_text(p, "referer").filter(|r| !r.is_empty());
-    let cookie = opt_text(p, "cookie").filter(|c| !c.is_empty());
-    let sent = net::Sent {
-        referer: referer.as_deref(),
-        cookie: cookie.as_deref(),
-    };
-    let (head, body) = net::get_within(&url, |_| Ok(()), &sent, DOWNLOAD_LIMIT, DOWNLOAD_TIMEOUT)?;
-    if !(200..300).contains(&head.status) {
-        return Err(format!("{url}: 取得に失敗しました（{}）", head.status));
-    }
-    let from_url = || {
-        Url::parse(&head.url)
-            .ok()
-            .and_then(|u| {
-                u.path_segments()
-                    .and_then(|mut s| s.next_back().map(percent_decode))
-            })
-            .filter(|n| !n.is_empty())
-    };
-    let base = file_safe(
-        &opt_text(p, "name")
-            .or_else(from_url)
-            .unwrap_or_else(|| "download".into()),
-    );
-    let has_ext = std::path::Path::new(&base)
-        .extension()
-        .is_some_and(|e| !e.is_empty());
-    let name = match head.kind.as_deref().and_then(ext_of_type) {
-        Some(ext) if !has_ext => format!("{base}.{ext}"),
-        _ => base,
-    };
-    import_bytes(core, cur, p, &name, &body, Some(url.to_string()))
-}
-
-fn decode_entities(s: &str) -> String {
-    s.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-}
-
-fn page_title(url: &Url) -> Option<String> {
-    let (head, body) = net::get(url, |_| Ok(())).ok()?;
-    if !(200..300).contains(&head.status) {
-        return None;
-    }
-    let html = String::from_utf8_lossy(&body);
-    let lower = html.to_ascii_lowercase();
-    let start = lower.find("<title")?;
-    let open = start + lower[start..].find('>')? + 1;
-    let close = open + lower[open..].find("</title")?;
-    let t = decode_entities(html[open..close].trim());
-    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!t.is_empty()).then_some(t)
-}
-
-fn add_link(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
-    let url = net::parse(&text(p, "url")?)?;
-    let name = opt_text(p, "name")
-        .or_else(|| page_title(&url))
-        .unwrap_or_else(|| url.host_str().unwrap_or("link").to_owned());
-    let name = file_safe(&name);
-    let body = shortcut::content(url.as_str());
-    import_bytes(
-        core,
-        cur,
-        p,
-        &format!("{name}.{}", shortcut::EXT),
-        body.as_bytes(),
-        None,
-    )
 }
 
 fn create_note(core: &Core, cur: At, p: &Value) -> Result<Value, String> {

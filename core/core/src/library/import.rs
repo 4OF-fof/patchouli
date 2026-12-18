@@ -575,6 +575,16 @@ impl Library {
         bytes: &[u8],
         place: &Place,
     ) -> Result<StoredItem, String> {
+        self.import_with(file_name, place, |to| store::write(to, bytes))
+    }
+
+    /// file_name の名前で、置く場所を write で書いて取り込む。
+    pub fn import_with(
+        &mut self,
+        file_name: &str,
+        place: &Place,
+        write: impl FnOnce(&Path) -> std::io::Result<()>,
+    ) -> Result<StoredItem, String> {
         let file_name = Path::new(file_name)
             .file_name()
             .and_then(|n| n.to_str())
@@ -582,8 +592,7 @@ impl Library {
             .ok_or_else(|| format!("「{file_name}」はファイル名として使用できません"))?;
         let (dir, folder) = self.place_dir(place)?;
         let at = Place { folder };
-        let (item, problems) =
-            self.put_in(file_name, &dir, &at, None, |to| store::write(to, bytes))?;
+        let (item, problems) = self.put_in(file_name, &dir, &at, None, write)?;
         self.reprint([dir]);
         item.ok_or_else(|| {
             problems

@@ -61,7 +61,7 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 | -32700 | JSON を読めない |
 | -32600 | 要求の形が違う |
 | -32601 | 操作がない |
-| -32000 | 失敗 |
+| -32000 | 失敗。取り込みの操作では `data` に理由が入ることがある（「Web からの取り込み」） |
 | -32001 | 権限がない |
 | -32002 | 口のメジャーの版が違う |
 | -32003 | 確かめが要る。`data` に中身が入る |
@@ -105,7 +105,7 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.decoded` は素材を元の大きさの PNG にする。形式を受け持つプラグインの `view` を使い、なければ画像を本体と OS の機能で読む。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
-1 つの接続の要求は送った順に処理して答える。`archive.entries`・`archive.extract`・`archive.thumbnails`・`items.decoded`・`items.export`・`links.page`・`links.thumbnail` は長くかかるので裏で動かし、あとの要求より答えが遅れることがある。
+1 つの接続の要求は送った順に処理して答える。`archive.entries`・`archive.extract`・`archive.thumbnails`・`items.addLink`・`items.decoded`・`items.export`・`items.importData`・`items.importUrl`・`links.page`・`links.thumbnail` は長くかかるので裏で動かし、あとの要求より答えが遅れることがある。
 
 `archive.entries` は `{ path, size, encrypted, unnamed?, executable }` の一覧を、`archive.extract` は `{ id, filePath }` を返す。`encrypted` のものを取り出すには `password` が要る。目次も暗号化したアーカイブは `archive.entries` から要る。`archive.thumbnails` は `password` がなければ `encrypted` のものを飛ばす。パスワードを使って取り出したものは、ライブラリを閉じるときとコアを終えるときに消す。
 
@@ -139,6 +139,59 @@ Go のアプリは `sdk/go/note` を使う。つなぎ直し・送る順番・�
 | `<プラグイン ID>:<行の見出し>` | プラグインの詳細欄の行の値 |
 
 `search.content`（`{ query, ids?, limit? }`）は内容が `query` に近い項目を近い順に返す。項目には `score` と、動画と音声では当たった区間の始まり `at`（秒）が付く。`ids` を渡すとその項目の中だけから探す。AI モデルが止まっていれば起動を待ってから答え、待つあいだも同じ接続のほかの要求に答える。AI 機能か AI 検索が無効なら失敗する。`search.near`（`{ id, limit? }`）は `id` の項目に内容が近い項目の `{ id, score }` を 6 件まで返し、無効なら空を返す。
+
+### Web からの取り込み
+
+`items.importData` は `data`（Base64）か `upload` のどちらか 1 つで中身を受け取る。大きなファイルは `uploads` で分けて送ってから `upload` を渡す。
+
+| 操作 | params | 返すもの |
+| --- | --- | --- |
+| `uploads.begin` | | `{ upload }` |
+| `uploads.append` | `{ upload, offset, data }`。`data` は Base64 で、1 回 8 MiB（デコード後）まで。`offset` が今の大きさと違えば失敗する | `{ size }` |
+| `uploads.cancel` | `{ upload }` | |
+
+`upload` は接続ごとに持ち、取り込んだとき・接続が切れたとき・10 分 `append` がないときに捨てる。取り込みに失敗したときは残る。合計は 2 GiB まで。権限は `asset.create`。
+
+`items.importData` と `items.importUrl` に足せる引数：
+
+| 引数 | 中身 |
+| --- | --- |
+| `name` | 省くと、`disposition`（RFC 6266 の `filename*` を優先）・`final` の最後の部分・`file` の最後の部分・`fallback`・`download` の順に決める。`items.importUrl` では応答の Content-Disposition・リダイレクト後の URL・`url` を使う |
+| `disposition`・`final`・`file`・`type` | `items.importData` だけ。応答の Content-Disposition・リダイレクト後の URL・求めたファイルの URL・応答の Content-Type |
+| `fallback` | ほかに手がかりがないときの名前 |
+| `expect` | `image`・`audio`・`video`。中身が HTML・JSON・SVG 以外の XML・ただの文字なら `notMedia` で失敗する |
+| `custom` | 呼んだ口の名前空間に書く値。`items.update` の `custom` と同じ |
+| `url` | 項目の URL 欄。`items.importUrl` では取得するファイルの URL |
+| `page` | `items.importUrl` と `items.addLink` だけ。取得元のページの URL |
+| `userAgent`・`accept` | `items.importUrl` だけ（`userAgent` は `items.addLink` も）。送るヘッダー。User-Agent は省くと `Patchouli/<版>` |
+
+拡張子は中身の先頭のバイトで決める。形式が分かれば拡張子をその形式に直し（`a.jpg` の中身が WebP なら `a.webp`）、分からず拡張子もなければ `type` から付ける。Web からのもの（`upload`・`file`・`final`・`url` のどれかがあるものと `items.importUrl`）は `.url` にせず、空なら `empty` で失敗する。`expect` があるときも、空なら `empty` で失敗する。名前から作るときは、使えない文字と制御文字を `_` にし、Windows の予約名には前に `_` を足す。
+
+Windows では、文書・アーカイブ・実行形式（`pdf`・`docx`・`zip`・`exe` など）を `file` か `url` 付きで取り込むと、ファイルに `Zone.Identifier`（`ZoneId=3`・`ReferrerUrl`・`HostUrl`）を付ける。`items.importUrl` では `ReferrerUrl` が `page`、`HostUrl` がリダイレクト後の URL。秘匿ライブラリでは付けない。
+
+`items.importUrl` は本文を作業用のフォルダに書いてから取り込み、項目に `final`（リダイレクト後の URL）を足して返す。項目の URL 欄は `page` があれば `page`、なければ `url`。
+
+- 接続 30 秒・応答のヘッダーまで 60 秒・本文の無通信 60 秒で打ち切る。Content-Length より短ければ `truncated` で失敗する。
+- 接続の失敗と 408・429・500・502・503・504 は 3 回まで取り直す。間は 1〜30 秒で、`Retry-After` があれば従う。`Retry-After` が 120 秒を超えれば待たずに `rateLimited` で失敗する。429 で `Retry-After` がなければ 60 秒待ち、待つあいだはそのホストへのほかの取得も止める。
+- 同じホストへは 2 本・全体で 4 本まで同時に取り、超えた分は待たせる。
+- `page` のホストがプライベートなアドレスでなければ、最初の URL とリダイレクト先がループバック・プライベート・リンクローカル・CGNAT・ユニークローカル・未指定・マルチキャスト・ブロードキャスト（IPv4 射影を含む）に解決されたら `blocked` で断る。`page` がなければ確かめない。`items.addLink` は題名を取りに行くときに同じ確かめをする。
+
+失敗は -32000 に `data: { reason, status?, retryAfter? }` を付ける。理由が決まらない失敗（引数の誤りなど）には `data` を付けない。
+
+| `reason` | 意味 |
+| --- | --- |
+| `http` | そのほかの HTTP の失敗。`status` 付き |
+| `unauthorized` | 401・403（チャレンジでないもの） |
+| `challenge` | ボット対策のチャレンジ（`cf-mitigated: challenge`、Cloudflare・Akamai・DataDome・PerimeterX などの印のある 403・429・503） |
+| `notFound` | 404・410 |
+| `rateLimited` | 429 か、`Retry-After` が長すぎる。`retryAfter` は秒 |
+| `tooLarge` | 2 GiB か、`uploads.append` の 1 回分を超えた |
+| `notMedia` | `expect` に合わない中身 |
+| `empty` | 中身が空 |
+| `truncated` | 本文が途中で切れた |
+| `timeout` | 時間内に応答がない |
+| `network` | 接続できない |
+| `blocked` | プライベートなアドレスに行こうとした |
 
 ## 中身の読み方
 

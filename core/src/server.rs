@@ -67,6 +67,7 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
                                     }
                                     patchouli_core::notes::leave_all(&core, conn.id);
                                     patchouli_core::priority::forget(conn.id);
+                                    patchouli_core::uploads::forget(conn.id);
                                 });
                     }
                     Err(e) => {
@@ -79,13 +80,16 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 長くかかる読み取り。同じ接続のほかの要求（archive.stop など）を待たせないよう別のスレッドで動かし、終わったものから答える。
-const APART: [&str; 8] = [
+/// 長くかかる操作。同じ接続のほかの要求（archive.stop など）を待たせないよう別のスレッドで動かし、終わったものから答える。
+const APART: [&str; 11] = [
     "archive.entries",
     "archive.extract",
     "archive.thumbnails",
+    "items.addLink",
     "items.decoded",
     "items.export",
+    "items.importData",
+    "items.importUrl",
     "links.page",
     "links.thumbnail",
     "search.content",
@@ -460,11 +464,12 @@ fn dispatch(
     })
 }
 
-/// 書き込みと削除。接続ごとの記録に残す。
+/// 書き込みと削除。接続ごとの記録に残す。分けて送るファイルはまだライブラリに書かないので残さない。
 fn is_change(op: &ops::Op) -> bool {
-    [".write", ".create", ".delete"]
-        .iter()
-        .any(|x| op.permission.ends_with(x))
+    !op.method.starts_with("uploads.")
+        && [".write", ".create", ".delete"]
+            .iter()
+            .any(|x| op.permission.ends_with(x))
 }
 
 /// 開いていなければ、操作のあいだだけ裏で開く。閉じている秘匿ライブラリは、コアの窓で解除を頼む。

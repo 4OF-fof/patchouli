@@ -118,6 +118,37 @@ const URL: Param = opt(
     Kind::Str,
     "項目に記録する URL（取得元のページなど）",
 );
+const PAGE: Param = opt(
+    "page",
+    "page",
+    Kind::Str,
+    "取得元のページの URL。ページがプライベートなアドレスでなければ、プライベートなアドレス（ループバック・LAN など）からは取得しません",
+);
+const USER_AGENT: Param = opt(
+    "userAgent",
+    "user-agent",
+    Kind::Str,
+    "取得するときに送る User-Agent。指定しなければ Patchouli/<版>",
+);
+const FALLBACK: Param = opt(
+    "fallback",
+    "fallback",
+    Kind::Str,
+    "名前の手がかりがほかにないときの名前",
+);
+const EXPECT: Param = opt(
+    "expect",
+    "expect",
+    Kind::Str,
+    "image・audio・video。中身が HTML・JSON・SVG 以外の XML・ただの文字なら取り込まずに失敗します",
+);
+const CUSTOM: Param = opt(
+    "custom",
+    "custom",
+    Kind::Json,
+    "項目に付ける、この口の名前空間の値。items.update の custom と同じ",
+);
+const UPLOAD: Param = need("upload", "upload", Kind::Str, "uploads.begin が返した ID");
 const PURGE: Param = opt(
     "purgeTrashed",
     "purge-trashed",
@@ -386,17 +417,18 @@ pub const OPS: &[Op] = &[
         cli: &["import-url"],
         permission: "asset.create",
         reach: Reach::Library,
-        summary: "URL のファイル（画像など）をダウンロードして取り込み。項目の URL には、ダウンロード元を記録します",
+        summary: "URL のファイル（画像など）をダウンロードして取り込み。項目の URL には、page か、なければダウンロード元を記録します。返す項目には、リダイレクトをたどったあとの URL（final）を足します",
         params: &[
             arg("url", Kind::Str, "http か https の URL"),
             opt(
                 "name",
                 "name",
                 Kind::Str,
-                "ファイル名。拡張子がなければ、ダウンロードした形式から付けます",
+                "ファイル名。指定しなければ、応答の Content-Disposition・リダイレクト後の URL・url・fallback の順に決めます。拡張子は中身の形式に合わせます",
             ),
             PLACE,
             TAGS,
+            PAGE,
             opt(
                 "referer",
                 "referer",
@@ -409,6 +441,16 @@ pub const OPS: &[Op] = &[
                 Kind::Text,
                 "ダウンロードするときに送る Cookie。ダウンロード元と同じホストにだけ送ります",
             ),
+            USER_AGENT,
+            opt(
+                "accept",
+                "accept",
+                Kind::Str,
+                "ダウンロードするときに送る Accept",
+            ),
+            FALLBACK,
+            EXPECT,
+            CUSTOM,
             PURGE,
         ],
     },
@@ -428,6 +470,8 @@ pub const OPS: &[Op] = &[
             ),
             PLACE,
             TAGS,
+            PAGE,
+            USER_AGENT,
             PURGE,
         ],
     },
@@ -436,15 +480,86 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "asset.create",
         reach: Reach::Library,
-        summary: "Base64 で受け取ったファイルを取り込み",
+        summary: "Base64 か、uploads で分けて送ったファイルを取り込み。拡張子は中身の形式に合わせます",
         params: &[
-            need("name", "name", Kind::Str, "拡張子付きのファイル名"),
-            need("data", "data", Kind::Text, "ファイルの中身（Base64）"),
+            opt(
+                "name",
+                "name",
+                Kind::Str,
+                "拡張子付きのファイル名。指定しなければ、disposition・final・file・fallback の順に決めます",
+            ),
+            opt("data", "data", Kind::Text, "ファイルの中身（Base64）"),
+            opt(
+                "upload",
+                "upload",
+                Kind::Str,
+                "data の代わりに、uploads.begin が返した ID。取り込んだら消えます",
+            ),
             PLACE,
             TAGS,
             URL,
+            opt(
+                "disposition",
+                "disposition",
+                Kind::Str,
+                "応答の Content-Disposition の値",
+            ),
+            opt(
+                "final",
+                "final",
+                Kind::Str,
+                "リダイレクトをたどったあとのファイルの URL",
+            ),
+            opt("file", "file", Kind::Str, "求めたファイルの URL"),
+            FALLBACK,
+            opt(
+                "type",
+                "type",
+                Kind::Str,
+                "応答の Content-Type。中身から形式が分からないときの拡張子に使います",
+            ),
+            EXPECT,
+            CUSTOM,
             PURGE,
         ],
+    },
+    Op {
+        method: "uploads.begin",
+        cli: &[],
+        permission: "asset.create",
+        reach: Reach::Outside,
+        summary: "ファイルを分けて送り始める。返す upload を items.importData に渡して取り込みます。接続が切れたときと、10 分続きが届かないときは捨てます",
+        params: &[],
+    },
+    Op {
+        method: "uploads.append",
+        cli: &[],
+        permission: "asset.create",
+        reach: Reach::Outside,
+        summary: "分けて送るファイルの続きを書き足す。書き足したあとの大きさを返します",
+        params: &[
+            UPLOAD,
+            need(
+                "offset",
+                "offset",
+                Kind::Int,
+                "書き足す位置。今の大きさと違えば失敗します",
+            ),
+            need(
+                "data",
+                "data",
+                Kind::Text,
+                "書き足す中身（Base64）。1 回 8 MB まで",
+            ),
+        ],
+    },
+    Op {
+        method: "uploads.cancel",
+        cli: &[],
+        permission: "asset.create",
+        reach: Reach::Outside,
+        summary: "分けて送っているファイルを捨てる",
+        params: &[UPLOAD],
     },
     Op {
         method: "items.replace",

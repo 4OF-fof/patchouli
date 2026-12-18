@@ -332,8 +332,26 @@ pub fn shrink(src: &Path, edge: u32) -> Result<Vec<u8>, String> {
     shrink_bytes(&bytes, edge).map_err(err)
 }
 
+/// デコードする画像の辺の上限。
+const MAX_SIDE: u64 = 30_000;
+/// デコードする画像の画素数の上限。
+const MAX_PIXELS: u64 = 200_000_000;
+
+/// 大きすぎてデコードしない画像なら失敗にする。
+pub fn check_size(width: u64, height: u64) -> Result<(), String> {
+    if width > MAX_SIDE || height > MAX_SIDE || width * height > MAX_PIXELS {
+        return Err(format!(
+            "画像が大きすぎるため読み込みません（{width} × {height}）"
+        ));
+    }
+    Ok(())
+}
+
 pub fn shrink_bytes(bytes: &[u8], edge: u32) -> Result<Vec<u8>, String> {
     let err = |e: image::ImageError| e.to_string();
+    if let Ok(s) = imagesize::blob_size(bytes) {
+        check_size(s.width as u64, s.height as u64)?;
+    }
     let reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|e| e.to_string())?;
@@ -343,6 +361,8 @@ pub fn shrink_bytes(bytes: &[u8], edge: u32) -> Result<Vec<u8>, String> {
         Err(image::ImageError::Unsupported(_)) => return shrink_by_os(bytes, edge),
         Err(e) => return Err(err(e)),
     };
+    let (w, h) = dec.dimensions();
+    check_size(w.into(), h.into())?;
     let orientation = dec.orientation().map_err(err)?;
     let mut img = match jpeg.then(|| scaled_jpeg(bytes, edge)).flatten() {
         Some(img) => img,
@@ -353,7 +373,11 @@ pub fn shrink_bytes(bytes: &[u8], edge: u32) -> Result<Vec<u8>, String> {
 }
 
 /// image が読めない形式（AVIF など）は、OS の機能で読む。
+/// SVG などの文字の形式は、外のものを読みに行く読み手がありうるので渡さない。
 fn shrink_by_os(bytes: &[u8], edge: u32) -> Result<Vec<u8>, String> {
+    if crate::sniff::is_markup(&bytes[..bytes.len().min(crate::sniff::HEAD)]) {
+        return Err("画像として読み込めない形式です".into());
+    }
     let f = patchouli_media::image(bytes, edge)?;
     let img = image::RgbaImage::from_raw(f.width, f.height, f.rgba)
         .ok_or("画像のサイズが一致しません")?;
