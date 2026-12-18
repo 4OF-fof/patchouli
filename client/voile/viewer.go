@@ -391,7 +391,8 @@ func (a *App) mediaBox(it *Item, vs *viewerState, frame func() ui.Rect, eased fu
 	fly.ScaleContent = true
 	glide.Position, glide.Size = true, true
 	ui.Box().Style(fill).Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Radius(rMd), s.When(vs.bare, s.Radius(0)), s.Overflow(s.Clip), s.Background(cCard),
+		// 角丸や切り抜きを付けると、飛んでいるあいだ形が変わるたびに切り抜きを CPU で塗り直し、コマを落とす
+		ui.Box().Style(s.Position(s.Absolute), s.Background(cCard),
 			s.Dynamic(func() s.Attr {
 				r, t := frame(), fly
 				if eased != nil && eased() {

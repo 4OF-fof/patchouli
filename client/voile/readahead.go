@@ -19,10 +19,13 @@ const (
 )
 
 // readAhead は前後へ送ると出る画像を、出すときの大きさで先に読んでおく。row は送る並びと、その中で出している項目の番号。
+// 開いた項目が置き場所に着くまでは読まない。飛んでいるあいだに大きな画像を読むと、コマを落とす。
 func (a *App) readAhead(vs *viewerState, row func() ([]*Item, int)) {
+	landed := ui.NewSignal(false)
+	ui.OnCleanup(vs.ctx.After(landing, func() { landed.Set(true) }))
 	ui.WatchFunc(func() []picKey {
 		list, at := row()
-		if at < 0 || vs.stage.Get().Width == 0 {
+		if at < 0 || !landed.Get() || vs.stage.Get().Width == 0 {
 			return nil
 		}
 		next, back, dir := aheadNext, aheadBack, vs.dir.Peek()
