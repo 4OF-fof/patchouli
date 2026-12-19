@@ -78,7 +78,6 @@ impl Render for PopupView {
                             .gap(theme::SPACE_8)
                             .pl(theme::SPACE_16)
                             .pr(theme::SPACE_8)
-                            .rounded_r(theme::RADIUS_LG)
                             .bg(c.raised)
                             .border_t_1()
                             .border_r_1()
