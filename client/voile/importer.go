@@ -31,7 +31,7 @@ func (a *App) dropArea(el ui.Element) {
 	zone := ui.NewSignal(zoneNone)
 	accepts := func() bool {
 		w := a.where.Peek()
-		return w.Lib != "" && w.Kind != PlaceTrash && a.phase.Peek() == PhaseReady && a.dragging == nil
+		return w.Lib != "" && w.Kind != PlaceTrash && w.Kind != PlaceClassify && a.phase.Peek() == PhaseReady && a.dragging == nil
 	}
 	pick := func(at ui.Point) {
 		if a.where.Peek().Kind != PlaceFolder {
@@ -163,7 +163,7 @@ func (a *App) droppedItems(d transfer.Drop) []*Item {
 
 func (a *App) dropItems(items []*Item, lib, folder string) {
 	a.dragging = nil
-	if len(items) == 0 || items[0].Lib != lib {
+	if len(items) == 0 || items[0].Lib != lib || a.classifyDrop(items, lib, folder) {
 		return
 	}
 	a.moveItems(items, folder)

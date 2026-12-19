@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"math"
 	"time"
 
@@ -42,6 +43,8 @@ func (a *App) view() {
 
 	viewing := ui.NewMemo(func() bool { return a.viewer.Get() != "" })
 	a.cardsFly = ui.NewMemo(func() bool { return a.viewer.Get() == "" })
+	a.classifyCount = ui.NewMemoFunc(a.classifyTally, maps.Equal[map[string]int])
+	a.watchClassify()
 	ui.Box().Style(fill).Children(func() {
 		ui.Column().Style(fill).Children(func() {
 			a.toolbar()
@@ -91,7 +94,7 @@ func (a *App) view() {
 		if l := a.lib(w.Lib); l != nil {
 			ch = l.Changed.Get()
 		}
-		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), cond: a.condNow(), near: a.nearNow(), nest: a.nested(), changed: ch}
+		return listKey{where: w, query: a.query.Get(), sort: a.sort.Get(), filter: a.filter.Get(), cond: a.condNow(), near: a.nearNow(), nest: a.nested(), classify: a.classifyNow(), changed: ch}
 	}, func(k, prev listKey) {
 		if cancel != nil {
 			cancel()
@@ -123,6 +126,7 @@ const (
 	screenTags
 	screenOrphans
 	screenWarming
+	screenClassifying
 )
 
 // page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧とフォルダのページと、項目がないときの条件で、検索・並び順・フィルタ・フォルダの展開を変えたときも入れ替わる。
@@ -153,6 +157,8 @@ func (a *App) pageNow() (p page, ok bool) {
 		return page{sc: screenTags, where: w}, true
 	case w.Kind == PlaceOrphans && a.query.Get() == "":
 		return page{sc: screenOrphans, where: w}, true
+	case w.Kind == PlaceClassify && a.classify.Get() == nil:
+		return page{sc: screenClassifying, where: w}, true
 	}
 	of := a.orderOf.Get()
 	near := a.nearNow()
@@ -198,6 +204,8 @@ func (a *App) pageView(p page, live func() bool) {
 		a.skeleton()
 	case screenWarming:
 		a.warming()
+	case screenClassifying:
+		a.classifying()
 	case screenEmpty:
 		a.emptyList(p.of)
 	case screenGrid:
@@ -254,6 +262,8 @@ func (a *App) emptyNotice(of gridOf) {
 		notice(icClock, "最近の項目はありません", "過去 7 日間に追加または更新された項目がここに表示されます。", "", nil)
 	case w.Kind == PlaceFolder:
 		notice(icFolder, "このフォルダは空です", "ファイルをドラッグして追加できます。", "", nil)
+	case w.Kind == PlaceClassify:
+		notice(icFolder, "分類する項目がありません", "", "フォルダに戻る", a.classifyFolder)
 	default:
 		notice(icGrid, "まだ項目がありません", "ファイルをドラッグして追加できます。", "", nil)
 	}

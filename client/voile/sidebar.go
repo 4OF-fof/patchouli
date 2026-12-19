@@ -156,6 +156,11 @@ func (a *App) folderSection(l *Lib) {
 	}
 	open := a.openRows("side/"+l.ID, index.Peek().outer(here(a.where.Peek())))
 	ui.Watch(func() string { return here(a.where.Get()) }, func(id, _ string) { open.reveal(index.Peek().outer(id)) })
+	ui.Watch(func() Where { return a.where.Get() }, func(w, _ Where) {
+		if w.Lib == l.ID && w.Kind == PlaceClassify {
+			open.reveal(append(index.Peek().outer(w.ID), w.ID))
+		}
+	})
 	a.sectionHead("フォルダ", shown, func() {
 		ui.Box().Style(headButton).Label("フォルダを作成").Tooltip("フォルダを作成").OnClick(func() { a.askNewFolder(l.ID, "") }).
 			Children(func() { ui.Icon(icPlus).Style(s.FontSize(13)) })

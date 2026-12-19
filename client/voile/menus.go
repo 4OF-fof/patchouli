@@ -19,6 +19,10 @@ func (a *App) itemMenu(m *ui.Menu) {
 		a.trashMenu(m, items)
 		return
 	}
+	if a.where.Peek().Kind == PlaceClassify {
+		a.destMenu(m)
+		return
+	}
 	if len(items) > 1 {
 		m.Item(countText(len(items)) + " 件").Disabled(true)
 		m.Separator()
@@ -76,6 +80,10 @@ func (a *App) blankMenu(m *ui.Menu) {
 	w := a.where.Peek()
 	if w.Kind == PlaceTrash {
 		m.Item("すべて完全に削除…").Danger().Disabled(a.query.Peek() != "" || len(a.order.Peek()) == 0).OnClick(func() { a.askPurge(w.Lib, nil) })
+		return
+	}
+	if w.Kind == PlaceClassify {
+		m.Item("すべて選択").Shortcut(ui.Cmd, ui.KeyA).Disabled(len(a.order.Peek()) == 0).OnClick(a.pickAll)
 		return
 	}
 	m.Item("新しいノートを作成").Shortcut(ui.Cmd, ui.KeyN).OnClick(a.createNote)

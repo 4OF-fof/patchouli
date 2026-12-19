@@ -84,6 +84,8 @@ func (l *Lib) gone(v visit) bool {
 		return len(l.Orphans.Get()) == 0
 	case PlaceSmart:
 		return l.smart(v.where.ID) == nil
+	case PlaceClassify:
+		return true
 	}
 	return false
 }

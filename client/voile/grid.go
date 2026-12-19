@@ -101,11 +101,12 @@ func justify(items []*Item, left, width, target float32) flow[jrow] {
 // gridCard は格子で項目の上に並べるカード。
 type gridCard interface{ cardID() string }
 
-// gridRow は格子の 1 行。cards があればカードの行、なければ項目の行。
+// gridRow は格子の 1 行。cards があればカードの行、head があれば分類のページの見出しの行、どちらもなければ項目の行。
 type gridRow[C gridCard] struct {
 	jrow
 	left, w float32
 	cards   []C
+	head    *classifyHead
 }
 
 func (r gridRow[C]) ids() []string {
@@ -238,7 +239,13 @@ func (a *App) grid(of gridOf, live func() bool) {
 		}
 		at := a.paneBox()
 		width := at.width - 2*padGrid - wScrollbar
-		l := withCards(cards.Get(), justify(a.order.Get(), at.left, width, float32(a.rowHeight.Get())), at.left, width)
+		target := float32(a.rowHeight.Get())
+		var l flow[folderLine]
+		if of.where.Kind == PlaceClassify && lib != nil {
+			l = a.classifyFlow(lib, a.order.Get(), at.left, width, target)
+		} else {
+			l = withCards(cards.Get(), justify(a.order.Get(), at.left, width, target), at.left, width)
+		}
 		l.where = of.where
 		return l
 	})
@@ -295,6 +302,10 @@ func (a *App) grid(of gridOf, live func() bool) {
 					ui.Box().Style(s.Height(r.pad))
 					return
 				}
+				if r.head != nil {
+					a.classifyHeadView(r.head, r.left, r.w)
+					return
+				}
 				r.place(func(c folderCard) ui.Element {
 					folders[c.F.ID] = a.folderCardView(of, c, ask)
 					return folders[c.F.ID]
@@ -325,7 +336,7 @@ func (a *App) grid(of gridOf, live func() bool) {
 			})
 		})
 	a.gridEl = wrap
-	a.gridKeys = func(ev ui.KeyEvent) bool { return a.gridKey(ev, lay.Peek()) }
+	a.gridKeys = func(ev ui.KeyEvent) bool { return a.classifyKey(ev) || a.gridKey(ev, lay.Peek()) }
 	a.focusGrid()
 }
 
@@ -744,6 +755,9 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[folderLine]) bool {
 			step = -1
 		}
 		next := r + step
+		for next >= 0 && next < len(lay.rows) && lay.rows[next].head != nil {
+			next += step
+		}
 		if next < 0 || next >= len(lay.rows) || len(lay.rows[next].cells) == 0 {
 			return true
 		}

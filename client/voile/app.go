@@ -292,6 +292,8 @@ const (
 	PlaceTags     PlaceKind = "tags"
 	PlaceOrphans  PlaceKind = "orphans"
 	PlaceSmart    PlaceKind = "smart"
+	// PlaceClassify は ID のフォルダのすぐ中の項目を、サブフォルダへ振り分けるページ
+	PlaceClassify PlaceKind = "classify"
 )
 
 // isIndex はフォルダやタグを並べるページ。検索の語があるときはライブラリ全体の検索結果を出す。
@@ -345,6 +347,12 @@ type App struct {
 	nearRest func()
 	// choosing は開いている条件の候補の数
 	choosing int
+	// classify は分類のページの振り分け。AI の答えを待っているあいだと、ほかのページでは nil
+	classify *ui.Signal[*classifyDraft]
+	// classifyCount は分類のページの、移動先ごとの項目の数
+	classifyCount *ui.Memo[map[string]int]
+	// destOpen は分類のページの、移動先のメニューを開く合図
+	destOpen *ui.Signal[bool]
 
 	listing  *ui.Signal[bool]
 	selected *ui.Signal[string]
@@ -449,6 +457,7 @@ func newApp() *App {
 		words:         ui.NewSignal(0),
 		nearSlow:      ui.NewSignal(false),
 		nearRest:      func() {},
+		classify:      ui.NewSignal[*classifyDraft](nil),
 		listing:       ui.NewSignal(false),
 		selected:      ui.NewSignal(""),
 		picks:         newPicks(),
@@ -912,8 +921,10 @@ type listKey struct {
 	// near は出している AI の結果。名前・タグ・メモの結果を出していれば nil
 	near *nearby
 	// nest はフォルダを格納して並べるか
-	nest    bool
-	changed int
+	nest bool
+	// classify は分類のページの振り分け。ほかの場所では nil
+	classify *classifyDraft
+	changed  int
 }
 
 // searched は query に当たる項目の ID を、当たりの強い順でコアに問い合わせる。
@@ -992,7 +1003,7 @@ func (a *App) matched(k listKey) (ids []string, total int, err error) {
 func (a *App) relist(k listKey) {
 	l := a.lib(k.where.Lib)
 	if l == nil || !l.Loaded.Peek() && k.where.Kind != PlaceTrash || k.where.Kind.isIndex() && strings.TrimSpace(k.query) == "" ||
-		k.where.Kind == PlaceSmart && k.cond == nil {
+		k.where.Kind == PlaceSmart && k.cond == nil || k.where.Kind == PlaceClassify && k.classify == nil {
 		a.listing.Set(false)
 		a.orderOf.Set(gridOf{})
 		a.listed = listKey{}
@@ -1006,9 +1017,12 @@ func (a *App) relist(k listKey) {
 		var total int
 		var trashed []core.Trashed
 		var err error
-		if k.where.Kind == PlaceTrash {
+		switch k.where.Kind {
+		case PlaceTrash:
 			err = a.call("trash.list", map[string]any{"library": k.where.Lib, "query": strings.TrimSpace(k.query)}, &trashed)
-		} else {
+		case PlaceClassify:
+			ids, total, err = a.matched(listKey{where: Where{Lib: k.where.Lib, Kind: PlaceFolder, ID: k.where.ID}, sort: k.sort})
+		default:
 			ids, total, err = a.matched(k)
 		}
 		a.post(func() {
@@ -1054,14 +1068,23 @@ func (a *App) relist(k listKey) {
 					out = append(out, it)
 				}
 			} else {
+				loose := k.nest || k.classify != nil
 				out = make([]*Item, 0, len(ids))
 				for _, id := range ids {
-					if it := l.items[id]; it != nil && (!k.nest || it.Data.Peek().Folder == k.where.ID) {
+					if it := l.items[id]; it != nil && (!loose || it.Data.Peek().Folder == k.where.ID) {
 						out = append(out, it)
 					}
 				}
 			}
 			of := gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond, near: k.near, nest: k.nest}
+			if d := k.classify; d != nil {
+				of = gridOf{where: k.where, sort: k.sort}
+				var grouped []*Item
+				for _, g := range ui.Untrack(func() []classifyGroup { return d.groups(l, out) }) {
+					grouped = append(grouped, g.items...)
+				}
+				out, total = grouped, len(grouped)
+			}
 			var prev []*Item
 			if a.orderOf.Peek() == of {
 				prev = a.order.Peek()
@@ -1075,13 +1098,21 @@ func (a *App) relist(k listKey) {
 	}()
 }
 
+// classifyNow は分類のページの振り分け。ほかの場所では nil。
+func (a *App) classifyNow() *classifyDraft {
+	if a.where.Get().Kind != PlaceClassify {
+		return nil
+	}
+	return a.classify.Get()
+}
+
 func (a *App) listKey() listKey {
 	w := a.where.Peek()
 	ch := 0
 	if l := a.lib(w.Lib); l != nil {
 		ch = l.Changed.Peek()
 	}
-	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), cond: ui.Untrack(a.condNow), near: ui.Untrack(a.nearNow), nest: ui.Untrack(a.nested), changed: ch}
+	return listKey{where: w, query: a.query.Peek(), sort: a.sort.Peek(), filter: a.filter.Peek(), cond: ui.Untrack(a.condNow), near: ui.Untrack(a.nearNow), nest: ui.Untrack(a.nested), classify: ui.Untrack(a.classifyNow), changed: ch}
 }
 
 func (a *App) onEvent(e core.Event) {

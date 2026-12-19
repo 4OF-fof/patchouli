@@ -30,6 +30,7 @@ func (a *App) folderMenu(m *ui.Menu, l *Lib, id string) {
 	}
 	m.Item("名前を変更…").OnClick(func() { a.askFolderName(l, f) })
 	m.Item("フォルダへ移動…").OnClick(func() { a.askFolderMove(l, f) })
+	m.Item("サブフォルダに分類…").Disabled(len(l.innerFolders(id)) == 0 || !l.hasLoose(id)).OnClick(func() { a.openClassify(l, id) })
 	a.pinMenuItem(m, Pin{Kind: PlaceFolder, ID: id})
 	m.Separator()
 	m.Item("削除").Danger().OnClick(func() { a.deleteFolder(l, f) })

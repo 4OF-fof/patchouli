@@ -78,6 +78,8 @@ func (a *App) crumbs(w Where, top PlaceKind) []crumb {
 		out = append(out, page(top))
 		slices.Reverse(out)
 		return out
+	case PlaceClassify:
+		return append(a.crumbs(Where{Lib: w.Lib, Kind: PlaceFolder, ID: w.ID}, top), crumb{w, "分類"})
 	case PlaceTag:
 		return []crumb{page(PlaceTags), {w, w.ID}}
 	case PlaceSmart:
@@ -143,14 +145,18 @@ func (a *App) toolbar() {
 		})).Children(a.placeHead)
 		a.rowSlider()
 		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.Justify(s.End)).Children(func() {
-			a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
-			a.searchEl.Label("検索")
-			a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 4, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
-			a.newSuggest().attach(a.searchEl)
-			a.sortButton()
-			a.filterButton()
-			a.nestButton()
-			a.detailButton()
+			ui.Show(func() bool { return a.where.Get().Kind == PlaceClassify }, a.classifyActions, func() {
+				ui.Row().Style(rowC, s.Gap(4)).Children(func() {
+					a.searchEl = ui.SearchField(a.query).Placeholder("名前・タグ・メモで検索")
+					a.searchEl.Label("検索")
+					a.searchEl.Style(s.Width(240), s.Height(hControl), s.Margin(0, 4, 0, 4), s.FontSize(fsControl), s.NoShrink(true))
+					a.newSuggest().attach(a.searchEl)
+					a.sortButton()
+					a.filterButton()
+					a.nestButton()
+					a.detailButton()
+				})
+			})
 		})
 	})
 	ui.Watch(a.sort.Get, func(v, prev string) {

@@ -29,7 +29,8 @@ var (
 func (a *App) actionBarView() {
 	many := func() bool {
 		n := a.pickCount()
-		return a.viewer.Get() == "" && (n > 1 || n == 1 && a.where.Get().Kind == PlaceTrash)
+		k := a.where.Get().Kind
+		return a.viewer.Get() == "" && k != PlaceClassify && (n > 1 || n == 1 && k == PlaceTrash)
 	}
 	ui.Row().Style(a.paneFill(), s.Top(s.Auto), s.Bottom(barBottom), s.Justify(s.Center)).PassThrough(true).Children(func() {
 		ui.Show(many, func() {
