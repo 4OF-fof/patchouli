@@ -72,7 +72,7 @@ impl Render for PopupView {
                     .w(px(CARD_W))
                     .h(px(CARD_H))
                     .pr(theme::SPACE_8)
-                    .rounded(theme::RADIUS_LG)
+                    .rounded_r(theme::RADIUS_LG)
                     .bg(c.raised)
                     .border_1()
                     .border_color(c.line_strong)
