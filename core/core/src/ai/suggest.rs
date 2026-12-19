@@ -25,9 +25,9 @@ const STOP: &[&str] = &[
 ];
 const WEIGHTS: [f32; 6] = [1.5, 2.0, 3.0, 1.5, 0.6, 1.5];
 const BIAS: f32 = -3.0;
-const NEIGHBORS: usize = 5;
+pub(super) const NEIGHBORS: usize = 5;
 /// 近傍に数える近さの下限（中身・文章）。動作確認用ライブラリで、ほかと関係のない素材を外せる値として測った
-const NEAR_MIN: [f32; 2] = [0.85, 0.80];
+pub(super) const NEAR_MIN: [f32; 2] = [0.85, 0.80];
 
 #[derive(Debug, Clone, Serialize)]
 pub struct TagCandidate {

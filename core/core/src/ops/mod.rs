@@ -271,6 +271,10 @@ fn library_op(core: &Core, space: &str, method: &str, p: &Value) -> Result<Value
                 .collect();
             Ok(Value::Object(out))
         }
+        "folders.suggest" => {
+            let out = crate::ai::api::suggest_folders(core, &texts(p, "ids"), &texts(p, "into"))?;
+            Ok(json!(out))
+        }
         "items.inspectDrop" => {
             let paths = texts(p, "paths").into_iter().map(PathBuf::from).collect();
             Ok(json!(lib::inspect_drop(core, paths)?))

@@ -81,10 +81,11 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
 }
 
 /// 長くかかる操作。同じ接続のほかの要求（archive.stop など）を待たせないよう別のスレッドで動かし、終わったものから答える。
-const APART: [&str; 12] = [
+const APART: [&str; 13] = [
     "archive.entries",
     "archive.extract",
     "archive.thumbnails",
+    "folders.suggest",
     "items.addLink",
     "items.decoded",
     "items.export",

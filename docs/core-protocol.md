@@ -112,7 +112,7 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 ファイルの中身を返す操作（`items.decoded`・`items.waveform`・`links.thumbnail`・`archive.waveform`）は `{ data }`（Base64）で返す。`items.decoded` は素材を元の大きさの PNG にする。形式を受け持つプラグインの `view` を使い、なければ画像を本体と OS の機能で読む。`items.export` の書き出し先と `orphans.relink` の付け直す先はアプリが利用者に選ばせて渡す。アーカイブの操作の `job` はアプリが決める番号で、`archive.stop` で止めるときに使う。
 
-1 つの接続の要求は送った順に処理して答える。`archive.entries`・`archive.extract`・`archive.thumbnails`・`items.addLink`・`items.decoded`・`items.export`・`items.importData`・`items.importUrl`・`links.page`・`links.thumbnail`・`search.content`・`uploads.fetch` は長くかかるので裏で動かし、あとの要求より答えが遅れることがある。
+1 つの接続の要求は送った順に処理して答える。`archive.entries`・`archive.extract`・`archive.thumbnails`・`folders.suggest`・`items.addLink`・`items.decoded`・`items.export`・`items.importData`・`items.importUrl`・`links.page`・`links.thumbnail`・`search.content`・`uploads.fetch` は長くかかるので裏で動かし、あとの要求より答えが遅れることがある。
 
 `archive.entries` は `{ path, size, encrypted, unnamed?, executable }` の一覧を、`archive.extract` は `{ id, filePath }` を返す。`encrypted` のものを取り出すには `password` が要る。目次も暗号化したアーカイブは `archive.entries` から要る。`archive.thumbnails` は `password` がなければ `encrypted` のものを飛ばす。パスワードを使って取り出したものは、ライブラリを閉じるときとコアを終えるときに消す。
 
@@ -146,6 +146,8 @@ Go のアプリは `sdk/go/note` を使う。つなぎ直し・送る順番・�
 | `<プラグイン ID>:<行の見出し>` | プラグインの詳細欄の行の値 |
 
 `search.content`（`{ query, ids?, limit? }`）は内容が `query` に近い項目を近い順に返す。項目には `score` と、動画と音声では当たった区間の始まり `at`（秒）が付く。`ids` を渡すとその項目の中だけから探す。AI モデルが止まっていれば起動を待ってから答え、待つあいだも同じ接続のほかの要求に答える。AI 機能か AI 検索が無効なら失敗する。`search.near`（`{ id, limit? }`）は `id` の項目に内容が近い項目の `{ id, score }` を 6 件まで返し、無効なら空を返す。
+
+`folders.suggest`（`{ ids, into }`）は、`ids` の項目を `into` のフォルダのどれへ振り分けるかを `{ <項目の ID>: <フォルダの ID か null> }` で返す。決まらない項目は `null`。`into` の各フォルダとその中のフォルダにある、`ids` でない項目を例にし、中身か文章の近い例が多く入っているフォルダを選ぶ。例のないフォルダは、その名前で AI 検索して際立って当たった項目だけを選ぶ。AI 機能が無効なら失敗する。
 
 ### Web からの取り込み
 

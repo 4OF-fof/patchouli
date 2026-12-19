@@ -441,6 +441,17 @@ pub const OPS: &[Op] = &[
         params: &[IDS],
     },
     Op {
+        method: "folders.suggest",
+        cli: &[],
+        permission: "ai.search",
+        reach: Reach::Library,
+        summary: "AI で、項目を振り分けるフォルダを選ぶ",
+        params: &[
+            IDS,
+            need("into", "into", Kind::List, "振り分け先のフォルダの ID"),
+        ],
+    },
+    Op {
         method: "items.import",
         cli: &["import"],
         permission: "asset.create",

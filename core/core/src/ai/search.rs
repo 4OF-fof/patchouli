@@ -46,7 +46,7 @@ pub fn similar(thumbs: &Path, text: &str, limit: usize) -> Result<Vec<(String, f
 }
 
 /// 近いとみなす点数。ほかの項目すべての点数の平均から、標準偏差いくつ分離れているか。
-const NEAR_SIGMA: f32 = 2.0;
+pub(super) const NEAR_SIGMA: f32 = 2.0;
 const MAX_NEAR: usize = 6;
 
 /// id の項目に内容が近い項目。点数は NEAR_SIGMA と同じ単位で返す。
@@ -88,7 +88,7 @@ fn kinds(e: &vectors::Entry) -> [Option<&[f32]>; 2] {
     [e.text.as_deref(), e.whole.as_deref()]
 }
 
-fn standardize<'a>(scores: &[(&'a str, f32)]) -> Vec<(&'a str, f32)> {
+pub(super) fn standardize<'a>(scores: &[(&'a str, f32)]) -> Vec<(&'a str, f32)> {
     let n = scores.len() as f32;
     if n < 2.0 {
         return Vec::new();

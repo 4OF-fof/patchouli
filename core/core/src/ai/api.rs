@@ -4,7 +4,7 @@ use std::sync::Arc;
 use serde::Serialize;
 
 use crate::Core;
-use crate::ai::{content, embed, search, suggest};
+use crate::ai::{classify, content, embed, search, suggest};
 use crate::library::StoredItem;
 use crate::session::{root_of, with_session};
 use crate::settings;
@@ -230,6 +230,47 @@ pub fn near_items(core: &Core, id: String) -> Result<Vec<search::Hit>, String> {
     let cur = core.current();
     let thumbs = with_session(cur, |s| Ok(s.thumbs.clone()))?;
     search::near(&thumbs, &id)
+}
+
+/// ids の項目ごとに、into のフォルダのどれへ振り分けるか。決まらなければ None。
+/// 例にするのは into の各フォルダとその中のフォルダにある、ids でない項目。
+pub fn suggest_folders(
+    core: &Core,
+    ids: &[String],
+    into: &[String],
+) -> Result<HashMap<String, Option<String>>, String> {
+    if !settings::auto_tag(core)? {
+        return Err("AI 機能が無効になっています".into());
+    }
+    let cur = core.current();
+    let (thumbs, cache) = with_session(cur, |s| Ok((s.thumbs.clone(), s.lib.cache())))?;
+    let folders = cache.folders()?;
+    let refs = crate::ops::Refs::new(&folders);
+    let rows = cache.rows()?;
+    let skip: HashSet<&str> = ids.iter().map(String::as_str).collect();
+    let targets = into
+        .iter()
+        .map(|id| {
+            let f = folders
+                .iter()
+                .find(|f| f.id == *id)
+                .ok_or_else(|| format!("ID「{id}」のフォルダが見つかりません"))?;
+            let inside = refs.within(id);
+            let examples = rows
+                .values()
+                .map(|r| &r.item)
+                .filter(|it| !skip.contains(it.id.as_str()))
+                .filter(|it| it.folder.as_ref().is_some_and(|f| inside.contains(f)))
+                .map(|it| it.id.clone())
+                .collect();
+            Ok(classify::Target {
+                id: id.clone(),
+                name: f.name.clone(),
+                examples,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    classify::classify(&thumbs, ids, &targets)
 }
 
 #[derive(Clone, Serialize)]
