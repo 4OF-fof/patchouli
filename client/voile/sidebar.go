@@ -138,8 +138,70 @@ func (a *App) places(l *Lib) {
 				a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTrash}, icTrash, "削除済み", l.Trash.Get).Style(foldIn)
 			})
 			a.pinSection(l)
+			a.folderSection(l)
 			a.smartSection(l)
 		})
+	})
+}
+
+// folderSection はフォルダの木。子のあるフォルダは行の頭の矢印で開閉し、見ているフォルダまでの親は開く。
+func (a *App) folderSection(l *Lib) {
+	shown := ui.NewSignal(true)
+	index := ui.NewMemoFunc(func() folderIndex { return indexFolders(l.Folders.Get()) }, nil)
+	here := func(w Where) string {
+		if w.Lib == l.ID && w.Kind == PlaceFolder {
+			return w.ID
+		}
+		return ""
+	}
+	open := a.openRows("side/"+l.ID, index.Peek().outer(here(a.where.Peek())))
+	ui.Watch(func() string { return here(a.where.Get()) }, func(id, _ string) { open.reveal(index.Peek().outer(id)) })
+	a.sectionHead("フォルダ", shown, func() {
+		ui.Box().Style(headButton).Label("フォルダを作成").Tooltip("フォルダを作成").OnClick(func() { a.askNewFolder(l.ID, "") }).
+			Children(func() { ui.Icon(icPlus).Style(s.FontSize(13)) })
+	})
+	ui.Show(shown, func() {
+		ui.Column().Style(foldIn).Children(func() { a.folderRows(l, index, open, "", 0) })
+	})
+}
+
+func (a *App) folderRows(l *Lib, index *ui.Memo[folderIndex], open *openRows, parent string, depth int) {
+	ui.For(func() []string { return index.Get().kids[parent] }, func(id string) string { return id }, func(id string) {
+		kids := func() bool { return len(index.Get().kids[id]) > 0 }
+		on := func() bool { return open.has(id) }
+		ui.Column().Style(foldIn).Children(func() {
+			a.sideFolder(l, index, id, depth, func() {
+				ui.Show(kids, func() { twist(on, kidFolders, func() { open.toggle(id) }) }, noTwist)
+			})
+			ui.Show(func() bool { return on() && kids() }, func() {
+				ui.Column().Style(foldIn).Children(func() { a.folderRows(l, index, open, id, depth+1) })
+			})
+		})
+	})
+}
+
+func (a *App) sideFolder(l *Lib, index *ui.Memo[folderIndex], id string, depth int, mark func()) {
+	w := Where{Lib: l.ID, Kind: PlaceFolder, ID: id}
+	on := func() bool { return a.where.Get() == w }
+	// 消えていくあいだは最後の名前と件数のまま出す
+	var last Folder
+	f := func() Folder {
+		if x, ok := index.Get().byID[id]; ok {
+			last = x
+		}
+		return last
+	}
+	over := ui.NewSignal(false)
+	row := ui.Row().Style(sideRow, s.Padding(0, 8, 0, float32(8+depth*14)), s.When(on, sideRowOn), s.When(over, dropRow)).
+		Label(func() string { return f().Name }).
+		OnClick(func() { a.choose(w) }).
+		ContextMenu(a.placeMenu(w))
+	a.folderDrop(row, l.ID, id, over)
+	row.Children(func() {
+		mark()
+		ui.Icon(icFolder).Style(sideIcon, faceMotion, s.When(on, s.TextColor(cAccentInk)))
+		ui.Text(func() string { return f().Name }).Style(s.Grow(1), oneLine)
+		ui.Text(func() string { return countText(f().Count) }).Style(sideCount).ContentTransition(rollText)
 	})
 }
 

@@ -342,9 +342,27 @@ func targetRow(target *ui.Signal[string], t targetOf, run func()) ui.Element {
 	})
 }
 
+// folderIndex はフォルダを ID と親から引けるようにしたもの。kids の子は all と同じ順に並べる。
 type folderIndex struct {
 	kids map[string][]string
 	byID map[string]Folder
+}
+
+func indexFolders(all []Folder) folderIndex {
+	x := folderIndex{kids: map[string][]string{}, byID: byFolderID(all)}
+	for _, f := range all {
+		x.kids[f.Parent] = append(x.kids[f.Parent], f.ID)
+	}
+	return x
+}
+
+// outer は id のフォルダの外側のフォルダを、内側から順に返す。
+func (x folderIndex) outer(id string) []string {
+	var out []string
+	for p := x.byID[id].Parent; p != ""; p = x.byID[p].Parent {
+		out = append(out, p)
+	}
+	return out
 }
 
 // moveTree は移動先を選ぶフォルダの木。子のあるフォルダは行の頭の矢印で開閉する。
@@ -369,27 +387,12 @@ type naming struct {
 
 func (a *App) newMoveTree(l *Lib, r *moveReq, target *ui.Signal[string], run func()) *moveTree {
 	t := &moveTree{a: a, lib: l.ID, target: target, naming: ui.NewSignal(naming{}), run: run, els: map[string]ui.Element{}}
-	t.index = ui.NewMemoFunc(func() folderIndex {
-		all := r.folders(l)
-		x := folderIndex{kids: map[string][]string{}, byID: byFolderID(all)}
-		for _, f := range all {
-			x.kids[f.Parent] = append(x.kids[f.Parent], f.ID)
-		}
-		return x
-	}, nil)
+	t.index = ui.NewMemoFunc(func() folderIndex { return indexFolders(r.folders(l)) }, nil)
 	t.open = a.openRows("move/"+l.ID, t.outer(r.at))
 	return t
 }
 
-// outer は id のフォルダの外側のフォルダを、内側から順に返す。
-func (t *moveTree) outer(id string) []string {
-	var out []string
-	byID := t.index.Peek().byID
-	for p := byID[id].Parent; p != ""; p = byID[p].Parent {
-		out = append(out, p)
-	}
-	return out
-}
+func (t *moveTree) outer(id string) []string { return t.index.Peek().outer(id) }
 
 func (t *moveTree) toggle(id string) {
 	t.open.toggle(id)
