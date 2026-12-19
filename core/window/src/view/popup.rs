@@ -9,24 +9,18 @@ use crate::core::Core;
 use crate::i18n::{t, tf};
 use crate::shell;
 use crate::theme::{self, colors};
-use crate::ui;
 
 const CARD_W: f32 = 340.;
 const CARD_H: f32 = 64.;
 /// カードに出す文の行数。改行で分けた行も数える。
 const LINES: usize = 2;
 const GAP: f32 = 8.;
-/// カードの影が切れないよう、窓の内側に取る余白。
-const PAD: f32 = 16.;
 /// 画面の端から窓までの間。
-pub const MARGIN: Pixels = px(4.);
+pub const MARGIN: Pixels = px(20.);
 
 pub fn size_for(n: usize) -> Size<Pixels> {
     let n = n.max(1) as f32;
-    size(
-        px(CARD_W + PAD * 2.),
-        px(CARD_H * n + GAP * (n - 1.) + PAD * 2.),
-    )
+    size(px(CARD_W), px(CARD_H * n + GAP * (n - 1.)))
 }
 
 pub struct PopupView {
@@ -52,7 +46,6 @@ impl Render for PopupView {
             .flex()
             .flex_col()
             .gap(px(GAP))
-            .p(px(PAD))
             .size_full()
             .text_color(c.ink)
             .children(popups.into_iter().enumerate().map(|(i, p)| {
@@ -76,7 +69,6 @@ impl Render for PopupView {
                     .bg(c.raised)
                     .border_1()
                     .border_color(c.line_strong)
-                    .shadow(ui::shadow(c.shadow))
                     .overflow_hidden()
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {

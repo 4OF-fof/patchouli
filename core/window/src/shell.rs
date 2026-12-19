@@ -409,6 +409,7 @@ fn open_popups(core: Entity<Core>, n: usize, cx: &mut App) {
         ..WindowOptions::default()
     };
     let task = cx.open_window(options, move |window, cx| {
+        os::square_corners(window);
         cx.new(|cx| PopupView::new(core, window, cx))
     });
     cx.spawn(async move |cx| {
