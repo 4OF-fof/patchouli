@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -146,7 +147,7 @@ func (a *App) places(l *Lib) {
 
 // folderSection はフォルダの木。子のあるフォルダは行の頭の矢印で開閉し、見ているフォルダまでの親は開く。
 func (a *App) folderSection(l *Lib) {
-	shown := ui.NewSignal(true)
+	shown := a.fold(sideFold + "フォルダ")
 	index := ui.NewMemoFunc(func() folderIndex { return indexFolders(l.Folders.Get()) }, nil)
 	here := func(w Where) string {
 		if w.Lib == l.ID && w.Kind == PlaceFolder {
@@ -154,7 +155,8 @@ func (a *App) folderSection(l *Lib) {
 		}
 		return ""
 	}
-	open := a.openRows("side/"+l.ID, index.Peek().outer(here(a.where.Peek())))
+	open := a.openRows("side/"+l.ID, slices.Concat(a.state.SideOpen[l.ID], index.Peek().outer(here(a.where.Peek()))))
+	open.keep = func(p picks) { a.keepSideOpen(l.ID, index.Peek(), p) }
 	ui.Watch(func() string { return here(a.where.Get()) }, func(id, _ string) { open.reveal(index.Peek().outer(id)) })
 	ui.Watch(func() Where { return a.where.Get() }, func(w, _ Where) {
 		if w.Lib == l.ID && w.Kind == PlaceClassify {
@@ -168,6 +170,22 @@ func (a *App) folderSection(l *Lib) {
 	ui.Show(shown, func() {
 		ui.Column().Style(foldIn).Children(func() { a.folderRows(l, index, open, "", 0) })
 	})
+}
+
+// keepSideOpen は lib のサイドバーで開いているフォルダを state.SideOpen に覚える。もうないフォルダは外す。
+func (a *App) keepSideOpen(lib string, index folderIndex, p picks) {
+	var ids []string
+	for id := range p {
+		if _, ok := index.byID[id]; ok {
+			ids = append(ids, id)
+		}
+	}
+	slices.Sort(ids)
+	if a.state.SideOpen == nil {
+		a.state.SideOpen = map[string][]string{}
+	}
+	a.state.SideOpen[lib] = ids
+	a.persist()
 }
 
 func (a *App) folderRows(l *Lib, index *ui.Memo[folderIndex], open *openRows, parent string, depth int) {
@@ -259,6 +277,9 @@ type folderRow struct {
 }
 
 var dropRow = s.Of(chosenFace, s.TextColor(cAccentInk), s.BorderWidth(1), s.BorderColor(cAccent))
+
+// sideFold はサイドバーの段の開閉を state.Folded に覚えるときに題名の前に付け、右の列の節と分ける。
+const sideFold = "side/"
 
 // sectionHead は段の見出し。押すと段を開閉する。tools は見出しの右に置くボタン。
 func (a *App) sectionHead(title string, shown *ui.Signal[bool], tools ...func()) {

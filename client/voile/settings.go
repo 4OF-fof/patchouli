@@ -30,10 +30,12 @@ type State struct {
 	// ThumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
 	ThumbAsJacket bool     `json:"thumbAsJacket"`
 	Playback      Playback `json:"playback"`
-	// Folded は右の列で畳んだ節の題名
+	// Folded は畳んだ節。右の列は題名、サイドバーの段は sideFold を付けた題名
 	Folded []string `json:"folded,omitempty"`
 	// Pins はライブラリの ID ごとのサイドバーのピン留め。保存するときは秘匿ライブラリの分を外す
 	Pins map[string][]Pin `json:"pins,omitempty"`
+	// SideOpen はライブラリの ID ごとのサイドバーで開いているフォルダの ID。保存するときは秘匿ライブラリの分を外す
+	SideOpen map[string][]string `json:"sideOpen,omitempty"`
 	// RecentTags はライブラリの ID ごとの最近使用したタグ。新しい順に並べ、保存するときは秘匿ライブラリの分を外す
 	RecentTags map[string][]string `json:"recentTags,omitempty"`
 	// Smarts はライブラリの ID ごとのスマートフォルダ。秘匿ライブラリの分は入れず、SealedSmarts にコアで暗号化したものを持つ

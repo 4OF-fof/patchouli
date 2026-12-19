@@ -104,7 +104,7 @@ func (a *App) movePins(shown []pinRow, rows []int, to int) {
 }
 
 func (a *App) pinSection(l *Lib) {
-	shown := ui.NewSignal(true)
+	shown := a.fold(sideFold + "ピン留め")
 	rows := ui.NewMemoFunc(func() []pinRow { return a.pinRows(l) }, slices.Equal)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		ui.Column().Style(foldIn).Children(func() {

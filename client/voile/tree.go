@@ -14,6 +14,8 @@ type openRows struct {
 	a   *App
 	key string
 	now *ui.Signal[picks]
+	// keep は開閉が変わるたびに呼ぶ。閉じたあとも残す一覧で使う
+	keep func(picks)
 }
 
 // openRows は key の開いている行。also の行も開いておく。
@@ -23,8 +25,14 @@ func (a *App) openRows(key string, also []string) *openRows {
 }
 
 func (o *openRows) set(p picks) {
+	if maps.Equal(p, o.now.Peek()) {
+		return
+	}
 	o.now.Set(p)
 	o.a.opened[o.key] = p
+	if o.keep != nil {
+		o.keep(p)
+	}
 }
 
 func (o *openRows) has(id string) bool { return o.now.Get()[id] }

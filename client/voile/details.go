@@ -108,25 +108,31 @@ func sheet(body func()) {
 	})
 }
 
-// section は折りたためる節。畳んだ節は題名ごとに覚え、ほかの項目でも畳んでおく。
-func (a *App) section(title string, body func()) {
-	open := a.folds[title]
+// fold は key の節が開いているか。畳んだ節は state.Folded に覚える。
+func (a *App) fold(key string) *ui.Signal[bool] {
+	open := a.folds[key]
 	if open == nil {
-		open = ui.NewSignal(!slices.Contains(a.state.Folded, title))
-		a.folds[title] = open
+		open = ui.NewSignal(!slices.Contains(a.state.Folded, key))
+		a.folds[key] = open
 	}
-	made := open.Peek()
 	ui.Watch(open.Get, func(v, _ bool) {
-		if slices.Contains(a.state.Folded, title) != v {
+		if slices.Contains(a.state.Folded, key) != v {
 			return
 		}
 		if v {
-			a.state.Folded = slices.DeleteFunc(slices.Clone(a.state.Folded), func(t string) bool { return t == title })
+			a.state.Folded = slices.DeleteFunc(slices.Clone(a.state.Folded), func(t string) bool { return t == key })
 		} else {
-			a.state.Folded = append(slices.Clone(a.state.Folded), title)
+			a.state.Folded = append(slices.Clone(a.state.Folded), key)
 		}
 		a.persist()
 	})
+	return open
+}
+
+// section は折りたためる節。畳んだ節は題名ごとに覚え、ほかの項目でも畳んでおく。
+func (a *App) section(title string, body func()) {
+	open := a.fold(title)
+	made := open.Peek()
 	ui.Column().Style(sectionBox).Children(func() {
 		part := ui.CollapsibleBase(open)
 		part.Trigger.Style(sectionHead).Label(title).Children(func() {

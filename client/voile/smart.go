@@ -405,7 +405,7 @@ func (a *App) smartMenu(m *ui.Menu, l *Lib, id string) {
 
 // smartSection はサイドバーのスマートフォルダの段。1 つもなくても、作成のボタンのある見出しは出す。
 func (a *App) smartSection(l *Lib) {
-	shown := ui.NewSignal(true)
+	shown := a.fold(sideFold + "スマートフォルダ")
 	ids := ui.NewMemoFunc(func() []string {
 		list := l.Smarts.Get()
 		out := make([]string, len(list))

@@ -383,7 +383,7 @@ type App struct {
 
 	detail      *ui.Signal[bool]
 	sidebarOpen *ui.Signal[bool]
-	// folds は右の列の節の題名ごとの開閉。畳んだものは state.Folded に覚える
+	// folds は節の開閉。畳んだものは state.Folded に覚える
 	folds map[string]*ui.Signal[bool]
 	// pins は見ているライブラリのサイドバーのピン留め。ライブラリごとの分は state.Pins に持つ
 	pins      *ui.Signal[[]Pin]
@@ -530,6 +530,7 @@ func (a *App) persist() {
 	a.state.RecentTags = a.recents.Peek()
 	st := a.state
 	st.Pins = savable(a, a.state.Pins)
+	st.SideOpen = savable(a, a.state.SideOpen)
 	st.RecentTags = savable(a, a.state.RecentTags)
 	st.Smarts = savable(a, a.state.Smarts)
 	st.SealedSmarts = maps.Clone(a.state.SealedSmarts)
