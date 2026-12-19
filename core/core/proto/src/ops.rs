@@ -191,6 +191,12 @@ const PURGE: Param = opt(
     Kind::Bool,
     "削除済みに同じ名前のものがあれば、そちらを完全に削除してから置く。指定しなければ確かめを求めて失敗します",
 );
+const PURGE_BESIDE: Param = opt(
+    "purgeTrashed",
+    "purge-trashed",
+    Kind::Bool,
+    "削除済みに同じ名前のものがあれば、そちらを完全に削除してから置く。指定しなければ、削除済みは残して番号を付けた名前で置きます",
+);
 
 pub const OPS: &[Op] = &[
     Op {
@@ -481,7 +487,7 @@ pub const OPS: &[Op] = &[
             EXPECT,
             DUPLICATE,
             CUSTOM,
-            PURGE,
+            PURGE_BESIDE,
         ],
     },
     Op {
@@ -502,7 +508,7 @@ pub const OPS: &[Op] = &[
             TAGS,
             PAGE,
             USER_AGENT,
-            PURGE,
+            PURGE_BESIDE,
         ],
     },
     Op {
@@ -551,7 +557,7 @@ pub const OPS: &[Op] = &[
             EXPECT,
             DUPLICATE,
             CUSTOM,
-            PURGE,
+            PURGE_BESIDE,
         ],
     },
     Op {

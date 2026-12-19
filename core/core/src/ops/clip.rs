@@ -210,7 +210,7 @@ fn import_data(core: &Core, cur: At, by: Caller, p: &Value) -> Result<Value, Fai
         host: hints.final_url.clone().or_else(|| hints.file.clone()),
     });
     let b = Bring {
-        given: opt_text(p, "name"),
+        given: given(p, "name").map(|n| file_safe(&n)),
         hints,
         expect,
         duplicate,

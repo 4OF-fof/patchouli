@@ -14,7 +14,7 @@ use crate::archive::{Failed, api as archive};
 use crate::library::api::{import_paths, recheck, relinked};
 use crate::library::cache::Rows;
 use crate::library::merge::Writer;
-use crate::library::trash;
+use crate::library::trash::{self, OnTrashed};
 use crate::library::{
     Changes, CustomPatch, ItemPatch, Library, ListDiff, Place, StoredFolder, StoredItem, folder,
 };
@@ -125,18 +125,32 @@ pub fn run(
             },
             Failed::Other(e) => failed(e),
         }),
+        // Web からのものは名前に意味がないことが多いので、削除済みと重なっても聞かずに番号を付ける
         "items.importData" | "items.importUrl" | "items.addLink" => {
-            confirming(p, || clip::call(&at, by, method, p).map_err(RpcError::from))
+            confirming(p, OnTrashed::Beside, || {
+                clip::call(&at, by, method, p).map_err(RpcError::from)
+            })
         }
         "items.duplicates" => clip::call(&at, by, method, p).map_err(RpcError::from),
-        _ => confirming(p, || library_op(&at, by.space, method, p).map_err(failed)),
+        _ => confirming(p, OnTrashed::Ask, || {
+            library_op(&at, by.space, method, p).map_err(failed)
+        }),
     }
 }
 
-/// 削除済みと同じ名前に置こうとして止めたら、確かめを求める失敗にする。
-fn confirming(p: &Value, f: impl FnOnce() -> Result<Value, RpcError>) -> Result<Value, RpcError> {
-    let purge = p.get("purgeTrashed").and_then(Value::as_bool) == Some(true);
-    let (r, names) = trash::asking(purge, f);
+/// 削除済みと同じ名前に置くときは、purgeTrashed なら削除済みのほうを完全に削除し、なければ otherwise に従う。
+/// 置こうとして止めたら、確かめを求める失敗にする。
+fn confirming(
+    p: &Value,
+    otherwise: OnTrashed,
+    f: impl FnOnce() -> Result<Value, RpcError>,
+) -> Result<Value, RpcError> {
+    let on = if p.get("purgeTrashed").and_then(Value::as_bool) == Some(true) {
+        OnTrashed::Purge
+    } else {
+        otherwise
+    };
+    let (r, names) = trash::asking(on, f);
     r.map_err(|e| {
         if names.is_empty() {
             return e;

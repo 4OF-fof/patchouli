@@ -44,18 +44,28 @@ fn purging() -> MutexGuard<'static, BTreeSet<PathBuf>> {
     PURGING.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// 削除済みと同じ名前に置こうとしたときの扱い。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OnTrashed {
+    /// 置かずに失敗にし、確かめが要った名前を返す
+    Ask,
+    /// 削除済みのほうを完全に削除して置く
+    Purge,
+    /// 削除済みのほうを残し、番号を付けた名前で置く
+    Beside,
+}
+
 thread_local! {
-    static PURGE: Cell<bool> = const { Cell::new(false) };
+    static ON_TRASHED: Cell<OnTrashed> = const { Cell::new(OnTrashed::Ask) };
     static ASKED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
-/// 口の 1 つの操作を f で行う。purge なら、削除済みと同じ名前に置くときに削除済みのほうを完全に削除する。
-/// そうでなければ置かずに失敗にし、確かめが要った名前を返す。
-pub fn asking<T>(purge: bool, f: impl FnOnce() -> T) -> (T, Vec<String>) {
-    PURGE.set(purge);
+/// 口の 1 つの操作を f で行う。削除済みと同じ名前に置くときは on に従い、確かめが要った名前を返す。
+pub fn asking<T>(on: OnTrashed, f: impl FnOnce() -> T) -> (T, Vec<String>) {
+    ON_TRASHED.set(on);
     ASKED.take();
     let r = f();
-    PURGE.set(false);
+    ON_TRASHED.set(OnTrashed::Ask);
     (r, ASKED.take())
 }
 
@@ -402,9 +412,13 @@ impl Library {
             return Ok(());
         };
         let name = name_of(path);
-        if !PURGE.get() {
-            ASKED.with_borrow_mut(|a| a.push(name.clone()));
-            return Err(format!("削除済みに同じ名前の「{name}」があります"));
+        match ON_TRASHED.get() {
+            OnTrashed::Purge => {}
+            OnTrashed::Beside => return Ok(()),
+            OnTrashed::Ask => {
+                ASKED.with_borrow_mut(|a| a.push(name.clone()));
+                return Err(format!("削除済みに同じ名前の「{name}」があります"));
+            }
         }
         let t = entry(path, &m, None).ok_or_else(|| format!("{name} を読めません"))?;
         store::trash(&purged_paths(&self.root, &t)).map_err(|e| format!("{name}: {e}"))?;
