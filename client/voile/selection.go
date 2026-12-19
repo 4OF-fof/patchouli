@@ -44,6 +44,7 @@ func (a *App) setPicks(ids []string, lead string) {
 	}
 	a.picks.Set(p)
 	a.selected.Set(lead)
+	a.gap = -1
 }
 
 func (a *App) pickOne(id string) {
@@ -75,6 +76,7 @@ func (a *App) togglePick(id string) {
 	a.anchor = id
 	a.picks.Set(p)
 	a.selected.Set(lead)
+	a.gap = -1
 }
 
 // pickRange は anchor から id までを選ぶ。add なら今の選択に足す。
@@ -101,6 +103,7 @@ func (a *App) pickRange(id string, add bool) {
 	}
 	a.picks.Set(p)
 	a.selected.Set(id)
+	a.gap = -1
 }
 
 func (a *App) pickAll() {
@@ -115,8 +118,12 @@ func (a *App) pickAll() {
 	a.setPicks(idsOf(shown), lead)
 }
 
-// prunePicks は一覧から消えた項目を選択から外す。
-func (a *App) prunePicks() {
+// prunePicks は一覧から消えた項目を選択から外す。prev は同じ一覧の前の並びで、一覧の場所や条件が変わったときは nil。
+// 選んでいた項目がすべて消えたら、その位置を gap に覚える。
+func (a *App) prunePicks(prev []*Item) {
+	if prev == nil {
+		a.gap = -1
+	}
 	p := a.picks.Peek()
 	if len(p) == 0 {
 		return
@@ -142,7 +149,28 @@ func (a *App) prunePicks() {
 			}
 		}
 		a.selected.Set(lead)
+		if lead == "" {
+			a.gap = gapOf(prev, a.order.Peek(), sel)
+		}
 	}
+}
+
+// gapOf は prev にあった id が消えた now での位置。id のあとに続いていた項目のうち、残っている最初のものの位置にする。
+func gapOf(prev, now []*Item, id string) int {
+	i := slices.IndexFunc(prev, func(it *Item) bool { return it.ID == id })
+	if i < 0 {
+		return -1
+	}
+	at := make(map[string]int, len(now))
+	for j, it := range now {
+		at[it.ID] = j
+	}
+	for _, it := range prev[i+1:] {
+		if j, ok := at[it.ID]; ok {
+			return j
+		}
+	}
+	return len(now)
 }
 
 // targets は操作の対象。選んでいるものがなければ空。

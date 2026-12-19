@@ -282,7 +282,7 @@ func (a *App) grid(of gridOf, live func() bool) {
 		}
 	})
 	wrap.OnPointerMove(func(x, y float32) { a.menuAt.X, a.menuAt.Y = wrap.LocalToWindow(x, y) })
-	wrap.Focusable().FocusRing(false).OnKey(func(ev ui.KeyEvent) bool { return a.gridKey(ev, lay.Peek()) }).
+	wrap.Focusable().FocusRing(false).
 		OnClick(func() {
 			if !swept {
 				a.pickOne("")
@@ -324,7 +324,17 @@ func (a *App) grid(of gridOf, live func() bool) {
 			})
 		})
 	a.gridEl = wrap
+	a.gridKeys = func(ev ui.KeyEvent) bool { return a.gridKey(ev, lay.Peek()) }
 	a.focusGrid()
+}
+
+// listKeys は一覧と右の列を包む行が受けたキーを一覧に渡す。右の列や操作の帯を押すとフォーカスはその行に移るので、そこでも矢印などを一覧に効かせる。
+// 入力欄が使わなかったキー（1 行の欄の ↑ ↓ など）は渡さない。
+func (a *App) listKeys(ev ui.KeyEvent) bool {
+	if !a.gridEl.Valid() || a.gridKeys == nil || a.ctx.FocusTakesText() {
+		return false
+	}
+	return a.gridKeys(ev)
 }
 
 // focusGrid は一覧にフォーカスを移す。条件の候補を出しているあいだは、選ぶたびに一覧が入れ替わっても候補に残す。
@@ -636,6 +646,10 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[folderLine]) bool {
 		a.scrollTo(id)
 	}
 	move := func(i int) { pick(shown[max(0, min(i, len(shown)-1))].ID) }
+	back, next := idx-1, idx+1
+	if idx < 0 && a.gap >= 0 {
+		back, next = a.gap-1, a.gap
+	}
 	switch ev.Key {
 	case ui.KeySpace:
 		if cur != "" {
@@ -657,10 +671,10 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[folderLine]) bool {
 		}
 		return true
 	case ui.KeyLeft:
-		move(idx - 1)
+		move(back)
 		return true
 	case ui.KeyRight:
-		move(idx + 1)
+		move(next)
 		return true
 	case ui.KeyHome:
 		move(0)
@@ -670,7 +684,7 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[folderLine]) bool {
 		return true
 	case ui.KeyUp, ui.KeyDown:
 		if idx < 0 {
-			move(0)
+			move(next)
 			return true
 		}
 		r := lay.at[cur]

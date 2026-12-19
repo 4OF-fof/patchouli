@@ -350,7 +350,13 @@ type App struct {
 	selected *ui.Signal[string]
 	picks    *ui.Signal[picks]
 	anchor   string
-	viewer   *ui.Signal[string]
+	// gap は選んでいた項目が一覧から消えた位置。選んでいないときの矢印はここから動かす。なければ -1
+	gap    int
+	viewer *ui.Signal[string]
+	// viewList はビューアで送る並び。開いたときの一覧の並びを保ち、あとから一覧に入った項目だけを差し込む
+	viewList *ui.Signal[[]*Item]
+	// viewOf は viewList を写した一覧。一覧の場所や条件が変わったら写し直す
+	viewOf gridOf
 	// returning はビューアを閉じて一覧へ戻っている項目。カードを作り直しても枠の外へ浮いて飛ばす
 	returning string
 	// main は一覧に重ねるビューアの状態
@@ -396,9 +402,11 @@ type App struct {
 	pagesAt    *ui.Signal[int]
 	scrollTo   func(id string)
 	gridEl     ui.Element
-	viewerEl   ui.Element
-	searchEl   *ui.TextInputElement
-	cellEls    map[string]ui.Element
+	// gridKeys は gridEl の一覧のキーを受ける
+	gridKeys func(ui.KeyEvent) bool
+	viewerEl ui.Element
+	searchEl *ui.TextInputElement
+	cellEls  map[string]ui.Element
 
 	undos []undoStep
 	dlg   *dialogs
@@ -442,7 +450,9 @@ func newApp() *App {
 		listing:       ui.NewSignal(false),
 		selected:      ui.NewSignal(""),
 		picks:         newPicks(),
+		gap:           -1,
 		viewer:        ui.NewSignal(""),
+		viewList:      ui.NewSignalFunc[[]*Item](nil, slices.Equal),
 		main:          newViewerState(stagePad{top: 8, x: 64, bottom: 24}),
 		detail:        ui.NewSignal(st.Detail),
 		sidebarOpen:   ui.NewSignal(st.Sidebar),
@@ -982,7 +992,7 @@ func (a *App) relist(k listKey) {
 		a.orderOf.Set(gridOf{})
 		a.listed = listKey{}
 		a.order.Set(nil)
-		a.prunePicks()
+		a.prunePicks(nil)
 		return
 	}
 	a.listing.Set(true)
@@ -1019,7 +1029,7 @@ func (a *App) relist(k listKey) {
 					a.listed = listKey{}
 					a.total.Set(0)
 					a.order.Set(nil)
-					a.prunePicks()
+					a.prunePicks(nil)
 				}
 				return
 			}
@@ -1046,11 +1056,16 @@ func (a *App) relist(k listKey) {
 					}
 				}
 			}
-			a.orderOf.Set(gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond, near: k.near, nest: k.nest})
+			of := gridOf{where: k.where, query: strings.TrimSpace(k.query), sort: k.sort, filter: k.filter, cond: k.cond, near: k.near, nest: k.nest}
+			var prev []*Item
+			if a.orderOf.Peek() == of {
+				prev = a.order.Peek()
+			}
+			a.orderOf.Set(of)
 			a.listed = k
 			a.total.Set(total)
 			a.order.Set(out)
-			a.prunePicks()
+			a.prunePicks(prev)
 		})
 	}()
 }
@@ -1173,7 +1188,7 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 		gone := func(it *Item) bool { return !it.Trashed && l.items[it.ID] == nil }
 		if o := a.order.Peek(); slices.ContainsFunc(o, gone) {
 			a.order.Set(slices.DeleteFunc(slices.Clone(o), gone))
-			a.prunePicks()
+			a.prunePicks(o)
 		}
 	}
 	was := l.folders

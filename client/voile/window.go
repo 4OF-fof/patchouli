@@ -52,7 +52,11 @@ func (a *App) openWindow(it *Item) {
 }
 
 func (a *App) newViewerWindow(it *Item) *viewerWindow {
-	w := &viewerWindow{a: a, vs: newViewerState(stagePad{x: 12, bottom: 12}), cur: ui.NewSignal(it), list: slices.Clone(a.order.Peek())}
+	list := a.order.Peek()
+	if a.viewer.Peek() != "" {
+		list = a.viewList.Peek()
+	}
+	w := &viewerWindow{a: a, vs: newViewerState(stagePad{x: 12, bottom: 12}), cur: ui.NewSignal(it), list: slices.Clone(list)}
 	w.vs.window = func() *mygo.Window { return w.win }
 	w.vs.current = w.cur.Get
 	w.vs.open = func(id string) {
@@ -182,11 +186,13 @@ func (w *viewerWindow) bar() {
 		return s.Padding(0, b.Right+12, 0, b.Left+16)
 	})).Children(func() {
 		headRow(w.cur.Get, func(it *Item) {
-			ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(titleText, s.MinWidth(0))
-			i := slices.IndexFunc(w.list, func(o *Item) bool { return o.ID == it.ID })
-			if i >= 0 && len(w.list) > 1 {
-				ui.Text(countText(i+1)+" / "+countText(len(w.list))).Style(crumbText, s.NoShrink(true), s.Padding(0, 0, 0, 2))
-			}
+			ui.Row().Style(titleLine).Children(func() {
+				ui.Text(func() string { return titleOf(it.Data.Get()) }).Style(titleText, s.MinWidth(0))
+				i := slices.IndexFunc(w.list, func(o *Item) bool { return o.ID == it.ID })
+				if i >= 0 && len(w.list) > 1 {
+					ui.Text(countText(i+1)+" / "+countText(len(w.list))).Style(crumbText, s.NoShrink(true), s.Padding(0, 0, 0, 2))
+				}
+			})
 		})
 	})
 }

@@ -45,7 +45,7 @@ func (a *App) view() {
 	ui.Box().Style(fill).Children(func() {
 		ui.Column().Style(fill).Children(func() {
 			a.toolbar()
-			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
+			ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Focusable().FocusRing(false).OnKey(a.listKeys).Children(func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 					a.nearBar()
 					a.filterBar()

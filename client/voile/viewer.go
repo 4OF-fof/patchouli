@@ -22,7 +22,9 @@ var (
 		s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 	viewerStage = s.Of(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Overflow(s.Clip), ui.Animate(&paneGlide))
 	viewerTop   = s.Of(rowC, s.Height(hToolbar), s.NoShrink(true), s.Gap(6), s.Padding(0, 12))
-	navSide     = s.Of(s.Position(s.Absolute), s.Width(40), s.Height(40), s.Radius(20), center, s.FontSize(20),
+	// titleLine は名前と何件目か。文字の大きさが違うので、真ん中ではなくベースラインでそろえる
+	titleLine = s.Of(s.Direction(s.Horizontal), s.Align(s.Baseline), s.Gap(4), s.MinWidth(0))
+	navSide   = s.Of(s.Position(s.Absolute), s.Width(40), s.Height(40), s.Radius(20), center, s.FontSize(20),
 		s.TextColor(cInk), s.Background(cOverlay), s.Cursor(s.CursorPointer), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)),
 		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
 	detailBox = s.Of(s.Width(wDetail), s.NoShrink(true), s.Background(cPaper), s.BorderWidth(0, 0, 0, 1), s.BorderColor(cLine),
@@ -46,6 +48,10 @@ func (a *App) openViewer(id string) {
 		win.Width -= wDetail
 	}
 	a.main.stage.Set(ui.Size{Width: win.Width, Height: win.Height - hToolbar})
+	if a.viewer.Peek() == "" {
+		a.viewList.Set(slices.Clone(a.order.Peek()))
+		a.viewOf = a.orderOf.Peek()
+	}
 	a.viewer.Set(id)
 	if it := a.item(id); it != nil && !it.Trashed {
 		a.requestWork(it.Lib, []string{id}, "high")
@@ -78,23 +84,90 @@ func (a *App) popOut() {
 }
 
 func (a *App) step(d int) {
-	shown := a.order.Peek()
+	shown := a.viewList.Peek()
 	cur := a.viewer.Peek()
 	i := slices.IndexFunc(shown, func(it *Item) bool { return it.ID == cur })
 	if i < 0 {
 		return
 	}
-	j := i + d
-	if j < 0 || j >= len(shown) {
+	gone := a.viewGone(a.order.Peek())
+	for j := i + d; j >= 0 && j < len(shown); j += d {
+		next := shown[j]
+		if gone(next) {
+			continue
+		}
+		a.main.dir.Set(d)
+		a.viewer.Set(next.ID)
+		a.pickOne(next.ID)
+		if !next.Trashed {
+			a.requestWork(next.Lib, []string{next.ID}, "high")
+		}
 		return
 	}
-	next := shown[j]
-	a.main.dir.Set(d)
-	a.viewer.Set(next.ID)
-	a.pickOne(next.ID)
-	if !next.Trashed {
-		a.requestWork(next.Lib, []string{next.ID}, "high")
+}
+
+// followList はビューアを開いているあいだ、一覧が変わるたびに送る並びを作り直す。一覧の場所や条件が変わったら写し直す。
+func (a *App) followList() {
+	ui.WatchFunc(a.order.Get, func(live, _ []*Item) {
+		if of := a.orderOf.Peek(); of != a.viewOf {
+			a.viewOf = of
+			a.viewList.Set(slices.Clone(live))
+			return
+		}
+		a.viewList.Set(viewOrder(a.viewList.Peek(), live, a.viewGone(live)))
+	}, slices.Equal)
+}
+
+// viewGone はビューアの並びから外す項目か。削除された項目と、今の一覧 live から外れた削除済みの項目で、今見ている項目は外さない。
+func (a *App) viewGone(live []*Item) func(*Item) bool {
+	cur := a.viewer.Peek()
+	in := make(map[string]bool, len(live))
+	for _, it := range live {
+		in[it.ID] = true
 	}
+	return func(it *Item) bool {
+		if it.ID == cur {
+			return false
+		}
+		if it.Trashed {
+			return !in[it.ID]
+		}
+		l := a.lib(it.Lib)
+		return l == nil || l.Loaded.Peek() && l.items[it.ID] == nil
+	}
+}
+
+// viewOrder は list の並びを保ったまま、live にあって list にない項目を、live で直前にある項目の後ろ（なければ先頭）に差し込む。gone の項目は外す。
+func viewOrder(list, live []*Item, gone func(*Item) bool) []*Item {
+	now := make(map[string]*Item, len(live))
+	for _, it := range live {
+		now[it.ID] = it
+	}
+	kept := make(map[string]bool, len(list))
+	for _, it := range list {
+		if !gone(it) {
+			kept[it.ID] = true
+		}
+	}
+	after := map[string][]*Item{}
+	prev := ""
+	for _, it := range live {
+		if kept[it.ID] {
+			prev = it.ID
+			continue
+		}
+		after[prev] = append(after[prev], it)
+	}
+	out := make([]*Item, 0, len(list)+len(live))
+	out = append(out, after[""]...)
+	for _, it := range list {
+		if !kept[it.ID] {
+			continue
+		}
+		out = append(out, cmp.Or(now[it.ID], it))
+		out = append(out, after[it.ID]...)
+	}
+	return out
 }
 
 // viewerState は項目を 1 つずつ出すビューアの状態。一覧に重ねるものと、別ウィンドウごとのものがある。
@@ -179,8 +252,9 @@ func (a *App) viewerLayer() {
 		}
 		return s.Of(s.Top(hToolbar), s.Right(0))
 	})).Group().Focusable().FocusRing(false).OnKey(onKey)
+	a.followList()
 	a.readAhead(vs, func() ([]*Item, int) {
-		shown, id := a.order.Get(), a.viewer.Get()
+		shown, id := a.viewList.Get(), a.viewer.Get()
 		return shown, slices.IndexFunc(shown, func(it *Item) bool { return it.ID == id })
 	})
 	vs.fill(stage, a.step, func() {
@@ -237,20 +311,22 @@ func (a *App) viewerBar() {
 	})).Children(func() {
 		ui.Box().Style(iconButton).Tooltip("閉じる（Esc）").OnClick(a.closeViewer).Children(func() { ui.Icon(icClose).Style(s.FontSize(16)) })
 		headRow(a.viewer.Get, func(id string) {
-			ui.Text(func() string {
-				if it := a.item(id); it != nil {
-					return titleOf(it.Data.Get())
-				}
-				return ""
-			}).Style(titleText, s.MinWidth(0), s.Padding(0, 2, 0, 0)).ContentTransition(swapText)
-			ui.Text(func() string {
-				shown := a.order.Get()
-				i := slices.IndexFunc(shown, func(it *Item) bool { return it.ID == id })
-				if i < 0 {
+			ui.Row().Style(titleLine).Children(func() {
+				ui.Text(func() string {
+					if it := a.item(id); it != nil {
+						return titleOf(it.Data.Get())
+					}
 					return ""
-				}
-				return fmt.Sprintf("%s / %s", countText(i+1), countText(len(shown)))
-			}).Style(crumbText, slide, s.NoShrink(true)).ContentTransition(rollText)
+				}).Style(titleText, s.MinWidth(0), s.Padding(0, 2, 0, 0)).ContentTransition(swapText)
+				ui.Text(func() string {
+					shown := a.viewList.Get()
+					i := slices.IndexFunc(shown, func(it *Item) bool { return it.ID == id })
+					if i < 0 {
+						return ""
+					}
+					return fmt.Sprintf("%s / %s", countText(i+1), countText(len(shown)))
+				}).Style(crumbText, slide, s.NoShrink(true)).ContentTransition(rollText)
+			})
 		})
 		ui.Show(func() bool { it := a.item(a.viewer.Get()); return it != nil && !it.Trashed }, func() {
 			ui.Box().Style(iconButton).Label("新しいウィンドウで開く").Tooltip("新しいウィンドウで開く（Shift Enter）").OnClick(a.popOut).
