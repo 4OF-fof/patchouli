@@ -310,6 +310,7 @@ func (a *App) grid(of gridOf, live func() bool) {
 					list.ScrollTo(i, 0, springGlide)
 				}
 			}
+			a.scrollBy = list.ScrollBy
 			flowRows(list, lay, func(id string) ui.Element {
 				if el, ok := folders[id]; ok {
 					return el
@@ -407,6 +408,35 @@ func (a *App) itemsData(items []*Item) transfer.Data {
 	parts = append(parts, transfer.NewItem(transfer.Bytes(itemsFormat, b)))
 	a.dragging = items
 	return transfer.New(parts...)
+}
+
+// 一覧の端から 32 の帯の中は myGo が送る。その外の帯に乗せているあいだは dragScroller が dragScrollFrom から dragScrollRamp 秒で dragScrollTo（DIP/秒）まで速めて送る
+const (
+	dragScrollFrom = 1000
+	dragScrollTo   = 5000
+	dragScrollRamp = 1.5
+)
+
+// dragScroller は el に項目のドラッグを乗せているあいだ一覧を dir（上は -1、下は 1）へ送り続ける。
+// 一覧の外ではドラッグの位置が届かないため、el を項目のドロップ先にして乗ったことを知る。落とされたものは捨てる。
+func (a *App) dragScroller(el ui.Element, dir float32) {
+	var held time.Duration
+	loop := ui.OnFrame(func(f ui.Frame) bool {
+		held += f.Delta
+		speed := dragScrollFrom + (dragScrollTo-dragScrollFrom)*min(float32(held.Seconds()/dragScrollRamp), 1)
+		dy := dir * speed * float32(min(f.Delta, 50*time.Millisecond).Seconds())
+		return dy == 0 || a.scrollBy(dy)
+	})
+	loop.Stop()
+	el.OnDataDrop(transfer.DropOptions{Formats: []transfer.Format{itemsFormat}}, func(transfer.Drop) {}).
+		OnDataDragOver(func(_ transfer.Offer, on bool) {
+			held = 0
+			if on {
+				loop.Start()
+			} else {
+				loop.Stop()
+			}
+		})
 }
 
 func liveItems(items []*Item) []*Item {

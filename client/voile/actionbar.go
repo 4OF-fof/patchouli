@@ -36,6 +36,7 @@ func (a *App) actionBarView() {
 			trash := a.where.Peek().Kind == PlaceTrash
 			bar := ui.Row().Style(actionBar)
 			a.trayBar(bar)
+			a.dragScroller(bar, 1)
 			bar.Children(func() {
 				ui.Text(func() string { return fmt.Sprintf("%s 件を選択", countText(a.pickCount())) }).
 					Style(s.FontWeight(s.Medium), s.Padding(0, 8, 0, 0)).ContentTransition(rollText)

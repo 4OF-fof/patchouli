@@ -401,6 +401,7 @@ type App struct {
 	pagesAsked map[string]bool
 	pagesAt    *ui.Signal[int]
 	scrollTo   func(id string)
+	scrollBy   func(dy float32) bool
 	gridEl     ui.Element
 	// gridKeys は gridEl の一覧のキーを受ける
 	gridKeys func(ui.KeyEvent) bool
@@ -472,6 +473,7 @@ func newApp() *App {
 		pagesAsked:    map[string]bool{},
 		pagesAt:       ui.NewSignal(0),
 		scrollTo:      func(string) {},
+		scrollBy:      func(float32) bool { return false },
 		cellEls:       map[string]ui.Element{},
 		passwords:     map[passwordKey]string{},
 		dlg:           newDialogs(),

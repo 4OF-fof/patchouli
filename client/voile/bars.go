@@ -131,7 +131,9 @@ func overBar(at func(ui.TitleBar) s.Attr, view func()) {
 func (a *App) toolbar() {
 	c := ui.Current()
 	bar := c.TitleBar()
-	ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr { return s.Padding(0, bar.Get().Right+8, 0, 0) })).Children(func() {
+	row := ui.Row().DragWindow().Style(toolbarBox, s.Dynamic(func() s.Attr { return s.Padding(0, bar.Get().Right+8, 0, 0) }))
+	a.dragScroller(row, -1)
+	row.Children(func() {
 		ui.Row().Style(rowC, s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(0), ui.Animate(&paneGlide), s.Dynamic(func() s.Attr {
 			left := sidebarButtonLeft(bar.Get()) + 3*(hControl+4)
 			if a.sidebarOpen.Get() {
