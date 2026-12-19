@@ -147,7 +147,7 @@ func (a *App) places(l *Lib) {
 
 // folderSection はフォルダの木。子のあるフォルダは行の頭の矢印で開閉し、見ているフォルダまでの親は開く。
 func (a *App) folderSection(l *Lib) {
-	shown := a.fold(sideFold + "フォルダ")
+	shown := a.fold(sideFold(l.ID, "フォルダ"))
 	index := ui.NewMemoFunc(func() folderIndex { return indexFolders(l.Folders.Get()) }, nil)
 	here := func(w Where) string {
 		if w.Lib == l.ID && w.Kind == PlaceFolder {
@@ -278,8 +278,8 @@ type folderRow struct {
 
 var dropRow = s.Of(chosenFace, s.TextColor(cAccentInk), s.BorderWidth(1), s.BorderColor(cAccent))
 
-// sideFold はサイドバーの段の開閉を state.Folded に覚えるときに題名の前に付け、右の列の節と分ける。
-const sideFold = "side/"
+// sideFold は lib のサイドバーの段の開閉を state.Folded に覚えるときの鍵。右の列の節と分ける。
+func sideFold(lib, title string) string { return "side/" + lib + "/" + title }
 
 // sectionHead は段の見出し。押すと段を開閉する。tools は見出しの右に置くボタン。
 func (a *App) sectionHead(title string, shown *ui.Signal[bool], tools ...func()) {

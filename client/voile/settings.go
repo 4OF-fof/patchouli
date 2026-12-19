@@ -30,7 +30,7 @@ type State struct {
 	// ThumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
 	ThumbAsJacket bool     `json:"thumbAsJacket"`
 	Playback      Playback `json:"playback"`
-	// Folded は畳んだ節。右の列は題名、サイドバーの段は sideFold を付けた題名
+	// Folded は畳んだ節。右の列は題名、サイドバーの段はライブラリごとに sideFold の鍵
 	Folded []string `json:"folded,omitempty"`
 	// Pins はライブラリの ID ごとのサイドバーのピン留め。保存するときは秘匿ライブラリの分を外す
 	Pins map[string][]Pin `json:"pins,omitempty"`
