@@ -11,9 +11,8 @@ import (
 )
 
 const (
-	// trayEdge は角に置いたときの置ける範囲の端との間、traySnap は角に吸い付く距離
+	// trayEdge は角に置いたときの置ける範囲の端との間
 	trayEdge = 16
-	traySnap = 32
 	// trayW × trayH は畳んだ形と受け口の大きさ、trayWide は展開した形の幅
 	trayW    = 300
 	trayH    = 270
@@ -293,7 +292,7 @@ func (a *App) trayClamp(p ui.Point, sz ui.Size) ui.Point {
 	return p
 }
 
-// traySettle は p に離したトレイの位置を、近い角からの距離にする。角から traySnap 以内なら角に吸い付ける。
+// traySettle は p に離したトレイの位置を、近い角からの距離にする。角に置いた位置からのずれが縦横ともトレイの半分以内なら角に吸い付ける。
 func (a *App) traySettle(p ui.Point, sz ui.Size) TrayAt {
 	left, w, h := a.trayRoom()
 	l, r := p.X-left, w-p.X-sz.Width
@@ -306,7 +305,7 @@ func (a *App) traySettle(p ui.Point, sz ui.Size) TrayAt {
 		at.Y = bottom
 	}
 	at.X, at.Y = max(at.X, 0), max(at.Y, 0)
-	if math.Hypot(float64(at.X-trayEdge), float64(at.Y-trayEdge)) <= traySnap {
+	if at.X-trayEdge <= sz.Width/2 && at.Y-trayEdge <= sz.Height/2 {
 		at.X, at.Y = trayEdge, trayEdge
 	}
 	return at
