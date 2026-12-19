@@ -482,7 +482,7 @@ func newApp() *App {
 		tagOpen:       ui.NewSignal(false),
 		tagAt:         ui.NewSignal(ui.Rect{}),
 		recents:       ui.NewSignalFunc(st.RecentTags, nil),
-		tray:          newTray(st.Tray),
+		tray:          newTray(),
 	}
 	a.thumbs = newBitmapCache(a.readSource)
 	a.figures = newFigures(a.post)
@@ -519,7 +519,6 @@ func (a *App) persist() {
 	}
 	a.state.Playback = a.playback.Peek()
 	a.state.RecentTags = a.recents.Peek()
-	a.state.Tray = a.tray.at.Peek()
 	st := a.state
 	st.Pins = savable(a, a.state.Pins)
 	st.RecentTags = savable(a, a.state.RecentTags)

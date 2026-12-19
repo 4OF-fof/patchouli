@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"slices"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/transfer"
@@ -14,10 +15,10 @@ const (
 	trayEdge = 16
 	traySnap = 32
 	// trayW × trayH は畳んだ形と受け口の大きさ、trayWide は展開した形の幅
-	trayW    = 200
-	trayH    = 180
-	trayWide = 280
-	trayHead = 40
+	trayW    = 300
+	trayH    = 270
+	trayWide = 420
+	trayHead = 36
 	// 展開した形の格子。trayRows 段を超えたら送る
 	trayCols = 4
 	trayRows = 3
@@ -28,10 +29,27 @@ const (
 	trayFoot = 6 + 32 + 6
 	// trayBarGap は操作の帯と重なるときの帯との間
 	trayBarGap = 12
-	// 束の箱。カードは 52 × 68 で、箱の下の端から 8 上に置く
-	trayFanW = 120
-	trayFanH = 76
+	// 束のカードは見出しとボタンの間を埋める。束の箱はカードの上に trayFanTop 空け、ボタンとの間を trayFanBottom 空ける
+	trayFanTop    = 10
+	trayFanBottom = 8
+	trayCardH     = trayH - 2 - trayHead - (trayFoot - 6) - trayFanTop - trayFanBottom
+	trayCardW     = trayCardH * 52 / 68
+	trayFanW      = trayCardW + 80
+	trayFanH      = trayCardH + trayFanTop
+	// trayGlide は投げたトレイが滑る時定数（秒）。速さは trayGlide ごとに 1/e になる
+	trayGlide = 0.12
 )
+
+// trayFanSpread は束のカードのずらし方。受け口の点線の枠も同じずらし方で並べる。
+var trayFanSpread = [2]fanSpread{{12, 0, 4.5}, {16, 0, 6}}
+
+// TrayAt はトレイを置いた位置。Right と Bottom は近い角で、X と Y はその角の側の、置ける範囲の端からの距離。
+type TrayAt struct {
+	Right, Bottom bool
+	X, Y          float32
+}
+
+var trayHome = TrayAt{Right: true, Bottom: true, X: trayEdge, Y: trayEdge}
 
 // trayFly はトレイに加わるカードが、一覧のカードから飛んでくるときの鍵。
 type trayFly struct{ id string }
@@ -62,7 +80,7 @@ type tray struct {
 	barW *ui.Signal[float32]
 }
 
-func newTray(at TrayAt) *tray {
+func newTray() *tray {
 	return &tray{
 		items:  ui.NewSignalFunc[[]*Item](nil, slices.Equal),
 		in:     ui.NewSignalFunc(map[string]bool{}, nil),
@@ -70,7 +88,7 @@ func newTray(at TrayAt) *tray {
 		open:   ui.NewSignal(false),
 		taking: ui.NewSignal(false),
 		hot:    ui.NewSignal(false),
-		at:     ui.NewSignal(at),
+		at:     ui.NewSignal(trayHome),
 		grab:   ui.NewSignal[*ui.Point](nil),
 		flying: map[string]bool{},
 		barW:   ui.NewSignal[float32](0),
@@ -89,9 +107,10 @@ func (t *tray) set(list []*Item) {
 	}
 	t.items.Set(list)
 	t.in.Set(in)
-	// 閉じてから畳み、畳む動きを見せない
+	// 閉じてから畳んで右下の角へ戻し、その動きを見せない
 	if len(list) == 0 {
 		t.open.Set(false)
+		t.at.Set(trayHome)
 	}
 }
 
@@ -305,7 +324,7 @@ var (
 	trayPage    = s.Of(absFill, fadeSwap)
 	trayHeadRow = s.Of(rowC, s.Height(trayHead), s.NoShrink(true), s.Gap(2), s.Padding(0, 6, 0, 12))
 	trayButton  = s.Of(iconButton, s.Width(26), s.Height(26))
-	trayFanBox  = s.Of(s.Position(s.Absolute), s.Left((trayW-2-trayFanW)/2), s.Bottom(8), s.Width(trayFanW), s.Height(trayFanH),
+	trayFanBox  = s.Of(s.Position(s.Absolute), s.Left((trayW-2-trayFanW)/2), s.Bottom(trayFanBottom), s.Width(trayFanW), s.Height(trayFanH),
 		s.Cursor(s.CursorPointer))
 	trayGrid = s.Of(s.Columns(s.Repeat(trayCols, s.Fr(1))), s.Gap(trayGap), s.Padding(0, trayPad))
 	trayTile = s.Of(s.AspectRatio(1), s.Radius(rSm), s.Background(cCard), s.Cursor(s.CursorPointer), s.Pressed(s.Scale(0.97)))
@@ -320,7 +339,7 @@ var (
 		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16), Inset: true}, s.BoxShadow{Spread: 1, Color: cLine, Inset: true}))
 	trayRecessHot = s.Of(absFill, s.Radius(rMd), s.Background(cAccentSoft), s.Opacity(0),
 		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true}))
-	trayFoldBox = s.Of(s.Position(s.Absolute), s.Left((trayFanW-52)/2), s.Bottom(6), s.Width(52), s.Height(68), s.Radius(rSm),
+	trayFoldBox = s.Of(absFill, s.Radius(rSm),
 		s.BorderWidth(1.5), s.BorderStyle(s.Dashed), s.BorderColor(cLineStrong), s.Background(cRecess), s.Origin(0.5, 1),
 		ui.Animate(&ui.Transition{Animation: springLift, Colors: true}))
 	trayDim  = s.Of(absFill, s.Radius(rMd), s.Background(cPaper), s.Opacity(0.55), fadeSwap)
@@ -411,6 +430,10 @@ func (a *App) trayView() {
 			y.Jump(p.Y)
 			return
 		}
+		// 離して滑らせている行き先なら、その動きのまま
+		if x.Target() == p.X && y.Target() == p.Y {
+			return
+		}
 		x.Set(p.X)
 		y.Set(p.Y)
 	})
@@ -456,16 +479,19 @@ func side(far bool) float32 {
 	return 0
 }
 
-// trayGrab は frame の地の部分をつかんでトレイを動かせるようにする。離したら近い角からの距離を覚える。
+// trayGrab は frame の地の部分をつかんでトレイを動かせるようにする。離したら投げた勢いで滑らせ、止まる位置の近い角からの距離を覚える。
 func (a *App) trayGrab(frame ui.Element, x, y *ui.Animated, size *ui.Memo[ui.Size]) {
 	t := a.tray
 	var press, from ui.Point
+	var moves flick
 	pressed := false
 	frame.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button == 0 {
 				press, from, pressed = ev.Window, ui.Point{X: x.Peek(), Y: y.Peek()}, true
+				moves = moves[:0]
+				moves.add(ev.Window)
 			}
 		case ui.PointerMove:
 			if !pressed {
@@ -475,17 +501,72 @@ func (a *App) trayGrab(frame ui.Element, x, y *ui.Animated, size *ui.Memo[ui.Siz
 			if t.grab.Peek() == nil && math.Hypot(float64(dx), float64(dy)) < 3 {
 				return
 			}
+			moves.add(ev.Window)
 			p := a.trayClamp(ui.Point{X: from.X + dx, Y: from.Y + dy}, size.Peek())
 			t.grab.Set(&p)
 		case ui.PointerRelease, ui.PointerCancel:
 			pressed = false
-			if g := t.grab.Peek(); g != nil {
-				t.at.Set(a.traySettle(*g, size.Peek()))
-				t.grab.Set(nil)
-				a.persist()
+			g := t.grab.Peek()
+			if g == nil {
+				return
 			}
+			var v ui.Point
+			if ev.Kind == ui.PointerRelease {
+				moves.add(ev.Window)
+				v = moves.speed()
+			}
+			sz := size.Peek()
+			t.at.Set(a.traySettle(a.trayClamp(ui.Point{X: g.X + v.X*trayGlide, Y: g.Y + v.Y*trayGlide}, sz), sz))
+			t.grab.Set(nil)
+			to := ui.Untrack(func() ui.Point { return a.trayPoint(sz) })
+			glide(x, to.X)
+			glide(y, to.Y)
 		}
 	})
+}
+
+// glide は v をいまの速さで to へ向けて送り、trayGlide の時定数で減速して止める。
+// 減衰が臨界のばねに、残りの距離を trayGlide で割った速さを与えると、行き過ぎずに速さが指数で減る。
+func glide(v *ui.Animated, to float32) {
+	d := to - v.Peek()
+	if d == 0 {
+		v.Stop()
+		return
+	}
+	v.Animate(to, ui.Animation{Spring: ui.SpringOptions{
+		Duration:  time.Duration(math.Round(2 * math.Pi * trayGlide * float64(time.Second))),
+		Velocity:  d / trayGlide,
+		Precision: 0.1,
+	}})
+}
+
+type flickMove struct {
+	at time.Time
+	p  ui.Point
+}
+
+// flick はつかんで動かしたところの最近の動き。
+type flick []flickMove
+
+func (f *flick) add(p ui.Point) {
+	now := time.Now()
+	if n := len(*f); n > 0 && (*f)[n-1].p == p {
+		return
+	}
+	*f = append(slices.DeleteFunc(*f, func(m flickMove) bool { return now.Sub(m.at) > 100*time.Millisecond }), flickMove{now, p})
+}
+
+// speed は最近 100ms の動きの速さ。離す前に 50ms 止めていたら 0。
+func (f flick) speed() ui.Point {
+	if len(f) < 2 || time.Since(f[len(f)-1].at) > 50*time.Millisecond {
+		return ui.Point{}
+	}
+	first, last := f[0], f[len(f)-1]
+	dt := float32(last.at.Sub(first.at).Seconds())
+	if dt <= 0 {
+		return ui.Point{}
+	}
+	return ui.Point{X: (last.p.X - first.p.X) / dt, Y: (last.p.Y - first.p.Y) / dt}
 }
 
 func (a *App) trayHeadRow(open bool) {
@@ -509,9 +590,9 @@ func (a *App) trayFanView() {
 	t := a.tray
 	ui.Box().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Box().Style(trayFanBox).Children(func() {
-			fan := a.fan(t.items.Get, fanShape{w: 52, h: 68, radius: rSm, left: (trayFanW - 52) / 2, top: trayFanH - 68, pivot: 1,
-				spread: [2]fanSpread{{13, 0, 6.5}, {17, 0, 9}}, newest: true,
-				shadow: s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: s.RGBA(0, 0, 0, 0.3)}),
+			fan := a.fan(t.items.Get, fanShape{w: trayCardW, h: trayCardH, radius: rSm, left: (trayFanW - trayCardW) / 2, top: trayFanTop, pivot: 1,
+				spread: trayFanSpread, newest: true,
+				shadow: s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.3)}),
 				motion: func(it *Item) s.Attr { return a.trayMotion(it, fanMotion) },
 				tile:   trayKindTile})
 			fan.Label("トレイを展開").Tooltip("トレイを展開").OnClick(func() { t.open.Set(true) })
@@ -551,7 +632,7 @@ func (a *App) trayGridView() {
 // trayKindTile はトレイの小さなカードの、サムネイルのない項目の札。種類の印だけを出す。
 func trayKindTile(it *Item) {
 	ui.Box().Style(fill, center, s.Background(cCard), s.TextColor(cMuted)).Children(func() {
-		ui.DynamicOn(func() Kind { return kindOf(it.Data.Get()) }, func(k Kind) { ui.Icon(kindIcon(k)).Style(s.FontSize(18)) })
+		ui.DynamicOn(func() Kind { return kindOf(it.Data.Get()) }, func(k Kind) { ui.Icon(kindIcon(k)).Style(s.FontSize(24)) })
 	})
 }
 
@@ -594,9 +675,10 @@ func (a *App) trayTaker() {
 	box.Children(func() {
 		ui.Box().Style(trayRecess).Children(func() {
 			ui.Box().Style(trayRecessHot, s.When(t.hot, s.Opacity(1)))
-			ui.Box().Style(s.Width(trayFanW), s.Height(100)).Children(func() {
-				for _, d := range []float32{-1, 0, 1} {
-					ui.Box().Style(trayFoldBox, s.Translate(d*13, 0), s.Rotate(d*6.5), s.When(t.hot, s.BorderColor(cAccent)))
+			ui.Box().Style(s.Width(trayCardW), s.Height(trayCardH)).Children(func() {
+				sp := trayFanSpread[0]
+				for _, d := range []float64{-1, 0, 1} {
+					ui.Box().Style(trayFoldBox, s.Translate(float32(d*sp.x), 0), s.Rotate(d*sp.turn), s.When(t.hot, s.BorderColor(cAccent)))
 				}
 			})
 		})
