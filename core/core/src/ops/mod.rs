@@ -594,18 +594,8 @@ fn write_inside(
     write: impl FnOnce(&std::path::Path) -> Result<(), String>,
 ) -> Result<Value, String> {
     let id = text(p, "id")?;
-    let mut items = vec![with(cur, |l| l.write_inside(&id, write))?];
-    let (thumbs, plugins, cache) = with_session(cur, |s| {
-        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
-    })?;
-    let (mut jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
-    if !jobs.is_empty() {
-        for j in &mut jobs {
-            j.quiet = true;
-        }
-        make_thumbs(core, &plugins, &cache, jobs);
-    }
-    changed(core, items);
+    let items = vec![with(cur, |l| l.write_inside(&id, write))?];
+    announce(core, cur, items, true)?;
     Ok(Value::Null)
 }
 
@@ -631,15 +621,7 @@ fn replace(core: &Core, cur: At, p: &Value) -> Result<Value, String> {
             r
         }
     };
-    let mut items = vec![r?];
-    let (thumbs, plugins, cache) = with_session(cur, |s| {
-        Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
-    })?;
-    let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
-    if !jobs.is_empty() {
-        make_thumbs(core, &plugins, &cache, jobs);
-    }
-    changed(core, items.clone());
+    let items = announce(core, cur, vec![r?], false)?;
     Ok(items[0].outgoing())
 }
 
@@ -920,7 +902,7 @@ fn added(
     url: Option<String>,
 ) -> Result<Vec<StoredItem>, String> {
     let url = url.filter(|u| !u.trim().is_empty());
-    let mut items = if tags.is_empty() && url.is_none() {
+    let items = if tags.is_empty() && url.is_none() {
         items
     } else {
         let patch = ItemPatch {
@@ -941,14 +923,26 @@ fn added(
                 .collect()
         })?
     };
+    announce(core, cur, items, false)
+}
+
+/// items を画面へ知らせてから、ないサムネイルを作る。作り終えた知らせが先に届くと、画面はまだ知らない項目のものとして捨て、
+/// 知っている項目でもあとから届く知らせのサムネイルなしで上書きしてしまう。quiet なら、画面の実行中の処理に出さない。
+fn announce(
+    core: &Core,
+    cur: At,
+    mut items: Vec<StoredItem>,
+    quiet: bool,
+) -> Result<Vec<StoredItem>, String> {
     let (thumbs, plugins, cache) = with_session(cur, |s| {
         Ok((s.thumbs.clone(), Arc::clone(&s.plugins), s.lib.cache()))
     })?;
-    let (jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
-    if !jobs.is_empty() {
-        make_thumbs(core, &plugins, &cache, jobs);
-    }
+    let (mut jobs, _, _) = plan_thumbs(&plugins, &thumbs, &cache, &mut items);
     changed(core, items.clone());
+    for j in &mut jobs {
+        j.quiet = quiet;
+    }
+    make_thumbs(core, &plugins, &cache, jobs);
     Ok(items)
 }
 
