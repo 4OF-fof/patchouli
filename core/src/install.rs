@@ -1,4 +1,4 @@
-//! インストーラーとアンインストーラーから呼ぶ口。入れ替える前に動いているコアと窓を止め、
+//! インストーラーとアンインストーラーから呼ぶ口。入れ替える前に動いているコア・窓・拡張機能のホストを止め、
 //! アンインストールの前に実行ファイルを指す登録を外す。設定とデータは残すので、入れ直すと起動時に登録し直す。
 
 use std::io::{BufRead, BufReader, Write};
@@ -62,7 +62,87 @@ fn quit() -> Result<(), String> {
             return Err("コアの窓が終わりませんでした".into());
         }
     }
+    for pid in hosts() {
+        if !end(pid) || !wait_exit(pid, until) {
+            return Err("拡張機能のホストが終わりませんでした".into());
+        }
+    }
     Ok(())
+}
+
+/// 隣にある CLI として動いているプロセス。拡張機能が起こした Native Messaging のホストは、
+/// コアが止まってもつなぎ直せるよう動き続けるので、止めないと入れ替えられない。拡張機能は次の操作で起こし直す。
+#[cfg(windows)]
+fn hosts() -> Vec<u32> {
+    use patchouli_proto::locate::CLI_EXE;
+    use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    let Some(cli) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent()?.join(CLI_EXE).canonicalize().ok())
+    else {
+        return Vec::new();
+    };
+    let named = |e: &PROCESSENTRY32W| {
+        let len = e
+            .szExeFile
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(e.szExeFile.len());
+        String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case(CLI_EXE)
+    };
+    let mut found = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return found;
+        }
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snap, &mut e) != 0;
+        while more {
+            if named(&e) {
+                found.push(e.th32ProcessID);
+            }
+            more = Process32NextW(snap, &mut e) != 0;
+        }
+        CloseHandle(snap);
+    }
+    found.retain(|&pid| {
+        crate::peer::exe_of(pid)
+            .and_then(|p| p.canonicalize().ok())
+            .is_some_and(|p| p == cli)
+    });
+    found
+}
+
+#[cfg(not(windows))]
+fn hosts() -> Vec<u32> {
+    Vec::new()
+}
+
+/// pid のプロセスを終わらせる。もう終わっていれば true。
+#[cfg(windows)]
+fn end(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+    unsafe {
+        let h = OpenProcess(PROCESS_TERMINATE, 0, pid);
+        if h.is_null() {
+            return true;
+        }
+        let ok = TerminateProcess(h, 1) != 0;
+        CloseHandle(h);
+        ok
+    }
+}
+
+#[cfg(not(windows))]
+fn end(_pid: u32) -> bool {
+    true
 }
 
 /// コアが動いていれば止まるよう頼み、コアと窓のプロセスの ID を返す。
