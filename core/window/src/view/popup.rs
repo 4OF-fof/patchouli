@@ -60,16 +60,8 @@ impl Render for PopupView {
                     .id(("popup", p.seq as usize))
                     .flex()
                     .flex_none()
-                    .items_center()
-                    .gap(theme::SPACE_8)
                     .w(px(CARD_W))
                     .h(px(CARD_H))
-                    .pr(theme::SPACE_8)
-                    .rounded_r(theme::RADIUS_LG)
-                    .bg(c.raised)
-                    .border_1()
-                    .border_color(c.line_strong)
-                    .overflow_hidden()
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.core.update(cx, |core, cx| core.dismiss_popup(i, cx));
@@ -78,41 +70,60 @@ impl Render for PopupView {
                     .child(div().flex_none().w(px(4.)).h_full().bg(stripe))
                     .child(
                         div()
+                            .flex()
                             .flex_1()
                             .min_w_0()
-                            .pl(theme::SPACE_8)
-                            .text_size(theme::FS_CONTROL)
-                            .line_clamp(LINES)
-                            // 改行も 1 行と数えて LINES 行で切る。line_clamp だけでは折り返しの行しか数えない
-                            .text_overflow(TextOverflow::Truncate(SharedString::default()))
-                            .child(p.text.clone()),
-                    )
-                    .when(p.count > 1, |d| {
-                        d.child(
-                            div()
-                                .flex_none()
-                                .text_size(theme::FS_META)
-                                .text_color(c.muted)
-                                .child(tf("popup.count", &[("count", &p.count.to_string())])),
-                        )
-                    })
-                    .child(
-                        div()
-                            .id(("popup-close", p.seq as usize))
-                            .flex()
-                            .flex_none()
+                            .h_full()
                             .items_center()
-                            .justify_center()
-                            .size(theme::H_SM)
-                            .rounded(theme::RADIUS_SM)
-                            .text_color(c.muted)
-                            .hover(move |s| s.bg(hover))
-                            .tooltip(|_, cx| cx.new(|_| Tip(t("popup.close"))).into())
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.core.update(cx, |core, cx| core.dismiss_popup(i, cx));
-                            }))
-                            .child("×"),
+                            .gap(theme::SPACE_8)
+                            .pl(theme::SPACE_16)
+                            .pr(theme::SPACE_8)
+                            .rounded_r(theme::RADIUS_LG)
+                            .bg(c.raised)
+                            .border_t_1()
+                            .border_r_1()
+                            .border_b_1()
+                            .border_color(c.line_strong)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(theme::FS_CONTROL)
+                                    .line_clamp(LINES)
+                                    // 改行も 1 行と数えて LINES 行で切る。line_clamp だけでは折り返しの行しか数えない
+                                    .text_overflow(TextOverflow::Truncate(SharedString::default()))
+                                    .child(p.text.clone()),
+                            )
+                            .when(p.count > 1, |d| {
+                                d.child(
+                                    div()
+                                        .flex_none()
+                                        .text_size(theme::FS_META)
+                                        .text_color(c.muted)
+                                        .child(tf(
+                                            "popup.count",
+                                            &[("count", &p.count.to_string())],
+                                        )),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id(("popup-close", p.seq as usize))
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .justify_center()
+                                    .size(theme::H_SM)
+                                    .rounded(theme::RADIUS_SM)
+                                    .text_color(c.muted)
+                                    .hover(move |s| s.bg(hover))
+                                    .tooltip(|_, cx| cx.new(|_| Tip(t("popup.close"))).into())
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        this.core.update(cx, |core, cx| core.dismiss_popup(i, cx));
+                                    }))
+                                    .child("×"),
+                            ),
                     )
             }))
     }
