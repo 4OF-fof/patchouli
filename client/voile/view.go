@@ -57,6 +57,7 @@ func (a *App) view() {
 					})
 				})
 				ui.Show(a.asideOpen, a.aside)
+				a.trayLayer()
 			})
 		})
 		ui.Show(a.sidebarOpen, a.sidebar)

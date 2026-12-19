@@ -209,7 +209,7 @@ func (a *App) manyDetails() {
 			})
 		})
 	}
-	ui.Box().Style(previewBox).Children(func() { a.fan(items.Get) })
+	ui.Box().Style(previewBox).Children(func() { a.fan(items.Get, asideFan) })
 	sheet(func() {
 		ui.Text(func() string {
 			g := sum.Get()
@@ -314,38 +314,56 @@ func (l *Lib) gatherFiles(items []*Item) gatheredFiles {
 	return g
 }
 
-const (
-	fanMost = 5
-	fanW    = 96
-	fanH    = 124
-)
+const fanMost = 5
 
-var (
-	fanCard = s.Of(s.Position(s.Absolute), s.Left((wDetail-1-32-fanW)/2), s.Top((hPreview-fanH)/2), s.Width(fanW), s.Height(fanH),
-		s.Radius(rMd), s.Background(cCard),
-		s.Shadow(s.BoxShadow{Spread: 1, Color: s.LightDark(s.RGBA(0, 0, 0, 0.1), s.RGBA(255, 255, 255, 0.16))},
-			s.BoxShadow{Y: 8, Blur: 20, Color: s.LightDark(s.RGBA(0, 0, 0, 0.24), s.RGBA(0, 0, 0, 0.45))}),
-		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}),
-		s.Enter(s.Opacity(0), s.Translate(0, 10), s.Rotate(0), s.Scale(0.94)), s.Exit(s.Opacity(0), s.Scale(0.9)))
-	fanClip  = s.Of(fill, s.Radius(rMd), s.Overflow(s.Clip))
-	fanCount = s.Of(s.Position(s.Absolute), s.Right(10), s.Bottom(10), s.Height(22), s.Padding(0, 8), s.Radius(11), center,
-		s.FontSize(fsMeta), s.FontWeight(s.Bold), s.Background(s.RGBA(10, 10, 12, 0.72)), s.TextColor(s.RGB(255, 255, 255)))
-)
-
-// fanPose は n 枚の扇の i 枚目の置き方。wide ならカーソルを合わせて広げた形。
-func fanPose(i, n int, wide bool) s.Attr {
-	x, y, turn := 31.0, 4.0, 6.5
-	if wide {
-		x, y, turn = 37, 6, 9
-	}
-	d := float64(i) - float64(n-1)/2
-	return s.Of(s.Translate(float32(d*x), float32(math.Pow(math.Abs(d), 1.6)*y-6)), s.Rotate(d*turn))
+// fanShape は扇の形。カードは w × h・角丸 radius で、箱の left・top に置き、下の端から pivot の高さを軸に回す。
+// spread はカードを 1 枚ずらすごとの横と回転と下がり方で、[1] はカーソルを合わせて広げた形。rise は全体を持ち上げる高さ。
+// newest なら最後に加わった項目を手前に重ね、そうでなければ前から出ていたカードを残し、最後に選んだ項目を手前に出す。
+// count なら右下に件数の札を出す。motion はカードの動きで、nil なら fanMotion。tile はサムネイルのない項目の札で、nil なら一覧のカードと同じ札。
+type fanShape struct {
+	w, h, radius     float32
+	left, top, pivot float32
+	spread           [2]fanSpread
+	rise             float64
+	shadow           s.Attr
+	newest, count    bool
+	motion           func(it *Item) s.Attr
+	tile             func(it *Item)
 }
 
-// fan は選んでいる項目の見本を扇状に重ねる。最後に選んだ項目をいちばん手前に出す。
-func (a *App) fan(items func() []*Item) {
+type fanSpread struct{ x, y, turn float64 }
+
+var (
+	fanRing   = s.BoxShadow{Spread: 1, Color: s.LightDark(s.RGBA(0, 0, 0, 0.1), s.RGBA(255, 255, 255, 0.16))}
+	fanMotion = ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration})
+	fanEnter  = s.Of(s.Enter(s.Opacity(0), s.Translate(0, 10), s.Rotate(0), s.Scale(0.94)), s.Exit(s.Opacity(0), s.Scale(0.9)))
+	fanCount  = s.Of(s.Position(s.Absolute), s.Right(10), s.Bottom(10), s.Height(22), s.Padding(0, 8), s.Radius(11), center,
+		s.FontSize(fsMeta), s.FontWeight(s.Bold), s.Background(s.RGBA(10, 10, 12, 0.72)), s.TextColor(s.RGB(255, 255, 255)))
+
+	// asideFan は右の列の、選んだ項目の束
+	asideFan = fanShape{w: 96, h: 124, radius: rMd, left: (wDetail - 1 - 32 - 96) / 2, top: (hPreview - 124) / 2, pivot: 0.5,
+		spread: [2]fanSpread{{31, 4, 6.5}, {37, 6, 9}}, rise: 6, count: true,
+		shadow: s.Shadow(fanRing, s.BoxShadow{Y: 8, Blur: 20, Color: s.LightDark(s.RGBA(0, 0, 0, 0.24), s.RGBA(0, 0, 0, 0.45))})}
+)
+
+// pose は n 枚の扇の i 枚目の置き方。wide ならカーソルを合わせて広げた形。
+func (f fanShape) pose(i, n int, wide bool) s.Attr {
+	sp := f.spread[0]
+	if wide {
+		sp = f.spread[1]
+	}
+	d := float64(i) - float64(n-1)/2
+	return s.Of(s.Translate(float32(d*sp.x), float32(math.Pow(math.Abs(d), 1.6)*sp.y-f.rise)), s.Rotate(d*sp.turn))
+}
+
+// fan は項目の見本を扇状に重ね、カーソルを合わせる箱を返す。箱は親いっぱいに広げる。
+func (a *App) fan(items func() []*Item, f fanShape) ui.Element {
 	cards := ui.NewSignalFunc[[]*Item](nil, slices.Equal)
 	ui.WatchFunc(items, func(list, _ []*Item) {
+		if f.newest {
+			cards.Set(list[max(0, len(list)-fanMost):])
+			return
+		}
 		in := make(map[*Item]bool, len(list))
 		for _, it := range list {
 			in[it] = true
@@ -367,23 +385,40 @@ func (a *App) fan(items func() []*Item) {
 		cards.Set(keep[max(0, len(keep)-fanMost):])
 	}, slices.Equal)
 	over := ui.NewSignal(false)
-	ui.Box().Style(absFill).OnHover(over.Set).Children(func() {
+	card := s.Of(s.Position(s.Absolute), s.Left(f.left), s.Top(f.top), s.Width(f.w), s.Height(f.h), s.Radius(f.radius),
+		s.Background(cCard), s.Origin(0.5, f.pivot), f.shadow, fanEnter)
+	clip := s.Of(fill, s.Radius(f.radius), s.Overflow(s.Clip))
+	box := ui.Box().Style(absFill).OnHover(over.Set)
+	box.Children(func() {
 		ui.For(cards.Get, func(it *Item) string { return it.ID }, func(it *Item) {
+			motion := fanMotion
+			if f.motion != nil {
+				motion = f.motion(it)
+			}
 			i := 0
-			ui.Box().Style(fanCard, s.Dynamic(func() s.Attr {
+			ui.Box().Style(card, motion, s.Dynamic(func() s.Attr {
 				now := cards.Get()
 				if at := slices.Index(now, it); at >= 0 {
 					i = at
 				}
-				return fanPose(i, len(now), over.Get())
+				return f.pose(i, len(now), over.Get())
 			})).Children(func() {
-				ui.Box().Style(fanClip).Children(func() {
-					a.thumbPic(it, fanH*1.5, nil, false, func() { a.tile(it) })
+				ui.Box().Style(clip).Children(func() {
+					a.thumbPic(it, f.h*1.5, nil, false, func() {
+						if f.tile != nil {
+							f.tile(it)
+						} else {
+							a.tile(it)
+						}
+					})
 				})
 			})
 		})
-		ui.Box().Style(fanCount).Children(func() {
-			ui.Text(func() string { return countText(len(items())) + " 件" }).ContentTransition(rollText)
-		})
+		if f.count {
+			ui.Box().Style(fanCount).Children(func() {
+				ui.Text(func() string { return countText(len(items())) + " 件" }).ContentTransition(rollText)
+			})
+		}
 	})
+	return box
 }

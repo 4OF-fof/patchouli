@@ -9,9 +9,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// hBar は操作の帯の高さ、barBottom は一覧の下の端との間。
+const (
+	hBar      = 44
+	barBottom = 16
+)
+
 var (
 	barShadow = s.BoxShadow{Y: 6, Blur: 24, Color: s.RGBA(0, 0, 0, 0.22)}
-	actionBar = s.Of(rowC, s.Height(44), s.Gap(2), s.Padding(0, 6, 0, 14), s.Radius(rLg), s.Background(cCard),
+	actionBar = s.Of(rowC, s.Height(hBar), s.Gap(2), s.Padding(0, 6, 0, 14), s.Radius(rLg), s.Background(cCard),
 		s.BorderWidth(1), s.BorderColor(cLine), s.Shadow(barShadow), s.FontSize(fsControl), s.TextColor(cInk),
 		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}),
 		s.Enter(s.Opacity(0), s.Y(12)), s.Exit(s.Opacity(0), s.Y(8)))
@@ -25,10 +31,12 @@ func (a *App) actionBarView() {
 		n := a.pickCount()
 		return a.viewer.Get() == "" && (n > 1 || n == 1 && a.where.Get().Kind == PlaceTrash)
 	}
-	ui.Row().Style(a.paneFill(), s.Top(s.Auto), s.Bottom(16), s.Justify(s.Center)).PassThrough(true).Children(func() {
+	ui.Row().Style(a.paneFill(), s.Top(s.Auto), s.Bottom(barBottom), s.Justify(s.Center)).PassThrough(true).Children(func() {
 		ui.Show(many, func() {
 			trash := a.where.Peek().Kind == PlaceTrash
-			ui.Row().Style(actionBar).Children(func() {
+			bar := ui.Row().Style(actionBar)
+			a.trayBar(bar)
+			bar.Children(func() {
 				ui.Text(func() string { return fmt.Sprintf("%s 件を選択", countText(a.pickCount())) }).
 					Style(s.FontWeight(s.Medium), s.Padding(0, 8, 0, 0)).ContentTransition(rollText)
 				ui.Box().Style(barSep)

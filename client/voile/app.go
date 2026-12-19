@@ -423,6 +423,7 @@ type App struct {
 	// menuAt は一覧の上のポインターの位置。右クリックはメニューが先に受け取り位置が届かないので、動くたびに覚えておき、メニューから開くものをここに出す
 	menuAt   ui.Point
 	dragging []*Item
+	tray     *tray
 }
 
 func newApp() *App {
@@ -479,6 +480,7 @@ func newApp() *App {
 		tagOpen:       ui.NewSignal(false),
 		tagAt:         ui.NewSignal(ui.Rect{}),
 		recents:       ui.NewSignalFunc(st.RecentTags, nil),
+		tray:          newTray(st.Tray),
 	}
 	a.thumbs = newBitmapCache(a.readSource)
 	a.figures = newFigures(a.post)
@@ -515,6 +517,7 @@ func (a *App) persist() {
 	}
 	a.state.Playback = a.playback.Peek()
 	a.state.RecentTags = a.recents.Peek()
+	a.state.Tray = a.tray.at.Peek()
 	st := a.state
 	st.Pins = savable(a, a.state.Pins)
 	st.RecentTags = savable(a, a.state.RecentTags)
@@ -811,6 +814,7 @@ func (a *App) loadLib(l *Lib) {
 			}
 			l.Loaded.Set(true)
 			a.leaveGone(l, was)
+			a.trayPrune(l)
 			l.Changed.Set(l.Changed.Peek() + 1)
 			go a.refreshTrash(id)
 			go a.refreshSide(id)
@@ -1197,6 +1201,7 @@ func (a *App) applyChanged(lib string, ch core.Changed) {
 	}
 	l.setFolders()
 	a.leaveGone(l, was)
+	a.trayPrune(l)
 	l.Count.Set(len(l.items))
 	if l.refresh != nil {
 		l.refresh()

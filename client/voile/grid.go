@@ -373,11 +373,19 @@ func (a *App) sweep(r ui.Rect, base picks) {
 	}
 }
 
+// dragData は一覧のカードをつかんだときに渡すもの。選んでいるカードならまとめて渡し、トレイの受け口を出す。
 func (a *App) dragData(it *Item) transfer.Data {
 	items := []*Item{it}
 	if a.picked(it.ID) {
 		items = a.pickedItems()
 	}
+	d := a.itemsData(items)
+	a.trayTake(liveItems(items))
+	return d
+}
+
+// itemsData は items をドラッグで渡す形にする。ファイルと並べて項目の JSON を載せる。
+func (a *App) itemsData(items []*Item) transfer.Data {
 	items = liveItems(items)
 	if len(items) == 0 {
 		return transfer.Data{}
@@ -466,7 +474,7 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 	if !it.Trashed {
 		el.DragDataFrom(func() transfer.Data { return a.dragData(it) }, transfer.DragOptions{
 			Operations: transfer.Copy,
-			Done:       func(transfer.Result) { a.dragging = nil },
+			Done:       func(transfer.Result) { a.dragEnd() },
 		})
 	}
 	el.Children(func() {
@@ -480,6 +488,9 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 					track()
 				})
 		})
+		if !it.Trashed {
+			a.trayCard(it)
+		}
 		ui.Box().Style(ring, s.When(on, ringOn))
 	})
 }
@@ -616,6 +627,9 @@ func (a *App) gridKey(ev ui.KeyEvent, lay flow[folderLine]) bool {
 	}
 	if a.itemKey(ev) {
 		return true
+	}
+	if ev.Key == ui.KeyX && ev.Mods&(ui.Cmd|ui.Shift) == ui.Cmd {
+		return a.trayToggle(a.targets())
 	}
 	if ev.Key == ui.KeyI && ev.Mods == 0 {
 		a.toggleDetail()

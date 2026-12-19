@@ -39,10 +39,22 @@ type State struct {
 	// Smarts はライブラリの ID ごとのスマートフォルダ。秘匿ライブラリの分は入れず、SealedSmarts にコアで暗号化したものを持つ
 	Smarts       map[string][]Smart `json:"smarts,omitempty"`
 	SealedSmarts map[string]string  `json:"sealedSmarts,omitempty"`
+	// Tray はトレイを置いた位置。中の項目は覚えない
+	Tray TrayAt `json:"tray"`
 }
 
+// TrayAt はトレイを置いた位置。Right と Bottom は近い角で、X と Y はその角の側の、置ける範囲の端からの距離。
+type TrayAt struct {
+	Right  bool    `json:"right"`
+	Bottom bool    `json:"bottom"`
+	X      float32 `json:"x"`
+	Y      float32 `json:"y"`
+}
+
+var trayHome = TrayAt{Right: true, Bottom: true, X: trayEdge, Y: trayEdge}
+
 func defaultState() State {
-	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true, ThumbAsJacket: true, Playback: defaultPlayback}
+	return State{Appearance: AppearanceSystem, RowHeight: rowTarget, Sort: "moved", Detail: true, Sidebar: true, ThumbAsJacket: true, Playback: defaultPlayback, Tray: trayHome}
 }
 
 // appName は状態の置き場・二重起動の判定・リンクのスキームに使う名前。開発版は本番と分ける。
@@ -63,6 +75,9 @@ func loadState() State {
 	}
 	st.RowHeight = rowSnap(st.RowHeight)
 	st.Playback = st.Playback.checked()
+	if t := st.Tray; !(t.X >= 0 && t.Y >= 0 && t.X < 1e5 && t.Y < 1e5) {
+		st.Tray = trayHome
+	}
 	return st
 }
 

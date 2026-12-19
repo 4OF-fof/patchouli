@@ -59,6 +59,7 @@ var (
 	cScrim      = both(func(p palette) s.Color { return p.scrim })
 	cOverlay    = both(func(p palette) s.Color { return p.stage.Alpha(0.72) })
 	cOverVideo  = both(func(p palette) s.Color { return p.stage.Alpha(0.9) })
+	cRecess     = both(func(p palette) s.Color { return p.stage.MixOklab(p.card, 0.45) })
 )
 
 const (
@@ -290,4 +291,5 @@ var (
 	icFilter    = svgIcon(`<path d="M21 4H3l7.2 8.5V19l3.6 1.8v-8.3z"/>`)
 	icPin       = svgIcon(`<path d="M12 17v5"/><path ` + pinHead)
 	icPinOn     = svgIcon(`<path d="M12 17v5"/><path fill="currentColor" ` + pinHead)
+	icTray      = svgIcon(`<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>`)
 )
