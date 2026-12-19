@@ -144,8 +144,10 @@ fn read_request(r: &mut impl BufRead) -> io::Result<Option<Request>> {
 
 fn serve(hub: &Hub, s: TcpStream) -> io::Result<()> {
     s.set_read_timeout(Some(IDLE))?;
-    let mut r = BufReader::new(s.try_clone()?);
-    let mut w = s;
+    // Windows の try_clone の写しは子プロセス（AI・外部コマンド）に受け継がれ、閉じても相手に伝わらない。
+    // 相手は切れていない接続として使い回し、誰も読まない要求の答えを待ち続けるので、写しを作らずに読み書きする。
+    let mut r = BufReader::new(&s);
+    let mut w = &s;
     loop {
         let req = match read_request(&mut r) {
             Ok(Some(req)) => req,
@@ -177,7 +179,7 @@ fn reply(w: &mut impl Write, status: &str, keep: bool) -> io::Result<()> {
     head(w, status, keep, "Content-Length: 0\r\n")
 }
 
-fn answer(hub: &Hub, w: &mut TcpStream, req: &Request, keep: bool) -> io::Result<()> {
+fn answer(hub: &Hub, w: &mut impl Write, req: &Request, keep: bool) -> io::Result<()> {
     match req.method.as_str() {
         "GET" | "HEAD" => {}
         "OPTIONS" => {
