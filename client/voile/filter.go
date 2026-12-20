@@ -246,8 +246,17 @@ func parentPath(f Folder) string {
 	return ""
 }
 
+// facetHere は w で x の段の今いる場所の値。なければ空。
+func facetHere(x facet, w Where) string {
+	if x == facetFolder && w.Kind == PlaceFolder {
+		return w.ID
+	}
+	return ""
+}
+
 // facetNodes は ids の項目にある x の段の値を、当てはまる数の多い順に並べる。選んでいる値とその外側は 0 件でも出す。
-func (l *Lib) facetNodes(x facet, ids, chosen []string) []treeNode {
+// here は今いる場所の値。それと外側はすべての項目に当てはまるので、選んでいなければ出さずに内側をいちばん外側にする。
+func (l *Lib) facetNodes(x facet, ids, chosen []string, here string) []treeNode {
 	items := func(yield func(*Item) bool) {
 		for _, id := range ids {
 			if it := l.items[id]; it != nil && !yield(it) {
@@ -276,9 +285,22 @@ func (l *Lib) facetNodes(x facet, ids, chosen []string) []treeNode {
 			counts[v] += 0
 		}
 	}
+	var above []string
+	if here != "" {
+		above = append(facetOuter(x, here, folders), here)
+		if slices.ContainsFunc(chosen, func(v string) bool { return slices.Contains(above, v) }) {
+			above, here = nil, ""
+		}
+	}
 	out := make([]treeNode, 0, len(counts))
 	for v, c := range counts {
+		if slices.Contains(above, v) {
+			continue
+		}
 		n := facetNode(x, v, folders)
+		if here != "" && n.up == here {
+			n.up = treeTop
+		}
 		n.n = c
 		out = append(out, n)
 	}
@@ -490,7 +512,7 @@ func (a *App) facetLoad(x facet, done func([]treeNode)) {
 			k.filter = f.with(x, nil)
 		}
 	} else if a.listed == k {
-		done(l.facetNodes(x, idsOf(a.order.Peek()), f.values(x)))
+		done(l.facetNodes(x, idsOf(a.order.Peek()), f.values(x), facetHere(x, k.where)))
 		return
 	}
 	go func() {
@@ -499,7 +521,7 @@ func (a *App) facetLoad(x facet, done func([]treeNode)) {
 			switch {
 			case a.where.Peek() != k.where || a.lib(k.where.Lib) != l:
 			case err == nil:
-				done(l.facetNodes(x, ids, ui.Untrack(a.filterNow).values(x)))
+				done(l.facetNodes(x, ids, ui.Untrack(a.filterNow).values(x), facetHere(x, k.where)))
 			case !errors.Is(err, core.ErrLost):
 				a.ctx.Toast("候補の取得に失敗しました：" + err.Error())
 			}

@@ -436,7 +436,7 @@ func (e *condEditor) nodes(field string, chosen []string) func() []treeNode {
 		fixed = append(fixed, treeNode{value: v[0], up: treeTop, label: v[1], path: v[1], n: -1})
 	}
 	if x, ok := facetOf(field); ok {
-		fixed = e.l.facetNodes(x, slices.Collect(maps.Keys(e.l.items)), chosen)
+		fixed = e.l.facetNodes(x, slices.Collect(maps.Keys(e.l.items)), chosen, "")
 	}
 	if fixed != nil || !strings.Contains(field, ":") {
 		return func() []treeNode { return fixed }
