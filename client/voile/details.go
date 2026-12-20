@@ -94,7 +94,8 @@ var (
 	nameText  = s.Of(s.FontSize(fsName), s.FontWeight(s.Bold), s.TextColor(cInk), s.LineHeight(1.35))
 	memoText  = s.Of(s.FontSize(fsControl), s.TextColor(cInk), s.LineHeight(1.6))
 	aliasChip = s.Of(tagChip, s.Background(s.Transparent), s.BorderColor(cLineStrong), s.TextColor(cInk2))
-	chipX     = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.Opacity(0.6), pressPart, s.Hover(s.Opacity(1)))
+	chipX     = s.Of(s.Width(16), s.Height(16), s.Radius(8), center, s.Cursor(s.CursorPointer), s.Opacity(0.6), s.Hover(s.Opacity(1)),
+		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true}))
 	// folderPress は押すと移動先を選び直せるフォルダの札
 	folderPress = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.BorderColor(cFolder), s.TextColor(cInk)), s.Pressed(s.Scale(0.96)))
 	addChip     = s.Of(rowC, s.Height(24), s.Gap(3), s.Padding(0, 8), s.Radius(rSm), s.FontSize(fsMeta), s.TextColor(cMuted),

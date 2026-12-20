@@ -167,7 +167,7 @@ func (z *zoom) bar() {
 					Style(s.Width(44), s.TextAlign(s.Center), s.NoShrink(true))
 				floatButton(icZoomIn, "拡大", "＋", func() { z.by(zoomStep) })
 				ui.Box().Style(floatSep)
-				ui.Row().Style(rowC, s.Height(28), s.Padding(0, 8), s.Radius(rMd), pressFace).Label("全体を表示").Tooltip("全体を表示（0）").OnClick(z.whole).
+				ui.Row().Style(rowC, s.Height(28), s.Padding(0, 8), s.Radius(rMd), s.TextColor(cInk), pressFace).Label("全体を表示").Tooltip("全体を表示（0）").OnClick(z.whole).
 					Children(func() { ui.Text("全体") })
 				z.vs.fullButton()
 			})

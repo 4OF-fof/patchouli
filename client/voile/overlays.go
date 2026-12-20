@@ -9,7 +9,7 @@ var (
 	toastBox = s.Of(rowC, s.Gap(12), s.Padding(8, 14), s.Radius(8), s.MaxWidth(480), s.FontSize(fsBody),
 		s.Background(cCard), s.BorderWidth(1), s.BorderColor(cLineStrong), s.TextColor(cInk), s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.2)}), popIn)
 	toastButton = s.Of(center, s.Height(hControl), s.Padding(0, 12), s.Radius(rMd), s.NoShrink(true), s.FontSize(fsControl),
-		s.BorderWidth(1), s.BorderColor(cLineStrong), pressFace, s.Pressed(s.Scale(0.97)))
+		s.BorderWidth(1), s.BorderColor(cLineStrong), s.TextColor(cInk), pressFace, s.Pressed(s.Scale(0.97)))
 )
 
 // toasts は通知の置き場所と見た目。上の帯の下の右端に、新しいものを上に積む。

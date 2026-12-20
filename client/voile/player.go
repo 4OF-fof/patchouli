@@ -303,7 +303,7 @@ func (pl *player) transport(vs *viewerState, audio bool) {
 	}
 	ui.Row().Style(rowC, s.Gap(4), s.NoShrink(true)).Children(func() {
 		pl.a.volumeControl()
-		ui.Row().Style(center, s.Height(28), s.MinWidth(40), s.Padding(0, 4), s.Radius(rMd), s.FontSize(fsMeta), pressFace,
+		ui.Row().Style(center, s.Height(28), s.MinWidth(40), s.Padding(0, 4), s.Radius(rMd), s.FontSize(fsMeta), s.TextColor(cInk), pressFace,
 			s.When(func() bool { return pl.a.playback.Get().Rate != 1 }, s.TextColor(cAccentInk))).
 			Label("再生速度").Tooltip("再生速度を切り替え").OnClick(func() {
 			pl.a.setPlayback(func(v *Playback) { v.Rate = rates[(slices.Index(rates, v.Rate)+1)%len(rates)] })

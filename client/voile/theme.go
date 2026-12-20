@@ -192,7 +192,8 @@ var (
 	center  = s.Of(s.Align(s.Center), s.Justify(s.Center))
 	oneLine = s.SingleLine(true)
 
-	// ホバーの地は押せる面に 1 枚だけ付ける。面や札の中で押せる部品（展開の矢印や札の ×）は pressPart にして色だけを変え、地を重ねない
+	// ホバーの地は押せる面に 1 枚だけ付ける。面や札の中で押せる部品（展開の矢印など）は pressPart にして色だけを変え、地を重ねない。
+	// どちらも文字色を部品に持たせる。親から継いだ色のままだと、ホバーを外したときに文字色が透明を経て戻り、一瞬消える
 	pressFace  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)), faceMotion)
 	pressPart  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(cInk)), faceMotion)
 	chosenFace = s.Of(s.Background(cAccentSoft), s.Hover(s.Background(cAccentSoft)))

@@ -339,7 +339,7 @@ var (
 		s.Opacity(0), s.GroupHover(s.Opacity(1)), s.Hover(s.Scale(1.08)), s.Pressed(s.Scale(0.94)),
 		ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true, Pose: true}))
 	trayMoveButton = s.Of(rowC, s.Width(s.Fill), s.Height(32), s.Gap(6), s.Padding(0, 10), s.Justify(s.Center), s.Radius(rMd),
-		pressFace, s.Pressed(s.Scale(0.97)), s.Disabled(s.Opacity(1), s.TextColor(cFaint), s.Cursor(s.CursorDefault)))
+		s.TextColor(cInk), pressFace, s.Pressed(s.Scale(0.97)), s.Disabled(s.Opacity(1), s.TextColor(cFaint), s.Cursor(s.CursorDefault)))
 	trayRecess = s.Of(fill, center, s.Radius(rMd), s.Background(cRecess),
 		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16), Inset: true}, s.BoxShadow{Spread: 1, Color: cLine, Inset: true}))
 	trayRecessHot = s.Of(absFill, s.Radius(rMd), s.Background(cAccentSoft), s.Opacity(0),
