@@ -21,13 +21,13 @@ var (
 // archiveView はアーカイブの中身。格子の上に、開いたファイルを重ねる。
 func (a *App) archiveView(it *Item, vs *viewerState) {
 	ar := a.newArchive(it, vs)
-	vs.arc = ar
+	ui.Watch(func() *archive { return ar }, func(ar, _ *archive) { vs.arc.Set(ar) })
 	a.archives = append(a.archives, ar)
 	ui.OnCleanup(func() {
 		ar.close()
 		a.archives = slices.DeleteFunc(a.archives, func(o *archive) bool { return o == ar })
-		if vs.arc == ar {
-			vs.arc = nil
+		if vs.arc.Peek() == ar {
+			vs.arc.Set(nil)
 		}
 	})
 	ui.Watch(vs.stage.Get, func(v, _ ui.Size) { ar.inner.stage.Set(ui.Size{Width: v.Width, Height: v.Height - hStageHead}) })

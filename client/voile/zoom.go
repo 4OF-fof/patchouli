@@ -290,9 +290,17 @@ func (w *viewHost) wake() {
 	}
 }
 
-// keep は el にカーソルがある間、操作を隠さない。
+// keep は el にカーソルがある間、操作を隠さない。カーソルが乗ったまま el が消えたら、乗っていないのと同じにする。
 func (w *viewHost) keep(el ui.Element) ui.Element {
+	on := false
+	ui.OnCleanup(func() {
+		if on {
+			w.kept = false
+			w.wake()
+		}
+	})
 	return el.OnHover(func(in bool) {
+		on = in
 		w.kept = in
 		w.wake()
 	})

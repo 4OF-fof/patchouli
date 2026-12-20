@@ -111,16 +111,23 @@ func (w *viewerWindow) place(width, height int) (mygo.Point, bool) {
 }
 
 func (w *viewerWindow) step(d int) {
-	cur := w.cur.Peek()
+	if next := w.stepTo(d); next != nil {
+		w.vs.dir.Set(d)
+		w.cur.Set(next)
+		w.a.requestWork(next.Lib, []string{next.ID}, "high")
+	}
+}
+
+// stepTo は出している項目から d の向きに送る先。なければ nil。
+func (w *viewerWindow) stepTo(d int) *Item {
+	cur := w.cur.Get()
 	i := slices.IndexFunc(w.list, func(it *Item) bool { return it.ID == cur.ID })
 	for j := i + d; i >= 0 && j >= 0 && j < len(w.list); j += d {
 		if next := w.list[j]; !w.gone(next) {
-			w.vs.dir.Set(d)
-			w.cur.Set(next)
-			w.a.requestWork(next.Lib, []string{next.ID}, "high")
-			return
+			return next
 		}
 	}
+	return nil
 }
 
 // gone は it が削除されたか。ほかのライブラリに移っている間は中身を手放しているので、わからないものは残っているとみなす。
@@ -166,7 +173,7 @@ func (w *viewerWindow) view() {
 	root.Children(func() {
 		ui.Show(func() bool { return !w.vs.bare() }, w.bar)
 		stage := ui.Box().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.Clip)).Group()
-		w.vs.fill(stage, w.step, func() {
+		w.vs.fill(stage, w.step, func(d int) bool { return w.stepTo(d) != nil }, func() {
 			ui.DynamicOn(w.cur.Get, func(it *Item) { a.media(it, w.vs) })
 		})
 	})

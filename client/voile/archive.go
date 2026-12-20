@@ -375,15 +375,24 @@ func (ar *archive) back() bool {
 
 // step は開いているファイルから前後へ送る。格子を見ていれば false。
 func (ar *archive) step(n int) bool {
-	at := ar.at.Peek()
+	to, inside := ar.stepTo(n)
+	if to != nil {
+		ar.show(to, n)
+	}
+	return inside
+}
+
+// stepTo は開いているファイルから n の向きに送る先。なければ nil。inside はファイルを開いていて、アーカイブの中で送るか。
+func (ar *archive) stepTo(n int) (to *Item, inside bool) {
+	at := ar.at.Get()
 	if at.open == nil {
-		return false
+		return nil, false
 	}
 	list := ar.reach(at.dir)
 	if j := slices.Index(list, at.open) + n; j >= 0 && j < len(list) {
-		ar.show(list[j], n)
+		return list[j], true
 	}
-	return true
+	return nil, true
 }
 
 // reach は前後へ送れるファイル。

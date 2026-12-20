@@ -83,26 +83,33 @@ func (a *App) popOut() {
 	}
 }
 
-func (a *App) step(d int) {
-	shown := a.viewList.Peek()
-	cur := a.viewer.Peek()
+// stepTo は見ている項目から d の向きに送る先。なければ nil。
+func (a *App) stepTo(d int) *Item {
+	shown := a.viewList.Get()
+	cur := a.viewer.Get()
 	i := slices.IndexFunc(shown, func(it *Item) bool { return it.ID == cur })
 	if i < 0 {
-		return
+		return nil
 	}
 	gone := a.viewGone(a.order.Peek())
 	for j := i + d; j >= 0 && j < len(shown); j += d {
-		next := shown[j]
-		if gone(next) {
-			continue
+		if !gone(shown[j]) {
+			return shown[j]
 		}
-		a.main.dir.Set(d)
-		a.viewer.Set(next.ID)
-		a.pickOne(next.ID)
-		if !next.Trashed {
-			a.requestWork(next.Lib, []string{next.ID}, "high")
-		}
+	}
+	return nil
+}
+
+func (a *App) step(d int) {
+	next := a.stepTo(d)
+	if next == nil {
 		return
+	}
+	a.main.dir.Set(d)
+	a.viewer.Set(next.ID)
+	a.pickOne(next.ID)
+	if !next.Trashed {
+		a.requestWork(next.Lib, []string{next.ID}, "high")
 	}
 }
 
@@ -182,7 +189,7 @@ type viewerState struct {
 	open   func(id string)
 	player *player
 	// arc は出しているアーカイブの中身。ほかの項目を出していれば nil
-	arc *archive
+	arc *ui.Signal[*archive]
 	// web は出しているページ。ほかの項目を出していれば nil
 	web *webPage
 	// note は編集できるノート。ほかの項目を出していれば nil
@@ -213,7 +220,7 @@ type stagePad struct{ top, x, bottom float32 }
 func newViewerState(pad stagePad) *viewerState {
 	return &viewerState{
 		viewHost: &viewHost{full: ui.NewSignal(false), idle: ui.NewSignal(false), sleep: func() {}},
-		stage:    ui.NewSignal(ui.Size{}), dir: ui.NewSignal(0), pad: pad,
+		stage:    ui.NewSignal(ui.Size{}), dir: ui.NewSignal(0), pad: pad, arc: ui.NewSignal[*archive](nil),
 	}
 }
 
@@ -257,7 +264,7 @@ func (a *App) viewerLayer() {
 		shown, id := a.viewList.Get(), a.viewer.Get()
 		return shown, slices.IndexFunc(shown, func(it *Item) bool { return it.ID == id })
 	})
-	vs.fill(stage, a.step, func() {
+	vs.fill(stage, a.step, func(d int) bool { return a.stepTo(d) != nil }, func() {
 		ui.DynamicOn(a.viewer.Get, func(id string) {
 			if it := a.item(id); it != nil {
 				a.media(it, vs)
@@ -272,11 +279,26 @@ func (a *App) viewerLayer() {
 }
 
 // fill は項目の置き場所 stage に項目と前後のボタンを置く。アーカイブの中のファイルを開いていれば、ボタンはその前後へ送る。
-func (vs *viewerState) fill(stage ui.Element, outer func(int), item func()) {
+// outer は項目を送り、can はその向きに送る先があるか。送る先がなければボタンを出さない。
+func (vs *viewerState) fill(stage ui.Element, outer func(int), can func(int) bool, item func()) {
 	step := func(d int) {
-		if vs.arc == nil || !vs.arc.step(d) {
+		if ar := vs.arc.Peek(); ar == nil || !ar.step(d) {
 			outer(d)
 		}
+	}
+	has := func(d int) bool {
+		if ar := vs.arc.Get(); ar != nil {
+			if to, inside := ar.stepTo(d); inside {
+				return to != nil
+			}
+		}
+		return can(d)
+	}
+	nav := func(d int, side s.Attr, tip string, icon *ui.SVG) {
+		ui.Show(func() bool { return has(d) }, func() {
+			vs.keep(ui.Box().Style(navSide, vs.hover(), side, s.Top(s.Percent(50)), s.Y(-20))).Tooltip(tip).
+				OnClick(func() { step(d) }).Children(func() { ui.Icon(icon) })
+		})
 	}
 	stage.ChildExit(s.Dynamic(func() s.Attr {
 		return s.Of(s.Opacity(0), s.X(float32(-60*vs.dir.Get())))
@@ -292,10 +314,8 @@ func (vs *viewerState) fill(stage ui.Element, outer func(int), item func()) {
 		}
 	}).Style(s.When(vs.idle.Get, s.Cursor(s.CursorNone))).Children(func() {
 		item()
-		vs.keep(ui.Box().Style(navSide, vs.hover(), s.Left(16), s.Top(s.Percent(50)), s.Y(-20))).Tooltip("前へ（←）").
-			OnClick(func() { step(-1) }).Children(func() { ui.Icon(icChevL) })
-		vs.keep(ui.Box().Style(navSide, vs.hover(), s.Right(16), s.Top(s.Percent(50)), s.Y(-20))).Tooltip("次へ（→）").
-			OnClick(func() { step(1) }).Children(func() { ui.Icon(icChevR) })
+		nav(-1, s.Left(16), "前へ（←）", icChevL)
+		nav(1, s.Right(16), "次へ（→）", icChevR)
 	})
 }
 
@@ -387,7 +407,8 @@ func (vs *viewerState) held(ev ui.KeyEvent) {
 
 // itemKey は出している項目が先に受けるキー。
 func (vs *viewerState) itemKey(ev ui.KeyEvent) bool {
-	return vs.fullKey(ev) || vs.player.key(ev) || vs.zoomKey(ev) || vs.arc != nil && vs.arc.key(ev)
+	ar := vs.arc.Peek()
+	return vs.fullKey(ev) || vs.player.key(ev) || vs.zoomKey(ev) || ar != nil && ar.key(ev)
 }
 
 func (a *App) media(it *Item, vs *viewerState) {
