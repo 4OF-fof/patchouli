@@ -34,9 +34,20 @@ var (
 	chipNote = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted))
 )
 
-// ownTag は付いているタグの札。× で items のすべてから外す。
-func (a *App) ownTag(items func() []*Item, tag string) {
-	ui.Row().Style(tagChip, popIn, s.Gap(2), s.Padding(0, 4, 0, 8), s.MaxWidth(s.Percent(100))).Children(func() {
+// ownTag は付いているタグの札。× で items のすべてから外す。filter があれば、押すとそのタグで一覧を絞る。
+func (a *App) ownTag(items func() []*Item, tag string, filter func(tag string)) {
+	chip := ui.Row().Style(tagChip, popIn, s.Gap(2), s.Padding(0, 4, 0, 8), s.MaxWidth(s.Percent(100)))
+	if filter != nil {
+		chip.Style(s.Cursor(s.CursorPointer)).
+			Tooltip(func() string {
+				if slices.Contains(a.filterNow().values(facetTag), tag) {
+					return "クリックでフィルタから外す"
+				}
+				return "クリックでフィルタに追加"
+			}).
+			OnClick(func() { filter(tag) })
+	}
+	chip.Children(func() {
 		ui.Text(tag).Style(s.MinWidth(0), s.Shrink(1), oneLine)
 		ui.Box().Style(chipX).Label("「" + tag + "」を削除").OnClick(func() { a.setTag(items(), tag, false) }).
 			Children(func() { ui.Icon(icClose).Style(s.FontSize(10)) })
@@ -66,7 +77,8 @@ func (a *App) newTag(items func() []*Item, tag, note string) {
 }
 
 // tagMarks は items に付いているタグ list の札。すべてに付いたものを先に並べ、一部だけのものは most 個まで並べる。返すのは並べきれない数。
-func (a *App) tagMarks(items func() []*Item, list *ui.Memo[[]tally], most int) (rest func() int) {
+// filter はすべてに付いたタグの札を押したときに、そのタグで一覧を絞る。nil なら押せない。
+func (a *App) tagMarks(items func() []*Item, list *ui.Memo[[]tally], most int, filter func(tag string)) (rest func() int) {
 	split := func() (all, part []string) {
 		for _, t := range list.Get() {
 			if t.n >= len(items()) {
@@ -78,7 +90,7 @@ func (a *App) tagMarks(items func() []*Item, list *ui.Memo[[]tally], most int) (
 		return all, part
 	}
 	name := func(t string) string { return t }
-	ui.For(func() []string { all, _ := split(); return all }, name, func(t string) { a.ownTag(items, t) })
+	ui.For(func() []string { all, _ := split(); return all }, name, func(t string) { a.ownTag(items, t, filter) })
 	ui.For(func() []string { _, part := split(); return part[:min(len(part), most)] }, name, func(t string) {
 		a.partTag(items, t, func() int {
 			if i := slices.IndexFunc(list.Get(), func(x tally) bool { return x.name == t }); i >= 0 {
@@ -186,7 +198,7 @@ func (a *App) tagSide(l *Lib, items []*Item, own *ui.Memo[[]tally], have *ui.Mem
 	ui.Column().Style(tagBlock).Children(func() {
 		ui.Row().Style(tagHead).Children(func() { ui.Text("設定済みのタグ") })
 		ui.Row().Style(factChips).Children(func() {
-			rest := a.tagMarks(every, own, panelPartTags)
+			rest := a.tagMarks(every, own, panelPartTags, nil)
 			ui.Show(func() bool { return rest() > 0 }, func() {
 				ui.Text(func() string { return "ほか " + countText(rest()) + " 個" }).Style(chipNote)
 			})

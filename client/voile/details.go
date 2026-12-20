@@ -290,7 +290,7 @@ func (a *App) tagFact(items func() []*Item, tags func() []tally) {
 		ui.Row().Style(factChips).Children(func() {
 			var add ui.Element
 			panel := func() { a.openTagsAt(add.Bounds(), items()) }
-			rest := a.tagMarks(items, list, partTags)
+			rest := a.tagMarks(items, list, partTags, a.filterTag)
 			ui.Show(func() bool { return rest() > 0 }, func() {
 				ui.Row().Style(addChip).OnClick(func() { panel() }).Children(func() {
 					ui.Text(func() string { return fmt.Sprintf("ほか %s 個", countText(rest())) })

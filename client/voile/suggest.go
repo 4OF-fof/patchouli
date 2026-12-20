@@ -260,8 +260,7 @@ func (g *suggest) pick(i int, open bool) {
 		a.choose(to)
 		return
 	}
-	if sm := ui.Untrack(a.condNow); sm != nil && sm.parts().fixed {
-		a.ctx.ToastAction("条件グループを含むため、フィルタを追加できません", "条件を編集", a.editSmartHere)
+	if a.facetsFixed() {
 		return
 	}
 	q := []rune(a.query.Peek())

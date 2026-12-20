@@ -157,6 +157,28 @@ func (a *App) toggleFacet(x facet, value string) {
 	a.setFilter(f.with(x, toggled(facets[x], f.values(x), value, byFolderID(l.Folders.Peek()))))
 }
 
+// facetsFixed は条件グループを含むスマートフォルダを見ていて、フィルタの行の外から札を変えられないか。変えられなければ知らせる。
+func (a *App) facetsFixed() bool {
+	if sm := ui.Untrack(a.condNow); sm != nil && sm.parts().fixed {
+		a.ctx.ToastAction("条件グループを含むため、フィルタを追加できません", "条件を編集", a.editSmartHere)
+		return true
+	}
+	return false
+}
+
+// filterTag はタグの札に tag を足し、もう入れていれば外す。ビューアは閉じ、フォルダやタグを並べるページでは「すべて」へ移る。
+func (a *App) filterTag(tag string) {
+	if a.facetsFixed() {
+		return
+	}
+	a.closeViewer()
+	if w := a.where.Peek(); w.Kind.isIndex() {
+		a.choose(Where{Lib: w.Lib, Kind: PlaceAll})
+	}
+	a.toggleFacet(facetTag, tag)
+	a.filterOpen.Set(true)
+}
+
 // toggled は values に value を足すか外したもの。コアの条件は内側の値も含むので、足すときは外側と内側で選んでいた値を外す。
 func toggled(field string, values []string, value string, folders map[string]Folder) []string {
 	v := slices.Clone(values)
