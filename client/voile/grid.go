@@ -25,6 +25,12 @@ type restKey struct {
 	id string
 }
 
+// markKey はカードに重ねる選択の枠とトレイの印の鍵。並べ直しで作り直したカードでも写真と一緒に前の位置から動くよう、写真の鍵と分けて持つ。
+type markKey struct {
+	of gridOf
+	id string
+}
+
 type placed struct {
 	it   *Item
 	x, w float32
@@ -529,10 +535,12 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 					track()
 				})
 		})
-		if !it.Trashed {
-			a.trayCard(it)
-		}
-		ui.Box().Style(ring, s.When(on, ringOn))
+		ui.Box().Style(absFill, ui.Animate(&ui.Transition{Animation: springFly, Match: markKey{a.orderOf.Peek(), it.ID}})).Children(func() {
+			if !it.Trashed {
+				a.trayCard(it)
+			}
+			ui.Box().Style(ring, s.When(on, ringOn))
+		})
 	})
 }
 
