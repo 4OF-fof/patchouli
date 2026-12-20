@@ -130,7 +130,6 @@ func (a *App) places(l *Lib) {
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceAll}, icGrid, "すべて", l.Count.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceUnsorted}, icInbox, "未整理", l.Unsorted.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceRecent}, icClock, "最近", func() int { return 0 })
-			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceFolders}, icFolder, "すべてのフォルダ", func() int { return len(l.Folders.Get()) })
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTags}, icTag, "すべてのタグ", func() int { return topTagCount(l.Tags.Get()) })
 			ui.Show(func() bool { return len(l.Orphans.Get()) > 0 }, func() {
 				a.placeRow(l, Where{Lib: l.ID, Kind: PlaceOrphans}, icLost, "ファイルのない情報", func() int { return len(l.Orphans.Get()) }).Style(foldIn)

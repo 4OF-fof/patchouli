@@ -166,7 +166,7 @@ func (a *App) facetsFixed() bool {
 	return false
 }
 
-// filterTag はタグの札に tag を足し、もう入れていれば外す。ビューアは閉じ、フォルダやタグを並べるページでは「すべて」へ移る。
+// filterTag はタグの札に tag を足し、もう入れていれば外す。ビューアは閉じ、タグやファイルのない情報を並べるページでは「すべて」へ移る。
 func (a *App) filterTag(tag string) {
 	if a.facetsFixed() {
 		return
@@ -224,7 +224,7 @@ func (a *App) ready() bool {
 	return a.phase.Get() == PhaseReady && l != nil && l.Loaded.Get() && !l.Info.Get().Locked
 }
 
-// canFilter はフィルタが働く場所か。削除済みと、フォルダやタグを並べるページでは働かない。
+// canFilter はフィルタが働く場所か。削除済みと、タグやファイルのない情報を並べるページでは働かない。
 func (a *App) canFilter() bool {
 	return a.ready() && a.where.Get().Kind != PlaceTrash && !a.indexShown()
 }

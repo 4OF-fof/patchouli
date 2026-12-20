@@ -288,7 +288,6 @@ const (
 	PlaceTrash    PlaceKind = "trash"
 	PlaceFolder   PlaceKind = "folder"
 	PlaceTag      PlaceKind = "tag"
-	PlaceFolders  PlaceKind = "folders"
 	PlaceTags     PlaceKind = "tags"
 	PlaceOrphans  PlaceKind = "orphans"
 	PlaceSmart    PlaceKind = "smart"
@@ -296,9 +295,9 @@ const (
 	PlaceClassify PlaceKind = "classify"
 )
 
-// isIndex はフォルダやタグを並べるページ。検索の語があるときはライブラリ全体の検索結果を出す。
+// isIndex はタグやファイルのない情報を並べるページ。検索の語があるときはライブラリ全体の検索結果を出す。
 func (k PlaceKind) isIndex() bool {
-	return k == PlaceFolders || k == PlaceTags || k == PlaceOrphans
+	return k == PlaceTags || k == PlaceOrphans
 }
 
 type Where struct {

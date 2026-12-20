@@ -34,17 +34,12 @@ type history struct {
 
 var trail = history{to: -1, changed: ui.NewSignal(0)}
 
-// listOf は一覧の並びの場所 of が w のものか。すべてのフォルダのページは並びに場所を持たない。
-func listOf(of, w Where) bool {
-	return of == w || of == Where{} && w.Kind == PlaceFolders
-}
-
 // enter は w へ移る直前に呼ぶ。離れる場所で見ていた位置を覚え、戻る・進むでなければ進む側を消して w を足す。
 func (a *App) enter(w Where) {
 	h := &trail
 	if len(h.visits) > 0 && h.view != nil {
 		v := &h.visits[h.at]
-		if of, top := h.view(); listOf(of, v.where) && h.landing.where != v.where {
+		if of, top := h.view(); of == v.where && h.landing.where != v.where {
 			v.top = top
 		}
 	}
@@ -115,7 +110,7 @@ func landList[R flowRow](list *ui.ListElement[R, string], lay *ui.Memo[flow[R]],
 // land は場所 of の並びで見せる行を返す。at は部品の ID のある行。
 func (h *history) land(of Where, at map[string]int) int {
 	to := h.landing
-	if to.where == (Where{}) || len(at) == 0 || !listOf(of, to.where) {
+	if to.where == (Where{}) || len(at) == 0 || of != to.where {
 		return 0
 	}
 	row, ok := at[to.top]
@@ -130,16 +125,6 @@ func (h *history) land(of Where, at map[string]int) int {
 		}
 	})
 	return row
-}
-
-// top は lib のフォルダのパンくずの先頭に置く場所。「すべて」と「すべてのフォルダ」のうち、最後に見ていたほう。
-func (h *history) top(lib string) PlaceKind {
-	for i := min(h.at, len(h.visits)-1); i >= 0 && h.visits[i].where.Lib == lib; i-- {
-		if k := h.visits[i].where.Kind; k == PlaceAll || k == PlaceFolders {
-			return k
-		}
-	}
-	return PlaceAll
 }
 
 // travelTo は今の場所から d の向きにある、いま開ける最も近い場所の番号。なければ -1。

@@ -46,7 +46,6 @@ var (
 
 type folderCard struct {
 	F      Folder
-	Parent string
 	Covers []*Item
 }
 
@@ -55,8 +54,7 @@ func (c folderCard) cardID() string { return c.F.ID }
 // folderLine はフォルダのカードと項目を並べる格子の 1 行。
 type folderLine = gridRow[folderCard]
 
-// folderCards はフォルダを木の順に並べ、子のフォルダの分を含む新しい項目を 4 つまで表紙にする。
-// of が格納した並びなら、of の場所のすぐ中のフォルダだけを並べる。
+// folderCards は of の場所のすぐ中のフォルダを木の順に並べ、子のフォルダの分を含む新しい項目を 4 つまで表紙にする。
 func folderCards(l *Lib, of gridOf) []folderCard {
 	l.Changed.Get()
 	newer := func(x, y *Item) int {
@@ -74,13 +72,9 @@ func folderCards(l *Lib, of gridOf) []folderCard {
 	}
 	var out []folderCard
 	for _, r := range folderTree(l.Folders.Get(), nil) {
-		c := folderCard{F: r.F, Covers: covers[r.F.ID]}
-		if !of.nest {
-			c.Parent = parentPath(r.F)
-		} else if r.F.Parent != of.where.ID {
-			continue
+		if r.F.Parent == of.where.ID {
+			out = append(out, folderCard{F: r.F, Covers: covers[r.F.ID]})
 		}
-		out = append(out, c)
 	}
 	return out
 }
@@ -88,41 +82,6 @@ func folderCards(l *Lib, of gridOf) []folderCard {
 // hasInner は id のフォルダのすぐ中にフォルダがあるか。id が空ならライブラリの直下を見る。
 func (l *Lib) hasInner(id string) bool {
 	return slices.ContainsFunc(l.Folders.Get(), func(f Folder) bool { return f.Parent == id })
-}
-
-// foldersPage はすべてのフォルダをカードの格子に並べる。見えている行だけを作る。
-func (a *App) foldersPage(of gridOf, live func() bool) {
-	l := a.lib(of.where.Lib)
-	if l == nil {
-		return
-	}
-	cards := ui.NewMemoFunc(func() []folderCard { return folderCards(l, of) }, nil)
-	lay := whileLive(live, func() flow[folderLine] {
-		at := a.paneBox()
-		width := at.width - 2*padGrid - wScrollbar
-		return withCards(cards.Get(), justify(nil, at.left, width, rowTarget), at.left, width)
-	})
-	ask := a.thumbAsker()
-	els := map[string]ui.Element{}
-	ui.Column().Style(paneStill).ContextMenu(func(m *ui.Menu) {
-		m.Item("新しいフォルダを作成…").Shortcut(ui.Cmd|ui.Shift, ui.KeyN).OnClick(a.newFolderHere)
-	}).Children(func() {
-		ui.Show(func() bool { return len(cards.Get()) == 0 }, func() {
-			a.message(icFolder, "フォルダはまだありません", "", "新しいフォルダを作成", a.newFolderHere)
-		}, func() {
-			list := ui.List(func() []folderLine { return lay.Get().rows }, func(r folderLine) string { return r.key }, func(r folderLine, _ ui.ListRow) {
-				if r.pad > 0 {
-					ui.Box().Style(s.Height(r.pad))
-					return
-				}
-				r.place(func(c folderCard) ui.Element {
-					els[c.F.ID] = a.folderCardView(of, c, ask)
-					return els[c.F.ID]
-				})
-			}).Style(s.Grow(1), s.Gap(gapGrid)).RowStyle(s.Of(flowLine, s.Padding(0, padGrid)))
-			flowRows(list, lay, func(id string) ui.Element { return els[id] })
-		})
-	})
 }
 
 // folderKey と tagKey は、並べ直したフォルダのカードとタグを前の位置から動かす鍵。of を入れ、ほかのページにある同じフォルダから動かないようにする。
@@ -153,9 +112,6 @@ func (a *App) folderCardView(of gridOf, c folderCard, ask func(*Item)) ui.Elemen
 	card.Children(func() {
 		a.cover(c.Covers, ask).Style(s.When(over, cardDrop))
 		ui.Row().Style(rowC, s.Gap(6), s.MinWidth(0)).Children(func() {
-			if c.Parent != "" {
-				ui.Text(c.Parent).Style(s.FontSize(fsControl), s.TextColor(cMuted), s.MinWidth(0), s.Shrink(1), oneLine)
-			}
 			ui.Text(c.F.Name).Style(cardName)
 			ui.Spacer()
 			ui.Text(countText(c.F.Count)).Style(cardNote)

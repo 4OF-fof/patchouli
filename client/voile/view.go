@@ -122,14 +122,13 @@ const (
 	screenLoading
 	screenEmpty
 	screenGrid
-	screenFolders
 	screenTags
 	screenOrphans
 	screenWarming
 	screenClassifying
 )
 
-// page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧とフォルダのページと、項目がないときの条件で、検索・並び順・フィルタ・フォルダの展開を変えたときも入れ替わる。
+// page は一覧の場所に出すページ。これが変わると pageSwap で入れ替える。of は一覧と、項目がないときの条件で、検索・並び順・フィルタ・フォルダの展開を変えたときも入れ替わる。
 type page struct {
 	sc    screen
 	phase Phase
@@ -151,8 +150,6 @@ func (a *App) pageNow() (p page, ok bool) {
 		return page{sc: screenLocked, where: Where{Lib: w.Lib}}, true
 	case !l.Loaded.Get() && w.Kind != PlaceTrash:
 		return page{sc: screenLoading, where: Where{Lib: w.Lib}}, true
-	case w.Kind == PlaceFolders && a.query.Get() == "":
-		return page{sc: screenFolders, where: w, of: gridOf{where: w, nest: a.nested()}}, true
 	case w.Kind == PlaceTags && a.query.Get() == "":
 		return page{sc: screenTags, where: w}, true
 	case w.Kind == PlaceOrphans && a.query.Get() == "":
@@ -210,8 +207,6 @@ func (a *App) pageView(p page, live func() bool) {
 		a.emptyList(p.of)
 	case screenGrid:
 		a.grid(p.of, live)
-	case screenFolders:
-		a.foldersPage(p.of, live)
 	case screenTags:
 		a.tagsPage(a.lib(p.where.Lib), live)
 	case screenOrphans:

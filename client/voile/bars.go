@@ -31,7 +31,6 @@ var placeNames = map[PlaceKind]string{
 	PlaceUnsorted: "未整理",
 	PlaceRecent:   "最近",
 	PlaceTrash:    "削除済み",
-	PlaceFolders:  "すべてのフォルダ",
 	PlaceTags:     "すべてのタグ",
 	PlaceOrphans:  "ファイルのない情報",
 }
@@ -58,8 +57,8 @@ func (c outerCrumb) room() s.Attr {
 	return s.Of(s.Shrink(math.Pow(1e6, float64(min(c.up, 5)))), s.MinWidth(least), s.Overflow(s.Clip))
 }
 
-// crumbs は外側から w まで並べたパンくず。top はフォルダのいちばん外側の段に置く場所。
-func (a *App) crumbs(w Where, top PlaceKind) []crumb {
+// crumbs は外側から w まで並べたパンくず。
+func (a *App) crumbs(w Where) []crumb {
 	l := a.lib(w.Lib)
 	if l == nil {
 		return []crumb{{w, "Voile"}}
@@ -75,11 +74,11 @@ func (a *App) crumbs(w Where, top PlaceKind) []crumb {
 		if len(out) == 0 {
 			return []crumb{{where: w}}
 		}
-		out = append(out, page(top))
+		out = append(out, page(PlaceAll))
 		slices.Reverse(out)
 		return out
 	case PlaceClassify:
-		return append(a.crumbs(Where{Lib: w.Lib, Kind: PlaceFolder, ID: w.ID}, top), crumb{w, "分類"})
+		return append(a.crumbs(Where{Lib: w.Lib, Kind: PlaceFolder, ID: w.ID}), crumb{w, "分類"})
 	case PlaceTag:
 		return []crumb{page(PlaceTags), {w, w.ID}}
 	case PlaceSmart:
@@ -103,7 +102,7 @@ func crumbMark() {
 // crumbDrop は w がフォルダかライブラリの直下なら、ドロップしたものをそこへ移す。
 func (a *App) crumbDrop(el ui.Element, w Where) {
 	switch w.Kind {
-	case PlaceAll, PlaceFolders, PlaceFolder:
+	case PlaceAll, PlaceFolder:
 		over := ui.NewSignal(false)
 		el.Style(s.When(over, crumbOver))
 		a.folderDrop(el, w.Lib, w.ID, over)
@@ -119,7 +118,7 @@ func (a *App) openCrumb(w Where) {
 	a.choose(w)
 }
 
-// indexShown はフォルダやタグを並べるページを出しているか。検索中はライブラリ全体の検索結果を出す。
+// indexShown はタグやファイルのない情報を並べるページを出しているか。検索中はライブラリ全体の検索結果を出す。
 func (a *App) indexShown() bool {
 	return a.where.Get().Kind.isIndex() && a.query.Get() == ""
 }
@@ -214,8 +213,7 @@ func (a *App) placeHead() {
 }
 
 func (a *App) headText(k headKey) {
-	top := trail.top(k.where.Lib)
-	steps := ui.NewMemoFunc(func() []crumb { return a.crumbs(k.where, top) }, slices.Equal)
+	steps := ui.NewMemoFunc(func() []crumb { return a.crumbs(k.where) }, slices.Equal)
 	// 名前の左の余白のぶんだけ戻し、文字を帯の左端にそろえる
 	ui.Row().Style(rowC, s.Gap(2), s.MinWidth(0), s.Margin(0, 0, 0, -6)).Children(func() {
 		ui.For(func() []outerCrumb {
@@ -327,13 +325,8 @@ func (a *App) canNest() bool {
 	if a.query.Get() != "" || !a.ready() {
 		return false
 	}
-	switch a.where.Get().Kind {
-	case PlaceFolders:
-		return true
-	case PlaceAll, PlaceFolder:
-		return a.filter.Get() == nil
-	}
-	return false
+	k := a.where.Get().Kind
+	return (k == PlaceAll || k == PlaceFolder) && a.filter.Get() == nil
 }
 
 // nested は見ている場所でフォルダを格納して並べるか。
@@ -383,17 +376,14 @@ func (a *App) toggleDetail() {
 	a.persist()
 }
 
-// shownCount は帯の件数。フォルダのページではフォルダの数、タグのページでは上位のタグの数。フォルダを格納していても、中の分を含む。
+// shownCount は帯の件数。タグのページでは上位のタグの数。フォルダを格納していても、中の分を含む。
 func (a *App) shownCount() int {
 	if a.indexShown() {
 		l := a.lib(a.where.Get().Lib)
 		if l == nil {
 			return 0
 		}
-		switch a.where.Get().Kind {
-		case PlaceFolders:
-			return len(l.Folders.Get())
-		case PlaceOrphans:
+		if a.where.Get().Kind == PlaceOrphans {
 			return len(l.Orphans.Get())
 		}
 		return topTagCount(l.Tags.Get())

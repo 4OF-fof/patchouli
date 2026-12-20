@@ -182,7 +182,7 @@ func (a *App) deleteFolder(l *Lib, f Folder) {
 	}()
 }
 
-// leaveGone は見ているフォルダがなくなっていたら、残っている外側のフォルダか、すべてのフォルダのページへ移る。was は変わる前のフォルダ。
+// leaveGone は見ているフォルダがなくなっていたら、残っている外側のフォルダか「すべて」へ移る。was は変わる前のフォルダ。
 // 見ているスマートフォルダがなくなっていたら「すべて」へ移る。
 func (a *App) leaveGone(l *Lib, was []core.Folder) {
 	w := a.where.Peek()
@@ -208,7 +208,7 @@ func (a *App) leaveGone(l *Lib, was []core.Folder) {
 		id = up[id]
 	}
 	if id == "" {
-		a.choose(Where{Lib: l.ID, Kind: PlaceFolders})
+		a.choose(Where{Lib: l.ID, Kind: PlaceAll})
 		return
 	}
 	a.choose(Where{Lib: l.ID, Kind: PlaceFolder, ID: id})
