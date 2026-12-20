@@ -91,7 +91,7 @@ func (f *Filter) take(r Rule) bool {
 	}
 	f.sets[x] = r.Values
 	if x == facetTag {
-		f.anyTags = r.Op == opAny && len(r.Values) > 1
+		f.anyTags = r.Op == opAny
 	}
 	return true
 }
@@ -101,7 +101,7 @@ func (f *Filter) rules() []Rule {
 	for x := range facetCount {
 		if v := f.values(x); len(v) > 0 {
 			op := opAny
-			if x == facetTag && len(v) > 1 && f.everyTag() {
+			if x == facetTag && f.everyTag() {
 				op = opAll
 			}
 			out = append(out, Rule{Field: facets[x], Op: op, Values: v})
@@ -125,7 +125,7 @@ func (f *Filter) equal(o *Filter) bool {
 
 func (f *Filter) equalAt(o *Filter, x facet) bool {
 	v := f.values(x)
-	return sameValues(v, o.values(x)) && (x != facetTag || len(v) < 2 || f.everyTag() == o.everyTag())
+	return sameValues(v, o.values(x)) && (x != facetTag || f.everyTag() == o.everyTag())
 }
 
 // filterNow は札に出す条件。スマートフォルダを見ていれば、その条件のうち札で表せる分。
@@ -577,7 +577,7 @@ func (a *App) facetPanel(x facet, opts *ui.Signal[[]treeNode]) {
 	})
 }
 
-// everyTagSwitch はタグを 2 つ以上選んだとき、いずれかを含むか、すべてを含むかを選ぶ。
+// everyTagSwitch はタグを選んだとき、いずれかを含むか、すべてを含むかを選ぶ。
 func (a *App) everyTagSwitch(opts *ui.Signal[[]treeNode]) {
 	every := func() bool { return a.filterNow().everyTag() }
 	ui.WatchFunc(a.filterNow, func(f, prev *Filter) {
@@ -585,7 +585,7 @@ func (a *App) everyTagSwitch(opts *ui.Signal[[]treeNode]) {
 			a.facetLoad(facetTag, opts.Set)
 		}
 	}, func(p, q *Filter) bool { return p.everyTag() == q.everyTag() && p.equal(q) })
-	ui.Show(func() bool { return len(a.filterNow().values(facetTag)) > 1 }, func() {
+	ui.Show(func() bool { return len(a.filterNow().values(facetTag)) > 0 }, func() {
 		at := func() int {
 			if every() {
 				return 1
