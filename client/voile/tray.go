@@ -218,6 +218,7 @@ func (a *App) dragEnd() {
 }
 
 // trayDest は移動のボタンの行き先。フォルダではそのフォルダ、「すべて」ではフォルダなしへ移し、ほかの場所では移せない。
+// すべての項目がすでに行き先にあるときも移せない。
 type trayDest struct {
 	folder, label string
 	ok            bool
@@ -230,11 +231,16 @@ func (a *App) trayDest() trayDest {
 		if l := a.lib(w.Lib); l != nil {
 			l.Folders.Get()
 		}
-		return trayDest{folder: w.ID, label: "「" + a.folderName(w.Lib, w.ID) + "」へ移動", ok: true}
+		return trayDest{folder: w.ID, label: "「" + a.folderName(w.Lib, w.ID) + "」へ移動", ok: a.trayMoves(w.ID)}
 	case PlaceAll:
-		return trayDest{label: "フォルダなしへ移動", ok: true}
+		return trayDest{label: "フォルダなしへ移動", ok: a.trayMoves("")}
 	}
 	return trayDest{label: "ここへ移動"}
+}
+
+// trayMoves はトレイに folder の外の項目があるか。
+func (a *App) trayMoves(folder string) bool {
+	return slices.ContainsFunc(a.tray.items.Get(), func(it *Item) bool { return it.Data.Get().Folder != folder })
 }
 
 // trayMove はトレイの項目をまとめて folder へ移し、トレイを閉じる。
@@ -312,7 +318,7 @@ func (a *App) traySettle(p ui.Point, sz ui.Size) TrayAt {
 }
 
 var (
-	trayPlace = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0),
+	trayPlace = s.Of(s.Position(s.Absolute),
 		ui.Animate(&ui.Transition{Animation: springSoft, Opacity: true, Pose: true, Size: true}),
 		s.Enter(s.Opacity(0), s.Scale(0.6)), s.Exit(s.Opacity(0), s.Scale(0.6)))
 	trayFrame = s.Of(fill, s.Radius(rLg), s.Background(cCard), s.BorderWidth(1), s.BorderColor(cLine), s.Shadow(barShadow),
@@ -420,8 +426,11 @@ func (a *App) trayView() {
 	size := ui.NewMemo(func() ui.Size { return traySize(mode.Get(), len(t.items.Get())) })
 	start := ui.Untrack(func() ui.Point { return a.trayPoint(size.Get()) })
 	x, y := ui.NewAnimated(start.X, springSoft), ui.NewAnimated(start.Y, springSoft)
+	// 止まっているあいだはレイアウトの位置 home に置き、動きの途中だけ x, y との差を描くときにずらす。ずらしたままの文字は ClearType にならず画素からもずれて荒くなるため
+	home := ui.NewSignal(start)
 	win := a.ctx.Size().Peek()
 	ui.Watch(func() ui.Point { return a.trayPoint(size.Get()) }, func(p, _ ui.Point) {
+		home.Set(p)
 		// つかんでいるあいだと、ウィンドウの大きさを変えたときは動きを付けない
 		if now := a.ctx.Size().Peek(); t.grab.Peek() != nil || now != win {
 			win = now
@@ -436,10 +445,14 @@ func (a *App) trayView() {
 		x.Set(p.X)
 		y.Set(p.Y)
 	})
-	place := ui.Box().Style(trayPlace, ui.LivePose(ui.AnimatedPose{X: x, Y: y}),
+	place := ui.Box().Style(trayPlace,
+		ui.LivePose(func() s.Transform {
+			h := home.Get()
+			return s.Transform{X: x.Get() - h.X, Y: y.Get() - h.Y}
+		}),
 		s.Dynamic(func() s.Attr {
-			sz := size.Get()
-			return s.Of(s.Width(sz.Width), s.Height(sz.Height))
+			sz, h := size.Get(), home.Get()
+			return s.Of(s.Left(h.X), s.Top(h.Y), s.Width(sz.Width), s.Height(sz.Height))
 		}),
 		s.Dynamic(func() s.Attr {
 			at := t.at.Get()
