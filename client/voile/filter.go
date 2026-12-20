@@ -31,11 +31,11 @@ func facetOf(field string) (facet, bool) {
 	return facet(i), i >= 0
 }
 
-// Filter は札で選んだ条件。段の中はいずれか、段どうしはすべてに当てはまる項目を出す。書き換えずに作り直し、何も選んでいなければ nil にする。
+// Filter は札で選んだ条件。段の中はいずれか（タグは既定ですべて）、段どうしはすべてに当てはまる項目を出す。書き換えずに作り直し、何も選んでいなければ nil にする。
 type Filter struct {
 	sets [facetCount][]string
-	// allTags は選んだタグのすべてが付いた項目だけを出すか
-	allTags bool
+	// anyTags は選んだタグのいずれかが付いた項目を出すか。既定はすべてが付いた項目だけを出す
+	anyTags bool
 	// dup は内容が同じ項目がほかにあるものだけを出すか
 	dup bool
 }
@@ -47,7 +47,7 @@ func (f *Filter) values(x facet) []string {
 	return f.sets[x]
 }
 
-func (f *Filter) everyTag() bool { return f != nil && f.allTags }
+func (f *Filter) everyTag() bool { return f != nil && len(f.sets[facetTag]) > 0 && !f.anyTags }
 
 func (f *Filter) dups() bool { return f != nil && f.dup }
 
@@ -63,7 +63,7 @@ func (f *Filter) edit(change func(n *Filter)) *Filter {
 
 func (f *Filter) orNil() *Filter {
 	if len(f.sets[facetTag]) == 0 {
-		f.allTags = false
+		f.anyTags = false
 	}
 	if !f.dup && !slices.ContainsFunc(f.sets[:], func(v []string) bool { return len(v) > 0 }) {
 		return nil
@@ -91,7 +91,7 @@ func (f *Filter) take(r Rule) bool {
 	}
 	f.sets[x] = r.Values
 	if x == facetTag {
-		f.allTags = r.Op == opAll
+		f.anyTags = r.Op == opAny && len(r.Values) > 1
 	}
 	return true
 }
@@ -101,7 +101,7 @@ func (f *Filter) rules() []Rule {
 	for x := range facetCount {
 		if v := f.values(x); len(v) > 0 {
 			op := opAny
-			if x == facetTag && f.everyTag() {
+			if x == facetTag && len(v) > 1 && f.everyTag() {
 				op = opAll
 			}
 			out = append(out, Rule{Field: facets[x], Op: op, Values: v})
@@ -426,8 +426,8 @@ func (a *App) facetChip(x facet) {
 		if len(v) > len(names) {
 			text += " ほか " + numberText(len(v)-len(names)) + " 件"
 		}
-		if x == facetTag && len(v) > 1 && f.everyTag() {
-			text += "（すべて）"
+		if x == facetTag && len(v) > 1 && !f.everyTag() {
+			text += "（いずれか）"
 		}
 		return text
 	}
@@ -596,7 +596,7 @@ func (a *App) everyTagSwitch(opts *ui.Signal[[]treeNode]) {
 		ui.Watch(at, func(i, _ int) { mode.Set(i) })
 		ui.Watch(mode.Get, func(i, _ int) {
 			if on := i == 1; on != ui.Untrack(every) {
-				a.setFilter(ui.Untrack(a.filterNow).edit(func(n *Filter) { n.allTags = on }))
+				a.setFilter(ui.Untrack(a.filterNow).edit(func(n *Filter) { n.anyTags = !on }))
 			}
 		})
 		ui.Box().Style(foldIn, s.NoShrink(true)).Children(func() {
