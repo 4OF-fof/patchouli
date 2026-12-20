@@ -248,14 +248,15 @@ func parentPath(f Folder) string {
 
 // facetHere は w で x の段の今いる場所の値。なければ空。
 func facetHere(x facet, w Where) string {
-	if x == facetFolder && w.Kind == PlaceFolder {
+	if x == facetFolder && w.Kind == PlaceFolder || x == facetTag && w.Kind == PlaceTag {
 		return w.ID
 	}
 	return ""
 }
 
 // facetNodes は ids の項目にある x の段の値を、当てはまる数の多い順に並べる。選んでいる値とその外側は 0 件でも出す。
-// here は今いる場所の値。それと外側はすべての項目に当てはまるので、選んでいなければ出さずに内側をいちばん外側にする。
+// here は今いる場所の値。それと外側はすべての項目に当てはまるので、選んでいなければ出さずに、すぐ内側の値をいちばん外側にする。
+// 外側の値のほかの内側の値もいちばん外側に出し、どこの内側かわかるよう道筋で書く。
 func (l *Lib) facetNodes(x facet, ids, chosen []string, here string) []treeNode {
 	items := func(yield func(*Item) bool) {
 		for _, id := range ids {
@@ -298,7 +299,10 @@ func (l *Lib) facetNodes(x facet, ids, chosen []string, here string) []treeNode 
 			continue
 		}
 		n := facetNode(x, v, folders)
-		if here != "" && n.up == here {
+		if slices.Contains(above, n.up) {
+			if n.up != here {
+				n.label = n.path
+			}
 			n.up = treeTop
 		}
 		n.n = c
