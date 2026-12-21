@@ -9,8 +9,8 @@ use patchouli_core::Core;
 use patchouli_core::library::api as libraries;
 use patchouli_proto::ops::{self, Reach};
 use patchouli_proto::{
-    ClientKind, HELLO, ON_REQUEST, PERMISSIONS, PROTOCOL, RpcError, STOP, WINDOW_METHODS,
-    WINDOW_SHOW, code, major_of, permission_label, pipe_name, protocol_text,
+    ClientKind, HELLO, ON_REQUEST, PERMISSIONS, PROTOCOL, RpcError, STOP, SUBSCRIBE,
+    WINDOW_METHODS, WINDOW_SHOW, code, major_of, permission_label, pipe_name, protocol_text,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -80,23 +80,10 @@ pub fn start(core: &Core, hub: &Hub) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 長くかかる操作。同じ接続のほかの要求（archive.stop など）を待たせないよう別のスレッドで動かし、終わったものから答える。
-const APART: [&str; 13] = [
-    "archive.entries",
-    "archive.extract",
-    "archive.thumbnails",
-    "folders.suggest",
-    "items.addLink",
-    "items.decoded",
-    "items.export",
-    "items.importData",
-    "items.importUrl",
-    "links.page",
-    "links.thumbnail",
-    "search.content",
-    "uploads.fetch",
-];
+/// 接続の状態を変える操作。あとの要求がその状態で動くよう、届いた順にその場で処理する。
+const IN_ORDER: [&str; 2] = [HELLO, SUBSCRIBE];
 
+/// 要求はそれぞれ別のスレッドで動かし、終わったものから答える。長くかかる操作に同じ接続のほかの要求を待たせない。
 fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
     for line in BufReader::new(conn.stream()).lines() {
         let Ok(line) = line else { break };
@@ -104,7 +91,10 @@ fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(req) if APART.contains(&req["method"].as_str().unwrap_or_default()) => {
+            Ok(req) if IN_ORDER.contains(&req["method"].as_str().unwrap_or_default()) => {
+                respond(core, hub, conn, &req)
+            }
+            Ok(req) => {
                 let (core, hub, conn) = (core.clone(), hub.clone(), Arc::clone(conn));
                 std::thread::spawn(move || {
                     if let Some(reply) = respond(&core, &hub, &conn, &req) {
@@ -113,7 +103,6 @@ fn serve(core: &Core, hub: &Hub, conn: &Arc<Conn>) {
                 });
                 continue;
             }
-            Ok(req) => respond(core, hub, conn, &req),
             Err(e) => Some(json!({
                 "jsonrpc": "2.0",
                 "id": null,
@@ -430,7 +419,7 @@ fn dispatch(
                 .map_err(|e| RpcError::new(code::DENIED, e))?;
             Ok(json!({ "permissions": permissions }))
         }
-        "subscribe" => {
+        SUBSCRIBE => {
             conn.state().subs.extend(strings(p, "events"));
             Ok(Value::Null)
         }
