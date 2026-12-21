@@ -394,6 +394,7 @@ type App struct {
 	settingsOpen *ui.Signal[bool]
 	// thumbAsJacket は音声に設定したサムネイルをジャケットにも適用するか
 	thumbAsJacket *ui.Signal[bool]
+	browsers      *ui.Signal[map[string]Browser]
 	playback      *ui.Signal[Playback]
 	playbackSave  func()
 	// waved は最後に波形を作り終えた項目
@@ -474,6 +475,7 @@ func newApp() *App {
 		appearance:    ui.NewSignal(st.Appearance),
 		settingsOpen:  ui.NewSignal(false),
 		thumbAsJacket: ui.NewSignal(st.ThumbAsJacket),
+		browsers:      ui.NewSignalFunc[map[string]Browser](st.Browsers, maps.Equal),
 		playback:      ui.NewSignal(st.Playback),
 		playbackSave:  func() {},
 		waved:         ui.NewSignal[*waved](nil),
@@ -522,6 +524,7 @@ func (a *App) persist() {
 	a.state.Detail = a.detail.Peek()
 	a.state.Sidebar = a.sidebarOpen.Peek()
 	a.state.ThumbAsJacket = a.thumbAsJacket.Peek()
+	a.state.Browsers = a.browsers.Peek()
 	if w := a.where.Peek(); w.Lib != "" {
 		a.state.LastLibrary = w.Lib
 	}

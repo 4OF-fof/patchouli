@@ -432,7 +432,7 @@ func (a *App) urlFact(it *Item) {
 			})
 			ui.Show(func() bool { return canOpen(link()) }, func() {
 				ui.Box().Style(center, s.Width(22), s.Height(22), s.NoShrink(true), s.Radius(rSm), s.TextColor(cMuted), pressFace, popIn).
-					Label("URL を開く").Tooltip("ブラウザで開く").OnClick(func() { _ = mygo.Shell.OpenExternal(it.Data.Peek().URL) }).
+					Label("URL を開く").Tooltip("ブラウザで開く").OnClick(func() { a.openURL(a.ctx, it.Lib, it.Data.Peek().URL) }).
 					Children(func() { ui.Icon(icExternal).Style(s.FontSize(13)) })
 			})
 		})

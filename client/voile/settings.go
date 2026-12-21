@@ -41,6 +41,8 @@ type State struct {
 	// Smarts はライブラリの ID ごとのスマートフォルダ。秘匿ライブラリの分は入れず、SealedSmarts にコアで暗号化したものを持つ
 	Smarts       map[string][]Smart `json:"smarts,omitempty"`
 	SealedSmarts map[string]string  `json:"sealedSmarts,omitempty"`
+	// Browsers はライブラリの ID ごとのページの開き方
+	Browsers map[string]Browser `json:"browsers,omitempty"`
 }
 
 func defaultState() State {

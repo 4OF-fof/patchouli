@@ -19,8 +19,13 @@ var (
 	webButton = s.Of(iconButton, s.Width(24), s.Height(24))
 )
 
+// hOpenRow はページのサムネイルの下に置く「ブラウザで開く」の行の高さ。
+const hOpenRow = 64
+
 // webPage はビューアに出しているページ。
 type webPage struct {
+	a    *App
+	lib  string
 	vs   *viewerState
 	from string
 	view *ui.Signal[*mygo.WebView]
@@ -43,11 +48,20 @@ type webAsk struct {
 	file bool
 }
 
-// webView はショートカットの指すページ。YouTube の動画は埋め込みのプレーヤーだけを出し、ほかは上にアドレスの行を付ける。
+// webView はショートカットの指すページ。内蔵ブラウザで開くライブラリでは、YouTube の動画は埋め込みのプレーヤーだけを出し、ほかは上にアドレスの行を付ける。
 func (a *App) webView(it *Item, vs *viewerState, none func()) {
-	ui.DynamicOn(func() string { return it.Data.Get().URL }, func(link string) {
+	type shown struct {
+		link  string
+		inner bool
+	}
+	ui.DynamicOn(func() shown { return shown{it.Data.Get().URL, !a.browserOf(it.Lib).Outside} }, func(sh shown) {
+		link := sh.link
 		if !canOpen(link) {
 			none()
+			return
+		}
+		if !sh.inner {
+			a.outsideView(it, vs, link)
 			return
 		}
 		id := youtubeID(link)
@@ -55,7 +69,7 @@ func (a *App) webView(it *Item, vs *viewerState, none func()) {
 			link = playerScheme + "://localhost/?v=" + id
 		}
 		p := &webPage{
-			vs: vs, from: link, view: ui.NewSignal[*mygo.WebView](nil), drawn: ui.NewSignal(false),
+			a: a, lib: it.Lib, vs: vs, from: link, view: ui.NewSignal[*mygo.WebView](nil), drawn: ui.NewSignal(false),
 			problem: ui.NewSignal(""), at: ui.NewSignal(webAt{url: link}), ask: ui.NewSignal[*webAsk](nil),
 		}
 		vs.web = p
@@ -80,9 +94,35 @@ func (a *App) webView(it *Item, vs *viewerState, none func()) {
 			p.show()
 		})
 		if id == "" {
-			p.head()
+			p.head(true)
 		}
 	})
+}
+
+// outsideView は内蔵ブラウザで開かないライブラリのページ。アドレスの行の下にサムネイルを出し、その下に外部ブラウザで開くボタンを置く。
+func (a *App) outsideView(it *Item, vs *viewerState, link string) {
+	p := &webPage{a: a, lib: it.Lib, vs: vs, from: link, at: ui.NewSignal(webAt{url: link})}
+	shape := func() float32 {
+		if d := it.Data.Get(); d.Width > 0 && d.Height > 0 {
+			return aspectOf(d)
+		}
+		return 16.0 / 9
+	}
+	frame := func() ui.Rect {
+		st := vs.stage.Get()
+		room := ui.Size{Width: max(st.Width-2*vs.pad.x, 0), Height: max(st.Height-hStageHead-vs.pad.bottom, 0)}
+		x, _, w, h := fitIn(ui.Size{Width: room.Width, Height: max(room.Height-hOpenRow, 0)}, shape())
+		return ui.Rect{X: x, Y: hStageHead + (room.Height-h-hOpenRow)/2, W: w, H: h}
+	}
+	a.mediaBox(it, vs, frame, nil, func() {
+		r := ui.Untrack(frame)
+		a.thumbPic(it, max(r.W, r.H), nil, youtubeID(link) == "", func() { a.tile(it) })
+	})
+	ui.Row().Style(center, s.Position(s.Absolute), s.Left(vs.pad.x), s.Right(vs.pad.x), s.Height(hOpenRow),
+		s.Dynamic(func() s.Attr { r := frame(); return s.Top(r.Y + r.H) })).Children(func() {
+		ui.PrimaryButton("ブラウザで開く").OnClick(func() { a.openURL(vs.ctx, it.Lib, link) })
+	})
+	p.head(false)
 }
 
 // playerFrame は 16:9 のまま項目の置き場所に収めた枠。
@@ -230,17 +270,20 @@ func (p *webPage) show() {
 	})
 }
 
-func (p *webPage) head() {
+// head はページの上のアドレスの行。travel なら戻る・進む・再読み込みも置く。
+func (p *webPage) head(travel bool) {
 	ui.Row().Style(rowC, s.Position(s.Absolute), s.Left(p.vs.pad.x), s.Right(p.vs.pad.x), s.Top(0), s.Height(hStageHead), s.Gap(4)).Children(func() {
-		back, forward := travelTips()
-		ui.Box().Style(webButton).Tooltip(back).Disabled(func() bool { return !p.at.Get().back }).
-			OnClick(func() { p.travel(-1) }).Children(func() { ui.Icon(icChevL) })
-		ui.Box().Style(webButton).Tooltip(forward).Disabled(func() bool { return !p.at.Get().forward }).
-			OnClick(func() { p.travel(1) }).Children(func() { ui.Icon(icChevR) })
-		ui.Box().Style(webButton).Tooltip("再読み込み").OnClick(p.reload).Children(func() { ui.Icon(icReload).Style(s.FontSize(14)) })
+		if travel {
+			back, forward := travelTips()
+			ui.Box().Style(webButton).Tooltip(back).Disabled(func() bool { return !p.at.Get().back }).
+				OnClick(func() { p.travel(-1) }).Children(func() { ui.Icon(icChevL) })
+			ui.Box().Style(webButton).Tooltip(forward).Disabled(func() bool { return !p.at.Get().forward }).
+				OnClick(func() { p.travel(1) }).Children(func() { ui.Icon(icChevR) })
+			ui.Box().Style(webButton).Tooltip("再読み込み").OnClick(p.reload).Children(func() { ui.Icon(icReload).Style(s.FontSize(14)) })
+		}
 		p.address()
-		ui.Box().Style(webButton).Tooltip("既定のブラウザで開く").
-			OnClick(func() { _ = mygo.Shell.OpenExternal(p.at.Peek().url) }).Children(func() { ui.Icon(icGlobe).Style(s.FontSize(14)) })
+		ui.Box().Style(webButton).Tooltip("ブラウザで開く").
+			OnClick(func() { p.a.openURL(p.vs.ctx, p.lib, p.at.Peek().url) }).Children(func() { ui.Icon(icGlobe).Style(s.FontSize(14)) })
 	})
 }
 
@@ -290,9 +333,9 @@ func (p *webPage) askDialog(q *webAsk, panel ui.Element) {
 	ui.Text(q.url).Style(s.FontSize(fsControl), s.TextColor(cMuted), s.LineHeight(1.6), s.MaxLines(4))
 	ui.Row().Style(dlgFoot).Children(func() {
 		ui.Button("キャンセル").OnClick(func() { p.ask.Set(nil) })
-		ui.PrimaryButton("既定のブラウザで開く").OnClick(func() {
+		ui.PrimaryButton("ブラウザで開く").OnClick(func() {
 			p.ask.Set(nil)
-			_ = mygo.Shell.OpenExternal(q.url)
+			p.a.openURL(p.vs.ctx, p.lib, q.url)
 		})
 	})
 }

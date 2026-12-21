@@ -33,6 +33,14 @@ func (a *App) openNoteLink(dest string, vs *viewerState, anchor func(name string
 		vs.ctx.Toast("リンク先の項目が見つかりません")
 	case strings.HasPrefix(dest, "#"):
 		anchor(dest[1:])
+	case canOpen(dest):
+		lib := a.where.Peek().Lib
+		if vs.current != nil {
+			if it := vs.current(); it != nil {
+				lib = it.Lib
+			}
+		}
+		a.openURL(vs.ctx, lib, dest)
 	case ui.SafeToOpen(dest):
 		vs.ctx.OpenURL(dest)
 	}

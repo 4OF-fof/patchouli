@@ -31,6 +31,7 @@ func (a *App) settingsDialog() {
 				Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.LineHeight(1.5), s.PaddingLeft(24))
 		})
 		ui.Watch(a.thumbAsJacket.Get, func(_, _ bool) { a.persist() })
+		a.browserSettings()
 
 		ui.Box().Style(s.Height(1), s.Background(cLine))
 		ui.Row().Style(rowC, s.Gap(8)).Children(func() {
