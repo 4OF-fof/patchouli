@@ -438,6 +438,13 @@ fn dispatch(
         }
         _ => {
             let _hold = match library.as_deref() {
+                // アプリが裏で読み書きするものなので、解除の窓は出さない
+                Some(lib) if method.starts_with("data.") && libraries::is_locked(core, lib) => {
+                    return Err(RpcError::new(
+                        code::CLOSED,
+                        "秘匿ライブラリはロックされています",
+                    ));
+                }
                 Some(lib) => Some(hold(core, hub, &who, lib)?),
                 None => None,
             };
