@@ -17,8 +17,8 @@ import (
 )
 
 var (
-	viewerRoot = s.Of(absFill, s.Direction(s.Horizontal), s.Align(s.Stretch), s.Background(cStage),
-		ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true, ExitDuration: 120 * time.Millisecond}),
+	viewerRoot = s.Of(absFill, s.Direction(s.Horizontal), s.Align(s.Stretch),
+		ui.Animate(&ui.Transition{Animation: fadeQuick, Colors: true, Opacity: true, ExitDuration: 120 * time.Millisecond}),
 		s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 	viewerStage = s.Of(s.Position(s.Absolute), s.Left(0), s.Bottom(0), s.Overflow(s.Clip), ui.Animate(&paneGlide))
 	viewerTop   = s.Of(rowC, s.Height(hToolbar), s.NoShrink(true), s.Gap(6), s.Padding(0, 12))
@@ -194,6 +194,8 @@ type viewerState struct {
 	web *webPage
 	// note は編集できるノート。ほかの項目を出していれば nil
 	note *noteEditor
+	// outline は出しているノートの見出し。ノートを出していなければ nil
+	outline *ui.Signal[*noteOutline]
 	// home は書き終えたらフォーカスを戻す、ビューアのキーを受ける部品
 	home ui.Element
 	// current は出している項目。アーカイブの中のファイルを出す状態では nil
@@ -221,6 +223,7 @@ func newViewerState(pad stagePad) *viewerState {
 	return &viewerState{
 		viewHost: &viewHost{full: ui.NewSignal(false), idle: ui.NewSignal(false), sleep: func() {}},
 		stage:    ui.NewSignal(ui.Size{}), dir: ui.NewSignal(0), pad: pad, arc: ui.NewSignal[*archive](nil),
+		outline: ui.NewSignal[*noteOutline](nil),
 	}
 }
 
@@ -233,7 +236,7 @@ func (a *App) viewerLayer() {
 	vs.current = func() *Item { return a.item(a.viewer.Get()) }
 	framed := func() bool { return !vs.bare() }
 	onKey := func(ev ui.KeyEvent) bool { return a.viewerKey(ev, vs) }
-	root := ui.Row().Style(viewerRoot).Focusable().FocusRing(false).OnKey(onKey)
+	root := ui.Row().Style(viewerRoot, s.Background(vs.ground)).Focusable().FocusRing(false).OnKey(onKey)
 	a.viewerEl, vs.home = root, root
 	root.Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), ui.Animate(&paneGlide)).Children(func() { ui.Show(framed, a.viewerBar) })
@@ -242,7 +245,7 @@ func (a *App) viewerLayer() {
 				// 切り替えのボタンと窓のボタンの下から中身を始める
 				ui.Box().DragWindow().Style(s.NoShrink(true), s.Height(hToolbar))
 				ui.DynamicOn(a.viewer.Get, func(id string) {
-					ui.Column().Style(detailPage).Children(func() { a.details(id) })
+					ui.Column().Style(detailPage).Children(func() { a.details(id, vs) })
 				})
 			})
 		})
@@ -429,6 +432,9 @@ func (a *App) media(it *Item, vs *viewerState) {
 	}
 	if it.Entry == nil && isShortcut(d) {
 		pad = s.Padding(0, vs.pad.x, vs.pad.bottom)
+	}
+	if kindOf(d) == KindNote {
+		pad = s.Of()
 	}
 	// Exit は置き場所の ChildExit を効かせるためのもの。向きは ChildExit が決める。続けて送っても消えていく項目が重ならないよう、出ていく動きは短くする
 	wrap := ui.Box().Style(absFill, pad, center,
@@ -716,11 +722,11 @@ func (a *App) noteRead(it *Item, vs *viewerState) {
 		}()
 	})
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Padding(32, 40)).Children(func() {
+		ui.Column().Style(noteColumn, s.Padding(noteTop, notePad, 72)).Children(func() {
 			ui.Show(func() bool { return failed.Get() != "" }, func() {
 				ui.Text(func() string { return "ノートの読み込みに失敗しました：" + failed.Get() }).Style(stateBody)
 			}, func() {
-				a.noteBody(it, body, vs)
+				a.readOutline(it, body, vs, a.noteBody(it, body, vs))
 			})
 		})
 	})

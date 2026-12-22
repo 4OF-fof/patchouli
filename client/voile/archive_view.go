@@ -254,7 +254,7 @@ func (ar *archive) lockMark(it *Item, none func()) {
 
 // layer は開いたファイルを格子に重ねる。地は別の層にして、閉じるときに項目が一緒に透けないようにする。
 func (ar *archive) layer() {
-	ui.Box().Style(absFill, s.Background(cStage), fadeSwap)
+	ui.Box().Style(absFill, s.Background(ar.vs.ground), fadeSwap)
 	ui.Box().Style(absFill).ChildExit(s.Dynamic(func() s.Attr {
 		return s.Of(s.Opacity(0), s.X(float32(-60*ar.inner.dir.Get())))
 	})).Children(func() {

@@ -113,7 +113,7 @@ func (h *noteHost) video(it *Item, dest string, pressed func(ui.PointerEvent)) {
 		ui.Box().Style(s.Width(s.Fill), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard), s.Dynamic(func() s.Attr {
 			return s.AspectRatio(h.videoRatio(it))
 		})).OnHover(over.Set).Children(func() {
-			ui.Box().Style(absFill).Children(func() { a.thumbPic(it, noteWidth, nil, false, func() { a.tile(it) }) })
+			ui.Box().Style(absFill).Children(func() { a.thumbPic(it, noteWide, nil, false, func() { a.tile(it) }) })
 			ui.DynamicOn(at, func(pl *player) {
 				if pl == nil {
 					ui.Box().Style(absFill, center, s.Cursor(s.CursorPointer)).Label("再生").OnClick(press).Children(func() {
@@ -202,10 +202,6 @@ func (h *noteHost) block(doc *parser.Document, i int) bool {
 	if len(pics) == 0 {
 		return false
 	}
-	ui.Row().Style(embedRow).Children(func() {
-		for _, pic := range pics {
-			h.embed(pic, nil)
-		}
-	})
+	h.embeds(pics, doc.Block(i).Parent == 0, nil)
 	return true
 }

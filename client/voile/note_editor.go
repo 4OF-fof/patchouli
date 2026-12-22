@@ -86,16 +86,17 @@ type noteEditor struct {
 	// rawMaths は元の文字のまま見せている文中の数式
 	rawMaths []noteMath
 
-	menu *noteMenu
-	bar  *noteBar
-	host *noteHost
+	menu    *noteMenu
+	reading *noteReading
+	bar     *noteBar
+	host    *noteHost
 	// dropAt はファイルをドロップする位置。なければ -1
 	dropAt int
 }
 
 func (a *App) newNoteEditor(d *noteDoc, vs *viewerState) *noteEditor {
 	e := &noteEditor{a: a, d: d, vs: vs, dropAt: -1, tables: map[int]ui.Element{}, shown: ui.NewSignal(0)}
-	e.menu, e.bar = newNoteMenu(e), newNoteBar(e)
+	e.menu, e.bar, e.reading = newNoteMenu(e), newNoteBar(e), newNoteReading(e)
 	e.host = a.newNoteHost(d.lib, vs, d.item, e.open)
 	e.st = &editor.State{
 		Buffer: d.buf, Font: noteFont, LineHeight: noteLeading, Theme: noteTheme(ui.Untrack(ui.Current().Theme)), Label: "ノートの本文",
@@ -110,7 +111,8 @@ func (a *App) newNoteEditor(d *noteDoc, vs *viewerState) *noteEditor {
 func (e *noteEditor) view() {
 	c := ui.Current()
 	e.box = ui.Box().Style(s.Width(s.Fill)).Draw(e.paint).ObserveInput(e.pressTable).Children(func() {
-		e.el = editor.View(e.st).Style(s.Width(s.Fill)).OnMenuPress(e.menuPress).ContextMenu(e.contextMenu)
+		// 本文より広い画像を切り抜かない
+		e.el = editor.View(e.st).Style(s.Width(s.Fill), s.Overflow(s.Visible)).OnMenuPress(e.menuPress).ContextMenu(e.contextMenu)
 		e.over = ui.Box().Style(absFill).PassThrough(true).Draw(e.paintOver)
 		e.menu.view()
 		e.bar.view()
@@ -146,6 +148,7 @@ func (e *noteEditor) view() {
 		e.show()
 		e.el.Repaint()
 	}, slices.Equal)
+	e.reading.view()
 	ui.OnCleanup(func() {
 		// エディタは外れたあとにフォーカスを失うと落ちるので、外れる前に移す
 		if ui.Untrack(e.el.FocusWithin) && e.vs.home.Valid() {
@@ -366,10 +369,10 @@ func (e *noteEditor) show() {
 			b.Content = func(el ui.Element, _ editor.Block) { e.table(el, n, in.table, indent) }
 		default:
 			b.Height = 260
-			b.Content = func(el ui.Element, _ editor.Block) { e.pictures(el, n, in.pics, indent) }
+			b.Content = func(el ui.Element, _ editor.Block) { e.pictures(el, n, in.pics, in.alone, indent) }
 		}
 		blocks = append(blocks, b)
-		placed = append(placed, fmt.Sprintf("%v %q %q %d %v", indent, in.table, in.pics, in.figure, near))
+		placed = append(placed, fmt.Sprintf("%v %q %q %v %d %v", indent, in.table, in.pics, in.alone, in.figure, near))
 	}
 	for i := range t.leads {
 		ld := &t.leads[i]
@@ -409,6 +412,7 @@ func (e *noteEditor) show() {
 		e.st.SetBlocks(blocks)
 	}
 	e.shown.Set(e.shown.Peek() + 1)
+	e.reading.set(t.heads)
 }
 
 // maths は文中の数式を描いたもので置き換え、背の高い数式のある行を高くする。
@@ -681,17 +685,16 @@ func (e *noteEditor) paintOver(p *ui.Painter, r ui.Rect) {
 }
 
 // pictures は行の下か行の代わりに並べる埋め込み。クリックすると行にカーソルを置き、Ctrl を押しながらなら項目を開く。
-func (e *noteEditor) pictures(el ui.Element, n int, pics []notePic, indent float32) {
+// pictures は埋め込みの段。alone は行に埋め込みだけがあるか。
+func (e *noteEditor) pictures(el ui.Element, n int, pics []notePic, alone bool, indent float32) {
 	// 幅を決めておかないと、編集の部品が高さを測るときに画像の幅の上限（%）が効かない
-	el.Style(embedRow, s.Padding(6, 0, 6, indent)).Children(func() {
-		for _, pic := range pics {
-			e.host.embed(pic, func() {
-				if in := e.insetAt(n); in != nil {
-					e.st.Select(in.from, in.from)
-					e.focus()
-				}
-			})
-		}
+	el.Style(s.Width(s.Percent(100)), s.Padding(6, 0, 6, indent)).Children(func() {
+		e.host.embeds(pics, alone && indent == 0, func() {
+			if in := e.insetAt(n); in != nil {
+				e.st.Select(in.from, in.from)
+				e.focus()
+			}
+		})
 	})
 }
 
@@ -867,19 +870,35 @@ func (e *noteEditor) contextMenu(m *ui.Menu) {
 	m.Item("すべて選択").Shortcut(ui.Cmd, ui.KeyA).OnClick(func() { e.st.Run(editor.SelectAll) })
 }
 
-// notePaper はノートを出す紙。
+const (
+	// noteWidth は本文の幅の上限で、noteWide は画像と動画の幅の上限。notePad は左右に、noteTop は上に空ける
+	noteWidth = 920
+	noteWide  = 1200
+	notePad   = 72
+	noteTop   = 16
+)
+
+// noteColumn は本文を中央に置く段。
+var noteColumn = s.Of(s.Width(s.Fill), s.MaxWidth(noteWidth+2*notePad), s.AlignSelf(s.Center), s.Padding(0, notePad))
+
+// noteRoom は本文の幅と、画像と動画に使える幅。
+func (vs *viewerState) noteRoom() (text, wide float32) {
+	room := max(vs.stage.Get().Width-2*notePad, 0)
+	return min(room, noteWidth), min(room, noteWide)
+}
+
+// notePaper はノートを出す面。
 func (a *App) notePaper(it *Item, body func()) {
-	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(760), s.Height(s.Fill), s.Radius(rLg), s.Background(cPaper), s.Overflow(s.Clip),
-		s.BorderWidth(1), s.BorderColor(cLine), ui.Animate(a.cellFly(it.ID))).Children(body)
+	ui.Column().Style(fill, s.Background(cPaper), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(body)
 }
 
 // noteEdit は編集できるノート。開いたときはビューアがキーを受け、本文をクリックすると書き始める。
 func (a *App) noteEdit(d *noteDoc, vs *viewerState) {
 	e := a.newNoteEditor(d, vs)
-	e.page = ui.ScrollView().Style(s.Grow(1), s.MinHeight(0))
+	e.page = ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).TrackScroll(e.reading.scroll)
 	e.page.Children(func() {
-		e.sheet = ui.Column().Style(s.Padding(32, 40, 0), s.Dynamic(func() s.Attr { return s.MinHeight(e.page.Size().Get().Height) })).Children(func() {
-			e.view()
+		e.sheet = ui.Column().Style(s.Padding(noteTop, 0, 0), s.Dynamic(func() s.Attr { return s.MinHeight(e.page.Size().Get().Height) })).Children(func() {
+			ui.Column().Style(noteColumn).Children(e.view)
 			ui.Box().Style(s.Grow(1), s.MinHeight(72), s.NoShrink(true), s.Cursor(s.CursorText)).OnPress(func(down bool) {
 				if down {
 					e.st.Select(d.buf.Len(), d.buf.Len())

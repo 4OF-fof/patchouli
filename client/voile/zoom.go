@@ -270,6 +270,18 @@ func (vs *viewerState) room() stagePad {
 	return vs.pad
 }
 
+// ground は項目の後ろの地。ノートでは本文の地をウィンドウいっぱいに広げる。
+func (vs *viewerState) ground() s.Color {
+	it := vs.current()
+	if ar := vs.arc.Get(); ar != nil {
+		it = ar.at.Get().open
+	}
+	if it != nil && kindOf(it.Data.Get()) == KindNote {
+		return cPaper
+	}
+	return cStage
+}
+
 // area は余白を除いた項目の置き場所の大きさ。
 func (vs *viewerState) area() ui.Size {
 	st, pad := vs.stage.Get(), vs.room()

@@ -21,8 +21,8 @@ func noteTarget(dest string) (id string, ok bool) {
 	return id, ok && id != ""
 }
 
-// noteImageSide はノートに埋め込んだ画像を読む大きさ。本文の幅 680 を拡大率 2 の画面で出しても足りる。
-const noteImageSide = 1440
+// noteImageSide はノートに埋め込んだ画像を読む大きさ。いちばん広い 1200 を拡大率 2 の画面で出しても足りる。
+const noteImageSide = 2 * noteWide
 
 // openNoteLink はノートのリンクを開く。項目は同じビューアで、ほかは既定のブラウザで開き、見出しへのリンクは anchor で送る。
 func (a *App) openNoteLink(dest string, vs *viewerState, anchor func(name string)) {
@@ -47,7 +47,7 @@ func (a *App) openNoteLink(dest string, vs *viewerState, anchor func(name string
 }
 
 // noteBody は読むだけのノートの本文。
-func (a *App) noteBody(it *Item, body *ui.Signal[string], vs *viewerState) {
+func (a *App) noteBody(it *Item, body *ui.Signal[string], vs *viewerState) *markdown.ViewElement {
 	var view *markdown.ViewElement
 	open := func(dest string) {
 		a.openNoteLink(dest, vs, func(anchor string) { view.ScrollToAnchor(anchor) })
@@ -55,6 +55,7 @@ func (a *App) noteBody(it *Item, body *ui.Signal[string], vs *viewerState) {
 	h := a.newNoteHost(it.Lib, vs, a.item, open)
 	view = a.noteMarkdown(body, open, h.block)
 	h.sounds()
+	return view
 }
 
 // noteMarkdown は Markdown を読んだときの形で出す。リンクをクリックすると open を呼び、block が true を返した段落は block の描いたものにする。

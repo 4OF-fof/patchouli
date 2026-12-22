@@ -175,8 +175,8 @@ func sharedFact(label string, value func() shared) {
 	})
 }
 
-// details は 1 件の詳細。「基本」「ファイル」と種類ごとの節を並べる。
-func (a *App) details(id string) {
+// details は 1 件の詳細。「基本」「ファイル」と種類ごとの節を並べる。vs は項目を出しているビューアで、一覧の右の列では nil。
+func (a *App) details(id string, vs *viewerState) {
 	it := a.item(id)
 	if it == nil {
 		return
@@ -213,6 +213,9 @@ func (a *App) details(id string) {
 				save:  func(v string) { a.renameItems([]*Item{it}, []string{v}) },
 			})
 		})
+		if vs != nil {
+			a.headSection(it, vs)
+		}
 		a.section("基本", func() {
 			one := []*Item{it}
 			a.tagFact(func() []*Item { return one }, func() []tally {

@@ -58,6 +58,7 @@ type noteText struct {
 	rules   [][2]int
 	links   []noteLink
 	formats []noteFormat
+	heads   []noteHead
 	maths   []noteMath
 }
 
@@ -185,7 +186,7 @@ func (t *noteText) read() {
 	t.nth, t.pads, t.dashes = map[int]int{}, map[int]int{}, map[int]bool{}
 	t.spans, t.hides, t.leads, t.insets = t.spans[:0], t.hides[:0], t.leads[:0], t.insets[:0]
 	t.styles, t.codes, t.inline, t.rules, t.links, t.formats = nil, t.codes[:0], t.inline[:0], t.rules[:0], t.links[:0], t.formats[:0]
-	t.maths = t.maths[:0]
+	t.maths, t.heads = t.maths[:0], t.heads[:0]
 	for i := 1; i < t.doc.Len(); {
 		i = t.block(i)
 	}
@@ -410,6 +411,9 @@ func (t *noteText) heading(i int, b *parser.Block, first, last int) {
 			t.dashes[last], t.owner[last] = true, t.owner[first]
 			return
 		}
+	}
+	if name := parser.PlainText(t.doc.Inlines(i)); name != "" {
+		t.heads = append(t.heads, noteHead{level: b.Level, at: from, line: first, name: name})
 	}
 	for k := first; k <= last; k++ {
 		t.styles = append(t.styles, editor.LineStyle{Line: k, Font: noteHeadings[b.Level-1], LineHeight: 1.6})

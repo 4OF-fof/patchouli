@@ -13,16 +13,15 @@ import (
 )
 
 const (
-	// embedMaxH は埋め込んだ画像と動画のふだんの高さの上限。幅は本文の幅まで。
-	embedMaxH = 520
-	// noteWidth は本文の幅
-	noteWidth = 680
+	// embedMaxH は埋め込んだ画像と動画のふだんの高さの上限
+	embedMaxH = 675
+	embedGap  = 8
 	// siteIcon はページの画像がないときにコアがサムネイルにするサイトアイコンの一辺
 	siteIcon = 128
 )
 
 // embedRow は埋め込みを並べる段。
-var embedRow = s.Of(s.Width(s.Percent(100)), s.Direction(s.Horizontal), s.Wrap(true), s.Align(s.Start), s.Gap(8))
+var embedRow = s.Of(s.Width(s.Percent(100)), s.Direction(s.Horizontal), s.Wrap(true), s.Align(s.Start), s.Gap(embedGap))
 
 // embedScale はリンク先の ?w=50% の割合。なければ 1。
 func embedScale(dest string) float32 {
@@ -43,32 +42,78 @@ const (
 	lookPage
 )
 
-// embed はノートに埋め込んだ項目か URL。place は押したときに元の行へカーソルを置く。読むだけのノートでは nil で、ページのカードは押すと開く。
-func (h *noteHost) embed(pic notePic, place func()) ui.Element {
-	a := h.a
-	var it *Item
-	id, inner := noteTarget(pic.dest)
-	if inner {
-		it = h.item(id)
-	}
-	look := func() embedLook {
-		if it == nil {
-			if a.pagesAt.Get(); !inner && a.pages[pic.dest] != nil {
-				return lookPage
-			}
-			return lookPicture
+// embeds は pics を並べた段。wide なら、本文の幅に収まらない画像と動画を noteWide まで左右に同じだけはみ出させる。
+// place は押したときに元の行へカーソルを置く。読むだけのノートでは nil で、ページのカードは押すと開く。
+func (h *noteHost) embeds(pics []notePic, wide bool, place func()) {
+	all := make([]*embedPic, len(pics))
+	for i, pic := range pics {
+		all[i] = &embedPic{h: h, pic: pic, shown: ui.NewSignal[*ui.Bitmap](nil)}
+		if id, ok := noteTarget(pic.dest); ok {
+			all[i].it = h.item(id)
 		}
-		d := it.Data.Get()
-		switch k := kindOf(d); {
-		case isShortcut(d) && canOpen(d.URL):
+	}
+	row := ui.Row().Style(embedRow)
+	if wide {
+		row.Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
+			text, most := h.vs.noteRoom()
+			w := float32(embedGap * (len(all) - 1))
+			for _, p := range all {
+				w += p.width()
+			}
+			if len(all) > 1 {
+				// 幅の端数で折り返さないようにする
+				w++
+			}
+			w = min(max(w, text), most)
+			return s.Of(s.Width(w), s.Margin(0, (text-w)/2))
+		}))
+	}
+	row.Children(func() {
+		for _, p := range all {
+			h.embed(p, wide, place)
+		}
+	})
+}
+
+func (p *embedPic) look() embedLook {
+	if p.it == nil {
+		a := p.h.a
+		_, inner := noteTarget(p.pic.dest)
+		if a.pagesAt.Get(); !inner && a.pages[p.pic.dest] != nil {
 			return lookPage
-		case k == KindVideo:
-			return lookVideo
-		case k == KindAudio:
-			return lookAudio
 		}
 		return lookPicture
 	}
+	d := p.it.Data.Get()
+	switch k := kindOf(d); {
+	case isShortcut(d) && canOpen(d.URL):
+		return lookPage
+	case k == KindVideo:
+		return lookVideo
+	case k == KindAudio:
+		return lookAudio
+	}
+	return lookPicture
+}
+
+// width は本文の幅を超えてよい段での幅。大きさがまだわからない画像は 0。
+func (p *embedPic) width() float32 {
+	text, most := p.h.vs.noteRoom()
+	scale := embedScale(p.pic.dest)
+	w := float32(0)
+	switch p.look() {
+	case lookVideo:
+		w = embedMaxH * p.h.videoRatio(p.it)
+	case lookPicture:
+		w, _ = p.size()
+	default:
+		return text * min(scale, 1)
+	}
+	return min(min(w, most)*scale, most)
+}
+
+func (h *noteHost) embed(p *embedPic, wide bool, place func()) ui.Element {
+	pic, it, look := p.pic, p.it, p.look
 	pressed := func(ev ui.PointerEvent) {
 		switch {
 		case ev.Kind != ui.PointerPress:
@@ -81,26 +126,36 @@ func (h *noteHost) embed(pic notePic, place func()) ui.Element {
 			h.open(pic.dest)
 		}
 	}
-	p := &embedPic{h: h, it: it, pic: pic, shown: ui.NewSignal[*ui.Bitmap](nil)}
 	scale := embedScale(pic.dest)
 	room := s.Percent(100 * min(scale, 1))
+	if wide {
+		room = s.Percent(100)
+	}
+	size := func(w float32) s.Attr {
+		if wide {
+			w = p.width()
+		}
+		return s.Width(w)
+	}
 	return ui.Box().Style(s.MaxWidth(room), s.Cursor(s.CursorDefault), s.Dynamic(func() s.Attr {
 		switch look() {
 		case lookVideo:
-			return s.Width(embedMaxH * h.videoRatio(it) * scale)
-		case lookAudio:
-			return s.Width(room)
-		case lookPage:
-			if place == nil {
-				return s.Of(s.Width(room), s.Cursor(s.CursorPointer))
+			return size(embedMaxH * h.videoRatio(it) * scale)
+		case lookAudio, lookPage:
+			across := s.Width(room)
+			if wide {
+				across = s.Width(p.width())
 			}
-			return s.Width(room)
+			if look() == lookPage && place == nil {
+				return s.Of(across, s.Cursor(s.CursorPointer))
+			}
+			return across
 		}
 		w, hh := p.size()
 		if w == 0 {
 			return s.MaxWidth(s.Percent(100))
 		}
-		return s.Of(s.Width(w*scale), s.AspectRatio(w/max(hh, 1)))
+		return s.Of(size(w*scale), s.AspectRatio(w/max(hh, 1)))
 	})).OnPointer(pressed).Children(func() {
 		ui.DynamicOn(look, func(k embedLook) {
 			switch k {

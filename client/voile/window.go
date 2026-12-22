@@ -168,7 +168,7 @@ func (w *viewerWindow) view() {
 		cur := w.cur.Get()
 		return w.list, slices.IndexFunc(w.list, func(it *Item) bool { return it.ID == cur.ID })
 	})
-	root := ui.Column().Style(fill, s.Background(cStage)).Focusable().FocusRing(false).OnKey(w.key)
+	root := ui.Column().Style(fill, s.Background(w.vs.ground), ui.Animate(&ui.Transition{Animation: fadeQuick, Colors: true})).Focusable().FocusRing(false).OnKey(w.key)
 	w.vs.home = root
 	root.Children(func() {
 		ui.Show(func() bool { return !w.vs.bare() }, w.bar)
