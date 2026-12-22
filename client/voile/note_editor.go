@@ -887,11 +887,6 @@ func (vs *viewerState) noteRoom() (text, wide float32) {
 	return min(room, noteWidth), min(room, noteWide)
 }
 
-// notePaper はノートを出す面。
-func (a *App) notePaper(it *Item, body func()) {
-	ui.Column().Style(fill, s.Background(cPaper), s.Overflow(s.Clip), ui.Animate(a.cellFly(it.ID))).Children(body)
-}
-
 // noteEdit は編集できるノート。開いたときはビューアがキーを受け、本文をクリックすると書き始める。
 func (a *App) noteEdit(d *noteDoc, vs *viewerState) {
 	e := a.newNoteEditor(d, vs)

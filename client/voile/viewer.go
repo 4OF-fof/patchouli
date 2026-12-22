@@ -261,6 +261,12 @@ func (a *App) viewerLayer() {
 			return s.Of(s.Top(hToolbar), s.Right(wDetail))
 		}
 		return s.Of(s.Top(hToolbar), s.Right(0))
+	}), s.Dynamic(func() s.Attr {
+		// 置き場所と一緒に出し入れする項目では、項目の Enter と Exit は働かない
+		if fillsStage(vs.current()) {
+			return glideOver
+		}
+		return s.Of()
 	})).Group().Focusable().FocusRing(false).OnKey(onKey)
 	a.followList()
 	a.readAhead(vs, func() ([]*Item, int) {
@@ -414,27 +420,29 @@ func (vs *viewerState) itemKey(ev ui.KeyEvent) bool {
 	return vs.fullKey(ev) || vs.player.key(ev) || vs.zoomKey(ev) || ar != nil && ar.key(ev)
 }
 
+// fillsStage は it が置き場所いっぱいに広がるか。広がるものはカードとのあいだを飛ばさず、その場に出す。
+func fillsStage(it *Item) bool {
+	return it != nil && (it.Entry == nil && isArchive(it) || kindOf(it.Data.Peek()) == KindNote)
+}
+
 func (a *App) media(it *Item, vs *viewerState) {
 	d := it.Data.Peek()
+	whole := fillsStage(it)
 	enter := s.Of()
 	if dir := vs.dir.Peek(); dir != 0 {
 		enter = s.Enter(s.Opacity(0), s.X(float32(60*dir)))
+	} else if whole {
+		enter = s.Enter(s.Opacity(0))
 	}
 	pad := s.Dynamic(func() s.Attr {
 		p := vs.room()
 		return s.Padding(p.top, p.x, p.bottom)
 	})
-	if it.Entry == nil && isArchive(it) {
+	switch {
+	case whole:
 		pad = s.Of()
-		if vs.dir.Peek() == 0 {
-			enter = s.Enter(s.Opacity(0))
-		}
-	}
-	if it.Entry == nil && isShortcut(d) {
+	case it.Entry == nil && isShortcut(d):
 		pad = s.Padding(0, vs.pad.x, vs.pad.bottom)
-	}
-	if kindOf(d) == KindNote {
-		pad = s.Of()
 	}
 	// Exit は置き場所の ChildExit を効かせるためのもの。向きは ChildExit が決める。続けて送っても消えていく項目が重ならないよう、出ていく動きは短くする
 	wrap := ui.Box().Style(absFill, pad, center,
@@ -685,7 +693,7 @@ func hasFrames(d ui.VideoDecoder, n int) bool {
 
 // noteView はノート。アーカイブの中と削除済みのノート、編集の許可がないときは読むだけにする。
 func (a *App) noteView(it *Item, vs *viewerState) {
-	a.notePaper(it, func() {
+	ui.Column().Style(fill).Children(func() {
 		if it.Entry != nil || it.Trashed {
 			a.noteRead(it, vs)
 			return

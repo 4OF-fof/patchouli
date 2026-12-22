@@ -55,6 +55,10 @@ func whileLive[T any](live func() bool, fn func() T) *ui.Memo[T] {
 // 幅が中身の文字で決まる部品に付けると、文字が変わるたびに幅が遅れて追いつき途中で省略されるので、残りの幅いっぱいに広げて付ける。
 var paneGlide = ui.Transition{Animation: springSoft, Position: true, Width: true}
 
+// glideOver は paneGlide の面を透明度で出し入れする。
+var glideOver = s.Of(ui.Animate(&ui.Transition{Animation: springSoft, Position: true, Width: true, Opacity: true, ExitDuration: fadeQuick.Duration}),
+	s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+
 // paneRow は上下に並ぶ帯を、サイドバーの右から始める。
 func (a *App) paneRow() s.Attr {
 	return s.Of(ui.Animate(&paneGlide), s.Dynamic(func() s.Attr { return s.Margin(0, 0, 0, a.pane().left()) }))
@@ -66,11 +70,7 @@ func (a *App) paneFill() s.Attr {
 }
 
 // paneOver は一覧の上に重ねて出し入れする面。
-func (a *App) paneOver() s.Attr {
-	t := paneGlide
-	t.Opacity, t.ExitDuration = true, fadeQuick.Duration
-	return s.Of(a.paneFill(), ui.Animate(&t), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
-}
+func (a *App) paneOver() s.Attr { return s.Of(a.paneFill(), glideOver) }
 
 // paneStill は中の部品を自分で並べて動かす画面。サイドバーの下まで広げて左の端を動かさず、右の端だけを右の列に合わせる。
 var paneStill = s.Of(absFill, ui.Animate(&ui.Transition{Animation: springSoft, Width: true}))
