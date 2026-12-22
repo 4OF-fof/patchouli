@@ -3,6 +3,7 @@
 
 pub mod ai;
 mod app;
+pub mod appdata;
 pub mod archive;
 pub mod background;
 mod download;

@@ -62,7 +62,7 @@ pub struct Caller<'a> {
     pub conn: u64,
     /// ノートの同時編集で、ほかの参加者に見せる名前
     pub name: &'a str,
-    /// 項目の custom の名前空間
+    /// 項目の custom と、data.* の置き場の名前空間
     pub space: &'a str,
 }
 
@@ -132,6 +132,7 @@ pub fn run(
             })
         }
         "items.duplicates" => clip::call(&at, by, method, p).map_err(RpcError::from),
+        m if m.starts_with("data.") => crate::appdata::call(&at, by, m, p).map_err(failed),
         _ => confirming(p, OnTrashed::Ask, || {
             library_op(&at, by.space, method, p).map_err(failed)
         }),
@@ -570,7 +571,7 @@ fn folders(core: &Core, cur: At, method: &str, p: &Value) -> Result<Value, Strin
     }
 }
 
-fn base64_of(p: &Value) -> Result<Vec<u8>, String> {
+pub fn base64_of(p: &Value) -> Result<Vec<u8>, String> {
     base64::engine::general_purpose::STANDARD
         .decode(text(p, "data")?.trim())
         .map_err(|e| format!("data を Base64 として読み込めませんでした：{e}"))
@@ -647,7 +648,7 @@ pub fn opt_text(p: &Value, key: &str) -> Option<String> {
     p.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
-fn text(p: &Value, key: &str) -> Result<String, String> {
+pub fn text(p: &Value, key: &str) -> Result<String, String> {
     opt_text(p, key).ok_or_else(|| format!("「{key}」を指定してください"))
 }
 

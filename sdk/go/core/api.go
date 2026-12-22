@@ -27,6 +27,7 @@ type Hello struct {
 	Methods     []string  `json:"methods"`
 	Content     string    `json:"content"`
 	Paths       bool      `json:"paths"`
+	Connection  uint64    `json:"connection"`
 }
 
 type Item struct {
@@ -280,6 +281,23 @@ func PasswordOf(err error) (wrong, ok bool) {
 	return d.Wrong, true
 }
 
+// DataFile はアプリの置き場にあるファイル。Path は / 区切り
+type DataFile struct {
+	Path  string  `json:"path"`
+	Size  int64   `json:"size"`
+	Mtime float64 `json:"mtime"`
+}
+
+type DataList struct {
+	Files []DataFile `json:"files"`
+}
+
+// DataChanged は data.changed の中身。From は変えた接続の番号で、コアの外での変更なら nil。Paths にはフォルダも入る
+type DataChanged struct {
+	From  *uint64  `json:"from"`
+	Paths []string `json:"paths"`
+}
+
 func ContentURL(base, library, id, part, version string) string {
 	u := fmt.Sprintf("%s%s/%s/%s", base, url.PathEscape(library), url.PathEscape(id), part)
 	if version != "" {
@@ -288,7 +306,17 @@ func ContentURL(base, library, id, part, version string) string {
 	return u
 }
 
-// ArchiveThumbURL はアーカイブ id の中の path のサムネイルの URL。コアは「+」を空白に戻さないので %20 で渡す。
+// DataURL はアプリの置き場の path を読む URL。
+func DataURL(base, library, path string) string {
+	return fmt.Sprintf("%s%s/data?path=%s", base, url.PathEscape(library), escapeQuery(path))
+}
+
+// ArchiveThumbURL はアーカイブ id の中の path のサムネイルの URL。
 func ArchiveThumbURL(base, library, id, path, version string) string {
-	return ContentURL(base, library, id, "archive", version) + "&path=" + strings.ReplaceAll(url.QueryEscape(path), "+", "%20")
+	return ContentURL(base, library, id, "archive", version) + "&path=" + escapeQuery(path)
+}
+
+// escapeQuery はクエリの値にする。コアは「+」を空白に戻さないので %20 で渡す。
+func escapeQuery(s string) string {
+	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 }

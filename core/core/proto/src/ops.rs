@@ -102,6 +102,12 @@ const INNER: Param = need(
     "フォルダの素材の中のパス。/ で区切る",
 );
 const ENTRY: Param = need("path", "path", Kind::Str, "アーカイブの中のパス");
+const DATA: Param = need(
+    "path",
+    "path",
+    Kind::Str,
+    "アプリの置き場の中のパス。/ で区切る",
+);
 const JOB: Param = need(
     "job",
     "job",
@@ -693,6 +699,42 @@ pub const OPS: &[Op] = &[
         reach: Reach::Library,
         summary: "フォルダの素材の中のファイルかフォルダを削除",
         params: &[ID, INNER],
+    },
+    Op {
+        method: "data.list",
+        cli: &[],
+        permission: "",
+        reach: Reach::Library,
+        summary: "アプリの置き場にあるファイルの一覧",
+        params: &[],
+    },
+    Op {
+        method: "data.read",
+        cli: &[],
+        permission: "",
+        reach: Reach::Library,
+        summary: "アプリの置き場のファイルを Base64 で読み取り",
+        params: &[DATA],
+    },
+    Op {
+        method: "data.write",
+        cli: &[],
+        permission: "",
+        reach: Reach::Library,
+        summary: "アプリの置き場にファイルを書き込み。途中のフォルダは作成します",
+        params: &[
+            DATA,
+            opt("data", "data", Kind::Text, "ファイルの中身（Base64）"),
+            opt("text", "text", Kind::Text, "ファイルの中身（文字列）"),
+        ],
+    },
+    Op {
+        method: "data.remove",
+        cli: &[],
+        permission: "",
+        reach: Reach::Library,
+        summary: "アプリの置き場のファイルかフォルダを削除。なければ何もしません",
+        params: &[DATA],
     },
     Op {
         method: "thumbs.custom",

@@ -435,7 +435,7 @@ fn unusable(name: &str) -> String {
 }
 
 /// ファイル名に使えない文字を含むか。
-fn bad_chars(name: &str) -> bool {
+pub(crate) fn bad_chars(name: &str) -> bool {
     name.chars()
         .any(|c| c.is_control() || r#"/\:*?"<>|"#.contains(c))
 }

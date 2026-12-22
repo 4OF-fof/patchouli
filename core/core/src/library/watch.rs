@@ -15,6 +15,7 @@ use super::{
     front_keys_at, logged, meta_path, read_json, read_tag_covers_at,
 };
 use crate::Core;
+use crate::appdata;
 use crate::library::api::check;
 use crate::session::with_session;
 use crate::store;
@@ -60,7 +61,8 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         }
-        let paths: Vec<PathBuf> = events
+        let apps = appdata::apps_dir(root);
+        let (own, paths): (Vec<PathBuf>, Vec<PathBuf>) = events
             .into_iter()
             .flat_map(|e| {
                 // フォルダの更新日時は、中のファイルを書くたびに変わる
@@ -70,9 +72,15 @@ fn run(core: &Core, id: u64, root: &Path, rx: &Receiver<Event>) {
                     .into_iter()
                     .filter(move |p| !(dir_touch && p.is_dir()))
             })
-            .filter(|p| watched(root, p))
-            .collect();
-        let paths = lift(core, id, paths);
+            .partition(|p| p.starts_with(&apps));
+        if !own.is_empty() {
+            appdata::noticed(core, root, &own);
+        }
+        let paths = lift(
+            core,
+            id,
+            paths.into_iter().filter(|p| watched(root, p)).collect(),
+        );
         if paths.is_empty() {
             continue;
         }

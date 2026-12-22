@@ -186,6 +186,8 @@ pub mod event {
     pub const NOTE_UPDATE: &str = "note.update";
     /// ほかのアプリのカーソル
     pub const NOTE_AWARENESS: &str = "note.awareness";
+    /// アプリの置き場（data.*）のファイルが変わった。同じアプリの接続にだけ届く
+    pub const DATA_CHANGED: &str = "data.changed";
     /// コアが終わる
     pub const STOPPING: &str = "core.stopping";
 

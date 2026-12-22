@@ -9,6 +9,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use patchouli_core::Core;
+use patchouli_core::appdata;
 use patchouli_core::library::api::{self as libraries, Content, Hold};
 
 use crate::grants;
@@ -18,6 +19,9 @@ use crate::hub::{Conn, Hub};
 const IDLE: Duration = Duration::from_secs(30);
 /// 中身を読むために開いたライブラリを、最後に読まれてから開いておく長さ。
 const LINGER: Duration = Duration::from_secs(60);
+
+/// アプリの置き場のファイルを読む URL の、最後の部分。
+const DATA: &str = "data";
 
 static PORT: OnceLock<u16> = OnceLock::new();
 static CORE: OnceLock<Core> = OnceLock::new();
@@ -65,7 +69,7 @@ pub fn start(core: &Core, hub: &Hub) {
         });
 }
 
-/// conn が中身を読む URL の頭。`<頭><ライブラリ>/<項目>/<部分>` で読む。
+/// conn が中身を読む URL の頭。`<頭><ライブラリ>/<項目>/<部分>` と `<頭><ライブラリ>/data?path=<パス>` で読む。
 pub fn base(conn: &Conn) -> Option<String> {
     PORT.get()
         .map(|p| format!("http://127.0.0.1:{p}/{}/", conn.token))
@@ -197,8 +201,10 @@ fn answer(hub: &Hub, w: &mut impl Write, req: &Request, keep: bool) -> io::Resul
         .split_once('?')
         .unwrap_or((req.target.as_str(), ""));
     let seg: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-    let [token, library, id, kind] = seg[..] else {
-        return reply(w, "404 Not Found", keep);
+    let (token, library, id, kind) = match seg[..] {
+        [token, library, id, kind] => (token, library, id, kind),
+        [token, library, DATA] => (token, library, "", DATA),
+        _ => return reply(w, "404 Not Found", keep),
     };
     let (Some(library), Some(id)) = (decode(library), decode(id)) else {
         return reply(w, "400 Bad Request", keep);
@@ -206,11 +212,13 @@ fn answer(hub: &Hub, w: &mut impl Write, req: &Request, keep: bool) -> io::Resul
     let Some(conn) = hub.by_token(token) else {
         return reply(w, "403 Forbidden", keep);
     };
-    let allowed = conn.who().is_some_and(|who| {
+    // アプリの置き場は、ライブラリに触れてよい口なら権限なしで読める
+    let who = conn.who().filter(|who| {
         who.window()
-            || (grants::sees(&who.key, &library) && grants::permits(&who.key, "asset.read"))
+            || (grants::sees(&who.key, &library)
+                && (kind == DATA || grants::permits(&who.key, "asset.read")))
     });
-    let Some(core) = CORE.get().filter(|_| allowed) else {
+    let (Some(core), Some(who)) = (CORE.get(), who) else {
         return reply(w, "403 Forbidden", keep);
     };
     if libraries::is_locked(core, &library) {
@@ -225,6 +233,10 @@ fn answer(hub: &Hub, w: &mut impl Write, req: &Request, keep: bool) -> io::Resul
         "standardThumb" => libraries::content_path(core, &library, &id, Content::StandardThumb),
         "archive" => match query_value(query, "path") {
             Some(p) => libraries::entry_thumb_path(core, &library, &id, &p),
+            None => return reply(w, "400 Bad Request", keep),
+        },
+        DATA => match query_value(query, "path") {
+            Some(p) => appdata::content_path(core, &library, who.space(), &p).map(Some),
             None => return reply(w, "400 Bad Request", keep),
         },
         _ => return reply(w, "404 Not Found", keep),

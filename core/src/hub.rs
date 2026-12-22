@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use interprocess::local_socket::Stream;
+use patchouli_core::appdata;
 use patchouli_core::library::api as libraries;
 use patchouli_proto::{ClientKind, EVENT_METHOD, Event, event, strip_paths};
 use serde_json::{Map, Value, json};
@@ -32,7 +33,7 @@ impl Who {
         self.key.strip_prefix("extension:")
     }
 
-    /// 項目の custom の名前空間。アプリはアプリ名、ほかの口は key をそのまま使う。
+    /// 項目の custom と、data.* の置き場の名前空間。アプリはアプリ名、ほかの口は key をそのまま使う。
     /// 拡張機能は名前を自由に名乗れるので、name からは決めない。
     pub fn space(&self) -> &str {
         self.key.strip_prefix("app:").unwrap_or(&self.key)
@@ -219,6 +220,21 @@ impl Hub {
         }
     }
 
+    /// data.changed を、同じアプリの口にだけ配る。
+    fn data_changed(&self, library: Option<&str>, mut data: Value) {
+        let app = data.as_object_mut().and_then(|m| m.remove("app"));
+        for c in self.all() {
+            let same = c.who().is_some_and(|w| {
+                !w.window()
+                    && app.as_ref().and_then(Value::as_str)
+                        == Some(appdata::folder_name(w.space()).as_str())
+            });
+            if same && c.wants(event::DATA_CHANGED, library) {
+                c.event(event::DATA_CHANGED, library, data.clone());
+            }
+        }
+    }
+
     /// コアの窓だけに送る。
     pub fn to_windows(&self, name: &str, data: Value) -> bool {
         let mut sent = false;
@@ -264,6 +280,10 @@ impl patchouli_core::Host for PipeHost {
     fn emit(&self, name: &str, library: Option<&str>, payload: Value) {
         if name == event::NOTICE {
             crate::notices::post(&self.0, library, payload);
+            return;
+        }
+        if name == event::DATA_CHANGED {
+            self.0.data_changed(library, payload);
             return;
         }
         if name == event::SETTINGS_CHANGED {
