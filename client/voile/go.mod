@@ -4,6 +4,7 @@ go 1.27.3
 
 require (
 	github.com/4OF-fof/patchouli/sdk/go v0.0.0
+	github.com/4OF-fof/patchouli/sdk/kit v0.0.0
 	github.com/dop251/goja v0.0.0-20261213222414-9017140e7b25
 	github.com/egoist/mygo v1.0.0-beta.15
 	golang.org/x/image v0.46.0
@@ -27,5 +28,7 @@ require (
 )
 
 replace github.com/4OF-fof/patchouli/sdk/go => ../../sdk/go
+
+replace github.com/4OF-fof/patchouli/sdk/kit => ../../sdk/kit
 
 tool github.com/egoist/mygo/cmd/mygo

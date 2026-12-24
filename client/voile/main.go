@@ -7,6 +7,8 @@ import (
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/ja"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 var mainWindow *mygo.Window
@@ -27,7 +29,7 @@ func main() {
 	place := loadPlace()
 	mygo.App.SetWindowStateStore(place)
 	mygo.App.WhenReady(func() {
-		mainWindow = newWindow(place.options(mygo.WindowOptions{
+		mainWindow = kit.NewWindow(place.options(mygo.WindowOptions{
 			Title:     "Voile",
 			Width:     1280,
 			Height:    820,

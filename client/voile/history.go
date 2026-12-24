@@ -1,7 +1,6 @@
 package main
 
 import (
-	"runtime"
 	"slices"
 	"time"
 
@@ -154,27 +153,6 @@ func (a *App) travel(d int) {
 		a.choose(trail.visits[i].where)
 		trail.to = -1
 	}
-}
-
-// travelKeys は戻る・進むのショートカット。マウスの戻る・進むボタンは KeyBack と KeyForward で届く。
-func travelKeys(travel func(int)) {
-	back, forward := func() { travel(-1) }, func() { travel(1) }
-	ui.Shortcut(0, ui.KeyBack, back)
-	ui.Shortcut(0, ui.KeyForward, forward)
-	if runtime.GOOS == "darwin" {
-		ui.Shortcut(ui.Cmd, ui.KeyBracketLeft, back)
-		ui.Shortcut(ui.Cmd, ui.KeyBracketRight, forward)
-	} else {
-		ui.Shortcut(ui.Alt, ui.KeyLeft, back)
-		ui.Shortcut(ui.Alt, ui.KeyRight, forward)
-	}
-}
-
-func travelTips() (back, forward string) {
-	if runtime.GOOS == "darwin" {
-		return "戻る（Cmd [）", "進む（Cmd ]）"
-	}
-	return "戻る（Alt ←）", "進む（Alt →）"
 }
 
 func (a *App) travelButtons() {

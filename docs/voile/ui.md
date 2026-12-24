@@ -1,6 +1,6 @@
 # 画面
 
-値は `client/voile/theme.go` にまとめる。画面案の Artifact のトークンと同じ名前・同じ値にする。
+ほかのアプリと同じ値と部品は `sdk/kit` に、Voile だけのものは `client/voile/theme.go` にまとめる。画面案の Artifact のトークンと同じ名前・同じ値にする。
 
 ## 構成
 

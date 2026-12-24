@@ -14,6 +14,7 @@
 | `core/window/` | コアのトレイと窓（GPUI）。GPUI が重いため、別のワークスペースとして自分の `Cargo.lock` と `target` を持つ |
 | `client/voile/` | 素材管理の Voile（myGo）。決まりは [docs/voile/](docs/voile/README.md) |
 | `sdk/go/` | コアとの通信の Go ライブラリ |
+| `sdk/kit/` | 左の列・真ん中・右の列で組む myGo のアプリの共通の部品 |
 | `sdk/plugin/` | プラグインの SDK（WIT と CLI） |
 | `scripts/` | 動作確認用ライブラリ・インストーラー・SDK のコピーなどのスクリプト。Node が `.ts` を直接実行する |
 
@@ -43,6 +44,13 @@
 - 接続・コアの起動・応答と知らせの型は `sdk/go/core`（モジュールは `github.com/4OF-fof/patchouli/sdk/go`）にまとめる。Go のアプリは自分で型を書かずにこれを使う。ノートの同時編集は `sdk/go/note` を使い、Yjs（`github.com/Deln0r/ygo`）をアプリから直接触らない。
 - Voile（`client/voile/`）と Atelier（`../patchouli-app/patchouli-atelier/`）は、`go.mod` の `replace` で手元の `sdk/go` を参照する。
 - コアが返す形を変えたら、`sdk/go/core` の型と `docs/core-protocol.md` も一緒に直し、両方のアプリをビルドして確かめる。
+
+## 画面の共通の部品
+
+- 配色・寸法・動き・アイコンと、窓・3 つの列の枠・左の列の行・右の列の箱・ポップオーバー・確認と名前のダイアログ・知らせ・履歴は `sdk/kit`（モジュールは `github.com/4OF-fof/patchouli/sdk/kit`）に置く。myGo のアプリは `go.mod` の `replace` で手元のものを参照する。
+- 2 つ以上のアプリで同じになる部品はここに足し、1 つのアプリだけのものはアプリに置く。アプリの中では `theme.go` で短い名前を付けて使ってよい。
+- 色は `Both` で明暗の組にする。暗いものしか使わないアプリも同じ色を使う。
+- 直したら、使っているアプリ（Voile・Atelier・Foyer）をすべてビルドする。myGo の版もそろえて上げる。
 
 ## ブランチとバージョン
 

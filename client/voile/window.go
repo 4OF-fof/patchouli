@@ -1,7 +1,6 @@
 package main
 
 import (
-	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo"
@@ -9,15 +8,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
-
-// newWindow は Voile のウィンドウを開く。どのウィンドウもここから開く。
-// Windows では最大化した普通のウィンドウに G-SYNC が働き、画面が動くたびにリフレッシュレートが変わってちらつく。透過のウィンドウなら働かないので地を不透明に塗ったまま透過で開く。
-func newWindow(opts mygo.WindowOptions) *mygo.Window {
-	opts.TitleBarStyle, opts.TitleBarHeight = mygo.TitleBarHidden, hToolbar
-	opts.Transparent = runtime.GOOS == "windows"
-	return mygo.NewWindow(opts)
-}
 
 // viewerWindow は項目を 1 つずつ出すだけの別ウィンドウ。開いたときの並びを持ち、元のウィンドウで場所を移っても前後へ送れる。
 type viewerWindow struct {
@@ -42,7 +34,7 @@ func (a *App) openWindow(it *Item) {
 	if at, ok := w.place(width, height); ok {
 		opts.Position = &at
 	}
-	w.win = newWindow(opts)
+	w.win = kit.NewWindow(opts)
 	w.win.OnClosed(func() {
 		a.windows = slices.DeleteFunc(a.windows, func(o *viewerWindow) bool { return o == w })
 	})
