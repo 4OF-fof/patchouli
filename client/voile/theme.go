@@ -9,42 +9,71 @@ import (
 	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
+type palette struct {
+	stage, side, paper, card, line, ink, muted, accent, folder, danger, ok s.Color
+	hover, accentSoft, tagBg                                               float32
+	scrim                                                                  s.Color
+}
+
 var (
-	cStage      = kit.Stage
-	cSide       = kit.Side
-	cPaper      = kit.Paper
-	cCard       = kit.Card
-	cLine       = kit.Line
-	cLineStrong = kit.LineStrong
-	cInk        = kit.Ink
-	cInk2       = kit.Ink2
-	cInk3       = kit.Ink3
-	cMuted      = kit.Muted
-	cFaint      = kit.Faint
-	cAccent     = kit.Accent
-	cAccentSoft = kit.AccentSoft
-	cAccentInk  = kit.AccentInk
-	cFolder     = kit.Folder
-	cDanger     = kit.Danger
-	cOk         = kit.Ok
-	cHover      = kit.Hover
-	cTagBg      = kit.TagBg
-	cTagLine    = kit.TagLine
-	cTagInk     = kit.TagInk
-	cFolderBg   = kit.FolderBg
-	cFolderLine = kit.FolderLine
-	cFolderInk  = kit.FolderInk
-	cScrim      = kit.Scrim
-	cOverlay    = kit.Overlay
-	cOverVideo  = kit.Both(func(p kit.Palette) s.Color { return p.Stage.Alpha(0.9) })
-	cRecess     = kit.Both(func(p kit.Palette) s.Color { return p.Stage.MixOklab(p.Card, 0.45) })
+	darkPal = palette{
+		stage: s.Oklch(0.191, 0, 0), side: s.Oklch(0.218, 0, 0), paper: s.Oklch(0.239, 0, 0), card: s.Oklch(0.269, 0, 0),
+		line: s.Oklch(0.285, 0, 0), ink: s.Oklch(0.925, 0, 0), muted: s.Oklch(0.676, 0, 0),
+		accent: s.Oklch(0.673, 0.035, 235), folder: s.Oklch(0.68, 0.075, 54), danger: s.Oklch(0.69, 0.13, 25), ok: s.Oklch(0.665, 0.09, 155),
+		hover: 0.06, accentSoft: 0.18, tagBg: 0.14, scrim: s.RGBA(10, 10, 10, 0.62),
+	}
+	lightPal = palette{
+		stage: s.Oklch(0.945, 0, 0), side: s.Oklch(0.965, 0, 0), paper: s.Oklch(0.99, 0, 0), card: s.Oklch(0.935, 0, 0),
+		line: s.Oklch(0.92, 0, 0), ink: s.Oklch(0.307, 0, 0), muted: s.Oklch(0.523, 0, 0),
+		accent: s.Oklch(0.52, 0.045, 235), folder: s.Oklch(0.529, 0.09, 55), danger: s.Oklch(0.54, 0.15, 25), ok: s.Oklch(0.508, 0.11, 155),
+		hover: 0.05, accentSoft: 0.12, tagBg: 0.10, scrim: s.RGBA(0, 0, 0, 0.3),
+	}
+)
+
+func both(f func(p palette) s.Color) s.Color { return s.LightDark(f(lightPal), f(darkPal)) }
+
+var (
+	cStage      = both(func(p palette) s.Color { return p.stage })
+	cSide       = both(func(p palette) s.Color { return p.side })
+	cPaper      = both(func(p palette) s.Color { return p.paper })
+	cCard       = both(func(p palette) s.Color { return p.card })
+	cLine       = both(func(p palette) s.Color { return p.line })
+	cLineStrong = both(func(p palette) s.Color { return p.line.MixOklab(p.ink, 0.12) })
+	cInk        = both(func(p palette) s.Color { return p.ink })
+	cInk2       = both(func(p palette) s.Color { return p.ink.MixOklab(p.muted, 0.28) })
+	cInk3       = both(func(p palette) s.Color { return p.ink.MixOklab(p.muted, 0.7) })
+	cMuted      = both(func(p palette) s.Color { return p.muted })
+	cFaint      = both(func(p palette) s.Color { return p.muted.MixOklab(p.paper, 0.34) })
+	// cLabel は右の列の欄の名前
+	cLabel      = both(func(p palette) s.Color { return p.ink.MixOklab(p.muted, 0.625) })
+	cAccent     = both(func(p palette) s.Color { return p.accent })
+	cAccentSoft = both(func(p palette) s.Color { return p.accent.Alpha(p.accentSoft) })
+	cAccentInk  = both(func(p palette) s.Color { return p.accent.MixOklab(p.ink, 0.63) })
+	cFolder     = both(func(p palette) s.Color { return p.folder })
+	cDanger     = both(func(p palette) s.Color { return p.danger })
+	cOk         = both(func(p palette) s.Color { return p.ok })
+	cHover      = both(func(p palette) s.Color { return p.ink.Alpha(p.hover) })
+	// cChosen は切り替えで選んでいるものの地
+	cChosen     = both(func(p palette) s.Color { return p.ink.Alpha(0.115) })
+	cTagBg      = both(func(p palette) s.Color { return p.accent.Alpha(p.tagBg) })
+	cTagLine    = both(func(p palette) s.Color { return p.accent.MixOklab(p.paper, 0.43) })
+	cTagInk     = both(func(p palette) s.Color { return p.accent.MixOklab(p.ink, 0.85) })
+	cFolderBg   = both(func(p palette) s.Color { return p.folder.Alpha(p.tagBg) })
+	cFolderLine = both(func(p palette) s.Color { return p.folder.MixOklab(p.paper, 0.5) })
+	cFolderInk  = both(func(p palette) s.Color { return p.folder.MixOklab(p.ink, 0.64) })
+	cScrim      = both(func(p palette) s.Color { return p.scrim })
+	cOverlay    = both(func(p palette) s.Color { return p.stage.Alpha(0.72) })
+	cOverVideo  = both(func(p palette) s.Color { return p.stage.Alpha(0.9) })
+	cRecess     = both(func(p palette) s.Color { return p.stage.MixOklab(p.card, 0.45) })
 )
 
 const (
-	wSidebar = kit.WSide
-	hToolbar = kit.HTitle
-	hSideRow = kit.HSide
-	hControl = kit.HControl
+	wSidebar = 240
+	hToolbar = 46
+	hRow     = 26
+	hSideRow = 28
+	hControl = 28
+	wLabel   = 84
 	wDetail  = 320
 	// wScrollbar は一覧の右の端で、スクロールバーのために空ける幅
 	wScrollbar = 6
@@ -61,53 +90,83 @@ const (
 	padPanel  = 10
 	padDialog = 20
 
-	fsTiny    = kit.FsTiny
-	fsMeta    = kit.FsMeta
-	fsControl = kit.FsControl
-	fsBody    = kit.FsBody
-	fsTitle   = kit.FsTitle
-	fsName    = kit.FsName
+	fsTiny    = 11
+	fsMeta    = 12
+	fsControl = 13
+	fsBody    = 14
+	fsTitle   = 15
+	fsName    = 18
 
-	rSm     = kit.RSm
-	rMd     = kit.RMd
-	rLg     = kit.RLg
-	rDialog = kit.RDialog
+	rSm     = 4
+	rMd     = 6
+	rLg     = 6
+	rDialog = 8
 )
 
-var (
-	lightTheme = kit.LightTheme
-	darkTheme  = kit.DarkTheme
-)
+func newTheme(p palette, base *ui.Theme) *ui.Theme {
+	t := *base
+	t.Background = p.paper
+	t.Surface = p.paper
+	t.SurfaceHover = p.paper.MixOklab(p.ink, 0.06)
+	t.SurfacePressed = p.paper.MixOklab(p.ink, 0.1)
+	t.Border = p.line.MixOklab(p.ink, 0.12)
+	t.BorderStrong = p.line.MixOklab(p.ink, 0.3)
+	t.Text = p.ink
+	t.TextMuted = p.muted
+	t.Accent = p.accent
+	t.AccentHover = p.accent.MixOklab(p.ink, 0.12)
+	t.AccentPressed = p.accent.MixOklab(p.paper, 0.12)
+	t.AccentText = p.paper
+	t.Danger = p.danger
+	t.Warning = p.folder
+	t.Success = p.ok
+	t.Selection = p.accent.Alpha(0.35)
+	t.Focus = p.accent
+	t.Radius = rMd
+	t.FontSize = fsBody
+	return &t
+}
 
 var (
-	moveSoft  = kit.MoveSoft
-	moveLift  = kit.MoveLift
-	moveOpen  = kit.MoveOpen
-	moveFly   = kit.MoveFly
-	fadeQuick = kit.FadeQuick
+	lightTheme = newTheme(lightPal, ui.LightTheme())
+	darkTheme  = newTheme(darkPal, ui.DarkTheme())
+)
+
+// ease は動きの曲線。すぐに動き出して、弾まずに止まる
+var ease = ui.CubicBezier(0.2, 0.8, 0.2, 1)
+
+// moveLift は押せる面とポップオーバー、moveOpen はダイアログ、moveSoft は列と段の開閉、moveFly は画像が別の場所へ移る動き
+var (
+	moveSoft  = ui.Animation{Duration: 140 * time.Millisecond, Ease: ease}
+	moveLift  = ui.Animation{Duration: 110 * time.Millisecond, Ease: ease}
+	moveOpen  = ui.Animation{Duration: 120 * time.Millisecond, Ease: ease}
+	moveFly   = ui.Animation{Duration: 170 * time.Millisecond, Ease: ease}
+	fadeQuick = ui.Animation{Duration: 90 * time.Millisecond, Ease: ui.EaseOut}
 	fadePage  = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseInOut}
 )
 
 // 出入りと入れ替わりの動き。新しい部品もここから選んで付ける。
 var (
 	// faceMotion は押せる面の色と大きさの変化
-	faceMotion = kit.FaceMotion
+	faceMotion = ui.Animate(&ui.Transition{Animation: moveLift})
 	// fadeSwap は同じ場所で入れ替わる中身
-	fadeSwap = kit.FadeSwap
+	fadeSwap = s.Of(ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 	// pageSwap は場所を移ったときのページ
 	pageSwap = coverSwap(cPaper)
 	// popIn は 1 つずつ増えたり減ったりする札やボタン。残った部品は新しい場所へ滑る
-	popIn = kit.PopIn
+	popIn = s.Of(ui.Animate(&ui.Transition{Animation: moveLift, Colors: true, Opacity: true, Pose: true, Position: true}),
+		s.Enter(s.Opacity(0), s.Scale(0.9)), s.Exit(s.Opacity(0), s.Scale(0.9)))
 	// foldIn は上下に並ぶ行や段。高さを取りながら開き、続く中身を押し下げる
-	foldIn = kit.FoldIn
+	foldIn = s.Of(ui.Animate(&ui.Transition{Animation: moveSoft, Colors: true, Opacity: true, Pose: true}),
+		s.Enter(s.Opacity(0), s.Collapse(true)), s.Exit(s.Opacity(0), s.Collapse(true)))
 	// slide は隣の部品の幅や並びが変わったときに場所だけが動く部品
 	slide = ui.Animate(&ui.Transition{Animation: moveLift, Position: true})
 	// dialogIn はウィンドウの中央に重ねるダイアログ
 	dialogIn = s.Of(ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}),
 		s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.97)), s.Exit(s.Opacity(0), s.Scale(0.97)))
 
-	swapText = kit.SwapText
-	rollText = kit.RollText
+	swapText = ui.ContentTransition{Animation: fadeQuick}
+	rollText = ui.ContentTransition{Numeric: true, Animation: moveLift}
 )
 
 // coverSwap は地が bg の面の入れ替わり。前の面を敷いたまま次を上に出し、覆い終えてから前を外す。前を薄くしながら出すと、地が透けて明滅する
@@ -115,6 +174,16 @@ func coverSwap(bg s.Color) s.Attr {
 	return s.Of(s.Background(bg), ui.Animate(&ui.Transition{
 		Animation: fadePage, ExitDelay: fadePage.Duration, ExitDuration: time.Millisecond, Opacity: true,
 	}), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+}
+
+// popupIn はボタンに付けて開くメニューとポップオーバー。side はボタンのどちら側に出すか。
+func popupIn(side ui.Side) s.Attr {
+	from := float32(-6)
+	if side == ui.SideTop {
+		from = 6
+	}
+	return s.Of(ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration, Flip: true}),
+		s.Enter(s.Opacity(0), s.Y(from), s.Scale(0.98)), s.Exit(s.Opacity(0), s.Y(from/2)))
 }
 
 var (
@@ -126,13 +195,13 @@ var (
 
 	// ホバーの地は押せる面に 1 枚だけ付ける。面や札の中で押せる部品（展開の矢印など）は pressPart にして色だけを変え、地を重ねない。
 	// どちらも文字色を部品に持たせる。親から継いだ色のままだと、ホバーを外したときに文字色が透明を経て戻り、一瞬消える
-	pressFace  = kit.PressFace
-	pressPart  = kit.PressPart
-	chosenFace = kit.ChosenFace
+	pressFace  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.Background(cHover), s.TextColor(cInk)), faceMotion)
+	pressPart  = s.Of(s.Cursor(s.CursorPointer), s.Hover(s.TextColor(cInk)), faceMotion)
+	chosenFace = s.Of(s.Background(cAccentSoft), s.Hover(s.Background(cAccentSoft)))
 
 	iconButton = s.Of(s.Width(hControl), s.Height(hControl), s.Radius(rMd), center, s.NoShrink(true),
 		s.TextColor(cInk3), pressFace, s.Pressed(s.Background(cHover), s.Scale(0.97)))
-	iconButtonOn = kit.IconButtonOn
+	iconButtonOn = s.Of(chosenFace, s.TextColor(cAccentInk), s.Hover(s.TextColor(cAccentInk)))
 
 	tagChip = s.Of(rowC, s.Gap(4), s.Height(22), s.Padding(0, 8), s.Radius(rMd), s.FontSize(fsMeta), s.NoShrink(true),
 		s.Background(cTagBg), s.BorderWidth(1), s.BorderColor(cTagLine), s.TextColor(cTagInk), oneLine)
@@ -219,16 +288,26 @@ var (
 	icTray      = svgIcon(`<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65M22 12.65l-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>`)
 )
 
-// 共通の部品（sdk/kit）を、アプリの中での名前で使う。
+// segmented は横並びの切り替え。選んでいるものだけ地を明るくする。幅を広げて置いたときは余りを選択肢に分ける。
+func segmented(sel *ui.Signal[int], labels ...string) *ui.ChoiceElement {
+	el := ui.Segmented(sel, labels...)
+	el.Style(s.Height(hControl), s.Padding(2), s.Gap(0), s.Radius(rMd), s.BorderWidth(1), s.BorderColor(cLineStrong), s.Background(s.Transparent), s.FontSize(fsControl))
+	for i := range labels {
+		el.Choice(i).Style(s.Grow(1), s.Basis(s.Auto), s.Justify(s.Center), s.Padding(0, 10), s.Radius(rSm), s.TextColor(cInk3), s.Hover(s.Background(s.Transparent), s.TextColor(cInk)), s.Pressed(s.Background(cHover)),
+			s.Checked(s.Background(cChosen), s.TextColor(cInk), s.Shadow(s.BoxShadow{})))
+	}
+	return el
+}
+
+// 骨組みの部品（sdk/kit）を、アプリの中での名前で使う。
 var (
 	svgIcon   = kit.LineIcon
 	solidIcon = kit.SolidIcon
 	libColor  = kit.LibColor
-	popupIn   = kit.PopupIn
 
 	// paneGlide は列の開閉で左右の端が動く面。一覧のように中の部品が Match で動くものは、祖先ごと動かすと 2 重にずれるので paneStill を使う。
 	// 幅が中身の文字で決まる部品に付けると、文字が変わるたびに幅が遅れて追いつき途中で省略されるので、残りの幅いっぱいに広げて付ける。
-	paneGlide = kit.Glide
+	paneGlide = ui.Transition{Animation: moveSoft, Position: true, Width: true}
 
 	travelKeys = kit.TravelKeys
 	travelTips = kit.TravelTips

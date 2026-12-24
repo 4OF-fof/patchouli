@@ -9,8 +9,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // smartReq はスマートフォルダの条件のダイアログ。id が空なら新しく作る。cond が nil なら空の条件から始める。
@@ -184,7 +182,7 @@ func removeButton(label string, fn func()) {
 
 func matchSwitch(match *ui.Signal[int]) {
 	ui.Text("次の")
-	kit.Segmented(match, matchLabel(opAll), matchLabel(opAny)).Label("条件の一致方法")
+	segmented(match, matchLabel(opAll), matchLabel(opAny)).Label("条件の一致方法")
 	ui.Text("に一致")
 }
 

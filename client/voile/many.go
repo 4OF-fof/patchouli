@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // shared は選んだ項目の値を 1 つにまとめたもの。そろっていなければ mixed
@@ -221,7 +220,7 @@ func (a *App) manyDetails() {
 			return fmt.Sprintf("%s 件の%s", countText(g.n), noun)
 		}).Style(nameText, s.Padding(0, 0, 4)).ContentTransition(rollText)
 		if w.Kind == PlaceTrash {
-			kit.Section("ファイル", nil, func() {
+			a.section("ファイル", func() {
 				formatFact()
 				sharedFact("元の場所", func() shared { return sum.Get().trashPlace })
 				sharedFact("削除日時", func() shared { return sum.Get().trashAt })
@@ -238,13 +237,13 @@ func (a *App) manyDetails() {
 			l.Known.Get()
 			return l.gatherFiles(items.Get())
 		}, nil)
-		kit.Section("基本", nil, func() {
+		a.section("基本", func() {
 			a.tagFact(items.Get, func() []tally { return sum.Get().tags })
 			a.folderFact(l, items.Get, func() []string { return sum.Get().folders })
 			sharedFact("メモ", func() shared { return sum.Get().memo })
 			sharedFact("URL", func() shared { return sum.Get().url })
 		})
-		kit.Section("ファイル", nil, func() {
+		a.section("ファイル", func() {
 			formatFact()
 			sharedFact("解像度", func() shared { return sum.Get().dims })
 			fact("合計サイズ", func() {
@@ -272,7 +271,7 @@ func (a *App) manyDetails() {
 			if title == "" {
 				return
 			}
-			kit.Section(title, nil, func() {
+			a.section(title, func() {
 				ui.For(rows.Get, func(r sharedRow) string { return r.label }, func(r sharedRow) {
 					sharedFact(r.label, func() shared { return r.shared })
 				})

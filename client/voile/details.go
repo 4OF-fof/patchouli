@@ -14,7 +14,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // known は items.details の答え。ファイルの更新日時が変わった項目は聞き直す。Size が負なら読めなかった項目
@@ -81,8 +80,12 @@ func (a *App) askDetails(l *Lib, items []*Item, wait time.Duration) (stop func()
 }
 
 var (
-	factBox   = s.Of(s.Direction(s.Horizontal), s.Align(s.Start), s.NoShrink(true), s.Gap(8), s.MinHeight(kit.HRow), s.Padding(2, 0))
-	factLabel = kit.FieldLabel
+	sectionBox  = s.Of(s.Padding(6, 0, 10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(cLineStrong), s.NoShrink(true))
+	sectionHead = s.Of(s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(cMuted), s.LetterSpacing(0.4), oneLine, rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(4), pressPart)
+	sectionMark = s.Of(center, s.FontSize(12), ui.Animate(&ui.Transition{Animation: moveLift, Pose: true}))
+
+	factBox   = s.Of(s.Direction(s.Horizontal), s.Align(s.Start), s.NoShrink(true), s.Gap(8), s.MinHeight(hRow), s.Padding(2, 0))
+	factLabel = s.Of(s.MinWidth(wLabel), s.NoShrink(true), s.FontSize(fsMeta), s.TextColor(cLabel), s.LineHeight(22.0/fsMeta), oneLine)
 	factText  = s.Of(s.FontSize(fsControl), s.TextColor(cInk), s.LineHeight(22.0/fsControl))
 	factChips = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Wrap(true), s.Gap(6))
 	factLink  = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.FontSize(fsControl), s.LineHeight(22.0/fsControl), s.TextColor(cAccentInk), pressPart)
@@ -102,6 +105,49 @@ var (
 func sheet(body func()) {
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Padding(14, 16, 24)).Children(body)
+	})
+}
+
+// fold は key の節が開いているか。畳んだ節は state.Folded に覚える。
+func (a *App) fold(key string) *ui.Signal[bool] {
+	open := a.folds[key]
+	if open == nil {
+		open = ui.NewSignal(!slices.Contains(a.state.Folded, key))
+		a.folds[key] = open
+	}
+	ui.Watch(open.Get, func(v, _ bool) {
+		if slices.Contains(a.state.Folded, key) != v {
+			return
+		}
+		if v {
+			a.state.Folded = slices.DeleteFunc(slices.Clone(a.state.Folded), func(t string) bool { return t == key })
+		} else {
+			a.state.Folded = append(slices.Clone(a.state.Folded), key)
+		}
+		a.persist()
+	})
+	return open
+}
+
+// section は折りたためる節。畳んだ節は題名ごとに覚え、ほかの項目でも畳んでおく。
+func (a *App) section(title string, body func()) {
+	open := a.fold(title)
+	made := open.Peek()
+	ui.Column().Style(sectionBox).Children(func() {
+		part := ui.CollapsibleBase(open)
+		part.Trigger.Style(sectionHead).Label(title).Children(func() {
+			ui.Box().Style(sectionMark, s.When(open.Get, s.Rotate(90))).Children(func() { ui.Icon(icChevR) })
+			ui.Text(title)
+		})
+		part.Panel(func(panel ui.Element) {
+			panel.Style(foldIn)
+			if made {
+				// 項目を選び直すたびに節が開く動きをしないようにする
+				panel.Style(s.Enter())
+				made = false
+			}
+			body()
+		})
 	})
 }
 
@@ -142,7 +188,7 @@ func (a *App) details(id string, vs *viewerState) {
 	sheet(func() {
 		if it.Trashed {
 			ui.Text(it.Data.Peek().Name).Style(nameText, s.Padding(0, 0, 4))
-			kit.Section("ファイル", nil, func() {
+			a.section("ファイル", func() {
 				textFact("形式", func() string { return formatLabel(data()) })
 				textFact("元の場所", func() string { return a.trashPlace(it) })
 				textFact("削除日時", func() string { return stampText(it.TrashAt) })
@@ -169,7 +215,7 @@ func (a *App) details(id string, vs *viewerState) {
 		if vs != nil {
 			a.headSection(it, vs)
 		}
-		kit.Section("基本", nil, func() {
+		a.section("基本", func() {
 			one := []*Item{it}
 			a.tagFact(func() []*Item { return one }, func() []tally {
 				var out []tally
@@ -193,7 +239,7 @@ func (a *App) details(id string, vs *viewerState) {
 			}
 			a.urlFact(it)
 		})
-		kit.Section("ファイル", nil, func() {
+		a.section("ファイル", func() {
 			textFact("形式", func() string { return formatLabel(data()) })
 			textFact("解像度", func() string {
 				if v := dimsText(data()); v != "" {
@@ -221,7 +267,7 @@ func (a *App) details(id string, vs *viewerState) {
 		}
 		rows := ui.NewMemoFunc(func() []core.Row { return kindRows(known().Rows) }, slices.Equal)
 		ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-			kit.Section(rowsTitle(it.Data.Peek()), nil, func() {
+			a.section(rowsTitle(it.Data.Peek()), func() {
 				ui.For(rows.Get, func(r core.Row) string { return r.Label }, func(r core.Row) {
 					textFact(r.Label, func() string { return r.Value })
 				})
@@ -451,7 +497,7 @@ func (a *App) linkSection(l *Lib, it *Item) {
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(to.Get())+len(from.Get()) > 0 }, func() {
-		kit.Section("リンク", nil, func() {
+		a.section("リンク", func() {
 			a.linkFact("リンク先", to.Get)
 			a.linkFact("リンク元", from.Get)
 		})

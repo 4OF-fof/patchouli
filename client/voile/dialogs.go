@@ -10,8 +10,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // moveReq は移動先のフォルダを選ぶダイアログ。項目とフォルダの移動で使う。
@@ -611,7 +609,7 @@ func (a *App) batchRenameDialog(items []*Item, panel ui.Element) {
 		})
 		ui.Column().Style(s.Gap(6)).Children(func() {
 			ui.Text("桁数").Style(dlgLabel)
-			kit.Segmented(digits, "1", "2", "3").Label("桁数")
+			segmented(digits, "1", "2", "3").Label("桁数")
 		})
 	})
 	ui.Column().Style(s.Gap(6)).Children(func() {

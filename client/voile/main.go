@@ -30,12 +30,13 @@ func main() {
 	mygo.App.SetWindowStateStore(place)
 	mygo.App.WhenReady(func() {
 		mainWindow = kit.NewWindow(place.options(mygo.WindowOptions{
-			Title:     "Voile",
-			Width:     1280,
-			Height:    820,
-			MinWidth:  880,
-			MinHeight: 560,
-			Content:   ui.View(a.view),
+			Title:          "Voile",
+			Width:          1280,
+			Height:         820,
+			MinWidth:       880,
+			MinHeight:      560,
+			TitleBarHeight: hToolbar,
+			Content:        ui.View(a.view),
 		}))
 		place.follow(mainWindow)
 		mainWindow.OnClose(func(*mygo.CloseEvent) { a.flushNotes() })

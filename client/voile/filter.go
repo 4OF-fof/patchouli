@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 type facet int
@@ -601,7 +600,7 @@ func (a *App) everyTagSwitch(opts *ui.Signal[[]treeNode]) {
 			}
 		})
 		ui.Box().Style(foldIn, s.NoShrink(true)).Children(func() {
-			kit.Segmented(mode, opLabel(fieldTag, opAny), opLabel(fieldTag, opAll)).FillEqually().Label("選択したタグの条件")
+			segmented(mode, opLabel(fieldTag, opAny), opLabel(fieldTag, opAll)).FillEqually().Label("選択したタグの条件")
 		})
 	})
 }

@@ -7,8 +7,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 var (
@@ -148,7 +146,7 @@ func (a *App) places(l *Lib) {
 
 // folderSection はフォルダの木。子のあるフォルダは行の頭の矢印で開閉し、見ているフォルダまでの親は開く。
 func (a *App) folderSection(l *Lib) {
-	shown := kit.Fold(sideFold(l.ID, "フォルダ"))
+	shown := a.fold(sideFold(l.ID, "フォルダ"))
 	index := ui.NewMemoFunc(func() folderIndex { return indexFolders(l.Folders.Get()) }, nil)
 	here := func(w Where) string {
 		if w.Lib == l.ID && w.Kind == PlaceFolder {

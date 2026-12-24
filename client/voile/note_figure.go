@@ -11,7 +11,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"github.com/4OF-fof/patchouli/sdk/kit"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 
@@ -201,16 +200,16 @@ func shortProblem(text string) string {
 
 // mathStyle と diagramStyle は SVG に足すスタイル。SVG が配色に合わせて選ぶ。
 var (
-	mathStyle    = figureStyle(func(p kit.Palette) string { return "color:" + hexColor(p.Ink) })
-	diagramStyle = figureStyle(func(p kit.Palette) string {
+	mathStyle    = figureStyle(func(p palette) string { return "color:" + hexColor(p.ink) })
+	diagramStyle = figureStyle(func(p palette) string {
 		return fmt.Sprintf("--pele-bg:%s;--pele-fg:%s;--pele-muted:%s;--pele-line:%s;--pele-surface:%s;--pele-surface-alt:%s;--pele-border:%s;--pele-accent:%s;--pele-font:system-ui;--pele-radius:%dpx",
-			hexColor(p.Paper), hexColor(p.Ink), hexColor(p.Muted), hexColor(p.Ink.MixOklab(p.Muted, 0.28)), hexColor(p.Side), hexColor(p.Card),
-			hexColor(p.Line.MixOklab(p.Ink, 0.12)), hexColor(p.Accent), rSm)
+			hexColor(p.paper), hexColor(p.ink), hexColor(p.muted), hexColor(p.ink.MixOklab(p.muted, 0.28)), hexColor(p.side), hexColor(p.card),
+			hexColor(p.line.MixOklab(p.ink, 0.12)), hexColor(p.accent), rSm)
 	})
 )
 
-func figureStyle(of func(p kit.Palette) string) string {
-	return "<style>svg{" + of(kit.Light) + "}@media (prefers-color-scheme:dark){svg{" + of(kit.Dark) + "}}</style>"
+func figureStyle(of func(p palette) string) string {
+	return "<style>svg{" + of(lightPal) + "}@media (prefers-color-scheme:dark){svg{" + of(darkPal) + "}}</style>"
 }
 
 func hexColor(c s.Color) string {

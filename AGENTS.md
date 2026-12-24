@@ -14,7 +14,7 @@
 | `core/window/` | コアのトレイと窓（GPUI）。GPUI が重いため、別のワークスペースとして自分の `Cargo.lock` と `target` を持つ |
 | `client/voile/` | 素材管理の Voile（myGo）。決まりは [docs/voile/](docs/voile/README.md) |
 | `sdk/go/` | コアとの通信の Go ライブラリ |
-| `sdk/kit/` | 左の列・真ん中・右の列で組む myGo のアプリの共通の部品 |
+| `sdk/kit/` | 左の列・真ん中・右の列で組む myGo のアプリの骨組み。見た目は持たない |
 | `sdk/plugin/` | プラグインの SDK（WIT と CLI） |
 | `scripts/` | 動作確認用ライブラリ・インストーラー・SDK のコピーなどのスクリプト。Node が `.ts` を直接実行する |
 
@@ -46,11 +46,11 @@
 - 接続・起動待ち・許可待ち・つなぎ直しをまとめて扱うときは `core.Session` を使う。
 - コアが返す形を変えたら、`sdk/go/core` の型と `docs/core-protocol.md` も一緒に直し、使っているアプリをすべてビルドして確かめる。
 
-## 画面の共通の部品
+## 画面の骨組みと見た目
 
-- 配色・寸法・動き・アイコンと、窓・3 つの列の枠・左の列の行・右の列の箱・ポップオーバー・確認と名前のダイアログ・知らせ・履歴は `sdk/kit`（モジュールは `github.com/4OF-fof/patchouli/sdk/kit`）に置く。myGo のアプリは `go.mod` の `replace` で手元のものを参照する。
-- 2 つ以上のアプリで同じになる部品はここに足し、1 つのアプリだけのものはアプリに置く。アプリの中では `theme.go` で短い名前を付けて使ってよい。
-- 色は `Both` で明暗の組にする。暗いものしか使わないアプリも同じ色を使う。
+- `sdk/kit`（モジュールは `github.com/4OF-fof/patchouli/sdk/kit`）には、見た目によらない骨組みだけを置く。窓・3 つの列の並べ方と開閉と幅・履歴・知らせとポップオーバーの仕組み・文字とアイコンの位置合わせ・日時・ライブラリの印の色・共通のアイコン。myGo のアプリは `go.mod` の `replace` で手元のものを参照する。
+- 配色・寸法・動きと、ボタン・欄・節・一覧の行・カード・ダイアログなどの部品は、アプリがそれぞれ持つ。ほかのアプリと同じになっても `sdk/kit` には移さない。置き場は Voile が `client/voile/theme.go` と各画面のファイル、Atelier が `theme.go`・`aside.go`・`frame.go`、Foyer が `internal/look/`。
+- `sdk/kit` の部品が見た目を要るときは、既定の値を持たせず `PaneLook`・`ToastLook` のように引数で受け取る。
 - 直したら、使っているアプリ（Voile・Atelier・Foyer）をすべてビルドする。myGo の版もそろえて上げる。
 
 ## ブランチとバージョン

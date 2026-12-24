@@ -10,7 +10,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 const (
@@ -253,7 +252,7 @@ func (a *App) nearSection(l *Lib, it *Item) {
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(list.Get()) > 0 }, func() {
-		kit.Section("似ている項目", nil, func() {
+		a.section("似ている項目", func() {
 			ui.Row().Style(nearGrid).Children(func() {
 				ui.For(list.Get, func(x *Item) string { return x.ID }, func(x *Item) {
 					name := func() string { return titleOf(x.Data.Get()) }

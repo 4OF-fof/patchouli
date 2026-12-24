@@ -28,7 +28,7 @@ func (a *App) openWindow(it *Item) {
 	w := a.newViewerWindow(it)
 	width, height := windowSize(it.Data.Peek())
 	opts := mygo.WindowOptions{
-		Title: titleOf(it.Data.Peek()), Width: width, Height: height, MinWidth: 420, MinHeight: 320,
+		Title: titleOf(it.Data.Peek()), Width: width, Height: height, MinWidth: 420, MinHeight: 320, TitleBarHeight: hToolbar,
 		Content: ui.View(w.view),
 	}
 	if at, ok := w.place(width, height); ok {

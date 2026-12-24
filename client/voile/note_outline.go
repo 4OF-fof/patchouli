@@ -8,8 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
-
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // noteHead はノートの見出し。at は本文での始まりで、line はその行。
@@ -153,7 +151,7 @@ func (a *App) headSection(it *Item, vs *viewerState) {
 			return
 		}
 		ui.Show(func() bool { return len(o.heads()) > 0 }, func() {
-			kit.Section("見出し", nil, func() {
+			a.section("見出し", func() {
 				ui.For(func() []int {
 					out := make([]int, len(o.heads()))
 					for i := range out {

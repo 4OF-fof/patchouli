@@ -13,7 +13,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
-	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // Smart は条件に名前を付けたスマートフォルダ。Cond は書き換えずに差し替える。
@@ -406,7 +405,7 @@ func (a *App) smartMenu(m *ui.Menu, l *Lib, id string) {
 
 // smartSection はサイドバーのスマートフォルダの段。1 つもなくても、作成のボタンのある見出しは出す。
 func (a *App) smartSection(l *Lib) {
-	shown := kit.Fold(sideFold(l.ID, "スマートフォルダ"))
+	shown := a.fold(sideFold(l.ID, "スマートフォルダ"))
 	ids := ui.NewMemoFunc(func() []string {
 		list := l.Smarts.Get()
 		out := make([]string, len(list))
