@@ -10,6 +10,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // moveReq は移動先のフォルダを選ぶダイアログ。項目とフォルダの移動で使う。
@@ -410,13 +412,13 @@ func (t *moveTree) reveal(id string) {
 	t.open.reveal(t.outer(id))
 	show := func() {
 		if el := t.els[id]; el.Valid() {
-			anim := springGlide
+			anim := moveOpen
 			el.ScrollIntoView(ui.ScrollIntoViewOptions{Animation: &anim, NearestContainer: true})
 		}
 	}
 	// 開いている途中は送れる範囲がまだ短いので、開き終わるころにもう一度送る
 	t.a.ctx.After(16*time.Millisecond, show)
-	t.a.ctx.After(springSoft.Spring.Duration, show)
+	t.a.ctx.After(moveSoft.Spring.Duration, show)
 }
 
 // rename は名前を変える。断られたら、打った名前のまま入力に戻す。
@@ -609,7 +611,7 @@ func (a *App) batchRenameDialog(items []*Item, panel ui.Element) {
 		})
 		ui.Column().Style(s.Gap(6)).Children(func() {
 			ui.Text("桁数").Style(dlgLabel)
-			ui.Segmented(digits, "1", "2", "3").Label("桁数")
+			kit.Segmented(digits, "1", "2", "3").Label("桁数")
 		})
 	})
 	ui.Column().Style(s.Gap(6)).Children(func() {

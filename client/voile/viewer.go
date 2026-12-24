@@ -26,9 +26,9 @@ var (
 	titleLine = s.Of(s.Direction(s.Horizontal), s.Align(s.Baseline), s.Gap(4), s.MinWidth(0))
 	navSide   = s.Of(s.Position(s.Absolute), s.Width(40), s.Height(40), s.Radius(20), center, s.FontSize(20),
 		s.TextColor(cInk), s.Background(cOverlay), s.Cursor(s.CursorPointer), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)),
-		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
+		ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true, Pose: true}))
 	detailBox = s.Of(s.Width(wDetail), s.NoShrink(true), s.Background(cPaper), s.BorderWidth(0, 0, 0, 1), s.BorderColor(cLine),
-		ui.Animate(&ui.Transition{Animation: springSoft, Pose: true}), s.Enter(s.X(wDetail)), s.Exit(s.X(wDetail)))
+		ui.Animate(&ui.Transition{Animation: moveSoft, Pose: true}), s.Enter(s.X(wDetail)), s.Exit(s.X(wDetail)))
 	playKnob = s.Of(s.Width(34), s.Height(34), s.Radius(17), center, s.FontSize(15), s.Background(cInk), s.TextColor(cStage),
 		s.Cursor(s.CursorPointer), s.Hover(s.Scale(1.06)), s.Pressed(s.Scale(0.94)), faceMotion)
 )
@@ -446,7 +446,7 @@ func (a *App) media(it *Item, vs *viewerState) {
 	}
 	// Exit は置き場所の ChildExit を効かせるためのもの。向きは ChildExit が決める。続けて送っても消えていく項目が重ならないよう、出ていく動きは短くする
 	wrap := ui.Box().Style(absFill, pad, center,
-		ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}), enter, s.Exit(s.Opacity(0)))
+		ui.Animate(&ui.Transition{Animation: moveOpen, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}), enter, s.Exit(s.Opacity(0)))
 	wrap.Children(func() {
 		switch kindOf(d) {
 		case KindImage:
@@ -536,7 +536,7 @@ func sameShape(a, b float32) bool {
 
 // landing は開いた項目や前後へ送った項目が置き場所に着くまでの時間。着くまでは大きな画像に入れ替えず、動きを止めない。
 // ばねの Duration は周期で、そのあともまだ動いているので、止まるまでの時間を使う。
-var landing = springFly.Spring.SettleTime()
+var landing = moveFly.Spring.SettleTime()
 
 // imageView は元の画像を読み、読み終えるまではサムネイルを同じ枠に出す。GIF は置き場所に着いてから動かす。stage は拡大の操作を受ける面。
 func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {

@@ -66,11 +66,11 @@ const (
 	fsControl = kit.FsControl
 	fsBody    = kit.FsBody
 	fsTitle   = kit.FsTitle
-	fsName    = 17
+	fsName    = kit.FsName
 
 	rSm     = kit.RSm
 	rMd     = kit.RMd
-	rLg     = 10
+	rLg     = kit.RLg
 	rDialog = kit.RDialog
 )
 
@@ -80,12 +80,12 @@ var (
 )
 
 var (
-	springSoft  = kit.SpringSoft
-	springLift  = kit.SpringLift
-	springGlide = kit.SpringOpen
-	springFly   = kit.SpringFly
-	fadeQuick   = kit.FadeQuick
-	fadePage    = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseInOut}
+	moveSoft  = kit.MoveSoft
+	moveLift  = kit.MoveLift
+	moveOpen  = kit.MoveOpen
+	moveFly   = kit.MoveFly
+	fadeQuick = kit.FadeQuick
+	fadePage  = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseInOut}
 )
 
 // 出入りと入れ替わりの動き。新しい部品もここから選んで付ける。
@@ -101,9 +101,9 @@ var (
 	// foldIn は上下に並ぶ行や段。高さを取りながら開き、続く中身を押し下げる
 	foldIn = kit.FoldIn
 	// slide は隣の部品の幅や並びが変わったときに場所だけが動く部品
-	slide = ui.Animate(&ui.Transition{Animation: springLift, Position: true})
+	slide = ui.Animate(&ui.Transition{Animation: moveLift, Position: true})
 	// dialogIn はウィンドウの中央に重ねるダイアログ
-	dialogIn = s.Of(ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}),
+	dialogIn = s.Of(ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration}),
 		s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.97)), s.Exit(s.Opacity(0), s.Scale(0.97)))
 
 	swapText = kit.SwapText

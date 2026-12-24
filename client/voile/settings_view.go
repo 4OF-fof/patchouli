@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 var appearances = []Appearance{AppearanceSystem, AppearanceLight, AppearanceDark}
@@ -22,7 +24,7 @@ func (a *App) settingsDialog() {
 		})
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			ui.Text("配色").Style(s.FontSize(fsControl), s.FontWeight(s.Medium))
-			ui.Segmented(mode, "OS に合わせる", "ライト", "ダーク").FillEqually().Label("配色")
+			kit.Segmented(mode, "OS に合わせる", "ライト", "ダーク").FillEqually().Label("配色")
 		})
 
 		ui.Column().Style(s.Gap(4)).Children(func() {

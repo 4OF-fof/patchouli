@@ -15,6 +15,7 @@ import (
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
 	"github.com/4OF-fof/patchouli/sdk/go/note"
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 type Phase int
@@ -382,8 +383,6 @@ type App struct {
 
 	detail      *ui.Signal[bool]
 	sidebarOpen *ui.Signal[bool]
-	// folds は節の開閉。畳んだものは state.Folded に覚える
-	folds map[string]*ui.Signal[bool]
 	// pins は見ているライブラリのサイドバーのピン留め。ライブラリごとの分は state.Pins に持つ
 	pins      *ui.Signal[[]Pin]
 	rowHeight *ui.Signal[float64]
@@ -467,7 +466,6 @@ func newApp() *App {
 		main:          newViewerState(stagePad{top: 8, x: 64, bottom: 24}),
 		detail:        ui.NewSignal(st.Detail),
 		sidebarOpen:   ui.NewSignal(st.Sidebar),
-		folds:         map[string]*ui.Signal[bool]{},
 		pins:          ui.NewSignalFunc[[]Pin](nil, slices.Equal),
 		rowHeight:     ui.NewSignal(st.RowHeight),
 		sort:          ui.NewSignal(st.Sort),
@@ -496,6 +494,10 @@ func newApp() *App {
 	}
 	a.thumbs = newBitmapCache(a.readSource)
 	a.figures = newFigures(a.post)
+	kit.KeepFolds(func() []string { return a.state.Folded }, func(v []string) {
+		a.state.Folded = v
+		a.persist()
+	})
 	return a
 }
 

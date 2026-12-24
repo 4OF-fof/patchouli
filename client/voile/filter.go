@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 type facet int
@@ -600,7 +601,7 @@ func (a *App) everyTagSwitch(opts *ui.Signal[[]treeNode]) {
 			}
 		})
 		ui.Box().Style(foldIn, s.NoShrink(true)).Children(func() {
-			ui.Segmented(mode, opLabel(fieldTag, opAny), opLabel(fieldTag, opAll)).FillEqually().Label("選択したタグの条件")
+			kit.Segmented(mode, opLabel(fieldTag, opAny), opLabel(fieldTag, opAll)).FillEqually().Label("選択したタグの条件")
 		})
 	})
 }
@@ -659,7 +660,7 @@ func (a *App) valueList(c valueList) {
 	ui.Show(func() bool { return len(v.rows.Get()) == 0 }, func() {
 		ui.Text("候補がありません").Style(s.FontSize(fsMeta), s.TextColor(cMuted), s.Padding(6, 8))
 	})
-	v.list(padPanel).Style(s.Margin(0, -padPanel, 0, 0), ui.Animate(&ui.Transition{Animation: springSoft, Height: true}), s.Dynamic(func() s.Attr {
+	v.list(padPanel).Style(s.Margin(0, -padPanel, 0, 0), ui.Animate(&ui.Transition{Animation: moveSoft, Height: true}), s.Dynamic(func() s.Attr {
 		return s.Height(float32(min(len(v.rows.Get())*hSideRow, 272)))
 	}))
 }

@@ -13,7 +13,7 @@ var (
 	dropLayer = s.Of(s.Padding(12), s.Gap(10), s.Background(cOverlay))
 	dropZone  = s.Of(center, s.Gap(8), s.Radius(rLg), s.BorderWidth(2), s.BorderColor(cLineStrong), s.FontSize(fsBody),
 		s.FontWeight(s.Medium), s.TextColor(cInk2), s.Background(cPaper),
-		ui.Animate(&ui.Transition{Animation: springLift, Colors: true}))
+		ui.Animate(&ui.Transition{Animation: moveLift, Colors: true}))
 	dropZoneOn = s.Of(s.BorderColor(cAccent), s.Background(cAccentSoft), s.TextColor(cAccentInk))
 )
 

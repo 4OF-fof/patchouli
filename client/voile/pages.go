@@ -93,7 +93,7 @@ type folderKey struct {
 type tagKey struct{ letter, tag string }
 
 func moveFrom(key any) s.Attr {
-	return s.Of(ui.Animate(&ui.Transition{Animation: springFly, Colors: true, Opacity: true, Pose: true, Match: key}), s.Enter(s.Opacity(0)))
+	return s.Of(ui.Animate(&ui.Transition{Animation: moveFly, Colors: true, Opacity: true, Pose: true, Match: key}), s.Enter(s.Opacity(0)))
 }
 
 func (a *App) folderCardView(of gridOf, c folderCard, ask func(*Item)) ui.Element {
@@ -287,7 +287,7 @@ func (a *App) tagsPage(l *Lib, live func() bool) {
 				ui.For(func() []tagGroup { return idx.Get().Groups }, func(g tagGroup) string { return g.Letter }, func(g tagGroup) {
 					ui.Box().Style(indexKey).OnClick(func() {
 						if el, ok := heads[g.Letter]; ok && el.Valid() {
-							anim := springGlide
+							anim := moveOpen
 							el.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start, Animation: &anim})
 						}
 					}).Children(func() { ui.Text(g.Letter) })

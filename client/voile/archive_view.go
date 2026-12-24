@@ -184,7 +184,7 @@ func (ar *archive) grid(d *arcDir) {
 	flowRows(list, lay, func(id string) ui.Element { return ar.cells[id] })
 	ar.scrollTo = func(id string) {
 		if i, ok := lay.Peek().at[id]; ok {
-			list.ScrollTo(i, 0, springGlide)
+			list.ScrollTo(i, 0, moveOpen)
 		}
 	}
 	if i, ok := ui.Untrack(lay.Get).at[ar.from]; ok {

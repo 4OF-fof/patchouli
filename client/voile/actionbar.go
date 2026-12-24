@@ -19,7 +19,7 @@ var (
 	barShadow = s.BoxShadow{Y: 6, Blur: 24, Color: s.RGBA(0, 0, 0, 0.22)}
 	actionBar = s.Of(rowC, s.Height(hBar), s.Gap(2), s.Padding(0, 6, 0, 14), s.Radius(rLg), s.Background(cCard),
 		s.BorderWidth(1), s.BorderColor(cLine), s.Shadow(barShadow), s.FontSize(fsControl), s.TextColor(cInk),
-		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}),
+		ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true, Pose: true}),
 		s.Enter(s.Opacity(0), s.Y(12)), s.Exit(s.Opacity(0), s.Y(8)))
 	barButton = s.Of(rowC, s.Height(32), s.Gap(6), s.Padding(0, 10), s.Radius(rMd), s.TextColor(cInk), pressFace, s.Pressed(s.Scale(0.97)))
 	barSep    = s.Of(s.Width(1), s.Height(20), s.Background(cLine), s.Margin(0, 6))

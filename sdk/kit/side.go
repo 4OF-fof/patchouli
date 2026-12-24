@@ -8,7 +8,7 @@ import (
 // 左の列の部品。左の列には移動だけを置き、下端にライブラリの切り替えと設定を置く。
 var (
 	SideBox = s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Width(WSide), s.Background(Side), s.BorderWidth(0, 1, 0, 0), s.BorderColor(Line),
-		ui.Animate(&ui.Transition{Animation: SpringSoft, Pose: true}), s.Enter(s.X(-WSide)), s.Exit(s.X(-WSide)))
+		ui.Animate(&ui.Transition{Animation: MoveSoft, Pose: true}), s.Enter(s.X(-WSide)), s.Exit(s.X(-WSide)))
 	SideRow = s.Of(RowC, s.Height(HSide), s.NoShrink(true), s.Gap(8), s.Padding(0, 8), s.Margin(0, 8), s.Radius(RMd),
 		s.FontSize(FsControl), s.TextColor(Ink2), PressFace, OneLine, s.Pressed(s.Scale(0.99)))
 	SideRowOn = s.Of(ChosenFace, s.TextColor(Ink), s.Hover(s.TextColor(Ink)))
@@ -20,7 +20,7 @@ var (
 	// SectionHead は左の列の段と、一覧の段の見出しの文字
 	SectionHead = s.Of(s.FontSize(FsTiny), s.FontWeight(s.Bold), s.TextColor(Muted), s.LetterSpacing(0.4), OneLine)
 	Twisty      = s.Of(s.Width(14), s.Height(14), s.FontSize(12), s.TextColor(Faint), s.NoShrink(true), Center,
-		ui.Animate(&ui.Transition{Animation: SpringLift, Pose: true}))
+		ui.Animate(&ui.Transition{Animation: MoveLift, Pose: true}))
 	Dot = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true))
 )
 
@@ -32,7 +32,7 @@ func SideFrame(top, body, foot func()) {
 			ui.Column().Style(s.Padding(0, 0, 16)).Children(body)
 		})
 		ui.Box().Style(s.Height(1), s.Background(Line), s.NoShrink(true))
-		ui.Row().Style(RowC, s.Height(HMain), s.NoShrink(true), s.Gap(4), s.Padding(0, 8)).Children(foot)
+		ui.Row().Style(RowC, s.Height(HFoot), s.NoShrink(true), s.Gap(4), s.Padding(0, 8)).Children(foot)
 	})
 }
 

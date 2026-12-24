@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // Pin はサイドバーにピン留めしたフォルダかタグ。Kind は PlaceFolder か PlaceTag。
@@ -104,7 +106,7 @@ func (a *App) movePins(shown []pinRow, rows []int, to int) {
 }
 
 func (a *App) pinSection(l *Lib) {
-	shown := a.fold(sideFold(l.ID, "ピン留め"))
+	shown := kit.Fold(sideFold(l.ID, "ピン留め"))
 	rows := ui.NewMemoFunc(func() []pinRow { return a.pinRows(l) }, slices.Equal)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		ui.Column().Style(foldIn).Children(func() {
@@ -113,7 +115,7 @@ func (a *App) pinSection(l *Lib) {
 				ui.Column().Style(foldIn).Children(func() {
 					ui.List(rows.Get, func(r pinRow) Pin { return r.Pin }, func(r pinRow, _ ui.ListRow) { a.pinRowView(l, r) }).
 						Reorder(func(idx []int, to int) { a.movePins(rows.Peek(), idx, to) }).
-						MoveAnimation(springLift)
+						MoveAnimation(moveLift)
 				})
 			})
 		})

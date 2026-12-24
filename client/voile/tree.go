@@ -205,7 +205,7 @@ func treeRows(tree *ui.Memo[pickTree], open *openRows, query *ui.Signal[string])
 }
 
 // treeIn は開いた行の出方。前からある行は一覧の MoveAnimation で動く。
-var treeIn = s.Of(ui.Animate(&ui.Transition{Animation: springLift, Colors: true, Opacity: true, Pose: true}), s.Enter(s.Opacity(0)))
+var treeIn = s.Of(ui.Animate(&ui.Transition{Animation: moveLift, Colors: true, Opacity: true, Pose: true}), s.Enter(s.Opacity(0)))
 
 // list は一覧。行の右には、スクロールバーの場所として room を空ける。
 func (v treeView) list(room float32) *ui.ListElement[treeRow, string] {
@@ -237,5 +237,5 @@ func (v treeView) list(room float32) *ui.ListElement[treeRow, string] {
 			ui.Text(r.label).Style(s.Grow(1), s.MinWidth(0), oneLine)
 			ui.Text(func() string { return v.note(r.value) }).Style(sideCount)
 		})
-	}).RowHeight(hSideRow).RowStyle(s.Padding(0, room, 0, 0)).MoveAnimation(springSoft)
+	}).RowHeight(hSideRow).RowStyle(s.Padding(0, room, 0, 0)).MoveAnimation(moveSoft)
 }

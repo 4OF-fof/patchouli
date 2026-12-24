@@ -7,12 +7,14 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 var (
 	sideBox = s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Width(wSidebar), s.Background(cSide),
 		s.BorderWidth(0, 1, 0, 0), s.BorderColor(cLine),
-		ui.Animate(&ui.Transition{Animation: springSoft, Pose: true}), s.Enter(s.X(-wSidebar)), s.Exit(s.X(-wSidebar)))
+		ui.Animate(&ui.Transition{Animation: moveSoft, Pose: true}), s.Enter(s.X(-wSidebar)), s.Exit(s.X(-wSidebar)))
 	sideRow = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(8), s.Padding(0, 8), s.Margin(0, 8), s.Radius(rMd),
 		s.FontSize(fsControl), s.TextColor(cInk2), pressFace, oneLine, s.Pressed(s.Scale(0.99)))
 	sideRowOn = s.Of(chosenFace, s.TextColor(cInk))
@@ -146,7 +148,7 @@ func (a *App) places(l *Lib) {
 
 // folderSection はフォルダの木。子のあるフォルダは行の頭の矢印で開閉し、見ているフォルダまでの親は開く。
 func (a *App) folderSection(l *Lib) {
-	shown := a.fold(sideFold(l.ID, "フォルダ"))
+	shown := kit.Fold(sideFold(l.ID, "フォルダ"))
 	index := ui.NewMemoFunc(func() folderIndex { return indexFolders(l.Folders.Get()) }, nil)
 	here := func(w Where) string {
 		if w.Lib == l.ID && w.Kind == PlaceFolder {

@@ -16,11 +16,11 @@ var (
 	ShadowDialog  = s.BoxShadow{Y: 24, Blur: 60, Color: deepColor}
 
 	PopoverPanel = s.Of(s.Background(Card), s.BorderWidth(1), s.BorderColor(LineStrong), s.Radius(RLg), s.Shadow(ShadowPopover), s.Overflow(s.Scroll),
-		ui.Animate(&ui.Transition{Animation: SpringLift, Opacity: true, Pose: true}),
+		ui.Animate(&ui.Transition{Animation: MoveLift, Opacity: true, Pose: true}),
 		s.Enter(s.Opacity(0), s.Y(-4), s.Scale(0.98)), s.Exit(s.Opacity(0), s.Y(-4), s.Scale(0.98)))
 	DialogPanel = s.Of(s.Background(Paper), s.BorderWidth(1), s.BorderColor(LineStrong), s.Radius(RDialog), s.Shadow(ShadowDialog),
 		s.MaxWidth(760), s.Padding(PadDialog), s.Gap(16),
-		ui.Animate(&ui.Transition{Animation: SpringOpen, Opacity: true, Pose: true}),
+		ui.Animate(&ui.Transition{Animation: MoveOpen, Opacity: true, Pose: true}),
 		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)), s.Exit(s.Opacity(0), s.Y(6)))
 	DialogTitle = s.Of(s.FontSize(FsTitle), s.FontWeight(s.Bold), s.LineHeight(1.4))
 	DialogFoot  = s.Of(RowC, s.Gap(8), s.Justify(s.End))

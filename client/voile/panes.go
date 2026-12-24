@@ -52,7 +52,7 @@ func whileLive[T any](live func() bool, fn func() T) *ui.Memo[T] {
 }
 
 // glideOver は paneGlide の面を透明度で出し入れする。
-var glideOver = s.Of(ui.Animate(&ui.Transition{Animation: springSoft, Position: true, Width: true, Opacity: true, ExitDuration: fadeQuick.Duration}),
+var glideOver = s.Of(ui.Animate(&ui.Transition{Animation: moveSoft, Position: true, Width: true, Opacity: true, ExitDuration: fadeQuick.Duration}),
 	s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 
 // paneRow は上下に並ぶ帯を、サイドバーの右から始める。
@@ -69,7 +69,7 @@ func (a *App) paneFill() s.Attr {
 func (a *App) paneOver() s.Attr { return s.Of(a.paneFill(), glideOver) }
 
 // paneStill は中の部品を自分で並べて動かす画面。サイドバーの下まで広げて左の端を動かさず、右の端だけを右の列に合わせる。
-var paneStill = s.Of(absFill, ui.Animate(&ui.Transition{Animation: springSoft, Width: true}))
+var paneStill = s.Of(absFill, ui.Animate(&ui.Transition{Animation: moveSoft, Width: true}))
 
 // gridOf は一覧が何をどう並べているか。これが変わったらページごと入れ替える。
 type gridOf struct {
@@ -99,7 +99,7 @@ var flowLine = s.Of(s.Direction(s.Horizontal), s.Align(s.Start))
 // el は部品の ID から画面の部品を引く。
 func flowRows[R flowRow](list *ui.ListElement[R, string], lay *ui.Memo[flow[R]], el func(id string) ui.Element) {
 	// 見えている範囲の外にも行を作っておき、列の開閉で見えるようになる部品も前の位置から動かす
-	list.Overscan(4).MoveAnimation(springFly)
+	list.Overscan(4).MoveAnimation(moveFly)
 	// 送らずに何度も開閉したとき、行の先頭の部品を選び直して少しずつずれないよう、残した部品を覚えておく
 	kept, keptRow := "", 0
 	hidden := func(id string) bool {

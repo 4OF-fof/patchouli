@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // shared は選んだ項目の値を 1 つにまとめたもの。そろっていなければ mixed
@@ -220,7 +221,7 @@ func (a *App) manyDetails() {
 			return fmt.Sprintf("%s 件の%s", countText(g.n), noun)
 		}).Style(nameText, s.Padding(0, 0, 4)).ContentTransition(rollText)
 		if w.Kind == PlaceTrash {
-			a.section("ファイル", func() {
+			kit.Section("ファイル", nil, func() {
 				formatFact()
 				sharedFact("元の場所", func() shared { return sum.Get().trashPlace })
 				sharedFact("削除日時", func() shared { return sum.Get().trashAt })
@@ -237,13 +238,13 @@ func (a *App) manyDetails() {
 			l.Known.Get()
 			return l.gatherFiles(items.Get())
 		}, nil)
-		a.section("基本", func() {
+		kit.Section("基本", nil, func() {
 			a.tagFact(items.Get, func() []tally { return sum.Get().tags })
 			a.folderFact(l, items.Get, func() []string { return sum.Get().folders })
 			sharedFact("メモ", func() shared { return sum.Get().memo })
 			sharedFact("URL", func() shared { return sum.Get().url })
 		})
-		a.section("ファイル", func() {
+		kit.Section("ファイル", nil, func() {
 			formatFact()
 			sharedFact("解像度", func() shared { return sum.Get().dims })
 			fact("合計サイズ", func() {
@@ -271,7 +272,7 @@ func (a *App) manyDetails() {
 			if title == "" {
 				return
 			}
-			a.section(title, func() {
+			kit.Section(title, nil, func() {
 				ui.For(rows.Get, func(r sharedRow) string { return r.label }, func(r sharedRow) {
 					sharedFact(r.label, func() shared { return r.shared })
 				})
@@ -335,7 +336,7 @@ type fanSpread struct{ x, y, turn float64 }
 
 var (
 	fanRing   = s.BoxShadow{Spread: 1, Color: s.LightDark(s.RGBA(0, 0, 0, 0.1), s.RGBA(255, 255, 255, 0.16))}
-	fanMotion = ui.Animate(&ui.Transition{Animation: springGlide, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration})
+	fanMotion = ui.Animate(&ui.Transition{Animation: moveOpen, Opacity: true, Pose: true, ExitDuration: fadeQuick.Duration})
 	fanEnter  = s.Of(s.Enter(s.Opacity(0), s.Translate(0, 10), s.Rotate(0), s.Scale(0.94)), s.Exit(s.Opacity(0), s.Scale(0.9)))
 	fanCount  = s.Of(s.Position(s.Absolute), s.Right(10), s.Bottom(10), s.Height(22), s.Padding(0, 8), s.Radius(11), center,
 		s.FontSize(fsMeta), s.FontWeight(s.Bold), s.Background(s.RGBA(10, 10, 12, 0.72)), s.TextColor(s.RGB(255, 255, 255)))

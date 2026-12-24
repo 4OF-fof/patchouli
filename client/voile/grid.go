@@ -158,11 +158,11 @@ func withCards[C gridCard](cards []C, items flow[jrow], left, width float32) flo
 var (
 	cellBox = s.Of(s.Radius(rMd), s.Cursor(s.CursorPointer), s.NoShrink(true),
 		s.Pressed(s.Scale(0.985)),
-		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
+		ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true, Pose: true}))
 	mediaClip = s.Of(absFill, s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard))
 	ring      = s.Of(s.Position(s.Absolute), s.Top(-3), s.Right(-3), s.Bottom(-3), s.Left(-3), s.Radius(rMd+3),
 		s.BorderWidth(2), s.BorderColor(cAccent), s.Opacity(0), s.Scale(1.02),
-		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true, Pose: true}))
+		ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true, Pose: true}))
 	ringOn  = s.Of(s.Opacity(1), s.Scale(1))
 	caption = s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(22, 8, 6), s.Justify(s.End),
 		ui.GradientFill(&ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{
@@ -178,7 +178,7 @@ var (
 )
 
 func (a *App) cellFly(id string) *ui.Transition {
-	return &ui.Transition{Animation: springFly, Match: flyKey{a.orderOf.Peek(), id}, Fly: true}
+	return &ui.Transition{Animation: moveFly, Match: flyKey{a.orderOf.Peek(), id}, Fly: true}
 }
 
 // cardFly はカードの動き。並べ直したカードは一覧の枠の中を前の位置から動き、lift のあいだにビューアと行き来するカードは枠の外へ浮いて飛ぶ。
@@ -186,8 +186,8 @@ func (a *App) cellFly(id string) *ui.Transition {
 func (a *App) cardFly(id string, free func() bool, lift *ui.Signal[bool]) s.Attr {
 	of := a.orderOf.Peek()
 	fly := ui.Animate(a.cellFly(id))
-	move := ui.Animate(&ui.Transition{Animation: springFly, Match: flyKey{of, id}})
-	rest := ui.Animate(&ui.Transition{Animation: springFly, Match: restKey{of, id}})
+	move := ui.Animate(&ui.Transition{Animation: moveFly, Match: flyKey{of, id}})
+	rest := ui.Animate(&ui.Transition{Animation: moveFly, Match: restKey{of, id}})
 	return s.Dynamic(func() s.Attr {
 		switch {
 		case !free():
@@ -324,7 +324,7 @@ func (a *App) grid(of gridOf, live func() bool) {
 			}).Style(s.Grow(1), s.Gap(gapGrid)).RowStyle(s.Of(flowLine, s.Padding(0, padGrid))).EstimatedRowHeight(rowTarget)
 			a.scrollTo = func(id string) {
 				if i, ok := lay.Peek().at[id]; ok {
-					list.ScrollTo(i, 0, springGlide)
+					list.ScrollTo(i, 0, moveOpen)
 				}
 			}
 			a.scrollBy = list.ScrollBy
@@ -535,7 +535,7 @@ func (a *App) cell(p placed, gap, h float32, ask func(*Item), lifts func(*ui.Sig
 					track()
 				})
 		})
-		ui.Box().Style(absFill, ui.Animate(&ui.Transition{Animation: springFly, Match: markKey{a.orderOf.Peek(), it.ID}})).Children(func() {
+		ui.Box().Style(absFill, ui.Animate(&ui.Transition{Animation: moveFly, Match: markKey{a.orderOf.Peek(), it.ID}})).Children(func() {
 			if !it.Trashed {
 				a.trayCard(it)
 			}

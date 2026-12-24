@@ -35,7 +35,7 @@ type Panes struct {
 }
 
 // Glide は左右の列の開閉で端が動く面。
-var Glide = ui.Transition{Animation: SpringSoft, Position: true, Width: true}
+var Glide = ui.Transition{Animation: MoveSoft, Position: true, Width: true}
 
 var (
 	Bar      = s.Of(RowC, s.Height(HTitle), s.NoShrink(true), s.Gap(4), s.Background(Paper), s.BorderWidth(0, 0, 1, 0), s.BorderColor(Line))
@@ -44,14 +44,16 @@ var (
 
 	mainPane = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Background(Paper))
 	asideBox = s.Of(s.NoShrink(true), s.Height(s.Fill), s.Background(Paper), s.BorderWidth(0, 0, 0, 1), s.BorderColor(Line),
-		ui.Animate(&ui.Transition{Animation: SpringSoft, Pose: true}))
+		ui.Animate(&ui.Transition{Animation: MoveSoft, Pose: true}))
 	asideEdge = s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Width(WGrip), s.ZIndex(5), s.Cursor(s.CursorResizeEW),
 		s.BorderWidth(0, 0, 0, 2), s.BorderColor(Transparent), s.Hover(s.BorderColor(Accent)))
 	// AsideFoot は右の列の下端に固定する操作の余白
-	AsideFoot = s.Of(s.NoShrink(true), s.Padding(16, 20, 20), s.Gap(8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(Line))
+	AsideFoot = s.Of(s.NoShrink(true), s.Padding(12, 16, 16), s.Gap(8), s.BorderWidth(1, 0, 0, 0), s.BorderColor(Line))
 
 	// AsidePad は右の列の中身の余白。中で送る列は、下端を広く空ける
-	AsidePad = s.Of(s.Padding(20, 20, 32), s.Gap(24))
+	AsidePad = s.Of(s.Padding(14, 16, 24), s.Gap(8))
+	// AsideFlush は節から始まる列の余白
+	AsideFlush = s.Of(AsidePad, s.Padding(0, 16, 24), s.Margin(-1, 0, 0, 0))
 	// AsideName は右の列の先頭に置く、選んでいるものの名前
 	AsideName = s.Of(s.FontSize(FsName), s.FontWeight(s.Bold), s.TextColor(Ink), s.LineHeight(1.4), s.SingleLine(false))
 )
@@ -253,6 +255,13 @@ func BarSearch(query *ui.Signal[string], label string) {
 func AsideScroll(body func()) {
 	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(AsidePad).Children(body)
+	})
+}
+
+// AsideSections は AsideScroll の、節から始まる列。先頭の節の線を、列の上の線に重ねて 1 本にする。
+func AsideSections(body func()) {
+	ui.ScrollView().Style(s.Grow(1), s.MinHeight(0)).Children(func() {
+		ui.Column().Style(AsideFlush).Children(body)
 	})
 }
 

@@ -146,7 +146,7 @@ func (a *App) trayAdd(items []*Item, fly bool) {
 		}
 	}
 	if fly {
-		a.ctx.After(springFly.Spring.Duration, func() { clear(t.flying) })
+		a.ctx.After(moveFly.Spring.Duration, func() { clear(t.flying) })
 	}
 	t.set(append(slices.Clone(now), add...))
 }
@@ -319,11 +319,11 @@ func (a *App) traySettle(p ui.Point, sz ui.Size) TrayAt {
 
 var (
 	trayPlace = s.Of(s.Position(s.Absolute),
-		ui.Animate(&ui.Transition{Animation: springSoft, Opacity: true, Pose: true, Size: true}),
+		ui.Animate(&ui.Transition{Animation: moveSoft, Opacity: true, Pose: true, Size: true}),
 		s.Enter(s.Opacity(0), s.Scale(0.6)), s.Exit(s.Opacity(0), s.Scale(0.6)))
 	trayFrame = s.Of(fill, s.Radius(rLg), s.Background(cCard), s.BorderWidth(1), s.BorderColor(cLine), s.Shadow(barShadow),
 		s.Overflow(s.Clip), s.FontSize(fsControl), s.TextColor(cInk),
-		ui.Animate(&ui.Transition{Animation: springLift, Colors: true, Shadow: true, Pose: true}))
+		ui.Animate(&ui.Transition{Animation: moveLift, Colors: true, Shadow: true, Pose: true}))
 	trayHot = s.Of(s.BorderColor(cAccent), s.Y(-4),
 		s.Shadow(s.BoxShadow{Spread: 1, Color: cAccent}, s.BoxShadow{Y: 10, Blur: 28, Color: s.RGBA(0, 0, 0, 0.26)}))
 	trayPage    = s.Of(absFill, fadeSwap)
@@ -343,10 +343,10 @@ var (
 	trayRecess = s.Of(fill, center, s.Radius(rMd), s.Background(cRecess),
 		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16), Inset: true}, s.BoxShadow{Spread: 1, Color: cLine, Inset: true}))
 	trayRecessHot = s.Of(absFill, s.Radius(rMd), s.Background(cAccentSoft), s.Opacity(0),
-		ui.Animate(&ui.Transition{Animation: springLift, Opacity: true}))
+		ui.Animate(&ui.Transition{Animation: moveLift, Opacity: true}))
 	trayFoldBox = s.Of(absFill, s.Radius(rSm),
 		s.BorderWidth(1.5), s.BorderStyle(s.Dashed), s.BorderColor(cLineStrong), s.Background(cRecess), s.Origin(0.5, 1),
-		ui.Animate(&ui.Transition{Animation: springLift, Colors: true}))
+		ui.Animate(&ui.Transition{Animation: moveLift, Colors: true}))
 	trayDim  = s.Of(absFill, s.Radius(rMd), s.Background(cPaper), s.Opacity(0.55), fadeSwap)
 	trayMark = s.Of(s.Position(s.Absolute), s.Top(6), s.Left(6), s.Width(20), s.Height(20), s.Radius(rSm), center,
 		s.Background(s.RGBA(10, 10, 12, 0.62)), s.TextColor(s.RGB(255, 255, 255)), fadeSwap)
@@ -360,8 +360,8 @@ func (a *App) trayMotion(it *Item, rest s.Attr) s.Attr {
 	}
 	delete(t.flying, it.ID)
 	landed := ui.NewSignal(false)
-	a.ctx.After(springFly.Spring.Duration+fadeQuick.Duration, func() { landed.Set(true) })
-	fly := ui.Animate(&ui.Transition{Animation: springFly, Opacity: true, Pose: true, Match: trayFly{it.ID}, Fly: true})
+	a.ctx.After(moveFly.Spring.Duration+fadeQuick.Duration, func() { landed.Set(true) })
+	fly := ui.Animate(&ui.Transition{Animation: moveFly, Opacity: true, Pose: true, Match: trayFly{it.ID}, Fly: true})
 	return s.Dynamic(func() s.Attr {
 		if landed.Get() {
 			return rest
@@ -379,7 +379,7 @@ func (a *App) trayCard(it *Item) {
 			ui.Box().Style(trayMark).PassThrough(true).Children(func() { ui.Icon(icTray).Style(s.FontSize(12)) })
 		})
 	}, func() {
-		ui.Box().Style(absFill, s.Radius(rMd), ui.Animate(&ui.Transition{Animation: springFly, Match: trayFly{it.ID}})).PassThrough(true)
+		ui.Box().Style(absFill, s.Radius(rMd), ui.Animate(&ui.Transition{Animation: moveFly, Match: trayFly{it.ID}})).PassThrough(true)
 	})
 }
 
@@ -425,7 +425,7 @@ func (a *App) trayView() {
 	})
 	size := ui.NewMemo(func() ui.Size { return traySize(mode.Get(), len(t.items.Get())) })
 	start := ui.Untrack(func() ui.Point { return a.trayPoint(size.Get()) })
-	x, y := ui.NewAnimated(start.X, springSoft), ui.NewAnimated(start.Y, springSoft)
+	x, y := ui.NewAnimated(start.X, moveSoft), ui.NewAnimated(start.Y, moveSoft)
 	// 止まっているあいだはレイアウトの位置 home に置き、動きの途中だけ x, y との差を描くときにずらす。ずらしたままの文字は ClearType にならず画素からもずれて荒くなるため
 	home := ui.NewSignal(start)
 	win := a.ctx.Size().Peek()
