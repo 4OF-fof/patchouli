@@ -132,8 +132,8 @@ func (h *noteHost) video(it *Item, dest string, pressed func(ui.PointerEvent)) {
 						return s.Opacity(1)
 					})).Children(func() {
 					playButton(pl.p.IsPlaying, pl.toggle, 30)
-					pl.seekLine()
-					a.volumeControl()
+					pl.seekLine(h.vs.hold)
+					a.volumeControl(h.vs.hold)
 				})
 			})
 		})
@@ -180,7 +180,7 @@ func (h *noteHost) audio(it *Item, dest string, pressed func(ui.PointerEvent)) {
 				}
 				return clock(0)
 			}).Style(crumbText, s.NoShrink(true))
-			a.volumeControl()
+			a.volumeControl(h.vs.hold)
 		})
 	})
 }

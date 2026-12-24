@@ -143,8 +143,8 @@ func (a *App) travelTo(d int) int {
 // travel は履歴を 1 つ戻る（d が -1）・進む（d が 1）。ビューアを開いているあいだは、出しているページの履歴を動かす。
 func (a *App) travel(d int) {
 	if a.viewer.Peek() != "" {
-		if a.main.web != nil {
-			a.main.web.travel(d)
+		if p := a.main.web.Peek(); p != nil {
+			p.travel(d)
 		}
 		return
 	}

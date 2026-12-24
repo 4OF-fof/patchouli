@@ -22,6 +22,9 @@ const (
 	// hWave は音声の波形の高さ、wPlayer は操作の帯の幅の上限
 	hWave   = 56
 	wPlayer = 720
+	// leap は ← →、hop は J・L で動かす長さ
+	leap = 15 * time.Second
+	hop  = 5 * time.Second
 )
 
 // rates はボタンを押すたびに切り替わる再生速度。
@@ -123,6 +126,14 @@ func (pl *player) time() string { return pl.now() + " / " + clock(pl.p.Duration(
 
 func (pl *player) length() float64 { return max(pl.p.Duration().Seconds(), 0.001) }
 
+// plays は it が再生のキーを受ける動画か音声か。
+func plays(it *Item) bool {
+	k := kindOf(it.Data.Get())
+	return k == KindVideo || k == KindAudio
+}
+
+func (pl *player) skip(d time.Duration) { pl.p.Seek(max(0, pl.p.Position()+d)) }
+
 // key は再生のキー。
 func (pl *player) key(ev ui.KeyEvent) bool {
 	if pl == nil || ev.Mods != 0 {
@@ -132,9 +143,13 @@ func (pl *player) key(ev ui.KeyEvent) bool {
 	case ui.KeySpace:
 		pl.toggle()
 	case ui.KeyJ:
-		pl.p.Seek(max(0, pl.p.Position()-5*time.Second))
+		pl.skip(-hop)
 	case ui.KeyL:
-		pl.p.Seek(pl.p.Position() + 5*time.Second)
+		pl.skip(hop)
+	case ui.KeyLeft:
+		pl.skip(-leap)
+	case ui.KeyRight:
+		pl.skip(leap)
 	case ui.KeyM:
 		pl.a.toggleMuted()
 	default:
@@ -177,12 +192,20 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 	if audio {
 		hBar += hWave + 12
 	}
+	shown := ui.NewSignal[*ui.VideoPlayer](nil)
+	// shape は映像の縦横比。映像が出るまでと音声では 0
+	shape := func() float32 {
+		if p := shown.Get(); p != nil && !audio && p.Ready() {
+			return shapeOf(p.Size())
+		}
+		return 0
+	}
 	frame := vs.mediaFrame(it, func() float32 {
 		if over() {
 			return 0
 		}
 		return hBar + 12
-	}, func() float32 { return 0 })
+	}, shape)
 	if audio {
 		full := frame
 		frame = func() ui.Rect {
@@ -191,7 +214,6 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 			return ui.Rect{X: r.X + (r.W-side)/2, Y: r.Y + (r.H-side)/2, W: side, H: side}
 		}
 	}
-	shown := ui.NewSignal[*ui.VideoPlayer](nil)
 	failed := ui.NewSignal("")
 	landed := ui.NewSignal(false)
 	cancel := vs.ctx.After(landing, func() { landed.Set(true) })
@@ -224,7 +246,10 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 			case audio:
 				soundOnly(p)
 			default:
-				ui.Video(p).Fit(ui.Contain).Style(absFill).OnClick(func() { togglePlay(p) })
+				// 縦横比の端数の違いで空いた隙間から、下のサムネイルの端が帯のように見えないようにする
+				v := ui.Video(p)
+				ui.Watch(func() ui.Fit { frame(); return fitFrame(frame, shape()) }, func(f, _ ui.Fit) { v.Fit(f) })
+				v.Style(absFill, s.When(p.Ready, s.Background(cStage))).OnClick(func() { togglePlay(p) })
 			}
 		})
 	})
@@ -260,17 +285,18 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 						vs.player = nil
 					}
 				})
-				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(wPlayer), s.Gap(12), fadeSwap).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(wPlayer), s.Gap(12), fadeSwap).KeepFocus().Children(func() {
 					if audio {
 						pl.wave(wave, 5, 2).Style(s.Height(hWave), s.Width(s.Fill))
 					}
 					bar := ui.Row().Style(rowC, s.Gap(12), s.Width(s.Fill), s.Height(hTransport), s.NoShrink(true))
 					if !audio {
-						vs.keep(bar).Style(ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true, Colors: true}), s.Dynamic(func() s.Attr {
+						hidden := func() bool { return over() && vs.idle.Get() && p.IsPlaying() }
+						tucked(bar, hidden).Style(ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true, Colors: true}), s.Dynamic(func() s.Attr {
 							switch {
 							case !over():
 								return s.Of()
-							case vs.idle.Get() && p.IsPlaying():
+							case hidden():
 								return s.Of(floatPlayer, s.Opacity(0))
 							}
 							return floatPlayer
@@ -299,10 +325,10 @@ func (pl *player) transport(vs *viewerState, audio bool) {
 		ui.Text(pl.time).Style(crumbText, s.NoShrink(true))
 		ui.Spacer()
 	} else {
-		pl.seekLine()
+		pl.seekLine(vs.hold)
 	}
 	ui.Row().Style(rowC, s.Gap(4), s.NoShrink(true)).Children(func() {
-		pl.a.volumeControl()
+		pl.a.volumeControl(vs.hold)
 		ui.Row().Style(center, s.Height(28), s.MinWidth(40), s.Padding(0, 4), s.Radius(rMd), s.FontSize(fsMeta), s.TextColor(cInk), pressFace,
 			s.When(func() bool { return pl.a.playback.Get().Rate != 1 }, s.TextColor(cAccentInk))).
 			Label("再生速度").Tooltip("再生速度を切り替え").OnClick(func() {
@@ -318,10 +344,12 @@ func (pl *player) transport(vs *viewerState, audio bool) {
 	})
 }
 
-// seekLine は動画の今の位置・スライダー・長さ。
-func (pl *player) seekLine() {
+// seekLine は動画の今の位置・スライダー・長さ。hold はスライダーをつかんだときと離したとき。
+func (pl *player) seekLine(hold func(bool)) {
 	ui.Text(pl.now).Style(crumbText, s.NoShrink(true))
-	ui.Dynamic(func() { ui.Slider(pl.seek, 0, pl.length()).Label("再生位置").Style(s.Grow(1), s.MinWidth(0)) })
+	ui.Dynamic(func() {
+		ui.Slider(pl.seek, 0, pl.length()).Label("再生位置").Style(s.Grow(1), s.MinWidth(0)).OnPress(hold).OnKey(pl.key)
+	})
 	ui.Text(func() string { return clock(pl.p.Duration()) }).Style(crumbText, s.NoShrink(true))
 }
 
@@ -338,8 +366,8 @@ func playButton(on func() bool, run func(), side float32) {
 	})
 }
 
-// volumeControl は消音のボタンと音量のスライダー。0 まで下げると消音にし、消音を解くと前の音量に戻る。
-func (a *App) volumeControl() {
+// volumeControl は消音のボタンと音量のスライダー。0 まで下げると消音にし、消音を解くと前の音量に戻る。hold はスライダーをつかんだときと離したとき。
+func (a *App) volumeControl(hold func(bool)) {
 	level := ui.NewSignal(a.playback.Peek().loud())
 	ui.Watch(a.playback.Get, func(v, _ Playback) { level.Set(v.loud()) })
 	ui.Watch(level.Get, func(v, _ float64) {
@@ -367,12 +395,12 @@ func (a *App) volumeControl() {
 				return icVolume
 			}).Style(s.FontSize(16))
 		})
-	ui.Slider(level, 0, 1).Label("音量").Style(s.Width(72), s.NoShrink(true))
+	ui.Slider(level, 0, 1).Label("音量").Style(s.Width(72), s.NoShrink(true)).OnPress(hold)
 }
 
 // wave は波形で再生位置を出す。クリックとドラッグで動かせる。
 func (pl *player) wave(data func() []byte, bar, gap float32) ui.Element {
-	return drawWave(ui.SliderBase(pl.seek, 0, pl.length).Label("再生位置").Style(s.Cursor(s.CursorPointer)), data, bar, gap,
+	return drawWave(ui.SliderBase(pl.seek, 0, pl.length).Label("再生位置").Style(s.Cursor(s.CursorPointer)).OnKey(pl.key), data, bar, gap,
 		func() float64 { return pl.seek.Get() / pl.length() })
 }
 

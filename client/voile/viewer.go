@@ -191,7 +191,7 @@ type viewerState struct {
 	// arc は出しているアーカイブの中身。ほかの項目を出していれば nil
 	arc *ui.Signal[*archive]
 	// web は出しているページ。ほかの項目を出していれば nil
-	web *webPage
+	web *ui.Signal[*webPage]
 	// note は編集できるノート。ほかの項目を出していれば nil
 	note *noteEditor
 	// outline は出しているノートの見出し。ノートを出していなければ nil
@@ -210,9 +210,12 @@ type viewHost struct {
 	// window には WebView も作る
 	window func() *mygo.Window
 	full   *ui.Signal[bool]
-	// idle は全画面でカーソルが止まっていて操作を隠しているか、kept はカーソルが操作の上にあって隠さないか
+	// byPage は出しているページが自分で全画面にしたか
+	byPage *ui.Signal[bool]
+	// idle は全画面でカーソルが止まっていて操作を隠しているか、grip はスライダーをつかんでいて隠さないか、last は最後に動いたカーソルの位置
 	idle  *ui.Signal[bool]
-	kept  bool
+	grip  bool
+	last  ui.Point
 	sleep func()
 }
 
@@ -221,9 +224,9 @@ type stagePad struct{ top, x, bottom float32 }
 
 func newViewerState(pad stagePad) *viewerState {
 	return &viewerState{
-		viewHost: &viewHost{full: ui.NewSignal(false), idle: ui.NewSignal(false), sleep: func() {}},
+		viewHost: &viewHost{full: ui.NewSignal(false), byPage: ui.NewSignal(false), idle: ui.NewSignal(false), sleep: func() {}},
 		stage:    ui.NewSignal(ui.Size{}), dir: ui.NewSignal(0), pad: pad, arc: ui.NewSignal[*archive](nil),
-		outline: ui.NewSignal[*noteOutline](nil),
+		outline: ui.NewSignal[*noteOutline](nil), web: ui.NewSignal[*webPage](nil),
 	}
 }
 
@@ -303,9 +306,15 @@ func (vs *viewerState) fill(stage ui.Element, outer func(int), can func(int) boo
 		}
 		return can(d)
 	}
-	nav := func(d int, side s.Attr, tip string, icon *ui.SVG) {
-		ui.Show(func() bool { return has(d) }, func() {
-			vs.keep(ui.Box().Style(navSide, vs.hover(), side, s.Top(s.Percent(50)), s.Y(-20))).Tooltip(tip).
+	nav := func(d int, side s.Attr, tip, key string, icon *ui.SVG) {
+		// 画面いっぱいのページの上ではカーソルの動きが届かず、出し入れできないので置かない
+		ui.Show(func() bool { return has(d) && !(vs.web.Get() != nil && vs.bare()) }, func() {
+			tucked(ui.Box().Style(navSide, vs.hover(), side, s.Top(s.Percent(50)), s.Y(-20)), vs.idle.Get).Tooltip(func() string {
+				if it := vs.shown(); it != nil && plays(it) {
+					return tip
+				}
+				return tip + "（" + key + "）"
+			}).
 				OnClick(func() { step(d) }).Children(func() { ui.Icon(icon) })
 		})
 	}
@@ -317,14 +326,10 @@ func (vs *viewerState) fill(stage ui.Element, outer func(int), can func(int) boo
 			vs.stage.Set(v)
 		}
 	})
-	stage.OnPointerMove(func(_, _ float32) {
-		if vs.full.Peek() {
-			vs.wake()
-		}
-	}).Style(s.When(vs.idle.Get, s.Cursor(s.CursorNone))).Children(func() {
+	stage.OnPointerMove(vs.moved).Style(s.When(vs.idle.Get, s.Cursor(s.CursorNone))).Children(func() {
 		item()
-		nav(-1, s.Left(16), "前へ（←）", icChevL)
-		nav(1, s.Right(16), "次へ（→）", icChevR)
+		nav(-1, s.Left(16), "前へ", "←", icChevL)
+		nav(1, s.Right(16), "次へ", "→", icChevR)
 	})
 }
 
@@ -442,7 +447,10 @@ func (a *App) media(it *Item, vs *viewerState) {
 	case whole:
 		pad = s.Of()
 	case it.Entry == nil && isShortcut(d):
-		pad = s.Padding(0, vs.pad.x, vs.pad.bottom)
+		pad = s.Dynamic(func() s.Attr {
+			p := vs.room()
+			return s.Padding(0, p.x, p.bottom)
+		})
 	}
 	// Exit は置き場所の ChildExit を効かせるためのもの。向きは ChildExit が決める。続けて送っても消えていく項目が重ならないよう、出ていく動きは短くする
 	wrap := ui.Box().Style(absFill, pad, center,

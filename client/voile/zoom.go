@@ -161,7 +161,7 @@ func (z *zoom) listen(el ui.Element) {
 func (z *zoom) bar() {
 	ui.Show(func() bool { return z.size().Width > 0 }, func() {
 		ui.Row().Style(floatLine, s.Dynamic(func() s.Attr { return s.Bottom(z.vs.room().bottom + 12) })).PassThrough(true).Children(func() {
-			z.vs.keep(ui.Row().Style(floatBar, z.vs.hover())).Children(func() {
+			tucked(ui.Row().Style(floatBar, z.vs.hover()), z.vs.idle.Get).Children(func() {
 				floatButton(icZoomOut, "縮小", "−", func() { z.by(1 / zoomStep) })
 				ui.Text(func() string { return fmt.Sprintf("%.0f%%", z.scale()*100) }).
 					Style(s.Width(44), s.TextAlign(s.Center), s.NoShrink(true))
@@ -247,9 +247,13 @@ func (w *viewHost) fullKey(ev ui.KeyEvent) bool {
 
 // bare は全画面で、項目だけを画面いっぱいに出しているか。上の帯と右の列と余白をなくす。
 // ノート・ページ・アーカイブは閉じる操作と見出しが要るので、全画面でも上の帯を残す。
+// ただし YouTube のプレーヤーと、中の動画などを自分で全画面にしたページは、ページだけを出す。
 func (vs *viewerState) bare() bool {
 	if !vs.full.Get() || vs.current == nil {
 		return false
+	}
+	if p := vs.web.Get(); p != nil && (p.tube || vs.byPage.Get()) {
+		return true
 	}
 	it := vs.current()
 	if it == nil {
@@ -270,13 +274,17 @@ func (vs *viewerState) room() stagePad {
 	return vs.pad
 }
 
+// shown は出している項目。アーカイブの中のファイルを開いていればそのファイル。
+func (vs *viewerState) shown() *Item {
+	if ar := vs.arc.Get(); ar != nil {
+		return ar.at.Get().open
+	}
+	return vs.current()
+}
+
 // ground は項目の後ろの地。ノートでは本文の地をウィンドウいっぱいに広げる。
 func (vs *viewerState) ground() s.Color {
-	it := vs.current()
-	if ar := vs.arc.Get(); ar != nil {
-		it = ar.at.Get().open
-	}
-	if it != nil && kindOf(it.Data.Get()) == KindNote {
+	if it := vs.shown(); it != nil && kindOf(it.Data.Get()) == KindNote {
 		return cPaper
 	}
 	return cStage
@@ -295,27 +303,32 @@ func (w *viewHost) wake() {
 	w.sleep = func() {}
 	if w.full.Peek() && w.ctx != nil {
 		w.sleep = w.ctx.After(idleAfter, func() {
-			if !w.kept && w.full.Peek() {
+			if !w.grip && w.full.Peek() {
 				w.idle.Set(true)
 			}
 		})
 	}
 }
 
-// keep は el にカーソルがある間、操作を隠さない。カーソルが乗ったまま el が消えたら、乗っていないのと同じにする。
-func (w *viewHost) keep(el ui.Element) ui.Element {
-	on := false
-	ui.OnCleanup(func() {
-		if on {
-			w.kept = false
-			w.wake()
-		}
-	})
-	return el.OnHover(func(in bool) {
-		on = in
-		w.kept = in
-		w.wake()
-	})
+// moved はカーソルが x, y に動いたとき。Windows は動いていなくても知らせてくることがあるので、同じ位置なら何もしない。
+func (w *viewHost) moved(x, y float32) {
+	at := ui.Point{X: x, Y: y}
+	if !w.full.Peek() || at == w.last {
+		return
+	}
+	w.last, w.grip = at, false
+	w.wake()
+}
+
+// hold はスライダーをつかんでいる間、操作を隠さない。つかんでいる間はカーソルの動きが moved に届かない。
+func (w *viewHost) hold(down bool) {
+	w.grip = down
+	w.wake()
+}
+
+// tucked は hidden の間、見えない el を押せないようにする。入力を止めるとフォーカスも外れてキーが効かなくなるので、クリックではフォーカスを移さず、Tab で中にいる間は止めない。
+func tucked(el ui.Element, hidden func() bool) ui.Element {
+	return el.KeepFocus().IgnoreInput(func() bool { return hidden() && !el.FocusWithin() })
 }
 
 // hover は項目に重ねる操作の出し方。カーソルが項目の上にある間だけ出し、全画面ではカーソルが止まったら隠す。
@@ -342,10 +355,11 @@ func zoomSide(c *ui.Context, side float32, ext string) int {
 	return out
 }
 
-// followFull は Voile の外から全画面を切り替えられたときに、ビューアの状態を合わせる。
+// followFull は Voile の外から全画面を切り替えられたときに、ビューアの状態を合わせる。ビューアを出している間に外から全画面にするのは、中のページだけ。
 func followFull(win *mygo.Window, w *viewHost) {
 	set := func(on bool) func() {
 		return func() {
+			w.byPage.Set(on && !w.full.Peek())
 			w.full.Set(on)
 			w.wake()
 		}

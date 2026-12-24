@@ -29,6 +29,8 @@ type webPage struct {
 	lib  string
 	vs   *viewerState
 	from string
+	// tube は YouTube のプレーヤーか
+	tube bool
 	view *ui.Signal[*mygo.WebView]
 	// drawn は初めのページが描かれたか。それまではサムネイルを出しておく
 	drawn   *ui.Signal[bool]
@@ -70,24 +72,31 @@ func (a *App) webView(it *Item, vs *viewerState, none func()) {
 			link = playerScheme + "://localhost/?v=" + id
 		}
 		p := &webPage{
-			a: a, lib: it.Lib, vs: vs, from: link, view: ui.NewSignal[*mygo.WebView](nil), drawn: ui.NewSignal(false),
+			a: a, lib: it.Lib, vs: vs, from: link, tube: id != "", view: ui.NewSignal[*mygo.WebView](nil), drawn: ui.NewSignal(false),
 			problem: ui.NewSignal(""), at: ui.NewSignal(webAt{url: link}), ask: ui.NewSignal[*webAsk](nil),
 		}
-		vs.web = p
+		vs.web.Set(p)
 		ui.OnCleanup(func() {
-			if vs.web == p {
-				vs.web = nil
+			if vs.web.Peek() == p {
+				vs.web.Set(nil)
 			}
 		})
 		l := a.lib(it.Lib)
 		p.load(l != nil && l.Info.Peek().Secret)
 		ui.DialogFor(p.ask, p.askDialog)
-		frame := func() ui.Rect {
+		inset := func() ui.Rect {
 			st := vs.stage.Get()
 			return ui.Rect{Y: hStageHead, W: max(st.Width-2*vs.pad.x, 0), H: max(st.Height-hStageHead-vs.pad.bottom, 0)}
 		}
 		if id != "" {
-			frame = playerFrame(vs)
+			inset = playerFrame(vs)
+		}
+		frame := func() ui.Rect {
+			if vs.bare() {
+				st := vs.stage.Get()
+				return ui.Rect{W: st.Width, H: st.Height}
+			}
+			return inset()
 		}
 		a.mediaBox(it, vs, frame, nil, func() {
 			r := ui.Untrack(frame)
@@ -95,7 +104,7 @@ func (a *App) webView(it *Item, vs *viewerState, none func()) {
 			p.show()
 		})
 		if id == "" {
-			p.head(true)
+			ui.Show(func() bool { return !vs.bare() }, func() { p.head(true) })
 		}
 	})
 }

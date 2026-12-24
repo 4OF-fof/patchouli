@@ -171,8 +171,8 @@ func (w *viewerWindow) view() {
 	})
 	ui.Shortcut(ui.Cmd, ui.KeyW, func() { w.win.Close() })
 	travelKeys(func(d int) {
-		if w.vs.web != nil {
-			w.vs.web.travel(d)
+		if p := w.vs.web.Peek(); p != nil {
+			p.travel(d)
 		}
 	})
 	root.Focus()
