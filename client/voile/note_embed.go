@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
+	"github.com/4OF-fof/patchouli/sdk/md"
 )
 
 const (
@@ -44,11 +45,11 @@ const (
 
 // embeds は pics を並べた段。wide なら、本文の幅に収まらない画像と動画を noteWide まで左右に同じだけはみ出させる。
 // place は押したときに元の行へカーソルを置く。読むだけのノートでは nil で、ページのカードは押すと開く。
-func (h *noteHost) embeds(pics []notePic, wide bool, place func()) {
+func (h *noteHost) embeds(pics []md.Pic, wide bool, place func()) {
 	all := make([]*embedPic, len(pics))
 	for i, pic := range pics {
 		all[i] = &embedPic{h: h, pic: pic, shown: ui.NewSignal[*ui.Bitmap](nil)}
-		if id, ok := noteTarget(pic.dest); ok {
+		if id, ok := noteTarget(pic.Dest); ok {
 			all[i].it = h.item(id)
 		}
 	}
@@ -78,8 +79,8 @@ func (h *noteHost) embeds(pics []notePic, wide bool, place func()) {
 func (p *embedPic) look() embedLook {
 	if p.it == nil {
 		a := p.h.a
-		_, inner := noteTarget(p.pic.dest)
-		if a.pagesAt.Get(); !inner && a.pages[p.pic.dest] != nil {
+		_, inner := noteTarget(p.pic.Dest)
+		if a.pagesAt.Get(); !inner && a.pages[p.pic.Dest] != nil {
 			return lookPage
 		}
 		return lookPicture
@@ -99,7 +100,7 @@ func (p *embedPic) look() embedLook {
 // width は本文の幅を超えてよい段での幅。大きさがまだわからない画像は 0。
 func (p *embedPic) width() float32 {
 	text, most := p.h.vs.noteRoom()
-	scale := embedScale(p.pic.dest)
+	scale := embedScale(p.pic.Dest)
 	w := float32(0)
 	switch p.look() {
 	case lookVideo:
@@ -118,15 +119,15 @@ func (h *noteHost) embed(p *embedPic, wide bool, place func()) ui.Element {
 		switch {
 		case ev.Kind != ui.PointerPress:
 		case ev.Button == 2 || ev.Button == 0 && ev.Mods&ui.Cmd != 0:
-			h.open(pic.dest)
+			h.open(pic.Dest)
 		case place != nil:
 			// 押した部品がフォーカスを取り終えてから移す
 			h.vs.ctx.Post(place)
 		case ev.Button == 0 && ui.Untrack(look) == lookPage:
-			h.open(pic.dest)
+			h.open(pic.Dest)
 		}
 	}
-	scale := embedScale(pic.dest)
+	scale := embedScale(pic.Dest)
 	room := s.Percent(100 * min(scale, 1))
 	if wide {
 		room = s.Percent(100)
@@ -160,11 +161,11 @@ func (h *noteHost) embed(p *embedPic, wide bool, place func()) ui.Element {
 		ui.DynamicOn(look, func(k embedLook) {
 			switch k {
 			case lookVideo:
-				h.video(it, pic.dest, pressed)
+				h.video(it, pic.Dest, pressed)
 			case lookAudio:
-				h.audio(it, pic.dest, pressed)
+				h.audio(it, pic.Dest, pressed)
 			case lookPage:
-				h.page(it, pic.dest)
+				h.page(it, pic.Dest)
 			default:
 				p.view()
 			}
@@ -176,17 +177,17 @@ func (h *noteHost) embed(p *embedPic, wide bool, place func()) ui.Element {
 type embedPic struct {
 	h     *noteHost
 	it    *Item
-	pic   notePic
+	pic   md.Pic
 	shown *ui.Signal[*ui.Bitmap]
 }
 
 // source は画像の読み元。
 func (p *embedPic) source() picSource {
-	switch _, inner := noteTarget(p.pic.dest); {
+	switch _, inner := noteTarget(p.pic.Dest); {
 	case p.it != nil:
 		return p.h.a.pictureOf(p.it, p.it.Data.Get())
-	case !inner && canOpen(p.pic.dest) && ui.SafeToOpen(p.pic.dest):
-		return picSource{full: p.pic.dest}
+	case !inner && canOpen(p.pic.Dest) && ui.SafeToOpen(p.pic.Dest):
+		return picSource{full: p.pic.Dest}
 	}
 	return picSource{}
 }
@@ -244,13 +245,13 @@ func (p *embedPic) view() {
 		})
 	}, func() {
 		ui.Row().Style(rowC, s.Gap(8), s.Height(34), s.Padding(0, 12), s.Radius(rMd), s.Background(cCard), s.FontSize(fsControl), s.TextColor(cInk2)).Children(func() {
-			name, icon := p.pic.alt, icLink
-			if _, inner := noteTarget(p.pic.dest); inner && p.it == nil {
+			name, icon := p.pic.Alt, icLink
+			if _, inner := noteTarget(p.pic.Dest); inner && p.it == nil {
 				name, icon = "リンク切れ", icLost
 			} else if p.it != nil {
 				name, icon = titleOf(p.it.Data.Peek()), kindIcon(kindOf(p.it.Data.Peek()))
 			} else if name == "" {
-				name = p.pic.dest
+				name = p.pic.Dest
 			}
 			ui.Icon(icon).Style(s.FontSize(15), s.TextColor(cMuted))
 			ui.Text(name).Style(oneLine, s.MinWidth(0))

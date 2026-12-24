@@ -1,18 +1,18 @@
 # サードパーティ
 
-Voile の実行ファイルに入っている、ほかの作者の部品とライセンス。版は `go.mod` と `figure/js/package.json` にある。部品を足したり外したりしたら、この表も直す。
+Voile の実行ファイルに入っている、ほかの作者の部品とライセンス。版は `go.mod` と [sdk/md/figure/js/package.json](../../sdk/md/figure/js/package.json) にある。部品を足したり外したりしたら、この表も直す。
 
-配布物には `scripts/licenses.ts` が集めた全文を `LICENSES-Voile.txt` として入れる。Go のモジュールは自動で集まる。`figure/` の部品やアイコンのようにファイルで入れているものは `voileAssets` に書き足す。
+配布物には `scripts/licenses.ts` が集めた全文を `LICENSES-Voile.txt` として入れる。Go のモジュールは自動で集まる。`sdk/md/figure/` の部品やアイコンのようにファイルで入れているものは `voileAssets` に書き足す。
 
 ## 数式と図
 
-`figure/js/` で束ね、`figure/*.min.js` として入れている。
+`sdk/md/figure/js/` で束ね、`sdk/md/figure/*.min.js` として入れている。
 
 | 部品 | ライセンス | 著作権 |
 | --- | --- | --- |
-| [MathJax](https://github.com/mathjax/MathJax-src)（`mathjax-full`） | Apache-2.0（[全文](figure/math.LICENSE)） | Copyright (c) 2009-2022 The MathJax Consortium |
-| [mhchemParser](https://github.com/mhchem/mhchemParser) | Apache-2.0（[全文](figure/math.LICENSE)） | Copyright (c) 2015-2023 Martin Hensel |
-| [pele](https://www.npmjs.com/package/pele) | MIT（[全文](figure/diagram.LICENSE)） | Copyright (c) 2026 kepano |
+| [MathJax](https://github.com/mathjax/MathJax-src)（`mathjax-full`） | Apache-2.0（[全文](../../sdk/md/figure/math.LICENSE)） | Copyright (c) 2009-2022 The MathJax Consortium |
+| [mhchemParser](https://github.com/mhchem/mhchemParser) | Apache-2.0（[全文](../../sdk/md/figure/math.LICENSE)） | Copyright (c) 2015-2023 Martin Hensel |
+| [pele](https://www.npmjs.com/package/pele) | MIT（[全文](../../sdk/md/figure/diagram.LICENSE)） | Copyright (c) 2026 kepano |
 
 ## Go のモジュール
 

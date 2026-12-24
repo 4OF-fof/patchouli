@@ -10,6 +10,7 @@ import (
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
 	"github.com/4OF-fof/patchouli/sdk/go/note"
+	"github.com/4OF-fof/patchouli/sdk/md"
 )
 
 // noteDoc は編集しているノート。コアは参加を接続ごとに数えるので、同じノートを一覧に重ねたビューアと別ウィンドウの両方で開いても、本文と参加は 1 つにする。
@@ -17,17 +18,14 @@ type noteDoc struct {
 	a       *App
 	lib, id string
 	buf     *editor.Buffer
-	text    *noteText
+	text    *md.Text
 	note    *note.Note
 	// views は出している画面の数
 	views int
 	// ready は一度でも参加できたか。それまでは入力を受けない
-	ready   *ui.Signal[bool]
-	state   *ui.Signal[noteState]
-	peers   *ui.Signal[[]note.Peer]
-	editors []*noteEditor
-	// remote はほかの参加者の編集を入れた直後の本文の版。このときは画面をカーソルまで送らない
-	remote uint64
+	ready *ui.Signal[bool]
+	state *ui.Signal[noteState]
+	peers *ui.Signal[[]note.Peer]
 	// typing は入力を変換している画面、pointer はカーソルのある画面
 	typing, pointer *noteEditor
 	// closing は最後の画面を閉じて、残りを送って抜けているところ。after は抜け終えるのを待っている、開き直したノート
@@ -62,7 +60,7 @@ func (a *App) openNote(lib, id string) *noteDoc {
 		state: ui.NewSignal(noteState{}),
 		peers: ui.NewSignalFunc[[]note.Peer](nil, slices.Equal),
 	}
-	d.text = newNoteText(d.buf, func(id string) bool { return d.item(id) == nil })
+	d.text = a.md.Text(d.buf, d.broken)
 	d.note = note.New(d, lib, id)
 	a.notes = append(a.notes, d)
 	if before != nil {
@@ -78,6 +76,12 @@ func (d *noteDoc) item(id string) *Item {
 		return l.items[id]
 	}
 	return nil
+}
+
+// broken は dest が、ない項目へのリンクか。
+func (d *noteDoc) broken(dest string) bool {
+	id, ok := noteTarget(dest)
+	return ok && d.item(id) == nil
 }
 
 // join は同時編集に参加する。コアにつながっていなければ、つながったときに rejoinNotes が参加させる。
@@ -160,11 +164,7 @@ func (d *noteDoc) Edit(edits []note.Edit) {
 	for i, e := range edits {
 		out[i] = editor.Edit{Start: e.Start, End: e.End, Text: e.Text}
 	}
-	for _, e := range d.editors {
-		e.hold(out)
-	}
-	d.buf.EditRemote(out...)
-	d.remote = d.buf.Version()
+	d.text.EditRemote(out...)
 }
 
 func (d *noteDoc) Update() {

@@ -15,6 +15,7 @@
 | `client/voile/` | 素材管理の Voile（myGo）。決まりは [docs/voile/](docs/voile/README.md) |
 | `sdk/go/` | コアとの通信の Go ライブラリ |
 | `sdk/kit/` | 左の列・真ん中・右の列で組む myGo のアプリの骨組み。見た目は持たない |
+| `sdk/md/` | myGo のアプリの Markdown のエディタと表示。数式と図も描く。見た目は持たない |
 | `sdk/plugin/` | プラグインの SDK（WIT と CLI） |
 | `scripts/` | 動作確認用ライブラリ・インストーラー・SDK のコピーなどのスクリプト。Node が `.ts` を直接実行する |
 
@@ -51,7 +52,8 @@
 - `sdk/kit`（モジュールは `github.com/4OF-fof/patchouli/sdk/kit`）には、見た目によらない骨組みだけを置く。窓・3 つの列の並べ方と開閉と幅・履歴・知らせとポップオーバーの仕組み・文字とアイコンの位置合わせ・日時・ライブラリの印の色・共通のアイコン。myGo のアプリは `go.mod` の `replace` で手元のものを参照する。
 - 配色・寸法・動きと、ボタン・欄・節・一覧の行・カード・ダイアログなどの部品は、アプリがそれぞれ持つ。ほかのアプリと同じになっても `sdk/kit` には移さない。置き場は Voile が `client/voile/theme.go` と各画面のファイル、Drawcia が `theme.go`・`aside.go`・`frame.go`、Velvet が `internal/look/`。
 - `sdk/kit` の部品が見た目を要るときは、既定の値を持たせず `PaneLook`・`ToastLook` のように引数で受け取る。
-- 直したら、使っているアプリ（Voile・Drawcia・Velvet）をすべてビルドする。myGo の版もそろえて上げる。
+- `sdk/md`（モジュールは `github.com/4OF-fof/patchouli/sdk/md`）は Markdown を書く・読む部品で、Voile と Velvet が使う。書体・配色・一覧の行などの見た目は `md.Look` で渡し、ノートへのリンクや埋め込みのようにアプリで違う動きは `md.Options` で渡す。
+- 直したら、使っているアプリ（`sdk/kit` は Voile・Drawcia・Velvet、`sdk/md` は Voile・Velvet）をすべてビルドする。myGo の版もそろえて上げる。
 
 ## ブランチとバージョン
 

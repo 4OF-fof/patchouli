@@ -6,7 +6,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-	"github.com/egoist/mygo/ui/markdown/parser"
 
 	s "github.com/egoist/mygo/style"
 )
@@ -53,38 +52,25 @@ func (a *App) noteBody(it *Item, body *ui.Signal[string], vs *viewerState) *mark
 		a.openNoteLink(dest, vs, func(anchor string) { view.ScrollToAnchor(anchor) })
 	}
 	h := a.newNoteHost(it.Lib, vs, a.item, open)
-	view = a.noteMarkdown(body, open, h.block)
+	o := a.noteOptions()
+	o.Block = h.block
+	o.OnLink = func(dest string) bool {
+		open(dest)
+		return true
+	}
+	view = a.md.View(body.Get, o)
 	h.sounds()
 	return view
 }
 
-// noteMarkdown は Markdown を読んだときの形で出す。リンクをクリックすると open を呼び、block が true を返した段落は block の描いたものにする。
-func (a *App) noteMarkdown(body *ui.Signal[string], open func(dest string), block func(d *parser.Document, i int) bool) *markdown.ViewElement {
-	return markdown.View(func() string { return a.noteShown(body.Get()) }, &markdown.Options{
-		Extensions: parser.Default | noteSyntax,
-		OnLink: func(dest string) bool {
-			open(dest)
-			return true
-		},
-		Block:      block,
-		InlineMath: a.inlineMath,
-		Math:       func(tex string) { a.figure(figureMath, func() string { return strings.TrimSpace(tex) }, false) },
-		CodeBlock: func(b *markdown.CodeBlockView) {
-			if kind := figureOf(b.Language); kind != figureNone {
-				a.figure(kind, func() string { return strings.TrimSpace(b.Code()) }, false)
-			} else {
-				markdown.DefaultCodeBlock(b)
-			}
-		},
+// noteOptions はノートを読む形で出すときの指定。
+func (a *App) noteOptions() *markdown.Options {
+	return &markdown.Options{
 		Preview: func(dest string) func(ui.Element) {
-			id, ok := noteTarget(dest)
-			if !ok {
+			if _, ok := noteTarget(dest); !ok {
 				return nil
 			}
-			name := "リンク切れ"
-			if it := a.item(id); it != nil {
-				name = titleOf(it.Data.Peek())
-			}
+			name := a.noteLinkName(dest, a.item)
 			return func(ui.Element) { ui.Text(name) }
 		},
 		LinkColor: func(dest string) (s.Color, bool) {
@@ -92,7 +78,19 @@ func (a *App) noteMarkdown(body *ui.Signal[string], open func(dest string), bloc
 			return cMuted, ok && a.item(id) == nil
 		},
 		LoadImage: a.noteImage,
-	})
+	}
+}
+
+// noteLinkName は dest の項目の名前。項目へのリンクでなければ dest のまま返す。
+func (a *App) noteLinkName(dest string, item func(id string) *Item) string {
+	id, ok := noteTarget(dest)
+	if !ok {
+		return dest
+	}
+	if it := item(id); it != nil {
+		return titleOf(it.Data.Peek())
+	}
+	return "リンク切れ"
 }
 
 // noteImage は埋め込んだ項目の画像。画像のファイルは元のファイル、ほかの項目はサムネイルを読む。主スレッドの外から呼ばれる。

@@ -15,6 +15,7 @@ import (
 
 	"github.com/4OF-fof/patchouli/sdk/go/core"
 	"github.com/4OF-fof/patchouli/sdk/go/note"
+	"github.com/4OF-fof/patchouli/sdk/md"
 )
 
 type Phase int
@@ -402,8 +403,9 @@ type App struct {
 	// link は開くのを待っているリンク。待っていなければ空
 	link itemLink
 
-	thumbs  *bitmapCache
-	figures *figures
+	thumbs *bitmapCache
+	// md はノートの数式と図と、エディタの見た目
+	md *md.Set
 	// pages はノートに埋め込んだ URL のページ。pagesAsked は調べているもの。変わると pagesAt を増やす
 	pages      map[string]*pageInfo
 	pagesAsked map[string]bool
@@ -495,7 +497,7 @@ func newApp() *App {
 		tray:          newTray(),
 	}
 	a.thumbs = newBitmapCache(a.readSource)
-	a.figures = newFigures(a.post)
+	a.md = md.New(noteLook, a.post)
 	return a
 }
 

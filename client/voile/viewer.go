@@ -396,7 +396,7 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 }
 
 // writing はノートの本文にフォーカスがあるか。その間、ビューアのキーは効かない。
-func (vs *viewerState) writing() bool { return vs.note != nil && vs.note.el.FocusWithin() }
+func (vs *viewerState) writing() bool { return vs.note != nil && vs.note.Area().FocusWithin() }
 
 // stopWriting は Esc で本文から抜け、キーをビューアに戻す。
 func (vs *viewerState) stopWriting(ev ui.KeyEvent) bool {

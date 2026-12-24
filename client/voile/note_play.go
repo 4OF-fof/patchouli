@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
+
+	"github.com/4OF-fof/patchouli/sdk/md"
 )
 
 // noteHost はノートを出している画面。埋め込みの項目を引く所・開く先・再生しているものを持つ。
@@ -188,12 +190,12 @@ func (h *noteHost) block(doc *parser.Document, i int) bool {
 	if doc.Block(i).Kind != parser.Paragraph {
 		return false
 	}
-	var pics []notePic
+	var pics []md.Pic
 	in := doc.Inlines(i)
 	for j := 0; j < len(in); j = in[j].Next {
 		switch n := in[j]; n.Kind {
 		case parser.Image:
-			pics = append(pics, notePic{n.Dest, parser.PlainText(in[j+1 : n.Next])})
+			pics = append(pics, md.Pic{Dest: n.Dest, Alt: parser.PlainText(in[j+1 : n.Next])})
 		case parser.SoftBreak, parser.LineBreak:
 		default:
 			return false

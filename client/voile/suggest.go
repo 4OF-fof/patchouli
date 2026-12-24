@@ -322,6 +322,8 @@ func (g *suggest) run(i int, open bool) {
 }
 
 var (
+	floatPanel = s.Of(s.Background(cPaper), s.BorderWidth(1), s.BorderColor(cLineStrong), s.Radius(8),
+		s.Shadow(s.BoxShadow{Y: 6, Blur: 24, Color: s.RGBA(0, 0, 0, 0.16)}))
 	suggestBox  = s.Of(floatPanel, s.Width(312), s.Padding(5), popupIn(ui.SideBottom))
 	suggestHead = s.Of(tagHead, s.Padding(0, 8))
 	suggestFoot = s.Of(rowC, s.NoShrink(true), s.Gap(12), s.Height(26), s.Padding(0, 8), s.FontSize(fsTiny), s.TextColor(cMuted))

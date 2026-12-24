@@ -58,6 +58,6 @@ go run .
 - `PATCHOULI_CORE` でコアの実行ファイルを、`PATCHOULI_PIPE` でパイプの名前を指定できる。
 - 本番のコアにつなぐときは `-tags release` でビルドする。Voile だけのインストーラーは `node scripts/package.ts voile` で `core/target/package/` に作り、版は `core/Cargo.toml` の `[workspace.package]` の `version` になる。
 - インストーラーは Voile に引数を渡して呼ぶ。`--register` は `voile://` のリンクを登録し、`--quit` は動いている Voile を閉じて終わるまで待ち、`--uninstall` は閉じてからリンクの登録を外す。
-- 数式と図を描く JavaScript は `client/voile/figure/js/` にあり、`figure/*.min.js` に束ねたものを実行ファイルに入れる。変えたら `figure/js/` で `pnpm install` と `pnpm build` を実行する。
+- 数式と図を描く JavaScript は `sdk/md/figure/js/` にあり、`sdk/md/figure/*.min.js` に束ねたものを実行ファイルに入れる。変えたら `sdk/md/figure/js/` で `pnpm install` と `pnpm build` を実行する。
 - 実行ファイルに入っているほかの作者の部品とライセンスは [THIRD_PARTY.md](../../client/voile/THIRD_PARTY.md) に書く。
 - Voile の状態は利用者の設定フォルダの `Voile/state.json`（開発版は `Voile-debug/state.json`）に置く。ウィンドウの位置は同じフォルダの `window-state.json` に置く。
