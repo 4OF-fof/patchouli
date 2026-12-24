@@ -42,8 +42,9 @@
 ## コアとの通信の Go ライブラリ
 
 - 接続・コアの起動・応答と知らせの型は `sdk/go/core`（モジュールは `github.com/4OF-fof/patchouli/sdk/go`）にまとめる。Go のアプリは自分で型を書かずにこれを使う。ノートの同時編集は `sdk/go/note` を使い、Yjs（`github.com/Deln0r/ygo`）をアプリから直接触らない。
-- Voile（`client/voile/`）と Atelier（`../patchouli-app/patchouli-atelier/`）は、`go.mod` の `replace` で手元の `sdk/go` を参照する。
-- コアが返す形を変えたら、`sdk/go/core` の型と `docs/core-protocol.md` も一緒に直し、両方のアプリをビルドして確かめる。
+- Voile（`client/voile/`）・Atelier（`../patchouli-app/patchouli-atelier/`）・Foyer（`../patchouli-app/patchouli-foyer/`）は、`go.mod` の `replace` で手元の `sdk/go` を参照する。
+- 接続・起動待ち・許可待ち・つなぎ直しをまとめて扱うときは `core.Session` を使う。
+- コアが返す形を変えたら、`sdk/go/core` の型と `docs/core-protocol.md` も一緒に直し、使っているアプリをすべてビルドして確かめる。
 
 ## 画面の共通の部品
 
