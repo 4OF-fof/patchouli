@@ -93,7 +93,6 @@ func NewTheme(p Palette, base *ui.Theme) *ui.Theme {
 	t.Focus = p.Accent
 	t.Radius = RMd
 	t.FontSize = FsBody
-	t.Font = Font
 	return &t
 }
 
