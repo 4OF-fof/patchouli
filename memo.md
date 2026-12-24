@@ -52,7 +52,7 @@ Artifact「コアの仕様を決める」の答え。
   - 更新とアンインストールのときは、入れ替えるものだけを止める。両方なら Voile を閉じてからコアを終える。`voile://` の登録は Voile が自分で行い、インストーラーは引数（`--register`・`--quit`・`--uninstall`）で頼む。
   - 表示名（アプリと機能・スタートメニュー・デスクトップ）は「Patchouli」にする。スタートメニューではフォルダに入れず、1 つずつ並べる。アンインストールの登録のキーとインストール先（`%LOCALAPPDATA%\Programs\dev.4of.patchouli.core`）は識別子で決め、0.2.0 と重ねない。ショートカットは同じ名前の 0.2.0 のものを置き換える。
   - アンインストールでは、実行ファイルを指す登録（スタートアップ・コアの場所・PATH・Native Messaging）を外す。設定とデータは確認画面のチェックで消せる。既定は残す。
-  - Atelier は別のインストーラーにし、`patchouli-atelier` の `go run ./tools/package` で作る。ComfyUI に入れる専用ノードは `patchouli-atelier-comfy` にまとめる。
+  - Drawcia は別のインストーラーにし、`patchouli-drawcia` の `go run ./tools/package` で作る。ComfyUI に入れる専用ノードは `patchouli-drawcia-comfy` にまとめる。
 - 軽さの目安（本番のビルドで、コアとトレイ・窓のプロセスを合わせて測る。AI の子プロセスは含めない）：
   - 常駐中（窓を閉じ、処理なし）のメモリは 30 MB 以下。ライブラリを開いた分を含めて、10 万件のストレス用ライブラリで合計 100 MB 以下。
   - 何もしていないときの CPU は 0%。定期的に起きる処理を持たず、監視は OS の知らせで動かす。
@@ -258,7 +258,7 @@ WIT のプラグインはライブラリの解釈だけにする。今の解釈�
 | unitypackage | `../patchouli-plugin/archive/` に移した |
 | youtube | WASM の部分だけ残す。表示は画面アプリ |
 | mermaid | 画面アプリに移した。Voile のノートが `pele` で描く |
-| ComfyUI | Atelier に移す。生成情報の読み取りも Atelier が行い、Voile では通常の画像として扱う |
+| ComfyUI | Drawcia に移す。生成情報の読み取りも Drawcia が行い、Voile では通常の画像として扱う |
 | convert・sorter | 削除する |
 | project | 削除する |
 
