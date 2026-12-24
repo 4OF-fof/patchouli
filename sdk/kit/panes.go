@@ -46,6 +46,8 @@ type Panes struct {
 	// Width は右の列の保存した幅で、0 なら既定の幅。SaveWidth は幅を変え終えたときに呼ぶ
 	Width     func() float32
 	SaveWidth func(float32)
+	// Full は、上の帯と左右の列を隠して真ん中だけを出すか。nil なら隠さない
+	Full func() bool
 
 	drag *ui.Signal[float32]
 	ctx  *ui.Context
@@ -63,23 +65,25 @@ func (p *Panes) Frame(pg Page) {
 	// glide は左右の列の開閉で端が動く面
 	glide := &ui.Transition{Animation: p.Look.Move, Position: true, Width: true}
 	ui.Column().Style(Full).Children(func() {
-		ui.Row().DragWindow().Style(RowC, s.Height(p.Look.TitleHeight), s.NoShrink(true), s.Gap(4), p.Look.Bar, s.Dynamic(func() s.Attr { return s.Padding(0, bar.Get().Right+8, 0, 0) })).Children(func() {
-			ui.Row().Style(RowC, s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(0, 8, 0, 0), ui.Animate(glide), s.Dynamic(func() s.Attr {
-				left := leadLeft(bar.Get()) + 3*(p.Look.ButtonSize+4) + 4
-				if p.SideOpen() {
-					left = p.Look.SideWidth + 16
+		ui.Show(p.framed, func() {
+			ui.Row().DragWindow().Style(RowC, s.Height(p.Look.TitleHeight), s.NoShrink(true), s.Gap(4), p.Look.Bar, s.Dynamic(func() s.Attr { return s.Padding(0, bar.Get().Right+8, 0, 0) })).Children(func() {
+				ui.Row().Style(RowC, s.Gap(8), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(0, 8, 0, 0), ui.Animate(glide), s.Dynamic(func() s.Attr {
+					left := leadLeft(bar.Get()) + 3*(p.Look.ButtonSize+4) + 4
+					if p.SideOpen() {
+						left = p.Look.SideWidth + 16
+					}
+					return s.Margin(0, 0, 0, left)
+				})).Children(pg.Head)
+				if pg.Actions != nil {
+					ui.Row().Style(RowC, s.Gap(6), s.NoShrink(true), s.Margin(0, 6, 0, 0)).Children(pg.Actions)
 				}
-				return s.Margin(0, 0, 0, left)
-			})).Children(pg.Head)
-			if pg.Actions != nil {
-				ui.Row().Style(RowC, s.Gap(6), s.NoShrink(true), s.Margin(0, 6, 0, 0)).Children(pg.Actions)
-			}
-			if pg.Status != nil {
-				pg.Status()
-			}
-			if pg.Aside != nil {
-				p.asideButton()
-			}
+				if pg.Status != nil {
+					pg.Status()
+				}
+				if pg.Aside != nil {
+					p.asideButton()
+				}
+			})
 		})
 		ui.Row().Style(s.Grow(1), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 			mid := ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), p.Look.Main, ui.Animate(glide), s.When(p.dragging, ui.Animate(nil)),
@@ -92,7 +96,7 @@ func (p *Panes) Frame(pg Page) {
 				return
 			}
 			built := false
-			ui.Show(p.AsideOpen, func() {
+			ui.Show(func() bool { return p.framed() && p.AsideOpen() }, func() {
 				// ページを移ったときに出す列は、滑り込ませない
 				ui.Column().Style(s.NoShrink(true), s.Height(s.Fill), p.Look.Aside, ui.Animate(&ui.Transition{Animation: p.Look.Move, Pose: true}),
 					s.Width(p.AsideWidth), s.When(built, s.Enter(s.X(ui.Untrack(p.AsideWidth))))).Children(func() {
@@ -111,22 +115,24 @@ func (p *Panes) Frame(pg Page) {
 // Side は左の列。Frame のあとに置いて、上に重ねる。
 func (p *Panes) Side(body func()) {
 	w := p.Look.SideWidth
-	ui.Show(p.SideOpen, func() {
+	ui.Show(func() bool { return p.framed() && p.SideOpen() }, func() {
 		ui.Column().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(0), s.Width(w), p.Look.Side,
 			ui.Animate(&ui.Transition{Animation: p.Look.Move, Pose: true}), s.Enter(s.X(-w)), s.Exit(s.X(-w))).Children(body)
 	})
 }
 
-// Left・Right は開いている列の幅。
+func (p *Panes) framed() bool { return p.Full == nil || !p.Full() }
+
+// Left・Right は出ている列の幅。
 func (p *Panes) Left() float32 {
-	if p.SideOpen() {
+	if p.framed() && p.SideOpen() {
 		return p.Look.SideWidth
 	}
 	return 0
 }
 
 func (p *Panes) Right() float32 {
-	if p.AsideOpen() {
+	if p.framed() && p.AsideOpen() {
 		return p.AsideWidth()
 	}
 	return 0
@@ -209,19 +215,21 @@ func leadLeft(bar ui.TitleBar) float32 { return max(8, bar.Left) }
 // can は d の向きに移れるか、travel は移る。
 func (p *Panes) LeadButtons(can func(d int) bool, travel func(d int)) {
 	bar := ui.Current().TitleBar()
-	ui.Row().Style(RowC, s.Gap(4), s.Position(s.Absolute), s.Top((p.Look.TitleHeight-p.Look.ButtonSize)/2), s.Dynamic(func() s.Attr { return s.Left(leadLeft(bar.Get())) })).Children(func() {
-		ui.Box().Style(p.Look.Button).Label("サイドバー").Tooltip(func() string {
-			if p.SideOpen() {
-				return "サイドバーを隠す（Ctrl B）"
+	ui.Show(p.framed, func() {
+		ui.Row().Style(RowC, s.Gap(4), s.Position(s.Absolute), s.Top((p.Look.TitleHeight-p.Look.ButtonSize)/2), s.Dynamic(func() s.Attr { return s.Left(leadLeft(bar.Get())) })).Children(func() {
+			ui.Box().Style(p.Look.Button).Label("サイドバー").Tooltip(func() string {
+				if p.SideOpen() {
+					return "サイドバーを隠す（Ctrl B）"
+				}
+				return "サイドバーを表示（Ctrl B）"
+			}).OnClick(p.ToggleSide).Children(func() { ui.Icon(IcSidebar).Style(s.FontSize(16)) })
+			back, forward := TravelTips()
+			button := func(icon *ui.SVG, tip string, d int) {
+				ui.Box().Style(p.Look.Button).Label(tip).Tooltip(tip).Disabled(func() bool { return !can(d) }).
+					OnClick(func() { travel(d) }).Children(func() { ui.Icon(icon).Style(s.FontSize(16)) })
 			}
-			return "サイドバーを表示（Ctrl B）"
-		}).OnClick(p.ToggleSide).Children(func() { ui.Icon(IcSidebar).Style(s.FontSize(16)) })
-		back, forward := TravelTips()
-		button := func(icon *ui.SVG, tip string, d int) {
-			ui.Box().Style(p.Look.Button).Label(tip).Tooltip(tip).Disabled(func() bool { return !can(d) }).
-				OnClick(func() { travel(d) }).Children(func() { ui.Icon(icon).Style(s.FontSize(16)) })
-		}
-		button(IcChevL, back, -1)
-		button(IcChevR, forward, 1)
+			button(IcChevL, back, -1)
+			button(IcChevR, forward, 1)
+		})
 	})
 }
