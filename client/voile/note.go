@@ -62,7 +62,10 @@ func (a *App) noteBody(it *Item, body *ui.Signal[string], vs *viewerState) *mark
 func (a *App) noteMarkdown(body *ui.Signal[string], open func(dest string), block func(d *parser.Document, i int) bool) *markdown.ViewElement {
 	return markdown.View(func() string { return a.noteShown(body.Get()) }, &markdown.Options{
 		Extensions: parser.Default | noteSyntax,
-		OnLink:     open,
+		OnLink: func(dest string) bool {
+			open(dest)
+			return true
+		},
 		Block:      block,
 		InlineMath: a.inlineMath,
 		Math:       func(tex string) { a.figure(figureMath, func() string { return strings.TrimSpace(tex) }, false) },

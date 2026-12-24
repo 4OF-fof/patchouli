@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/protocol"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -351,7 +352,7 @@ var videoID = regexp.MustCompile(`^[\w-]+$`)
 
 // servePlayer はウィンドウを作る前に呼ぶ。
 func servePlayer() error {
-	return mygo.Protocol.HandleFunc(playerScheme, func(w http.ResponseWriter, r *http.Request) {
+	return protocol.HandleFunc(playerScheme, func(w http.ResponseWriter, r *http.Request) {
 		id := r.URL.Query().Get("v")
 		if !videoID.MatchString(id) {
 			http.NotFound(w, r)
