@@ -12,22 +12,22 @@ import (
 // Palette は配色の元の色。ほかの色はここから Colors が作る。
 type Palette struct {
 	Stage, Side, Paper, Card, Line, Ink, Muted, Accent, Folder, Danger, Ok s.Color
-	Hover, AccentSoft                                                      float32
+	Hover, AccentSoft, TagBg                                               float32
 	Scrim                                                                  s.Color
 }
 
 var (
 	Dark = Palette{
-		Stage: s.Hex("#0a0b0d"), Side: s.Hex("#0d0e10"), Paper: s.Hex("#121316"), Card: s.Hex("#1a1c20"),
-		Line: s.Hex("#22252a"), Ink: s.Hex("#eceef2"), Muted: s.Hex("#8a909b"),
-		Accent: s.Hex("#eceef2"), Folder: s.Hex("#e8a55b"), Danger: s.Oklch(0.69, 0.15, 25), Ok: s.Oklch(0.7, 0.12, 158),
-		Hover: 0.05, AccentSoft: 0.085, Scrim: s.RGBA(4, 5, 7, 0.66),
+		Stage: s.Oklch(0.191, 0, 0), Side: s.Oklch(0.218, 0, 0), Paper: s.Oklch(0.239, 0, 0), Card: s.Oklch(0.269, 0, 0),
+		Line: s.Oklch(0.285, 0, 0), Ink: s.Oklch(0.925, 0, 0), Muted: s.Oklch(0.676, 0, 0),
+		Accent: s.Oklch(0.673, 0.035, 235), Folder: s.Oklch(0.68, 0.075, 54), Danger: s.Oklch(0.69, 0.13, 25), Ok: s.Oklch(0.665, 0.09, 155),
+		Hover: 0.06, AccentSoft: 0.18, TagBg: 0.14, Scrim: s.RGBA(10, 10, 10, 0.62),
 	}
 	Light = Palette{
-		Stage: s.Hex("#eceef1"), Side: s.Hex("#f4f5f7"), Paper: s.Hex("#ffffff"), Card: s.Hex("#f8f9fa"),
-		Line: s.Hex("#e6e8ec"), Ink: s.Hex("#15171c"), Muted: s.Hex("#666c77"),
-		Accent: s.Hex("#15171c"), Folder: s.Hex("#a85d10"), Danger: s.Oklch(0.54, 0.17, 25), Ok: s.Oklch(0.5, 0.12, 158),
-		Hover: 0.045, AccentSoft: 0.07, Scrim: s.RGBA(10, 12, 18, 0.3),
+		Stage: s.Oklch(0.945, 0, 0), Side: s.Oklch(0.965, 0, 0), Paper: s.Oklch(0.99, 0, 0), Card: s.Oklch(0.935, 0, 0),
+		Line: s.Oklch(0.92, 0, 0), Ink: s.Oklch(0.307, 0, 0), Muted: s.Oklch(0.523, 0, 0),
+		Accent: s.Oklch(0.52, 0.045, 235), Folder: s.Oklch(0.529, 0.09, 55), Danger: s.Oklch(0.54, 0.15, 25), Ok: s.Oklch(0.508, 0.11, 155),
+		Hover: 0.05, AccentSoft: 0.12, TagBg: 0.10, Scrim: s.RGBA(0, 0, 0, 0.3),
 	}
 )
 
@@ -56,15 +56,15 @@ var (
 	DangerSoft  = Both(func(p Palette) s.Color { return p.Danger.Alpha(0.12) })
 	Ok          = Both(func(p Palette) s.Color { return p.Ok })
 	Hover       = Both(func(p Palette) s.Color { return p.Ink.Alpha(p.Hover) })
-	Fill        = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.045) })
-	FillStrong  = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.09) })
-	FillHover   = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.13) })
-	Hair        = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.06) })
-	TagBg       = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.03) })
-	TagLine     = Both(func(p Palette) s.Color { return p.Line.MixOklab(p.Ink, 0.12) })
-	TagInk      = Both(func(p Palette) s.Color { return p.Ink.MixOklab(p.Muted, 0.45) })
-	FolderBg    = Both(func(p Palette) s.Color { return p.Folder.Alpha(0.12) })
-	FolderLine  = Both(func(p Palette) s.Color { return p.Folder.MixOklab(p.Paper, 0.6) })
+	Fill        = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.06) })
+	FillStrong  = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.115) })
+	FillHover   = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.17) })
+	Hair        = Both(func(p Palette) s.Color { return p.Ink.Alpha(0.05) })
+	TagBg       = Both(func(p Palette) s.Color { return p.Accent.Alpha(p.TagBg) })
+	TagLine     = Both(func(p Palette) s.Color { return p.Accent.MixOklab(p.Paper, 0.43) })
+	TagInk      = Both(func(p Palette) s.Color { return p.Accent.MixOklab(p.Ink, 0.85) })
+	FolderBg    = Both(func(p Palette) s.Color { return p.Folder.Alpha(p.TagBg) })
+	FolderLine  = Both(func(p Palette) s.Color { return p.Folder.MixOklab(p.Paper, 0.5) })
 	FolderInk   = Both(func(p Palette) s.Color { return p.Folder.MixOklab(p.Ink, 0.64) })
 	Scrim       = Both(func(p Palette) s.Color { return p.Scrim })
 	Overlay     = Both(func(p Palette) s.Color { return p.Stage.Alpha(0.72) })
@@ -83,13 +83,13 @@ func NewTheme(p Palette, base *ui.Theme) *ui.Theme {
 	t.Text = p.Ink
 	t.TextMuted = p.Muted
 	t.Accent = p.Accent
-	t.AccentHover = p.Accent.MixOklab(p.Paper, 0.12)
-	t.AccentPressed = p.Accent.MixOklab(p.Paper, 0.2)
+	t.AccentHover = p.Accent.MixOklab(p.Ink, 0.12)
+	t.AccentPressed = p.Accent.MixOklab(p.Paper, 0.12)
 	t.AccentText = p.Paper
 	t.Danger = p.Danger
 	t.Warning = p.Folder
 	t.Success = p.Ok
-	t.Selection = s.Oklch(0.62, 0.12, 255).Alpha(0.4)
+	t.Selection = p.Accent.Alpha(0.35)
 	t.Focus = p.Accent
 	t.Radius = RMd
 	t.FontSize = FsBody

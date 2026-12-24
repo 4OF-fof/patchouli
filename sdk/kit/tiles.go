@@ -12,8 +12,8 @@ const padTiles = 14
 var (
 	// Face は重なる中身を隠す行の地、FaceOn は選んでいるものの地。どちらも透けない。Well は画像を載せる枠の地
 	Face   = Paper
-	FaceOn = Both(func(p Palette) s.Color { return p.Paper.MixOklab(p.Ink, p.AccentSoft) })
-	Well   = Both(func(p Palette) s.Color { return p.Stage })
+	FaceOn = s.LightDark(s.Hex("#e3eaef"), s.Hex("#2c3236"))
+	Well   = s.LightDark(s.Hex("#e9e9e9"), s.Hex("#191919"))
 
 	HeadLabel = s.Of(s.FontSize(FsControl), s.FontWeight(s.Bold), s.TextColor(Ink))
 	CountMeta = s.Of(s.FontSize(FsMeta), s.TextColor(Muted), s.NoShrink(true), OneLine)
@@ -30,7 +30,7 @@ var (
 	TileMeta  = s.Of(s.FontSize(FsMeta), s.TextColor(Muted), OneLine)
 	CardFace  = s.Of(s.Gap(6), s.Padding(11, 13), s.Radius(RLg), s.MinWidth(0), s.BorderWidth(1), s.BorderColor(Line), s.Cursor(s.CursorPointer),
 		s.Hover(s.BorderColor(LineStrong), s.Background(Hover)), s.Pressed(s.Scale(0.99)), ui.Animate(&ui.Transition{Animation: MoveLift}))
-	CardOn = s.Of(s.Background(FaceOn), s.BorderColor(Faint), s.Hover(s.Background(FaceOn), s.BorderColor(Faint)))
+	CardOn = s.Of(s.Background(FaceOn), s.BorderColor(Accent), s.Hover(s.Background(FaceOn), s.BorderColor(Accent)))
 
 	// ListRows は 1 件を 1 行で出す一覧。行は線だけで区切り、真ん中の端から端まで広げる
 	ListRows = s.Of(s.Margin(0, -padTiles))

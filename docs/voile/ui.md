@@ -81,21 +81,21 @@
 
 ## 配色
 
-面は線で分け、塗りは選んでいるものとホバーだけに使う。色味はフォルダと状態だけに付ける。`s.LightDark` で明暗の両方を持ち、テーマの切り替えに合わせて変わる。
+面は線で分け、塗りは選んでいるものとホバーだけに使う。`s.LightDark` で明暗の両方を持ち、テーマの切り替えに合わせて変わる。
 
 | 名前 | ダーク | ライト | 使う所 |
 | --- | --- | --- | --- |
-| `cStage` | #0a0b0d | #eceef1 | ビューアの地 |
-| `cSide` | #0d0e10 | #f4f5f7 | サイドバー |
-| `cPaper` | #121316 | #ffffff | 一覧・上の帯・右の列 |
-| `cCard` | #1a1c20 | #f8f9fa | カードの地・ポップオーバー |
-| `cLine` | #22252a | #e6e8ec | 区切りの線 |
-| `cInk` | #eceef2 | #15171c | 文字 |
-| `cMuted` | #8a909b | #666c77 | 補足の文字・アイコン |
-| `cAccent` | #eceef2 | #15171c | 選択の枠・主の操作・強調 |
-| `cFolder` | #e8a55b | #a85d10 | フォルダ・警告 |
-| `cDanger` | oklch(0.69 0.15 25) | oklch(0.54 0.17 25) | 失敗・完全に削除 |
-| `cOk` | oklch(0.7 0.12 158) | oklch(0.5 0.12 158) | 成功 |
+| `cStage` | oklch(0.191 0 0) | oklch(0.945 0 0) | ビューアの地 |
+| `cSide` | oklch(0.218 0 0) | oklch(0.965 0 0) | サイドバー |
+| `cPaper` | oklch(0.239 0 0) | oklch(0.99 0 0) | 一覧・上の帯・右の列 |
+| `cCard` | oklch(0.269 0 0) | oklch(0.935 0 0) | カードの地・ポップオーバー |
+| `cLine` | oklch(0.285 0 0) | oklch(0.92 0 0) | 区切りの線 |
+| `cInk` | oklch(0.925 0 0) | oklch(0.307 0 0) | 文字 |
+| `cMuted` | oklch(0.676 0 0) | oklch(0.523 0 0) | 補足の文字・アイコン |
+| `cAccent` | oklch(0.673 0.035 235) | oklch(0.52 0.045 235) | 選択の枠・強調 |
+| `cFolder` | oklch(0.68 0.075 54) | oklch(0.529 0.09 55) | フォルダ |
+| `cDanger` | oklch(0.69 0.13 25) | oklch(0.54 0.15 25) | 失敗・完全に削除 |
+| `cOk` | oklch(0.665 0.09 155) | oklch(0.508 0.11 155) | 成功 |
 
 混ぜた色は次のとおり。割合は Oklab で混ぜる。
 
@@ -104,11 +104,11 @@
 | `cInk2`・`cInk3` | `cInk` に `cMuted` を 28%・70% |
 | `cFaint` | `cMuted` に `cPaper` を 34% |
 | `cLineStrong` | `cLine` に `cInk` を 12% |
-| `cHover` | `cInk` の不透明度 5%（ライトは 4.5%） |
-| `cAccentSoft` | `cAccent` の不透明度 8.5%（ライトは 7%）。選んだ行の地 |
+| `cHover` | `cInk` の不透明度 6%（ライトは 5%） |
+| `cAccentSoft` | `cAccent` の不透明度 18%（ライトは 12%）。選んだ行の地 |
 | `cAccentInk` | `cAccent` に `cInk` を 63%。選んだ行のアイコン |
-| `cTagBg`・`cTagLine`・`cTagInk` | タグの札。地は `cInk` の 3%、線は `cLineStrong` と同じ、文字は `cInk` に `cMuted` を 45% |
-| `cFolderBg`・`cFolderLine`・`cFolderInk` | フォルダの札。地は `cFolder` の 12%、線は `cPaper` を 60%、文字は `cInk` を 64% |
+| `cTagBg`・`cTagLine`・`cTagInk` | タグの札。地は `cAccent` の 14%（ライトは 10%） |
+| `cFolderBg`・`cFolderLine`・`cFolderInk` | フォルダの札。`cFolder` から同じように作る |
 | `cRecess` | `cStage` に `cCard` を 45%。トレイの受け口の受け皿 |
 
 ホバーの地は押せる面に 1 枚だけ付け、`cHover` はその地にだけ使う。

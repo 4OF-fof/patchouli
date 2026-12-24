@@ -104,8 +104,8 @@ var (
 		s.FontSize(FsControl), s.FontWeight(s.Medium), s.TextColor(Ink), s.Background(Transparent), s.Cursor(s.CursorPointer), OneLine,
 		s.Hover(s.Background(FillStrong)), s.Pressed(s.Background(FillHover), s.Scale(0.98)),
 		s.Disabled(s.Background(Transparent), s.Cursor(s.CursorDefault)), FaceMotion)
-	PrimaryButton = s.Of(TextButton, s.Background(Accent), s.BorderColor(Transparent), s.TextColor(Paper), s.FontWeight(s.Bold),
-		s.Hover(s.Background(Accent.MixOklab(Paper, 0.12))), s.Pressed(s.Background(Accent.MixOklab(Paper, 0.2))),
+	PrimaryButton = s.Of(TextButton, s.Background(Accent), s.BorderColor(Transparent), s.TextColor(Stage), s.FontWeight(s.Bold),
+		s.Hover(s.Background(Accent.MixOklab(Ink, 0.12))), s.Pressed(s.Background(Accent)),
 		s.Disabled(s.Background(FillStrong), s.TextColor(Ink)))
 	DangerButton = s.Of(TextButton, s.TextColor(Danger), s.BorderColor(Transparent), s.Background(DangerSoft), s.Hover(s.Background(Danger.Alpha(0.2))), s.Pressed(s.Background(Danger.Alpha(0.2))),
 		s.Disabled(s.Background(DangerSoft)))

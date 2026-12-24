@@ -11,7 +11,7 @@ import (
 
 var (
 	// Label は行の左に置く欄の名前の色
-	Label      = Muted
+	Label      = Both(func(p Palette) s.Color { return p.Ink.MixOklab(p.Muted, 0.625) })
 	FieldLabel = s.Of(s.MinWidth(WLabel), s.NoShrink(true), s.FontSize(FsMeta), s.TextColor(Label), s.LineHeight(22.0/FsMeta), OneLine)
 	AsideHead  = s.Of(s.FontSize(FsControl), s.FontWeight(s.Bold), s.TextColor(Ink), OneLine)
 
@@ -40,7 +40,7 @@ var (
 	BlockArea = s.Of(s.BorderWidth(0), s.Radius(0), s.Background(Transparent), s.Padding(0), s.MinHeight(0), s.Width(s.Fill),
 		s.FontSize(FsControl), s.TextColor(Ink), s.LineHeight(1.6))
 
-	LinkText = s.Of(s.FontSize(FsMeta), s.TextColor(Muted), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.TextColor(Ink)), OneLine)
+	LinkText = s.Of(s.FontSize(FsMeta), s.TextColor(AccentInk), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Hover(s.TextColor(Ink)), OneLine)
 )
 
 // folds は節の開閉。畳んだ節の題名はアプリの設定が持ち、KeepFolds で読み書きの口だけを受け取る。
