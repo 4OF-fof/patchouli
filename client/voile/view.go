@@ -5,6 +5,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -21,16 +22,8 @@ var (
 // theme はウィンドウの配色・ツールチップ・通知の見た目を決める。
 func (a *App) theme(c *ui.Context) {
 	c.SetThemes(lightTheme, darkTheme)
-	ui.Watch(a.appearance.Get, func(v, _ Appearance) {
-		switch v {
-		case AppearanceLight:
-			c.SetTheme(lightTheme)
-		case AppearanceDark:
-			c.SetTheme(darkTheme)
-		default:
-			c.SetTheme(nil)
-		}
-	})
+	// 窓のボタンにも伝わるよう、画面の配色だけでなくアプリの外観として決める
+	ui.Watch(a.appearance.Get, func(v, _ Appearance) { mygo.Theme.SetSource(mygo.ThemeSource(v)) })
 	c.Root().Style(s.Background(cPaper))
 	c.SetTooltipStyle(fadeSwap)
 	toasts()
