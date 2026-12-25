@@ -25,6 +25,8 @@ const (
 	// leap は ← →、hop は J・L で動かす長さ
 	leap = 15 * time.Second
 	hop  = 5 * time.Second
+	// stallAfter は再生中に位置が進まなくなってから、止まったとみなすまでの時間
+	stallAfter = 200 * time.Millisecond
 )
 
 // rates は選べる再生速度。
@@ -81,10 +83,12 @@ type player struct {
 	loop *ui.Signal[bool]
 	// begun は再生が進み始めたか。映像を読めずに音だけが鳴る動画では、映像が出ないまま真になる
 	begun *ui.Signal[bool]
+	// stalled は再生中なのに読み込みを待って止まっているか。Buffering は位置を送ったあと、再生が進んでいても真のままになることがあるので、位置で見分ける
+	stalled *ui.Signal[bool]
 }
 
 func (a *App) newPlayer(p *ui.VideoPlayer) *player {
-	return &player{a: a, p: p, seek: ui.NewSignal(0.0), loop: ui.NewSignal(false), begun: ui.NewSignal(false)}
+	return &player{a: a, p: p, seek: ui.NewSignal(0.0), loop: ui.NewSignal(false), begun: ui.NewSignal(false), stalled: ui.NewSignal(false)}
 }
 
 // follow は共通の音量と速度を合わせ、位置を追う。消音は音量を 0 にして行う。
@@ -97,12 +101,20 @@ func (pl *player) follow() {
 	// 音声では再生中に位置の知らせが来ないので、読みに行く
 	c, rest := ui.Current(), func() {}
 	var tick func()
+	last, since := time.Duration(-1), time.Time{}
 	tick = func() {
-		pl.seek.Set(p.Position().Seconds())
+		at := p.Position()
+		if at != last {
+			last, since = at, time.Now()
+		}
+		pl.stalled.Set(time.Since(since) > stallAfter)
+		pl.seek.Set(at.Seconds())
 		rest = c.After(50*time.Millisecond, tick)
 	}
 	ui.Watch(p.IsPlaying, func(on, _ bool) {
 		rest()
+		last = -1
+		pl.stalled.Set(false)
 		if on {
 			rest = c.After(0, tick)
 		}
@@ -118,13 +130,13 @@ func (pl *player) follow() {
 	})
 }
 
-// loading は映像が出るのを待っているか。再生の途中で読み込みを待っているあいだも含む。
+// loading は映像が出るのを待っているか。再生の途中で読み込みを待って止まっているあいだも含む。
 func (pl *player) loading() bool {
 	p := pl.p
 	if p.Err() != nil {
 		return false
 	}
-	return !p.Ready() && !pl.begun.Get() || p.IsPlaying() && p.Buffering()
+	return !p.Ready() && !pl.begun.Get() || pl.stalled.Get()
 }
 
 func (pl *player) toggle() {
