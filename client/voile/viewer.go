@@ -306,12 +306,12 @@ func (vs *viewerState) fill(stage ui.Element, outer func(int), can func(int) boo
 		}
 		return can(d)
 	}
-	nav := func(d int, side s.Attr, tip, key string, icon *ui.SVG) {
+	nav := func(d int, side s.Attr, tip, key, mediaKey string, icon *ui.SVG) {
 		// 画面いっぱいのページの上ではカーソルの動きが届かず、出し入れできないので置かない
 		ui.Show(func() bool { return has(d) && !(vs.web.Get() != nil && vs.bare()) }, func() {
 			tucked(ui.Box().Style(navSide, vs.hover(), side, s.Top(s.Percent(50)), s.Y(-20)), vs.idle.Get).Tooltip(func() string {
 				if it := vs.shown(); it != nil && plays(it) {
-					return tip
+					return tip + "（" + mediaKey + "）"
 				}
 				return tip + "（" + key + "）"
 			}).
@@ -328,8 +328,8 @@ func (vs *viewerState) fill(stage ui.Element, outer func(int), can func(int) boo
 	})
 	stage.OnPointerMove(vs.moved).Style(s.When(vs.idle.Get, s.Cursor(s.CursorNone))).Children(func() {
 		item()
-		nav(-1, s.Left(16), "前へ", "←", icChevL)
-		nav(1, s.Right(16), "次へ", "→", icChevR)
+		nav(-1, s.Left(16), "前へ", "←", "↑", icChevL)
+		nav(1, s.Right(16), "次へ", "→", "↓", icChevR)
 	})
 }
 
@@ -383,9 +383,9 @@ func (a *App) viewerKey(ev ui.KeyEvent, vs *viewerState) bool {
 	switch ev.Key {
 	case ui.KeyEscape, ui.KeySpace:
 		a.closeViewer()
-	case ui.KeyLeft:
+	case ui.KeyLeft, ui.KeyUp:
 		a.step(-1)
-	case ui.KeyRight:
+	case ui.KeyRight, ui.KeyDown:
 		a.step(1)
 	case ui.KeyEnter:
 		if ev.Mods&ui.Shift == 0 {
@@ -412,10 +412,13 @@ func (vs *viewerState) stopWriting(ev ui.KeyEvent) bool {
 	return true
 }
 
-// held は ← → を押しっぱなしにして送っているあいだ、項目を動きなしで入れ替える。動かすと消えていく項目が何枚も透けて重なる。
+// held は矢印のキーを押しっぱなしにして送っているあいだ、項目を動きなしで入れ替える。動かすと消えていく項目が何枚も透けて重なる。
 func (vs *viewerState) held(ev ui.KeyEvent) {
-	if ev.Repeat && (ev.Key == ui.KeyLeft || ev.Key == ui.KeyRight) {
-		vs.ctx.DisableAnimations()
+	switch ev.Key {
+	case ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown:
+		if ev.Repeat {
+			vs.ctx.DisableAnimations()
+		}
 	}
 }
 

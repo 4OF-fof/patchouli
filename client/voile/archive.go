@@ -416,9 +416,9 @@ func (ar *archive) key(ev ui.KeyEvent) bool {
 		return ar.back()
 	case ui.KeySpace:
 		return at.open != nil && ar.back()
-	case ui.KeyLeft:
+	case ui.KeyLeft, ui.KeyUp:
 		return ar.step(-1)
-	case ui.KeyRight:
+	case ui.KeyRight, ui.KeyDown:
 		return ar.step(1)
 	case ui.KeyEnter:
 		if at.box.state.Peek().phase == arcLocked {

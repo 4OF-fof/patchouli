@@ -210,9 +210,9 @@ func (w *viewerWindow) key(ev ui.KeyEvent) bool {
 	switch ev.Key {
 	case ui.KeyEscape:
 		w.win.Close()
-	case ui.KeyLeft:
+	case ui.KeyLeft, ui.KeyUp:
 		w.step(-1)
-	case ui.KeyRight:
+	case ui.KeyRight, ui.KeyDown:
 		w.step(1)
 	default:
 		return false

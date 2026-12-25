@@ -68,7 +68,9 @@ func (h *noteHost) toggle(it *Item) {
 		h.a.fail("再生に失敗しました", err)
 		return
 	}
-	h.plays.Set(append(slices.Clone(h.plays.Peek()), notePlay{it, h.a.newPlayer(v)}))
+	pl := h.a.newPlayer(v)
+	pl.open = func() (*ui.VideoPlayer, error) { return h.a.openMedia(it) }
+	h.plays.Set(append(slices.Clone(h.plays.Peek()), notePlay{it, pl}))
 }
 
 // medium は動画か音声の埋め込み。下に名前を添える。クリックしたあとは再生のキーを受ける。pressed は再生の操作のほかを押したとき。
@@ -112,9 +114,10 @@ func (h *noteHost) video(it *Item, dest string, pressed func(ui.PointerEvent)) {
 	a := h.a
 	h.medium(it, dest, pressed, func(at func() *player, press func()) {
 		over := ui.NewSignal(false)
-		ui.Box().Style(s.Width(s.Fill), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard), s.Dynamic(func() s.Attr {
+		box := ui.Box().Style(s.Width(s.Fill), s.Radius(rMd), s.Overflow(s.Clip), s.Background(cCard), s.Dynamic(func() s.Attr {
 			return s.AspectRatio(h.videoRatio(it))
-		})).OnHover(over.Set).Children(func() {
+		})).OnHover(over.Set)
+		box.Children(func() {
 			ui.Box().Style(absFill).Children(func() { a.thumbPic(it, noteWide, nil, false, func() { a.tile(it) }) })
 			ui.DynamicOn(at, func(pl *player) {
 				if pl == nil {
@@ -124,6 +127,7 @@ func (h *noteHost) video(it *Item, dest string, pressed func(ui.PointerEvent)) {
 					return
 				}
 				ui.Video(pl.p).Fit(ui.Contain).Style(absFill).OnClick(press)
+				waitMark(pl.loading)
 				ui.Row().Style(floatPlayer, rowC, s.Gap(10), s.Position(s.Absolute), s.Left(8), s.Right(8), s.Bottom(8),
 					ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true}), s.Dynamic(func() s.Attr {
 						if pl.p.IsPlaying() && !over.Get() {
@@ -132,7 +136,8 @@ func (h *noteHost) video(it *Item, dest string, pressed func(ui.PointerEvent)) {
 						return s.Opacity(1)
 					})).Children(func() {
 					playButton(pl.p.IsPlaying, pl.toggle, 30)
-					pl.seekLine(h.vs.hold)
+					// 映像の枠で切り抜くので、上にはみ出さない高さまでにする
+					pl.seekLine(h.vs.hold, func() float32 { return min(hPeek, box.Size().Get().Height-100) })
 					a.volumeControl(h.vs.hold)
 				})
 			})

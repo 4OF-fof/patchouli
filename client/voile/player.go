@@ -27,8 +27,10 @@ const (
 	hop  = 5 * time.Second
 )
 
-// rates はボタンを押すたびに切り替わる再生速度。
-var rates = []float64{1, 1.5, 2, 0.5}
+// rates は選べる再生速度。
+var rates = []float64{0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2}
+
+func rateText(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) + "×" }
 
 // Playback は動画と音声で共通の音量・消音・再生速度。
 type Playback struct {
@@ -71,14 +73,18 @@ func (a *App) toggleMuted() { a.setPlayback(func(p *Playback) { p.Muted = !p.Mut
 
 // player は出している動画か音声。
 type player struct {
-	a    *App
+	a *App
+	// open は同じファイルを、再生位置のプレビューのためにもう 1 つ開く
+	open func() (*ui.VideoPlayer, error)
 	p    *ui.VideoPlayer
 	seek *ui.Signal[float64]
 	loop *ui.Signal[bool]
+	// begun は再生が進み始めたか。映像を読めずに音だけが鳴る動画では、映像が出ないまま真になる
+	begun *ui.Signal[bool]
 }
 
 func (a *App) newPlayer(p *ui.VideoPlayer) *player {
-	return &player{a: a, p: p, seek: ui.NewSignal(0.0), loop: ui.NewSignal(false)}
+	return &player{a: a, p: p, seek: ui.NewSignal(0.0), loop: ui.NewSignal(false), begun: ui.NewSignal(false)}
 }
 
 // follow は共通の音量と速度を合わせ、位置を追う。消音は音量を 0 にして行う。
@@ -102,20 +108,30 @@ func (pl *player) follow() {
 		}
 	})
 	ui.OnCleanup(func() { rest() })
-	ui.Watch(pl.seek.Get, func(v, _ float64) {
+	ui.Watch(pl.seek.Get, func(v, was float64) {
+		if was > 0 && v > was {
+			pl.begun.Set(true)
+		}
 		if math.Abs(v-p.Position().Seconds()) > 0.3 {
 			p.Seek(time.Duration(v * float64(time.Second)))
 		}
 	})
 }
 
-func (pl *player) toggle() { togglePlay(pl.p) }
+// loading は映像が出るのを待っているか。再生の途中で読み込みを待っているあいだも含む。
+func (pl *player) loading() bool {
+	p := pl.p
+	if p.Err() != nil {
+		return false
+	}
+	return !p.Ready() && !pl.begun.Get() || p.IsPlaying() && p.Buffering()
+}
 
-func togglePlay(p *ui.VideoPlayer) {
-	if p.Playing() {
-		p.Pause()
+func (pl *player) toggle() {
+	if pl.p.Playing() {
+		pl.p.Pause()
 	} else {
-		p.Play()
+		pl.p.Play()
 	}
 }
 
@@ -192,11 +208,11 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 	if audio {
 		hBar += hWave + 12
 	}
-	shown := ui.NewSignal[*ui.VideoPlayer](nil)
+	shown := ui.NewSignal[*player](nil)
 	// shape は映像の縦横比。映像が出るまでと音声では 0
 	shape := func() float32 {
-		if p := shown.Get(); p != nil && !audio && p.Ready() {
-			return shapeOf(p.Size())
+		if pl := shown.Get(); pl != nil && !audio && pl.p.Ready() {
+			return shapeOf(pl.p.Size())
 		}
 		return 0
 	}
@@ -229,29 +245,35 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 		if vs == a.main {
 			startAt(p, a.hitTime(it.ID))
 		}
-		shown.Set(p)
+		pl := a.newPlayer(p)
+		pl.open = func() (*ui.VideoPlayer, error) { return a.openMedia(it) }
+		shown.Set(pl)
 	})
 	ui.OnCleanup(func() {
 		cancel()
-		if p := shown.Peek(); p != nil {
-			p.Close()
+		if pl := shown.Peek(); pl != nil {
+			pl.p.Close()
 		}
 	})
 	a.mediaBox(it, vs, frame, nil, func() {
 		r := ui.Untrack(frame)
 		a.thumbPic(it, max(r.W, r.H), nil, false, func() { a.tile(it) })
-		ui.DynamicOn(shown.Get, func(p *ui.VideoPlayer) {
+		ui.DynamicOn(shown.Get, func(pl *player) {
 			switch {
-			case p == nil:
+			case pl == nil:
 			case audio:
-				soundOnly(p)
+				soundOnly(pl.p)
 			default:
+				p := pl.p
 				// 縦横比の端数の違いで空いた隙間から、下のサムネイルの端が帯のように見えないようにする
 				v := ui.Video(p)
 				ui.Watch(func() ui.Fit { frame(); return fitFrame(frame, shape()) }, func(f, _ ui.Fit) { v.Fit(f) })
-				v.Style(absFill, s.When(p.Ready, s.Background(cStage))).OnClick(func() { togglePlay(p) })
+				v.Style(absFill, s.When(p.Ready, s.Background(cStage))).OnClick(pl.toggle)
 			}
 		})
+		if !audio {
+			waitMark(func() bool { pl := shown.Get(); return pl != nil && pl.loading() })
+		}
 	})
 	var wave func() []byte
 	if audio {
@@ -265,19 +287,18 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 		return s.Of(s.Left(pad.x), s.Right(pad.x), s.Bottom(pad.bottom))
 	})).Children(func() {
 		problem := func() string {
-			if p := shown.Get(); p != nil && p.Err() != nil {
-				return p.Err().Error()
+			if pl := shown.Get(); pl != nil && pl.p.Err() != nil {
+				return pl.p.Err().Error()
 			}
 			return failed.Get()
 		}
 		ui.Show(func() bool { return problem() != "" }, func() {
 			ui.Text(func() string { return "再生に失敗しました：" + problem() }).Style(stateBody, fadeSwap)
 		}, func() {
-			ui.DynamicOn(shown.Get, func(p *ui.VideoPlayer) {
-				if p == nil {
+			ui.DynamicOn(shown.Get, func(pl *player) {
+				if pl == nil {
 					return
 				}
-				pl := a.newPlayer(p)
 				pl.follow()
 				vs.player = pl
 				ui.OnCleanup(func() {
@@ -291,7 +312,7 @@ func (a *App) playerView(it *Item, vs *viewerState) {
 					}
 					bar := ui.Row().Style(rowC, s.Gap(12), s.Width(s.Fill), s.Height(hTransport), s.NoShrink(true))
 					if !audio {
-						hidden := func() bool { return over() && vs.idle.Get() && p.IsPlaying() }
+						hidden := func() bool { return over() && vs.idle.Get() && pl.p.IsPlaying() }
 						tucked(bar, hidden).Style(ui.Animate(&ui.Transition{Animation: fadeQuick, Opacity: true, Colors: true}), s.Dynamic(func() s.Attr {
 							switch {
 							case !over():
@@ -325,17 +346,11 @@ func (pl *player) transport(vs *viewerState, audio bool) {
 		ui.Text(pl.time).Style(crumbText, s.NoShrink(true))
 		ui.Spacer()
 	} else {
-		pl.seekLine(vs.hold)
+		pl.seekLine(vs.hold, func() float32 { return hPeek })
 	}
 	ui.Row().Style(rowC, s.Gap(4), s.NoShrink(true)).Children(func() {
 		pl.a.volumeControl(vs.hold)
-		ui.Row().Style(center, s.Height(28), s.MinWidth(40), s.Padding(0, 4), s.Radius(rMd), s.FontSize(fsMeta), s.TextColor(cInk), pressFace,
-			s.When(func() bool { return pl.a.playback.Get().Rate != 1 }, s.TextColor(cAccentInk))).
-			Label("再生速度").Tooltip("再生速度を切り替え").OnClick(func() {
-			pl.a.setPlayback(func(v *Playback) { v.Rate = rates[(slices.Index(rates, v.Rate)+1)%len(rates)] })
-		}).Children(func() {
-			ui.Text(func() string { return strconv.FormatFloat(pl.a.playback.Get().Rate, 'f', -1, 64) + "×" }).ContentTransition(swapText)
-		})
+		pl.a.rateButton(vs)
 		ui.Box().Style(iconButton, s.Width(28), s.Height(28), s.When(pl.loop.Get, iconButtonOn)).Label("繰り返し再生").Tooltip("繰り返し再生").
 			Checked(pl.loop).OnClick(func() { pl.loop.Set(!pl.loop.Peek()) }).Children(func() { ui.Icon(icRepeat).Style(s.FontSize(16)) })
 		if !audio {
@@ -344,13 +359,31 @@ func (pl *player) transport(vs *viewerState, audio bool) {
 	})
 }
 
-// seekLine は動画の今の位置・スライダー・長さ。hold はスライダーをつかんだときと離したとき。
-func (pl *player) seekLine(hold func(bool)) {
-	ui.Text(pl.now).Style(crumbText, s.NoShrink(true))
-	ui.Dynamic(func() {
-		ui.Slider(pl.seek, 0, pl.length()).Label("再生位置").Style(s.Grow(1), s.MinWidth(0)).OnPress(hold).OnKey(pl.key)
+// rateButton は再生速度を選ぶボタン。メニューを開いているあいだは操作の帯を隠さず、帯を隠すときはメニューも閉じる。
+func (a *App) rateButton(vs *viewerState) {
+	rate := func() float64 { return a.playback.Get().Rate }
+	btn := ui.Row().Style(rowC, s.Gap(2), s.Height(28), s.Padding(0, 6), s.Radius(rMd), s.FontSize(fsMeta), s.TextColor(cInk), pressFace,
+		s.When(func() bool { return rate() != 1 }, s.TextColor(cAccentInk))).
+		Label(func() string { return "再生速度：" + rateText(rate()) }).Tooltip("再生速度")
+	open := dropMenu(btn, ui.SideTop, s.End, func(m *ui.Menu) {
+		for _, v := range rates {
+			m.Item(rateText(v)).Radio(a.playback.Peek().Rate == v).OnClick(func() { a.setPlayback(func(p *Playback) { p.Rate = v }) })
+		}
 	})
-	ui.Text(func() string { return clock(pl.p.Duration()) }).Style(crumbText, s.NoShrink(true))
+	ui.Watch(open.Get, func(on, was bool) {
+		if on != was {
+			vs.hold(on)
+		}
+	})
+	ui.Watch(vs.idle.Get, func(idle, _ bool) {
+		if idle {
+			open.Set(false)
+		}
+	})
+	btn.Style(s.When(open.Get, s.Background(cHover))).Children(func() {
+		ui.Text(func() string { return rateText(rate()) }).ContentTransition(swapText)
+		ui.Icon(icChevD).Style(s.FontSize(11), s.NoShrink(true))
+	})
 }
 
 // playButton は再生と一時停止のボタン。on は再生しているか。
