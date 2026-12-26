@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"container/list"
 	"context"
 	"fmt"
+	"image"
 	"io"
 	"net/http"
 	"os"
@@ -40,7 +42,7 @@ type bitmapCache struct {
 	drawn map[string]ui.Size
 }
 
-// picKey は画像の読み元と、読む大きさ。長い辺を side 以下にする。
+// picKey は画像の読み元と、読む大きさ。長い辺が side を下回らない範囲で縮める（decodeNear）。
 type picKey struct {
 	src  string
 	side int
@@ -112,7 +114,7 @@ func (c *bitmapCache) touch(key picKey) *ui.Bitmap {
 	return nil
 }
 
-// Load は src を長い辺が side 以下の画像にする。すでにあればそれを返して done は呼ばない。
+// Load は src を長い辺が side くらいの画像にする。すでにあればそれを返して done は呼ばない。
 // なければ nil を返し、読み終えたら post で主スレッドに戻して done に渡す。失敗したら nil を渡す。
 // done をその場で呼ばないので、描画の途中から呼んでも signal を書かない。
 func (c *bitmapCache) Load(src string, side int, post func(func()), done func(*ui.Bitmap)) *ui.Bitmap {
@@ -276,13 +278,25 @@ func (a *App) readSource(src string) ([]byte, error) {
 	return io.ReadAll(res.Body)
 }
 
-// decode は src を長い辺が side 以下の画像にする。SVG は拡大しても粗くならないので、いつも side まで広げて描く。
+// decodeNear は data を、長い辺が side を下回らない範囲で縮めて読む。side より大きいまま返すことがあり、残りは描くときに縮める。
+// ui.DecodeBitmapScaled は 1 画素に元の画素を整数個ずつ平均するので、1.2 倍のような半端な縮小では線が段になる。割り切れる縮小だけを任せる。
+func decodeNear(data []byte, side int) (*ui.Bitmap, error) {
+	if c, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
+		if long := max(c.Width, c.Height); long > side {
+			k := long / side
+			side = (long + k - 1) / k
+		}
+	}
+	return ui.DecodeBitmapScaled(data, side)
+}
+
+// decode は src を長い辺が side くらいの画像にする。SVG は拡大しても粗くならないので、いつも side まで広げて描く。
 func (c *bitmapCache) decode(src string, side int) (b *ui.Bitmap) {
 	data, err := c.read(src)
 	if err != nil {
 		return nil
 	}
-	if b, err := ui.DecodeBitmapScaled(data, side); err == nil {
+	if b, err := decodeNear(data, side); err == nil {
 		return b
 	}
 	// SVG の中身は利用者のファイルなので、描く部品が落ちてもこの画像を出さないだけにする

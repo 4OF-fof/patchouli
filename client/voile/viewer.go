@@ -577,9 +577,11 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 		}
 		return a.wholeKey(it, vs, seen.Get())
 	})
+	// whole は元の画像を出したか。サムネイルのほうが細かくても元の画像に替え、そのあとは細かいものにだけ替える
+	whole := false
 	if f := file.Peek(); f.src != "" {
 		if b := a.thumbs.Get(f.src, f.side); b != nil {
-			first = b
+			first, whole = b, true
 		}
 	}
 	pics := newPictures(vs.ctx, first)
@@ -593,14 +595,29 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 	})
 	ui.Watch(thumb.Get, func(src, _ string) {
 		if src != "" && pics.last() == nil {
-			pics.sharper(a.thumbs.LoadWhile(staying, picKey{src, thumbSides[len(thumbSides)-1]}, a.post, pics.sharper))
+			rough := func(b *ui.Bitmap) {
+				if !whole {
+					pics.sharper(b)
+				}
+			}
+			rough(a.thumbs.LoadWhile(staying, picKey{src, thumbSides[len(thumbSides)-1]}, a.post, rough))
 		}
 	})
+	put := func(b *ui.Bitmap) {
+		switch {
+		case b == nil:
+		case whole:
+			pics.sharper(b)
+		default:
+			whole = true
+			pics.add(b)
+		}
+	}
 	landed := ui.NewSignal(false)
 	var held *ui.Bitmap
 	ui.OnCleanup(vs.ctx.After(landing, func() {
 		landed.Set(true)
-		pics.sharper(held)
+		put(held)
 	}))
 	show := func(b *ui.Bitmap) {
 		if b != nil && it.Entry != nil {
@@ -610,7 +627,7 @@ func (a *App) imageView(it *Item, vs *viewerState, stage ui.Element) {
 			held = b
 			return
 		}
-		pics.sharper(b)
+		put(b)
 	}
 	failed := ui.NewSignal(false)
 	ui.Watch(file.Get, func(f, was picKey) {

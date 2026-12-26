@@ -125,7 +125,7 @@ func (a *App) noteImage(dest string) (ui.ImageSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b, err := ui.DecodeBitmapScaled(data, noteImageSide); err == nil {
+	if b, err := decodeNear(data, noteImageSide); err == nil {
 		return b, nil
 	}
 	return ui.DecodeImage(data)
