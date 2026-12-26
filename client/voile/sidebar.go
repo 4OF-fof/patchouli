@@ -18,7 +18,7 @@ var (
 	sideRowOn = s.Of(chosenFace, s.TextColor(cInk))
 	sideIcon  = s.Of(s.FontSize(15), s.TextColor(cMuted), s.NoShrink(true))
 	sideCount = s.Of(s.FontSize(fsTiny), s.TextColor(cMuted), s.NoShrink(true))
-	sideHead  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(4), s.Padding(0, 8, 0, 16), s.Margin(8, 0, 0),
+	sideHead  = s.Of(rowC, s.Height(hSideRow), s.NoShrink(true), s.Gap(4), s.Padding(0, 0, 0, 8), s.Margin(8, 8, 0), s.Radius(rMd),
 		s.FontSize(fsTiny), s.FontWeight(s.Bold), s.TextColor(cMuted), s.LetterSpacing(0.4))
 	libSwitch  = s.Of(sideRow, s.Height(32), s.Margin(0), s.Grow(1), s.MinWidth(0), s.TextColor(cInk), s.FontWeight(s.Medium))
 	headButton = s.Of(s.Width(22), s.Height(22), s.Margin(0, 0, 0, 2), s.Radius(rSm), center, s.NoShrink(true), s.TextColor(cMuted), pressFace)
@@ -127,7 +127,7 @@ func (a *App) places(l *Lib) {
 	}
 	ui.Show(func() bool { return l.Loaded.Get() && !l.Info.Get().Locked }, func() {
 		ui.Column().Style(fadeSwap).Children(func() {
-			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceAll}, icGrid, "すべて", l.Count.Get)
+			a.rootDrop(a.placeRow(l, Where{Lib: l.ID, Kind: PlaceAll}, icGrid, "すべて", l.Count.Get), l)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceUnsorted}, icInbox, "未整理", l.Unsorted.Get)
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceRecent}, icClock, "最近", func() int { return 0 })
 			a.placeRow(l, Where{Lib: l.ID, Kind: PlaceTags}, icTag, "すべてのタグ", func() int { return topTagCount(l.Tags.Get()) })
@@ -162,13 +162,21 @@ func (a *App) folderSection(l *Lib) {
 			open.reveal(append(index.Peek().outer(w.ID), w.ID))
 		}
 	})
-	a.sectionHead("フォルダ", shown, func() {
+	head := a.sectionHead("フォルダ", shown, func() {
 		ui.Box().Style(headButton).Label("フォルダを作成").Tooltip("フォルダを作成").OnClick(func() { a.askNewFolder(l.ID, "") }).
 			Children(func() { ui.Icon(icPlus).Style(s.FontSize(13)) })
 	})
+	a.rootDrop(head, l)
 	ui.Show(shown, func() {
 		ui.Column().Style(foldIn).Children(func() { a.folderRows(l, index, open, "", 0) })
 	})
+}
+
+// rootDrop は el にドロップしたものを、l の直下（フォルダなし）へ移す。
+func (a *App) rootDrop(el ui.Element, l *Lib) {
+	over := ui.NewSignal(false)
+	el.Style(s.When(over, dropRow))
+	a.folderDrop(el, l.ID, "", over)
 }
 
 // keepSideOpen は lib のサイドバーで開いているフォルダを state.SideOpen に覚える。もうないフォルダは外す。
@@ -281,8 +289,8 @@ var dropRow = s.Of(chosenFace, s.TextColor(cAccentInk), s.BorderWidth(1), s.Bord
 func sideFold(lib, title string) string { return "side/" + lib + "/" + title }
 
 // sectionHead は段の見出し。押すと段を開閉する。tools は見出しの右に置くボタン。
-func (a *App) sectionHead(title string, shown *ui.Signal[bool], tools ...func()) {
-	ui.Row().Style(sideHead, s.Cursor(s.CursorPointer)).OnClick(func() { shown.Set(!shown.Peek()) }).Children(func() {
+func (a *App) sectionHead(title string, shown *ui.Signal[bool], tools ...func()) ui.Element {
+	return ui.Row().Style(sideHead, s.Cursor(s.CursorPointer)).OnClick(func() { shown.Set(!shown.Peek()) }).Children(func() {
 		ui.Text(title).Style(s.Grow(1))
 		ui.Box().Style(twisty, s.Opacity(0), s.GroupHover(s.Opacity(1)), s.When(shown.Get, s.Rotate(90))).Children(func() { ui.Icon(icChevR) })
 		for _, tool := range tools {
