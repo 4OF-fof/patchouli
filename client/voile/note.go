@@ -8,6 +8,8 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	s "github.com/egoist/mygo/style"
+
+	"github.com/4OF-fof/patchouli/sdk/kit"
 )
 
 // noteScheme はノートの中の項目へのリンクと埋め込み（[名前](patchouli:ID)、![名前](patchouli:ID?大きさ)）のスキーム。
@@ -125,7 +127,7 @@ func (a *App) noteImage(dest string) (ui.ImageSource, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b, err := decodeNear(data, noteImageSide); err == nil {
+	if b, err := kit.DecodeNear(data, noteImageSide); err == nil {
 		return b, nil
 	}
 	return ui.DecodeImage(data)
