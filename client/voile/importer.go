@@ -33,33 +33,44 @@ func (a *App) dropArea(el ui.Element) {
 		w := a.where.Peek()
 		return w.Lib != "" && w.Kind != PlaceTrash && w.Kind != PlaceClassify && a.phase.Peek() == PhaseReady && a.dragging == nil
 	}
-	pick := func(at ui.Point) {
-		if a.where.Peek().Kind != PlaceFolder {
-			zone.Set(zoneHere)
-			return
+	var last ui.Point
+	aim := func(at ui.Point) {
+		last = at
+		z := zoneHere
+		if b := el.Bounds(); a.where.Peek().Kind == PlaceFolder && at.Y > b.Y+b.H-max(b.H*0.28, 96) {
+			z = zoneLoose
 		}
-		b := el.Bounds()
-		if at.Y > b.Y+b.H-max(b.H*0.28, 96) {
-			zone.Set(zoneLoose)
-		} else {
-			zone.Set(zoneHere)
-		}
+		zone.Set(z)
+		a.dropInto.Set(a.folderNear(at))
 	}
-	el.OnFileDragOver(func(on bool) { over.Set(on && accepts()) }).
-		OnFileDragMove(pick).
-		OnFileDrop(func(files []string) {
-			z := zone.Peek()
+	el.OnFileDragOver(func(on bool) {
+		if !on {
 			over.Set(false)
+			a.dropInto.Set("")
+		}
+	}).
+		OnFileDragMove(func(at ui.Point) {
+			if accepts() {
+				aim(at)
+				over.Set(true)
+			}
+		}).
+		OnFileDrop(func(files []string) {
 			if !accepts() {
 				return
 			}
+			// 端で送られているあいだは位置の知らせが来ないので、落としたときのカードの並びで決め直す
+			aim(last)
 			lib, folder := a.importPlace()
-			if z == zoneLoose {
+			if into := a.dropInto.Peek(); into != "" {
+				folder = into
+			} else if zone.Peek() == zoneLoose {
 				folder = ""
 			}
+			a.dropInto.Set("")
 			a.importPaths(lib, folder, files)
 		})
-	ui.Show(over, func() {
+	ui.Show(func() bool { return over.Get() && a.dropInto.Get() == "" }, func() {
 		ui.Column().Style(a.paneOver(), dropLayer).IgnoreInput(true).Children(func() {
 			w := a.where.Peek()
 			if w.Kind == PlaceFolder {
@@ -82,6 +93,20 @@ func (a *App) dropArea(el ui.Element) {
 			})
 		})
 	})
+}
+
+// folderNear は at（ウィンドウの座標）にあるフォルダのカード。カードの間の隙間は、近いほうのカードに含める。
+func (a *App) folderNear(at ui.Point) string {
+	for id, el := range a.folderEls {
+		if !el.Valid() {
+			continue
+		}
+		b := el.Bounds()
+		if at.X >= b.X-cardGapX/2 && at.X <= b.X+b.W+cardGapX/2 && at.Y >= b.Y-cardGapY/2 && at.Y <= b.Y+b.H+cardGapY/2 {
+			return id
+		}
+	}
+	return ""
 }
 
 // folderDrag はドラッグしているフォルダ。

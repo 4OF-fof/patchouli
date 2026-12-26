@@ -110,7 +110,7 @@ func (a *App) folderCardView(of gridOf, c folderCard, ask func(*Item)) ui.Elemen
 		dragFolder(card, l, c.F.ID)
 	}
 	card.Children(func() {
-		a.cover(c.Covers, ask).Style(s.When(over, cardDrop))
+		a.cover(c.Covers, ask).Style(s.When(func() bool { return over.Get() || a.dropInto.Get() == c.F.ID }, cardDrop))
 		ui.Row().Style(rowC, s.Gap(6), s.MinWidth(0)).Children(func() {
 			ui.Text(c.F.Name).Style(cardName)
 			ui.Spacer()

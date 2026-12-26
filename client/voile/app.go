@@ -418,6 +418,10 @@ type App struct {
 	viewerEl ui.Element
 	searchEl *ui.TextInputElement
 	cellEls  map[string]ui.Element
+	// folderEls は一覧に出ているフォルダのカード
+	folderEls map[string]ui.Element
+	// dropInto はファイルをカードの間の隙間に重ねているときの、落とすと入るフォルダ
+	dropInto *ui.Signal[string]
 
 	undos []undoStep
 	dlg   *dialogs
@@ -487,6 +491,7 @@ func newApp() *App {
 		scrollTo:      func(string) {},
 		scrollBy:      func(float32) bool { return false },
 		cellEls:       map[string]ui.Element{},
+		dropInto:      ui.NewSignal(""),
 		passwords:     map[passwordKey]string{},
 		dlg:           newDialogs(),
 		opened:        map[string]picks{},

@@ -259,6 +259,7 @@ func (a *App) grid(of gridOf, live func() bool) {
 
 	ask, lift := a.thumbAsker(), a.lifter()
 	folders := map[string]ui.Element{}
+	a.folderEls = folders
 
 	box := ui.NewSignal(ui.Rect{})
 	var start ui.Point
