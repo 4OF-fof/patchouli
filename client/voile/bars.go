@@ -340,7 +340,7 @@ func (a *App) nestButton() {
 		}
 		return "フォルダを展開"
 	}
-	ui.Box().Style(iconButton).Label(label).Tooltip(label).
+	ui.Box().Style(iconButton, s.When(func() bool { return a.canNest() && a.flat.Get() }, iconButtonOn)).Label(label).Tooltip(label).
 		Disabled(func() bool { return !a.canNest() }).
 		OnClick(func() {
 			a.flat.Set(!a.flat.Peek())
