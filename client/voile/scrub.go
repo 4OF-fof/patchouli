@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -12,8 +13,8 @@ const (
 	// wPeek と hPeek は再生位置のプレビューの映像を収める大きさ
 	wPeek = 208
 	hPeek = 156
-	// peekEvery はカーソルを動かしているあいだ、プレビューを送る間隔
-	peekEvery = 80 * time.Millisecond
+	// peekOff は今の位置とこれより離れた映像をプレビューに出さない秒数
+	peekOff = 0.5
 	// sliderKnob は ui.Slider のつまみの幅。つまみの中心は、両端からこの半分だけ内側を動く
 	sliderKnob = 20
 	// waitDelay は読み込み中の印を出すまでの時間。すぐに終わる読み込みで点滅させない
@@ -52,18 +53,19 @@ type still struct {
 	ctx  *ui.Context
 	open func() (*ui.VideoPlayer, error)
 	p    *ui.Signal[*ui.VideoPlayer]
-	// live ははじめに送った位置の映像が出たか。それまでは先頭の映像なので見せない
-	live   *ui.Signal[bool]
+	// shown は出ている映像の位置（秒）。まだなければ負
+	shown  *ui.Signal[float64]
 	failed *ui.Signal[bool]
 	// at は出したい位置、sent は最後に送った位置（秒）
 	at, sent float64
 	ready    bool
-	resting  bool
-	rest     func()
+	// busy は送った位置の映像が届くのを待っているか。届く前に送り直すと、動かしているあいだ何も届かなくなる
+	busy bool
+	rest func()
 }
 
 func newStill(open func() (*ui.VideoPlayer, error)) *still {
-	st := &still{ctx: ui.Current(), open: open, p: ui.NewSignal[*ui.VideoPlayer](nil), live: ui.NewSignal(false), failed: ui.NewSignal(false),
+	st := &still{ctx: ui.Current(), open: open, p: ui.NewSignal[*ui.VideoPlayer](nil), shown: ui.NewSignal(-1.0), failed: ui.NewSignal(false),
 		sent: -1, rest: func() {}}
 	ui.Watch(func() bool { p := st.p.Get(); return p != nil && p.Ready() }, func(ready, _ bool) {
 		st.ready = ready
@@ -99,16 +101,44 @@ func (st *still) to(at float64) {
 }
 
 func (st *still) send() {
-	if !st.ready || st.resting || st.at == st.sent {
+	if !st.ready || st.busy || st.at == st.sent {
 		return
 	}
-	st.sent, st.resting = st.at, true
+	st.sent, st.busy = st.at, true
 	st.p.Peek().Seek(time.Duration(st.at * float64(time.Second)))
-	st.rest = st.ctx.After(peekEvery, func() {
-		st.resting = false
-		st.live.Set(true)
+	const frame = 16 * time.Millisecond
+	begun, settled := time.Now(), 0
+	var wait func()
+	wait = func() {
+		switch {
+		case !seeking(st.p.Peek()):
+			settled++
+		case st.at != st.sent && time.Since(begun) > 3*time.Second:
+			st.busy = false
+			st.send()
+			return
+		default:
+			settled = 0
+		}
+		// 用意ができた映像は、次のコマで画面に移る
+		if settled < 3 {
+			st.rest = st.ctx.After(frame, wait)
+			return
+		}
+		st.busy = false
+		st.shown.Set(st.sent)
 		st.send()
-	})
+	}
+	st.rest = st.ctx.After(frame, wait)
+}
+
+// hide はプレビューを隠したとき。隠しているあいだは映像が移らないので、待つのをやめて次に送り直す。
+func (st *still) hide() {
+	st.rest()
+	if st.busy {
+		st.busy, st.sent = false, -1
+		st.shown.Set(-1)
+	}
 }
 
 // seekLine は動画の今の位置・スライダー・長さ。スライダーにカーソルを合わせると、その位置の映像と時刻を上に出す。
@@ -142,6 +172,8 @@ func (pl *player) seekLine(hold func(bool), most func() float32) {
 		on := func() bool { return (over.Get() || held.Get()) && pl.p.Duration() > 0 }
 		ui.Show(on, func() {
 			ui.Watch(spot, func(at, _ float64) { st.to(at) })
+			ui.OnCleanup(st.hide)
+			fits := func() bool { return st.shown.Get() >= 0 && math.Abs(st.shown.Get()-spot()) <= peekOff }
 			size := func() ui.Size {
 				_, _, w, h := fitIn(ui.Size{Width: wPeek, Height: max(most(), 1)}, cmp.Or(shapeOf(pl.p.Size()), 16.0/9))
 				return ui.Size{Width: w, Height: h}
@@ -161,10 +193,10 @@ func (pl *player) seekLine(hold func(bool), most func() float32) {
 					})).Children(func() {
 						ui.DynamicOn(st.p.Get, func(p *ui.VideoPlayer) {
 							if p != nil {
-								ui.Video(p).Fit(ui.Contain).Style(absFill, s.When(func() bool { return !st.live.Get() }, s.Opacity(0)))
+								ui.Video(p).Fit(ui.Contain).Style(absFill, s.When(func() bool { return !fits() }, s.Opacity(0)))
 							}
 						})
-						waitMark(func() bool { return !st.live.Get() })
+						waitMark(func() bool { return !fits() })
 					})
 				})
 				ui.Text(func() string { return clock(time.Duration(spot() * float64(time.Second))) })
