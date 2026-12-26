@@ -60,7 +60,7 @@ func (a *App) dropArea(el ui.Element) {
 			a.importPaths(lib, folder, files)
 		})
 	ui.Show(over, func() {
-		ui.Column().Style(a.paneOver(), dropLayer).PassThrough(true).Children(func() {
+		ui.Column().Style(a.paneOver(), dropLayer).IgnoreInput(true).Children(func() {
 			w := a.where.Peek()
 			if w.Kind == PlaceFolder {
 				ui.Column().Style(dropZone, s.Grow(1), s.When(func() bool { return zone.Get() == zoneHere }, dropZoneOn)).Children(func() {
