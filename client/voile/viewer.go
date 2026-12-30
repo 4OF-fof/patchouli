@@ -266,7 +266,7 @@ func (a *App) viewerLayer() {
 		return s.Of(s.Top(hToolbar), s.Right(0))
 	}), s.Dynamic(func() s.Attr {
 		// 置き場所と一緒に出し入れする項目では、項目の Enter と Exit は働かない
-		if fillsStage(vs.current()) {
+		if a.fillsStage(vs.current()) {
 			return glideOver
 		}
 		return s.Of()
@@ -429,13 +429,13 @@ func (vs *viewerState) itemKey(ev ui.KeyEvent) bool {
 }
 
 // fillsStage は it が置き場所いっぱいに広がるか。広がるものはカードとのあいだを飛ばさず、その場に出す。
-func fillsStage(it *Item) bool {
-	return it != nil && (it.Entry == nil && isArchive(it) || kindOf(it.Data.Peek()) == KindNote)
+func (a *App) fillsStage(it *Item) bool {
+	return it != nil && (it.Entry == nil && a.isArchive(it) || kindOf(it.Data.Peek()) == KindNote)
 }
 
 func (a *App) media(it *Item, vs *viewerState) {
 	d := it.Data.Peek()
-	whole := fillsStage(it)
+	whole := a.fillsStage(it)
 	enter := s.Of()
 	if dir := vs.dir.Peek(); dir != 0 {
 		enter = s.Enter(s.Opacity(0), s.X(float32(60*dir)))
@@ -475,7 +475,7 @@ func (a *App) media(it *Item, vs *viewerState) {
 			switch {
 			case it.Entry != nil:
 				it.Entry.box.ar.fileView(it, card)
-			case isArchive(it):
+			case a.isArchive(it):
 				a.archiveView(it, vs)
 			case isShortcut(d):
 				a.webView(it, vs, card)

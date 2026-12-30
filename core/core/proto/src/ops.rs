@@ -276,7 +276,7 @@ pub const OPS: &[Op] = &[
         cli: &[],
         permission: "item.read",
         reach: Reach::Library,
-        summary: "すべての項目・フォルダ・タグの説明。以後の変更は library.changed で届きます",
+        summary: "すべての項目・フォルダ・タグの説明・扱える形式。以後の変更は library.changed で届きます",
         params: &[],
     },
     Op {

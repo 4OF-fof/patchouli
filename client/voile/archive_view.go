@@ -256,7 +256,7 @@ func (ar *archive) lockMark(it *Item, none func()) {
 func (ar *archive) layer() {
 	ui.Box().Style(absFill, s.Background(ar.vs.ground), fadeSwap)
 	ui.Box().Style(absFill, s.Dynamic(func() s.Attr {
-		if fillsStage(ar.at.Get().open) {
+		if ar.a.fillsStage(ar.at.Get().open) {
 			return fadeSwap
 		}
 		return s.Of()

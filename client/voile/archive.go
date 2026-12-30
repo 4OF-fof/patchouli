@@ -33,9 +33,9 @@ func (it *Item) readable() bool { return it.Entry == nil || it.Entry.taken }
 // noteMax は中の .md をノートとして表示する大きさの上限。
 const noteMax = 8 << 20
 
-func isArchive(it *Item) bool {
+func (a *App) isArchive(it *Item) bool {
 	d := it.Data.Peek()
-	return !d.Note && !it.Trashed && containsFold(archiveExts, d.Ext)
+	return !d.Note && !it.Trashed && containsFold(a.archiveExts, d.Ext)
 }
 
 type arcPhase int
@@ -284,7 +284,7 @@ func (ar *archive) open(it *Item) {
 	switch {
 	case ar.locked(it):
 		ar.askItem(it)
-	case isArchive(it):
+	case ar.a.isArchive(it):
 		up := ar.at.Peek()
 		ar.take(it, it.Entry.box.password.Peek(), func(out core.Extracted, err error) {
 			if err != nil {
@@ -531,7 +531,7 @@ func (b *arcBox) fill(list []core.ArchiveEntry) {
 		}
 		it := b.item(e, parts[len(parts)-1])
 		b.files[e.Path] = it
-		if isArchive(it) {
+		if b.ar.a.isArchive(it) {
 			at.nested = append(at.nested, it)
 		} else {
 			at.files = append(at.files, it)

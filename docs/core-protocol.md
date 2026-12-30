@@ -83,9 +83,22 @@ Go のアプリは、接続・コアの起動・応答と知らせの型をま�
 
 `trash.list` は削除済みを削除した日時の新しい順に返す。1 件は `{ id, name, ext, note, folder, parent, filePath, at }` で、`folder` はふつうのフォルダ（中身ごと削除済み）、`parent` は入っていたフォルダの ID、`at` は削除した日時（RFC 3339）。サムネイルは完全に削除するまで残し、作ってあれば項目と同じ欄（`thumb`・`thumbPath`・`standardThumb`・`standardThumbPath`・`waveThumb`・`customThumb`・`fit`・`media`・`width`・`height`）で添える。中身の読み口の `thumb` と `standardThumb` も、削除済みの `id` で読める。削除済みのサムネイルは新しくは作らない。`query` を渡すと、`items.search` と同じ書き方と当たりで絞り、並びは変えない。中身ごと削除したフォルダは、フォルダの名前と場所だけで探す。`trash.restore` と `trash.purge` はこの `id` で受ける。
 
-項目は `items.snapshot`（`{ items, folders, tagCovers, orphans }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。`removed` はライブラリからなくなった項目の ID で、フォルダの移動などで場所が変わっただけの項目は `items` だけに入る。素材とサムネイルの中身は「中身の読み方」の URL から読む。
+項目は `items.snapshot`（`{ items, folders, tagCovers, orphans, formats }`）でまとめて受け取り、以後は `library.changed` の差分で持ち続ける。`removed` はライブラリからなくなった項目の ID で、フォルダの移動などで場所が変わっただけの項目は `items` だけに入る。素材とサムネイルの中身は「中身の読み方」の URL から読む。
 
 `orphans` は本体のファイルやフォルダが見つからない `.meta`。1 件は `{ meta, name, place, kind, candidates }` で、`place` はライブラリからのフォルダの並びを `/` でつないだもの（直下なら null）、`kind` は `asset`・`folderItem`（フォルダの素材）・`group`（フォルダ）、`candidates` は同じ場所にある付け直せる先の名前。どのアプリも `meta` を `orphans.relink`（`to` は `candidates` のどれか）か `orphans.discard` に渡して片付けられる。
+
+`formats` はコアが扱えるファイルの形式を拡張子の順に並べたもの。1 件は `{ ext, plugin?, name, thumbnail, decoded?, link?, archive? }` で、受け持つプラグインが有効で動くものだけが入る。
+
+| キー | 中身 |
+| --- | --- |
+| `ext` | 拡張子 |
+| `plugin`・`name` | 受け持つプラグインの ID と名前。コアが自分で読むショートカットには `plugin` がなく、`name` は形式の名前 |
+| `thumbnail` | サムネイルを作れるか |
+| `decoded` | プラグインが `items.decoded` の画像を作れるなら `true` |
+| `link` | ショートカットなら `true` |
+| `archive` | `archive.*` で中のファイルの一覧と取り出しができるなら `true` |
+
+`decoded`・`link`・`archive` は `true` のときだけ入る。アプリはアーカイブとして開けるかを `archive` で決め、拡張子の一覧を自分で持たない。アーカイブの中のアーカイブも、中のファイルの拡張子を同じ一覧で引く。プラグインは全ライブラリで共通なので、`formats` はどのライブラリでも同じになる。プラグインの追加・削除・有効と無効の切り替えなどでプラグインを読み直すと `library.changed` の `{ reset: true }` が届くので、`items.snapshot` を取り直す。
 
 項目を返す操作と `library.changed` は、どれも同じ形で項目を返す。
 
@@ -251,7 +264,7 @@ hello で `paths` を求めて許された口には、秘匿でないライブ�
 
 | 名前 | data |
 | --- | --- |
-| `library.changed` | `{ items, removed, folders?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { items } }`、素材の詳細は `{ details: { id, rows } }` |
+| `library.changed` | `{ items, removed, folders?, tagCovers?, orphans?, problems }`。プラグインを読み直したときは `{ reset: true }`（`items.snapshot` を取り直す）、絞り込みの値が変わったときは `{ filters }`、タグの候補は `{ suggestions: { items } }`、素材の詳細は `{ details: { id, rows } }` |
 | `libraries.changed` | なし。ライブラリの一覧を読み直す |
 | `trash.changed` | なし |
 | `thumbnail` | 作れたら `{ id, thumb, width, height, wave, custom?, standardThumb? }`、作れなかったら `{ id, failed: true }`、形式や大きさが分かったら `{ id, name, ext, fit, media, width, height }`、アーカイブの中のものは `{ archive: { job, id, path, thumb, width, height, wave, fit, media } }`（`thumb` が null なら作れなかった）。`thumb`・`standardThumb` は版 |

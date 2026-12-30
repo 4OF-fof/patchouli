@@ -51,8 +51,7 @@ var (
 	videoExts = []string{"mp4", "webm", "mov", "m4v", "mkv", "avi"}
 	audioExts = []string{"mp3", "wav", "ogg", "flac", "m4a", "aac", "opus"}
 	// bitmapCache が自分で読める形式。サムネイルがまだないとき、元のファイルをそのまま読む
-	decodable   = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"}
-	archiveExts = []string{"zip", "7z", "rar", "tar", "tgz", "gz", "tbz", "tbz2", "bz2", "txz", "xz", "tzst", "zst"}
+	decodable = []string{"png", "jpg", "jpeg", "gif", "webp", "bmp", "svg"}
 )
 
 type Item struct {
@@ -155,6 +154,8 @@ type Lib struct {
 	tagN    map[string]int
 	folders []core.Folder
 	loading bool
+	// stale は読み込んでいるあいだに、読み直しの知らせが届いたか
+	stale   bool
 	refresh func()
 	// smartsReady は保存したスマートフォルダを読み終えたか。sealing は暗号化を頼んだ回数、counting は件数を数え始めた回数
 	smartsReady bool
@@ -323,6 +324,8 @@ type App struct {
 
 	libs    *ui.Signal[[]*Lib]
 	libByID map[string]*Lib
+	// archiveExts はコアがアーカイブとして開ける拡張子。プラグインは全ライブラリで共通なので、ライブラリごとには持たない
+	archiveExts []string
 
 	where *ui.Signal[Where]
 	query *ui.Signal[string]
@@ -800,8 +803,13 @@ func (a *App) loadLib(l *Lib) {
 			smarts, smartsErr = a.unsealSmarts(id, sealed)
 		}
 		a.post(func() {
-			l.loading = false
+			stale := l.stale
+			l.loading, l.stale = false, false
 			if a.where.Peek().Lib != id {
+				return
+			}
+			if stale {
+				a.loadLib(l)
 				return
 			}
 			if err != nil {
@@ -810,6 +818,7 @@ func (a *App) loadLib(l *Lib) {
 				}
 				return
 			}
+			a.setFormats(snap.Formats)
 			old := l.items
 			l.items = make(map[string]*Item, len(snap.Items))
 			for _, d := range snap.Items {
@@ -843,6 +852,15 @@ func (a *App) loadLib(l *Lib) {
 			}
 		})
 	}()
+}
+
+func (a *App) setFormats(list []core.Format) {
+	a.archiveExts = nil
+	for _, f := range list {
+		if f.Archive {
+			a.archiveExts = append(a.archiveExts, f.Ext)
+		}
+	}
 }
 
 // refreshTrash は削除済みの数をコアに問い合わせ直す。
@@ -1188,7 +1206,14 @@ func (a *App) onEvent(e core.Event) {
 
 func (a *App) applyChanged(lib string, ch core.Changed) {
 	l := a.lib(lib)
-	if l == nil || !l.Loaded.Peek() {
+	if l == nil {
+		return
+	}
+	if ch.Reset && l.loading {
+		l.stale = true
+		return
+	}
+	if !l.Loaded.Peek() {
 		return
 	}
 	if ch.Reset {

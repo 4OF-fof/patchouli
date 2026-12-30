@@ -115,6 +115,19 @@ type Snapshot struct {
 	Items   []Item   `json:"items"`
 	Folders []Folder `json:"folders"`
 	Orphans []Orphan `json:"orphans"`
+	Formats []Format `json:"formats"`
+}
+
+// Format はコアが扱える拡張子。Plugin と Name は受け持つプラグインの ID と名前で、コアが自分で読む形式では Plugin が空。
+// Archive は、中のファイルの一覧と取り出しができるか
+type Format struct {
+	Ext       string `json:"ext"`
+	Plugin    string `json:"plugin"`
+	Name      string `json:"name"`
+	Thumbnail bool   `json:"thumbnail"`
+	Decoded   bool   `json:"decoded"`
+	Link      bool   `json:"link"`
+	Archive   bool   `json:"archive"`
 }
 
 // Orphan は本体のファイルやフォルダが見つからない情報（.meta）。Meta は .meta の場所で、orphans.relink と orphans.discard に渡す。

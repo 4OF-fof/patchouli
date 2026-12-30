@@ -381,17 +381,24 @@ pub fn library_info(core: &Core) -> Result<Value, String> {
     Ok(v)
 }
 
-/// すべての項目とフォルダとタグの説明。
+/// すべての項目とフォルダとタグの説明と、プラグインが受け持つ形式。
 fn snapshot(core: &Core) -> Result<Value, String> {
     let at = At::of(core)?;
     let cur = at.as_ref();
     let (items, folders) = all(cur)?;
-    let (covers, orphans) = with(cur, |l| Ok((l.cache().tag_covers()?, l.orphans().to_vec())))?;
+    let (covers, orphans, formats) = with(cur, |l| {
+        Ok((
+            l.cache().tag_covers()?,
+            l.orphans().to_vec(),
+            l.plugins().formats(),
+        ))
+    })?;
     let mut m = Map::new();
     m.insert("items".into(), outs(items.items()));
     m.insert("folders".into(), json!(folders));
     m.insert("tagCovers".into(), Value::Object(covers));
     m.insert("orphans".into(), json!(orphans));
+    m.insert("formats".into(), json!(formats));
     Ok(Value::Object(m))
 }
 
